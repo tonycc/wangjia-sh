@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from decimal import Decimal
 
 import pytest
@@ -80,7 +81,7 @@ def test_create_job_binds_snapshot_per_scene(
         )
         target = next(r for r in spec.structure.rooms if r.is_target)
         assert isinstance(spec, SceneSpecV2)
-        assert spec.metadata.schema_version == 2
+        assert spec.metadata.schema_version == 3
         assert spec.metadata.input_contract.prompt_template_hash
         assert spec.design.frozen_prompt
         assert target.id == scene.structure_room_id
@@ -710,3 +711,385 @@ def test_historical_null_snapshot_binding_still_readable(db_session: Session) ->
     reloaded = db_session.get(db_models.RenderScene, "scene-hist")
     assert reloaded is not None
     assert reloaded.scene_spec_snapshot_id is None
+
+
+def _bindings_for_snapshot(
+    db_session: Session,
+    structure_snapshot_id: str,
+    *,
+    resolved_slot_id: str,
+    resolved_asset_id: str | None,
+) -> list:
+    """按当前结构快照的布局签发完整绑定（与冻结校验同源）。"""
+    from app.core.config import get_settings
+    from app.domains.design_assets.active_artifacts import (
+        BINDING_TOKEN_PURPOSES,
+        resolve_asset_binding_snapshot,
+    )
+    from app.domains.design_assets.binding_token import (
+        binding_token_document,
+        compute_binding_token,
+    )
+    from app.domains.design_assets.models import DesignAsset
+    from app.domains.floorplans.service import FloorPlanService
+    from app.domains.rendering.schemas import (
+        ResolvedSlotBinding,
+        UnresolvedSlotBinding,
+    )
+    from app.integrations.kujiale.cache import KujialeCache
+    from app.integrations.kujiale.mock import MockKujialeAdapter
+
+    fps = FloorPlanService(
+        db_session=db_session,
+        adapter=MockKujialeAdapter(),
+        cache=KujialeCache(db_session),
+    )
+    layout = fps.get_structure_layout(structure_snapshot_id)
+    revision = layout.layout_revision
+    secret = get_settings().jwt_secret_key
+    bindings: list = []
+    for room in layout.rooms:
+        room_id = room.room_id
+        for item in room.items:
+            slot_id = item.slot_id
+            if slot_id == resolved_slot_id and resolved_asset_id is not None:
+                asset = db_session.get(DesignAsset, resolved_asset_id)
+                snapshot = resolve_asset_binding_snapshot(db_session, asset)
+                doc = binding_token_document(
+                    tenant_id=DEFAULT_TENANT_ID,
+                    structure_snapshot_id=structure_snapshot_id,
+                    room_id=room_id,
+                    slot_id=slot_id,
+                    status="resolved",
+                    asset_id=snapshot.asset_id,
+                    design_asset_version_id=snapshot.design_asset_version_id,
+                    derivation_job_id=snapshot.derivation_job_id,
+                    profile_hash=snapshot.profile_hash,
+                    layout_revision=revision,
+                    unresolved_reason=None,
+                    artifact_hashes=snapshot.artifact_hashes(),
+                )
+                bindings.append(
+                    ResolvedSlotBinding(
+                        status="resolved",
+                        slot_id=slot_id,
+                        asset_id=resolved_asset_id,
+                        binding_token=compute_binding_token(doc, secret),
+                    )
+                )
+            else:
+                doc = binding_token_document(
+                    tenant_id=DEFAULT_TENANT_ID,
+                    structure_snapshot_id=structure_snapshot_id,
+                    room_id=room_id,
+                    slot_id=slot_id,
+                    status="unresolved",
+                    asset_id=None,
+                    design_asset_version_id=None,
+                    derivation_job_id=None,
+                    profile_hash=None,
+                    layout_revision=revision,
+                    unresolved_reason="no_match",
+                    artifact_hashes={key: None for key in BINDING_TOKEN_PURPOSES},
+                )
+                bindings.append(
+                    UnresolvedSlotBinding(
+                        status="unresolved",
+                        slot_id=slot_id,
+                        reason_code="no_match",
+                        binding_token=compute_binding_token(doc, secret),
+                    )
+                )
+    return bindings
+
+
+def _two_phase_bindings(
+    db_session: Session,
+    *,
+    plan_id: str,
+    resolved_slot_id: str,
+    resolved_asset_id: str | None,
+) -> tuple[str, list]:
+    """M4-6 所见绑定两步流程：建结构快照 → 布局接口下发逐 slot token → 构造完整绑定。
+
+    返回 (structure_snapshot_id, asset_bindings)。目标 slot 标记 resolved 并用
+    服务端同一 resolve_asset_binding_snapshot + 上下文重签 token（与冻结校验一致）；
+    其余 slot 沿用布局接口下发的 token（保持其 resolved/unresolved 状态）。空覆盖时
+    layout_revision=0。
+    """
+    from app.domains.floorplans.service import FloorPlanService
+    from app.integrations.kujiale.cache import KujialeCache
+    from app.integrations.kujiale.mock import MockKujialeAdapter
+
+    fps = FloorPlanService(
+        db_session=db_session,
+        adapter=MockKujialeAdapter(),
+        cache=KujialeCache(db_session),
+    )
+    snap = fps.create_snapshots(plan_id)
+    structure_snapshot_id = snap.structure_snapshot.id
+    return structure_snapshot_id, _bindings_for_snapshot(
+        db_session,
+        structure_snapshot_id,
+        resolved_slot_id=resolved_slot_id,
+        resolved_asset_id=resolved_asset_id,
+    )
+
+
+def test_freeze_pins_client_asset_binding_and_artifacts(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """M4-1/D5+D2：携带所见绑定引用 → 冻结钉定 asset_id 与 artifact 快照。"""
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    asset = seed_ready_asset(
+        db_session, tenant_id=DEFAULT_TENANT_ID, asset_id="asset-storage",
+        code="storage", name="储物柜", semantic_category="storage",
+    )
+    snapshot_id, bindings = _two_phase_bindings(
+        db_session,
+        plan_id="kjl-sz-sunshine-a2",
+        resolved_slot_id="843:storage:0",
+        resolved_asset_id=asset.id,
+    )
+    service, _queue = build_service(db_session)
+    request = create_request().model_copy(
+        update={
+            "structure_snapshot_id": snapshot_id,
+            "asset_bindings": bindings,
+        }
+    )
+    job = service.create_render_job(user.id, request, tenant_id=DEFAULT_TENANT_ID)
+    scenes = _orm_scenes(db_session, job.id)
+    loader = SceneSpecSnapshotService(db_session)
+    spec = loader.load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scenes[0].scene_spec_snapshot_id,
+    )
+    pinned = [
+        inst
+        for inst in spec.design.furniture_instances
+        if inst.asset_id == asset.id
+    ]
+    assert pinned, "引用命中的 slot 应钉定 asset_id"
+    for inst in pinned:
+        assert inst.resolution_status == "resolved"
+        snaps = spec.design.furniture_artifacts.get(inst.slot_id) or []
+        assert snaps, f"slot {inst.slot_id} 应有 artifact 快照"
+        assert all(s.asset_id == asset.id for s in snaps)
+        assert all(s.design_asset_version_id == asset.active_version_id for s in snaps)
+        assert all(s.content_hash for s in snaps)
+        purposes = [s.purpose for s in snaps]
+        assert purposes == sorted(purposes)
+
+
+def test_compat_reresolve_marks_resolved_and_keeps_ai_control(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """asset_bindings=None 补解析成功必须 resolved，并保留 ai_control。"""
+    from app.domains.design_assets import constants as C
+    from app.domains.design_assets.artifact_profiles import (
+        DERIVATION_PROFILE_VERSION,
+        derivation_profile_hash,
+    )
+    from app.domains.design_assets.models import DesignAssetArtifact
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    asset = seed_ready_asset(
+        db_session, tenant_id=DEFAULT_TENANT_ID, asset_id="asset-storage",
+        code="storage", name="储物柜", semantic_category="storage",
+    )
+    db_session.add(
+        DesignAssetArtifact(
+            id="artifact-ai_control",
+            tenant_id=DEFAULT_TENANT_ID,
+            design_asset_id=asset.id,
+            design_asset_version_id=asset.active_version_id,
+            derivation_job_id=f"job-{asset.id}",
+            purpose="ai_control",
+            variant="default",
+            format="glb",
+            object_path="assets/ai_control.glb",
+            mime_type="model/gltf-binary",
+            content_hash="d" * 64,
+            byte_size=1000,
+            profile_version=DERIVATION_PROFILE_VERSION,
+            profile_hash=derivation_profile_hash(),
+            quality_status=C.QUALITY_STATUS_PASSED,
+        )
+    )
+    db_session.commit()
+    service, _queue = build_service(db_session)
+    job = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+    )
+    scenes = _orm_scenes(db_session, job.id)
+    loader = SceneSpecSnapshotService(db_session)
+    spec = loader.load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scenes[0].scene_spec_snapshot_id,
+    )
+    pinned = [
+        inst
+        for inst in spec.design.furniture_instances
+        if inst.asset_id == asset.id
+    ]
+    assert pinned, "兼容补解析应钉定命中的 storage 资产"
+    for inst in pinned:
+        assert inst.resolution_status == "resolved"
+        snaps = spec.design.furniture_artifacts.get(inst.slot_id) or []
+        assert any(item.purpose == "ai_control" for item in snaps)
+    # 默认 v6 冻结：产物钉定后 prompt 走真几何，不宣称 footprint。
+    assert "真几何实体投影" in spec.design.frozen_prompt
+    assert spec.metadata.input_contract.control_renderer_version == "control-renderer-v6"
+
+
+def test_freeze_rejects_stale_asset_binding(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """M4-6 fail-fast：所见绑定 token 与服务端重算不符（重派生/换版/篡改）→ 冻结报错。"""
+    from app.domains.rendering.schemas import ResolvedSlotBinding
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    asset = seed_ready_asset(
+        db_session, tenant_id=DEFAULT_TENANT_ID, asset_id="asset-storage",
+        code="storage", name="储物柜", semantic_category="storage",
+    )
+    snapshot_id, bindings = _two_phase_bindings(
+        db_session,
+        plan_id="kjl-sz-sunshine-a2",
+        resolved_slot_id="843:storage:0",
+        resolved_asset_id=asset.id,
+    )
+    # 篡改目标 slot 的 token（模拟所见产物已漂移/版本失效）
+    tampered = [
+        (
+            ResolvedSlotBinding(
+                status="resolved",
+                slot_id=b.slot_id, asset_id=b.asset_id, binding_token="v1." + "0" * 32
+            )
+            if getattr(b, "slot_id", None) == "843:storage:0"
+            else b
+        )
+        for b in bindings
+    ]
+    service, _queue = build_service(db_session)
+    request = create_request().model_copy(
+        update={
+            "structure_snapshot_id": snapshot_id,
+            "asset_bindings": tampered,
+        }
+    )
+    with pytest.raises(SceneSpecFreezeError) as excinfo:
+        service.create_render_job(user.id, request, tenant_id=DEFAULT_TENANT_ID)
+    assert excinfo.value.code == "asset_binding_stale"
+
+
+def test_freeze_accepts_complete_bindings_across_multiple_rooms(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """多房间提交：并集覆盖校验，不得把其他待渲房间的 slot 判为多余。
+
+    mock 户型只有一间有效房，故在同一快照上克隆 843 为第二间房，以覆盖
+    create_render_job 把全局绑定字典传入逐场景冻结的路径。
+    """
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    asset = seed_ready_asset(
+        db_session, tenant_id=DEFAULT_TENANT_ID, asset_id="asset-storage",
+        code="storage", name="储物柜", semantic_category="storage",
+    )
+    snapshot_id, _ = _two_phase_bindings(
+        db_session,
+        plan_id="kjl-sz-sunshine-a2",
+        resolved_slot_id="843:storage:0",
+        resolved_asset_id=asset.id,
+    )
+    structure = db_session.get(db_models.StructureSnapshot, snapshot_id)
+    assert structure is not None
+    rooms = list(structure.rooms or [])
+    source_room = next(
+        room
+        for room in rooms
+        if str(room.get("roomId") or room.get("id")) == "843"
+    )
+    clone = deepcopy(source_room)
+    clone["roomId"] = "999"
+    clone["id"] = "999"
+    structure.rooms = rooms + [clone]
+    db_session.commit()
+
+    bindings = _bindings_for_snapshot(
+        db_session,
+        snapshot_id,
+        resolved_slot_id="843:storage:0",
+        resolved_asset_id=asset.id,
+    )
+    selected = {"843", "999"}
+    filtered = [
+        binding
+        for binding in bindings
+        if any(binding.slot_id.startswith(f"{room_id}:") for room_id in selected)
+    ]
+    assert any(b.slot_id.startswith("843:") for b in filtered)
+    assert any(b.slot_id.startswith("999:") for b in filtered)
+    cam_843 = create_request().room_cameras[0]
+    service, _queue = build_service(db_session, daily_limit=4)
+    request = create_request().model_copy(
+        update={
+            "structure_snapshot_id": snapshot_id,
+            "structure_room_ids": ["843", "999"],
+            "room_cameras": [
+                cam_843,
+                cam_843.model_copy(update={"room_id": "999"}),
+            ],
+            "asset_bindings": filtered,
+        }
+    )
+    job = service.create_render_job(user.id, request, tenant_id=DEFAULT_TENANT_ID)
+    scenes = _orm_scenes(db_session, job.id)
+    assert {scene.structure_room_id for scene in scenes} == selected
+    assert all(scene.scene_spec_snapshot_id for scene in scenes)
+
+
+def test_frozen_contract_defaults_to_renderer_v6(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """M4-5 验收后：新冻结场景默认 control-renderer-v6（真几何 + appearance_ref）。"""
+    service, _queue = build_service(db_session)
+    job = service.create_render_job(user.id, create_request(), tenant_id=DEFAULT_TENANT_ID)
+    scenes = _orm_scenes(db_session, job.id)
+    loader = SceneSpecSnapshotService(db_session)
+    spec = loader.load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scenes[0].scene_spec_snapshot_id,
+    )
+    assert spec.metadata.input_contract.control_renderer_version == "control-renderer-v6"
+
+
+def test_frozen_contract_uses_renderer_v5_when_online_gate_disabled(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """关闭发布选择器后，新任务回退冻结 control-renderer-v5。"""
+    from app.domains.rendering.control_bundle import CONTROL_RENDERER_VERSION_V5
+
+    monkeypatch.setattr(
+        "app.domains.rendering.config_freeze.freeze_control_renderer_version",
+        lambda: CONTROL_RENDERER_VERSION_V5,
+    )
+    service, _queue = build_service(db_session)
+    job = service.create_render_job(user.id, create_request(), tenant_id=DEFAULT_TENANT_ID)
+    scenes = _orm_scenes(db_session, job.id)
+    loader = SceneSpecSnapshotService(db_session)
+    spec = loader.load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scenes[0].scene_spec_snapshot_id,
+    )
+    assert spec.metadata.input_contract.control_renderer_version == "control-renderer-v5"

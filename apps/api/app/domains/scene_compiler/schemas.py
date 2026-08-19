@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-COMPILER_VERSION = "scene-compiler-v9"
+COMPILER_VERSION = "scene-compiler-v10"
 GEOMETRY_RULES_VERSION = "scene-geometry-v3"
 ASSET_MATCH_RULES_VERSION = "scene-asset-match-v6"
 GLB_WRITER_VERSION = "scene-glb-writer-v2"
@@ -80,6 +80,29 @@ class DesignAssetBinding(BaseModel):
     preview_lod1: LodBinding | None = None
     preview_lod2: LodBinding | None = None
     match_rule_version: str = ASSET_MATCH_RULES_VERSION
+    # 编译/布局解析时钉定的派生任务；token 签发必须用此 job，禁止按展示 hash 反查。
+    derivation_job_id: str | None = None
+
+
+def binding_fingerprint_payload(binding: DesignAssetBinding) -> dict:
+    """绑定内容指纹投影：排除 binding_token（上下文签名凭证，非内容身份）。
+
+    asset_bindings_hash / compile_bindings_hash / manifest_content_hash 统一用此投影，
+    保证 token（含 room/snapshot/layout_revision/HMAC 密钥）不影响资产漂移检测与
+    编译缓存键。新增字段若属内容身份会自然纳入；token 恒排除。
+    """
+    return binding.model_dump(mode="python", exclude={"binding_token"})
+
+
+class DesignAssetBindingResponse(DesignAssetBinding):
+    """API 下发的绑定：在 canonical 绑定基础上附 binding_token（M4-6）。
+
+    token 由响应边界动态签发，不写入持久化 canonical manifest、不参与任何
+    内容指纹 hash。客户端在预览/布局页所见后原样回传，提交渲染时服务端
+    fail-closed 校验（重派生/换版/上下文变化 → 拒绝）。
+    """
+
+    binding_token: str = Field(min_length=1, max_length=128)
 
 
 class ManifestNodeRef(BaseModel):
@@ -119,6 +142,17 @@ class PreviewManifestV1(BaseModel):
     target_room_id: str
 
 
+class PreviewManifestResponse(PreviewManifestV1):
+    """API 下发的 preview manifest：绑定声明为 DesignAssetBindingResponse。
+
+    持久化 canonical 仍用 PreviewManifestV1（无 token）。若响应模型继续声明
+    list[DesignAssetBinding]，Pydantic 按父类型序列化会裁掉子类 binding_token，
+    OpenAPI / api-client 也看不到该字段，客户端无法回传必填 token。
+    """
+
+    furniture_bindings: list[DesignAssetBindingResponse]
+
+
 class CompiledPreviewArtifactResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -131,7 +165,7 @@ class CompiledPreviewArtifactResponse(BaseModel):
     glb_content_hash: str
     glb_byte_size: int
     glb_url: str
-    manifest: PreviewManifestV1
+    manifest: PreviewManifestResponse
     reused: bool
 
 

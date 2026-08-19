@@ -95,9 +95,11 @@ def _asset(
     delivery: str = DELIVERY_MODEL_INPUT,
     width: int = 1280,
     height: int = 720,
+    map_id: str | None = None,
 ) -> ControlMapAsset:
     png_bytes = f"png-{role}-{width}x{height}".encode()
     return ControlMapAsset(
+        map_id=map_id or role,
         role=role,
         delivery=delivery,
         png_bytes=png_bytes,
@@ -136,6 +138,7 @@ def _v2_bundle(
 ) -> ControlBundle:
     maps = tuple(
         ControlMapAsset(
+            map_id=role,
             role=role,
             delivery=DELIVERY_MODEL_INPUT,
             png_bytes=(data := f"png-v2-{role}".encode()),
@@ -443,6 +446,7 @@ class TestCheckControlBundleCapability:
         bundle = _bundle(
             *[
                 ControlMapAsset(
+                    map_id=f"whitebox-{index}",
                     role="whitebox",
                     delivery=DELIVERY_MODEL_INPUT,
                     png_bytes=b"png-whitebox",
@@ -523,6 +527,7 @@ class TestV2ControlBundleContract:
         bad_asset = bundle.control_maps[0]
         bad_maps = (
             ControlMapAsset(
+                map_id=bad_asset.map_id,
                 role=bad_asset.role,
                 delivery=bad_asset.delivery,
                 png_bytes=b"tampered",

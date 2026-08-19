@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 # lineart 保留为历史配置值(现状 pipeline 与存量模型配置的 control_map_role 仍用它),
 # 代表线稿/消隐类控制信号。
 CONTROL_MAP_ROLES = frozenset(
-    {"whitebox", "semantic", "instance", "depth", "style_ref", "lineart"}
+    {"whitebox", "semantic", "instance", "depth", "style_ref", "lineart", "appearance_ref"}
 )
 
 
@@ -39,8 +39,10 @@ CAPABILITIES: dict[str, ProtocolCapabilities] = {
     # 故协议级标记支持,保护区漂移须靠质量闸前后比较拦截(设计 §10.4)。
     # R5 在既有多图 messages 协议上启用第三张 style_ref；真实消费效果统一在
     # R8 全链路实测，R6 再收口强度等供应商能力语义。
+    # M4-4(阶段 B1)新增 appearance_ref：家具级外观约束，供应商无原生协议语义（G5），
+    # 靠 A1 多图顺序 + prompt 显式点名承载；效果在微信开发者工具实测收口（M4-5）。
     "ali_multimodal": ProtocolCapabilities(
-        roles=frozenset({"whitebox", "semantic", "style_ref"}),
+        roles=frozenset({"whitebox", "semantic", "style_ref", "appearance_ref"}),
         supports_edit=True,
         max_control_images=9,
         supports_multi_image=True,

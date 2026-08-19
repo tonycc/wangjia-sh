@@ -5,10 +5,12 @@ from app.integrations.ai_render.capabilities import (
 
 
 def test_role_vocabulary_covers_bundle_roles() -> None:
-    # 全局词表 = 设计 §7.2 真实角色 + lineart(历史配置值,线稿/消隐类信号)。
+    # 全局词表 = 设计 §7.2 真实角色 + lineart(历史配置值,线稿/消隐类信号)
+    # + appearance_ref(M4-4/B1 家具级外观参考)。
     # preflight 直接按 asset.role 比对,词表是 fail-closed 的判定基准。
     assert CONTROL_MAP_ROLES == frozenset(
-        {"whitebox", "semantic", "instance", "depth", "style_ref", "lineart"}
+        {"whitebox", "semantic", "instance", "depth", "style_ref", "lineart",
+         "appearance_ref"}
     )
 
 
@@ -22,10 +24,13 @@ def test_protocol_roles_are_subset_of_vocabulary() -> None:
 
 
 def test_ali_multimodal_consumes_structure_and_style_reference() -> None:
-    # R5 三图协议：whitebox + semantic + style_ref，支持编辑。
+    # R5 三图协议：whitebox + semantic + style_ref，支持编辑；
+    # M4-4/B1 增 appearance_ref（家具级外观参考，A1 顺序语义 + prompt 点名）。
     caps = get_capabilities("ali_multimodal")
     assert caps is not None
-    assert caps.roles == frozenset({"whitebox", "semantic", "style_ref"})
+    assert caps.roles == frozenset(
+        {"whitebox", "semantic", "style_ref", "appearance_ref"}
+    )
     assert caps.supports_edit is True
 
 

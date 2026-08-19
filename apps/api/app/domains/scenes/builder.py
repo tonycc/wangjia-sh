@@ -74,6 +74,44 @@ from app.domains.scenes.validation import SceneSpecValidationError, validate_sce
 
 
 @dataclass(frozen=True)
+class SlotArtifactRef:
+    """冻结时钉定的单个派生产物引用（builder 中转，落 ArtifactRefSnapshotV1）。"""
+
+    purpose: str
+    content_hash: str
+    object_path: str
+    mime_type: str
+    byte_size: int | None = None
+    # M4-6 溯源：产物来源派生任务 / 派生 profile（resolved token 路径填充；re-resolve
+    # /unresolved 路径为 None）。供审计回溯「哪次派生、按哪个 profile 生成」。
+    derivation_job_id: str | None = None
+    derivation_profile_hash: str | None = None
+
+
+@dataclass(frozen=True)
+class SlotAssetResolution:
+    """冻结阶段单个 slot 的资产绑定解析结果（D1/D5/M4-6）。
+
+    resolved=True 才能携带 ai_control（真几何）。显式 unresolved 时
+    asset_id/design_asset_version_id 为 None、artifacts 不得含真实几何，
+    渲染走 footprint。兼容补解析成功时 resolved=True，并记录
+    resolution_source=server_compat。
+    """
+
+    asset_id: str | None
+    design_asset_version_id: str | None
+    resolved: bool
+    artifacts: tuple[SlotArtifactRef, ...] = ()
+    resolution_source: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.resolved:
+            return
+        if any(artifact.purpose == "ai_control" for artifact in self.artifacts):
+            raise ValueError("unresolved slot cannot carry ai_control")
+
+
+@dataclass(frozen=True)
 class SceneSpecBuildInput:
     structure_snapshot_id: str
     structure_hash: str
@@ -88,10 +126,19 @@ class SceneSpecBuildInput:
     style_kit_content_hash: str | None = None
     camera_xy: CameraXY | None = None
     viewport_contract: CameraViewportContractV2 | None = None
+    # 免费预览占位机位：密铺房间可能没有可出图安全机位，但仍须编译 GLB。
+    relax_camera_validation: bool = False
     output_width: int = DEFAULT_OUTPUT_WIDTH
     output_height: int = DEFAULT_OUTPUT_HEIGHT
     # 仅列出用户覆盖的家具 slot；未列出的保持 layout_solver，避免混合布局误标
     user_override_slot_ids: frozenset[str] = frozenset()
+    # 逐 slot 资产绑定解析结果（D1/D5，M4-1）：冻结时由 freezing 填充，
+    # builder 据此写入 asset_id/resolution_status，builder_v2 据此落 furniture_artifacts。
+    slot_bindings: dict[str, SlotAssetResolution] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.slot_bindings is None:
+            object.__setattr__(self, "slot_bindings", {})
 
 
 def _assumed(
@@ -277,14 +324,22 @@ def _build_design(
     style_template_id: str | None,
     style_kit_config: dict[str, Any] | None,
     user_override_slot_ids: frozenset[str],
+    slot_bindings: dict[str, SlotAssetResolution] | None = None,
 ) -> DesignLayer:
+    bindings = slot_bindings or {}
     instances = [
         FurnitureInstance(
             slot_id=item.slot_id,
             name=item.name,
             role=item.role,
-            asset_id=None,
-            resolution_status=FurnitureResolutionStatus.UNRESOLVED,
+            asset_id=(
+                bindings[item.slot_id].asset_id if item.slot_id in bindings else None
+            ),
+            resolution_status=(
+                FurnitureResolutionStatus.RESOLVED
+                if item.slot_id in bindings and bindings[item.slot_id].resolved
+                else FurnitureResolutionStatus.UNRESOLVED
+            ),
             x_mm=item.x_mm,
             y_mm=item.y_mm,
             world_x_mm=layout.origin_world_x + item.x_mm,
@@ -341,19 +396,21 @@ def _build_presentation(
     fov: AssumedValue,
     near: AssumedValue,
     far: AssumedValue,
+    relax_camera_validation: bool = False,
 ) -> PresentationLayer:
     if viewport_contract is not None:
         viewport_camera_xy = viewport_contract.camera_xy
-        reason = validate_user_camera(
-            viewport_camera_xy,
-            room_polygon,
-            eye_height_mm=viewport_contract.eye_mm.y,
-            target_height_mm=viewport_contract.target_mm.y,
-            fov_horizontal_deg=viewport_contract.fov_horizontal_deg,
-            obstacles=camera_obstacles,
-        )
-        if reason is not None:
-            raise SceneSpecValidationError("input_camera_invalid", reason)
+        if not relax_camera_validation:
+            reason = validate_user_camera(
+                viewport_camera_xy,
+                room_polygon,
+                eye_height_mm=viewport_contract.eye_mm.y,
+                target_height_mm=viewport_contract.target_mm.y,
+                fov_horizontal_deg=viewport_contract.fov_horizontal_deg,
+                obstacles=camera_obstacles,
+            )
+            if reason is not None:
+                raise SceneSpecValidationError("input_camera_invalid", reason)
         def user_value(value: float) -> AssumedValue:
             return _assumed(
                 value,
@@ -565,6 +622,7 @@ def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
         style_template_id=inp.style_template_id,
         style_kit_config=inp.style_kit_config,
         user_override_slot_ids=inp.user_override_slot_ids,
+        slot_bindings=inp.slot_bindings,
     )
     camera_obstacles = [
         *camera_obstacles_for_layout(inp.furniture_layout),
@@ -583,6 +641,7 @@ def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
         fov=fov,
         near=near,
         far=far,
+        relax_camera_validation=inp.relax_camera_validation,
     )
     assumptions = SceneAssumptions(
         ceiling_height_mm=ceiling,

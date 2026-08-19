@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.core.logging import log_event
-from app.core.storage import Storage
+from app.core.storage import Storage, StorageObjectNotFoundError
 from app.db import models as db_models
 from app.domains.outbox.service import OutboxService
 from app.domains.quotas.service import QuotaReversalError, QuotaService
@@ -20,6 +20,7 @@ from app.domains.rendering.control_bundle import (
     DELIVERY_MODEL_INPUT,
     SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS,
     SUPPORTED_CONTROL_RENDERER_VERSIONS,
+    ControlMapAsset,
     ControlMapBuildError,
     _derive_bundle_hash,
     build_control_bundle,
@@ -40,12 +41,25 @@ from app.domains.rendering.furniture_layout import (
     FurnitureLayout,
     layout_structure_hash,
 )
+from app.domains.rendering.glb_rasterizer import (
+    GlbMesh,
+    GlbRasterizeError,
+    parse_glb_mesh,
+)
+from app.domains.rendering.materialized_input import (
+    CONTROL_MAPS_SENT_SCHEMA_V3,
+    CONTROL_MAPS_SENT_SCHEMA_VERSION_KEY,
+    MaterializedRenderInput,
+)
 from app.domains.rendering.perspective import (
     SUPPORTED_CAMERA_CONTRACT_VERSIONS,
     CameraXY,
 )
 from app.domains.rendering.preflight import check_camera, run_preflight
-from app.domains.rendering.prompt import RenderPrompt
+from app.domains.rendering.prompt import (
+    RenderPrompt,
+    planned_model_input_map_ids_from_spec,
+)
 from app.domains.rendering.quality import (
     QualityChecker,
     QualityCheckError,
@@ -191,6 +205,7 @@ def _layout_from_spec(spec: SceneSpecV2) -> FurnitureLayout | None:
             depth_mm=round(instance.depth_mm),
             height_mm=round(instance.height_mm),
             orientation_deg=instance.orientation_deg,
+            asset_id=instance.asset_id,
         )
         for instance in design.furniture_instances
     ]
@@ -206,6 +221,351 @@ def _layout_from_spec(spec: SceneSpecV2) -> FurnitureLayout | None:
         layout_revision=design.layout_revision,
         skipped=[],
     )
+
+
+def _spec_uses_ai_control_renderer(spec: SceneSpecV2) -> bool:
+    """冻结版本为 v6 才装载 ai_control / appearance_ref；缺 metadata 时保持显式装载（单测）。"""
+    from app.domains.rendering.control_bundle import uses_ai_control_renderer
+
+    version = getattr(
+        getattr(getattr(spec, "metadata", None), "input_contract", None),
+        "control_renderer_version",
+        None,
+    )
+    if version is None:
+        return True
+    return uses_ai_control_renderer(version)
+
+
+def _load_furniture_meshes_from_storage(
+    storage: Storage | None, spec: SceneSpecV2
+) -> dict[str, GlbMesh]:
+    """按冻结 spec 的 furniture_artifacts 钉定（content_hash）装载 ai_control GLB 网格。
+
+    M4-2/B1：只取 purpose=ai_control 的 artifact；字节必须按钉定的 object_path 读取
+    （同一冻结场景重复渲染取到相同字节），不得实时 re-resolve。hash 不符、404、
+    GLB 解析失败一律 fail-closed（禁止静默回退 footprint，以免与冻结 Prompt 矛盾）。
+    StorageBackendError（5xx/超时）不捕获，上抛触发 worker 重试。
+
+    ai_control.glb 顶点已是 canonical（派生 _canonicalize 已把 scale/offset 烘焙进
+    顶点、导出 export_apply=True），此处直接使用解析结果，不做二次归一。
+
+    模块级（storage 参数化）：生产（pipeline 实例方法薄包装）与 Q0 回放
+    （workers/quality_tasks）共用同一口径。
+    """
+    if not _spec_uses_ai_control_renderer(spec):
+        return {}
+    furniture_artifacts = getattr(spec.design, "furniture_artifacts", None) or {}
+    has_ai_control = any(
+        snapshot.purpose == "ai_control" and snapshot.object_path
+        for snapshots in furniture_artifacts.values()
+        for snapshot in snapshots
+    )
+    if not has_ai_control:
+        return {}
+    open_object = getattr(storage, "open_object", None) if storage else None
+    if not callable(open_object):
+        raise ControlMapBuildError(
+            "冻结 ai_control 存在但对象存储不可用",
+            error_code=error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE,
+        )
+    meshes: dict[str, GlbMesh] = {}
+    for slot_id, snapshots in furniture_artifacts.items():
+        ai_control = next(
+            (s for s in snapshots if s.purpose == "ai_control"), None
+        )
+        if ai_control is None or not ai_control.object_path:
+            continue
+        try:
+            data = read_frozen_artifact(
+                storage,
+                ai_control.object_path,
+                ai_control.content_hash,
+                expected_byte_size=getattr(ai_control, "byte_size", None),
+            )
+            meshes[slot_id] = parse_glb_mesh(data)
+        except FrozenArtifactHashMismatchError as exc:
+            raise ControlMapBuildError(
+                f"ai_control 内容 hash 与冻结快照不一致: slot_id={slot_id!r}",
+                error_code=error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
+            ) from exc
+        except FrozenArtifactTooLargeError as exc:
+            raise ControlMapBuildError(
+                f"ai_control 对象过大: slot_id={slot_id!r}",
+                error_code=error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE,
+            ) from exc
+        except StorageObjectNotFoundError as exc:
+            raise ControlMapBuildError(
+                f"ai_control 对象不可读: slot_id={slot_id!r}",
+                error_code=error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE,
+            ) from exc
+        except GlbRasterizeError as exc:
+            raise ControlMapBuildError(
+                f"ai_control GLB 解析失败: slot_id={slot_id!r}",
+                error_code=error_codes.INPUT_CONTROL_MAP_FAILED,
+            ) from exc
+    return meshes
+
+
+def _load_appearance_refs_from_storage(
+    storage: Storage | None, spec: SceneSpecV2, layout: FurnitureLayout | None
+) -> tuple[list, list]:
+    """按冻结 appearance_delivery_plan 严格物化 appearance_ref（M4-5/P1-6 fail-closed）。
+
+    冻结时一次 top-K 落定 plan（顺序即投递顺序），运行时只完整执行：
+    - 不重新排序、不重跑 top-K、不跳过失败项（禁压缩图序导致 prompt/实发错位）。
+    - 对象 404 / hash 不符 / 解码失败 → ControlMapBuildError（付费模型调用前终止）。
+    - 存储 5xx/超时（StorageBackendError）→ 原样上抛，交 worker 重试。
+    - plan 为空（冻结时本无 appearance_ref）→ 返回空，prompt 不声明外观图。
+
+    返回 (主推 primary 列表, contact sheet 源图列表)，元素 AppearanceRefInput。
+    模块级（storage 参数化）：生产与 Q0 回放共用同一口径（M4-5）。
+    """
+    from app.domains.rendering.control_bundle import AppearanceRefInput
+
+    if not _spec_uses_ai_control_renderer(spec):
+        return [], []
+    open_object = getattr(storage, "open_object", None) if storage else None
+    plan = list(getattr(spec.design, "appearance_delivery_plan", None) or [])
+    if not plan:
+        # 冻结时本无 appearance_ref：合法，返回空，prompt 不声明外观图。
+        return [], []
+    # plan 非空就必须完整物化——缺 storage/layout 不能静默丢图（否则带声明外观图的
+    # 冻结 prompt 调付费模型，图序错位）。fail-closed；StorageBackendError 由调用处上抛。
+    if not callable(open_object) or layout is None:
+        raise ControlMapBuildError(
+            "冻结 appearance_delivery_plan 非空但存储/布局不可用，无法物化外观图",
+            error_code=error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE,
+        )
+    furniture_artifacts = getattr(spec.design, "furniture_artifacts", None) or {}
+
+    def _snapshot_for(slot_id: str):
+        snapshots = furniture_artifacts.get(slot_id) or []
+        return next((s for s in snapshots if s.purpose == "appearance_ref"), None)
+
+    def _materialize(slot_id: str):
+        snapshot = _snapshot_for(slot_id)
+        if snapshot is None or not snapshot.object_path:
+            raise ControlMapBuildError(
+                f"冻结 appearance_ref 快照缺失: slot_id={slot_id!r}",
+                error_code=error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE,
+            )
+        try:
+            data = read_frozen_artifact(
+                storage,
+                snapshot.object_path,
+                snapshot.content_hash,
+                expected_byte_size=getattr(snapshot, "byte_size", None),
+            )
+        except StorageObjectNotFoundError as exc:
+            # 对象 404：确定性失败（不调用模型）。
+            raise ControlMapBuildError(
+                f"冻结 appearance_ref 对象不存在: slot_id={slot_id!r}",
+                error_code=error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE,
+            ) from exc
+        except FrozenArtifactTooLargeError as exc:
+            raise ControlMapBuildError(
+                f"冻结 appearance_ref 超过大小上限: slot_id={slot_id!r}",
+                error_code=error_codes.INPUT_CONTROL_MAP_FAILED,
+            ) from exc
+        # FrozenArtifactHashMismatchError 由调用方按 slot 语境包装；
+        # StorageBackendError（5xx/超时）不在此捕获——向上抛触发 worker 重试。
+        return snapshot, data
+
+    primary: list = []
+    sheet: list = []
+    for item in plan:
+        if item.delivery_kind == "primary":
+            slot_id = item.slot_ids[0]
+            name = item.furniture_names[0] if item.furniture_names else slot_id
+            try:
+                snapshot, data = _materialize(slot_id)
+            except FrozenArtifactHashMismatchError as exc:
+                raise ControlMapBuildError(
+                    f"appearance_ref hash 不一致: slot_id={slot_id!r}",
+                    error_code=error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
+                ) from exc
+            primary.append(
+                AppearanceRefInput(
+                    png_bytes=data,
+                    content_hash=snapshot.content_hash,
+                    width=int(getattr(snapshot, "width", 0) or 0),
+                    height=int(getattr(snapshot, "height", 0) or 0),
+                    object_path=snapshot.object_path,
+                    slot_id=slot_id,
+                    furniture_name=name,
+                )
+            )
+        else:  # contact_sheet：任一源图失败整张失败（禁缩水拼图）
+            name_by_slot = dict(zip(item.slot_ids, item.furniture_names, strict=False))
+            for slot_id in item.slot_ids:
+                try:
+                    snapshot, data = _materialize(slot_id)
+                except FrozenArtifactHashMismatchError as exc:
+                    raise ControlMapBuildError(
+                        f"appearance_ref(sheet) hash 不一致: slot_id={slot_id!r}",
+                        error_code=error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
+                    ) from exc
+                sheet.append(
+                    AppearanceRefInput(
+                        png_bytes=data,
+                        content_hash=snapshot.content_hash,
+                        width=int(getattr(snapshot, "width", 0) or 0),
+                        height=int(getattr(snapshot, "height", 0) or 0),
+                        object_path=snapshot.object_path,
+                        slot_id=slot_id,
+                        furniture_name=name_by_slot.get(slot_id, slot_id),
+                    )
+                )
+    return primary, sheet
+
+
+def _geometry_source_slots(
+    layout: FurnitureLayout | None, furniture_meshes: dict[str, object]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """M4-5/D4：semantic 图逐实例来源——(真几何 slot 列表, footprint 回退 slot 列表)。
+
+    真几何 = 有 ai_control mesh 且存在于 layout 的 slot；footprint = 其余 layout slot。
+    排序确定性，供 provenance 区分（spec §10 红线）。模块级：生产与 Q0 回放共用。
+    """
+    if layout is None:
+        return (), ()
+    layout_slots = {item.slot_id for item in layout.items}
+    real = tuple(sorted(s for s in furniture_meshes.keys() if s in layout_slots))
+    footprint = tuple(sorted(layout_slots - set(real)))
+    return real, footprint
+
+
+def _control_map_path(
+    job_id: str, scene_id: str, attempt_no: int, order: int, asset: ControlMapAsset
+) -> str:
+    """控制图对象存储路径（v3：按 order + role + map_id 摘要，同 role 多图不互覆）。
+
+    M4-4 修复：appearance_ref 多张同 role，旧路径 {attempt}-{role}.png 互相覆盖只留
+    最后一张。map_id 为 bundle 内唯一键，取其摘要入路径保证唯一且稳定（可复现）。
+    主渲染与 Q0 回放共用同一推导。
+    """
+    map_hash = hashlib.sha256(asset.map_id.encode("utf-8")).hexdigest()[:12]
+    return (
+        f"render-jobs/{job_id}/control-maps/{scene_id}/"
+        f"{attempt_no}-{order:02d}-{asset.role}-{map_hash}.png"
+    )
+
+
+def _materialized_sent_input(
+    assets: tuple[ControlMapAsset, ...] | list[ControlMapAsset],
+    *,
+    object_path_by_map_id: dict[str, str] | None = None,
+    real_geometry_slot_ids: tuple[str, ...] = (),
+    footprint_slot_ids: tuple[str, ...] = (),
+) -> MaterializedRenderInput:
+    """由实发 ControlMapAsset 生成唯一输入清单（provenance / Q0 / 图序同源）。"""
+    return MaterializedRenderInput.from_sent_assets(
+        assets,
+        object_path_by_map_id=object_path_by_map_id,
+        real_geometry_slot_ids=real_geometry_slot_ids,
+        footprint_slot_ids=footprint_slot_ids,
+    )
+
+
+def _asset_provenance_manifest(quality: dict) -> dict:
+    """资产 provenance：schema_version + 类型化 control_maps_sent。"""
+    manifest = {
+        "generation_attempt_id": quality.get("generation_attempt_id"),
+        "control_maps_sent": quality.get("control_maps_sent") or [],
+    }
+    schema = quality.get(CONTROL_MAPS_SENT_SCHEMA_VERSION_KEY)
+    if schema:
+        manifest[CONTROL_MAPS_SENT_SCHEMA_VERSION_KEY] = schema
+    return manifest
+
+
+def _inherited_generation_quality_context(
+    source: db_models.RenderAsset, *, renderer_config_hash: str
+) -> dict:
+    """repair B 继承源 generation 的 Q0 事实源，含 schema_version。"""
+    provenance = (
+        source.provenance_manifest_json
+        if isinstance(source.provenance_manifest_json, dict)
+        else {}
+    )
+    context = {
+        "render_input_hash": source.render_input_hash,
+        "renderer_config_hash": renderer_config_hash,
+        "generation_attempt_id": provenance.get("generation_attempt_id"),
+        "control_maps_sent": list(provenance.get("control_maps_sent") or []),
+    }
+    schema = provenance.get(CONTROL_MAPS_SENT_SCHEMA_VERSION_KEY)
+    if isinstance(schema, str) and schema.strip():
+        context[CONTROL_MAPS_SENT_SCHEMA_VERSION_KEY] = schema.strip()
+    return context
+
+
+# --- M4-5/P2-7：统一冻结产物读取器（生产渲染与 Q0 回放共用） ---
+
+
+class FrozenArtifactTooLargeError(RuntimeError):
+    """冻结产物字节数超过上限（防无界内存读取）。"""
+
+
+class FrozenArtifactHashMismatchError(RuntimeError):
+    """冻结产物实际 SHA-256 与冻结 content_hash 不一致（对象被覆盖/损坏）。"""
+
+    def __init__(self, object_path: str, expected: str, actual: str) -> None:
+        super().__init__(object_path)
+        self.object_path = object_path
+        self.expected = expected
+        self.actual = actual
+
+
+def read_frozen_artifact(
+    storage: Storage,
+    object_path: str,
+    expected_content_hash: str,
+    *,
+    expected_byte_size: int | None = None,
+    max_bytes: int = 64 * 1024 * 1024,
+) -> bytes:
+    """按冻结 object_path 读取产物并核对 SHA-256（+ 可选 byte_size），不相信裸路径。
+
+    异常分类（调用方据此区分瞬时/确定失败）：
+    - StorageObjectNotFoundError：对象 404（确定性，由调用方决定回退/失败）。
+    - StorageBackendError：5xx/超时（瞬时，向上抛触发 worker 重试）。
+    - FrozenArtifactTooLargeError / FrozenArtifactHashMismatchError：确定性内容问题。
+    禁止在 hash 不符后 re-resolve 当前 active artifact——冻结 path/hash 不得漂移。
+    """
+    import hmac
+
+    download = storage.open_object(object_path)
+    body = download.body
+    hasher = hashlib.sha256()
+    chunks: list[bytes] = []
+    total = 0
+    try:
+        while True:
+            chunk = body.read(1024 * 1024) if hasattr(body, "read") else bytes(body)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise FrozenArtifactTooLargeError(object_path)
+            hasher.update(chunk)
+            chunks.append(chunk)
+            if not hasattr(body, "read"):
+                break  # 非流式 body：一次性读完即退出
+    finally:
+        close = getattr(body, "close", None)
+        if callable(close):
+            close()
+    if expected_byte_size is not None and total != expected_byte_size:
+        # 大小不符先快速失败（不必再比 hash）；仍按内容问题处理。
+        raise FrozenArtifactHashMismatchError(
+            object_path, f"byte_size={expected_byte_size}", f"byte_size={total}"
+        )
+    actual = hasher.hexdigest()
+    if not hmac.compare_digest(actual, expected_content_hash or ""):
+        raise FrozenArtifactHashMismatchError(object_path, expected_content_hash, actual)
+    return b"".join(chunks)
 
 
 def _spatial_model_from_v2(spec: SceneSpecV2) -> SpatialModel:
@@ -455,6 +815,13 @@ class RenderPipeline:
                         ),
                         self.storage,
                     )
+                    furniture_meshes = self._load_furniture_meshes(frozen_spec)
+                    appearance_primary, appearance_sheet = self._load_appearance_refs(
+                        frozen_spec, layout
+                    )
+                    real_geo_slots, footprint_slots = self._geometry_source_slots(
+                        layout, furniture_meshes
+                    )
                     bundle = build_control_bundle(
                         scene_spatial_model,
                         scene.room_type,
@@ -489,6 +856,11 @@ class RenderPipeline:
                         camera_eye_height_m=camera_eye_height_m,
                         camera_target_height_m=camera_target_height_m,
                         camera_fov_horizontal_deg=camera_fov_horizontal_deg,
+                        furniture_meshes=furniture_meshes,
+                        appearance_primary=tuple(appearance_primary),
+                        appearance_sheet_refs=tuple(appearance_sheet),
+                        real_geometry_slot_ids=real_geo_slots,
+                        footprint_slot_ids=footprint_slots,
                     )
                 except ControlMapBuildError as error:
                     # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
@@ -551,22 +923,23 @@ class RenderPipeline:
                 # (input_control_map_failed),不留假痕、不调模型。
                 control_maps = []
                 delivery_failure = None
+                uploaded_path_by_map_id: dict[str, str] = {}
                 url_delivery_required = (
                     self.storage is not None
                     and capabilities is not None
                     and capabilities.supports_multi_image
                 )
                 if self.storage is not None:
-                    for asset in bundle.control_maps:
-                        control_path = (
-                            f"render-jobs/{job.id}/control-maps/"
-                            f"{scene.id}/{attempt_no}-{asset.role}.png"
+                    for order, asset in enumerate(bundle.control_maps):
+                        control_path = _control_map_path(
+                            job.id, scene.id, attempt_no, order, asset
                         )
                         # 留档上传(put_bytes)无条件全量执行——含 quality_only/
                         # archive_only 图;但**只有 DELIVERY_MODEL_INPUT 的图进
                         # 供应商请求**(control_maps)。阶段 C 的 instance 等质检/
                         # 留档图只上传留痕,误发会让供应商把质检图当成模型输入。
                         self.storage.put_bytes(control_path, "image/png", asset.png_bytes)
+                        uploaded_path_by_map_id[asset.map_id] = control_path
                         if asset.delivery != DELIVERY_MODEL_INPUT:
                             continue
                         object_error = self._control_object_error(
@@ -575,7 +948,7 @@ class RenderPipeline:
                         )
                         if object_error is not None:
                             delivery_failure = (
-                                asset.role,
+                                asset.map_id,
                                 object_error,
                                 "控制图对象写入后不可读取或内容不一致",
                             )
@@ -584,7 +957,7 @@ class RenderPipeline:
                         if control_url is None:
                             if url_delivery_required:
                                 delivery_failure = (
-                                    asset.role,
+                                    asset.map_id,
                                     error_codes.INPUT_CONTROL_MAP_SIGNATURE_FAILED,
                                     "控制图签名 URL 失败，无法投递 model_input",
                                 )
@@ -592,7 +965,7 @@ class RenderPipeline:
                             continue
                         control_maps.append(
                             AiRenderControlMap(
-                                name=asset.role, url=control_url,
+                                name=asset.map_id, url=control_url,
                                 content_type="image/png",
                                 size_bytes=len(asset.png_bytes), role=asset.role,
                                 object_path=control_path,
@@ -600,26 +973,53 @@ class RenderPipeline:
                             )
                         )
                 if delivery_failure is not None:
-                    failed_role, failure_code, failure_message = delivery_failure
+                    failed_map, failure_code, failure_message = delivery_failure
                     self._finalize_scene_failed(
                         scene, token,
-                        f"{failure_message}: role={failed_role}",
+                        f"{failure_message}: map_id={failed_map}",
                         failure_code=failure_code,
                         failure_origin="system",
                     )
                     self._notify_scene_progress()
                     continue
-                # #2 留痕口径:input_hash = 实发 hash——按**实际发送的控制图子集**
-                # (签名成功的 model_input 图)以 _derive_bundle_hash 推导;无 storage
-                # 时(control_maps 为空)实发即完整 bundle。同一份实发输入得到同一
-                # 个可追溯 hash。
-                sent_assets = tuple(
-                    asset
+                # 实发口径只能来自已生成可投递 URL 的 control_maps。存在
+                # model_input 却一张都发不出去（无 storage / 签名全失败）时，
+                # 禁止把完整 bundle 或未上传路径记成实发。
+                sent_by_id = {
+                    asset.map_id: asset for asset in bundle_for_model.control_maps
+                }
+                expected_model_input = [
+                    asset.map_id
                     for asset in bundle_for_model.control_maps
-                    if any(control.role == asset.role for control in control_maps)
+                    if asset.delivery == DELIVERY_MODEL_INPUT
+                ]
+                if expected_model_input and not control_maps:
+                    self._finalize_scene_failed(
+                        scene,
+                        token,
+                        "存在 model_input 控制图但无法生成可投递请求，禁止虚构实发清单",
+                        failure_code=error_codes.INPUT_CONTROL_MAP_FAILED,
+                        failure_origin="system",
+                    )
+                    self._notify_scene_progress()
+                    continue
+                sent_assets = tuple(
+                    sent_by_id[control.name]
+                    for control in control_maps
+                    if control.name in sent_by_id
                 )
-                if not sent_assets:
-                    sent_assets = bundle_for_model.control_maps
+                actual_map_ids = [control.name for control in control_maps]
+                planned_map_ids = planned_model_input_map_ids_from_spec(frozen_spec)
+                if planned_map_ids != actual_map_ids:
+                    self._finalize_scene_failed(
+                        scene,
+                        token,
+                        "冻结 Prompt 图序与实发 model_input 清单不一致",
+                        failure_code=error_codes.INPUT_CONTROL_MAP_FAILED,
+                        failure_origin="system",
+                    )
+                    self._notify_scene_progress()
+                    continue
                 input_hash = _derive_bundle_hash(
                     schema_version=bundle_for_model.schema_version,
                     scene_spec_hash=bundle_for_model.scene_spec_hash,
@@ -689,21 +1089,26 @@ class RenderPipeline:
             # B1.6 质量留痕上下文(B1.3 移交约定,纯增量):实发控制图集合与实发
             # input hash 在此刻已最终确定,随资产落库写入 Q0/Q1 对账所需列;
             # 不改变任何选择/状态语义。
-            sent_map_entries = [
-                {
-                    "role": sent.role,
-                    "delivery": sent.delivery,
-                    "content_hash": sent.content_hash,
-                }
-                for sent in sent_assets
-            ]
+            # M4-5/D4：sent_map_entries 携带来源语义——appearance_ref 的 slot_id/
+            # furniture_name/delivery_kind(primary/contact_sheet)、semantic 的
+            # real_geometry_slot_ids/footprint_slot_ids。Q0 只读 role/delivery/
+            # content_hash 三元组，新增来源字段向后兼容（不影响既有对账）。
+            # 详情页 URL 必须读实际上传 object_path（v3 路径含 order+map_id），
+            # 不得再按 {attempt}-{role}.png 反推。
+            materialized = _materialized_sent_input(
+                sent_assets,
+                object_path_by_map_id=uploaded_path_by_map_id,
+                real_geometry_slot_ids=real_geo_slots,
+                footprint_slot_ids=footprint_slots,
+            )
+            sent_payload = materialized.to_provenance()
             asset_quality_context = {
                 "render_input_hash": input_hash,
                 "renderer_config_hash": renderer_config_snapshot_hash(
                     job.renderer_config_snapshot_json
                 ),
                 "generation_attempt_id": attempt.id,
-                "control_maps_sent": sent_map_entries,
+                **sent_payload,
             }
 
             image_url: str | None = None
@@ -1239,10 +1644,7 @@ class RenderPipeline:
                 mime_type=result.mime_type,
                 render_input_hash=quality.get("render_input_hash"),
                 renderer_config_hash=quality.get("renderer_config_hash"),
-                provenance_manifest_json={
-                    "generation_attempt_id": quality.get("generation_attempt_id"),
-                    "control_maps_sent": quality.get("control_maps_sent") or [],
-                },
+                provenance_manifest_json=_asset_provenance_manifest(quality),
             )
         )
         self.db_session.flush()
@@ -1425,7 +1827,6 @@ class RenderPipeline:
         # 实发输入,不是 repair request):render_input_hash 与 control_maps_sent 复用
         # 源 candidate 的留痕——否则 Q0 拿 repair request hash/base_image 对 generation
         # 基准,必报 hash/control_map mismatch(审核 P1)。
-        source_quality = (source.provenance_manifest_json or {})
         b_id = self._store_candidate_asset(
             scene, image_url, result, attempt=attempt, variant="ai_repaired",
             object_path=(
@@ -1435,17 +1836,12 @@ class RenderPipeline:
                 if self.storage is not None
                 else None
             ),
-            asset_quality_context={
-                "render_input_hash": source.render_input_hash,
-                "renderer_config_hash": renderer_config_snapshot_hash(
+            asset_quality_context=_inherited_generation_quality_context(
+                source,
+                renderer_config_hash=renderer_config_snapshot_hash(
                     scene.render_job.renderer_config_snapshot_json
                 ),
-                # repair 的 generation 锚点指向初次 generation attempt(源 candidate 的
-                # provenance.generation_attempt_id),不是 repair attempt——Q0 只认
-                # attempt_type == "generation"(审核 P1)。
-                "generation_attempt_id": source_quality.get("generation_attempt_id"),
-                "control_maps_sent": source_quality.get("control_maps_sent") or [],
-            },
+            ),
         )
         self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=b_id)
         return b_id
@@ -1462,14 +1858,32 @@ class RenderPipeline:
         snapshot = self.backup_snapshot if kind == "backup" else self.model_snapshot
         # A2 必须发送与初次生成同源的冻结 ControlBundle（结构一致性的唯一来源）——
         # 缺 control_maps 会让阿里适配器退化为纯文本生成（审核 P1）。
-        bundle, control_maps, input_hash = self._regenerate_control_inputs(scene, kind)
-        # prompt delta：版本化重生成指令，确保 input hash 实质变化（禁止 seed 伪差异）。
+        bundle, control_maps, input_hash, frozen_prompt, frozen_negative = (
+            self._regenerate_control_inputs(scene, kind)
+        )
+        delivery_bundle = bundle_for_delivery(bundle) if bundle is not None else None
+        expected_model_input = (
+            [
+                asset.map_id
+                for asset in delivery_bundle.control_maps
+                if asset.delivery == DELIVERY_MODEL_INPUT
+            ]
+            if delivery_bundle is not None
+            else []
+        )
+        if expected_model_input and not control_maps:
+            raise RuntimeError("A2 存在 model_input 但无法生成可投递控制图")
+        # P1：A2 保留冻结 prompt（含 appearance_ref 逐图家具点名/图序说明），在其后
+        # 追加版本化重生成指令；否则供应商不知道每张 appearance_ref 对应哪件家具。
+        # negative_prompt 沿用冻结版（家具排他约束）。input_hash 仍取 bundle 口径
+        # （prompt delta 不进 hash，避免 A2 报 bundle_mismatch——见 _regenerate_control_inputs）。
         prompt = (
+            f"{frozen_prompt}\n\n"
             f"[regenerate-v1:{kind}] 重新生成该空间效果图，严格保持房间类型、"
-            "相机视角、墙体、门窗与核心家具位置不变。"
+            "相机视角、墙体、门窗与核心家具位置及上述外观参考图与家具的对应关系不变。"
         )
         attempt = self._start_attempt(
-            scene.id, self._next_attempt_no(scene.id), prompt, "",
+            scene.id, self._next_attempt_no(scene.id), prompt, frozen_negative,
             bundle.control_maps[0].content_hash if bundle.control_maps else None,
             attempt_type="generation",
             snapshot=snapshot or self.model_snapshot,
@@ -1480,6 +1894,7 @@ class RenderPipeline:
             room_type=scene.room_type,
             style_code=self._style_code_for_scene(scene),
             prompt=prompt,
+            negative_prompt=frozen_negative,
             control_maps=control_maps,
             requested_output_size=(
                 self._size_contract_for_job(scene.render_job).requested_output
@@ -1509,17 +1924,27 @@ class RenderPipeline:
                     scene.render_job.renderer_config_snapshot_json
                 ),
                 "generation_attempt_id": attempt.id,
-                "control_maps_sent": (
-                    [
-                        {
-                            "role": c.role,
-                            "delivery": c.delivery,
-                            "content_hash": bundle_asset.content_hash,
-                        }
-                        for c, bundle_asset in zip(control_maps, bundle.control_maps, strict=False)
-                    ]
-                    if bundle is not None
-                    else []
+                # 详情页直接读取上传时钉定的 object_path；order 为 model-input 序号。
+                **(
+                    _materialized_sent_input(
+                        tuple(
+                            {
+                                asset.map_id: asset
+                                for asset in delivery_bundle.control_maps
+                            }[control.name]
+                            for control in control_maps
+                        ),
+                        object_path_by_map_id={
+                            c.name: c.object_path
+                            for c in control_maps
+                            if c.object_path
+                        },
+                    ).to_provenance()
+                    if delivery_bundle is not None and control_maps
+                    else {
+                        CONTROL_MAPS_SENT_SCHEMA_VERSION_KEY: CONTROL_MAPS_SENT_SCHEMA_V3,
+                        "control_maps_sent": [],
+                    }
                 ),
             },
         )
@@ -1559,6 +1984,13 @@ class RenderPipeline:
             camera_target_height_m,
             camera_fov_horizontal_deg,
         ) = _spec_camera_render_parameters(frozen_spec)
+        furniture_meshes = self._load_furniture_meshes(frozen_spec)
+        appearance_primary, appearance_sheet = self._load_appearance_refs(
+            frozen_spec, layout
+        )
+        real_geo_slots, footprint_slots = self._geometry_source_slots(
+            layout, furniture_meshes
+        )
         bundle = build_control_bundle(
             spatial_model,
             scene.room_type,
@@ -1580,25 +2012,35 @@ class RenderPipeline:
             camera_eye_height_m=camera_eye_height_m,
             camera_target_height_m=camera_target_height_m,
             camera_fov_horizontal_deg=camera_fov_horizontal_deg,
+            furniture_meshes=furniture_meshes,
+            appearance_primary=tuple(appearance_primary),
+            appearance_sheet_refs=tuple(appearance_sheet),
+            real_geometry_slot_ids=real_geo_slots,
+            footprint_slot_ids=footprint_slots,
         )
         control_maps = self._sign_control_maps(job, scene, bundle, self._next_attempt_no(scene.id))
         # A2 input_hash 与 Q0 契约一致:重建 bundle 的 _derive_bundle_hash(与初次生成
         # 同一实发口径),Q0 据此对账。prompt delta 只记 attempt.prompt,不进入控制
         # 输入 hash(审核 P1:包装 regenerate_kind 会让 A2 报 bundle_mismatch)。
         input_hash = bundle_for_delivery(bundle).bundle_hash
-        return bundle, control_maps, input_hash
+        frozen_prompt = getattr(frozen_spec.design, "frozen_prompt", "") or ""
+        frozen_negative = getattr(frozen_spec.design, "frozen_negative_prompt", "") or ""
+        return bundle, control_maps, input_hash, frozen_prompt, frozen_negative
 
     def _sign_control_maps(self, job, scene, bundle, attempt_no: int) -> list:
-        """与初次生成同源的 control_maps 签名投递（URL 失败即确定性失败）。"""
+        """与初次生成同源的 control_maps 签名投递（URL 失败即确定性失败）。
+
+        M4-4/P1 修复：多张 appearance_ref 同 role，旧路径 {attempt}-{role}.png 互相
+        覆盖、name=role 无法区分。改用 _control_map_path（order+role+map_id 摘要）+
+        bundle_for_delivery（只发 model_input，剔除 quality_only instance），name 用
+        map_id——与初次生成、Q0 对账同一身份契约。
+        """
         control_maps = []
         if self.storage is None:
             return control_maps
-        for asset in bundle.control_maps:
-            if asset.delivery != DELIVERY_MODEL_INPUT:
-                continue
-            control_path = (
-                f"render-jobs/{job.id}/control-maps/{scene.id}/{attempt_no}-{asset.role}.png"
-            )
+        delivery_bundle = bundle_for_delivery(bundle)
+        for order, asset in enumerate(delivery_bundle.control_maps):
+            control_path = _control_map_path(job.id, scene.id, attempt_no, order, asset)
             self.storage.put_bytes(control_path, "image/png", asset.png_bytes)
             object_error = self._control_object_error(
                 control_path,
@@ -1606,17 +2048,17 @@ class RenderPipeline:
             )
             if object_error is not None:
                 raise RuntimeError(
-                    f"{object_error}: execute 控制图对象预检失败: role={asset.role}"
+                    f"{object_error}: execute 控制图对象预检失败: map_id={asset.map_id}"
                 )
             control_url = self._control_signed_url(control_path)
             if control_url is None:
                 raise RuntimeError(
                     f"{error_codes.INPUT_CONTROL_MAP_SIGNATURE_FAILED}: "
-                    f"execute 全局重生成控制图签名失败: role={asset.role}"
+                    f"execute 全局重生成控制图签名失败: map_id={asset.map_id}"
                 )
             control_maps.append(
                 AiRenderControlMap(
-                    name=asset.role, url=control_url, content_type="image/png",
+                    name=asset.map_id, url=control_url, content_type="image/png",
                     size_bytes=len(asset.png_bytes), role=asset.role,
                     object_path=control_path,
                     delivery=asset.delivery,
@@ -1651,10 +2093,7 @@ class RenderPipeline:
                 mime_type=result.mime_type,
                 render_input_hash=quality.get("render_input_hash"),
                 renderer_config_hash=quality.get("renderer_config_hash"),
-                provenance_manifest_json={
-                    "generation_attempt_id": quality.get("generation_attempt_id"),
-                    "control_maps_sent": quality.get("control_maps_sent") or [],
-                },
+                provenance_manifest_json=_asset_provenance_manifest(quality),
             )
         )
         self.db_session.flush()
@@ -1825,10 +2264,7 @@ class RenderPipeline:
                 mime_type=result.mime_type,
                 render_input_hash=quality.get("render_input_hash"),
                 renderer_config_hash=quality.get("renderer_config_hash"),
-                provenance_manifest_json={
-                    "generation_attempt_id": quality.get("generation_attempt_id"),
-                    "control_maps_sent": quality.get("control_maps_sent") or [],
-                },
+                provenance_manifest_json=_asset_provenance_manifest(quality),
             )
         )
         # 阶段一单 attempt 即选中;择优随 OPT3-1 VLM / OPT2-7 双机位启用
@@ -1919,9 +2355,7 @@ class RenderPipeline:
                     mime_type=result.mime_type,
                     render_input_hash=quality.get("render_input_hash"),
                     renderer_config_hash=quality.get("renderer_config_hash"),
-                    provenance_manifest_json={
-                        "control_maps_sent": quality.get("control_maps_sent") or [],
-                    },
+                    provenance_manifest_json=_asset_provenance_manifest(quality),
                 )
             )
         self.db_session.commit()
@@ -2356,6 +2790,25 @@ class RenderPipeline:
                 f"(scene_spec_snapshot_id={scene.scene_spec_snapshot_id}): "
                 f"{error.__class__.__name__}: {error}"
             ) from error
+
+    def _load_furniture_meshes(self, spec: SceneSpecV2) -> dict[str, GlbMesh]:
+        """薄包装：委托模块级 `_load_furniture_meshes_from_storage`（生产/Q0 回放同口径）。"""
+        return _load_furniture_meshes_from_storage(self.storage, spec)
+
+    def _load_appearance_refs(
+        self,
+        spec: SceneSpecV2,
+        layout: FurnitureLayout | None,
+    ) -> tuple[list, list]:
+        """薄包装：委托模块级 `_load_appearance_refs_from_storage`（生产/Q0 回放同口径）。"""
+        return _load_appearance_refs_from_storage(self.storage, spec, layout)
+
+    @staticmethod
+    def _geometry_source_slots(
+        layout: FurnitureLayout | None, furniture_meshes: dict[str, object]
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """薄包装：委托模块级 `_geometry_source_slots`（生产/Q0 回放同口径）。"""
+        return _geometry_source_slots(layout, furniture_meshes)
 
     def _validate_v2_runtime_contract(
         self,

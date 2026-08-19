@@ -1,5 +1,6 @@
 from dataclasses import replace
 
+from app.domains.rendering.control_bundle import CONTROL_RENDERER_VERSION_V6
 from app.domains.scenes.builder import SceneSpecBuildInput
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.schemas import ValueSource
@@ -46,7 +47,7 @@ def test_v2_freezes_canonical_opening_and_complete_input_recipe(
     )
 
     assert isinstance(spec, SceneSpecV2)
-    assert spec.metadata.schema_version == 2
+    assert spec.metadata.schema_version == 3
     assert spec.metadata.content_hash
     assert spec.metadata.input_contract == contract
     opening = next(
@@ -89,3 +90,107 @@ def test_v2_recipe_version_changes_content_hash(
     )
 
     assert first.metadata.content_hash != changed.metadata.content_hash
+
+
+def test_v2_freezes_explicit_appearance_delivery_plan(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    """M4-5/P1-6：冻结时一次 top-K 落定显式 plan，写入 spec，prompt 图号同源。"""
+    from app.domains.rendering.control_bundle import appearance_primary_map_id
+    from app.domains.scenes.builder import SlotArtifactRef, SlotAssetResolution
+
+    rect_input = current_v2_input(rect_input)
+    contract = _contract(rect_input).model_copy(
+        update={"control_renderer_version": CONTROL_RENDERER_VERSION_V6}
+    )
+
+    def _appearance_ref(slot_id: str) -> SlotArtifactRef:
+        return SlotArtifactRef(
+            purpose="appearance_ref",
+            content_hash="b" * 64,
+            object_path=f"assets/{slot_id}.webp",
+            mime_type="image/webp",
+            byte_size=100,
+        )
+
+    slot_bindings = {
+        item.slot_id: SlotAssetResolution(
+            asset_id=f"asset-{item.slot_id}",
+            design_asset_version_id=f"version-{item.slot_id}",
+            resolved=True,
+            artifacts=(_appearance_ref(item.slot_id),),
+        )
+        for item in rect_input.furniture_layout.items
+    }
+    inp = replace(rect_input, slot_bindings=slot_bindings)
+
+    spec = build_scene_spec_v2(
+        inp,
+        input_contract=contract,
+        style_name="现代简约",
+        room_type="客厅",
+    )
+
+    plan = spec.design.appearance_delivery_plan
+    # 两件家具都有 appearance_ref → 全部进 primary（< TOP_K）
+    assert len(plan) == 2
+    # 底面积大的沙发（2200×900）排前
+    assert plan[0].furniture_names == ["沙发"]
+    assert plan[0].delivery_kind == "primary"
+    assert plan[0].map_id == appearance_primary_map_id(plan[0].slot_ids[0])
+    assert plan[1].furniture_names == ["茶几"]
+    # 每个 map_id 唯一且与 slot 对应
+    assert plan[0].map_id != plan[1].map_id
+    # prompt 图号与 plan 同源（点名顺序一致）
+    assert "沙发" in spec.design.frozen_prompt
+    assert spec.design.frozen_prompt.index("沙发") < spec.design.frozen_prompt.index("茶几")
+
+
+def test_v2_empty_plan_when_no_appearance_ref(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    """M4-5/P1-6：冻结时无 appearance_ref → plan 为空（合法），仍可渲染。"""
+    rect_input = current_v2_input(rect_input)
+    contract = _contract(rect_input)
+    spec = build_scene_spec_v2(
+        rect_input,
+        input_contract=contract,
+        style_name="现代简约",
+        room_type="客厅",
+    )
+    assert spec.design.appearance_delivery_plan == []
+
+
+def test_v5_freeze_omits_appearance_plan_despite_artifacts(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    """M4-5 在线闸：v5 冻结即使有 appearance_ref 也不写入投递计划。"""
+    from app.domains.scenes.builder import SlotArtifactRef, SlotAssetResolution
+
+    rect_input = current_v2_input(rect_input)
+    contract = _contract(rect_input)
+    assert contract.control_renderer_version == "control-renderer-v5"
+    slot_bindings = {
+        item.slot_id: SlotAssetResolution(
+            asset_id=f"asset-{item.slot_id}",
+            design_asset_version_id=f"version-{item.slot_id}",
+            resolved=True,
+            artifacts=(
+                SlotArtifactRef(
+                    purpose="appearance_ref",
+                    content_hash="b" * 64,
+                    object_path=f"assets/{item.slot_id}.webp",
+                    mime_type="image/webp",
+                    byte_size=100,
+                ),
+            ),
+        )
+        for item in rect_input.furniture_layout.items
+    }
+    spec = build_scene_spec_v2(
+        replace(rect_input, slot_bindings=slot_bindings),
+        input_contract=contract,
+        style_name="现代简约",
+        room_type="客厅",
+    )
+    assert spec.design.appearance_delivery_plan == []

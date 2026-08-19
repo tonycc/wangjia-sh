@@ -107,3 +107,4 @@ def test_ready_asset_disambiguates_multiple_profiles(db_session: Session) -> Non
     # 当前 profile 的任务应优先（seed_ready_asset 用的是 derivation_profile_hash()）
     assert ready[0].preview_lod.byte_size == 2_000_000
     assert ready[0].preview_lod.id == "artifact-preview_lod1"
+    assert ready[0].derivation_job_id == f"job-{asset.id}"

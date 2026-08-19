@@ -18,8 +18,17 @@ from app.domains.rendering.furniture_layout import (
     layout_structure_hash,
     solve_room_layout,
 )
+from app.domains.rendering.perspective import (
+    CameraPlacementError,
+    camera_obstacles_for_layout,
+    preview_placeholder_camera_xy,
+    structural_camera_obstacles,
+)
 from app.domains.rendering.structure_validation import structure_snapshot_source
-from app.domains.rendering.viewport_contract import build_camera_viewport_contract
+from app.domains.rendering.viewport_contract import (
+    build_camera_viewport_contract,
+    render_size_contract,
+)
 from app.domains.scene_compiler.canonical import sha256_hex
 from app.domains.scene_compiler.catalog import (
     load_ready_design_assets,
@@ -34,6 +43,8 @@ from app.domains.scene_compiler.schemas import (
     ARTIFACT_KIND_PREVIEW,
     COMPILER_VERSION,
     CompiledPreviewArtifactResponse,
+    DesignAssetBindingResponse,
+    PreviewManifestResponse,
     PreviewManifestV1,
 )
 from app.domains.scenes.builder import SceneSpecBuildInput
@@ -225,7 +236,8 @@ class SceneCompilerService:
         """免费 3D 预览：直接由结构快照 + 布局覆盖编译单房间 preview artifact。
 
         不创建 RenderJob、不扣额度、不触发 AI。预览是自由漫游场景，相机由客户端
-        漫游决定，这里用房间几何中心合成占位机位仅为满足 SceneSpecV2 冻结契约。
+        漫游决定；占位机位仅为满足 SceneSpecV2 冻结契约。优先启发式安全机位，
+        密铺房间没有可出图机位时仍编译 GLB，避免出图校验把预览打成 500。
         产物按 scene_spec_content_hash 幂等缓存：布局/结构未变则复用，变了重编译。
         """
         structure_snapshot = self.db_session.get(
@@ -273,23 +285,55 @@ class SceneCompilerService:
             item.slot_id for item in fixed_items if item.slot_id in known_slots
         )
 
-        # 占位机位：房间多边形中心，满足 SceneSpecV2 冻结契约；客户端漫游不使用它。
-        xs = [p.x for p in target_room.polygon]
-        ys = [p.y for p in target_room.polygon]
-        cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-        camera_xy = ((cx - 300.0, cy - 300.0), (cx + 300.0, cy + 300.0))
-        viewport_contract = build_camera_viewport_contract(
-            room=target_room,
-            spatial_model=spatial_model,
-            layout=layout,
-            structure_hash=structure_hash,
-            layout_revision=layout_revision,
-            camera_preset_id=f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}",
-            camera_xy=camera_xy,
-            eye_height_mm=1600.0,
-            target_height_mm=1000.0,
-            fov_horizontal_deg=65.0,
-        )
+        # 占位机位只为冻结契约；客户端漫游不使用它。
+        if len(target_room.polygon) < 3:
+            raise SceneCompilerError(
+                "room_polygon_invalid",
+                f"room {room_id!r} polygon invalid",
+            )
+        size_contract = render_size_contract()
+        preview_obstacles = [
+            *camera_obstacles_for_layout(layout),
+            *structural_camera_obstacles(spatial_model, target_room),
+        ]
+        try:
+            camera_xy, placement_validated = preview_placeholder_camera_xy(
+                target_room,
+                width=size_contract.logical_viewport[0],
+                height=size_contract.logical_viewport[1],
+                obstacles=preview_obstacles,
+            )
+        except CameraPlacementError as exc:
+            raise SceneCompilerError("no_safe_preview_camera", str(exc)) from exc
+        try:
+            viewport_contract = build_camera_viewport_contract(
+                room=target_room,
+                spatial_model=spatial_model,
+                layout=layout,
+                structure_hash=structure_hash,
+                layout_revision=layout_revision,
+                camera_preset_id=f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}",
+                camera_xy=camera_xy,
+                eye_height_mm=1600.0,
+                target_height_mm=1000.0,
+                fov_horizontal_deg=65.0,
+                validate_placement=placement_validated,
+            )
+        except CameraPlacementError:
+            viewport_contract = build_camera_viewport_contract(
+                room=target_room,
+                spatial_model=spatial_model,
+                layout=layout,
+                structure_hash=structure_hash,
+                layout_revision=layout_revision,
+                camera_preset_id=f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}",
+                camera_xy=camera_xy,
+                eye_height_mm=1600.0,
+                target_height_mm=1000.0,
+                fov_horizontal_deg=65.0,
+                validate_placement=False,
+            )
+            placement_validated = False
 
         build_input = SceneSpecBuildInput(
             structure_snapshot_id=structure_snapshot.id,
@@ -299,6 +343,7 @@ class SceneCompilerService:
             furniture_layout=layout,
             camera_xy=camera_xy,
             viewport_contract=viewport_contract,
+            relax_camera_validation=not placement_validated,
             output_width=viewport_contract.logical_viewport.width,
             output_height=viewport_contract.logical_viewport.height,
             user_override_slot_ids=user_override_slot_ids,
@@ -405,6 +450,104 @@ class SceneCompilerService:
             f"unsupported storage body for {path}",
         )
 
+    def _issue_manifest_binding_tokens(
+        self,
+        *,
+        tenant_id: str,
+        scene_spec_snapshot_id: str,
+        target_room_id: str,
+        bindings,
+    ) -> dict[str, str]:
+        """响应边界为 manifest 绑定签发 binding_token（M4-6，不进任何内容 hash）。
+
+        token 上下文取自冻结 spec（structure_snapshot_id / room_id /
+        layout_revision），与渲染提交时 freezing 的校验上下文一致。resolved 绑定
+        用 manifest 已钉定的 derivation_job_id 装载快照签发；unresolved 用全 null
+        产物集签发。返回 slot_id -> token。spec 快照缺失且存在绑定时 fail-closed
+        （binding_token_context_missing），禁止下发空 token。
+        """
+        from app.core.config import get_settings
+        from app.domains.design_assets.active_artifacts import (
+            BINDING_TOKEN_PURPOSES,
+            resolve_snapshot_for_derivation_job,
+        )
+        from app.domains.design_assets.binding_token import (
+            binding_token_document,
+            compute_binding_token,
+        )
+        from app.domains.design_assets.models import DesignAsset
+        from app.domains.scenes.service import (
+            SceneSpecSnapshotNotFoundError,
+            SceneSpecSnapshotService,
+        )
+
+        try:
+            spec = SceneSpecSnapshotService(self.db_session).load_spec(
+                tenant_id=tenant_id, snapshot_id=scene_spec_snapshot_id
+            )
+        except SceneSpecSnapshotNotFoundError:
+            # 预览 artifact 必伴随 spec 快照。缺失时无法签发与冻结校验同源的 token，
+            # fail-closed：禁止下发空 token 让客户端误以为可提交。
+            if not bindings:
+                return {}
+            raise SceneCompilerError(
+                "binding_token_context_missing",
+                f"scene spec snapshot {scene_spec_snapshot_id} missing; "
+                "cannot issue binding_token",
+            ) from None
+        structure_snapshot_id = spec.metadata.structure_snapshot_id
+        layout_revision = int(spec.metadata.layout_revision)
+        secret = get_settings().jwt_secret_key
+
+        tokens: dict[str, str] = {}
+        for binding in bindings:
+            resolved = (
+                binding.status == "resolved" and binding.design_asset_id is not None
+            )
+            snapshot = None
+            job_id = getattr(binding, "derivation_job_id", None)
+            if resolved:
+                asset = self.db_session.get(DesignAsset, binding.design_asset_id)
+                if asset is None or not isinstance(job_id, str) or not job_id:
+                    raise SceneCompilerError(
+                        "binding_token_snapshot_drift",
+                        f"slot {binding.slot_id}: resolved 绑定缺少 derivation_job_id",
+                    )
+                snapshot = resolve_snapshot_for_derivation_job(
+                    self.db_session, asset, job_id
+                )
+                if not snapshot.resolved:
+                    raise SceneCompilerError(
+                        "binding_token_snapshot_drift",
+                        f"slot {binding.slot_id}: 钉定派生任务 {job_id} 无法装载",
+                    )
+            snap_ok = snapshot is not None and snapshot.resolved
+            artifact_hashes = (
+                snapshot.artifact_hashes()
+                if snap_ok
+                else {key: None for key in BINDING_TOKEN_PURPOSES}
+            )
+            document = binding_token_document(
+                tenant_id=tenant_id,
+                structure_snapshot_id=structure_snapshot_id,
+                room_id=target_room_id,
+                slot_id=binding.slot_id,
+                status="resolved" if snap_ok else "unresolved",
+                asset_id=binding.design_asset_id if snap_ok else None,
+                design_asset_version_id=(
+                    snapshot.design_asset_version_id if snap_ok else None
+                ),
+                derivation_job_id=snapshot.derivation_job_id if snap_ok else None,
+                profile_hash=snapshot.profile_hash if snap_ok else None,
+                artifact_hashes=artifact_hashes,
+                unresolved_reason=(
+                    None if snap_ok else (binding.reason_code or "no_match")
+                ),
+                layout_revision=layout_revision,
+            )
+            tokens[binding.slot_id] = compute_binding_token(document, secret)
+        return tokens
+
     def _to_response(
         self, row: CompiledSceneArtifact, *, reused: bool
     ) -> CompiledPreviewArtifactResponse:
@@ -493,20 +636,39 @@ class SceneCompilerService:
                 else None
             )
 
-        translated_bindings = [
-            binding.model_copy(
-                update={
-                    "preview_lod": _tx(binding.preview_lod),
-                    "render_lod": _tx(binding.render_lod),
-                    "preview_lod1": _tx(binding.preview_lod1),
-                    "preview_lod2": _tx(binding.preview_lod2),
-                    "plan_2d": _tx(binding.plan_2d),
-                }
+        # M4-6 响应边界动态签发 binding_token：token 不写入持久化 canonical
+        # manifest、不参与任何内容指纹 hash，仅下发客户端原样回传。
+        binding_tokens = self._issue_manifest_binding_tokens(
+            tenant_id=row.tenant_id,
+            scene_spec_snapshot_id=row.scene_spec_snapshot_id,
+            target_room_id=manifest.target_room_id,
+            bindings=manifest.furniture_bindings,
+        )
+        translated_bindings = []
+        for binding in manifest.furniture_bindings:
+            token = binding_tokens.get(binding.slot_id, "").strip()
+            if not token:
+                raise SceneCompilerError(
+                    "binding_token_issue_failed",
+                    f"slot {binding.slot_id}: 无法签发 binding_token",
+                )
+            translated_bindings.append(
+                DesignAssetBindingResponse(
+                    **{
+                        **binding.model_dump(mode="python"),
+                        "preview_lod": _tx(binding.preview_lod),
+                        "render_lod": _tx(binding.render_lod),
+                        "preview_lod1": _tx(binding.preview_lod1),
+                        "preview_lod2": _tx(binding.preview_lod2),
+                        "plan_2d": _tx(binding.plan_2d),
+                        "binding_token": token,
+                    }
+                )
             )
-            for binding in manifest.furniture_bindings
-        ]
-        response_manifest = manifest.model_copy(
-            update={"furniture_bindings": translated_bindings}
+        dumped = manifest.model_dump(mode="python", exclude={"furniture_bindings"})
+        response_manifest = PreviewManifestResponse(
+            **dumped,
+            furniture_bindings=translated_bindings,
         )
         return CompiledPreviewArtifactResponse(
             artifact_id=row.id,

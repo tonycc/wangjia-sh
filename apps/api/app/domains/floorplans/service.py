@@ -603,7 +603,12 @@ class FloorPlanService:
                 skipped=layout.skipped,
             ))
 
-        asset_bindings = self._resolve_layout_asset_bindings(rooms)
+        asset_bindings = self._resolve_layout_asset_bindings(
+            rooms,
+            structure_snapshot_id=snapshot_id,
+            layout_revision=revision,
+            tenant_id=tenant_id,
+        )
         return StructureLayoutResponse(
             structure_snapshot_id=snapshot_id, structure_hash=structure_hash,
             schema_version=SCHEMA_VERSION, rooms=rooms,
@@ -612,7 +617,12 @@ class FloorPlanService:
         )
 
     def _resolve_layout_asset_bindings(
-        self, rooms: list[RoomLayoutView]
+        self,
+        rooms: list[RoomLayoutView],
+        *,
+        structure_snapshot_id: str,
+        layout_revision: int,
+        tenant_id: str,
     ) -> list[LayoutAssetBinding]:
         """按 slot 解析 2D 展示用资产绑定；无 design_model_storage 时跳过(不阻塞布局)。
 
@@ -622,7 +632,7 @@ class FloorPlanService:
         if self.design_model_storage is None:
             return []
         ready_assets = load_ready_design_assets(
-            self.db_session, tenant_id=DEFAULT_TENANT_ID
+            self.db_session, tenant_id=tenant_id
         )
         bindings: list[LayoutAssetBinding] = []
         for room in rooms:
@@ -649,9 +659,88 @@ class FloorPlanService:
                         content_version=binding.content_version,
                         plan_2d=self._layout_lod(binding.plan_2d),
                         preview_lod2=self._layout_lod(binding.preview_lod2),
+                        derivation_job_id=binding.derivation_job_id,
+                        binding_token=self._issue_binding_token(
+                            binding,
+                            structure_snapshot_id=structure_snapshot_id,
+                            room_id=room.room_id,
+                            layout_revision=layout_revision,
+                            tenant_id=tenant_id,
+                        ),
                     )
                 )
         return bindings
+
+    def _issue_binding_token(
+        self,
+        binding,
+        *,
+        structure_snapshot_id: str,
+        room_id: str,
+        layout_revision: int,
+        tenant_id: str,
+    ) -> str:
+        """按完整绑定快照签发不透明 binding_token（M4-6/P1-6 fail-closed）。
+
+        resolved：解析 asset 的 version+derivation job+profile+全 artifact 集后签发；
+        unresolved：仅覆盖 slot/structure/layout 上下文 + reason + recipe 版本。
+        客户端原样回传，服务端提交时重算校验，检测预览后的任何漂移。
+        """
+        from app.core.config import get_settings
+        from app.db import models as db_models  # noqa: F401  (类型参考)
+        from app.domains.design_assets.active_artifacts import (
+            BINDING_TOKEN_PURPOSES,
+            resolve_snapshot_for_derivation_job,
+        )
+        from app.domains.design_assets.binding_token import (
+            binding_token_document,
+            compute_binding_token,
+        )
+        from app.domains.design_assets.models import DesignAsset
+
+        secret = get_settings().jwt_secret_key
+        snapshot = None
+        job_id = getattr(binding, "derivation_job_id", None)
+        if binding.status == "resolved" and binding.design_asset_id:
+            asset = self.db_session.get(DesignAsset, binding.design_asset_id)
+            if asset is not None and isinstance(job_id, str) and job_id:
+                snapshot = resolve_snapshot_for_derivation_job(
+                    self.db_session, asset, job_id
+                )
+                if not snapshot.resolved:
+                    snapshot = None
+        if snapshot is not None and snapshot.resolved:
+            artifact_hashes = snapshot.artifact_hashes()
+            document = binding_token_document(
+                tenant_id=tenant_id,
+                structure_snapshot_id=structure_snapshot_id,
+                room_id=room_id,
+                slot_id=binding.slot_id,
+                status="resolved",
+                asset_id=binding.design_asset_id,
+                design_asset_version_id=snapshot.design_asset_version_id,
+                derivation_job_id=snapshot.derivation_job_id,
+                profile_hash=snapshot.profile_hash,
+                artifact_hashes=artifact_hashes,
+                layout_revision=layout_revision,
+            )
+        else:
+            # unresolved（或 resolved 但快照缺失）：不携带资产身份，仅钉上下文+原因。
+            document = binding_token_document(
+                tenant_id=tenant_id,
+                structure_snapshot_id=structure_snapshot_id,
+                room_id=room_id,
+                slot_id=binding.slot_id,
+                status="unresolved",
+                asset_id=None,
+                design_asset_version_id=None,
+                derivation_job_id=None,
+                profile_hash=None,
+                artifact_hashes={key: None for key in BINDING_TOKEN_PURPOSES},
+                unresolved_reason=binding.reason_code,
+                layout_revision=layout_revision,
+            )
+        return compute_binding_token(document, secret)
 
     def _layout_lod(self, lod) -> LayoutAssetLod | None:  # noqa: ANN001
         if lod is None:

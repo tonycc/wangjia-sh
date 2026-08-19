@@ -97,6 +97,7 @@ class FurnitureItem:
     depth_mm: int         # 进深(法向)
     height_mm: int
     orientation_deg: float  # 家具正面朝向(0=+x,逆时针);靠墙家具朝房间内(墙内法向)
+    asset_id: str | None = None  # 绑定的设计资产（D1 穿透;布局求解阶段为 None）
 
     def to_dict(self) -> dict:
         return {
@@ -104,6 +105,7 @@ class FurnitureItem:
             "x_mm": round(self.x_mm, 1), "y_mm": round(self.y_mm, 1),
             "width_mm": self.width_mm, "depth_mm": self.depth_mm,
             "height_mm": self.height_mm, "orientation_deg": round(self.orientation_deg, 1),
+            "asset_id": self.asset_id,
         }
 
 

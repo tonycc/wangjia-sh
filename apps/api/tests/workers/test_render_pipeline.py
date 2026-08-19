@@ -263,7 +263,11 @@ def test_render_pipeline_marks_job_succeeded_when_all_scenes_succeed(
     user: db_models.User,
 ) -> None:
     job_id = create_render_job(db_session, user)
-    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=FakeAiRenderAdapter(),
+        storage=RecordingStorage(),
+    )
 
     pipeline.run(job_id)
 
@@ -291,6 +295,7 @@ def test_render_pipeline_marks_job_partial_ready_when_some_scenes_fail(
     pipeline = RenderPipeline(
         db_session=db_session,
         renderer=FakeAiRenderAdapter(failing_room_types={"master_bedroom"}),
+        storage=RecordingStorage(),
     )
 
     pipeline.run(job_id)
@@ -324,6 +329,7 @@ def test_render_pipeline_marks_job_failed_when_all_scenes_fail(
     pipeline = RenderPipeline(
         db_session=db_session,
         renderer=FakeAiRenderAdapter(failing_room_types={"living_room", "master_bedroom"}),
+        storage=RecordingStorage(),
     )
 
     pipeline.run(job_id)
@@ -504,7 +510,11 @@ def test_render_pipeline_commits_rendering_progress_for_polling(
 
     pipeline_session = session_factory()
     try:
-        RenderPipeline(db_session=pipeline_session, renderer=ObservingRenderer()).run(job_id)
+        RenderPipeline(
+            db_session=pipeline_session,
+            renderer=ObservingRenderer(),
+            storage=RecordingStorage(),
+        ).run(job_id)
     finally:
         pipeline_session.close()
         engine.dispose()
@@ -532,7 +542,11 @@ def test_render_pipeline_uses_uuid_sized_asset_ids(
     user: db_models.User,
 ) -> None:
     job_id = create_render_job(db_session, user)
-    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=FakeAiRenderAdapter(),
+        storage=RecordingStorage(),
+    )
 
     pipeline.run(job_id)
 
@@ -598,9 +612,10 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
     control_paths = [p for p, _, _ in stored_objects if "/control-maps/" in p]
     assert len(control_paths) == 6
     assert all(p.endswith(".png") for p in control_paths)
-    assert any(p.endswith("-whitebox.png") for p in control_paths)
-    assert any(p.endswith("-semantic.png") for p in control_paths)
-    assert any(p.endswith("-instance.png") for p in control_paths)
+    # v3 路径 {attempt}-{order:02d}-{role}-{map_hash}.png：按 role 段匹配。
+    assert any("-whitebox-" in p for p in control_paths)
+    assert any("-semantic-" in p for p in control_paths)
+    assert any("-instance-" in p for p in control_paths)
     assert len(captured_requests) == 2
     for request in captured_requests:
         # 阶段 D:control_image_bytes 已删除,多图经 control_maps 投递(URL)
@@ -679,6 +694,7 @@ def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensi
         db_session=db_session,
         renderer=TinyRenderer(),
         quality_checker=BasicQualityChecker(min_width=512, min_height=512),
+        storage=RecordingStorage(),
     )
 
     pipeline.run(job_id)
@@ -721,6 +737,7 @@ def test_render_pipeline_marks_scene_failed_when_quality_rejects_missing_image_d
         db_session=db_session,
         renderer=MissingImageRenderer(),
         quality_checker=BasicQualityChecker(),
+        storage=RecordingStorage(),
     )
 
     pipeline.run(job_id)
@@ -1249,7 +1266,11 @@ def test_render_pipeline_fences_out_reclaimed_scene(tmp_path) -> None:
 
     pipeline_session = session_factory()
     try:
-        RenderPipeline(db_session=pipeline_session, renderer=ReclaimingRenderer()).run(job_id)
+        RenderPipeline(
+            db_session=pipeline_session,
+            renderer=ReclaimingRenderer(),
+            storage=RecordingStorage(),
+        ).run(job_id)
     finally:
         pipeline_session.close()
         engine.dispose()
@@ -1283,7 +1304,11 @@ def test_scene_claim_and_finalize_refresh_job_heartbeat(
     job.status = RenderJobStatus.RENDERING.value
     db_session.commit()
 
-    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=FakeAiRenderAdapter(),
+        storage=RecordingStorage(),
+    )
     token = "token-heartbeat"
     # sqlite 的 DateTime(timezone=True) 回读为 naive,故用 naive 陈旧值比较(生产 Postgres 为 aware)
     stale = datetime(2020, 1, 1)  # noqa: DTZ001
@@ -1334,7 +1359,11 @@ def test_malformed_execute_snapshot_fails_closed_before_asset_selection(
     job.renderer_config_snapshot_json = {"recovery": {"mode": "execute"}}
     db_session.commit()
 
-    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=FakeAiRenderAdapter(),
+        storage=RecordingStorage(),
+    )
     token = "token-invalid-execute"
     assert pipeline._claim_scene(scene, token) is True
     result = AiRenderResult(
@@ -1413,7 +1442,11 @@ def test_render_pipeline_short_circuits_when_job_expired_mid_render(tmp_path) ->
     pipeline_session = session_factory()
     try:
         # 不得抛 InvalidRenderJobStatusTransitionError
-        RenderPipeline(db_session=pipeline_session, renderer=ExpiringRenderer()).run(job_id)
+        RenderPipeline(
+            db_session=pipeline_session,
+            renderer=ExpiringRenderer(),
+            storage=RecordingStorage(),
+        ).run(job_id)
     finally:
         pipeline_session.close()
         engine.dispose()
@@ -1565,7 +1598,11 @@ def test_missing_frozen_scene_contract_fails_before_structure_fallback(
 ) -> None:
     job_id, scene_id = _direct_job_and_scene(db_session, freeze_contract=False)
     renderer = _CountingRenderer()
-    pipeline = RenderPipeline(db_session=db_session, renderer=renderer)
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        storage=RecordingStorage(),
+    )
     pipeline._prepare_spatial_model = lambda job: None  # type: ignore[method-assign]
     pipeline.run(job_id)
 
@@ -1600,7 +1637,11 @@ def test_missing_room_without_frozen_scene_contract_fails_closed(
         walls=[], openings=[], structural_elements=[],
     )
     renderer = _CountingRenderer()
-    pipeline = RenderPipeline(db_session=db_session, renderer=renderer)
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        storage=RecordingStorage(),
+    )
     pipeline._prepare_spatial_model = lambda job: two_rooms  # type: ignore[method-assign]
     pipeline.run(job_id)
 
@@ -1623,7 +1664,11 @@ def test_invalid_room_without_frozen_scene_contract_fails_closed(
         walls=[], openings=[], structural_elements=[],
     )
     renderer = _CountingRenderer()
-    pipeline = RenderPipeline(db_session=db_session, renderer=renderer)
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        storage=RecordingStorage(),
+    )
     pipeline._prepare_spatial_model = lambda job: degenerate  # type: ignore[method-assign]
     pipeline.run(job_id)
 
@@ -1692,7 +1737,11 @@ def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) ->
                 width=8, height=8, provider_request_id="r",
             )
 
-    pipeline = RenderPipeline(db_session=db_session, renderer=CapturingRenderer())
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=CapturingRenderer(),
+        storage=RecordingStorage(),
+    )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
 
@@ -1724,7 +1773,10 @@ def test_pipeline_render_mode_edit_reaches_prompt(db_session: Session) -> None:
             )
 
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=CapturingRenderer(), render_mode="edit"
+        db_session=db_session,
+        renderer=CapturingRenderer(),
+        render_mode="edit",
+        storage=RecordingStorage(),
     )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
@@ -1751,8 +1803,10 @@ def test_pipeline_records_renderer_seed_in_attempt(db_session: Session) -> None:
             )
 
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=SeedRenderer(),
+        db_session=db_session,
+        renderer=SeedRenderer(),
         model_snapshot={"protocol": "ali_multimodal", "model": "m"},
+        storage=RecordingStorage(),
     )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
@@ -1782,6 +1836,7 @@ def test_pipeline_heartbeats_and_keeps_provider_id_when_poll_fails(
     pipeline = RenderPipeline(
         db_session=db_session,
         renderer=ReceiptThenFailureRenderer(),
+        storage=RecordingStorage(),
         on_scene_heartbeat=lambda current_scene_id, claim_token: (
             heartbeats.append((current_scene_id, claim_token)) or True
         ),
@@ -1837,7 +1892,11 @@ def test_pipeline_resumes_interrupted_provider_task_without_resubmit(
                 provider_request_id=provider_request_id,
             )
 
-    pipeline = RenderPipeline(db_session=db_session, renderer=ResumeOnlyRenderer())
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=ResumeOnlyRenderer(),
+        storage=RecordingStorage(),
+    )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
 
@@ -1861,7 +1920,11 @@ def test_pipeline_persists_provider_guard_failure_usage(db_session: Session) -> 
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             raise AiRenderCapacityError("tenant:model")
 
-    pipeline = RenderPipeline(db_session=db_session, renderer=CapacityLimitedRenderer())
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=CapacityLimitedRenderer(),
+        storage=RecordingStorage(),
+    )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
 
@@ -1983,7 +2046,9 @@ def test_current_furniture_style_keeps_whitebox_structure_only(
     captured = _capture_solid(monkeypatch)
 
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=_OkRenderer(),
+        db_session=db_session,
+        renderer=_OkRenderer(),
+        storage=RecordingStorage(),
     )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)

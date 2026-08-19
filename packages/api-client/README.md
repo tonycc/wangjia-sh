@@ -14,7 +14,7 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 ```json
 {
   "devDependencies": {
-    "@tonycc/api-client": "0.2.0"
+    "@tonycc/api-client": "0.5.0"
   }
 }
 ```
@@ -50,20 +50,25 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
 
 ## 版本升级规则
 
-遵循 semver，版本一经发布不可覆盖、不可删除：
+遵循 semver，版本一经发布不可覆盖、不可删除。破坏性判定与递增档位按当前所处
+版本线区分：
 
-- **补丁（patch）**：文档、注释或不改变类型的元数据修正。
-- **次版本（minor）**：新增接口、新增可选字段等向后兼容变更。
-- **主版本（major）**：删除字段、修改字段名/类型、改变状态语义、新增必填字段，
-  以及**既有枚举值集合的任何增删**。响应枚举扩展同样视为破坏性变更：小程序端以
-  穷举 `Record` 映射状态，旧版本收到新增枚举值会得到未定义文案；只有在客户端建立
-  明确的未知值兜底与开放枚举契约后，才可经评审按 minor 处理。
+- **补丁（patch）**：文档、注释或不改变类型的元数据修正。**不承载任何契约变更**。
+- **0.x 版本线（开发期）**：删除字段、修改字段名/类型、改变状态语义、新增必填
+  字段、既有枚举值集合的任何增删等**破坏性契约变更递增 minor**（0.x 视为开发期，
+  minor 即可承载破坏性，无需升 major）。
+- **>=1.0.0 稳定版**：上述破坏性变更必须递增 **major**；向后兼容变更（新增接口、
+  新增可选字段）递增 minor。
+
+响应枚举扩展同样视为破坏性变更：小程序端以穷举 `Record` 映射状态，旧版本收到
+新增枚举值会得到未定义文案；只有在客户端建立明确的未知值兜底与开放枚举契约后，
+才可经评审按 minor 处理。
 
 破坏性变更必须先完成服务端兼容（同时支持线上版与待发布版小程序契约），
-再发布新的主版本；旧版本只有在确认不再有受支持客户端消费后才能停止维护。
+再发布新版本；旧版本只有在确认不再有受支持客户端消费后才能停止维护。
 
 任何 `openapi.json` 或 `src/generated/` 的变更都必须同步递增 `package.json`
-的 `version`（CI 的 `check:version-bump` 会强制检查）。
+的 `version`（CI 的 `check:version-bump` 会强制检查，按上述 0.x / 稳定版规则判定）。
 
 ## 发布流程
 
@@ -90,6 +95,24 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
    中保存明文凭据。
 
 ## 变更记录
+
+### 0.5.0（2026-08-18）
+
+- 渲染任务创建 `CreateRenderJobRequest.asset_bindings` 改为**判别联合**
+  `ResolvedSlotBinding | UnresolvedSlotBinding`（按 `status` 判别），删除
+  `design_asset_version_id`，新增必填 `binding_token`：客户端在预览/布局页所见
+  绑定原样回传，服务端 fail-closed 校验（重派生/换版/上下文变化/资产下线 → 422）。
+  `status` 为判别字段、显式必填（无默认值）。
+  `asset_bindings` 三态：`null`=未提交（服务端补解析，非所见即所得）；非 null 必须
+  逐 slot 完整覆盖（含 resolved/unresolved），空数组仅当渲染范围内无家具 slot。
+- 布局/预览绑定下发 `binding_token`（`LayoutAssetBinding`、编译预览
+  `PreviewManifestResponse.furniture_bindings` 为 `DesignAssetBindingResponse[]`，
+  token 必填非空）；token 为上下文签名凭证，不进入任何内容指纹 hash。
+- 任务详情 `RenderControlMapArtifact` 增加可选 `map_id`/`order`，图片 URL 读取
+  留痕中的实际上传 `object_path`（同 role 多图不再互相覆盖）。
+- 布局/预览绑定增加可选 `derivation_job_id`：编译与布局解析时钉定派生任务，
+  token 签发按该 job 装载完整产物快照，禁止按展示 LOD hash 反查。
+- 以上属 0.x 版本线的破坏性契约变更，按 minor 递增（0.4.0 → 0.5.0）。
 
 ### 0.2.0（2026-08-16）
 

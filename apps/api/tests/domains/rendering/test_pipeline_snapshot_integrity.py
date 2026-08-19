@@ -301,6 +301,33 @@ def test_corrupt_scene_spec_snapshot_fails_scene_without_runtime_fallback(
     )
 
 
+def test_missing_storage_fails_closed_without_inventing_sent_maps(
+    db_session: Session,
+) -> None:
+    """无 storage 时 model_input 无法投递，禁止把完整 bundle 记成实发。"""
+    job, scene_ids = _job_with_scene(db_session)
+    renderer = _RecordingRenderer()
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        model_snapshot=_model_snapshot("ali_multimodal"),
+        furniture_control_style="semantic_footprint_v1",
+    )
+    _use_square_model(pipeline)
+    pipeline.run(job.id)
+
+    reloaded = db_session.get(db_models.RenderScene, scene_ids[0])
+    assert reloaded.status == RenderSceneStatus.FAILED.value
+    assert reloaded.failure_code == error_codes.INPUT_CONTROL_MAP_FAILED
+    assert renderer.requests == []
+    assets = db_session.scalars(
+        select(db_models.RenderAsset).where(
+            db_models.RenderAsset.render_scene_id == scene_ids[0]
+        )
+    ).all()
+    assert assets == []
+
+
 def test_missing_snapshot_row_after_first_render_fails_hard(
     db_session: Session,
 ) -> None:

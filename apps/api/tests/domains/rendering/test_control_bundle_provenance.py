@@ -214,6 +214,7 @@ class TestTamperedBundleFailsPreflight:
         genuine = _build_bundle()
         tampered_maps = tuple(
             ControlMapAsset(
+                map_id=asset.map_id,
                 role=asset.role,
                 delivery=asset.delivery,
                 png_bytes=asset.png_bytes,

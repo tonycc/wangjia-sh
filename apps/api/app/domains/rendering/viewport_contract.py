@@ -151,20 +151,22 @@ def build_camera_viewport_contract(
     fov_horizontal_deg: float,
     preview_asset_id: str | None = None,
     preview_content_hash: str | None = None,
+    validate_placement: bool = True,
 ) -> CameraViewportContractV2:
-    invalid_reason = validate_user_camera(
-        camera_xy,
-        room.polygon,
-        eye_height_mm=eye_height_mm,
-        target_height_mm=target_height_mm,
-        fov_horizontal_deg=fov_horizontal_deg,
-        obstacles=[
-            *camera_obstacles_for_layout(layout),
-            *structural_camera_obstacles(spatial_model, room),
-        ],
-    )
-    if invalid_reason is not None:
-        raise CameraPlacementError(invalid_reason)
+    if validate_placement:
+        invalid_reason = validate_user_camera(
+            camera_xy,
+            room.polygon,
+            eye_height_mm=eye_height_mm,
+            target_height_mm=target_height_mm,
+            fov_horizontal_deg=fov_horizontal_deg,
+            obstacles=[
+                *camera_obstacles_for_layout(layout),
+                *structural_camera_obstacles(spatial_model, room),
+            ],
+        )
+        if invalid_reason is not None:
+            raise CameraPlacementError(invalid_reason)
     size_contract = render_size_contract()
     (eye_x, eye_z), (target_x, target_z) = camera_xy
     contract = CameraViewportContractV2(

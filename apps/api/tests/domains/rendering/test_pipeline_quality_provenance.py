@@ -267,9 +267,26 @@ def test_selected_asset_carries_full_quality_provenance(
     provenance = asset.provenance_manifest_json or {}
     sent = provenance.get("control_maps_sent")
     assert isinstance(sent, list) and len(sent) >= 1
+    assert provenance.get("control_maps_sent_schema_version") == "control-maps-sent-v3"
+    # M4-5/D4 + v3：条目 = order/map_id/role/delivery/content_hash
+    # + 实际上传 object_path + 可选 source 来源语义块。
+    required = {"order", "map_id", "role", "delivery", "content_hash", "object_path"}
+    assert all(required <= set(entry) for entry in sent)
+    assert all(set(entry) <= required | {"source"} for entry in sent)
     assert all(
-        set(entry) == {"role", "delivery", "content_hash"} for entry in sent
+        str(entry["object_path"]).startswith(f"render-jobs/{job_id}/control-maps/")
+        for entry in sent
     )
+    # v3：map_id 唯一且与 order 单调（appearance_ref 多图可区分）。
+    assert len({entry["map_id"] for entry in sent}) == len(sent)
+    assert [entry["order"] for entry in sent] == list(range(len(sent)))
+    # semantic 图必须带真几何/footprint 来源清单（D4 逐实例可区分，spec §10 红线）。
+    semantic_entries = [e for e in sent if e["role"] == "semantic"]
+    assert semantic_entries, "实发集合应含 semantic 图"
+    for entry in semantic_entries:
+        source = entry.get("source") or {}
+        assert "real_geometry_slot_ids" in source
+        assert "footprint_slot_ids" in source
     assert sorted(entry["role"] for entry in sent) == ["semantic", "whitebox"]
     assert all(entry["delivery"] == "model_input" for entry in sent)
     assert all(len(entry["content_hash"]) == 64 for entry in sent)

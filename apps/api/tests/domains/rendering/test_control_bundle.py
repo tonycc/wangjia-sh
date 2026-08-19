@@ -337,6 +337,51 @@ class TestSameOrigin:
                 camera_fov_horizontal_deg=60.0,
             )
 
+    def test_v5_ignores_furniture_meshes(self) -> None:
+        """冻结 v5 时传入网格也不消费，semantic 与无网格一致。"""
+        import numpy as np
+
+        from app.domains.rendering.control_bundle import CONTROL_RENDERER_VERSION_V5
+        from app.domains.rendering.glb_rasterizer import GlbMesh
+
+        layout = FurnitureLayout(
+            room_id="room-living",
+            items=[
+                FurnitureItem(
+                    slot_id="room-living:sofa:0",
+                    name="沙发",
+                    role="sofa",
+                    x_mm=1000.0,
+                    y_mm=1000.0,
+                    width_mm=1800.0,
+                    depth_mm=800.0,
+                    height_mm=700.0,
+                    orientation_deg=0.0,
+                )
+            ],
+            structure_hash="h",
+            origin_world_x=0.0,
+            origin_world_y=0.0,
+        )
+        mesh = GlbMesh(
+            vertices=np.array(
+                [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float32
+            ),
+            triangles=np.array([[0, 1, 2]], dtype=np.int64),
+        )
+        with_meshes = _build(
+            control_renderer_version=CONTROL_RENDERER_VERSION_V5,
+            furniture_layout=layout,
+            furniture_meshes={"room-living:sofa:0": mesh},
+        )
+        without = _build(
+            control_renderer_version=CONTROL_RENDERER_VERSION_V5,
+            furniture_layout=layout,
+        )
+        assert _asset(with_meshes, "semantic").content_hash == _asset(
+            without, "semantic"
+        ).content_hash
+
     def test_retired_palette_is_rejected(self) -> None:
         with pytest.raises(ControlMapBuildError, match="不支持的 semantic palette"):
             _build(semantic_palette_version="semantic-palette-v1")

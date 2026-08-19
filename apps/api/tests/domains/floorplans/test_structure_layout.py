@@ -322,3 +322,72 @@ def test_layout_bindings_unresolved_when_no_candidate(db_session, monkeypatch) -
     assert resp.asset_bindings
     assert all(b.status == "unresolved" for b in resp.asset_bindings)
     assert all(b.plan_2d is None for b in resp.asset_bindings)
+    assert all(b.binding_token for b in resp.asset_bindings)
+
+
+def test_layout_bindings_use_caller_tenant_for_catalog_and_token(
+    db_session, monkeypatch
+) -> None:
+    """非默认租户：目录查询与 token 签名必须使用调用方 tenant_id。"""
+    from app.core.config import get_settings
+    from app.domains.design_assets.active_artifacts import resolve_asset_binding_snapshot
+    from app.domains.design_assets.binding_token import (
+        binding_token_document,
+        verify_binding_token,
+    )
+    from app.domains.design_assets.models import DesignAsset
+
+    tenant_id = "tenant-acme"
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    seed_ready_asset(
+        db_session,
+        tenant_id=tenant_id,
+        asset_id="asset-sofa-acme",
+        code="sofa",
+        with_optional=True,
+    )
+    storage = _FakeStorage()
+    service = _layout_service(db_session, storage)
+
+    default_resp = service.get_structure_layout("snap1")
+    assert default_resp.asset_bindings
+    assert all(b.status == "unresolved" for b in default_resp.asset_bindings)
+
+    resp = service.get_structure_layout("snap1", tenant_id=tenant_id)
+    sofa = next(b for b in resp.asset_bindings if b.design_asset_id == "asset-sofa-acme")
+    assert sofa.status == "resolved"
+    assert sofa.binding_token
+
+    asset = db_session.get(DesignAsset, "asset-sofa-acme")
+    snapshot = resolve_asset_binding_snapshot(db_session, asset)
+    secret = get_settings().jwt_secret_key
+    room_id = sofa.slot_id.split(":", 1)[0]
+    matching = binding_token_document(
+        tenant_id=tenant_id,
+        structure_snapshot_id="snap1",
+        room_id=room_id,
+        slot_id=sofa.slot_id,
+        status="resolved",
+        asset_id=sofa.design_asset_id,
+        design_asset_version_id=snapshot.design_asset_version_id,
+        derivation_job_id=snapshot.derivation_job_id,
+        profile_hash=snapshot.profile_hash,
+        artifact_hashes=snapshot.artifact_hashes(),
+        layout_revision=resp.layout_revision,
+    )
+    mismatched = binding_token_document(
+        tenant_id=DEFAULT_TENANT_ID,
+        structure_snapshot_id="snap1",
+        room_id=room_id,
+        slot_id=sofa.slot_id,
+        status="resolved",
+        asset_id=sofa.design_asset_id,
+        design_asset_version_id=snapshot.design_asset_version_id,
+        derivation_job_id=snapshot.derivation_job_id,
+        profile_hash=snapshot.profile_hash,
+        artifact_hashes=snapshot.artifact_hashes(),
+        layout_revision=resp.layout_revision,
+    )
+    assert verify_binding_token(sofa.binding_token, matching, secret)
+    assert not verify_binding_token(sofa.binding_token, mismatched, secret)

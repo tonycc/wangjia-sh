@@ -192,6 +192,46 @@ def test_s3_storage_puts_objects_and_generates_signed_urls() -> None:
         }
     ]
     assert url == "https://signed.test/ai-interior-test/snapshots/raw.json?expires=120"
+
+
+def test_signed_url_local_internal_returns_plain_url() -> None:
+    """M4-5 实测修复：本地 MinIO(environment=local + 内部 endpoint)下发明文 URL。
+
+    微信 downloadFile/GLTF loader 会对 query 二次编码破坏预签名(%2B→+)→403；
+    本地 MinIO 对象 public-read，明文 URL 无签名参数，微信无从破坏。
+    """
+    client = FakeS3Client()
+    storage = S3Storage(
+        bucket="ai-interior-local",
+        region="us-east-1",
+        endpoint_url="http://127.0.0.1:9000",
+        public_base_url=None,
+        access_key_id="minioadmin",
+        secret_access_key="minioadmin",
+        client=client,
+        environment="local",
+    )
+    url = storage.signed_url("design-assets/x/y.glb", expires_seconds=3600)
+    assert url == "http://127.0.0.1:9000/ai-interior-local/design-assets/x/y.glb"
+    assert "Signature" not in url and "AWSAccessKeyId" not in url
+
+
+def test_signed_url_production_public_endpoint_still_signs() -> None:
+    """生产/公网 endpoint(或 environment!=local)不受影响，仍走预签名。"""
+    client = FakeS3Client()
+    # 公网 endpoint：即便 environment=local 也应签名（不误判为本地）
+    storage = S3Storage(
+        bucket="b",
+        region="r",
+        endpoint_url="https://cos.ap-guangzhou.myqcloud.com",
+        public_base_url=None,
+        access_key_id="k",
+        secret_access_key="s",
+        client=client,
+        environment="local",
+    )
+    url = storage.signed_url("x/y.glb", expires_seconds=120)
+    assert url == "https://signed.test/b/x/y.glb?expires=120"
     assert client.presign_calls[0]["ClientMethod"] == "get_object"
 
 

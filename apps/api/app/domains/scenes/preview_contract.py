@@ -14,8 +14,8 @@ from app.domains.rendering.config_freeze import (
 )
 from app.domains.rendering.control_bundle import (
     CONTROL_BUNDLE_SCHEMA_VERSION,
-    CONTROL_RENDERER_VERSION,
     STYLE_REFERENCE_RECIPE_VERSION,
+    freeze_control_renderer_version,
 )
 from app.domains.rendering.furniture_layout import (
     CATALOG_VERSION as LAYOUT_CATALOG_VERSION,
@@ -51,7 +51,7 @@ def build_preview_input_contract() -> FrozenInputContractV2:
         camera_contract_version=CAMERA_CONTRACT_VERSION,
         viewport_contract_version=CAMERA_VIEWPORT_CONTRACT_VERSION,
         control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
-        control_renderer_version=CONTROL_RENDERER_VERSION,
+        control_renderer_version=freeze_control_renderer_version(),
         semantic_palette_version=SEMANTIC_PALETTE_VERSION,
         control_map_style=CONTROL_MAP_STYLE_V1,
         furniture_control_style=FURNITURE_CONTROL_STYLE_VERSION,

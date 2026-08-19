@@ -13,6 +13,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  compareSemver,
+  hasValidBreakingBump,
+  parseSemver,
+} from "./version-policy.mjs";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const packageJsonPath = path.join(packageRoot, "package.json");
@@ -21,23 +26,6 @@ const baseRef = process.env.CONTRACT_BASE_REF || "origin/main";
 
 function git(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
-}
-
-function parseSemver(version) {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!match) {
-    throw new Error(`版本号 ${version} 不是合法的 SemVer（x.y.z）`);
-  }
-  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
-}
-
-function compareSemver(a, b) {
-  for (const key of ["major", "minor", "patch"]) {
-    if (a[key] !== b[key]) {
-      return a[key] > b[key] ? 1 : -1;
-    }
-  }
-  return 0;
 }
 
 function typeSignature(schema) {
@@ -173,17 +161,21 @@ if (compareSemver(current, base) <= 0) {
 const breakingReasons = detectBreakingChanges(baseOpenapi, currentOpenapi);
 
 if (breakingReasons.length > 0) {
-  if (current.major <= base.major) {
+  if (!hasValidBreakingBump(base, current)) {
+    const rule =
+      base.major === 0 ? "0.x 破坏性变更需递增 minor" : "破坏性变更需递增 major";
     console.error(
-      "检测到破坏性契约变更，必须递增主版本（major）：\n" +
+      "检测到破坏性契约变更，版本递增不符合策略：\n" +
         breakingReasons.map((reason) => `  - ${reason}`).join("\n") +
-        `\n当前版本 ${currentVersion} 未相对基线 ${baseVersion} 递增 major。\n` +
+        `\n当前版本 ${currentVersion} 相对基线 ${baseVersion} 不满足「${rule}」。\n` +
         "破坏性变更还须先完成服务端兼容（线上版与待发布版并存），详见 README。",
     );
     process.exit(1);
   }
   console.warn(
-    "检测到破坏性契约变更，已按 major 递增：\n" +
+    `检测到破坏性契约变更，版本升级符合 ${
+      base.major === 0 ? "0.x minor" : "major"
+    } 策略：${baseVersion} -> ${currentVersion}\n` +
       breakingReasons.map((reason) => `  - ${reason}`).join("\n"),
   );
 } else if (current.minor === base.minor && current.major === base.major) {

@@ -5,9 +5,11 @@ from app.domains.rendering.furniture_layout import FurnitureItem
 from app.domains.rendering.perspective import (
     Camera,
     CameraObstacle,
+    CameraPlacementError,
     build_room_edges,
     camera_for_room,
     furniture_screen_spots,
+    preview_placeholder_camera_xy,
     project_point,
     render_room_wireframe,
     validate_user_camera_xy,
@@ -339,6 +341,49 @@ def test_camera_for_room_avoids_high_furniture_obstacle() -> None:
     )
 
     assert validate_user_camera_xy(camera_xy, room.polygon, [wardrobe]) is None
+
+
+def test_preview_placeholder_camera_falls_back_when_room_is_packed() -> None:
+    """卫生间等密铺房间没有可出图安全机位时，预览仍须给出占位机位。"""
+    room = RoomGeometry(
+        id="241",
+        name="卫生间",
+        room_type="bathroom",
+        area=4.0,
+        polygon=[
+            Point2D(0, 0),
+            Point2D(2000, 0),
+            Point2D(2000, 2000),
+            Point2D(0, 2000),
+        ],
+    )
+    fixture = CameraObstacle(
+        polygon=[
+            Point2D(50, 50),
+            Point2D(1950, 50),
+            Point2D(1950, 1950),
+            Point2D(50, 1950),
+        ],
+        bottom_mm=0,
+        top_mm=2200,
+    )
+
+    try:
+        camera_for_room(room, 960, 1280, obstacles=[fixture])
+        raise AssertionError("packed bathroom should have no safe render camera")
+    except CameraPlacementError:
+        pass
+
+    camera_xy, validated = preview_placeholder_camera_xy(
+        room,
+        width=960,
+        height=1280,
+        obstacles=[fixture],
+    )
+    assert validated is False
+    (eye_x, eye_y), (target_x, target_y) = camera_xy
+    assert point_in_polygon(Point2D(eye_x, eye_y), room.polygon)
+    assert point_in_polygon(Point2D(target_x, target_y), room.polygon)
 
 
 def test_camera_override_rejects_high_furniture_in_sightline() -> None:

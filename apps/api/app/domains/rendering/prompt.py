@@ -1,6 +1,7 @@
 import hashlib
 import json
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -134,6 +135,161 @@ _FURNITURE_RELATIONS: list[tuple[frozenset[str], str]] = [
 ]
 
 
+_CONTROL_INVENTORY_TEMPLATE = (
+    "输入按顺序共{n}张图：{parts}。"
+    "图1和图2表达同一房间、同一机位，必须同时遵守。"
+)
+_APPEARANCE_REF_LOCK = (
+    "请按对应外观参考图渲染这些家具的颜色、材质和造型，保持与参考图一致。"
+)
+
+
+@dataclass(frozen=True)
+class ControlFigure:
+    """Prompt 图序清单中的一张 model_input 图。"""
+
+    index: int
+    role: str
+    caption: str
+
+
+def planned_control_figures(
+    *,
+    has_style_reference: bool,
+    appearance_primary_names: list[str] | None = None,
+    appearance_sheet_count: int = 0,
+) -> list[ControlFigure]:
+    """按冻结计划生成与实发 model_input 一致的图序（不含 quality_only）。"""
+    figures = [
+        ControlFigure(1, "whitebox", "白模结构控制图"),
+        ControlFigure(2, "semantic", "同机位语义分区图"),
+    ]
+    next_index = 3
+    if has_style_reference:
+        figures.append(ControlFigure(next_index, "style_ref", "风格参考图"))
+        next_index += 1
+    for name in appearance_primary_names or []:
+        if not name:
+            continue
+        figures.append(
+            ControlFigure(next_index, "appearance_ref", f"{name}的外观参考图")
+        )
+        next_index += 1
+    if appearance_sheet_count > 0:
+        figures.append(
+            ControlFigure(
+                next_index,
+                "appearance_ref",
+                f"其余{appearance_sheet_count}件家具的外观拼图",
+            )
+        )
+    return figures
+
+
+def planned_control_figures_from_spec(spec) -> list[ControlFigure]:
+    """从冻结 SceneSpec 的 style_ref / appearance_delivery_plan 重建图序。"""
+    design = getattr(spec, "design", spec)
+    plan = list(getattr(design, "appearance_delivery_plan", None) or [])
+    primary = [
+        name
+        for item in plan
+        if getattr(item, "delivery_kind", None) == "primary"
+        for name in (getattr(item, "furniture_names", None) or [])
+        if name
+    ]
+    sheet_count = sum(
+        len(getattr(item, "slot_ids", None) or [])
+        for item in plan
+        if getattr(item, "delivery_kind", None) == "contact_sheet"
+    )
+    return planned_control_figures(
+        has_style_reference=getattr(design, "style_reference", None) is not None,
+        appearance_primary_names=primary,
+        appearance_sheet_count=sheet_count,
+    )
+
+
+def planned_model_input_map_ids_from_spec(spec) -> list[str]:
+    """冻结 Prompt 对应的 model_input map_id 有序列表（含同 role 的 appearance_ref）。"""
+    design = getattr(spec, "design", spec)
+    map_ids = ["whitebox", "semantic"]
+    if getattr(design, "style_reference", None) is not None:
+        map_ids.append("style_ref")
+    for item in getattr(design, "appearance_delivery_plan", None) or []:
+        map_id = getattr(item, "map_id", None)
+        if isinstance(map_id, str) and map_id:
+            map_ids.append(map_id)
+    return map_ids
+
+
+def control_figures_from_maps(maps: Sequence) -> list[ControlFigure]:
+    """从实发 MaterializedControlMap 生成图序（只含 model_input）。"""
+    figures: list[ControlFigure] = []
+    index = 0
+    for item in maps:
+        delivery = getattr(item, "delivery", "model_input")
+        if delivery != "model_input":
+            continue
+        index += 1
+        figures.append(
+            ControlFigure(index, item.role, _caption_for_sent_map(item, index))
+        )
+    return figures
+
+
+def _caption_for_sent_map(item, index: int) -> str:
+    role = item.role
+    source = getattr(item, "source", None) or {}
+    if role == "whitebox":
+        return "白模结构控制图"
+    if role == "semantic":
+        return "同机位语义分区图"
+    if role == "style_ref":
+        return "风格参考图"
+    if role == "appearance_ref":
+        kind = source.get("delivery_kind")
+        name = source.get("furniture_name")
+        if kind == "contact_sheet":
+            slot_ids = source.get("slot_ids") or []
+            count = len(slot_ids) if isinstance(slot_ids, list) else 0
+            return f"其余{count}件家具的外观拼图"
+        if name:
+            return f"{name}的外观参考图"
+        return "家具外观参考图"
+    return f"第{index}张控制图"
+
+
+def _inventory_sentence(figures: list[ControlFigure]) -> str:
+    parts = "；".join(f"图{item.index}是{item.caption}" for item in figures)
+    return _CONTROL_INVENTORY_TEMPLATE.format(n=len(figures), parts=parts)
+
+
+def _appearance_ref_sentence(
+    has_style_reference: bool,
+    primary_names: list[str] | None,
+    sheet_count: int,
+) -> str | None:
+    """appearance_ref 图序显式点名（M4-4/D3 A1）：声明图序与家具对应。
+
+    图序固定：whitebox=1、semantic=2、style_ref=3(若有)、主推 4..、contact sheet 最后。
+    """
+    primary = [n for n in (primary_names or []) if n]
+    if not primary and sheet_count <= 0:
+        return None
+    base = 3 if has_style_reference else 2  # 已占用图数
+    clauses: list[str] = []
+    for index, name in enumerate(primary):
+        clauses.append(f"图{base + 1 + index}是{name}的外观参考图")
+    if sheet_count > 0:
+        sheet_no = base + 1 + len(primary)
+        clauses.append(f"图{sheet_no}是其余{sheet_count}件家具的外观拼图")
+    refs = "；".join(clauses)
+    return (
+        f"本场景附带家具外观参考：{refs}。请按对应外观参考图渲染这些家具的颜色、"
+        "材质和造型，保持与参考图一致。"
+    )
+
+
 def _furniture_relation_sentence(furniture_names: list[str] | None) -> str | None:
     if not furniture_names:
         return None
@@ -245,7 +401,28 @@ _STYLE_REFERENCE_LOCK = (
     "优先级最高，图3不得覆盖、移动、增删或重新解释这些内容。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v8"
+_FURNITURE_FOOTPRINT_CONSTRAINT = (
+    "图2中的彩色粗线矩形仅是家具平面落位标记，不是家具外观、材质或"
+    "实体几何：颜色按图例标识家具类别，轮廓表示占地位置、尺寸和旋转"
+    "方向。请在每个轮廓位置生成对应类别的真实完整家具，并让成品家具"
+    "自然覆盖该落位范围；最终效果图中不得保留彩色线、纯色方块、占位盒"
+    "或其他代理几何。图1只约束墙地顶和门窗结构。"
+)
+_FURNITURE_SOLID_CONSTRAINT = (
+    "图2中的彩色实体色块是家具真几何投影：屏幕位置、朝向和体量就是对应"
+    "家具的硬约束，不是占位盒或线框。请按每个色块的轮廓与体量生成对应"
+    "类别的真实完整家具；最终效果图中不得保留彩色色块、占位盒或其他代理"
+    "几何。图1只约束墙地顶和门窗结构。"
+)
+_FURNITURE_MIXED_CONSTRAINT = (
+    "图2同时包含两类家具标记：彩色实体色块是已接入真几何的家具投影"
+    "（体量与轮廓是硬约束）；彩色粗线矩形是尚未接入真几何的平面落位标记"
+    "（位置、尺寸和旋转方向是硬约束，不是外观）。请在每类标记位置生成"
+    "对应类别的真实完整家具；最终效果图中不得保留彩色线、纯色方块、占位盒"
+    "或其他代理几何。图1只约束墙地顶和门窗结构。"
+)
+
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v10"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
@@ -254,6 +431,11 @@ RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
             "overview_composition": _OVERVIEW_COMPOSITION,
             "camera_lock": _CAMERA_LOCK,
             "style_reference_lock": _STYLE_REFERENCE_LOCK,
+            "control_inventory_template": _CONTROL_INVENTORY_TEMPLATE,
+            "appearance_ref_lock": _APPEARANCE_REF_LOCK,
+            "furniture_footprint_constraint": _FURNITURE_FOOTPRINT_CONSTRAINT,
+            "furniture_solid_constraint": _FURNITURE_SOLID_CONSTRAINT,
+            "furniture_mixed_constraint": _FURNITURE_MIXED_CONSTRAINT,
             "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
             "semantic_palette_legend": SEMANTIC_PALETTE_LEGEND,
         },
@@ -262,6 +444,23 @@ RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
         separators=(",", ":"),
     ).encode("utf-8")
 ).hexdigest()
+
+
+def _furniture_constraint_sentence(
+    *,
+    real_geometry_names: list[str] | None,
+    footprint_names: list[str] | None,
+) -> str:
+    """按真几何/footprint 集合选择图2家具标记约束句。未传入集合时默认全 footprint。"""
+    if real_geometry_names is None and footprint_names is None:
+        return _FURNITURE_FOOTPRINT_CONSTRAINT
+    real = list(dict.fromkeys(real_geometry_names or []))
+    footprint = list(dict.fromkeys(footprint_names or []))
+    if real and footprint:
+        return _FURNITURE_MIXED_CONSTRAINT
+    if real:
+        return _FURNITURE_SOLID_CONSTRAINT
+    return _FURNITURE_FOOTPRINT_CONSTRAINT
 
 
 def _bedroom_atmosphere_sentence(
@@ -302,6 +501,10 @@ class RenderPromptBuilder:
         furniture_names: list[str] | None = None,
         has_style_reference: bool = False,
         semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
+        appearance_primary_names: list[str] | None = None,
+        appearance_sheet_count: int = 0,
+        real_geometry_names: list[str] | None = None,
+        footprint_names: list[str] | None = None,
     ) -> RenderPrompt:
         if control_map_style != "solid":
             raise ValueError("当前渲染链仅支持 control_map_style=solid")
@@ -335,24 +538,38 @@ class RenderPromptBuilder:
             sentences.append(geometry)
 
         if has_control_image:
+            figures = planned_control_figures(
+                has_style_reference=has_style_reference,
+                appearance_primary_names=appearance_primary_names,
+                appearance_sheet_count=appearance_sheet_count,
+            )
+            sentences.append(_inventory_sentence(figures))
             if has_style_reference:
-                sentences.append(
-                    "输入包含三张图：图1是白模结构控制图，图2是同机位语义分区图，"
-                    "图3是风格参考图；图1和图2表达同一房间、同一机位，必须同时遵守。"
-                )
                 sentences.append(_STYLE_REFERENCE_LOCK)
+            appearance_sentence = _appearance_ref_sentence(
+                has_style_reference,
+                appearance_primary_names,
+                appearance_sheet_count,
+            )
+            if appearance_sentence:
+                sentences.append(appearance_sentence)
+            if real_geometry_names is not None or footprint_names is not None:
+                sentences.append(
+                    semantic_palette_legend(
+                        furniture_names,
+                        version=semantic_palette_version,
+                        real_geometry_names=list(real_geometry_names or []),
+                        footprint_names=list(footprint_names or []),
+                    )
+                )
             else:
                 sentences.append(
-                    "输入包含两张同机位控制图：图1是白模结构控制图，图2是语义分区图；"
-                    "两图表达同一房间、同一机位，必须同时遵守。"
+                    semantic_palette_legend(
+                        furniture_names,
+                        version=semantic_palette_version,
+                        furniture_marker_style="footprint",
+                    )
                 )
-            sentences.append(
-                semantic_palette_legend(
-                    furniture_names,
-                    version=semantic_palette_version,
-                    furniture_marker_style="footprint",
-                )
-            )
             sentences.append(_CAMERA_LOCK)
             # 当前渲染链只支持 edit 协议，提示词固定使用指令式重绘口吻。
             # 图文一致(蓝图 §5-⑥)+ 防增减:控制图已定门窗位置,prompt 再钳一道
@@ -395,11 +612,10 @@ class RenderPromptBuilder:
                 if window_anchor:
                     sentences.append(window_anchor)
             sentences.append(
-                "图2中的彩色粗线矩形仅是家具平面落位标记，不是家具外观、材质或"
-                "实体几何：颜色按图例标识家具类别，轮廓表示占地位置、尺寸和旋转"
-                "方向。请在每个轮廓位置生成对应类别的真实完整家具，并让成品家具"
-                "自然覆盖该落位范围；最终效果图中不得保留彩色线、纯色方块、占位盒"
-                "或其他代理几何。图1只约束墙地顶和门窗结构。"
+                _furniture_constraint_sentence(
+                    real_geometry_names=real_geometry_names,
+                    footprint_names=footprint_names,
+                )
             )
             bathroom_fixtures = _bathroom_fixture_sentence(furniture_names)
             if bathroom_fixtures:

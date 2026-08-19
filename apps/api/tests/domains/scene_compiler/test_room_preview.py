@@ -86,6 +86,13 @@ def test_room_preview_creates_no_render_job_and_signs_urls(
     assert response.glb_url.startswith("https://compiled/")
     assert response.scene_spec_snapshot_id
     assert response.manifest.target_room_id == "843"
+    dumped = response.model_dump(mode="json")
+    tokens = [
+        item["binding_token"]
+        for item in dumped["manifest"]["furniture_bindings"]
+    ]
+    assert tokens, "preview manifest 必须下发逐 slot binding_token"
+    assert all(token.startswith("bnd1.") for token in tokens)
 
 
 def test_room_preview_is_idempotent_reused(
@@ -188,3 +195,29 @@ def test_room_preview_wrong_user_404(db_session: Session, user: db_models.User) 
             room_id="843",
         )
     assert getattr(excinfo.value, "code", "") == "structure_snapshot_not_found"
+
+
+def test_room_preview_compiles_every_room_in_mock_plan(
+    db_session: Session, user: db_models.User
+) -> None:
+    """占位机位不得把密铺房间的免费预览打成未捕获异常。"""
+    snapshot_id = _structure_snapshot_id(db_session)
+    db_session.commit()
+    snap = db_session.get(db_models.StructureSnapshot, snapshot_id)
+    assert snap is not None
+    room_ids = [
+        str(room.get("roomId") or room.get("id"))
+        for room in (snap.rooms or [])
+        if isinstance(room, dict)
+    ]
+    assert room_ids
+    service = _compiler(db_session)
+    for room_id in room_ids:
+        response = service.ensure_room_preview_artifact(
+            user_id=user.id,
+            tenant_id=DEFAULT_TENANT_ID,
+            structure_snapshot_id=snapshot_id,
+            room_id=room_id,
+        )
+        assert response.manifest.target_room_id == room_id
+        assert response.glb_byte_size > 0

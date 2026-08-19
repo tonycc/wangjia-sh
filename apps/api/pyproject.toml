@@ -19,6 +19,9 @@ dependencies = [
   # 环境 12.2 系列,quality worker 把运行版本记入 runtime_version_json,
   # B1.7 冻结 manifest 的环境稳定性以此为准。升级需重跑固定评测集。
   "pillow>=12.2,<13",
+  # numpy(M4-2/B1 真几何光栅):ai_control GLB 顶点 canonical→世界批量变换 +
+  # 三角扫描线向量化,控住 5 万三角×N 件的运行时开销;投影/z-buffer 仍复用 RasterCanvas
+  "numpy>=2.1",
   "weasyprint>=62",
   "psycopg[binary]>=3.2.1",
   "pydantic-settings>=2.5.2",

@@ -22,6 +22,7 @@ from app.domains.ai_models.models import AiModelConfig
 from app.domains.rendering import error_codes
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.recovery_contracts import RepairRegionV1
+from app.integrations.ai_render.base import AiRenderRequest
 from tests.helpers.rendering import frozen_pipeline_kwargs
 from tests.workers.test_quality_tasks import (
     TENANT_ID,
@@ -139,6 +140,17 @@ def test_repair_candidate_passes_q0_without_mismatch(db_session, user, storage) 
     )
     b_id = pipeline._run_paid_repair(scene, "tok-closed", source.id, _region(source))
 
+    repaired = db_session.get(db_models.RenderAsset, b_id)
+    assert repaired is not None
+    source_provenance = source.provenance_manifest_json or {}
+    repaired_provenance = repaired.provenance_manifest_json or {}
+    assert repaired_provenance.get("control_maps_sent_schema_version") == (
+        source_provenance.get("control_maps_sent_schema_version")
+    )
+    assert repaired_provenance.get("control_maps_sent") == source_provenance.get(
+        "control_maps_sent"
+    )
+
     # 真实 Q0 评测 repair B。
     quality_tasks.run_quality_evaluation(
         {"tenant_id": TENANT_ID, "render_scene_id": scene.id, "render_asset_id": b_id},
@@ -170,3 +182,33 @@ def test_regenerate_candidate_passes_q0_without_bundle_mismatch_derived_camera(
     issues = _q0_error_issues_for(db_session, a2_id)
     mismatches = [code for code in issues if code in Q0_MISMATCH_CODES]
     assert mismatches == [], f"A2 Q0 对账错误: {mismatches} (全部 issue: {issues})"
+
+
+def test_paid_regenerate_sends_frozen_negative_prompt_to_provider(
+    db_session, user, storage
+) -> None:
+    """A2 必须把冻结 negative_prompt 发给供应商，不能只写入 RenderAttempt。"""
+    from app.domains.scenes.service import SceneSpecSnapshotService
+
+    graph = _render_one_asset(db_session, user, storage)
+    scene = graph["scene"]
+    captured: list[AiRenderRequest] = []
+
+    class CapturingRenderer(PngRenderAdapter):
+        def render_scene(self, request: AiRenderRequest):
+            captured.append(request)
+            return super().render_scene(request)
+
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=CapturingRenderer(), storage=storage,
+        **frozen_pipeline_kwargs(scene.render_job),
+    )
+    pipeline._run_paid_regenerate(scene, "tok-closed", "prompt_delta")
+
+    assert captured, "A2 应向供应商发出渲染请求"
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=TENANT_ID,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    assert captured[0].negative_prompt == spec.design.frozen_negative_prompt
+    assert captured[0].negative_prompt

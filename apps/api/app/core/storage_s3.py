@@ -65,6 +65,7 @@ class S3Storage:
     ) -> None:
         self.bucket = bucket
         self.environment = environment
+        self.endpoint_url = endpoint_url.rstrip("/") if endpoint_url else None
         self.api_public_base_url = api_public_base_url.rstrip("/") if api_public_base_url else None
         self.public_base_url = public_base_url.rstrip("/") if public_base_url else None
         self.signing_secret = signing_secret
@@ -122,13 +123,23 @@ class S3Storage:
 
     def signed_url(self, path: str, expires_seconds: int) -> str:
         normalized_path = normalize_storage_path(path)
-        # 生产 MinIO 使用容器内 endpoint（如 http://minio:9000）完成读写，
-        # boto3 基于该 endpoint 生成的预签名 URL 无法被外部 AI 供应商访问。
-        # 已配置公网 API 与签名密钥时，复用 /storage 代理生成公网限时 URL；
-        # 未配置代理的 S3/COS 环境继续使用供应商原生预签名地址。
+        # P2 修复：公网代理优先于本地明文。本地若通过 HTTPS 隧道让真实 AI 供应商
+        # 访问对象，必须先走已配置的公网代理（HTTPS、外部可达）；否则本地分支会
+        # 返回 http://127.0.0.1，随后 _control_signed_url 因非 HTTPS 拒绝全部控制图。
+        # 已配置公网 API 与签名密钥时，复用 /storage 代理生成公网限时 URL。
         if self.api_public_base_url and self.signing_secret:
             raw = f"{self.api_public_base_url}/storage/{normalized_path}"
             return sign_storage_url(raw, self.signing_secret, expires_seconds)
+        # 微信小程序本地联调(M4-5 实测)：微信 downloadFile/GLTF loader 会对 query
+        # 二次编码，把预签名里的 %2B(+) 解码成字面 +，导致 MinIO 签名校验失败 403。
+        # 本地 MinIO(environment=local 且 endpoint 为内部地址)对象本就 public-read，
+        # 直接下发明文 path-style URL——无 query 签名参数，微信无从破坏；生产 COS
+        # (environment!=local 或公网 endpoint)不受影响，仍走预签名。
+        # 仅作「未配置公网代理」时的兜底（展示用途；供应商投递须走上面的代理）。
+        if self.environment == "local" and self.endpoint_url:
+            parsed = urlparse(self.endpoint_url)
+            if _hostname_is_internal(parsed.hostname or ""):
+                return f"{self.endpoint_url}/{self.bucket}/{normalized_path}"
         return self.client.generate_presigned_url(
             "get_object",
             Params={

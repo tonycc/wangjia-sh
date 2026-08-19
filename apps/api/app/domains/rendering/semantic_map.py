@@ -119,20 +119,61 @@ SEMANTIC_PALETTE_LEGEND = (
     "不要把这些标注色当作材质本身的颜色（例如不要把门画成蓝色）。"
 )
 
+def _palette_assignments(names: list[str]) -> list[str]:
+    return [f"{_furniture_style_v2(name)[1]}={name}" for name in names]
+
+
+def _dining_table_boundary_note(names: list[str]) -> str:
+    if "餐桌" not in names:
+        return ""
+    return (
+        "餐桌类别中的中央大轮廓表示桌体，周围小轮廓分别表示配套餐椅；"
+        "桌体和每把餐椅都必须保持独立边界，不得合并或重叠。"
+    )
+
+
 def semantic_palette_legend(
     furniture_names: list[str] | None,
     *,
     version: str = SEMANTIC_PALETTE_VERSION,
     furniture_marker_style: str = "filled",
+    real_geometry_names: list[str] | None = None,
+    footprint_names: list[str] | None = None,
 ) -> str:
-    """返回与冻结 semantic palette 版本一致的 Prompt 图例。"""
+    """返回与冻结 semantic palette 版本一致的 Prompt 图例。
+
+    传入 real_geometry_names / footprint_names 时生成混合图例：真几何投影与
+    平面落位轮廓分开声明，避免把已接入 ai_control 的实体几何说成粗线矩形。
+    """
     if version != SEMANTIC_PALETTE_VERSION:
         raise ValueError(f"unsupported semantic palette version: {version}")
+    real = list(dict.fromkeys(real_geometry_names or []))
+    footprint = list(dict.fromkeys(footprint_names or []))
+    if real_geometry_names is not None or footprint_names is not None:
+        parts: list[str] = []
+        if real:
+            parts.append(
+                "以下家具在图2中以真几何实体投影表示（彩色填充体量，不是线框占位），"
+                "当前场景颜色对应关系："
+                + "、".join(_palette_assignments(real))
+                + "；每个色块的屏幕位置、朝向和体量就是对应家具的硬约束，"
+                "不得互换或移动。"
+            )
+        if footprint:
+            parts.append(
+                "以下家具在图2中以彩色平面落位轮廓表示，当前场景颜色对应关系："
+                + "、".join(_palette_assignments(footprint))
+                + "；每个轮廓的位置、占地尺寸和旋转方向就是对应家具的落位约束，"
+                "不得互换或移动；轮廓不是家具外观。"
+            )
+            parts.append(_dining_table_boundary_note(footprint))
+        furniture_legend = "".join(part for part in parts if part)
+        if not furniture_legend:
+            furniture_legend = "家具使用按类别区分的彩色平面落位轮廓。"
+        return SEMANTIC_PALETTE_LEGEND + furniture_legend
+
     names = list(dict.fromkeys(furniture_names or []))
-    assignments = [
-        f"{_furniture_style_v2(name)[1]}={name}"
-        for name in names
-    ]
+    assignments = _palette_assignments(names)
     if assignments and furniture_marker_style == "footprint":
         furniture_legend = (
             "家具使用按类别区分的彩色平面落位轮廓，当前场景颜色对应关系："
@@ -140,11 +181,7 @@ def semantic_palette_legend(
             + "；每个轮廓的位置、占地尺寸和旋转方向就是对应家具的落位约束，"
             "不得互换或移动；轮廓不是家具外观。"
         )
-        if "餐桌" in names:
-            furniture_legend += (
-                "餐桌类别中的中央大轮廓表示桌体，周围小轮廓分别表示配套餐椅；"
-                "桌体和每把餐椅都必须保持独立边界，不得合并或重叠。"
-            )
+        furniture_legend += _dining_table_boundary_note(names)
     elif assignments:
         furniture_legend = (
             "家具使用按类别区分的实体色块，当前场景颜色对应关系："
@@ -202,6 +239,7 @@ def render_room_semantic(
     camera_eye_height_m: float | None = None,
     camera_target_height_m: float | None = None,
     camera_fov_horizontal_deg: float | None = None,
+    furniture_meshes: dict[str, object] | None = None,
 ) -> bytes | None:
     """目标房间语义平涂 PNG。找不到目标房间返回 None(与 render_room_wireframe 同语义)。"""
     canvas = build_semantic_canvas(
@@ -218,6 +256,7 @@ def render_room_semantic(
         camera_eye_height_m,
         camera_target_height_m,
         camera_fov_horizontal_deg,
+        furniture_meshes=furniture_meshes,
     )
     if canvas is None:
         return None
@@ -234,6 +273,7 @@ def build_semantic_canvas(
     camera_eye_height_m: float | None = None,
     camera_target_height_m: float | None = None,
     camera_fov_horizontal_deg: float | None = None,
+    furniture_meshes: dict[str, object] | None = None,
 ) -> RasterCanvas | None:
     """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。"""
     room = select_target_room(model.rooms, room_id, room_type)
@@ -268,6 +308,7 @@ def build_semantic_canvas(
             width,
             height,
             semantic_palette_version=semantic_palette_version,
+            furniture_meshes=furniture_meshes,
         )
 
     _draw_outline(
@@ -497,11 +538,42 @@ def _draw_furniture(
     canvas: RasterCanvas, zbuffer: list, layout: FurnitureLayout,
     camera, basis, width: int, height: int,
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
+    furniture_meshes: dict[str, object] | None = None,
 ) -> None:
-    """以类别着色的平面轮廓表达当前家具布局。"""
+    """家具层：有真几何网格的 slot 实体填充（M4-2/B1），无的回退 footprint 轮廓（D4 混绘）。
+
+    furniture_meshes: slot_id -> canonical 局部帧三角网格（GlbMesh，含 vertices/triangles）。
+    变换统一取自冻结 spec 的家具位姿（item.x_mm/y_mm/orientation_deg + layout origin，
+    G2 同源）；未命中的 slot 走 footprint。
+    """
+    from app.domains.rendering.glb_rasterizer import (
+        placement_matrix,
+        rasterize_mesh_solid,
+        transform_vertices,
+    )
+
     origin_x, origin_y = layout.origin_world_x, layout.origin_world_y
+    meshes = furniture_meshes or {}
     for item in layout.items:
         color = _semantic_furniture_color(item.name, semantic_palette_version)
+        mesh = meshes.get(item.slot_id)
+        if mesh is not None:
+            # origin_world_x/y 与 item.x_mm/y_mm 同为毫米（furniture_layout
+            # coordinate_system.unit=mm，footprint 路径亦按毫米相加）；先按毫米
+            # 相加再统一换算米，避免把毫米原点直接加到米坐标上导致家具被平移数千米。
+            world_x_m = (origin_x + item.x_mm) / 1000.0
+            world_z_m = (origin_y + item.y_mm) / 1000.0
+            matrix = placement_matrix(
+                orientation_deg=item.orientation_deg,
+                world_x_m=world_x_m,
+                world_z_m=world_z_m,
+            )
+            world_vertices = transform_vertices(mesh, matrix)
+            rasterize_mesh_solid(
+                canvas, zbuffer, world_vertices, mesh.triangles, color,
+                camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS,
+            )
+            continue
         for semantic_footprint in _semantic_footprints(
             item,
             origin_x,

@@ -255,9 +255,13 @@ class LayoutAssetBinding(BaseModel):
     status: str  # resolved | unresolved
     reason_code: str | None = None
     design_asset_id: str | None = None
-    content_version: str | None = None
+    content_version: str | None = None  # 仅展示，不参与身份判断
     plan_2d: LayoutAssetLod | None = None
     preview_lod2: LayoutAssetLod | None = None
+    derivation_job_id: str | None = None
+    # M4-6/P1-6：服务端签发的不透明绑定 token；客户端提交渲染时原样回传，
+    # 服务端重算校验 fail-closed（覆盖 version/job/profile/全 artifact hash）。
+    binding_token: str = Field(min_length=1, max_length=128)
 
 
 # 布局覆盖保存(LI-2):用户拖拽后的摆位 → 钉住重排 + 乐观锁持久化

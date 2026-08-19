@@ -148,6 +148,43 @@ def test_semantic_footprint_prompt_requires_real_furniture_and_rejects_proxy_box
     assert "未实体化家具" in result.negative_prompt
 
 
+def test_semantic_real_geometry_prompt_does_not_call_markers_footprint() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客餐厅",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_names=["沙发", "茶几"],
+        real_geometry_names=["沙发", "茶几"],
+        footprint_names=[],
+    )
+
+    assert "真几何实体投影" in result.prompt or "真几何投影" in result.prompt
+    assert "彩色粗线矩形仅是家具平面落位标记" not in result.prompt
+    assert "彩色实体色块是家具真几何投影" in result.prompt
+
+
+def test_semantic_mixed_geometry_prompt_describes_both_marker_kinds() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客餐厅",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_names=["沙发", "茶几"],
+        real_geometry_names=["沙发"],
+        footprint_names=["茶几"],
+    )
+
+    assert "同时包含两类家具标记" in result.prompt
+    assert "真几何实体投影" in result.prompt
+    assert "彩色平面落位轮廓" in result.prompt
+    assert "彩色粗线矩形仅是家具平面落位标记" not in result.prompt
+
+
 def test_semantic_footprint_prompt_keeps_complete_living_and_dining_zones() -> None:
     result = RenderPromptBuilder().build(
         model=None,
@@ -526,7 +563,9 @@ def test_prompt_current_control_declares_dual_image_roles_and_door_protection() 
         has_control_image=True,
         control_map_style="solid",
     )
-    assert "图1是白模结构控制图，图2是语义分区图" in result.prompt
+    assert "图1是白模结构控制图" in result.prompt
+    assert "图2是同机位语义分区图" in result.prompt
+    assert "共2张图" in result.prompt
     assert "彩色平面落位轮廓" in result.prompt
     assert "门区必须保持为门" in result.prompt
     assert "图1只约束墙地顶和门窗结构" in result.prompt

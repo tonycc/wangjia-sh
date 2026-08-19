@@ -77,6 +77,7 @@ def load_ready_design_assets(
                 render_lod=_ready_lod(canonical),
                 preview_lod2=_ready_lod(preview2) if preview2 else None,
                 plan_2d=_ready_lod(plan_2d) if plan_2d else None,
+                derivation_job_id=canonical.derivation_job_id,
             )
         )
     ready.sort(key=lambda a: (a.code, a.id))

@@ -250,8 +250,14 @@ def _inspect_glb(data: bytes, *, purpose: str) -> _GlbMetrics:
             if not isinstance(primitive, dict):
                 raise _invalid_glb(purpose, "GLB primitive 无效")
             mode = primitive.get("mode", 4)
-            if mode not in {4, 5, 6}:
-                raise _invalid_glb(purpose, "GLB 只允许三角形 primitive")
+            allowed_modes = {4} if purpose == "ai_control" else {4, 5, 6}
+            if mode not in allowed_modes:
+                raise _invalid_glb(
+                    purpose,
+                    "ai_control GLB 只允许 TRIANGLES primitive"
+                    if purpose == "ai_control"
+                    else "GLB 只允许三角形 primitive",
+                )
             attributes = primitive.get("attributes")
             if not isinstance(attributes, dict) or "POSITION" not in attributes:
                 raise _invalid_glb(purpose, "GLB primitive 缺少 POSITION")
@@ -264,6 +270,14 @@ def _inspect_glb(data: bytes, *, purpose: str) -> _GlbMetrics:
             triangle_count += index_count // 3 if mode == 4 else max(0, index_count - 2)
             vertex_count += position_count
             draw_call_count += 1
+
+    if purpose == "ai_control":
+        from app.domains.rendering.glb_rasterizer import GlbRasterizeError, parse_glb_mesh
+
+        try:
+            parse_glb_mesh(data)
+        except GlbRasterizeError as error:
+            raise _invalid_glb(purpose, str(error)) from error
 
     materials = _list(document, "materials", purpose)
     images = _list(document, "images", purpose)

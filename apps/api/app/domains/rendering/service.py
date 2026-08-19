@@ -302,12 +302,23 @@ class RenderJobService:
             self.db_session.flush()
 
             # SCENE-002:逐场景冻结 SceneSpecSnapshot（扣配额/outbox 之前）
+            # M4-6/P1-7：所见绑定三态显式传递——None=未提交绑定契约（兼容路径，
+            # 服务端 re-resolve，非所见即所得）；非 None=必须逐 slot 完整覆盖
+            # （含 resolved/unresolved，原样携带 binding_token），冻结 fail-closed
+            # 校验（缺失/多余/token 不符/资产下线 → 422）。空列表仅在无家具 slot 时
+            # 合法。禁止 or None 折叠「全 unresolved 空列表」与「未提交」的语义差异。
+            asset_binding_refs = (
+                None
+                if request.asset_bindings is None
+                else {b.slot_id.strip(): b for b in request.asset_bindings}
+            )
             freeze_job_scenes(
                 self.db_session,
                 job=job,
                 structure_snapshot=structure_snapshot,
                 style_template=style_template,
                 scenes=scenes,
+                asset_binding_refs=asset_binding_refs,
             )
 
             self.quota_service.deduct_for_render_job(
@@ -795,18 +806,22 @@ class RenderJobService:
                     for value in (role, delivery, content_hash)
                 ):
                     continue
-                key = (generation_attempt_id, role, content_hash)
+                map_id = entry.get("map_id")
+                map_id = map_id if isinstance(map_id, str) and map_id else None
+                order = entry.get("order")
+                order = order if isinstance(order, int) else None
+                stored_path = entry.get("object_path")
+                object_path = (
+                    stored_path
+                    if isinstance(stored_path, str) and stored_path
+                    else None
+                )
+                key = (generation_attempt_id, map_id or role, content_hash)
                 artifact = artifacts.get(key)
                 if artifact is None:
                     attempt_no = (
                         generation_attempt.attempt_no
                         if generation_attempt is not None
-                        else None
-                    )
-                    object_path = (
-                        f"render-jobs/{job.id}/control-maps/"
-                        f"{scene.id}/{attempt_no}-{role}.png"
-                        if attempt_no is not None
                         else None
                     )
                     artifact = RenderControlMapArtifact(
@@ -817,6 +832,8 @@ class RenderJobService:
                         generation_attempt_no=attempt_no,
                         object_path=object_path,
                         image_url=self._signed_artifact_url(object_path),
+                        map_id=map_id,
+                        order=order,
                     )
                     artifacts[key] = artifact
                 if asset.id not in artifact.source_asset_ids:
@@ -825,6 +842,8 @@ class RenderJobService:
             artifacts.values(),
             key=lambda item: (
                 item.generation_attempt_no or 0,
+                item.order if item.order is not None else 99,
+                item.map_id or "",
                 {
                     "whitebox": 0,
                     "semantic": 1,

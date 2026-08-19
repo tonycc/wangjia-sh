@@ -81,7 +81,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.logging import log_event, trace_context
-from app.core.storage import Storage, build_storage
+from app.core.storage import Storage, StorageBackendError, build_storage
 from app.db import models as db_models
 from app.db.session import SessionLocal
 from app.domains.outbox import dispatcher as outbox_dispatcher
@@ -1319,6 +1319,19 @@ def _materialize_replay_context(
             camera_target_height_m,
             camera_fov_horizontal_deg,
         ) = pipeline_module._spec_camera_render_parameters(frozen_spec)
+        # M4-5：回放重建必须与生产同口径——补装载 ai_control 网格、appearance_ref
+        # 主推/sheet、semantic 真几何/footprint 来源清单，否则 bundle_hash 与生产实发
+        # 口径漂移，误报 quality_input_bundle_mismatch（production 与 replay 共用
+        # pipeline_module 的模块级装载函数保证同规则）。
+        furniture_meshes = pipeline_module._load_furniture_meshes_from_storage(
+            storage, frozen_spec
+        )
+        appearance_primary, appearance_sheet = (
+            pipeline_module._load_appearance_refs_from_storage(storage, frozen_spec, layout)
+        )
+        real_geo_slots, footprint_slots = pipeline_module._geometry_source_slots(
+            layout, furniture_meshes
+        )
         full_bundle = build_control_bundle(
             spatial_model,
             scene.room_type,
@@ -1347,8 +1360,17 @@ def _materialize_replay_context(
             camera_eye_height_m=camera_eye_height_m,
             camera_target_height_m=camera_target_height_m,
             camera_fov_horizontal_deg=camera_fov_horizontal_deg,
+            furniture_meshes=furniture_meshes,
+            appearance_primary=tuple(appearance_primary),
+            appearance_sheet_refs=tuple(appearance_sheet),
+            real_geometry_slot_ids=real_geo_slots,
+            footprint_slot_ids=footprint_slots,
         )
         bundle = bundle_for_delivery(full_bundle)
+    except StorageBackendError:
+        # 存储 5xx/超时（瞬时）：不能吞成「重建缺失 → Q0 FAIL」，上抛交 worker 退避重试，
+        # 与本模块 transient 存储异常契约一致。
+        raise
     except Exception as error:  # noqa: BLE001 — 物化失败 = 记缺失,不翻转评测
         log_event(
             "quality.context.materialize_failed",

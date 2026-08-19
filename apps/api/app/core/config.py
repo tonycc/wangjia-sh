@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     # R5 风格参考图策略：dual_fallback=无合格资产时冻结双图配方；
     # required=无合格资产时在建单冻结阶段失败，绝不进入付费调用。
     render_style_reference_mode: Literal["dual_fallback", "required"] = "dual_fallback"
+    # M4-5 在线闸：验收后默认打开。true 时新任务冻结 control-renderer-v6
+    # （ai_control 真几何 + appearance_ref）；设 false 可回退冻结 v5（footprint）。
+    control_renderer_v6_enabled: bool = True
     # 阶段 C 自动恢复。默认 off；execute 仅允许在质量准入、预算与模型契约齐备时建单。
     render_recovery_mode: Literal["off", "plan_only", "execute"] = "off"
     render_recovery_policy_version: str = "recovery-v1"

@@ -11753,7 +11753,7 @@
             "title": "Glb Url"
           },
           "manifest": {
-            "$ref": "#/components/schemas/PreviewManifestV1"
+            "$ref": "#/components/schemas/PreviewManifestResponse"
           },
           "reused": {
             "type": "boolean",
@@ -12178,6 +12178,34 @@
               }
             ],
             "title": "Structure Snapshot Id"
+          },
+          "asset_bindings": {
+            "anyOf": [
+              {
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ResolvedSlotBinding"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnresolvedSlotBinding"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "status",
+                    "mapping": {
+                      "resolved": "#/components/schemas/ResolvedSlotBinding",
+                      "unresolved": "#/components/schemas/UnresolvedSlotBinding"
+                    }
+                  }
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Bindings"
           }
         },
         "type": "object",
@@ -12927,7 +12955,7 @@
         ],
         "title": "DesignAssetArtifactView"
       },
-      "DesignAssetBinding": {
+      "DesignAssetBindingResponse": {
         "properties": {
           "status": {
             "type": "string",
@@ -13094,15 +13122,34 @@
             "type": "string",
             "title": "Match Rule Version",
             "default": "scene-asset-match-v6"
+          },
+          "derivation_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derivation Job Id"
+          },
+          "binding_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Binding Token"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "status",
-          "slot_id"
+          "slot_id",
+          "binding_token"
         ],
-        "title": "DesignAssetBinding"
+        "title": "DesignAssetBindingResponse",
+        "description": "API 下发的绑定：在 canonical 绑定基础上附 binding_token（M4-6）。\n\ntoken 由响应边界动态签发，不写入持久化 canonical manifest、不参与任何\n内容指纹 hash。客户端在预览/布局页所见后原样回传，提交渲染时服务端\nfail-closed 校验（重派生/换版/上下文变化 → 拒绝）。"
       },
       "DesignAssetCreateRequest": {
         "properties": {
@@ -15132,13 +15179,31 @@
                 "type": "null"
               }
             ]
+          },
+          "derivation_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derivation Job Id"
+          },
+          "binding_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Binding Token"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "slot_id",
-          "status"
+          "status",
+          "binding_token"
         ],
         "title": "LayoutAssetBinding",
         "description": "layout 时点按 slot 的资产绑定(无 style_kit 口径,仅供 2D 展示)。"
@@ -16091,7 +16156,7 @@
         ],
         "title": "PermissionListResponse"
       },
-      "PreviewManifestV1": {
+      "PreviewManifestResponse": {
         "properties": {
           "schema_version": {
             "type": "integer",
@@ -16108,7 +16173,7 @@
           "compiler_version": {
             "type": "string",
             "title": "Compiler Version",
-            "default": "scene-compiler-v8"
+            "default": "scene-compiler-v10"
           },
           "geometry_rules_version": {
             "type": "string",
@@ -16147,7 +16212,7 @@
           },
           "furniture_bindings": {
             "items": {
-              "$ref": "#/components/schemas/DesignAssetBinding"
+              "$ref": "#/components/schemas/DesignAssetBindingResponse"
             },
             "type": "array",
             "title": "Furniture Bindings"
@@ -16189,7 +16254,8 @@
           "camera",
           "target_room_id"
         ],
-        "title": "PreviewManifestV1"
+        "title": "PreviewManifestResponse",
+        "description": "API 下发的 preview manifest：绑定声明为 DesignAssetBindingResponse。\n\n持久化 canonical 仍用 PreviewManifestV1（无 token）。若响应模型继续声明\nlist[DesignAssetBinding]，Pydantic 按父类型序列化会裁掉子类 binding_token，\nOpenAPI / api-client 也看不到该字段，客户端无法回传必填 token。"
       },
       "ProductCatalogFilterOptionsResponse": {
         "properties": {
@@ -18418,6 +18484,28 @@
             },
             "type": "array",
             "title": "Source Asset Ids"
+          },
+          "map_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Map Id"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order"
           }
         },
         "type": "object",
@@ -19249,6 +19337,43 @@
           "fields"
         ],
         "title": "ResetConfigFieldsRequest"
+      },
+      "ResolvedSlotBinding": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "resolved",
+            "title": "Status"
+          },
+          "slot_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Slot Id"
+          },
+          "asset_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Asset Id"
+          },
+          "binding_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Binding Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "slot_id",
+          "asset_id",
+          "binding_token"
+        ],
+        "title": "ResolvedSlotBinding",
+        "description": "预览/布局页所见的已解析家具 slot 绑定（M4-6 不透明 token 契约）。\n\n客户端只负责原样回传 layout/manifest 下发的 ``binding_token``；服务端提交时\n重新解析 + 重算 token 校验 fail-closed（覆盖 version/derivation job/profile/\n完整 artifact hash）。``design_asset_version_id`` 不再作为一致性凭证（同版本\n重派生时它不变），故从契约移除。"
       },
       "RoleListResponse": {
         "properties": {
@@ -20971,6 +21096,47 @@
           "client_id"
         ],
         "title": "TokenSubject"
+      },
+      "UnresolvedSlotBinding": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unresolved",
+            "title": "Status"
+          },
+          "slot_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Slot Id"
+          },
+          "asset_id": {
+            "type": "null",
+            "title": "Asset Id"
+          },
+          "reason_code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Reason Code"
+          },
+          "binding_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Binding Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "slot_id",
+          "reason_code",
+          "binding_token"
+        ],
+        "title": "UnresolvedSlotBinding",
+        "description": "预览/布局页所见的未解析家具 slot 绑定（无可用资产）。\n\n冻结时不重新解析（避免静默替换用户没看到的模型），渲染走 footprint。\n``binding_token`` 覆盖 slot/structure/layout 上下文 + unresolved reason +\nresolver 规则版本，预览后解析结果变化会令 token 失效（要求刷新预览）。"
       },
       "UpdateAdminFeatureFlagsConfigRequest": {
         "properties": {

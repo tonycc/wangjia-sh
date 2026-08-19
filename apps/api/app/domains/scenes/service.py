@@ -105,7 +105,7 @@ class SceneSpecSnapshotService:
         metadata = dict(data.get("metadata") or {})
         metadata["content_hash"] = row.content_hash
         data["metadata"] = metadata
-        if row.schema_version != 2:
+        if row.schema_version != 3:
             raise SceneSpecValidationError(
                 "unsupported_schema_version",
                 f"snapshot {snapshot_id}: schema_version={row.schema_version}",

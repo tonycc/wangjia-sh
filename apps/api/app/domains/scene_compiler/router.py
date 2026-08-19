@@ -12,6 +12,7 @@ from app.core.security import get_current_user_id
 from app.core.storage import build_design_model_storage, build_storage
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.session import get_db_session
+from app.domains.rendering.perspective import CameraPlacementError
 from app.domains.scene_compiler.schemas import (
     CompiledPreviewArtifactResponse,
     RoomPreviewArtifactRequest,
@@ -83,6 +84,11 @@ def post_room_preview_artifact(
         )
     except SceneCompilerNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    except CameraPlacementError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "no_safe_preview_camera", "message": str(exc)},
+        ) from exc
     except SceneCompilerError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

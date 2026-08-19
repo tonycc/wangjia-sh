@@ -96,6 +96,12 @@ from app.domains.rendering.furniture_layout import (
     FurnitureLayout,
     layout_structure_hash,
 )
+from app.domains.rendering.materialized_input import (
+    CONTROL_MAPS_SENT_SCHEMA_V1,
+    CONTROL_MAPS_SENT_SCHEMA_V3,
+    CONTROL_MAPS_SENT_SCHEMA_VERSION_KEY,
+    V3_REQUIRED_FIELDS,
+)
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.preflight import run_preflight
 from app.domains.rendering.quality_report import (
@@ -187,6 +193,7 @@ def evaluate_q0_input_consistency(
         else None
     )
     sent_entries = _sent_control_map_entries(asset)
+    sent_schema_version = _control_maps_sent_schema_version(asset)
     recorded_input_hash = _first_non_empty(
         _clean(generation_attempt.input_hash) if generation_attempt is not None else None,
         _clean(asset.render_input_hash),
@@ -247,7 +254,10 @@ def evaluate_q0_input_consistency(
     )
     if sent_entries is not None and sent_basis_bundle is not None:
         _control_maps_reconcile(
-            sent_entries=sent_entries, bundle=sent_basis_bundle, issues=issues
+            sent_entries=sent_entries,
+            bundle=sent_basis_bundle,
+            schema_version=sent_schema_version,
+            issues=issues,
         )
 
     # --- (a') 记录实发 vs 当前重建 bundle hash ---------------------------
@@ -679,9 +689,222 @@ def _control_maps_reconcile(
     *,
     sent_entries: list[dict[str, Any]],
     bundle: ControlBundle,
+    schema_version: str | None,
     issues: list[QualityIssueV1],
 ) -> None:
-    """(c) provenance 实发集合 vs 重建 bundle:role 集合 → delivery → content_hash。"""
+    """(c) provenance 实发集合 vs 重建 bundle。
+
+    v3：必须显式 ``control_maps_sent_schema_version=control-maps-sent-v3``，
+    且每项含 order/map_id/role/delivery/content_hash/object_path；按
+    (order, map_id, role, delivery, content_hash) 与 bundle 整体比较。
+    v1：仅当 schema_version 明确为 control-maps-sent-v1 时按 role 回退。
+    缺失 schema 不得猜测为旧格式。
+    """
+    if schema_version is None:
+        issues.append(
+            _error(
+                error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                evidence={"field": "schema_version", "recorded_schema_version": None},
+                message="实发控制图缺少 control_maps_sent_schema_version，不得按字段缺失猜测",
+            )
+        )
+        return
+    if schema_version == CONTROL_MAPS_SENT_SCHEMA_V1:
+        _control_maps_reconcile_v1(
+            sent_entries=sent_entries, bundle=bundle, issues=issues
+        )
+        return
+    if schema_version != CONTROL_MAPS_SENT_SCHEMA_V3:
+        issues.append(
+            _error(
+                error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                evidence={
+                    "field": "schema_version",
+                    "recorded_schema_version": schema_version,
+                    "expected_schema_version": CONTROL_MAPS_SENT_SCHEMA_V3,
+                },
+                message=f"不支持的 control_maps_sent_schema_version: {schema_version}",
+            )
+        )
+        return
+    _control_maps_reconcile_v3(
+        sent_entries=sent_entries, bundle=bundle, issues=issues
+    )
+
+
+def _is_int_order(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _v3_identity(
+    entry: dict[str, Any],
+) -> tuple[int, str, str, str, str] | None:
+    for field in V3_REQUIRED_FIELDS:
+        if field not in entry:
+            return None
+    if not _is_int_order(entry.get("order")):
+        return None
+    for field in ("map_id", "role", "delivery", "content_hash", "object_path"):
+        value = entry.get(field)
+        if not isinstance(value, str) or not value:
+            return None
+    return (
+        int(entry["order"]),
+        str(entry["map_id"]),
+        str(entry["role"]),
+        str(entry["delivery"]),
+        str(entry["content_hash"]),
+    )
+
+
+def _control_maps_reconcile_v3(
+    *,
+    sent_entries: list[dict[str, Any]],
+    bundle: ControlBundle,
+    issues: list[QualityIssueV1],
+) -> None:
+    for index, entry in enumerate(sent_entries):
+        missing = [field for field in V3_REQUIRED_FIELDS if field not in entry]
+        if missing:
+            issues.append(
+                _error(
+                    error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                    evidence={
+                        "field": missing[0],
+                        "entry_index": index,
+                        "missing_fields": missing,
+                    },
+                    message=f"v3 实发控制图缺少必填字段 {missing[0]}",
+                )
+            )
+            return
+        if not _is_int_order(entry.get("order")):
+            issues.append(
+                _error(
+                    error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                    evidence={
+                        "field": "order",
+                        "entry_index": index,
+                        "recorded_order": entry.get("order"),
+                    },
+                    message="v3 实发控制图 order 必须是整数",
+                )
+            )
+            return
+        for field in ("map_id", "role", "delivery", "content_hash", "object_path"):
+            value = entry.get(field)
+            if not isinstance(value, str) or not value:
+                issues.append(
+                    _error(
+                        error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                        evidence={
+                            "field": field,
+                            "entry_index": index,
+                            "recorded": value,
+                        },
+                        message=f"v3 实发控制图 {field} 必须是非空字符串",
+                    )
+                )
+                return
+
+    recorded_identities = [_v3_identity(entry) for entry in sent_entries]
+    expected_identities = [
+        (index, asset.map_id, asset.role, asset.delivery, asset.content_hash)
+        for index, asset in enumerate(bundle.control_maps)
+    ]
+    recorded_keys = sorted(str(entry["map_id"]) for entry in sent_entries)
+    bundle_keys = sorted(asset.map_id for asset in bundle.control_maps)
+    if recorded_keys != bundle_keys:
+        issues.append(
+            _error(
+                error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                evidence={
+                    "field": "map_id",
+                    "recorded_keys": recorded_keys,
+                    "bundle_keys": bundle_keys,
+                },
+                message="实发控制图 map_id 集合与重建 bundle 不一致",
+            )
+        )
+        return
+    expected_orders = list(range(len(bundle.control_maps)))
+    recorded_orders = [int(entry["order"]) for entry in sent_entries]
+    if sorted(recorded_orders) != expected_orders or len(set(recorded_orders)) != len(
+        recorded_orders
+    ):
+        issues.append(
+            _error(
+                error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                evidence={
+                    "field": "order",
+                    "recorded_orders": recorded_orders,
+                    "expected_orders": expected_orders,
+                },
+                message="实发控制图 order 重复、缺失或不连续",
+            )
+        )
+        return
+    recorded_seq = sorted(
+        (int(entry["order"]), str(entry["map_id"])) for entry in sent_entries
+    )
+    bundle_seq = [(index, asset.map_id) for index, asset in enumerate(bundle.control_maps)]
+    if recorded_seq != bundle_seq:
+        issues.append(
+            _error(
+                error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                evidence={
+                    "field": "order",
+                    "recorded_seq": recorded_seq,
+                    "bundle_seq": bundle_seq,
+                },
+                message="实发控制图 (order, map_id) 与 model-input bundle 顺序不一致",
+            )
+        )
+        return
+    by_map_id = {asset.map_id: asset for asset in bundle.control_maps}
+    for entry in sent_entries:
+        bundle_asset = by_map_id[str(entry["map_id"])]
+        for field, recorded, expected in (
+            ("role", str(entry["role"]), bundle_asset.role),
+            ("delivery", str(entry["delivery"]), bundle_asset.delivery),
+            ("content_hash", str(entry["content_hash"]), bundle_asset.content_hash),
+        ):
+            if recorded != expected:
+                issues.append(
+                    _error(
+                        error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                        evidence={
+                            "field": field,
+                            "map_id": bundle_asset.map_id,
+                            "role": str(entry["role"]),
+                            f"recorded_{field}": recorded,
+                            f"bundle_{field}": expected,
+                        },
+                        message=f"控制图 {bundle_asset.map_id} 的 {field} 留痕与 bundle 不符",
+                    )
+                )
+                return
+    if sorted(recorded_identities) != expected_identities:
+        issues.append(
+            _error(
+                error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
+                evidence={
+                    "field": "identity",
+                    "recorded_identities": recorded_identities,
+                    "expected_identities": expected_identities,
+                },
+                message="实发控制图身份元组与重建 bundle 不一致",
+            )
+        )
+
+
+def _control_maps_reconcile_v1(
+    *,
+    sent_entries: list[dict[str, Any]],
+    bundle: ControlBundle,
+    issues: list[QualityIssueV1],
+) -> None:
+    """旧格式：仅按 role 对账 delivery/hash，不要求 map_id/order。"""
     bundle_by_role = {asset.role: asset for asset in bundle.control_maps}
     recorded_roles = sorted(str(entry.get("role")) for entry in sent_entries)
     bundle_roles = sorted(bundle_by_role)
@@ -690,17 +913,19 @@ def _control_maps_reconcile(
             _error(
                 error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
                 evidence={
-                    "field": "role",
-                    "recorded_roles": recorded_roles,
-                    "bundle_roles": bundle_roles,
+                    "field": "map_id",
+                    "recorded_keys": recorded_roles,
+                    "bundle_keys": bundle_roles,
                 },
                 message="实发控制图 role 集合与重建 bundle 不一致",
             )
         )
-        return  # role 集合不同,delivery/hash 逐图对账失去基准,避免级联误报
-    for entry in sorted(sent_entries, key=lambda item: str(item.get("role"))):
+        return
+    for entry in sent_entries:
         role = str(entry.get("role"))
-        bundle_asset = bundle_by_role[role]
+        bundle_asset = bundle_by_role.get(role)
+        if bundle_asset is None:
+            continue
         recorded_delivery = entry.get("delivery")
         if recorded_delivery != bundle_asset.delivery:
             issues.append(
@@ -708,11 +933,12 @@ def _control_maps_reconcile(
                     error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
                     evidence={
                         "field": "delivery",
+                        "map_id": bundle_asset.map_id,
                         "role": role,
                         "recorded_delivery": str(recorded_delivery),
                         "bundle_delivery": bundle_asset.delivery,
                     },
-                    message=f"控制图 {role} 的 delivery 留痕与 bundle 不符",
+                    message=f"控制图 {bundle_asset.map_id} 的 delivery 留痕与 bundle 不符",
                 )
             )
             continue
@@ -723,13 +949,24 @@ def _control_maps_reconcile(
                     error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH,
                     evidence={
                         "field": "content_hash",
+                        "map_id": bundle_asset.map_id,
                         "role": role,
                         "recorded_content_hash": str(recorded_hash),
                         "bundle_content_hash": bundle_asset.content_hash,
                     },
-                    message=f"控制图 {role} 的 content_hash 留痕与 bundle 不符",
+                    message=f"控制图 {bundle_asset.map_id} 的 content_hash 留痕与 bundle 不符",
                 )
             )
+
+
+def _control_maps_sent_schema_version(asset: db_models.RenderAsset) -> str | None:
+    provenance = asset.provenance_manifest_json
+    if not isinstance(provenance, dict):
+        return None
+    value = provenance.get(CONTROL_MAPS_SENT_SCHEMA_VERSION_KEY)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()
 
 
 def _reconstructed_bundle_reconcile(

@@ -501,14 +501,26 @@ def test_admin_detail_includes_full_execution_evidence(db_session: Session) -> N
             "generation_attempt_id": attempt.id,
             "control_maps_sent": [
                 {
+                    "order": 0,
+                    "map_id": "map-whitebox",
                     "role": "whitebox",
                     "delivery": "model_input",
                     "content_hash": "4" * 64,
+                    "object_path": (
+                        f"render-jobs/{job_id}/control-maps/"
+                        f"{scene_id}/1-00-whitebox-aaa111bbb222.png"
+                    ),
                 },
                 {
+                    "order": 1,
+                    "map_id": "map-semantic",
                     "role": "semantic",
                     "delivery": "model_input",
                     "content_hash": "5" * 64,
+                    "object_path": (
+                        f"render-jobs/{job_id}/control-maps/"
+                        f"{scene_id}/1-01-semantic-ccc333ddd444.png"
+                    ),
                 },
             ],
         },
@@ -641,7 +653,15 @@ def test_admin_detail_includes_full_execution_evidence(db_session: Session) -> N
     assert detail.scene_spec_snapshot is not None
     assert detail.scene_spec_snapshot.spec["camera"]["fov"] == 70
     assert [item.role for item in detail.control_maps] == ["whitebox", "semantic"]
-    assert all(item.image_url and "expires=3600" in item.image_url for item in detail.control_maps)
+    assert [item.map_id for item in detail.control_maps] == ["map-whitebox", "map-semantic"]
+    assert [item.order for item in detail.control_maps] == [0, 1]
+    assert all(item.object_path and item.image_url for item in detail.control_maps)
+    assert all(item.object_path in item.image_url for item in detail.control_maps)
+    assert all(
+        f"{item.generation_attempt_no}-{item.role}.png" not in item.image_url
+        for item in detail.control_maps
+    )
+    assert all("expires=3600" in item.image_url for item in detail.control_maps)
     assert detail.attempts[0].provider_request_id == "provider-request-1"
     assert detail.quality_reports[0].decision == "PASS"
     assert detail.recovery_decisions[0].action == "ACCEPT_PRIMARY"

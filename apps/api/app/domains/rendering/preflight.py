@@ -35,6 +35,7 @@ from app.domains.rendering.control_bundle import (
     DELIVERY_ARCHIVE_ONLY,
     DELIVERY_MODEL_INPUT,
     DELIVERY_QUALITY_ONLY,
+    ROLE_APPEARANCE_REF,
     ROLE_SEMANTIC,
     ROLE_STYLE_REF,
     ROLE_WHITEBOX,
@@ -220,6 +221,8 @@ def check_control_bundle(
 
     roles = [asset.role for asset in model_inputs]
     if bundle.schema_version == CONTROL_BUNDLE_SCHEMA_VERSION:
+        # M4-4：appearance_ref 图序固定在 whitebox/semantic[/style_ref] 之后，
+        # 数量动态（top-K 主推 + 可选 1 张 contact sheet），按实发个数计入期望配方。
         expected_roles = [ROLE_WHITEBOX, ROLE_SEMANTIC]
         if ROLE_STYLE_REF in roles:
             expected_roles.append(ROLE_STYLE_REF)
@@ -229,6 +232,8 @@ def check_control_bundle(
                 "三图 style_ref 配方只允许 edit 模式: "
                 f"render_mode={render_mode!r}",
             )
+        appearance_count = sum(1 for r in roles if r == ROLE_APPEARANCE_REF)
+        expected_roles.extend([ROLE_APPEARANCE_REF] * appearance_count)
         if roles != expected_roles:
             return _fail(
                 error_codes.INPUT_CONTROL_BUNDLE_INVALID,

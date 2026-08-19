@@ -1,6 +1,6 @@
 {
   "name": "@tonycc/api-client",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "AI 装修渲染平台版本化 API 契约包（OpenAPI 与生成类型，仅类型依赖）",
   "license": "UNLICENSED",
   "type": "module",
@@ -27,7 +27,8 @@
     "generate": "openapi-typescript openapi.json -o src/generated/schema.d.ts",
     "typecheck": "tsc --noEmit",
     "check:contents": "node scripts/check-package-contents.mjs",
-    "check:version-bump": "node scripts/check-version-bump.mjs"
+    "check:version-bump": "node scripts/check-version-bump.mjs",
+    "test": "node --test scripts/*.test.mjs"
   },
   "devDependencies": {
     "openapi-typescript": "^7.4.4",

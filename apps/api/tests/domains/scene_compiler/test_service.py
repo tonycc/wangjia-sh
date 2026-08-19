@@ -72,6 +72,20 @@ def _settings() -> SimpleNamespace:
     return SimpleNamespace(storage_url_expire_seconds=600)
 
 
+def _service(db, general, design) -> SceneCompilerService:
+    service = SceneCompilerService(
+        db, storage=general, settings=_settings(), design_model_storage=design
+    )
+    # 本文件用伪造 snapshot 行（无对应 SceneSpec），无法签发与冻结同源的 token。
+    # 出参翻译测试只关心 LOD URI，这里注入非空占位 token 以满足响应契约。
+    service._issue_manifest_binding_tokens = (  # type: ignore[method-assign]
+        lambda **kwargs: {
+            binding.slot_id: "bnd1." + "a" * 32 for binding in kwargs["bindings"]
+        }
+    )
+    return service
+
+
 def _lod(uri: str) -> dict:
     return {
         "lod_id": "lod-1",
@@ -168,9 +182,7 @@ def test_storage_scheme_lod_uri_is_signed_via_design_model_bucket(tmp_path: Path
         render_uri="storage://design-assets/t/a/v/canonical/default/def.glb",
     )
     with Session() as db:
-        service = SceneCompilerService(
-            db, storage=general, settings=_settings(), design_model_storage=design
-        )
+        service = _service(db, general, design)
         row = db.get(CompiledSceneArtifact, "artifact-1")
         response = service._to_response(row, reused=False)
 
@@ -185,6 +197,8 @@ def test_storage_scheme_lod_uri_is_signed_via_design_model_bucket(tmp_path: Path
     )
     # 顶层 glb_url 仍走通用桶
     assert response.glb_url.startswith("https://general.test/compiled-scenes/")
+    dumped = response.model_dump(mode="json")
+    assert dumped["manifest"]["furniture_bindings"][0]["binding_token"].startswith("bnd1.")
 
 
 def test_public_https_lod_uri_passes_through_unsigned(tmp_path: Path) -> None:
@@ -194,9 +208,7 @@ def test_public_https_lod_uri_passes_through_unsigned(tmp_path: Path) -> None:
         render_uri="https://cdn.example.com/models/sofa-render.glb",
     )
     with Session() as db:
-        service = SceneCompilerService(
-            db, storage=general, settings=_settings(), design_model_storage=design
-        )
+        service = _service(db, general, design)
         row = db.get(CompiledSceneArtifact, "artifact-1")
         response = service._to_response(row, reused=False)
 
@@ -215,9 +227,7 @@ def test_canonical_manifest_in_db_keeps_storage_scheme_unchanged(tmp_path: Path)
         render_uri="storage://design-assets/t/a/v/canonical/default/def.glb",
     )
     with Session() as db:
-        service = SceneCompilerService(
-            db, storage=general, settings=_settings(), design_model_storage=design
-        )
+        service = _service(db, general, design)
         row = db.get(CompiledSceneArtifact, "artifact-1")
         service._to_response(row, reused=False)
         # 翻译后库中 canonical json 仍是 storage:// 形态

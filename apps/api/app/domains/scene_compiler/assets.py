@@ -87,6 +87,7 @@ class ReadyDesignAsset:
     source_to_canonical_matrix: tuple[float, ...] | None = None
     canonical_bounds: dict[str, Any] | None = None
     canonical_forward_axis: str | None = None
+    derivation_job_id: str | None = None
 
 
 # StyleKit role ↔ 布局 role：secondary 覆盖 central
@@ -207,6 +208,7 @@ def _resolved_binding(asset: ReadyDesignAsset, slot_id: str) -> DesignAssetBindi
         preview_lod1=_lod_binding(asset.preview_lod),
         preview_lod2=_optional_lod_binding(asset.preview_lod2),
         plan_2d=_optional_lod_binding(asset.plan_2d),
+        derivation_job_id=asset.derivation_job_id,
     )
 
 

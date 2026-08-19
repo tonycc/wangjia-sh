@@ -10,6 +10,7 @@ from typing import Any
 from app.domains.scene_compiler.schemas import (
     DesignAssetBinding,
     PreviewManifestV1,
+    binding_fingerprint_payload,
 )
 
 
@@ -51,7 +52,10 @@ def manifest_content_hash(manifest: PreviewManifestV1) -> str:
 
 
 def asset_bindings_hash(bindings: list[DesignAssetBinding]) -> str:
-    rows = [b.model_dump(mode="python") for b in sorted(bindings, key=lambda x: x.slot_id)]
+    rows = [
+        binding_fingerprint_payload(b)
+        for b in sorted(bindings, key=lambda x: x.slot_id)
+    ]
     return sha256_hex(canonical_json_bytes(rows))
 
 
@@ -61,7 +65,7 @@ def compile_bindings_hash(
     """家具绑定生成输入哈希，避免资产目录变化却复用旧预览。"""
     payload = {
         "furniture_bindings": [
-            b.model_dump(mode="python")
+            binding_fingerprint_payload(b)
             for b in sorted(furniture_bindings, key=lambda x: x.slot_id)
         ],
     }

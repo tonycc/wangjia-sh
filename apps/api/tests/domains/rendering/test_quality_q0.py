@@ -41,6 +41,7 @@ from app.domains.rendering.config_freeze import (
     RENDER_CONFIG_SNAPSHOT_V1,
 )
 from app.domains.rendering.control_bundle import (
+    CONTROL_RENDERER_VERSION_V6,
     SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS,
     ControlBundle,
     _derive_bundle_hash,
@@ -216,9 +217,36 @@ def _build_bundle(**overrides: object) -> ControlBundle:
         "scene_spec_hash": SCENE_SPEC_HASH,
         "camera_hash": _camera_hash(CAMERA_XY),
         "layout_hash": _layout_hash(),
+        "control_renderer_version": CONTROL_RENDERER_VERSION_V6,
     }
     kwargs.update(overrides)
     return build_control_bundle(**kwargs)  # type: ignore[arg-type]
+
+
+def _v3_provenance(
+    bundle: ControlBundle,
+    *,
+    roles: tuple[str, ...] | None = None,
+) -> dict[str, object]:
+    assets = [
+        asset
+        for asset in bundle.control_maps
+        if roles is None or asset.role in roles
+    ]
+    return {
+        "control_maps_sent_schema_version": "control-maps-sent-v3",
+        "control_maps_sent": [
+            {
+                "order": index,
+                "map_id": asset.map_id,
+                "role": asset.role,
+                "delivery": asset.delivery,
+                "content_hash": asset.content_hash,
+                "object_path": f"maps/{asset.map_id}.png",
+            }
+            for index, asset in enumerate(assets)
+        ],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -264,16 +292,22 @@ def _seed_render_graph(
     缺失冻结数据场景。
     """
     if provenance is None:
+        sent_assets = [
+            asset for asset in bundle.control_maps if asset.role in sent_roles
+        ]
         provenance = {
             "generator": "q0-test-fixture",
+            "control_maps_sent_schema_version": "control-maps-sent-v3",
             "control_maps_sent": [
                 {
+                    "order": index,
+                    "map_id": asset.map_id,
                     "role": asset.role,
                     "delivery": asset.delivery,
                     "content_hash": asset.content_hash,
+                    "object_path": f"maps/{asset.map_id}.png",
                 }
-                for asset in bundle.control_maps
-                if asset.role in sent_roles
+                for index, asset in enumerate(sent_assets)
             ],
         }
     snapshot = (
@@ -765,17 +799,48 @@ class TestRendererConfigReconciliation:
 
 
 class TestControlMapReconciliation:
-    def test_role_mismatch(self, db_session: Session) -> None:
+    def test_missing_schema_version_fails(self, db_session: Session) -> None:
         bundle = _build_bundle()
-        provenance = {
-            "control_maps_sent": [
-                {
-                    "role": "depth",  # bundle 中没有的 role
-                    "delivery": "model_input",
-                    "content_hash": bundle.control_maps[0].content_hash,
-                },
-            ],
-        }
+        provenance = _v3_provenance(bundle)
+        provenance.pop("control_maps_sent_schema_version")
+        graph = _seed_render_graph(db_session, bundle=bundle, provenance=provenance)
+
+        report = _evaluate(graph, bundle=bundle)
+
+        assert report.decision == DECISION_FAIL
+        issue = _issue(report, error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH)
+        assert issue.evidence["field"] == "schema_version"
+
+    def test_v3_missing_order_fails(self, db_session: Session) -> None:
+        bundle = _build_bundle()
+        provenance = _v3_provenance(bundle)
+        for entry in provenance["control_maps_sent"]:
+            entry.pop("order")
+        graph = _seed_render_graph(db_session, bundle=bundle, provenance=provenance)
+
+        report = _evaluate(graph, bundle=bundle)
+
+        assert report.decision == DECISION_FAIL
+        issue = _issue(report, error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH)
+        assert issue.evidence["field"] == "order"
+
+    def test_v3_wrong_order_type_fails(self, db_session: Session) -> None:
+        bundle = _build_bundle()
+        provenance = _v3_provenance(bundle)
+        for entry in provenance["control_maps_sent"]:
+            entry["order"] = str(entry["order"])
+        graph = _seed_render_graph(db_session, bundle=bundle, provenance=provenance)
+
+        report = _evaluate(graph, bundle=bundle)
+
+        assert report.decision == DECISION_FAIL
+        issue = _issue(report, error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH)
+        assert issue.evidence["field"] == "order"
+
+    def test_role_drift_with_matching_map_id_fails(self, db_session: Session) -> None:
+        bundle = _build_bundle()
+        provenance = _v3_provenance(bundle)
+        provenance["control_maps_sent"][0]["role"] = "depth"
         graph = _seed_render_graph(db_session, bundle=bundle, provenance=provenance)
 
         report = _evaluate(graph, bundle=bundle)
@@ -783,25 +848,44 @@ class TestControlMapReconciliation:
         assert report.decision == DECISION_FAIL
         issue = _issue(report, error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH)
         assert issue.evidence["field"] == "role"
-        assert issue.evidence["recorded_roles"] == ["depth"]
-        assert issue.evidence["bundle_roles"] == ["semantic", "whitebox"]
+        assert issue.evidence["map_id"] == bundle.control_maps[0].map_id
+
+    def test_explicit_v1_schema_still_reconciles_by_role(
+        self, db_session: Session
+    ) -> None:
+        bundle = _build_bundle()
+        provenance = {
+            "control_maps_sent_schema_version": "control-maps-sent-v1",
+            "control_maps_sent": [
+                {
+                    "role": asset.role,
+                    "delivery": asset.delivery,
+                    "content_hash": asset.content_hash,
+                }
+                for asset in bundle.control_maps
+            ],
+        }
+        graph = _seed_render_graph(db_session, bundle=bundle, provenance=provenance)
+        report = _evaluate(graph, bundle=bundle)
+        assert error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH not in _issue_codes(report)
+
+    def test_role_mismatch(self, db_session: Session) -> None:
+        bundle = _build_bundle()
+        provenance = _v3_provenance(bundle)
+        provenance["control_maps_sent"][0]["map_id"] = "depth"
+        provenance["control_maps_sent"][0]["role"] = "depth"
+        graph = _seed_render_graph(db_session, bundle=bundle, provenance=provenance)
+
+        report = _evaluate(graph, bundle=bundle)
+
+        assert report.decision == DECISION_FAIL
+        issue = _issue(report, error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH)
+        assert issue.evidence["field"] == "map_id"
 
     def test_delivery_mismatch(self, db_session: Session) -> None:
         bundle = _build_bundle()
-        provenance = {
-            "control_maps_sent": [
-                {
-                    "role": "whitebox",
-                    "delivery": "archive_only",  # 与 bundle 的 model_input 不符
-                    "content_hash": bundle.control_maps[0].content_hash,
-                },
-                {
-                    "role": "semantic",
-                    "delivery": "model_input",
-                    "content_hash": bundle.control_maps[1].content_hash,
-                },
-            ],
-        }
+        provenance = _v3_provenance(bundle)
+        provenance["control_maps_sent"][0]["delivery"] = "archive_only"
         graph = _seed_render_graph(db_session, bundle=bundle, provenance=provenance)
 
         report = _evaluate(graph, bundle=bundle)
@@ -813,20 +897,8 @@ class TestControlMapReconciliation:
 
     def test_content_hash_mismatch(self, db_session: Session) -> None:
         bundle = _build_bundle()
-        provenance = {
-            "control_maps_sent": [
-                {
-                    "role": "whitebox",
-                    "delivery": "model_input",
-                    "content_hash": "55" * 32,
-                },
-                {
-                    "role": "semantic",
-                    "delivery": "model_input",
-                    "content_hash": bundle.control_maps[1].content_hash,
-                },
-            ],
-        }
+        provenance = _v3_provenance(bundle)
+        provenance["control_maps_sent"][0]["content_hash"] = "55" * 32
         graph = _seed_render_graph(db_session, bundle=bundle, provenance=provenance)
 
         report = _evaluate(graph, bundle=bundle)
@@ -835,6 +907,146 @@ class TestControlMapReconciliation:
         issue = _issue(report, error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH)
         assert issue.evidence["field"] == "content_hash"
         assert issue.evidence["role"] == "whitebox"
+
+    def test_same_role_multiple_appearance_refs_reconciled_by_map_id(
+        self, db_session: Session
+    ) -> None:
+        """P1：两张 appearance_ref 同 role，按 map_id 对账不折叠（缺一不可）。"""
+        import hashlib as _hl
+
+        from app.domains.rendering.control_bundle import AppearanceRefInput
+        from tests.domains.rendering.test_appearance_ref import _webp_bytes
+
+        def _ref(slot: str, name: str, seed: int) -> AppearanceRefInput:
+            data = _webp_bytes((seed, seed, seed))
+            return AppearanceRefInput(
+                png_bytes=data,
+                content_hash=_hl.sha256(data).hexdigest(),
+                width=64,
+                height=64,
+                object_path=f"assets/{slot}.webp",
+                slot_id=slot,
+                furniture_name=name,
+            )
+
+        bundle = _build_bundle(
+            appearance_primary=(_ref("s1", "沙发", 1), _ref("s2", "茶几", 2)),
+        )
+        appearance = [a for a in bundle.control_maps if a.role == "appearance_ref"]
+        assert len(appearance) == 2  # 两张同 role，map_id 不同
+
+        # 完整留痕（按 map_id + order）→ PASS 控制图对账
+        graph = _seed_render_graph(
+            db_session, bundle=bundle, provenance=_v3_provenance(bundle)
+        )
+        report = _evaluate(graph, bundle=bundle)
+        assert error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH not in _issue_codes(report)
+
+    def test_same_role_collapsed_provenance_detected(
+        self, db_session: Session
+    ) -> None:
+        """P1：留痕只报一张 appearance_ref（被折叠）→ 集合不一致 FAIL。"""
+        import hashlib as _hl
+
+        from app.domains.rendering.control_bundle import AppearanceRefInput
+        from tests.domains.rendering.test_appearance_ref import _webp_bytes
+
+        def _ref(slot: str, name: str, seed: int) -> AppearanceRefInput:
+            data = _webp_bytes((seed, seed, seed))
+            return AppearanceRefInput(
+                png_bytes=data,
+                content_hash=_hl.sha256(data).hexdigest(),
+                width=64,
+                height=64,
+                object_path=f"assets/{slot}.webp",
+                slot_id=slot,
+                furniture_name=name,
+            )
+
+        bundle = _build_bundle(
+            appearance_primary=(_ref("s1", "沙发", 1), _ref("s2", "茶几", 2)),
+        )
+        # 留痕只报第一张 appearance_ref（折叠），其余图正常
+        entries = [
+            {
+                "order": i,
+                "map_id": a.map_id,
+                "role": a.role,
+                "delivery": a.delivery,
+                "content_hash": a.content_hash,
+                "object_path": f"maps/{a.map_id}.png",
+            }
+            for i, a in enumerate(bundle.control_maps)
+            if not (a.role == "appearance_ref" and "s2" in a.map_id)
+        ]
+        graph = _seed_render_graph(
+            db_session,
+            bundle=bundle,
+            provenance={
+                "control_maps_sent_schema_version": "control-maps-sent-v3",
+                "control_maps_sent": entries,
+            },
+        )
+        report = _evaluate(graph, bundle=bundle)
+        assert report.decision == DECISION_FAIL
+        issue = _issue(report, error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH)
+        assert issue.evidence["field"] == "map_id"
+
+    def test_swapped_appearance_ref_order_fails(
+        self, db_session: Session
+    ) -> None:
+        """交换两张 appearance_ref 的 order 仍集合相同，但图序错位 → FAIL。"""
+        import hashlib as _hl
+
+        from app.domains.rendering.control_bundle import AppearanceRefInput
+        from tests.domains.rendering.test_appearance_ref import _webp_bytes
+
+        def _ref(slot: str, name: str, seed: int) -> AppearanceRefInput:
+            data = _webp_bytes((seed, seed, seed))
+            return AppearanceRefInput(
+                png_bytes=data,
+                content_hash=_hl.sha256(data).hexdigest(),
+                width=64,
+                height=64,
+                object_path=f"assets/{slot}.webp",
+                slot_id=slot,
+                furniture_name=name,
+            )
+
+        bundle = _build_bundle(
+            appearance_primary=(_ref("s1", "沙发", 1), _ref("s2", "茶几", 2)),
+        )
+        appearance = [a for a in bundle.control_maps if a.role == "appearance_ref"]
+        assert len(appearance) == 2
+        entries = []
+        for index, asset in enumerate(bundle.control_maps):
+            order = index
+            if asset.map_id == appearance[0].map_id:
+                order = bundle.control_maps.index(appearance[1])
+            elif asset.map_id == appearance[1].map_id:
+                order = bundle.control_maps.index(appearance[0])
+            entries.append(
+                {
+                    "order": order,
+                    "map_id": asset.map_id,
+                    "role": asset.role,
+                    "delivery": asset.delivery,
+                    "content_hash": asset.content_hash,
+                    "object_path": f"maps/{asset.map_id}.png",
+                }
+            )
+        graph = _seed_render_graph(
+            db_session,
+            bundle=bundle,
+            provenance={
+                "control_maps_sent_schema_version": "control-maps-sent-v3",
+                "control_maps_sent": entries,
+            },
+        )
+        report = _evaluate(graph, bundle=bundle)
+        assert report.decision == DECISION_FAIL
+        issue = _issue(report, error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH)
+        assert issue.evidence["field"] == "order"
 
 
 # ---------------------------------------------------------------------------

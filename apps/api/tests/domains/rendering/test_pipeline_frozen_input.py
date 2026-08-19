@@ -715,7 +715,9 @@ def test_pipeline_sends_control_bundle_with_real_roles_and_trace_fields(
         assert control.object_path.startswith(
             f"render-jobs/{job.id}/control-maps/"
         )
-        assert control.object_path.endswith(f"-{control.role}.png")
+        # v3 路径 {attempt}-{order:02d}-{role}-{map_hash}.png：含 role 段、以 map_hash 收尾。
+        assert f"-{control.role}-" in control.object_path
+        assert control.object_path.endswith(".png")
         assert control.url.startswith("https://assets.test/")
         assert control.url == pipeline._control_signed_url(control.object_path)
         assert control.content_type == "image/png"
@@ -830,12 +832,12 @@ def test_pipeline_sends_only_model_input_maps_to_provider(
         width, height = size_contract.provider_input
         extras = (
             ControlMapAsset(
-                role="instance", delivery=DELIVERY_QUALITY_ONLY,
+                map_id="instance", role="instance", delivery=DELIVERY_QUALITY_ONLY,
                 png_bytes=b"instance-png", width=width, height=height,
                 content_hash="hash-instance",
             ),
             ControlMapAsset(
-                role="depth", delivery=DELIVERY_ARCHIVE_ONLY,
+                map_id="depth", role="depth", delivery=DELIVERY_ARCHIVE_ONLY,
                 png_bytes=b"depth-png", width=width, height=height,
                 content_hash="hash-depth",
             ),
@@ -862,7 +864,10 @@ def test_pipeline_sends_only_model_input_maps_to_provider(
     # 留档上传不受影响：基础三图加测试附加的 instance/depth 均落对象存储。
     control_puts = [put for put in storage.puts if "/control-maps/" in put[0]]
     assert len(control_puts) == 5
-    uploaded_roles = {put[0].rsplit("-", 1)[-1].removesuffix(".png") for put in control_puts}
+    # v3 路径 {attempt}-{order:02d}-{role}-{map_hash}.png：role 在倒数第二段。
+    uploaded_roles = {
+        put[0].removesuffix(".png").rsplit("-", 2)[-2] for put in control_puts
+    }
     assert uploaded_roles == {ROLE_WHITEBOX, ROLE_SEMANTIC, "instance", "depth"}
 
 
