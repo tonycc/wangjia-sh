@@ -941,9 +941,10 @@ def test_compat_reresolve_marks_resolved_and_keeps_ai_control(
         assert inst.resolution_status == "resolved"
         snaps = spec.design.furniture_artifacts.get(inst.slot_id) or []
         assert any(item.purpose == "ai_control" for item in snaps)
-    # 默认 v6 冻结：产物钉定后 prompt 走真几何，不宣称 footprint。
+    # 默认 v7 冻结：产物钉定后 prompt 走真几何 + 几何控制图，不宣称 footprint。
     assert "真几何实体投影" in spec.design.frozen_prompt
-    assert spec.metadata.input_contract.control_renderer_version == "control-renderer-v6"
+    assert spec.metadata.input_contract.control_renderer_version == "control-renderer-v7"
+    assert "深度控制图" in spec.design.frozen_prompt
 
 
 def test_freeze_rejects_stale_asset_binding(
@@ -1056,11 +1057,11 @@ def test_freeze_accepts_complete_bindings_across_multiple_rooms(
     assert all(scene.scene_spec_snapshot_id for scene in scenes)
 
 
-def test_frozen_contract_defaults_to_renderer_v6(
+def test_frozen_contract_defaults_to_renderer_v7(
     db_session: Session,
     user: db_models.User,
 ) -> None:
-    """M4-5 验收后：新冻结场景默认 control-renderer-v6（真几何 + appearance_ref）。"""
+    """M4-7 验收后：新冻结场景默认 control-renderer-v7（几何控制图 + appearance_ref）。"""
     service, _queue = build_service(db_session)
     job = service.create_render_job(user.id, create_request(), tenant_id=DEFAULT_TENANT_ID)
     scenes = _orm_scenes(db_session, job.id)
@@ -1069,7 +1070,8 @@ def test_frozen_contract_defaults_to_renderer_v6(
         tenant_id=DEFAULT_TENANT_ID,
         snapshot_id=scenes[0].scene_spec_snapshot_id,
     )
-    assert spec.metadata.input_contract.control_renderer_version == "control-renderer-v6"
+    assert spec.metadata.input_contract.control_renderer_version == "control-renderer-v7"
+    assert "深度控制图" in spec.design.frozen_prompt
 
 
 def test_frozen_contract_uses_renderer_v5_when_online_gate_disabled(

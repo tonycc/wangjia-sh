@@ -87,7 +87,7 @@ def uses_geometry_control_maps(version: str) -> bool:
 
 
 def freeze_control_renderer_version() -> str:
-    """新任务冻结用的 control_renderer_version（发布选择器，默认 v6）。"""
+    """新任务冻结用的 control_renderer_version（发布选择器，默认 v7）。"""
     from app.core.config import get_settings
 
     if not get_settings().control_renderer_v6_enabled:

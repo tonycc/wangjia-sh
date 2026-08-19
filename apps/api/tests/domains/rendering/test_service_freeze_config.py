@@ -32,7 +32,7 @@ from app.domains.rendering.config_freeze import (
 )
 from app.domains.rendering.control_bundle import (
     CONTROL_BUNDLE_SCHEMA_VERSION,
-    CONTROL_RENDERER_VERSION_V6,
+    CONTROL_RENDERER_VERSION_V7,
 )
 from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
 from app.domains.rendering.prompt import (
@@ -324,7 +324,7 @@ class TestFreezeConfigSnapshotShape:
             == CAMERA_VIEWPORT_CONTRACT_VERSION
         )
         assert contract["control_bundle_schema_version"] == CONTROL_BUNDLE_SCHEMA_VERSION
-        assert contract["control_renderer_version"] == CONTROL_RENDERER_VERSION_V6
+        assert contract["control_renderer_version"] == CONTROL_RENDERER_VERSION_V7
         assert contract["semantic_palette_version"] == SEMANTIC_PALETTE_VERSION
         assert contract["control_map_style"] == CONTROL_MAP_STYLE_V1
         assert (

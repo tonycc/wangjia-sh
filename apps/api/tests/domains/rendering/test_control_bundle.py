@@ -445,7 +445,7 @@ def _renderer_gate_settings(*, v6: bool, v7: bool):
 
 
 class TestControlRendererV7Gate:
-    """M4-7 步骤 1：v7 词表 / 版本闸骨架，默认仍冻 v6。"""
+    """M4-7：v7 词表 / 版本闸；验收后新任务默认冻 v7。"""
 
     def test_v7_constants_and_roles_land(self) -> None:
         assert CONTROL_RENDERER_VERSION == CONTROL_RENDERER_VERSION_V5
@@ -471,14 +471,17 @@ class TestControlRendererV7Gate:
         assert appearance_ref_top_k(CONTROL_RENDERER_VERSION_V5) == 3
         assert APPEARANCE_REF_TOP_K == appearance_ref_top_k(CONTROL_RENDERER_VERSION_V6)
 
-    def test_freeze_defaults_to_v6_when_v7_disabled(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_freeze_defaults_to_v7_when_gates_enabled(self) -> None:
         from app.core.config import Settings, get_settings
 
+        assert Settings.model_fields["control_renderer_v6_enabled"].default is True
+        assert Settings.model_fields["control_renderer_v7_enabled"].default is True
         get_settings.cache_clear()
-        assert Settings().control_renderer_v6_enabled is True
-        assert Settings().control_renderer_v7_enabled is False
+        assert freeze_control_renderer_version() == CONTROL_RENDERER_VERSION_V7
+
+    def test_freeze_falls_back_to_v6_when_v7_disabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr(
             "app.core.config.get_settings",
             lambda: _renderer_gate_settings(v6=True, v7=False),

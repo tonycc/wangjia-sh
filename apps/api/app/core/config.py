@@ -57,9 +57,9 @@ class Settings(BaseSettings):
     # M4-5 在线闸：验收后默认打开。true 时新任务冻结 control-renderer-v6
     # （ai_control 真几何 + appearance_ref）；设 false 可回退冻结 v5（footprint）。
     control_renderer_v6_enabled: bool = True
-    # M4-7 在线闸：默认关闭。仅当 v6 与 v7 同时打开时新任务才冻 control-renderer-v7
-    # （v6 + depth/normal/silhouette）。v6 关掉时即使 v7 打开也冻 v5。
-    control_renderer_v7_enabled: bool = False
+    # M4-7 在线闸：验收后默认打开。v6 与 v7 同时打开时新任务冻 control-renderer-v7
+    # （v6 + depth/normal/silhouette）。回退 v6 设 false；v6 关掉时即使 v7 打开也冻 v5。
+    control_renderer_v7_enabled: bool = True
     # 阶段 C 自动恢复。默认 off；execute 仅允许在质量准入、预算与模型契约齐备时建单。
     render_recovery_mode: Literal["off", "plan_only", "execute"] = "off"
     render_recovery_policy_version: str = "recovery-v1"
