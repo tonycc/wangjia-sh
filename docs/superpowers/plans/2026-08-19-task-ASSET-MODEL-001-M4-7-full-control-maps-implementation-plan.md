@@ -166,7 +166,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 2：共享 z-buffer 派生三张几何图（TDD）
 
-- [ ] 失败单测先红，再实现一次三角循环派生三张 PNG，确定性单测通过
+- [x] 失败单测先红，再实现一次三角循环派生三张 PNG，确定性单测通过
 
 测试文件：`apps/api/tests/domains/rendering/test_glb_rasterizer.py`（已有 mesh 夹具）。
 

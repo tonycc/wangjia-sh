@@ -798,9 +798,50 @@ def _clip_near_polygon(camera_verts: list[Vec3], near: float) -> list[Vec3]:
     return out
 
 
+def _triangle_camera_normal(tri, basis) -> tuple[float, float, float] | None:
+    """世界空间三角几何法线 → 相机空间单位法线。退化三角返回 None。"""
+    v0, v1, v2 = tri
+    e1 = (v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2])
+    e2 = (v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2])
+    nx = e1[1] * e2[2] - e1[2] * e2[1]
+    ny = e1[2] * e2[0] - e1[0] * e2[2]
+    nz = e1[0] * e2[1] - e1[1] * e2[0]
+    length = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if length < 1e-12:
+        return None
+    nx, ny, nz = nx / length, ny / length, nz / length
+    forward, right, true_up = basis
+    n_cam = (
+        nx * right[0] + ny * right[1] + nz * right[2],
+        nx * true_up[0] + ny * true_up[1] + nz * true_up[2],
+        nx * forward[0] + ny * forward[1] + nz * forward[2],
+    )
+    nlen = math.sqrt(n_cam[0] * n_cam[0] + n_cam[1] * n_cam[1] + n_cam[2] * n_cam[2])
+    if nlen < 1e-12:
+        return None
+    return (n_cam[0] / nlen, n_cam[1] / nlen, n_cam[2] / nlen)
+
+
 def _raster_triangle(
-    canvas, zbuffer, tri, color, camera, basis, width, height, *, bias: float = 0.0
+    canvas,
+    zbuffer,
+    tri,
+    color,
+    camera,
+    basis,
+    width,
+    height,
+    *,
+    bias: float = 0.0,
+    normals: list | None = None,
+    furniture_mask: bytearray | None = None,
+    write_furniture: bool = False,
 ) -> None:
+    aux_normal = None
+    if normals is not None:
+        aux_normal = _triangle_camera_normal(tri, basis)
+        if aux_normal is None:
+            return
     camera_verts = [to_camera_space(v, camera, basis) for v in tri]
     clipped = _clip_near_polygon(camera_verts, _NEAR)
     if len(clipped) < 3:
@@ -808,11 +849,38 @@ def _raster_triangle(
     screen = [(*project_camera_space(cv, camera), 1.0 / cv[2]) for cv in clipped]
     for i in range(1, len(screen) - 1):
         _fill_triangle(
-            canvas, zbuffer, screen[0], screen[i], screen[i + 1], color, width, height, bias=bias
+            canvas,
+            zbuffer,
+            screen[0],
+            screen[i],
+            screen[i + 1],
+            color,
+            width,
+            height,
+            bias=bias,
+            aux_normal=aux_normal,
+            normals=normals,
+            furniture_mask=furniture_mask,
+            write_furniture=write_furniture,
         )
 
 
-def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height, *, bias: float = 0.0) -> None:
+def _fill_triangle(
+    canvas,
+    zbuffer,
+    v0,
+    v1,
+    v2,
+    color,
+    width,
+    height,
+    *,
+    bias: float = 0.0,
+    aux_normal: tuple[float, float, float] | None = None,
+    normals: list | None = None,
+    furniture_mask: bytearray | None = None,
+    write_furniture: bool = False,
+) -> None:
     x0, y0, w0 = v0
     x1, y1, w1 = v1
     x2, y2, w2 = v2
@@ -823,6 +891,7 @@ def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height, *, bias: f
     denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
     if abs(denom) < 1e-9:
         return
+    furniture_bit = 1 if write_furniture else 0
     for y in range(min_y, max_y + 1):
         for x in range(min_x, max_x + 1):
             l0 = ((y1 - y2) * (x - x2) + (x2 - x1) * (y - y2)) / denom
@@ -835,7 +904,12 @@ def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height, *, bias: f
             # bias>0(门窗):共面平局也胜出;存真实 w 保持后续描边 z-test 正确
             if w * (1.0 + bias) > zbuffer[index]:
                 zbuffer[index] = w
-                canvas.set_pixel(x, y, color)
+                if canvas is not None:
+                    canvas.set_pixel(x, y, color)
+                if normals is not None and aux_normal is not None:
+                    normals[index] = aux_normal
+                if furniture_mask is not None:
+                    furniture_mask[index] = furniture_bit
 
 
 def _draw_outline(
