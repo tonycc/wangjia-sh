@@ -899,6 +899,15 @@ def store_control_maps(
 
 
 def encode_rgb_png(width: int, height: int, raw_rows: bytes) -> bytes:
+    return _encode_png(width, height, color_type=2, raw_rows=raw_rows)
+
+
+def encode_gray_png(width: int, height: int, raw_rows: bytes) -> bytes:
+    """8-bit grayscale PNG（color type 0），与 encode_rgb_png 同一套 IHDR + filter-0 + zlib。"""
+    return _encode_png(width, height, color_type=0, raw_rows=raw_rows)
+
+
+def _encode_png(width: int, height: int, *, color_type: int, raw_rows: bytes) -> bytes:
     def chunk(chunk_type: bytes, data: bytes) -> bytes:
         checksum = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
         return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", checksum)
@@ -908,7 +917,7 @@ def encode_rgb_png(width: int, height: int, raw_rows: bytes) -> bytes:
             b"\x89PNG\r\n\x1a\n",
             chunk(
                 b"IHDR",
-                struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0),
+                struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0),
             ),
             chunk(b"IDAT", zlib.compress(raw_rows)),
             chunk(b"IEND", b""),

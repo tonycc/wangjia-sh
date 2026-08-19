@@ -535,16 +535,25 @@ def _semantic_footprints(
 
 
 def _draw_furniture(
-    canvas: RasterCanvas, zbuffer: list, layout: FurnitureLayout,
-    camera, basis, width: int, height: int,
+    canvas: RasterCanvas | None,
+    zbuffer: list,
+    layout: FurnitureLayout,
+    camera,
+    basis,
+    width: int,
+    height: int,
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
     furniture_meshes: dict[str, object] | None = None,
+    *,
+    normals: list | None = None,
+    furniture_mask: bytearray | None = None,
+    write_furniture: bool = False,
+    fill_footprint: bool = False,
 ) -> None:
-    """家具层：有真几何网格的 slot 实体填充（M4-2/B1），无的回退 footprint 轮廓（D4 混绘）。
+    """家具层：有真几何网格的 slot 实体填充（M4-2/B1），无的回退 footprint。
 
-    furniture_meshes: slot_id -> canonical 局部帧三角网格（GlbMesh，含 vertices/triangles）。
-    变换统一取自冻结 spec 的家具位姿（item.x_mm/y_mm/orientation_deg + layout origin，
-    G2 同源）；未命中的 slot 走 footprint。
+    默认 footprint 为语义轮廓描边（D4 混绘）。几何控制图传入 fill_footprint=True
+    时改为占地三角填充，并写入 normals / furniture_mask。
     """
     from app.domains.rendering.glb_rasterizer import (
         placement_matrix,
@@ -554,8 +563,13 @@ def _draw_furniture(
 
     origin_x, origin_y = layout.origin_world_x, layout.origin_world_y
     meshes = furniture_meshes or {}
+    dummy_color = (0, 0, 0)
     for item in layout.items:
-        color = _semantic_furniture_color(item.name, semantic_palette_version)
+        color = (
+            dummy_color
+            if canvas is None
+            else _semantic_furniture_color(item.name, semantic_palette_version)
+        )
         mesh = meshes.get(item.slot_id)
         if mesh is not None:
             # origin_world_x/y 与 item.x_mm/y_mm 同为毫米（furniture_layout
@@ -570,8 +584,19 @@ def _draw_furniture(
             )
             world_vertices = transform_vertices(mesh, matrix)
             rasterize_mesh_solid(
-                canvas, zbuffer, world_vertices, mesh.triangles, color,
-                camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS,
+                canvas,
+                zbuffer,
+                world_vertices,
+                mesh.triangles,
+                color,
+                camera,
+                basis,
+                width,
+                height,
+                bias=_FURNITURE_DEPTH_BIAS,
+                normals=normals,
+                furniture_mask=furniture_mask,
+                write_furniture=write_furniture,
             )
             continue
         for semantic_footprint in _semantic_footprints(
@@ -579,13 +604,34 @@ def _draw_furniture(
             origin_x,
             origin_y,
         ):
-            semantic_base = [_to_world(point, 0.0) for point in semantic_footprint]
+            corners = [_to_world(point, 0.0) for point in semantic_footprint]
+            if fill_footprint:
+                if len(corners) < 3:
+                    continue
+                for index in range(1, len(corners) - 1):
+                    _raster_triangle(
+                        canvas,
+                        zbuffer,
+                        (corners[0], corners[index], corners[index + 1]),
+                        color,
+                        camera,
+                        basis,
+                        width,
+                        height,
+                        bias=_FURNITURE_DEPTH_BIAS,
+                        normals=normals,
+                        furniture_mask=furniture_mask,
+                        write_furniture=write_furniture,
+                    )
+                continue
+            if canvas is None or len(corners) < 4:
+                continue
             for i in range(4):
                 _draw_zline(
                     canvas,
                     zbuffer,
-                    semantic_base[i],
-                    semantic_base[(i + 1) % 4],
+                    corners[i],
+                    corners[(i + 1) % 4],
                     camera,
                     basis,
                     width,

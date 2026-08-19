@@ -760,6 +760,16 @@ def _open_png(data: bytes):
     return image
 
 
+def _filter0_rows(width: int, height: int, pixels: bytes, channels: int) -> bytes:
+    raw_rows = bytearray()
+    stride = width * channels
+    for row in range(height):
+        raw_rows.append(0)
+        start = row * stride
+        raw_rows.extend(pixels[start : start + stride])
+    return bytes(raw_rows)
+
+
 def _layout_with_items(*items: FurnitureItem) -> FurnitureLayout:
     return FurnitureLayout(
         room_id="room-living",
@@ -785,6 +795,8 @@ def _sofa_item(slot_id: str, x_mm: float, y_mm: float) -> FurnitureItem:
 
 
 def test_geometry_control_maps_are_byte_stable() -> None:
+    from app.domains.rendering.control_maps import encode_gray_png, encode_rgb_png
+
     kwargs = _geom_kwargs(furniture_meshes={"room-living:sofa:0": _cube_mesh(1.0)})
     first = rasterize_geometry_control_maps(**kwargs)
     second = rasterize_geometry_control_maps(**kwargs)
@@ -793,6 +805,26 @@ def test_geometry_control_maps_are_byte_stable() -> None:
     assert first.depth_png == second.depth_png
     assert first.normal_png == second.normal_png
     assert first.silhouette_png == second.silhouette_png
+
+    depth = _open_png(first.depth_png)
+    assert depth.mode == "L"
+    assert first.depth_png == encode_gray_png(
+        first.width,
+        first.height,
+        _filter0_rows(first.width, first.height, depth.tobytes(), 1),
+    )
+    normal = _open_png(first.normal_png)
+    assert first.normal_png == encode_rgb_png(
+        first.width,
+        first.height,
+        _filter0_rows(first.width, first.height, normal.convert("RGB").tobytes(), 3),
+    )
+    silhouette = _open_png(first.silhouette_png)
+    assert first.silhouette_png == encode_rgb_png(
+        first.width,
+        first.height,
+        _filter0_rows(first.width, first.height, silhouette.convert("RGB").tobytes(), 3),
+    )
 
 
 def test_nearer_triangle_depth_pixels_are_greater_than_farther() -> None:

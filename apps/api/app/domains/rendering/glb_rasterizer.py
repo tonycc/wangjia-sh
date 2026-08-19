@@ -14,14 +14,12 @@
 
 from __future__ import annotations
 
-import io
 import json
 import math
 import struct
 from dataclasses import dataclass
 
 import numpy as np
-from PIL import Image
 
 _GLB_HEADER = struct.Struct("<4sII")
 _GLB_CHUNK_HEADER = struct.Struct("<II")
@@ -418,11 +416,14 @@ def rasterize_mesh_solid(
         )
 
 
-def _png_bytes(mode: str, width: int, height: int, pixels: bytes) -> bytes:
-    image = Image.frombytes(mode, (width, height), pixels)
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG", compress_level=6)
-    return buffer.getvalue()
+def _filter0_rows(width: int, height: int, pixels: bytes, channels: int) -> bytes:
+    raw_rows = bytearray()
+    stride = width * channels
+    for row in range(height):
+        raw_rows.append(0)
+        start = row * stride
+        raw_rows.extend(pixels[start : start + stride])
+    return bytes(raw_rows)
 
 
 def _encode_unit_channel(value: float) -> int:
@@ -430,6 +431,8 @@ def _encode_unit_channel(value: float) -> int:
 
 
 def _encode_depth_png(zbuffer: list[float], width: int, height: int) -> bytes:
+    from app.domains.rendering.control_maps import encode_gray_png
+
     pixels = bytearray(width * height)
     hits = [w for w in zbuffer if w > 0.0]
     if hits:
@@ -444,7 +447,7 @@ def _encode_depth_png(zbuffer: list[float], width: int, height: int) -> bytes:
             for index, w in enumerate(zbuffer):
                 if w > 0.0:
                     pixels[index] = max(0, min(255, int(round((w - wmin) * scale))))
-    return _png_bytes("L", width, height, bytes(pixels))
+    return encode_gray_png(width, height, _filter0_rows(width, height, bytes(pixels), 1))
 
 
 def _encode_normal_png(
@@ -453,6 +456,8 @@ def _encode_normal_png(
     width: int,
     height: int,
 ) -> bytes:
+    from app.domains.rendering.control_maps import encode_rgb_png
+
     pixels = bytearray(width * height * 3)
     for index, w in enumerate(zbuffer):
         offset = index * 3
@@ -465,10 +470,12 @@ def _encode_normal_png(
         pixels[offset] = _encode_unit_channel(nx)
         pixels[offset + 1] = _encode_unit_channel(ny)
         pixels[offset + 2] = _encode_unit_channel(nz)
-    return _png_bytes("RGB", width, height, bytes(pixels))
+    return encode_rgb_png(width, height, _filter0_rows(width, height, bytes(pixels), 3))
 
 
 def _encode_silhouette_png(furniture_mask: bytearray, width: int, height: int) -> bytes:
+    from app.domains.rendering.control_maps import encode_rgb_png
+
     pixels = bytearray(width * height * 3)
     for y in range(height):
         row = y * width
@@ -490,7 +497,7 @@ def _encode_silhouette_png(furniture_mask: bytearray, width: int, height: int) -
                 pixels[offset] = 255
                 pixels[offset + 1] = 255
                 pixels[offset + 2] = 255
-    return _png_bytes("RGB", width, height, bytes(pixels))
+    return encode_rgb_png(width, height, _filter0_rows(width, height, bytes(pixels), 3))
 
 
 def rasterize_geometry_control_maps(
@@ -514,11 +521,9 @@ def rasterize_geometry_control_maps(
     from app.domains.rendering.control_maps import select_target_room
     from app.domains.rendering.perspective import camera_basis
     from app.domains.rendering.semantic_map import (
-        _FURNITURE_DEPTH_BIAS,
         _assemble_faces,
+        _draw_furniture,
         _raster_triangle,
-        _semantic_footprints,
-        _to_world,
         control_camera_for_room,
     )
 
@@ -556,54 +561,20 @@ def rasterize_geometry_control_maps(
         )
 
     if furniture_layout is not None:
-        origin_x, origin_y = furniture_layout.origin_world_x, furniture_layout.origin_world_y
-        meshes = furniture_meshes or {}
-        for item in furniture_layout.items:
-            mesh = meshes.get(item.slot_id)
-            if mesh is not None:
-                world_x_m = (origin_x + item.x_mm) / 1000.0
-                world_z_m = (origin_y + item.y_mm) / 1000.0
-                matrix = placement_matrix(
-                    orientation_deg=item.orientation_deg,
-                    world_x_m=world_x_m,
-                    world_z_m=world_z_m,
-                )
-                world_vertices = transform_vertices(mesh, matrix)
-                rasterize_mesh_solid(
-                    None,
-                    zbuffer,
-                    world_vertices,
-                    mesh.triangles,
-                    dummy_color,
-                    camera,
-                    basis,
-                    width,
-                    height,
-                    bias=_FURNITURE_DEPTH_BIAS,
-                    normals=normals,
-                    furniture_mask=furniture_mask,
-                    write_furniture=True,
-                )
-                continue
-            for footprint in _semantic_footprints(item, origin_x, origin_y):
-                corners = [_to_world(point, 0.0) for point in footprint]
-                if len(corners) < 3:
-                    continue
-                for index in range(1, len(corners) - 1):
-                    _raster_triangle(
-                        None,
-                        zbuffer,
-                        (corners[0], corners[index], corners[index + 1]),
-                        dummy_color,
-                        camera,
-                        basis,
-                        width,
-                        height,
-                        bias=_FURNITURE_DEPTH_BIAS,
-                        normals=normals,
-                        furniture_mask=furniture_mask,
-                        write_furniture=True,
-                    )
+        _draw_furniture(
+            None,
+            zbuffer,
+            furniture_layout,
+            camera,
+            basis,
+            width,
+            height,
+            furniture_meshes=furniture_meshes,
+            normals=normals,
+            furniture_mask=furniture_mask,
+            write_furniture=True,
+            fill_footprint=True,
+        )
 
     return GeometryControlMaps(
         depth_png=_encode_depth_png(zbuffer, width, height),
