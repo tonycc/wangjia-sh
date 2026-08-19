@@ -1093,3 +1093,38 @@ def test_frozen_contract_uses_renderer_v5_when_online_gate_disabled(
         snapshot_id=scenes[0].scene_spec_snapshot_id,
     )
     assert spec.metadata.input_contract.control_renderer_version == "control-renderer-v5"
+
+
+def test_frozen_contract_accepts_renderer_v7_when_gate_enabled(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """显式冻 v7 时 FrozenInputContractV2 接受该 Literal，图序含几何控制图。"""
+    from app.domains.rendering.control_bundle import CONTROL_RENDERER_VERSION_V7
+    from app.domains.rendering.prompt import planned_model_input_map_ids_from_spec
+
+    monkeypatch.setattr(
+        "app.domains.rendering.config_freeze.freeze_control_renderer_version",
+        lambda: CONTROL_RENDERER_VERSION_V7,
+    )
+    service, _queue = build_service(db_session)
+    job = service.create_render_job(user.id, create_request(), tenant_id=DEFAULT_TENANT_ID)
+    scenes = _orm_scenes(db_session, job.id)
+    loader = SceneSpecSnapshotService(db_session)
+    spec = loader.load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scenes[0].scene_spec_snapshot_id,
+    )
+    assert spec.metadata.input_contract.control_renderer_version == "control-renderer-v7"
+    map_ids = planned_model_input_map_ids_from_spec(spec)
+    assert "depth" in map_ids
+    assert "normal" in map_ids
+    assert "silhouette" in map_ids
+    primaries = [
+        item
+        for item in spec.design.appearance_delivery_plan
+        if item.delivery_kind == "primary"
+    ]
+    assert len(primaries) <= 2
+    assert "深度控制图" in spec.design.frozen_prompt

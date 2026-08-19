@@ -115,13 +115,13 @@ def build_scene_spec_v2(
         uses_geometry_control_maps,
     )
 
-    online_v6 = uses_ai_control_renderer(input_contract.control_renderer_version)
+    online = uses_ai_control_renderer(input_contract.control_renderer_version)
     appearance_delivery_plan: list[AppearanceDeliveryItemV1] = []
     appearance_primary_names: list[str] = []
     appearance_sheet_count = 0
     real_geometry_names: list[str] = []
     footprint_names: list[str] = [item.name for item in inp.furniture_layout.items]
-    if online_v6:
+    if online:
         appearance_slots = [
             item
             for item in inp.furniture_layout.items

@@ -218,7 +218,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 5：冻结链 K=2 + 契约 Literal
 
-- [ ] v7 冻 K=2；v6 回归 K=3 且不含几何图
+- [x] v7 冻 K=2；v6 回归 K=3 且不含几何图
 
 - `builder_v2`：`online = uses_ai_control_renderer(...)`；主推条数用
   `appearance_ref_top_k(version)`。

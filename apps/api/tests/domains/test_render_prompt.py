@@ -678,6 +678,56 @@ def test_prompt_inserts_geometry_maps_after_semantic_without_style_ref() -> None
     ]
 
 
+def test_planned_figures_from_v6_spec_omit_geometry_maps() -> None:
+    spec = type(
+        "Spec",
+        (),
+        {
+            "design": type(
+                "Design",
+                (),
+                {
+                    "style_reference": object(),
+                    "appearance_delivery_plan": [
+                        type(
+                            "Item",
+                            (),
+                            {
+                                "delivery_kind": "primary",
+                                "furniture_names": ["沙发"],
+                                "map_id": "appearance_ref:primary:s1",
+                                "slot_ids": ["s1"],
+                            },
+                        )(),
+                    ],
+                },
+            )(),
+            "metadata": type(
+                "Meta",
+                (),
+                {
+                    "input_contract": type(
+                        "Contract",
+                        (),
+                        {"control_renderer_version": "control-renderer-v6"},
+                    )(),
+                },
+            )(),
+        },
+    )()
+    figures = planned_control_figures_from_spec(spec)
+    assert [item.role for item in figures] == [
+        "whitebox",
+        "semantic",
+        "style_ref",
+        "appearance_ref",
+    ]
+    map_ids = planned_model_input_map_ids_from_spec(spec)
+    assert "depth" not in map_ids
+    assert "normal" not in map_ids
+    assert "silhouette" not in map_ids
+
+
 def test_planned_figures_from_v7_spec_agree_on_map_ids() -> None:
     spec = type(
         "Spec",

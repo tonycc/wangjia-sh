@@ -4,6 +4,10 @@ from app.domains.rendering.control_bundle import (
     CONTROL_RENDERER_VERSION_V6,
     CONTROL_RENDERER_VERSION_V7,
 )
+from app.domains.rendering.prompt import (
+    planned_control_figures_from_spec,
+    planned_model_input_map_ids_from_spec,
+)
 from app.domains.scenes.builder import SceneSpecBuildInput
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.schemas import ValueSource
@@ -265,8 +269,21 @@ def test_appearance_delivery_top_k_follows_frozen_renderer_version(
         style_name="现代简约",
         room_type="客厅",
     )
+
     v6_plan = v6.design.appearance_delivery_plan
     assert [item.delivery_kind for item in v6_plan] == ["primary", "primary", "primary"]
+    v6_map_ids = planned_model_input_map_ids_from_spec(v6)
+    assert "depth" not in v6_map_ids
+    assert "normal" not in v6_map_ids
+    assert "silhouette" not in v6_map_ids
+    assert [item.role for item in planned_control_figures_from_spec(v6)] == [
+        "whitebox",
+        "semantic",
+        "appearance_ref",
+        "appearance_ref",
+        "appearance_ref",
+    ]
+    assert "深度控制图" not in v6.design.frozen_prompt
 
     v7 = build_scene_spec_v2(
         inp,
@@ -277,9 +294,31 @@ def test_appearance_delivery_top_k_follows_frozen_renderer_version(
         room_type="客厅",
     )
     v7_plan = v7.design.appearance_delivery_plan
+    primaries = [item for item in v7_plan if item.delivery_kind == "primary"]
+    assert len(primaries) <= 2
     assert [item.delivery_kind for item in v7_plan] == [
         "primary",
         "primary",
         "contact_sheet",
     ]
     assert v7_plan[2].slot_ids == [items[2].slot_id]
+    v7_map_ids = planned_model_input_map_ids_from_spec(v7)
+    semantic_at = v7_map_ids.index("semantic")
+    assert v7_map_ids[semantic_at + 1 : semantic_at + 4] == [
+        "depth",
+        "normal",
+        "silhouette",
+    ]
+    assert [item.role for item in planned_control_figures_from_spec(v7)] == [
+        "whitebox",
+        "semantic",
+        "depth",
+        "normal",
+        "silhouette",
+        "appearance_ref",
+        "appearance_ref",
+        "appearance_ref",
+    ]
+    assert "深度控制图" in v7.design.frozen_prompt
+    assert "法线控制图" in v7.design.frozen_prompt
+    assert "轮廓控制图" in v7.design.frozen_prompt
