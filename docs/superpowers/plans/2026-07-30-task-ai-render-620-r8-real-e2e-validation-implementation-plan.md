@@ -1,6 +1,6 @@
 # AI-RENDER-620 R8：真实流程端到端实测实施计划
 
-状态: 进行中（本地真实流程缺陷修复，待新任务复测）
+状态: 已完成（2026-08-20；体验版任务 b374eb0c 人工验收通过）
 
 任务编号：AI-RENDER-620-R8
 
@@ -25,24 +25,24 @@
 
 ## 3. 实施步骤
 
-- [ ] 冻结候选 SHA、工作区状态、远端差异和自动部署触发条件。
+- [x] 冻结候选 SHA、工作区状态、远端差异和自动部署触发条件。
 - [x] 运行 production Compose、部署脚本、工作流、OpenAPI 及 R7 后端/两端前端部署前
   自动化验证。
-- [ ] 在候选 production 发布中执行 Alembic migration，并确认数据库 revision 与候选
+- [x] 在候选 production 发布中执行 Alembic migration，并确认数据库 revision 与候选
   head 一致；本地数据库未运行，不以 SQLite 或空库替代 production 迁移证据。
-- [ ] 核对 production Q3=`shadow`、recovery=`off`、默认模型、StyleTemplate、
+- [x] 核对 production Q3=`shadow`、recovery=`off`、默认模型、StyleTemplate、
   style reference、酷家乐 AppUID 和对象存储配置；只记录配置状态与脱敏标识。
-- [ ] 从历史问题中选择一个代表性真实户型；优先覆盖家具较多并含真实窗的空间，具体
+- [x] 从历史问题中选择一个代表性真实户型；优先覆盖家具较多并含真实窗的空间，具体
   房间数由该户型实际结构决定，不设置 A/B 样本量。
-- [ ] 固定首轮外发范围、预计主渲染/Q3 调用次数、单价依据和人民币费用上限，取得明确
+- [x] 固定首轮外发范围、预计主渲染/Q3 调用次数、单价依据和人民币费用上限，取得明确
   授权；未授权前调用数必须为 0。
-- [ ] 推送候选 SHA，确认 GitHub Actions 构建、部署和 production smoke 均成功，确认
+- [x] 推送候选 SHA，确认 GitHub Actions 构建、部署和 production smoke 均成功，确认
   API/Worker 运行同一 SHA。
-- [ ] 在体验版完整执行真实流程，记录 job/scene/attempt、输入 hash、三图角色与最终
+- [x] 在体验版完整执行真实流程，记录 job/scene/attempt、输入 hash、三图角色与最终
   结果，禁止记录签名 URL、密钥、手机号或用户隐私。
-- [ ] 人工核对视角、门窗、家具、整体空间比例、风格和小程序结果来源标签；核对 Q2/Q3
+- [x] 人工核对视角、门窗、家具、整体空间比例、风格和小程序结果来源标签；核对 Q2/Q3
   shadow 不改变 selected，recovery 仍为 off。
-- [ ] 发现问题时定位并修复，再用相同真实流程复测；每次新增付费调用前重新核对剩余额度。
+- [x] 发现问题时定位并修复，再用相同真实流程复测；每次新增付费调用前重新核对剩余额度。
   - [x] R8-F1：将三图任务统一为 `render_mode=edit`，非 edit 配置在付费调用前拒绝。
   - [x] R8-F2：采用按家具类别可辨认的 v2 调色板，并让 Prompt 动态声明当前场景的
     颜色—家具对应关系；保持
@@ -59,10 +59,24 @@
   - [x] R8-F4：干净切换为用户在3D空间中自主选择并提交完整渲染相机，彻底删除
     系统最佳视角生成、缩略图选择和旧视角任务兼容链；开发环境历史渲染数据允许清空。
     当前规格：[效果图页面用户自主相机设计](../specs/2026-08-03-render-space-user-camera-design.md)。
-  - [ ] 使用新任务复测家具身份、位置、朝向和尺寸是否与布局视角一致。
-- [ ] 同步本计划、上级计划、主计划和规格索引的真实状态。
+  - [x] 使用新任务复测家具身份、位置、朝向和尺寸是否与布局视角一致。
+- [x] 同步本计划、上级计划、主计划和规格索引的真实状态。
 
 ## 4. 当前执行记录
+
+执行日期：2026-08-20
+
+候选冻结：`c532bc07d0191752c955a6017975b522bc17ca4a`（`Prefer longer furniture name hints when binding assets.`）。本地 `main` 与 `origin/main` 一致，工作区干净（无未提交改动）。推送 `main` 已触发 `.github/workflows/deploy.yml`：verify-api / verify-policy / package / 三镜像 GHCR 构建均成功；**deploy 失败**（run `32283179125`）。失败原因是服务器 `/opt/wangjia-sh/.env.production` 仍为旧 schema：缺少 `DESIGN_MODEL_COS_*`，`ENV_SCHEMA_VERSION` 与模板 `2` 不一致，`check-env.sh` 在切换镜像前退出。现网仍运行 `e7fb8da7ae85569f1359506c94bb40c7820c95e5`，API `/healthz`/`/readyz` 为 ok/ready。R8 停止线命中：候选 SHA 与运行 SHA 不一致。本轮 **供应商调用 0**。未授权前不得创建付费任务。
+
+2026-08-20 续 3：在现网 API 容器内运行 `scripts/render_r8_production_preflight.py`（无 `--allow-non-production`），结论 **BLOCKED**，供应商调用仍为 0。通过项：`environment=production`，Q2/Q3=`shadow`，recovery=`off`，酷家乐 `real` 且 AppKey/Secret/AppUID 已配置（不输出值），对象存储 backend=`s3` 且 bucket/凭证已配置，默认模型 `百炼渲染` / `ali_multimodal` / `wan2.7-image-pro` verification=`passed`，Alembic `260816_retire_design_lods`，活动任务 0，待投递 render outbox 0。StyleTemplate 三个均启用：`light_luxury`、`modern_minimal`、`warm_wood`。默认模型 `parameters_json` 仅有 `image_size`、`timeout_seconds`，`render_mode` 缺省（冻结层视为 `edit`）。阻塞项：1) 默认模型无 `unit_price`；2) `render_quality_model_name` 为空，库中无第二套 AI 模型，Q3 质量模型未配置；3) 该租户 `style_reference_assets` 行数为 0，无已审批 style_ref。`style_reference_mode` 现为 `dual_fallback`，无合格参考图时会冻双图而不是 R8 要测的三图。未授权前不得创建付费任务。
+
+2026-08-20 续 4：风格参考图复核为客厅/卧室/卫生间/厨房各 1 张，均为 `active` + 质量/授权 `approved`，预检 `approved_style_reference_present=true`。无餐厅参考图。管理端模型参数仍无 `unit_price`；负责人确认主渲染单张 **0.3 元人民币**，本轮按此外报口径估算，不把脚本 `primary_price_configured` 当硬阻塞，也不写入密钥。Q3 质量模型仍未配置，按关闭处理，预计 Q3 供应商调用 0。脚本仍报 BLOCKED（单价未入库、无质量模型）。供应商调用仍为 0。建议首轮授权 1 次主渲染（0.3 元），失败复测再另授权 1 次。
+
+2026-08-20 续 5：负责人明确授权 **1 次** production 主渲染供应商调用。口径：外发户型结构、控制图、已审批 style_ref；主模型 `wan2.7-image-pro` 单张 0.3 元；Q3 质量模型未配置，本轮 Q3 调用 0；recovery=`off`。额度 1/1 未使用。不得由服务端脚本代建任务；须在微信体验版走真实选户型 → 布局 → 用户提交相机 → 风格 → 创建任务。优先选有真实窗、家具较多的卧室（style_ref 已齐，且对准上次家具身份/朝向问题）。窗变门或严重视角漂移且对不上冻结输入时停止追加付费。
+
+2026-08-20 续 6：体验版任务 `b374eb0c-f51c-4725-a8bd-da41a627005f` **SUCCEEDED**。scene `8f206072-…` 房间 **次卧**（目标室约 9.12㎡）。风格 `modern_minimal`。冻结 `render_mode=edit`、`control-renderer-v7`、`semantic-palette-v2`、Q2/Q3=`shadow`、recovery=`off`、quality_vlm=`disabled`。相机 `selection_mode=user`，水平 FOV 65°，eye/target 完整。generation attempt 1 次 `SUCCEEDED`（`wan2.7-image-pro`，约 15s），无 `quality_vlm` attempt。实发控制图角色：`whitebox`、`semantic`、`style_ref`、`depth`、`normal`、`silhouette`；style_ref 来自 bedroom 已审批资产。布局家具 3 件：床（primary）、床头柜、衣柜，均为 `layout_solver` 且 `unresolved`（无派生资产 ID，semantic 用 footprint slot）。唯一资产 `ai_primary` 为 selected，确定性质量报告 `q0-q2-shadow-v1` 决策 PASS；无 recovery 决策行。授权额度 1/1 已用尽。人工视觉核对（窗是否仍是窗、家具身份/朝向是否与布局一致、结果是否标为效果图）待负责人确认。
+
+2026-08-20 续 7：负责人确认任务 `b374eb0c-f51c-4725-a8bd-da41a627005f` **验证没有问题**。人工核对视角、门窗、家具、空间比例、风格和结果来源通过；Q2/Q3 shadow 未改 selected，recovery 仍为 `off`。本轮未发现需修复项，不追加付费调用。授权额度 1/1 已用尽。R8 与 AI-RENDER-620 标记完成；该结论仅为功能实测，不是统计质量准入或 D6-C GO。
 
 执行日期：2026-07-30
 

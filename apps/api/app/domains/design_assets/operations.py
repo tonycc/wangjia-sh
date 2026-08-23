@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import math
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol, cast
 from uuid import uuid4
@@ -19,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.storage import Storage, StorageBackendError, StorageObjectNotFoundError
+from app.db.models import StyleTemplate
 from app.domains.design_assets import constants as C
 from app.domains.design_assets.artifact_profiles import (
     DERIVATION_PROFILE_VERSION,
@@ -29,7 +31,9 @@ from app.domains.design_assets.models import (
     DesignAssetArtifact,
     DesignAssetDerivationJob,
     DesignAssetReview,
+    DesignAssetSemanticCategory,
     DesignAssetSourceUploadIntent,
+    DesignAssetStyleBinding,
     DesignAssetValidationReport,
     DesignAssetVersion,
 )
@@ -39,6 +43,8 @@ from app.domains.design_assets.schemas import (
     DesignAssetDerivationJobView,
     DesignAssetOperationsDetail,
     DesignAssetOperationsView,
+    DesignAssetSemanticCategoryCreateRequest,
+    DesignAssetSemanticCategoryUpdateRequest,
     DesignAssetSourceUploadIntentRequest,
     DesignAssetSourceUploadIntentView,
     DesignAssetSourceView,
@@ -48,7 +54,11 @@ from app.domains.design_assets.schemas import (
     DesignAssetVersionUpdateRequest,
     DesignAssetVersionView,
 )
-from app.domains.design_assets.semantic_categories import normalize_semantic_category
+from app.domains.design_assets.semantic_categories import (
+    LAYOUT_CATEGORY_CODES,
+    normalize_semantic_category,
+    resolve_category,
+)
 from app.domains.design_assets.source_ingestion import (
     SOURCE_UPLOAD_URL_EXPIRES_SECONDS,
     SourceIngestionError,
@@ -91,6 +101,157 @@ class DesignAssetOperationsService:
         self.derivation_queue = derivation_queue
         self.derivation_max_attempts = derivation_max_attempts
 
+    # ---- Semantic category management ----
+
+    def create_semantic_category(
+        self,
+        *,
+        tenant_id: str,
+        data: DesignAssetSemanticCategoryCreateRequest,
+        actor_id: str,
+    ) -> dict:
+        code = (data.code or "").strip().lower()
+        if not code:
+            code = self._generate_semantic_category_code(tenant_id)
+        elif not re.fullmatch(r"[a-z0-9][a-z0-9_]{0,63}", code):
+            raise AssetOperationsError(
+                "SEMANTIC_CATEGORY_CODE_INVALID",
+                "类别编码仅支持小写字母、数字、下划线，且须以字母或数字开头",
+            )
+        if data.layout_category is not None and data.layout_category not in LAYOUT_CATEGORY_CODES:
+            raise AssetOperationsError(
+                "SEMANTIC_CATEGORY_LAYOUT_INVALID",
+                "请选择受支持的布局类别",
+            )
+        existing = resolve_category(self.db, tenant_id, code, enabled_only=False)
+        if existing is not None:
+            raise AssetOperationsError(
+                "SEMANTIC_CATEGORY_CONFLICT",
+                f"类别编码 {code} 已存在",
+                409,
+            )
+        # 软删除记录仍受 (tenant_id, code) 唯一约束约束：resolve_category 已过滤 deleted_at，
+        # 需单独检查软删占用，避免重建同 code 时由 flush 抛出未处理 IntegrityError(500)
+        soft_deleted = self.db.scalars(
+            select(DesignAssetSemanticCategory.id).where(
+                DesignAssetSemanticCategory.tenant_id == tenant_id,
+                DesignAssetSemanticCategory.code == code,
+                DesignAssetSemanticCategory.deleted_at.is_not(None),
+            )
+        ).first()
+        if soft_deleted is not None:
+            raise AssetOperationsError(
+                "SEMANTIC_CATEGORY_CONFLICT",
+                f"类别编码 {code} 已被删除的类别占用，请更换编码",
+                409,
+            )
+        for alias in data.aliases:
+            if resolve_category(self.db, tenant_id, alias, enabled_only=False) is not None:
+                raise AssetOperationsError(
+                    "SEMANTIC_CATEGORY_ALIAS_CONFLICT",
+                    f"别名 {alias} 已被占用",
+                    409,
+                )
+        row = DesignAssetSemanticCategory(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            code=code,
+            label=data.label.strip(),
+            layout_category=data.layout_category,
+            aliases_json=[a.strip().lower() for a in data.aliases if a.strip()],
+            enabled=True,
+            sort_order=1000,
+            created_by=actor_id,
+            updated_by=actor_id,
+        )
+        self.db.add(row)
+        self.db.flush()
+        return self._semantic_category_view(row)
+
+    def update_semantic_category(
+        self,
+        *,
+        tenant_id: str,
+        code: str,
+        data: DesignAssetSemanticCategoryUpdateRequest,
+        actor_id: str,
+    ) -> dict:
+        row = self._tenant_semantic_category(tenant_id, code)
+        if data.layout_category is not None and data.layout_category not in LAYOUT_CATEGORY_CODES:
+            raise AssetOperationsError(
+                "SEMANTIC_CATEGORY_LAYOUT_INVALID",
+                "请选择受支持的布局类别",
+            )
+        if data.label is not None:
+            row.label = data.label.strip()
+        # 区分「未提交」与「显式清空」：仅当字段出现在请求里才更新，允许置 None
+        if "layout_category" in data.model_fields_set:
+            row.layout_category = data.layout_category
+        if data.aliases is not None:
+            aliases = [a.strip().lower() for a in data.aliases if a.strip()]
+            for alias in aliases:
+                hit = resolve_category(self.db, tenant_id, alias, enabled_only=False)
+                if hit is not None and hit.id != row.id:
+                    raise AssetOperationsError(
+                        "SEMANTIC_CATEGORY_ALIAS_CONFLICT",
+                        f"别名 {alias} 已被占用",
+                        409,
+                    )
+            row.aliases_json = aliases
+        if data.enabled is not None:
+            row.enabled = data.enabled
+        row.updated_by = actor_id
+        self.db.flush()
+        return self._semantic_category_view(row)
+
+    def delete_semantic_category(self, *, tenant_id: str, code: str, actor_id: str) -> None:
+        row = self._tenant_semantic_category(tenant_id, code)
+        in_use = self.db.scalar(
+            select(DesignAsset.id).where(
+                DesignAsset.tenant_id == tenant_id,
+                DesignAsset.semantic_category == row.code,
+                DesignAsset.deleted_at.is_(None),
+            )
+        )
+        if in_use is not None:
+            raise AssetOperationsError(
+                "SEMANTIC_CATEGORY_IN_USE",
+                "该类别下仍有设计资产，无法删除",
+                409,
+            )
+        row.deleted_at = datetime.now(UTC)
+        row.updated_by = actor_id
+        self.db.flush()
+
+    def _tenant_semantic_category(
+        self, tenant_id: str, code: str
+    ) -> DesignAssetSemanticCategory:
+        row = self.db.scalar(
+            select(DesignAssetSemanticCategory).where(
+                DesignAssetSemanticCategory.tenant_id == tenant_id,
+                DesignAssetSemanticCategory.code == code.strip().lower(),
+                DesignAssetSemanticCategory.deleted_at.is_(None),
+            )
+        )
+        if row is None:
+            raise AssetOperationsError(
+                "SEMANTIC_CATEGORY_NOT_FOUND",
+                "类别不存在或不可编辑（全局类别不支持修改）",
+                404,
+            )
+        return row
+
+    @staticmethod
+    def _semantic_category_view(row: DesignAssetSemanticCategory) -> dict:
+        return {
+            "code": row.code,
+            "label": row.label,
+            "layout_category": row.layout_category,
+            "aliases": list(row.aliases_json or []),
+            "enabled": row.enabled,
+            "custom": row.tenant_id != DesignAssetSemanticCategory.GLOBAL_TENANT_ID,
+        }
+
     def list_assets(
         self,
         *,
@@ -130,7 +291,9 @@ class DesignAssetOperationsService:
         actor_id: str,
     ) -> DesignAssetOperationsDetail:
         try:
-            semantic_category = normalize_semantic_category(data.semantic_category)
+            semantic_category = normalize_semantic_category(
+                self.db, tenant_id, data.semantic_category
+            )
         except ValueError as error:
             raise AssetOperationsError(
                 "DESIGN_ASSET_SEMANTIC_CATEGORY_INVALID",
@@ -142,7 +305,7 @@ class DesignAssetOperationsService:
         asset = DesignAsset(
             id=asset_id,
             tenant_id=tenant_id,
-            code=f"DA-{asset_uuid.hex.upper()}",
+            code=self._generate_asset_code(tenant_id),
             name=data.name,
             semantic_category=semantic_category,
             asset_kind=C.ASSET_KIND_FURNITURE,
@@ -213,15 +376,78 @@ class DesignAssetOperationsService:
             asset.name = data.name
         if data.semantic_category is not None:
             try:
-                asset.semantic_category = normalize_semantic_category(data.semantic_category)
+                asset.semantic_category = normalize_semantic_category(
+                    self.db, tenant_id, data.semantic_category
+                )
             except ValueError as error:
                 raise AssetOperationsError(
                     "DESIGN_ASSET_SEMANTIC_CATEGORY_INVALID",
                     "请选择受支持的语义类别",
                 ) from error
         asset.updated_by = actor_id
+        if data.style_template_ids is not None:
+            self._replace_style_bindings(
+                tenant_id, asset_id, data.style_template_ids, actor_id
+            )
         self.db.flush()
         return self.get_asset(tenant_id=tenant_id, asset_id=asset_id)
+
+    def _replace_style_bindings(
+        self,
+        tenant_id: str,
+        asset_id: str,
+        style_template_ids: list[str],
+        actor_id: str,
+    ) -> None:
+        # 全量替换：未绑定任何风格 = 通用资产（所有风格兜底）。
+        requested = list(dict.fromkeys(style_template_ids))
+        if requested:
+            found = set(
+                self.db.scalars(
+                    select(StyleTemplate.id).where(StyleTemplate.id.in_(requested))
+                ).all()
+            )
+            missing = [sid for sid in requested if sid not in found]
+            if missing:
+                raise AssetOperationsError(
+                    "STYLE_TEMPLATE_NOT_FOUND",
+                    f"风格模板不存在：{', '.join(missing)}",
+                    422,
+                )
+        existing = self.db.scalars(
+            select(DesignAssetStyleBinding).where(
+                DesignAssetStyleBinding.tenant_id == tenant_id,
+                DesignAssetStyleBinding.design_asset_id == asset_id,
+                DesignAssetStyleBinding.deleted_at.is_(None),
+            )
+        ).all()
+        for row in existing:
+            self.db.delete(row)
+        self.db.flush()
+        for index, template_id in enumerate(requested):
+            self.db.add(
+                DesignAssetStyleBinding(
+                    id=str(uuid4()),
+                    tenant_id=tenant_id,
+                    design_asset_id=asset_id,
+                    style_template_id=template_id,
+                    priority=index,
+                    created_by=actor_id,
+                    updated_by=actor_id,
+                )
+            )
+
+    def _style_template_ids(self, tenant_id: str, asset_id: str) -> list[str]:
+        rows = self.db.scalars(
+            select(DesignAssetStyleBinding)
+            .where(
+                DesignAssetStyleBinding.tenant_id == tenant_id,
+                DesignAssetStyleBinding.design_asset_id == asset_id,
+                DesignAssetStyleBinding.deleted_at.is_(None),
+            )
+            .order_by(DesignAssetStyleBinding.priority, DesignAssetStyleBinding.created_at)
+        ).all()
+        return [row.style_template_id for row in rows]
 
     def create_version(
         self,
@@ -794,6 +1020,43 @@ class DesignAssetOperationsService:
             raise AssetOperationsNotFound()
         return asset
 
+    def _generate_semantic_category_code(self, tenant_id: str) -> str:
+        # 留空时自动生成 C + 8 位 hex，按租户唯一约束重试兜底。
+        for _ in range(C.SEMANTIC_CATEGORY_CODE_GENERATE_MAX_ATTEMPTS):
+            code = (
+                f"{C.SEMANTIC_CATEGORY_CODE_PREFIX}"
+                f"{uuid4().hex[:C.SEMANTIC_CATEGORY_CODE_RANDOM_LENGTH]}"
+            ).lower()
+            exists = self.db.scalar(
+                select(DesignAssetSemanticCategory.id).where(
+                    DesignAssetSemanticCategory.tenant_id == tenant_id,
+                    DesignAssetSemanticCategory.code == code,
+                )
+            )
+            if exists is None:
+                return code
+        raise AssetOperationsError(
+            "SEMANTIC_CATEGORY_CODE_GENERATE_FAILED",
+            "类别编码生成失败，请重试",
+        )
+
+    def _generate_asset_code(self, tenant_id: str) -> str:
+        # 8 位 hex 在单租户内碰撞概率低，仍按租户唯一约束重试兜底。
+        for _ in range(C.ASSET_CODE_GENERATE_MAX_ATTEMPTS):
+            code = f"{C.ASSET_CODE_PREFIX}{uuid4().hex[:C.ASSET_CODE_RANDOM_LENGTH].upper()}"
+            exists = self.db.scalar(
+                select(DesignAsset.id).where(
+                    DesignAsset.tenant_id == tenant_id,
+                    DesignAsset.code == code,
+                )
+            )
+            if exists is None:
+                return code
+        raise AssetOperationsError(
+            "DESIGN_ASSET_CODE_GENERATE_FAILED",
+            "资产编码生成失败，请重试",
+        )
+
     def _version(
         self,
         tenant_id: str,
@@ -905,6 +1168,7 @@ class DesignAssetOperationsService:
                 version_view.missing_purposes if version_view else list(C.ARTIFACT_PURPOSES)
             ),
             activation_issue=(version_view.activation_issue if version_view else None),
+            style_template_ids=self._style_template_ids(asset.tenant_id, asset.id),
             updated_at=asset.updated_at,
         )
 
@@ -974,7 +1238,7 @@ class DesignAssetOperationsService:
             if not readiness["mobile_ready"]:
                 return {
                     "code": "mobile_artifacts_incomplete",
-                    "message": "小程序 2D 与双 LOD 预览尚未完成自动派生与检查",
+                    "message": "小程序双 LOD 预览尚未完成自动派生与检查",
                 }
             return None
         if not all(
@@ -1170,7 +1434,7 @@ class DesignAssetOperationsService:
                 and "canonical" in purposes
                 and self._canonical_metadata_ready(version)
             ),
-            "mobile_ready": {"plan_2d", "preview_lod1", "preview_lod2"}.issubset(purposes),
+            "mobile_ready": {"preview_lod1", "preview_lod2"}.issubset(purposes),
             "ai_ready": "ai_control" in purposes and "appearance_ref" in purposes,
         }
 

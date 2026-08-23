@@ -358,6 +358,47 @@ def test_tv_cabinet_faces_sofa() -> None:
     assert (tv.x_mm - sofa.x_mm) * fx + (tv.y_mm - sofa.y_mm) * fy > 0
 
 
+def test_tv_cabinet_spans_backing_wall() -> None:
+    # RULESET 3:电视柜面宽贴满所靠墙(两端最多留墙缝)
+    w, d = 6000.0, 4500.0
+    layout = solve_room_layout(_rect_room("r1", "客厅", w, d), "h")
+    tv = next(i for i in layout.items if i.name == "电视柜")
+    fx = abs(math.cos(math.radians(tv.orientation_deg)))
+    wall_len = d if fx > 0.5 else w
+    assert tv.width_mm >= wall_len - 100
+    assert tv.width_mm <= wall_len
+    assert tv.width_mm > FURNITURE_DIMENSIONS["电视柜"][0]
+
+
+def test_tv_cabinet_fills_free_span_beside_door() -> None:
+    # 门在电视柜墙的一端时,应铺满剩余墙段贴到另一端,不能两端对称留空
+    w, d = 6000.0, 4500.0
+    door = OpeningGeometry(
+        id="d", kind="door", points=[Point2D(0, d), Point2D(1000, d)], host_ids=[]
+    )
+    layout = solve_room_layout(_rect_room("r1", "客厅", w, d), "h", openings=[door])
+    tv = next(i for i in layout.items if i.name == "电视柜")
+    fy = math.sin(math.radians(tv.orientation_deg))
+    assert fy < -0.5  # 顶墙,正面朝下
+    assert tv.width_mm >= 4500
+    assert tv.x_mm + tv.width_mm / 2 >= w - 150  # 贴到无门的一端
+
+
+def test_pinned_tv_cabinet_is_respected() -> None:
+    # 用户钉住的电视柜(含旧尺寸)必须原位不动:fixed_items 是显式保存的布局
+    room = _rect_room("r1", "客厅", 6000, 4500)
+    base = solve_room_layout(room, "h")
+    sofa = next(i for i in base.items if i.name == "沙发")
+    tv = next(i for i in base.items if i.name == "电视柜")
+    stale_tv = replace(tv, width_mm=1800)
+    layout = solve_room_layout(room, "h", fixed_items=[sofa, stale_tv])
+    placed = next(i for i in layout.items if i.name == "电视柜")
+    assert placed.width_mm == 1800
+    assert placed.x_mm == stale_tv.x_mm
+    assert placed.y_mm == stale_tv.y_mm
+    assert placed.orientation_deg == stale_tv.orientation_deg
+
+
 def test_coffee_table_in_front_of_sofa() -> None:
     layout = solve_room_layout(_rect_room("r1", "客厅", 6000, 4500), "h")
     sofa = next(i for i in layout.items if i.name == "沙发")

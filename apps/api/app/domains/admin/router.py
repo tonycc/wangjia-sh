@@ -29,7 +29,12 @@ from app.domains.admin.schemas import (
     UpdateAdminWechatConfigRequest,
 )
 from app.domains.floorplans.service import FloorPlanService
-from app.domains.identity.dependencies import CurrentSubject, require_module, require_permission
+from app.domains.identity.dependencies import (
+    CurrentSubject,
+    require_module,
+    require_permission,
+    require_subject,
+)
 from app.domains.leads.schemas import (
     ConsultLead,
     ConsultLeadDetail,
@@ -48,18 +53,27 @@ from app.domains.rendering.service import (
 )
 from app.domains.styles.reference_service import (
     StyleReferenceAssetConflictError,
+    StyleReferenceAssetNotCoverableError,
     StyleReferenceAssetNotFoundError,
     StyleReferenceAssetService,
     StyleReferenceAssetValidationError,
 )
 from app.domains.styles.schemas import (
     CreateStyleReferenceAssetRequest,
+    CreateStyleTemplateRequest,
     StyleReferenceAsset,
     StyleTemplate,
+    StyleTemplateOption,
     UpdateStyleReferenceAssetRequest,
     UpdateStyleTemplateRequest,
 )
-from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplateService
+from app.domains.styles.service import (
+    StyleTemplateBaseNotFoundError,
+    StyleTemplateCodeConflictError,
+    StyleTemplateNotFoundError,
+    StyleTemplateService,
+)
+from app.domains.styles.style_kit import StyleKitError
 from app.domains.users.schemas import CurrentUser, UserDetail
 from app.domains.users.service import UserNotFoundError, UserService
 from app.integrations.kujiale.cache import KujialeCache
@@ -101,8 +115,11 @@ def _get_user_service(db: Annotated[Session, Depends(get_db_session)]) -> UserSe
     return UserService(db_session=db)
 
 
-def _get_style_service(db: Annotated[Session, Depends(get_db_session)]) -> StyleTemplateService:
-    return StyleTemplateService(db_session=db)
+def _get_style_service(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> StyleTemplateService:
+    return StyleTemplateService(db_session=db, storage=build_storage(settings))
 
 
 def _get_style_reference_service(
@@ -272,6 +289,63 @@ def update_admin_lead(
 # Style Templates (admin write)
 # ---------------------------------------------------------------------------
 
+@router.get(
+    "/api/v1/admin/style-templates",
+    response_model=list[StyleTemplate],
+)
+def list_style_templates(
+    svc: Annotated[StyleTemplateService, Depends(_get_style_service)],
+    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> list[StyleTemplate]:
+    return svc.list_all_templates()
+
+
+@router.get(
+    "/api/v1/admin/style-templates/options",
+    response_model=list[StyleTemplateOption],
+)
+def list_style_template_options(
+    svc: Annotated[StyleTemplateService, Depends(_get_style_service)],
+    _subject: Annotated[CurrentSubject, Depends(require_subject)],
+) -> list[StyleTemplateOption]:
+    # 供线索、设计资产等页面做风格下拉/筛选：仅认证即可，返回全量（含禁用）。
+    return [
+        StyleTemplateOption(id=t.id, code=t.code, name=t.name, enabled=t.enabled)
+        for t in svc.list_all_templates()
+    ]
+
+
+@router.post(
+    "/api/v1/admin/style-templates",
+    response_model=StyleTemplate,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_style_template(
+    body: CreateStyleTemplateRequest,
+    svc: Annotated[StyleTemplateService, Depends(_get_style_service)],
+    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> StyleTemplate:
+    try:
+        return svc.create_template(body, commit=False)
+    except StyleTemplateCodeConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"风格 code 已存在: {exc}",
+        ) from exc
+    except StyleTemplateBaseNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"基底模板不存在: {exc}",
+        ) from exc
+    except StyleKitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"StyleKit 配置无效: {exc}",
+        ) from exc
+
+
 @router.patch(
     "/api/v1/admin/style-templates/{template_id}",
     response_model=StyleTemplate,
@@ -287,6 +361,11 @@ def update_style_template(
         return svc.update_template(template_id, body, commit=False)
     except StyleTemplateNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    except StyleKitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"StyleKit 配置无效: {exc}",
+        ) from exc
 
 
 @router.get(
@@ -299,15 +378,19 @@ def list_style_reference_assets(
         StyleReferenceAssetService,
         Depends(_get_style_reference_service),
     ],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
     room_family: Annotated[str | None, Query(max_length=64)] = None,
+    limit: Annotated[int | None, Query(ge=1, le=200)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[StyleReferenceAsset]:
     try:
         return svc.list_assets(
             tenant_id=subject.tenant_id,
             style_template_id=template_id,
             room_family=room_family,
+            limit=limit,
+            offset=offset,
         )
     except StyleReferenceAssetNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
@@ -345,6 +428,11 @@ def create_style_reference_asset(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
+    except StyleReferenceAssetConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
 
 
 @router.patch(
@@ -370,6 +458,82 @@ def update_style_reference_asset(
             asset_id=asset_id,
             request=body,
         )
+    except StyleReferenceAssetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    except StyleReferenceAssetConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post(
+    "/api/v1/admin/style-reference-assets/{asset_id}/cover",
+    response_model=StyleReferenceAsset,
+)
+def set_style_reference_cover(
+    asset_id: str,
+    svc: Annotated[
+        StyleReferenceAssetService,
+        Depends(_get_style_reference_service),
+    ],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("admin:config:write")),
+    ],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> StyleReferenceAsset:
+    try:
+        return svc.set_cover(tenant_id=subject.tenant_id, asset_id=asset_id)
+    except StyleReferenceAssetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    except StyleReferenceAssetNotCoverableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.delete(
+    "/api/v1/admin/style-reference-assets/{asset_id}/cover",
+    response_model=StyleReferenceAsset,
+)
+def clear_style_reference_cover(
+    asset_id: str,
+    svc: Annotated[
+        StyleReferenceAssetService,
+        Depends(_get_style_reference_service),
+    ],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("admin:config:write")),
+    ],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> StyleReferenceAsset:
+    try:
+        return svc.clear_cover(tenant_id=subject.tenant_id, asset_id=asset_id)
+    except StyleReferenceAssetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+
+
+@router.delete(
+    "/api/v1/admin/style-reference-assets/{asset_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_style_reference_asset(
+    asset_id: str,
+    svc: Annotated[
+        StyleReferenceAssetService,
+        Depends(_get_style_reference_service),
+    ],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("admin:config:write")),
+    ],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> None:
+    try:
+        svc.delete_asset(tenant_id=subject.tenant_id, asset_id=asset_id)
     except StyleReferenceAssetNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
     except StyleReferenceAssetConflictError as exc:

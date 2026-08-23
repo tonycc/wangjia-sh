@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1440" />
+  <title>设计资产 · 适用风格绑定效果图</title>
+  <style>
+    :root {
+      --color-bg-base: #FFFFFF;
+      --color-bg-page: #F9FAFB;
+      --color-bg-subtle: #F3F4F6;
+      --color-border: #E5E7EB;
+      --color-border-strong: #D1D5DB;
+      --color-text-muted: #9CA3AF;
+      --color-text-secondary: #6B7280;
+      --color-text-primary: #374151;
+      --color-text-heading: #111827;
+      --color-primary: #2563EB;
+      --color-primary-light: #EFF6FF;
+      --color-success: #10B981;
+      --color-warning: #F59E0B;
+      --color-danger: #EF4444;
+      --font-size-heading: 20px;
+      --font-size-title: 14px;
+      --font-size-body: 13px;
+      --font-size-caption: 12px;
+      --font-size-badge: 11px;
+      --font-weight-heading: 700;
+      --font-weight-title: 600;
+      --font-weight-body: 400;
+      --font-weight-badge: 500;
+      --spacing-card: 16px;
+      --spacing-section: 20px;
+      --radius-card: 10px;
+      --radius-button: 8px;
+      --radius-tag: 6px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-width: 1120px;
+      background: var(--color-bg-page);
+      color: var(--color-text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+      font-size: var(--font-size-body);
+    }
+    button, input, select { font: inherit; }
+    a { color: inherit; text-decoration: none; }
+
+    .proto-bar {
+      position: sticky;
+      top: 0;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--color-border);
+      background: #111827;
+      color: #F9FAFB;
+    }
+    .proto-bar strong { font-size: 12px; letter-spacing: 0.04em; }
+    .proto-bar span { color: #9CA3AF; font-size: 12px; }
+    .proto-tabs { display: flex; gap: 8px; margin-left: 12px; }
+    .proto-tab {
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 10px;
+      background: #1F2937;
+      color: #E5E7EB;
+      cursor: pointer;
+    }
+    .proto-tab.active { background: #2563EB; color: #fff; }
+    body.shot .proto-bar { display: none; }
+
+    .app {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      min-height: 100vh;
+    }
+    body:not(.shot) .app { min-height: calc(100vh - 45px); }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      background: var(--color-bg-base);
+      border-right: 1px solid var(--color-border);
+    }
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 16px 20px;
+      border-bottom: 1px solid #F3F4F6;
+    }
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #111827;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .brand-name { font-size: 14px; font-weight: 700; color: var(--color-text-heading); }
+    .sidebar-nav { padding: 12px 0; }
+    .nav-group-label {
+      padding: 8px 20px 4px;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-badge);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 1px 8px;
+      padding: 7px 12px;
+      border-radius: 6px;
+      color: var(--color-text-secondary);
+    }
+    .nav-item.active {
+      background: var(--color-primary-light);
+      color: var(--color-primary);
+      font-weight: 500;
+    }
+    .nav-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.55;
+    }
+
+    .workspace { min-width: 0; background: var(--color-bg-page); }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 48px;
+      padding: 0 20px;
+      background: var(--color-bg-base);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .header-left { display: flex; align-items: center; gap: 10px; }
+    .header-back {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      padding: 0 8px 0 6px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--color-text-secondary);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .header-back.is-hidden { display: none; }
+    .header-title {
+      color: var(--color-text-heading);
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .header-user { display: flex; align-items: center; gap: 8px; color: var(--color-text-secondary); }
+    .user-avatar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--color-bg-subtle);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .main { padding: 10px 14px 18px; }
+    .ops-page { display: flex; flex-direction: column; gap: var(--spacing-section); }
+    .content-panel {
+      padding: var(--spacing-card);
+      background: var(--color-bg-base);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+    }
+    .filter-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin: -10px -14px -10px;
+      padding: 8px 14px;
+      border: 0;
+      border-radius: 0;
+    }
+    .status-tabs { display: flex; }
+    .status-tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: none;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+    .status-tab.active {
+      color: var(--color-text-heading);
+      border-bottom-color: var(--color-text-heading);
+    }
+    .tab-count {
+      padding: 1px 6px;
+      border-radius: var(--radius-card);
+      background: var(--color-bg-subtle);
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-badge);
+    }
+    .status-tab.active .tab-count {
+      background: var(--color-text-heading);
+      color: var(--color-bg-base);
+    }
+    .filter-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-height: 34px; }
+
+    .field, .select, .btn {
+      height: 32px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .field, .select { padding: 0 10px; color: var(--color-text-primary); }
+    .field::placeholder { color: var(--color-text-muted); }
+    .select {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      min-width: 150px;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+    .select.has-value { color: var(--color-text-primary); }
+    .select .caret { color: var(--color-text-muted); font-size: 10px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 14px;
+      cursor: pointer;
+      color: var(--color-text-primary);
+    }
+    .btn-primary {
+      border-color: var(--color-primary);
+      background: var(--color-primary);
+      color: #fff;
+    }
+    .btn-ghost { border-color: transparent; background: transparent; }
+    .btn-success { border-color: #059669; background: #059669; color: #fff; }
+    .btn-danger-plain { border-color: #FECACA; color: var(--color-danger); background: #fff; }
+    .create-button { margin-left: auto; }
+    .link {
+      border: 0;
+      background: none;
+      color: var(--color-primary);
+      cursor: pointer;
+      padding: 0;
+    }
+    .link.warning { color: #B45309; }
+    .link.danger { color: var(--color-danger); }
+
+    table.data-table { width: 100%; border-collapse: collapse; }
+    .data-table th {
+      padding: 10px 16px;
+      background: var(--color-bg-page);
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-badge);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-align: left;
+      text-transform: uppercase;
+    }
+    .data-table td {
+      padding: 12px 16px;
+      border-top: 1px solid #F3F4F6;
+      vertical-align: top;
+    }
+    .asset-name { color: var(--color-primary); font-weight: 600; }
+    .muted { color: var(--color-text-muted); }
+    .code-text { font-family: "SF Mono", Menlo, monospace; font-size: 12px; color: var(--color-text-secondary); }
+    .table-footer {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4px;
+      padding-top: 14px;
+      border-top: 1px solid var(--color-bg-subtle);
+      color: var(--color-text-muted);
+      font-size: var(--font-size-caption);
+    }
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 10px;
+      border-radius: var(--radius-tag);
+      font-size: var(--font-size-badge);
+      font-weight: 500;
+      line-height: 1.6;
+    }
+    .status-tag::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-tag.success { background: #DCFCE7; color: #15803D; }
+    .status-tag.success::before { background: #16A34A; }
+    .status-tag.processing { background: #DBEAFE; color: #1D4ED8; }
+    .status-tag.processing::before { background: #2563EB; }
+    .status-tag.pending { background: #FEF3C7; color: #92400E; }
+    .status-tag.pending::before { background: #F59E0B; }
+    .status-tag.closed { background: #F3F4F6; color: #6B7280; }
+    .status-tag.closed::before { background: #9CA3AF; }
+    .readiness, .actions, .style-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--color-primary-light);
+      color: #1D4ED8;
+      font-size: var(--font-size-badge);
+      font-weight: 500;
+    }
+    .chip.neutral {
+      background: var(--color-bg-subtle);
+      color: var(--color-text-secondary);
+    }
+    .el-tag {
+      display: inline-flex;
+      padding: 0 7px;
+      height: 20px;
+      align-items: center;
+      border-radius: 4px;
+      font-size: 12px;
+      background: #F0F9FF;
+      color: #0369A1;
+    }
+    .el-tag.ok { background: #ECFDF5; color: #047857; }
+    .el-tag.idle { background: #F3F4F6; color: #6B7280; }
+
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 72px 24px 24px;
+      background: rgba(17, 24, 39, 0.36);
+    }
+    .overlay.open { display: flex; }
+    .dialog {
+      width: 620px;
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 12px 40px rgba(17, 24, 39, 0.18);
+    }
+    .dialog.narrow { width: 480px; }
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px 8px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--color-text-heading);
+    }
+    .dialog-body { padding: 4px 20px 8px; }
+    .dialog-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px 16px;
+    }
+    .form-item { margin-bottom: 14px; }
+    .form-item label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--color-text-heading);
+      font-weight: 600;
+    }
+    .req::after { content: " *"; color: var(--color-danger); }
+    .form-item .field, .form-item .select, .form-item .multiselect {
+      width: 100%;
+      height: 34px;
+    }
+    .hint {
+      margin: 0 0 14px;
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-caption);
+      line-height: 1.5;
+    }
+    .field-hint {
+      margin: 6px 0 0;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-caption);
+      line-height: 1.5;
+    }
+    .file-box {
+      padding: 10px 12px;
+      border: 1px dashed var(--color-border-strong);
+      border-radius: 8px;
+      background: var(--color-bg-page);
+      color: var(--color-text-secondary);
+    }
+
+    .multiselect {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 34px;
+      height: auto !important;
+      padding: 5px 10px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .multiselect.open { border-color: var(--color-primary); }
+    .dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      z-index: 5;
+      padding: 6px 0;
+      background: #fff;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
+    }
+    .option {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 12px;
+    }
+    .option:hover { background: var(--color-bg-page); }
+    .option input { margin-top: 2px; }
+    .option small { display: block; color: var(--color-text-muted); }
+
+    .eyebrow { margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-caption); }
+    .asset-summary-heading, .section-heading {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .asset-summary-heading h2, .section-heading h3, .section-heading p { margin: 0; }
+    .asset-summary-heading h2 {
+      margin-top: 4px;
+      color: var(--color-text-heading);
+      font-size: 20px;
+    }
+    .summary-actions, .delivery-readiness { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .label { display: block; color: var(--color-text-muted); font-size: 12px; margin-bottom: 4px; }
+    .summary-grid strong { color: var(--color-text-heading); }
+    .style-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--color-bg-subtle);
+    }
+    .style-row h4 { margin: 0 0 6px; font-size: 13px; color: var(--color-text-heading); }
+    .review-workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(320px, 0.8fr);
+      gap: 16px;
+    }
+    .preview-stage {
+      height: 280px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background:
+        linear-gradient(45deg, #F3F4F6 25%, transparent 25%) 0 0 / 16px 16px,
+        linear-gradient(45deg, transparent 75%, #F3F4F6 75%) 8px 8px / 16px 16px,
+        #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--color-text-secondary);
+    }
+    .sofa-iso {
+      width: 220px;
+      height: 120px;
+      border-radius: 8px 8px 4px 4px;
+      background: #D6D3D1;
+      box-shadow: inset 0 -18px 0 #A8A29E;
+      position: relative;
+    }
+    .sofa-iso::before, .sofa-iso::after {
+      content: "";
+      position: absolute;
+      top: 10px;
+      width: 42px;
+      height: 70px;
+      border-radius: 8px;
+      background: #A8A29E;
+    }
+    .sofa-iso::before { left: 8px; }
+    .sofa-iso::after { right: 8px; }
+    .preview-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .preview-tab {
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid var(--color-border);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--color-text-secondary);
+    }
+    .preview-tab.active { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-light); }
+    .audit-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .audit-checklist li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--color-bg-subtle);
+    }
+    .audit-checklist strong { display: block; }
+    .audit-checklist span { color: var(--color-text-muted); font-size: 12px; }
+    .review-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .source-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .empty-box {
+      width: 100%;
+      padding: 28px 16px;
+      border: 1px dashed var(--color-border);
+      border-radius: 8px;
+      color: var(--color-text-muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <strong>效果图预览</strong>
+    <span>风格绑定挂在资产主记录，不进入派生</span>
+    <div class="proto-tabs">
+      <button class="proto-tab active" data-screen="list">列表 · 适用风格筛选</button>
+      <button class="proto-tab" data-screen="create">新建 · 绑定风格</button>
+      <button class="proto-tab" data-screen="detail">详情 · 基础信息</button>
+      <button class="proto-tab" data-screen="edit">详情 · 编辑风格</button>
+      <button class="proto-tab" data-screen="upload">详情 · 派生上传无风格</button>
+    </div>
+  </div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo">WJ</div>
+        <span class="brand-name">WANGJIA AI</span>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-group-label">概览</div>
+        <div class="nav-item"><span class="nav-dot"></span>运营概览</div>
+        <div class="nav-group-label">业务管理</div>
+        <div class="nav-item"><span class="nav-dot"></span>渲染任务</div>
+        <div class="nav-item active"><span class="nav-dot"></span>设计资产</div>
+        <div class="nav-item"><span class="nav-dot"></span>线索管理</div>
+        <div class="nav-item"><span class="nav-dot"></span>用户管理</div>
+      </nav>
+    </aside>
+
+    <div class="workspace">
+      <header class="header">
+        <div class="header-left">
+          <button class="header-back is-hidden" id="header-back">‹ 返回设计资产</button>
+          <span class="header-title" id="header-title">设计资产</span>
+        </div>
+        <div class="header-user">
+          <div class="user-avatar">管</div>
+          <span>平台管理员</span>
+        </div>
+      </header>
+
+      <main class="main">
+        <section class="screen active" id="screen-list">
+          <div class="ops-page">
+            <section class="content-panel filter-panel">
+              <div class="status-tabs">
+                <button class="status-tab active">全部 <span class="tab-count">12</span></button>
+                <button class="status-tab">草稿 <span class="tab-count">3</span></button>
+                <button class="status-tab">已发布 <span class="tab-count">8</span></button>
+                <button class="status-tab">已退役 <span class="tab-count">1</span></button>
+              </div>
+              <div class="filter-bar">
+                <input class="field" style="width:260px" placeholder="搜索名称或编码" />
+                <button class="select" style="width:150px">语义类别 <span class="caret">▾</span></button>
+                <button class="select has-value" style="width:188px">适用风格：现代简约 <span class="caret">▾</span></button>
+                <button class="btn btn-primary create-button">新建设计资产</button>
+              </div>
+            </section>
+
+            <section class="content-panel">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>资产</th>
+                    <th>适用风格</th>
+                    <th>源模型</th>
+                    <th>自动派生</th>
+                    <th>交付就绪</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <div class="asset-name">现代布艺三人沙发</div>
+                      <div class="muted code-text">DA-SOFA-001 · 沙发</div>
+                    </td>
+                    <td>
+                      <div class="style-chips">
+                        <span class="chip">现代简约</span>
+                        <span class="chip">轻奢质感</span>
+                      </div>
+                    </td>
+                    <td><span class="status-tag success">已入库</span></td>
+                    <td><span class="status-tag success">已完成</span></td>
+                    <td class="readiness">
+                      <span class="el-tag ok">目录就绪</span>
+                      <span class="el-tag ok">小程序就绪</span>
+                      <span class="el-tag ok">AI就绪</span>
+                    </td>
+                    <td><span class="status-tag success">已发布</span></td>
+                    <td class="actions"><button class="link">查看详情</button></td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="asset-name">原木双人床</div>
+                      <div class="muted code-text">DA-BED-004 · 床</div>
+                    </td>
+                    <td>
+                      <div class="style-chips"><span class="chip">温暖原木</span></div>
+                    </td>
+                    <td><span class="status-tag success">已入库</span></td>
+                    <td><span class="status-tag success">已完成</span></td>
+                    <td class="readiness">
+                      <span class="el-tag ok">目录就绪</span>
+                      <span class="el-tag ok">小程序就绪</span>
+                      <span class="el-tag idle">AI待派生</span>
+                    </td>
+                    <td><span class="status-tag success">已发布</span></td>
+                    <td class="actions"><button class="link">查看详情</button></td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="asset-name">通用储物柜</div>
+                      <div class="muted code-text">DA-WARD-002 · 衣柜</div>
+                    </td>
+                    <td>
+                      <div class="style-chips"><span class="chip neutral">通用 · 未绑定</span></div>
+                    </td>
+                    <td><span class="status-tag success">已入库</span></td>
+                    <td><span class="status-tag processing">派生中</span></td>
+                    <td class="readiness">
+                      <span class="el-tag idle">目录待派生</span>
+                      <span class="el-tag idle">小程序待派生</span>
+                      <span class="el-tag idle">AI待派生</span>
+                    </td>
+                    <td><span class="status-tag pending">草稿</span></td>
+                    <td class="actions"><button class="link">查看详情</button></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="table-footer"><span>共 8 条 · 当前按「现代简约」筛选，含绑定该风格与通用兜底资产</span></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-create">
+          <div class="ops-page">
+            <section class="content-panel filter-panel">
+              <div class="status-tabs">
+                <button class="status-tab active">全部 <span class="tab-count">12</span></button>
+                <button class="status-tab">草稿 <span class="tab-count">3</span></button>
+                <button class="status-tab">已发布 <span class="tab-count">8</span></button>
+              </div>
+              <div class="filter-bar">
+                <input class="field" style="width:260px" placeholder="搜索名称或编码" />
+                <button class="select" style="width:150px">语义类别 <span class="caret">▾</span></button>
+                <button class="select" style="width:168px">适用风格 <span class="caret">▾</span></button>
+                <button class="btn btn-primary create-button">新建设计资产</button>
+              </div>
+            </section>
+            <section class="content-panel">
+              <table class="data-table">
+                <thead>
+                  <tr><th>资产</th><th>适用风格</th><th>状态</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><div class="asset-name">现代布艺三人沙发</div></td>
+                    <td><span class="chip">现代简约</span></td>
+                    <td><span class="status-tag success">已发布</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-detail">
+          <div class="ops-page design-asset-detail">
+            <section class="content-panel">
+              <div class="asset-summary-heading">
+                <div>
+                  <p class="eyebrow">DA-SOFA-001 · 沙发</p>
+                  <h2>现代布艺三人沙发</h2>
+                  <p class="muted">工作版本 v3</p>
+                </div>
+                <div class="summary-actions">
+                  <span class="status-tag success">已发布</span>
+                  <span class="status-tag success">派生完成</span>
+                  <button class="btn">刷新</button>
+                </div>
+              </div>
+              <div class="summary-grid">
+                <div><span class="label">源模型</span><strong>已入库</strong></div>
+                <div><span class="label">自动派生</span><strong>已完成</strong></div>
+                <div><span class="label">质量审核</span><strong>已通过</strong></div>
+                <div><span class="label">识别尺寸</span><strong>2200 × 900 × 800 mm</strong></div>
+              </div>
+              <div class="style-row">
+                <div>
+                  <h4>适用风格</h4>
+                  <div class="style-chips">
+                    <span class="chip">现代简约</span>
+                    <span class="chip">轻奢质感</span>
+                  </div>
+                  <p class="field-hint">关联风格模板，只影响布局匹配排序。未绑定视为通用兜底，改绑定无需重新派生。</p>
+                </div>
+                <button class="btn">编辑风格</button>
+              </div>
+            </section>
+
+            <div class="review-workspace">
+              <section class="content-panel">
+                <div class="section-heading">
+                  <div>
+                    <h3>资产预览</h3>
+                    <p class="muted">先查看小程序 3D、2D 平面图与外观参考，再提交质量结论。</p>
+                  </div>
+                  <span class="muted">签名链接有效期 10 分钟</span>
+                </div>
+                <div class="preview-tabs">
+                  <button class="preview-tab active">小程序 3D</button>
+                  <button class="preview-tab">2D 平面图</button>
+                  <button class="preview-tab">外观参考</button>
+                </div>
+                <div class="preview-stage"><div class="sofa-iso"></div></div>
+              </section>
+              <aside class="content-panel">
+                <div class="section-heading">
+                  <div>
+                    <h3>质量审核</h3>
+                    <p class="muted">审核通过后将立即发布当前版本。</p>
+                  </div>
+                  <span class="status-tag success">已通过</span>
+                </div>
+                <div class="delivery-readiness">
+                  <span class="status-tag success">目录就绪</span>
+                  <span class="status-tag success">小程序就绪</span>
+                  <span class="status-tag success">AI就绪</span>
+                </div>
+                <ul class="audit-checklist">
+                  <li><div><strong>3D 交互预览</strong><span>检查比例、轮廓、朝向与明显破面</span></div><span class="status-tag success">可查看</span></li>
+                  <li><div><strong>2D 平面图</strong><span>检查俯视轮廓与透明背景</span></div><span class="status-tag success">可查看</span></li>
+                  <li><div><strong>外观参考图</strong><span>检查材质、贴图与主要视角</span></div><span class="status-tag success">可查看</span></li>
+                </ul>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-upload">
+          <div class="ops-page">
+            <section class="content-panel">
+              <div class="asset-summary-heading">
+                <div>
+                  <p class="eyebrow">DA-WARD-002 · 衣柜</p>
+                  <h2>通用储物柜</h2>
+                  <p class="muted">工作版本 v1</p>
+                </div>
+                <div class="summary-actions">
+                  <span class="status-tag pending">草稿</span>
+                  <span class="status-tag closed">待上传</span>
+                </div>
+              </div>
+              <div class="style-row">
+                <div>
+                  <h4>适用风格</h4>
+                  <div class="style-chips"><span class="chip neutral">通用 · 未绑定</span></div>
+                  <p class="field-hint">可在上传源模型前或派生完成后随时修改，不会触发重新派生。</p>
+                </div>
+                <button class="btn">编辑风格</button>
+              </div>
+            </section>
+            <section class="content-panel">
+              <div class="section-heading">
+                <div>
+                  <h3>上传源模型</h3>
+                  <p class="muted">源文件入库后自动生成审核所需的 2D、3D 与 AI 辅助产物。</p>
+                </div>
+                <span class="status-tag closed">待上传</span>
+              </div>
+              <div class="source-empty">
+                <div class="empty-box">当前版本尚未上传源模型</div>
+                <button class="btn btn-primary">选择 FBX / OBJ / ZIP</button>
+                <p class="field-hint">
+                  支持 Binary FBX、OBJ，或仅含一个 FBX/OBJ、MTL 与本地贴图的 ZIP，最大 200 MiB。
+                  派生只转换几何与用途产物，不按风格生成多套模型。
+                </p>
+              </div>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay-create">
+    <div class="dialog">
+      <div class="dialog-head">新建设计资产 <button class="btn-ghost">✕</button></div>
+      <div class="dialog-body">
+        <div class="form-item">
+          <label class="req">名称</label>
+          <input class="field" value="现代布艺三人沙发" />
+        </div>
+        <div class="form-item">
+          <label class="req">语义类别</label>
+          <button class="select has-value">沙发（sofa） <span class="caret">▾</span></button>
+        </div>
+        <div class="form-item">
+          <label>适用风格</label>
+          <div class="multiselect">
+            <span class="chip">现代简约</span>
+            <span class="chip">轻奢质感</span>
+            <span class="caret" style="margin-left:auto">▾</span>
+          </div>
+          <p class="field-hint">可多选。留空视为通用资产，所有风格都可作为兜底候选。风格绑定只影响匹配排序，不会按风格重复派生。</p>
+        </div>
+        <p class="hint">资产编码由系统自动生成；长、宽、高将在源模型转换后自动识别，无需手工填写。</p>
+        <div class="form-item">
+          <label class="req">源模型（FBX/OBJ/ZIP）</label>
+          <div class="file-box">sofa_modern_v3.fbx · 48.2 MiB</div>
+          <p class="field-hint">系统会自动派生 2D、小程序预览和 AI 控制产物。此步骤不选择风格。</p>
+        </div>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn">取消</button>
+        <button class="btn btn-primary">创建并上传</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay-edit">
+    <div class="dialog narrow">
+      <div class="dialog-head">编辑适用风格 <button class="btn-ghost">✕</button></div>
+      <div class="dialog-body">
+        <p class="hint">修改后立即用于后续布局匹配，不重新跑派生 Worker。</p>
+        <label class="option"><input type="checkbox" checked /><span>现代简约<small>已启用风格模板</small></span></label>
+        <label class="option"><input type="checkbox" /><span>温暖原木<small>已启用风格模板</small></span></label>
+        <label class="option"><input type="checkbox" checked /><span>轻奢质感<small>已启用风格模板</small></span></label>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn">取消</button>
+        <button class="btn btn-primary">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const screens = {
+      list: { title: "设计资产", back: false, overlay: null, view: "list" },
+      create: { title: "设计资产", back: false, overlay: "overlay-create", view: "create" },
+      detail: { title: "设计资产详情", back: true, overlay: null, view: "detail" },
+      edit: { title: "设计资产详情", back: true, overlay: "overlay-edit", view: "detail" },
+      upload: { title: "设计资产详情", back: true, overlay: null, view: "upload" },
+    };
+
+    function show(name) {
+      const conf = screens[name] || screens.list;
+      document.querySelectorAll(".screen").forEach((el) => {
+        el.classList.toggle("active", el.id === "screen-" + conf.view);
+      });
+      document.querySelectorAll(".proto-tab").forEach((el) => el.classList.toggle("active", el.dataset.screen === name));
+      document.querySelectorAll(".overlay").forEach((el) => el.classList.remove("open"));
+      const title = document.getElementById("header-title");
+      const back = document.getElementById("header-back");
+      if (title) title.textContent = conf.title;
+      if (back) back.classList.toggle("is-hidden", !conf.back);
+      if (conf.overlay) document.getElementById(conf.overlay)?.classList.add("open");
+    }
+
+    document.querySelectorAll(".proto-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = new URL(location.href);
+        next.searchParams.set("screen", btn.dataset.screen);
+        history.replaceState({}, "", next);
+        show(btn.dataset.screen);
+      });
+    });
+
+    const params = new URLSearchParams(location.search);
+    if (params.has("shot")) document.body.classList.add("shot");
+    show(params.get("screen") || "list");
+  </script>
+</body>
+</html>

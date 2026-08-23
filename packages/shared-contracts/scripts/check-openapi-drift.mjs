@@ -6,7 +6,6 @@ import ts from "typescript";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(scriptDir, "..");
-const styleCodesPath = path.join(packageRoot, "src", "style-codes.ts");
 const wallEditingPath = path.join(packageRoot, "src", "wall-editing.ts");
 const openapiPath = path.resolve(packageRoot, "..", "api-client", "openapi.json");
 
@@ -87,8 +86,7 @@ function assertSameValues({ sourceName, sourceValues, targetName, targetValues }
 }
 
 const openapi = readJson(openapiPath);
-const styleCodes = extractStringArrayConst(styleCodesPath, "STYLE_CODES");
-const openapiStyleCodes = getOpenApiEnum(openapi, "StyleCode");
+// 风格 code 已放开为自由字符串（见 style-codes.ts），不再与 OpenAPI 枚举做漂移校验。
 const wallEditOperationTypes = extractStringArrayConst(
   wallEditingPath,
   "WALL_EDIT_OPERATION_TYPES",
@@ -104,13 +102,6 @@ const wallEditErrorCodes = extractStringArrayConst(
 const openapiWallEditErrorCodes = getOpenApiEnum(openapi, "WallEditErrorCode");
 const openapiWallEditOperationTypes = getOpenApiEnum(openapi, "WallEditOperationType");
 const openapiWallEditBlockedReasons = getOpenApiEnum(openapi, "WallEditBlockedReason");
-
-assertSubset({
-  sourceName: "STYLE_CODES",
-  sourceValues: styleCodes,
-  targetName: "OpenAPI StyleCode",
-  targetValues: openapiStyleCodes,
-});
 
 assertSameValues({
   sourceName: "WALL_EDIT_OPERATION_TYPES",

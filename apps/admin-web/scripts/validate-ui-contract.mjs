@@ -414,13 +414,14 @@ const checks = [
   },
   {
     file: "src/views/design-assets/detail.vue",
+    alsoRead: ["src/views/design-assets/labels.ts"],
     required: [
       "资产预览",
       "3D 标准预览",
       "审核通过并发布",
       "技术信息",
       "自动派生任务",
-      "交付就绪状态",
+      "小程序交付",
       "preview_lod1",
       "ai_control",
       "design_asset:review",
@@ -460,6 +461,14 @@ for (const check of checks) {
   } catch {
     failures.push(`${check.file} 文件不存在`);
     continue;
+  }
+  // 文案可能抽取到同目录的辅助文件（如 labels.ts），合并后一并校验
+  for (const extra of check.alsoRead ?? []) {
+    try {
+      content += "\n" + readFileSync(resolve(root, extra), "utf8");
+    } catch {
+      failures.push(`${extra} 文件不存在`);
+    }
   }
   for (const fragment of check.required) {
     if (!content.includes(fragment)) {

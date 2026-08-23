@@ -100,7 +100,9 @@ class DesignAssetCatalogService:
             quality_status=data.quality_status,
         )
         try:
-            semantic_category = normalize_semantic_category(data.semantic_category)
+            semantic_category = normalize_semantic_category(
+                self.db, tenant_id, data.semantic_category
+            )
         except ValueError as error:
             raise DesignAssetActivationError(
                 "invalid_semantic_category", "unsupported semantic category"

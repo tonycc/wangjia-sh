@@ -269,13 +269,13 @@ def test_enforces_profile_triangle_budget(tmp_path: Path) -> None:
 
 
 def test_validates_webp_dimensions_and_profile_edge_limit(tmp_path: Path) -> None:
-    path = tmp_path / "plan_2d.webp"
-    image = Image.new("RGBA", (32, 16), (0, 0, 0, 0))
-    image.paste((255, 0, 0, 255), (8, 4, 24, 12))
+    path = tmp_path / "appearance.webp"
+    image = Image.new("RGB", (32, 16), "white")
     image.save(path, "WEBP", lossless=True)
     artifact = ResolvedConverterArtifact(
         declaration=ConverterArtifactV1(
-            purpose="plan_2d",
+            purpose="appearance_ref",
+            variant="front",
             relative_path=path.name,
             format="webp",
             mime_type="image/webp",
@@ -290,19 +290,19 @@ def test_validates_webp_dimensions_and_profile_edge_limit(tmp_path: Path) -> Non
     assert validated.max_image_edge_px == 32
 
     oversized = tmp_path / "oversized.webp"
-    oversized_image = Image.new("RGBA", (2049, 1), (0, 0, 0, 0))
-    oversized_image.putpixel((1024, 0), (255, 255, 255, 255))
+    oversized_image = Image.new("RGB", (1537, 1), "white")
     oversized_image.save(oversized, "WEBP", lossless=True)
     with pytest.raises(ArtifactValidationError) as captured:
         validate_converter_artifacts(
             (
                 ResolvedConverterArtifact(
                     declaration=ConverterArtifactV1(
-                        purpose="plan_2d",
+                        purpose="appearance_ref",
+                        variant="front",
                         relative_path=oversized.name,
                         format="webp",
                         mime_type="image/webp",
-                        pixel_width=2049,
+                        pixel_width=1537,
                         pixel_height=1,
                     ),
                     path=oversized,
@@ -312,28 +312,9 @@ def test_validates_webp_dimensions_and_profile_edge_limit(tmp_path: Path) -> Non
     assert captured.value.code == "DERIVATION_ARTIFACT_BUDGET_EXCEEDED"
 
 
-def test_rejects_opaque_plan_2d_but_allows_opaque_appearance_ref(tmp_path: Path) -> None:
+def test_allows_opaque_appearance_ref(tmp_path: Path) -> None:
     opaque = tmp_path / "opaque.webp"
     Image.new("RGB", (32, 16), "white").save(opaque, "WEBP", lossless=True)
-
-    with pytest.raises(ArtifactValidationError) as captured:
-        validate_converter_artifacts(
-            (
-                ResolvedConverterArtifact(
-                    declaration=ConverterArtifactV1(
-                        purpose="plan_2d",
-                        relative_path=opaque.name,
-                        format="webp",
-                        mime_type="image/webp",
-                        pixel_width=32,
-                        pixel_height=16,
-                    ),
-                    path=opaque,
-                ),
-            )
-        )
-
-    assert captured.value.code == "DERIVATION_ARTIFACT_FORMAT_INVALID"
 
     appearance = validate_converter_artifacts(
         (

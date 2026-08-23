@@ -147,6 +147,11 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with sessions() as session:
+        from app.domains.design_assets.semantic_categories import seed_global_categories
+        from app.domains.styles.seed import seed_default_style_templates
+
+        seed_global_categories(session)
+        seed_default_style_templates(session)
         session.add(
             TenantModuleAccess(
                 id="module-render",
@@ -181,13 +186,12 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         profile_response = client.get("/api/v1/admin/design-assets/derivation-profile")
         assert profile_response.status_code == 200
         profile = profile_response.json()
-        assert profile["profile_version"] == "design-model-derivation-v1"
+        assert profile["profile_version"] == "design-model-derivation-v2"
         assert profile["source"]["accepted_extensions"] == ["fbx", "obj", "zip"]
         assert profile["source"]["zip_model_file_count"] == 1
         assert profile["source"]["zip_fbx_file_count"] == 1
         assert [item["purpose"] for item in profile["artifacts"]] == [
             "canonical",
-            "plan_2d",
             "preview_lod1",
             "preview_lod2",
             "ai_control",
@@ -200,7 +204,7 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert category_response.status_code == 200
         category_catalog = category_response.json()
         assert category_catalog["schema_version"] == (
-            "design-asset-semantic-categories-v1"
+            "design-asset-semantic-categories-v2"
         )
         assert {item["code"] for item in category_catalog["categories"]} >= {
             "chair",
@@ -242,12 +246,58 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         )
         assert source_created.status_code == 201
         source_asset = source_created.json()
-        assert re.fullmatch(r"DA-[0-9A-F]{32}", source_asset["code"])
+        assert re.fullmatch(r"DA-[0-9A-F]{8}", source_asset["code"])
         assert source_asset["version"]["width_mm"] is None
         assert source_asset["version"]["depth_mm"] is None
         assert source_asset["version"]["height_mm"] is None
         source_asset_id = source_asset["id"]
         source_version_id = source_asset["version"]["id"]
+
+        # 风格绑定：PATCH 适用风格（主记录元数据，不触发派生）。
+        from app.domains.styles.seed import DEFAULT_STYLE_TEMPLATE_ORDER
+
+        with sessions() as session:
+            from app.db import models as db_models
+
+            templates = {
+                row.code: row.id
+                for row in session.scalars(
+                    select(db_models.StyleTemplate).where(
+                        db_models.StyleTemplate.code.in_(DEFAULT_STYLE_TEMPLATE_ORDER)
+                    )
+                )
+            }
+        modern_id = templates["modern_minimal"]
+        wood_id = templates["warm_wood"]
+
+        style_updated = client.patch(
+            f"/api/v1/admin/design-assets/{source_asset_id}",
+            json={"style_template_ids": [modern_id, wood_id]},
+        )
+        assert style_updated.status_code == 200
+        assert style_updated.json()["style_template_ids"] == [modern_id, wood_id]
+
+        # 通用资产（清空绑定）：所有风格兜底。
+        style_cleared = client.patch(
+            f"/api/v1/admin/design-assets/{source_asset_id}",
+            json={"style_template_ids": []},
+        )
+        assert style_cleared.status_code == 200
+        assert style_cleared.json()["style_template_ids"] == []
+
+        # 不存在的风格模板 → 422。
+        style_bad = client.patch(
+            f"/api/v1/admin/design-assets/{source_asset_id}",
+            json={"style_template_ids": ["missing-template-id"]},
+        )
+        assert style_bad.status_code == 422
+
+        # 恢复绑定，供后续匹配使用。
+        client.patch(
+            f"/api/v1/admin/design-assets/{source_asset_id}",
+            json={"style_template_ids": [modern_id]},
+        )
+
         fbx_bytes = b"Kaydara FBX Binary  \x00\x1a\x00" + b"model"
         intent_response = client.post(
             f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
@@ -442,7 +492,7 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert legacy_review.status_code == 404
 
         # ASSET-ROOT-001：手工上传 LOD 路径已废弃。为让激活闸（读 artifacts）通过，
-        # 直接为该版本 seed 派生产物（canonical/preview_lod1/plan_2d）。
+        # 直接为该版本 seed 派生产物（canonical/preview_lod1/preview_lod2）。
         with sessions() as session:
             profile_hash = derivation_profile_hash()
             job_id = f"job-{asset_id}"
@@ -466,7 +516,6 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
                 ("canonical", "glb", 5_000_000),
                 ("preview_lod1", "glb", 2_000_000),
                 ("preview_lod2", "glb", 800_000),
-                ("plan_2d", "webp", 200_000),
             ):
                 session.add(
                     DesignAssetArtifact(
@@ -509,6 +558,146 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         deleted = client.delete(f"/api/v1/admin/design-assets/{draft_id}")
         assert deleted.status_code == 204
         assert client.get(f"/api/v1/admin/design-assets/{draft_id}").status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+def test_semantic_category_crud_routes() -> None:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    with sessions() as session:
+        from app.domains.design_assets.semantic_categories import seed_global_categories
+
+        seed_global_categories(session)
+        session.add(
+            TenantModuleAccess(
+                id="module-render",
+                tenant_id=DEFAULT_TENANT_ID,
+                module_code="render",
+                enabled=True,
+            )
+        )
+        session.commit()
+
+    storage = MemoryStorage()
+
+    def override_db() -> Generator[Session, None, None]:
+        session = sessions()
+        try:
+            yield session
+            session.commit()
+        finally:
+            session.close()
+
+    def override_service(
+        db: Annotated[Session, Depends(get_db_session)],
+    ) -> DesignAssetOperationsService:
+        return DesignAssetOperationsService(db, storage)
+
+    app.dependency_overrides[get_db_session] = override_db
+    app.dependency_overrides[require_subject] = _subject
+    app.dependency_overrides[design_asset_router._service] = override_service
+    try:
+        client = TestClient(app)
+
+        created = client.post(
+            "/api/v1/admin/design-assets/semantic-categories",
+            json={
+                "code": "bookshelf",
+                "label": "书架",
+                "layout_category": "sideboard",
+                "aliases": ["bookcase", "置物架"],
+            },
+        )
+        assert created.status_code == 201
+        assert created.json()["custom"] is True
+        assert created.json()["layout_category"] == "sideboard"
+
+        auto_code = client.post(
+            "/api/v1/admin/design-assets/semantic-categories",
+            json={"label": "花架"},
+        )
+        assert auto_code.status_code == 201
+        assert re.fullmatch(r"c[0-9a-f]{8}", auto_code.json()["code"])
+        assert auto_code.json()["custom"] is True
+
+        duplicate = client.post(
+            "/api/v1/admin/design-assets/semantic-categories",
+            json={"code": "bookshelf", "label": "书架"},
+        )
+        assert duplicate.status_code == 409
+
+        bad_code = client.post(
+            "/api/v1/admin/design-assets/semantic-categories",
+            json={"code": "书架", "label": "书架"},
+        )
+        assert bad_code.status_code == 422
+
+        bad_layout = client.post(
+            "/api/v1/admin/design-assets/semantic-categories",
+            json={"code": "rack", "label": "架子", "layout_category": "unknown"},
+        )
+        assert bad_layout.status_code == 422
+
+        catalog = client.get("/api/v1/admin/design-assets/semantic-categories").json()
+        custom = next(item for item in catalog["categories"] if item["code"] == "bookshelf")
+        assert custom["aliases"] == ["bookcase", "置物架"]
+
+        # 自定义类别可用于创建资产；别名同样可用
+        asset = client.post(
+            "/api/v1/admin/design-assets",
+            json={"name": "三层书架", "semantic_category": "bookcase"},
+        )
+        assert asset.status_code == 201
+        assert asset.json()["semantic_category"] == "bookshelf"
+
+        updated = client.patch(
+            "/api/v1/admin/design-assets/semantic-categories/bookshelf",
+            json={"label": "组合书架", "aliases": ["bookcase"]},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["label"] == "组合书架"
+        assert updated.json()["aliases"] == ["bookcase"]
+
+        # 全局类别不可编辑
+        global_edit = client.patch(
+            "/api/v1/admin/design-assets/semantic-categories/sofa",
+            json={"label": "沙发改"},
+        )
+        assert global_edit.status_code == 404
+
+        # 使用中的类别不可删除
+        in_use_delete = client.delete(
+            "/api/v1/admin/design-assets/semantic-categories/bookshelf"
+        )
+        assert in_use_delete.status_code == 409
+
+        unused = client.post(
+            "/api/v1/admin/design-assets/semantic-categories",
+            json={"code": "shoe_rack", "label": "鞋柜", "layout_category": "sideboard"},
+        )
+        assert unused.status_code == 201
+        disabled = client.patch(
+            "/api/v1/admin/design-assets/semantic-categories/shoe_rack",
+            json={"enabled": False},
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        removed = client.delete("/api/v1/admin/design-assets/semantic-categories/shoe_rack")
+        assert removed.status_code == 204
+
+        # 软删除后重建同 code：唯一约束仍占用，应返回 409 而非未处理的 IntegrityError(500)
+        recreate = client.post(
+            "/api/v1/admin/design-assets/semantic-categories",
+            json={"code": "shoe_rack", "label": "鞋柜重建"},
+        )
+        assert recreate.status_code == 409
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

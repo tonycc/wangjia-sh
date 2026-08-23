@@ -17,7 +17,8 @@ from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import CurrentSubject, require_subject
-from app.domains.identity.models import TenantModuleAccess
+from app.domains.identity.models import IdentityUser, TenantModuleAccess
+from app.domains.styles.seed import seed_default_style_templates
 from app.main import app
 
 
@@ -103,6 +104,14 @@ def ctx() -> Generator[AdminConfigRouteContext, None, None]:
                     enabled=True,
                 )
             )
+        seed_session.add(
+            IdentityUser(
+                id="admin-user-id",
+                email="admin@example.com",
+                password_hash="x",
+            )
+        )
+        seed_default_style_templates(seed_session)
         seed_session.commit()
 
     def override_db_session() -> Generator[Session, None, None]:
@@ -316,7 +325,7 @@ def test_style_reference_asset_admin_lifecycle(
         "app.domains.admin.router.build_storage",
         lambda _settings: storage,
     )
-    assert ctx.client.get("/api/v1/style-templates").status_code == 200
+    assert ctx.client.get("/api/v1/admin/style-templates").status_code == 200
     output = io.BytesIO()
     Image.new("RGB", (320, 256), (210, 190, 160)).save(output, format="PNG")
 
@@ -327,24 +336,20 @@ def test_style_reference_asset_admin_lifecycle(
             "image_base64": base64.b64encode(output.getvalue()).decode("ascii"),
             "mime_type": "image/png",
             "source_name": "licensed fixture",
-            "license_status": "approved",
             "license_name": "internal",
         },
     )
     assert created.status_code == 201
     asset = created.json()
     assert asset["status"] == "draft"
-    assert asset["quality_status"] == "pending"
     assert asset["revision"] == 1
+    assert "quality_status" not in asset
+    assert "license_status" not in asset
     assert storage.objects[asset["object_path"]]
 
     reviewed = ctx.client.patch(
         f"/api/v1/admin/style-reference-assets/{asset['id']}",
-        json={
-            "status": "active",
-            "quality_status": "approved",
-            "license_status": "approved",
-        },
+        json={"status": "active"},
     )
     assert reviewed.status_code == 200
     assert reviewed.json()["status"] == "active"

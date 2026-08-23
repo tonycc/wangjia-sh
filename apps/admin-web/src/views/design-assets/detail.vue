@@ -28,11 +28,14 @@
           <div>
             <p class="eyebrow">{{ asset.code }} · {{ asset.semantic_category }}</p>
             <h2>{{ asset.name }}</h2>
-            <p class="muted">工作版本 {{ asset.working_content_version || "—" }}</p>
+            <p class="muted">
+              工作版本 {{ asset.working_content_version || "—" }} ·
+              更新于 {{ formatDateTime(asset.updated_at) }}
+            </p>
           </div>
           <div class="summary-actions">
-            <span :class="['status-tag', asset.status === 'active' ? 'success' : 'pending']">
-              {{ statusLabel(asset.status) }}
+            <span :class="['status-tag', assetStatusClass(asset.status)]">
+              {{ assetStatusLabel(asset.status) }}
             </span>
             <span :class="['status-tag', derivationStatusClass(asset.derivation_status)]">
               {{ derivationStatusLabel(asset.derivation_status) }}
@@ -58,6 +61,64 @@
             <span class="label">识别尺寸</span>
             <strong>{{ dimensionLabel }}</strong>
           </div>
+          <div>
+            <span class="label">适用风格</span>
+            <div class="style-binding-row">
+              <template v-if="styleLabels.length">
+                <el-tag
+                  v-for="label in styleLabels"
+                  :key="label"
+                  size="small"
+                  effect="plain"
+                  class="style-tag"
+                >
+                  {{ label }}
+                </el-tag>
+              </template>
+              <span v-else class="muted">通用 · 未绑定</span>
+              <el-button
+                v-if="canWrite"
+                link
+                type="primary"
+                size="small"
+                @click="openStyleDialog"
+              >
+                编辑
+              </el-button>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="derivationInProgress" class="derivation-progress">
+          <div class="derivation-progress-head">
+            <strong>
+              自动派生进行中 · 当前阶段：{{ derivationProgressInfo?.label || "等待转换 Worker" }}
+            </strong>
+            <span class="auto-refresh-note">
+              每 {{ Math.round(POLL_INTERVAL_MS / 1000) }} 秒自动刷新，完成后自动更新预览
+            </span>
+          </div>
+          <div class="progress-steps">
+            <template v-for="(label, index) in derivationStageLabels" :key="label">
+              <span
+                class="progress-step"
+                :class="{
+                  done: derivationProgressInfo && index < derivationProgressInfo.index,
+                  current: derivationProgressInfo && index === derivationProgressInfo.index,
+                }"
+              >
+                <span class="step-dot">
+                  {{ derivationProgressInfo && index < derivationProgressInfo.index ? "✓" : index + 1 }}
+                </span>
+                {{ label }}
+              </span>
+              <span
+                v-if="index < derivationStageLabels.length - 1"
+                class="step-line"
+                :class="{ done: derivationProgressInfo && index < derivationProgressInfo.index }"
+              />
+            </template>
+          </div>
         </div>
       </section>
 
@@ -65,7 +126,7 @@
         <div class="section-heading">
           <div>
             <h3>上传源模型</h3>
-            <p class="muted">源文件入库后自动生成审核所需的 2D、3D 与 AI 辅助产物。</p>
+            <p class="muted">源文件入库后自动生成审核所需的 3D、外观参考与 AI 辅助产物。</p>
           </div>
           <span class="status-tag closed">待上传</span>
         </div>
@@ -107,7 +168,7 @@
           <div class="section-heading">
             <div>
               <h3>资产预览</h3>
-              <p class="muted">先查看小程序 3D、2D 平面图与外观参考，再提交质量结论。</p>
+              <p class="muted">缩略图快速定位视角，宫格模式可同时对比四个方向。</p>
             </div>
             <span class="muted">签名链接有效期 10 分钟</span>
           </div>
@@ -115,11 +176,15 @@
           <el-alert
             v-if="latestJob?.status === 'failed'"
             class="preview-alert"
-            :title="latestJob.error_message || '自动派生失败，请查看技术信息后重试。'"
             type="error"
             :closable="false"
             show-icon
           >
+            <template #title>
+              <strong v-if="latestJob.error_code">{{ latestJob.error_code }} · </strong>
+              {{ latestJob.error_message || "自动派生失败，请查看技术信息后重试。" }}
+              已失败 {{ latestJob.attempt_count }} / {{ latestJob.max_attempts }} 次。
+            </template>
             <template #default>
               <el-button
                 v-if="latestJob.retryable && canWrite && asset.status === 'draft'"
@@ -134,23 +199,63 @@
             </template>
           </el-alert>
 
-          <div v-if="previewItems.length" class="preview-selector" aria-label="选择预览产物">
+          <div v-if="previewItems.length" class="preview-toolbar">
+            <div class="view-mode-switch">
+              <button
+                type="button"
+                :class="{ active: previewMode === 'single' }"
+                data-mode="single"
+                @click="previewMode = 'single'"
+              >
+                单视图
+              </button>
+              <button
+                type="button"
+                :class="{ active: previewMode === 'grid' }"
+                data-mode="grid"
+                :disabled="!gridPreviewItems.length"
+                @click="previewMode = 'grid'"
+              >
+                四视图对比
+              </button>
+            </div>
+            <span class="muted">{{ previewItems.length }} 个可预览产物</span>
+          </div>
+
+          <div v-if="previewItems.length" class="preview-thumbs" aria-label="选择预览产物">
             <button
               v-for="item in previewItems"
               :key="item.key"
               type="button"
-              class="preview-option"
-              :class="{ active: item.key === selectedPreviewKey }"
-              :aria-pressed="item.key === selectedPreviewKey"
+              class="preview-thumb"
+              :class="{ active: item.key === selectedPreviewKey && previewMode === 'single' }"
               :data-preview-purpose="item.artifact.purpose"
               @click="selectPreview(item.key)"
             >
-              <span>{{ item.label }}</span>
-              <small>{{ formatSize(item.artifact.byte_size) }}</small>
+              <span class="thumb-canvas">
+                <span v-if="item.kind === 'model'" class="thumb-3d-badge">3D</span>
+                <img
+                  v-if="item.kind === 'image'"
+                  class="thumb-image"
+                  :src="item.artifact.preview_url || ''"
+                  :alt="item.label"
+                  loading="lazy"
+                />
+                <span v-else class="thumb-model-placeholder">GLB</span>
+                <span
+                  :class="['thumb-check', item.artifact.quality_status === 'passed' ? 'ok' : 'bad']"
+                >
+                  {{ item.artifact.quality_status === "passed" ? "✓" : "✕" }}
+                </span>
+              </span>
+              <span class="thumb-label">
+                <span>{{ item.label }}</span>
+                <span>{{ formatByteSize(item.artifact.byte_size) }}</span>
+              </span>
             </button>
           </div>
 
-          <div class="preview-stage">
+          <div v-show="previewMode === 'single'" class="preview-stage">
             <DesignAssetModelViewer
               v-if="selectedPreview?.kind === 'model' && selectedPreview.artifact.preview_url"
               :key="selectedPreview.artifact.preview_url"
@@ -170,6 +275,22 @@
             <el-empty v-else :description="previewEmptyMessage" :image-size="96" />
           </div>
 
+          <div v-if="previewMode === 'grid' && gridPreviewItems.length" class="preview-grid">
+            <div
+              v-for="item in gridPreviewItems"
+              :key="item.key"
+              class="preview-grid-cell"
+            >
+              <span class="cell-label">{{ item.label.replace("外观·", "") }}</span>
+              <img
+                class="grid-image"
+                :src="item.artifact.preview_url || ''"
+                :alt="`${asset.name} ${item.label}`"
+                loading="lazy"
+              />
+            </div>
+          </div>
+
           <el-alert
             v-if="previewError"
             :title="previewError"
@@ -182,7 +303,7 @@
             </template>
           </el-alert>
 
-          <div v-if="selectedPreview" class="preview-caption">
+          <div v-if="selectedPreview && previewMode === 'single'" class="preview-caption">
             <div>
               <strong>{{ selectedPreview.label }}</strong>
               <span class="muted">{{ artifactMetricLabel(selectedPreview.artifact) }}</span>
@@ -209,19 +330,25 @@
             </span>
           </div>
 
-          <div class="delivery-readiness" aria-label="交付就绪状态">
-            <span :class="['status-tag', asset.catalog_ready ? 'success' : 'closed']">
-              目录{{ asset.catalog_ready ? "就绪" : "待派生" }}
-            </span>
-            <span :class="['status-tag', asset.mobile_ready ? 'success' : 'closed']">
-              小程序{{ asset.mobile_ready ? "就绪" : "待派生" }}
-            </span>
-            <span :class="['status-tag', asset.ai_ready ? 'success' : 'closed']">
-              AI{{ asset.ai_ready ? "就绪" : "待派生" }}
-            </span>
-          </div>
-
           <ul class="audit-checklist">
+            <li>
+              <div>
+                <strong>模型解析</strong>
+                <span>标准化主模型、尺寸与坐标信息</span>
+              </div>
+              <span :class="['status-tag', readinessTagClass(asset.catalog_ready)]">
+                {{ readinessLabel(asset.catalog_ready) }}
+              </span>
+            </li>
+            <li>
+              <div>
+                <strong>小程序交付</strong>
+                <span>双 LOD 预览产物</span>
+              </div>
+              <span :class="['status-tag', readinessTagClass(asset.mobile_ready)]">
+                {{ readinessLabel(asset.mobile_ready) }}
+              </span>
+            </li>
             <li>
               <div>
                 <strong>3D 交互预览</strong>
@@ -229,15 +356,6 @@
               </div>
               <span :class="['status-tag', hasModelPreview ? 'success' : 'closed']">
                 {{ hasModelPreview ? "可查看" : "缺失" }}
-              </span>
-            </li>
-            <li>
-              <div>
-                <strong>2D 平面图</strong>
-                <span>检查俯视轮廓与透明背景</span>
-              </div>
-              <span :class="['status-tag', hasPlanPreview ? 'success' : 'closed']">
-                {{ hasPlanPreview ? "可查看" : "缺失" }}
               </span>
             </li>
             <li>
@@ -300,7 +418,7 @@
                 <strong>
                   {{ asset.version.source.file_name }} ·
                   {{ asset.version.source.format.toUpperCase() }} ·
-                  {{ formatSize(asset.version.source.byte_size) }}
+                  {{ formatByteSize(asset.version.source.byte_size) }}
                 </strong>
               </div>
               <div>
@@ -421,7 +539,7 @@
               </el-table-column>
               <el-table-column label="格式与大小" width="150">
                 <template #default="{ row }">
-                  {{ row.format.toUpperCase() }} · {{ formatSize(row.byte_size) }}
+                  {{ row.format.toUpperCase() }} · {{ formatByteSize(row.byte_size) }}
                 </template>
               </el-table-column>
               <el-table-column label="关键指标" min-width="260">
@@ -489,12 +607,60 @@
     </template>
 
     <el-dialog
+      v-model="styleDialogVisible"
+      title="编辑适用风格"
+      width="480px"
+      destroy-on-close
+    >
+      <el-alert
+        v-if="styleError"
+        :title="styleError"
+        type="error"
+        show-icon
+        :closable="false"
+        style="margin-bottom: 12px"
+      />
+      <p class="muted" style="margin: 0 0 12px">
+        选择该资产适用的设计风格；不选择则视为通用资产，所有风格均可兜底。仅影响场景匹配排序，不会重新派生。
+      </p>
+      <el-select
+        v-model="styleSelection"
+        multiple
+        placeholder="选择设计风格"
+        style="width: 100%"
+      >
+        <el-option
+          v-for="template in styleTemplates"
+          :key="template.id"
+          :label="template.name"
+          :value="template.id"
+        />
+      </el-select>
+      <template #footer>
+        <el-button @click="styleDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="styleSaving" @click="saveStyleBindings">
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
       v-model="reviewDialogVisible"
       :title="reviewDecision === 'passed' ? '审核通过并发布' : '标记质量不通过'"
       width="520px"
       destroy-on-close
     >
       <el-form label-position="top">
+        <div class="review-summary">
+          <span><strong>{{ previewItems.length }}</strong> 个可预览产物</span>
+          <span v-if="selectedModelArtifact?.triangle_count != null">
+            <strong>{{ selectedModelArtifact.triangle_count.toLocaleString() }}</strong> 三角面
+          </span>
+          <span v-if="maxTextureEdge">
+            贴图最长边 <strong>{{ maxTextureEdge }}px</strong>
+          </span>
+          <span><strong>{{ artifactCount }}</strong> 个产物{{ automaticValidationPassed ? "全部通过" : "未全部通过" }}自动检查</span>
+        </div>
         <el-form-item :label="reviewDecision === 'failed' ? '不通过原因' : '审核备注（可选）'">
           <el-input
             v-model="reviewNote"
@@ -502,14 +668,14 @@
             :rows="4"
             :placeholder="
               reviewDecision === 'failed'
-                ? '请说明比例、网格、材质、贴图或平面图存在的问题'
+                ? '请说明比例、网格、材质或贴图存在的问题'
                 : '可记录本次人工检查的重点'
             "
           />
           <p v-if="reviewDecision === 'failed'" class="field-hint">不通过时必须填写原因。</p>
         </el-form-item>
         <el-checkbox v-model="reviewAcknowledged">
-          我已查看当前可用的 3D 预览、2D 平面图和外观参考图，并确认本次审核结论
+          我已查看当前可用的 3D 预览和外观参考图，并确认本次审核结论
         </el-checkbox>
       </el-form>
       <template #footer>
@@ -529,7 +695,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DesignAssetModelViewer from "../../components/design-assets/DesignAssetModelViewer.vue";
 import {
@@ -537,18 +703,40 @@ import {
   createDesignAssetSourceUploadIntent,
   getDesignAsset,
   getErrorMessage,
+  listStyleTemplateOptions,
   retryDesignAssetDerivationJob,
   reviewDesignAsset,
+  updateDesignAsset,
   uploadDesignAssetSourceFile,
   type DesignAsset,
   type DesignAssetArtifact,
   type DesignAssetDerivationJob,
+  type StyleTemplateOption,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
 import {
   preflightDesignAssetSourceFile,
   SourceFilePreflightError,
 } from "./source-file-preflight";
+import {
+  artifactMetricLabel,
+  artifactPreviewLabel,
+  artifactPurposeLabel,
+  assetStatusClass,
+  assetStatusLabel,
+  createSourceUploadIdempotencyKey,
+  derivationProgress,
+  derivationStatusClass,
+  derivationStatusLabel,
+  formatByteSize,
+  formatDateTime,
+  formatMillimeters,
+  jobResultLabel,
+  jobStageLabel,
+  qualityLabel,
+  qualityStatusClass,
+  sourceMimeType,
+} from "./labels";
 
 interface PreviewItem {
   key: string;
@@ -556,6 +744,17 @@ interface PreviewItem {
   kind: "model" | "image";
   artifact: DesignAssetArtifact;
 }
+
+const POLL_INTERVAL_MS = 8000;
+const derivationStageLabels = ["检查源文件", "标准化", "生成产物", "自动检查"];
+const inProgressStatuses = [
+  "queued",
+  "inspecting",
+  "normalizing",
+  "deriving",
+  "validating",
+  "processing",
+];
 
 const route = useRoute();
 const router = useRouter();
@@ -575,13 +774,21 @@ const sourceFileNotice = ref("");
 const sourceInputKey = ref(0);
 const technicalSections = ref<string[]>([]);
 const selectedPreviewKey = ref("");
+const previewMode = ref<"single" | "grid">("single");
 const previewError = ref("");
 const reviewDialogVisible = ref(false);
 const reviewDecision = ref<"passed" | "failed">("passed");
 const reviewNote = ref("");
 const reviewAcknowledged = ref(false);
 const reviewSubmitting = ref(false);
+const styleTemplates = ref<StyleTemplateOption[]>([]);
+const styleDialogVisible = ref(false);
+const styleSelection = ref<string[]>([]);
+const styleSaving = ref(false);
+const styleError = ref("");
 let sourceFileCheckSequence = 0;
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let disposed = false;
 
 const canWrite = computed(() => identity.hasPermission("design_asset:write"));
 const canReview = computed(() => identity.hasPermission("design_asset:review"));
@@ -593,10 +800,7 @@ const previewItems = computed<PreviewItem[]>(() => {
   const purposeOrder: Record<string, number> = {
     preview_lod1: 0,
     preview_lod2: 1,
-    plan_2d: 2,
-    appearance_ref: 3,
-    canonical: 4,
-    ai_control: 5,
+    appearance_ref: 2,
   };
   const variantOrder: Record<string, number> = {
     iso: 0,
@@ -606,7 +810,11 @@ const previewItems = computed<PreviewItem[]>(() => {
     default: 4,
   };
   return artifacts.value
-    .filter((item) => item.preview_url && ["glb", "png", "webp"].includes(item.format))
+    .filter((item) =>
+      item.preview_url
+      && ["preview_lod1", "preview_lod2", "appearance_ref"].includes(item.purpose)
+      && ["glb", "png", "webp"].includes(item.format)
+    )
     .sort((left, right) => {
       const purposeDifference = (purposeOrder[left.purpose] ?? 99)
         - (purposeOrder[right.purpose] ?? 99);
@@ -621,17 +829,32 @@ const previewItems = computed<PreviewItem[]>(() => {
     }));
 });
 
+const gridPreviewItems = computed(() => {
+  const variantOrder: Record<string, number> = { iso: 0, front: 1, right: 2, back: 3 };
+  return previewItems.value
+    .filter((item) => item.artifact.purpose === "appearance_ref")
+    .sort((left, right) =>
+      (variantOrder[left.artifact.variant] ?? 99) - (variantOrder[right.artifact.variant] ?? 99)
+    );
+});
+
 const selectedPreview = computed(
   () => previewItems.value.find((item) => item.key === selectedPreviewKey.value) || null,
 );
+const selectedModelArtifact = computed(
+  () => previewItems.value.find((item) => item.kind === "model")?.artifact || null,
+);
+const maxTextureEdge = computed(() => {
+  const edges = artifacts.value
+    .map((item) => item.max_texture_edge_px)
+    .filter((value): value is number => value != null);
+  return edges.length ? Math.max(...edges) : null;
+});
 const hasModelPreview = computed(() =>
   previewItems.value.some(
     (item) => item.kind === "model"
       && ["preview_lod1", "preview_lod2"].includes(item.artifact.purpose),
   ),
-);
-const hasPlanPreview = computed(() =>
-  previewItems.value.some((item) => item.artifact.purpose === "plan_2d"),
 );
 const hasAppearancePreview = computed(() =>
   previewItems.value.some((item) => item.artifact.purpose === "appearance_ref"),
@@ -647,27 +870,32 @@ const dimensionLabel = computed(() => {
 });
 const previewEmptyMessage = computed(() => {
   if (asset.value?.derivation_status === "failed") return "自动派生失败，暂时没有可审核的预览";
-  if (["queued", "processing"].includes(asset.value?.derivation_status || "")) {
+  if (inProgressStatuses.includes(asset.value?.derivation_status || "")) {
     return "模型正在转换，完成后会自动显示预览";
   }
   return "当前版本没有可访问的预览产物";
 });
+const derivationInProgress = computed(
+  () => inProgressStatuses.includes(asset.value?.derivation_status || ""),
+);
+const derivationProgressInfo = computed(
+  () => derivationProgress(asset.value?.derivation_status || ""),
+);
 const reviewAvailable = computed(
   () => Boolean(
     asset.value?.status === "draft"
       && canReview.value
       && asset.value.catalog_ready
       && asset.value.mobile_ready
-      && hasModelPreview.value
-      && hasPlanPreview.value,
+      && hasModelPreview.value,
   ),
 );
 const reviewBlockReason = computed(() => {
   if (asset.value?.status !== "draft") return "当前版本已经结束草稿审核。";
   if (!canReview.value) return "当前账号没有设计资产审核权限。";
   if (!asset.value?.catalog_ready) return "等待标准化主模型、尺寸与坐标信息完成自动检查。";
-  if (!asset.value?.mobile_ready) return "等待小程序 2D 与双 LOD 产物完成自动检查。";
-  if (!hasModelPreview.value || !hasPlanPreview.value) return "预览链接不可用，请刷新页面后重试。";
+  if (!asset.value?.mobile_ready) return "等待小程序双 LOD 产物完成自动检查。";
+  if (!hasModelPreview.value) return "预览链接不可用，请刷新页面后重试。";
   return "当前状态暂不可审核。";
 });
 const reviewSubmitDisabled = computed(
@@ -685,116 +913,22 @@ watch(
   { immediate: true },
 );
 
-function statusLabel(status: string) {
-  return ({
-    draft: "草稿",
-    active: "已发布",
-    retired: "已下线",
-    blocked: "已阻断",
-  } as Record<string, string>)[status] || status;
+watch(gridPreviewItems, (items) => {
+  if (!items.length && previewMode.value === "grid") previewMode.value = "single";
+});
+
+function readinessLabel(ready: boolean) {
+  if (ready) return "就绪";
+  if (asset.value?.derivation_status === "failed") return "派生失败";
+  if (derivationInProgress.value) return "派生中";
+  return "待派生";
 }
 
-function qualityLabel(status: string) {
-  return ({
-    pending: "待审核",
-    passed: "已通过",
-    failed: "未通过",
-  } as Record<string, string>)[status] || status;
-}
-
-function qualityStatusClass(status: string) {
-  if (status === "passed") return "success";
-  if (status === "failed") return "failed";
-  return "pending";
-}
-
-function derivationStatusLabel(status: string) {
-  return ({
-    not_started: "未开始",
-    queued: "已排队",
-    inspecting: "检查源文件",
-    normalizing: "标准化",
-    deriving: "生成产物",
-    validating: "自动检查",
-    awaiting_review: "已完成",
-    succeeded: "已完成",
-    completed: "已完成",
-    processing: "处理中",
-    failed: "失败",
-  } as Record<string, string>)[status] || status;
-}
-
-function derivationStatusClass(status: string) {
-  if (["awaiting_review", "succeeded", "completed"].includes(status)) return "success";
-  if (status === "failed") return "failed";
-  if (status === "not_started") return "closed";
-  return "processing";
-}
-
-function jobStageLabel(stage: string) {
-  return ({
-    queued: "等待转换 Worker",
-    downloading: "下载源对象",
-    extracting: "安全解包",
-    converting: "模型转换",
-    uploading: "上传派生产物",
-    finalizing: "登记产物证据",
-    inspecting: "检查源文件",
-    normalizing: "标准化坐标与材质",
-    deriving: "生成用途产物",
-    validating: "检查大小与质量",
-    awaiting_review: "自动派生完成",
-    completed: "已完成",
-    failed: "失败",
-  } as Record<string, string>)[stage] || stage;
-}
-
-function jobResultLabel(status: string) {
-  if (status === "queued") return "任务已登记，等待转换 Worker 消费";
-  if (["awaiting_review", "succeeded", "completed"].includes(status)) {
-    return "派生产物已生成并登记";
-  }
-  return "暂无错误";
-}
-
-function artifactPurposeLabel(purpose: string) {
-  return ({
-    canonical: "标准化主模型",
-    plan_2d: "2D 平面图",
-    preview_lod1: "小程序标准预览",
-    preview_lod2: "小程序轻量预览",
-    ai_control: "AI 控制模型",
-    appearance_ref: "外观参考图",
-  } as Record<string, string>)[purpose] || purpose;
-}
-
-function artifactPreviewLabel(artifact: DesignAssetArtifact) {
-  if (artifact.purpose === "preview_lod1") return "3D 标准预览";
-  if (artifact.purpose === "preview_lod2") return "3D 轻量预览";
-  if (artifact.purpose === "plan_2d") return "2D 平面图";
-  if (artifact.purpose === "canonical") return "标准模型（大文件）";
-  if (artifact.purpose === "ai_control") return "AI 控制模型";
-  const variants: Record<string, string> = {
-    iso: "外观·等轴测",
-    front: "外观·正面",
-    right: "外观·右侧",
-    back: "外观·背面",
-  };
-  return variants[artifact.variant] || `外观·${artifact.variant}`;
-}
-
-function artifactMetricLabel(artifact: DesignAssetArtifact) {
-  const metrics: string[] = [];
-  if (artifact.triangle_count != null) metrics.push(`${artifact.triangle_count.toLocaleString()} 三角面`);
-  if (artifact.material_count != null) metrics.push(`${artifact.material_count} 材质`);
-  if (artifact.draw_call_count != null) metrics.push(`${artifact.draw_call_count} Draw Call`);
-  if (artifact.max_texture_edge_px != null) {
-    metrics.push(`贴图最长边 ${artifact.max_texture_edge_px}px`);
-  }
-  if (artifact.max_image_edge_px != null) {
-    metrics.push(`图片最长边 ${artifact.max_image_edge_px}px`);
-  }
-  return metrics.join(" · ") || "无额外复杂度指标";
+function readinessTagClass(ready: boolean) {
+  if (ready) return "success";
+  if (asset.value?.derivation_status === "failed") return "failed";
+  if (derivationInProgress.value) return "processing";
+  return "closed";
 }
 
 function validationMetricLabel(metrics: Record<string, unknown>) {
@@ -824,36 +958,9 @@ function validationIssueLabel(issues: unknown[]) {
     .join("；");
 }
 
-function formatSize(size?: number | null) {
-  if (!size) return "—";
-  if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MiB`;
-  return `${Math.max(1, Math.round(size / 1024))} KiB`;
-}
-
-function formatMillimeters(value: number) {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
-}
-
-function formatDateTime(value: string) {
-  return value ? value.replace("T", " ").replace("Z", "").slice(0, 16) : "—";
-}
-
-function sourceMimeType(file: File) {
-  const name = file.name.toLowerCase();
-  if (name.endsWith(".zip")) return "application/zip";
-  if (name.endsWith(".obj")) return "model/obj";
-  return "application/octet-stream";
-}
-
-function createIdempotencyKey() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `source-${crypto.randomUUID()}`;
-  }
-  return `source-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
 function selectPreview(key: string) {
   selectedPreviewKey.value = key;
+  previewMode.value = "single";
   previewError.value = "";
 }
 
@@ -890,6 +997,32 @@ async function selectSourceFile(event: Event) {
   }
 }
 
+function stopPolling() {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+}
+
+function schedulePolling() {
+  stopPolling();
+  if (!derivationInProgress.value) return;
+  pollTimer = setTimeout(async () => {
+    const hadModelPreview = hasModelPreview.value;
+    await load();
+    // 组件已卸载（onBeforeUnmount）后不再继续调度或修改状态
+    if (disposed) return;
+    if (!derivationInProgress.value) {
+      successMessage.value = asset.value?.derivation_status === "failed"
+        ? "自动派生失败，请查看错误信息后重试。"
+        : "自动派生已完成，预览已更新。";
+      if (hadModelPreview) previewError.value = "";
+    } else {
+      schedulePolling();
+    }
+  }, POLL_INTERVAL_MS);
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -899,6 +1032,38 @@ async function load() {
     errorMessage.value = getErrorMessage(error, "资产加载失败");
   } finally {
     loading.value = false;
+  }
+}
+
+const styleTemplateMap = computed(
+  () => new Map(styleTemplates.value.map((t) => [t.id, t.name])),
+);
+const styleLabels = computed(() =>
+  (asset.value?.style_template_ids ?? []).map(
+    (id) => styleTemplateMap.value.get(id) ?? id,
+  ),
+);
+
+function openStyleDialog() {
+  styleSelection.value = [...(asset.value?.style_template_ids ?? [])];
+  styleError.value = "";
+  styleDialogVisible.value = true;
+}
+
+async function saveStyleBindings() {
+  if (!asset.value) return;
+  styleSaving.value = true;
+  styleError.value = "";
+  try {
+    await updateDesignAsset(asset.value.id, {
+      style_template_ids: styleSelection.value,
+    });
+    styleDialogVisible.value = false;
+    await load();
+  } catch (error) {
+    styleError.value = getErrorMessage(error, "保存适用风格失败");
+  } finally {
+    styleSaving.value = false;
   }
 }
 
@@ -921,7 +1086,7 @@ async function uploadSource() {
         file_name: file.name,
         mime_type: sourceMimeType(file),
         byte_size: file.size,
-        idempotency_key: createIdempotencyKey(),
+        idempotency_key: createSourceUploadIdempotencyKey(),
       },
     );
     sourceUploadStage.value = "上传中";
@@ -940,6 +1105,7 @@ async function uploadSource() {
     sourceUploadWarning.value = "";
     errorMessage.value = "";
     await router.replace({ path: route.path });
+    schedulePolling();
   } catch (error) {
     if (error instanceof SourceFilePreflightError) {
       sourceFileError.value = error.message;
@@ -960,6 +1126,7 @@ async function retryDerivation(job: DesignAssetDerivationJob) {
     await load();
     successMessage.value = "失败任务已重新排队，转换 Worker 将继续处理。";
     errorMessage.value = "";
+    schedulePolling();
   } catch (error) {
     errorMessage.value = getErrorMessage(error, "模型派生重试失败，请检查任务状态后重试");
   } finally {
@@ -1004,7 +1171,19 @@ onMounted(() => {
       ? `资产草稿已创建，但源模型未入库：${queryReason.trim()}。请在本页重新选择文件上传。`
       : "资产草稿已创建，但源模型上传未完成，请在本页重新选择文件上传。";
   }
-  void load();
+  void load().then(schedulePolling);
+  void listStyleTemplateOptions()
+    .then((list) => {
+      styleTemplates.value = list;
+    })
+    .catch(() => {
+      styleTemplates.value = [];
+    });
+});
+
+onBeforeUnmount(() => {
+  disposed = true;
+  stopPolling();
 });
 </script>
 
@@ -1057,28 +1236,29 @@ onMounted(() => {
   font-size: var(--font-size-caption);
 }
 
-.summary-actions,
-.delivery-readiness,
-.preview-selector,
-.review-actions {
+.summary-actions {
   gap: calc(var(--spacing-card) / 2);
-}
-
-.summary-actions,
-.delivery-readiness,
-.preview-selector {
-  display: flex;
-  align-items: center;
   flex-wrap: wrap;
 }
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: var(--spacing-card);
   margin-top: var(--spacing-card);
   padding-top: var(--spacing-card);
   border-top: 1px solid var(--color-border);
+}
+
+.style-binding-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.style-tag {
+  margin: 0;
 }
 
 .summary-grid > div,
@@ -1104,6 +1284,89 @@ onMounted(() => {
   gap: calc(var(--spacing-card) / 4);
 }
 
+/* 派生进度条 */
+.derivation-progress {
+  margin-top: var(--spacing-card);
+  padding: var(--spacing-card);
+  border: 1px solid var(--color-primary-border, #BFDBFE);
+  border-radius: var(--radius-card);
+  background: var(--color-primary-light);
+}
+
+.derivation-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-card);
+  margin-bottom: calc(var(--spacing-card) / 2);
+  color: var(--color-primary);
+}
+
+.auto-refresh-note {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-body);
+}
+
+.progress-steps {
+  display: flex;
+  align-items: center;
+}
+
+.progress-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+.progress-step .step-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-bg-base);
+  font-size: var(--font-size-badge);
+}
+
+.progress-step.done {
+  color: var(--color-success);
+}
+
+.progress-step.done .step-dot {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: var(--color-bg-base);
+}
+
+.progress-step.current {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-title);
+}
+
+.progress-step.current .step-dot {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.step-line {
+  flex: 1;
+  min-width: 24px;
+  height: 1px;
+  margin: 0 10px;
+  background: var(--color-border-strong);
+}
+
+.step-line.done {
+  background: var(--color-success);
+}
+
 .review-workspace {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(320px, 0.85fr);
@@ -1112,44 +1375,168 @@ onMounted(() => {
 }
 
 .preview-alert,
-.preview-selector,
+.preview-toolbar,
+.preview-thumbs,
 .preview-stage,
-.preview-caption,
-.delivery-readiness,
-.audit-checklist {
+.preview-grid,
+.preview-caption {
   margin-bottom: var(--spacing-card);
 }
 
-.preview-option {
-  display: grid;
-  gap: calc(var(--spacing-card) / 4);
-  padding: calc(var(--spacing-card) / 2) var(--spacing-card);
-  color: var(--color-text-secondary);
-  text-align: left;
-  background: var(--color-bg-base);
+/* 视图切换 */
+.preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-card);
+}
+
+.view-mode-switch {
+  display: inline-flex;
+  padding: 2px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-button);
+  background: var(--color-bg-page);
+}
+
+.view-mode-switch button {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: calc(var(--radius-button) - 2px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
   cursor: pointer;
 }
 
-.preview-option:hover,
-.preview-option.active {
+.view-mode-switch button.active {
+  background: var(--color-bg-base);
   color: var(--color-primary);
+  font-weight: var(--font-weight-title);
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08);
+}
+
+.view-mode-switch button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* 缩略图选择器 */
+.preview-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 10px;
+}
+
+.preview-thumb {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-bg-base);
+  cursor: pointer;
+  text-align: left;
+}
+
+.preview-thumb.active {
   border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
 }
 
-.preview-option.active {
-  background: var(--color-primary-light);
+.thumb-canvas {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: calc(var(--radius-button) - 2px);
+  background-color: var(--color-bg-base);
+  background-image:
+    linear-gradient(45deg, var(--color-bg-subtle) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--color-bg-subtle) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--color-bg-subtle) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--color-bg-subtle) 75%);
+  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  background-size: 12px 12px;
 }
 
-.preview-option small {
+.thumb-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.thumb-model-placeholder {
   color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-title);
+  letter-spacing: 1px;
+}
+
+.thumb-3d-badge {
+  position: absolute;
+  z-index: 1;
+  left: 4px;
+  top: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(17, 24, 39, 0.72);
+  color: var(--color-bg-base);
+  font-size: 10px;
+}
+
+.thumb-check {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: var(--color-bg-base);
+  font-size: 10px;
+}
+
+.thumb-check.ok {
+  background: var(--color-success);
+}
+
+.thumb-check.bad {
+  background: var(--color-danger);
+}
+
+.thumb-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--color-text-secondary);
   font-size: var(--font-size-badge);
 }
 
+.preview-thumb.active .thumb-label {
+  color: var(--color-primary);
+}
+
+/* 预览舞台 */
 .preview-stage {
   display: grid;
   min-height: 460px;
+}
+
+.preview-stage .el-empty,
+.preview-stage :deep(.el-empty) {
+  min-height: 460px;
+  background: var(--color-bg-page);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-card);
 }
 
 .asset-image-preview {
@@ -1167,11 +1554,49 @@ onMounted(() => {
   border-radius: var(--radius-card);
 }
 
-.preview-stage :deep(.el-empty) {
+/* 四视图宫格 */
+.preview-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
   min-height: 460px;
-  background: var(--color-bg-page);
-  border: 1px dashed var(--color-border-strong);
+}
+
+.preview-grid-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  background-color: var(--color-bg-base);
+  background-image:
+    linear-gradient(45deg, var(--color-bg-subtle) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--color-bg-subtle) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--color-bg-subtle) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--color-bg-subtle) 75%);
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-size: 16px 16px;
+}
+
+.preview-grid-cell .cell-label {
+  position: absolute;
+  z-index: 1;
+  left: 10px;
+  top: 8px;
+  padding: 1px 8px;
+  border-radius: var(--radius-tag);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-title);
+}
+
+.grid-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .preview-caption > div {
@@ -1179,6 +1604,7 @@ onMounted(() => {
   gap: calc(var(--spacing-card) / 4);
 }
 
+/* 审核面板 */
 .review-panel {
   position: sticky;
   top: var(--spacing-card);
@@ -1187,6 +1613,7 @@ onMounted(() => {
 .audit-checklist {
   display: grid;
   gap: 0;
+  margin: 0 0 var(--spacing-card);
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--color-border);
@@ -1215,10 +1642,27 @@ onMounted(() => {
 .review-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: calc(var(--spacing-card) / 2);
 }
 
 .review-actions :deep(.el-button) {
   margin-left: 0;
+}
+
+.review-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing-card) / 2) var(--spacing-card);
+  margin-bottom: var(--spacing-card);
+  padding: 10px 12px;
+  border-radius: var(--radius-button);
+  background: var(--color-bg-page);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.review-summary strong {
+  color: var(--color-text-heading);
 }
 
 .technical-collapse {
@@ -1296,6 +1740,16 @@ onMounted(() => {
   grid-column: 1 / -1;
 }
 
+.danger-note {
+  color: var(--color-danger);
+  font-size: var(--font-size-caption);
+}
+
+.stack-cell {
+  display: grid;
+  gap: 4px;
+}
+
 @media (max-width: 1180px) {
   .review-workspace {
     grid-template-columns: 1fr;
@@ -1309,6 +1763,10 @@ onMounted(() => {
 @media (max-width: 900px) {
   .summary-grid,
   .source-details {
+    grid-template-columns: 1fr;
+  }
+
+  .preview-grid {
     grid-template-columns: 1fr;
   }
 

@@ -64,6 +64,7 @@ const menuGroups = ref<MenuGroup[]>([
     items: [
       { path: "/supply/admin/render-jobs", label: "渲染任务", icon: Picture, permission: "admin:read", module: "render" },
       { path: "/admin/design-assets", label: "设计资产", icon: Picture, permission: "design_asset:read", module: "render" },
+      { path: "/supply/admin/style-templates", label: "设计风格", icon: Brush, permission: "admin:config:write", module: "render" },
       { path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write", module: "ops" },
       { path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:read", module: "ops" },
     ],
@@ -97,7 +98,6 @@ const menuGroups = ref<MenuGroup[]>([
     label: "系统设置",
     collapsed: false,
     items: [
-      { path: "/supply/admin/style-templates", label: "风格模板", icon: Brush, permission: "admin:config:write", module: "render" },
       { path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write", module: ["render", "ops"] },
       { path: "/supply/permissions", label: "权限目录", icon: Document, permission: "tenant:role:manage" },
       { path: "/supply/roles", label: "角色管理", icon: Key, permission: "tenant:role:manage" },

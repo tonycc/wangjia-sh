@@ -24,9 +24,11 @@
         <el-input
           v-model="keyword"
           clearable
-          placeholder="搜索名称或编码"
+          placeholder="搜索名称或编码，回车查询"
           size="small"
           style="width: 260px"
+          @keyup.enter="applyFilters"
+          @clear="applyFilters"
         />
         <el-select
           v-model="category"
@@ -34,12 +36,41 @@
           placeholder="语义类别"
           size="small"
           style="width: 150px"
+          @change="applyFilters"
         >
           <el-option
             v-for="item in categoryOptions"
             :key="item.code"
             :label="item.label"
             :value="item.code"
+          />
+        </el-select>
+        <el-select
+          v-model="derivationFilter"
+          clearable
+          placeholder="派生状态"
+          size="small"
+          style="width: 150px"
+        >
+          <el-option
+            v-for="item in derivationFilterOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+        <el-select
+          v-model="styleFilter"
+          clearable
+          placeholder="适用风格"
+          size="small"
+          style="width: 150px"
+        >
+          <el-option
+            v-for="item in styleTemplates"
+            :key="item.id"
+            :label="item.name"
+            :value="item.id"
           />
         </el-select>
         <el-button
@@ -59,9 +90,9 @@
         :data="filteredAssets"
         v-loading="loading"
         class="data-table"
-        empty-text="暂无设计资产"
+        :empty-text="hasActiveFilters ? '没有找到匹配当前筛选条件的设计资产' : '暂无设计资产'"
       >
-        <el-table-column label="资产" min-width="220">
+        <el-table-column label="资产">
           <template #default="{ row }">
             <router-link class="asset-name" :to="`/admin/design-assets/${row.id}`">
               {{ row.name }}
@@ -71,51 +102,68 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="源模型" width="120">
+        <el-table-column label="源模型">
           <template #default="{ row }">
             <span :class="['status-tag', row.source_ready ? 'success' : 'closed']">
               {{ row.source_ready ? "已入库" : "待上传" }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="自动派生" min-width="150">
+        <el-table-column label="自动派生">
           <template #default="{ row }">
             <div class="stack-cell">
               <span :class="['status-tag', derivationStatusClass(row.derivation_status)]">
                 {{ derivationStatusLabel(row.derivation_status) }}
               </span>
-              <span v-if="row.derivation_status === 'queued'" class="status-note">
-                等待转换 Worker
+              <span v-if="derivationNote(row)" class="status-note">
+                {{ derivationNote(row) }}
               </span>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="交付就绪" min-width="240">
+        <el-table-column label="交付就绪" min-width="230">
           <template #default="{ row }">
             <div class="readiness-tags">
-              <el-tag size="small" :type="row.catalog_ready ? 'success' : 'info'">
-                目录{{ row.catalog_ready ? "就绪" : "待派生" }}
-              </el-tag>
-              <el-tag size="small" :type="row.mobile_ready ? 'success' : 'info'">
+              <span :class="['status-tag', row.catalog_ready ? 'success' : 'closed']">
+                {{ row.catalog_ready ? "解析完成" : "待解析" }}
+              </span>
+              <span :class="['status-tag', row.mobile_ready ? 'success' : 'closed']">
                 小程序{{ row.mobile_ready ? "就绪" : "待派生" }}
-              </el-tag>
-              <el-tag size="small" :type="row.ai_ready ? 'success' : 'info'">
+              </span>
+              <span :class="['status-tag', row.ai_ready ? 'success' : 'closed']">
                 AI{{ row.ai_ready ? "就绪" : "待派生" }}
-              </el-tag>
+              </span>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column label="状态">
           <template #default="{ row }">
             <span :class="['status-tag', assetStatusClass(row.status)]">
-              {{ statusLabel(row.status) }}
+              {{ assetStatusLabel(row.status) }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="版本" width="100">
-          <template #default="{ row }">{{ row.working_content_version || "—" }}</template>
+        <el-table-column label="适用风格">
+          <template #default="{ row }">
+            <div class="style-cell">
+              <el-tag
+                v-for="label in styleLabelsFor(row)"
+                :key="label"
+                size="small"
+                effect="plain"
+              >
+                {{ label }}
+              </el-tag>
+              <span v-if="!styleLabelsFor(row).length" class="muted">通用</span>
+            </div>
+          </template>
         </el-table-column>
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column label="更新时间">
+          <template #default="{ row }">
+            <span class="muted">{{ formatDateTime(row.updated_at) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="170" fixed="right">
           <template #default="{ row }">
             <div class="action-buttons">
               <el-button
@@ -125,6 +173,15 @@
                 @click="router.push(`/admin/design-assets/${row.id}`)"
               >
                 查看详情
+              </el-button>
+              <el-button
+                v-if="!row.source_ready && canWrite && row.status === 'draft'"
+                link
+                type="primary"
+                size="small"
+                @click="router.push(`/admin/design-assets/${row.id}`)"
+              >
+                上传源模型
               </el-button>
               <el-button
                 v-if="canPublish && row.status === 'active'"
@@ -149,7 +206,20 @@
         </el-table-column>
       </el-table>
       <div class="table-footer">
-        <span class="footer-total">共 {{ filteredAssets.length }} 条</span>
+        <span class="footer-total">
+          {{ hasActiveFilters
+            ? `筛选结果 ${filteredAssets.length} 条 · 全部资产 ${assets.length} 条`
+            : `共 ${assets.length} 条 · 按更新时间倒序` }}
+        </span>
+        <el-button
+          v-if="hasActiveFilters"
+          link
+          type="primary"
+          size="small"
+          @click="resetFilters"
+        >
+          清空筛选条件
+        </el-button>
       </div>
     </section>
 
@@ -189,7 +259,7 @@
             style="width: 100%"
           >
             <el-option
-              v-for="item in semanticCategories"
+              v-for="item in enabledCategories"
               :key="item.code"
               :label="`${item.label}（${item.code}）`"
               :value="item.code"
@@ -243,19 +313,32 @@ import {
   getErrorMessage,
   getDesignAssetSemanticCategories,
   listDesignAssets,
+  listStyleTemplateOptions,
   retireDesignAsset,
   uploadDesignAssetSourceFile,
   type CreateDesignAssetRequest,
   type DesignAsset,
   type DesignAssetSemanticCategory,
+  type StyleTemplateOption,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
 import { preflightDesignAssetSourceFile } from "./source-file-preflight";
+import {
+  assetStatusClass,
+  assetStatusLabel,
+  createSourceUploadIdempotencyKey,
+  derivationProgress,
+  derivationStatusClass,
+  derivationStatusLabel,
+  formatDateTime,
+  sourceMimeType,
+} from "./labels";
 
 const router = useRouter();
 const identity = useIdentityStore();
 const assets = ref<DesignAsset[]>([]);
 const semanticCategories = ref<DesignAssetSemanticCategory[]>([]);
+const styleTemplates = ref<StyleTemplateOption[]>([]);
 const loading = ref(false);
 const creating = ref(false);
 const sourceFileChecking = ref(false);
@@ -265,7 +348,9 @@ const formNotice = ref("");
 const uploadStage = ref("");
 const keyword = ref("");
 const category = ref("");
+const derivationFilter = ref("");
 const statusFilter = ref("");
+const styleFilter = ref("");
 const createVisible = ref(false);
 const sourceFile = ref<File | null>(null);
 let sourceFileCheckSequence = 0;
@@ -276,6 +361,21 @@ const tabs = [
   { value: "retired", label: "已下线" },
   { value: "blocked", label: "已阻断" },
 ];
+const derivationFilterOptions = [
+  { value: "not_started", label: "未开始" },
+  { value: "in_progress", label: "进行中" },
+  { value: "failed", label: "失败" },
+  { value: "completed", label: "已完成" },
+];
+const inProgressStatuses = [
+  "queued",
+  "inspecting",
+  "normalizing",
+  "deriving",
+  "validating",
+  "processing",
+];
+const completedStatuses = ["awaiting_review", "succeeded", "completed"];
 const form = ref<CreateDesignAssetRequest>({
   name: "",
   semantic_category: "",
@@ -283,24 +383,98 @@ const form = ref<CreateDesignAssetRequest>({
 
 const canWrite = computed(() => identity.hasPermission("design_asset:write"));
 const canPublish = computed(() => identity.hasPermission("design_asset:publish"));
+// 新建/编辑表单仅展示启用类别，避免选择停用类别后后端 422
+const enabledCategories = computed(() =>
+  semanticCategories.value.filter((item) => item.enabled),
+);
 const categoryOptions = computed(() => {
-  const options = new Map(semanticCategories.value.map((item) => [item.code, item]));
+  const options = new Map(
+    semanticCategories.value
+      .filter((item) => item.enabled)
+      .map((item) => [item.code, item]),
+  );
   for (const asset of assets.value) {
     if (!options.has(asset.semantic_category)) {
       options.set(asset.semantic_category, {
         code: asset.semantic_category,
         label: asset.semantic_category,
+        layout_category: null,
+        aliases: [],
+        enabled: true,
+        custom: false,
       });
     }
   }
   return [...options.values()];
 });
-const filteredAssets = computed(() => assets.value.filter((item) => {
+const filteredAssets = computed(() => {
   const search = keyword.value.trim().toLowerCase();
-  return (!search || item.name.toLowerCase().includes(search) || item.code.toLowerCase().includes(search))
-    && (!category.value || item.semantic_category === category.value)
-    && (!statusFilter.value || item.status === statusFilter.value);
-}));
+  return assets.value
+    .filter((item) => (
+      (!search || item.name.toLowerCase().includes(search) || item.code.toLowerCase().includes(search))
+      && (!category.value || item.semantic_category === category.value)
+      && (!statusFilter.value || item.status === statusFilter.value)
+      && (!styleFilter.value || matchesStyle(item))
+      && matchesDerivationFilter(item)
+    ))
+    .slice()
+    .sort((left, right) => right.updated_at.localeCompare(left.updated_at));
+});
+const hasActiveFilters = computed(
+  () => Boolean(
+    keyword.value.trim() || category.value || derivationFilter.value
+      || statusFilter.value || styleFilter.value,
+  ),
+);
+
+function matchesStyle(item: DesignAsset) {
+  if (!styleFilter.value) return true;
+  const bound = item.style_template_ids ?? [];
+  // 命中绑定该风格，或通用（未绑定）资产可兜底。
+  return bound.length === 0 || bound.includes(styleFilter.value);
+}
+
+const styleTemplateMap = computed(
+  () => new Map(styleTemplates.value.map((t) => [t.id, t.name])),
+);
+function styleLabelsFor(item: DesignAsset): string[] {
+  return (item.style_template_ids ?? []).map(
+    (id) => styleTemplateMap.value.get(id) ?? id,
+  );
+}
+
+function matchesDerivationFilter(item: DesignAsset) {
+  if (!derivationFilter.value) return true;
+  if (derivationFilter.value === "in_progress") {
+    return inProgressStatuses.includes(item.derivation_status);
+  }
+  if (derivationFilter.value === "completed") {
+    return completedStatuses.includes(item.derivation_status);
+  }
+  return item.derivation_status === derivationFilter.value;
+}
+
+function derivationNote(asset: DesignAsset) {
+  if (asset.derivation_status === "failed") {
+    return asset.activation_issue?.message || "派生失败，可在详情页重新派生";
+  }
+  const progress = derivationProgress(asset.derivation_status);
+  if (!progress) return "";
+  if (progress.index < 0) return "等待转换 Worker";
+  return `阶段 ${progress.index + 1}/${progress.total} · ${progress.label}`;
+}
+
+function applyFilters() {
+  // 关键词回车或清空时触发；筛选逻辑为前端实时计算，此钩子为后续服务端筛选预留。
+}
+
+function resetFilters() {
+  keyword.value = "";
+  category.value = "";
+  derivationFilter.value = "";
+  statusFilter.value = "";
+  styleFilter.value = "";
+}
 
 function countFor(status: string) {
   return status ? assets.value.filter((item) => item.status === status).length : assets.value.length;
@@ -308,41 +482,6 @@ function countFor(status: string) {
 
 function categoryLabel(code: string) {
   return categoryOptions.value.find((item) => item.code === code)?.label || code;
-}
-
-function statusLabel(status: string) {
-  return ({
-    draft: "草稿",
-    active: "已发布",
-    retired: "已下线",
-    blocked: "已阻断",
-  } as Record<string, string>)[status] || status;
-}
-
-function assetStatusClass(status: string) {
-  return status === "active" ? "success" : status === "draft" ? "pending" : "closed";
-}
-
-function derivationStatusLabel(status: string) {
-  return ({
-    not_started: "未开始",
-    queued: "已排队",
-    inspecting: "检查源文件",
-    normalizing: "标准化",
-    deriving: "生成产物",
-    validating: "自动检查",
-    awaiting_review: "已完成",
-    succeeded: "已完成",
-    completed: "已完成",
-    failed: "失败",
-  } as Record<string, string>)[status] || status;
-}
-
-function derivationStatusClass(status: string) {
-  if (["awaiting_review", "succeeded", "completed"].includes(status)) return "success";
-  if (status === "failed") return "failed";
-  if (status === "not_started") return "closed";
-  return "processing";
 }
 
 async function selectSourceFile(event: Event) {
@@ -381,20 +520,6 @@ function resetCreateForm() {
   uploadStage.value = "";
 }
 
-function sourceMimeType(file: File) {
-  const name = file.name.toLowerCase();
-  if (name.endsWith(".zip")) return "application/zip";
-  if (name.endsWith(".obj")) return "model/obj";
-  return "application/octet-stream";
-}
-
-function createIdempotencyKey() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `source-${crypto.randomUUID()}`;
-  }
-  return `source-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
 function validateCreateForm(): File | null {
   if (!form.value.name.trim() || !form.value.semantic_category) {
     formError.value = "请填写名称并选择语义类别";
@@ -412,12 +537,14 @@ function validateCreateForm(): File | null {
 async function load() {
   loading.value = true;
   try {
-    const [assetRows, categoryCatalog] = await Promise.all([
+    const [assetRows, categoryCatalog, styles] = await Promise.all([
       listDesignAssets(),
       getDesignAssetSemanticCategories(),
+      listStyleTemplateOptions().catch(() => [] as StyleTemplateOption[]),
     ]);
     assets.value = assetRows;
     semanticCategories.value = categoryCatalog.categories;
+    styleTemplates.value = styles;
     errorMessage.value = "";
   } catch (error) {
     errorMessage.value = getErrorMessage(error, "设计资产加载失败");
@@ -503,7 +630,7 @@ async function createAsset() {
         file_name: file.name,
         mime_type: sourceMimeType(file),
         byte_size: file.size,
-        idempotency_key: createIdempotencyKey(),
+        idempotency_key: createSourceUploadIdempotencyKey(),
       },
     );
     uploadStage.value = "上传源模型";
@@ -547,6 +674,10 @@ onMounted(load);
   text-decoration: none;
 }
 
+:deep(.el-table__cell) {
+  vertical-align: middle;
+}
+
 .create-button {
   margin-left: auto;
 }
@@ -557,6 +688,39 @@ onMounted(load);
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.style-cell {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.readiness-tags {
+  flex-wrap: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.stack-cell {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.status-note {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-card);
 }
 
 .form-error,

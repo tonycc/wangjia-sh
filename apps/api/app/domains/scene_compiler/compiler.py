@@ -47,12 +47,18 @@ def compute_furniture_bindings_hash(
     spec: SceneSpecV2,
     *,
     ready_assets: list[ReadyDesignAsset],
+    category_map: dict[str, tuple[str, ...]] | None = None,
+    name_hints: tuple[tuple[str, str], ...] | None = None,
+    style_template_id: str | None = None,
 ) -> str:
     """按当前资产目录重算家具绑定哈希（编译与缓存漂移校验共用口径）。"""
     furniture_bindings, _ = resolve_furniture_bindings(
         spec,
         ready_assets=ready_assets,
         style_kit=spec.design.style_kit,
+        category_map=category_map,
+        name_hints=name_hints,
+        style_template_id=style_template_id,
     )
     return compile_bindings_hash(furniture_bindings)
 
@@ -61,6 +67,9 @@ def compile_preview_scene(
     spec: SceneSpecV2,
     *,
     ready_assets: list[ReadyDesignAsset],
+    category_map: dict[str, tuple[str, ...]] | None = None,
+    name_hints: tuple[tuple[str, str], ...] | None = None,
+    style_template_id: str | None = None,
 ) -> CompileResult:
     """编译不依赖旧材质渲染链的通用空间预览。"""
     if not spec.metadata.content_hash:
@@ -74,6 +83,9 @@ def compile_preview_scene(
         spec,
         ready_assets=ready_assets,
         style_kit=spec.design.style_kit,
+        category_map=category_map,
+        name_hints=name_hints,
+        style_template_id=style_template_id,
     )
     try:
         floor = build_floor_mesh(target)

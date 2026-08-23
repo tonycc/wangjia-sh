@@ -29,7 +29,7 @@
             </router-link>
             <span v-else class="muted">无关联任务</span>
           </el-descriptions-item>
-          <el-descriptions-item label="风格模板 ID">
+          <el-descriptions-item label="设计风格 ID">
             <span v-if="lead.style_template_id" class="code-text">{{ lead.style_template_id }}</span>
             <span v-else class="muted">无关联风格</span>
           </el-descriptions-item>

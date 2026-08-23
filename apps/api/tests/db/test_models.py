@@ -115,9 +115,10 @@ def test_style_reference_assets_include_versioned_review_contract() -> None:
         "byte_size",
         "revision",
         "status",
-        "quality_status",
-        "license_status",
     }.issubset(assets.columns.keys())
+    # 质量/授权审核列已随 260822_drop_style_ref_review 移除
+    assert "quality_status" not in assets.columns.keys()
+    assert "license_status" not in assets.columns.keys()
     unique_columns = {
         tuple(column.name for column in constraint.columns)
         for constraint in assets.constraints

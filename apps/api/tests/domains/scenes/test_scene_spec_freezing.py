@@ -170,8 +170,6 @@ def test_create_job_freezes_approved_style_reference_snapshot(
             byte_size=1024,
             revision=1,
             status="active",
-            quality_status="approved",
-            license_status="approved",
             license_name="internal-license",
         )
     )

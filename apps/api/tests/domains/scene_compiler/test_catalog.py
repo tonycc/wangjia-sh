@@ -34,8 +34,12 @@ def test_ready_asset_picks_plan_2d_and_preview_lod2(db_session: Session) -> None
     assert asset.preview_lod2 is not None
     assert asset.preview_lod2.purpose == "preview_lod2"
     assert asset.preview_lod2.byte_size == 800_000
-    # preview_lod ← preview_lod1（新 purpose 词汇）
+    # preview_lod / render_lod 均指向 preview_lod1，不把 canonical 下发给 C 端
     assert asset.preview_lod.purpose == "preview_lod1"
+    assert asset.render_lod.purpose == "preview_lod1"
+    assert asset.render_lod.id == asset.preview_lod.id
+    assert asset.render_lod.uri == asset.preview_lod.uri
+    assert "canonical" not in asset.render_lod.uri
 
 
 def test_ready_asset_without_optional_lods_still_ready(db_session: Session) -> None:
@@ -47,6 +51,8 @@ def test_ready_asset_without_optional_lods_still_ready(db_session: Session) -> N
     assert ready[0].preview_lod2 is None
     assert ready[0].preview_lod is not None
     assert ready[0].render_lod is not None
+    assert ready[0].render_lod.id == ready[0].preview_lod.id
+    assert ready[0].render_lod.uri == ready[0].preview_lod.uri
 
 
 def test_ready_asset_disambiguates_multiple_profiles(db_session: Session) -> None:

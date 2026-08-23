@@ -167,19 +167,6 @@ const reviewableAsset: DesignAsset = {
       },
       {
         ...asset.version!.artifacts[0],
-        id: "artifact-3",
-        purpose: "plan_2d",
-        format: "webp",
-        mime_type: "image/webp",
-        object_path: "design-assets/plan-2d.webp",
-        preview_url: "https://assets.test/plan-2d.webp?expires=600",
-        triangle_count: null,
-        draw_call_count: null,
-        max_texture_edge_px: null,
-        max_image_edge_px: 1024,
-      },
-      {
-        ...asset.version!.artifacts[0],
         id: "artifact-4",
         purpose: "appearance_ref",
         variant: "iso",
@@ -299,15 +286,15 @@ describe("design asset derivation detail", () => {
     );
     expect(wrapper.text()).toContain("审核通过并发布");
 
-    await wrapper.get('[data-preview-purpose="plan_2d"]').trigger("click");
+    await wrapper.get('[data-preview-purpose="appearance_ref"]').trigger("click");
     await flushPromises();
     expect(wrapper.get(".asset-image-preview img").attributes("src")).toBe(
-      "https://assets.test/plan-2d.webp?expires=600",
+      "https://assets.test/appearance-iso.webp?expires=600",
     );
 
     await wrapper.get('[data-action="open-review-pass"]').trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("我已查看当前可用的 3D 预览、2D 平面图和外观参考图");
+    expect(wrapper.text()).toContain("我已查看当前可用的 3D 预览和外观参考图");
     await wrapper.get('.el-checkbox input[type="checkbox"]').setValue(true);
     await wrapper.get('[data-action="submit-review"]').trigger("click");
     await flushPromises();
@@ -330,5 +317,66 @@ describe("design asset derivation detail", () => {
 
     expect(wrapper.find('[data-action="open-review-pass"]').exists()).toBe(false);
     expect(wrapper.text()).toContain("等待标准化主模型、尺寸与坐标信息完成自动检查");
+  });
+
+  it("switches between single preview and four-view grid", async () => {
+    clientMocks.getDesignAsset.mockResolvedValue(reviewableAsset);
+    const wrapper = mountDetail();
+    await flushPromises();
+
+    expect(wrapper.find(".preview-grid").exists()).toBe(false);
+    expect(wrapper.get('[data-testid="model-viewer"]').isVisible()).toBe(true);
+
+    await wrapper.get('[data-mode="grid"]').trigger("click");
+    await flushPromises();
+
+    const grid = wrapper.find(".preview-grid");
+    expect(grid.exists()).toBe(true);
+    expect(grid.findAll(".preview-grid-cell")).toHaveLength(1);
+    expect(grid.text()).toContain("等轴测");
+
+    await wrapper.get('[data-mode="single"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="model-viewer"]').isVisible()).toBe(true);
+  });
+
+  it("polls while derivation is in progress and stops after completion", async () => {
+    vi.useFakeTimers();
+    try {
+      clientMocks.getDesignAsset.mockReset()
+        .mockResolvedValueOnce({
+          ...reviewableAsset,
+          derivation_status: "deriving",
+          catalog_ready: false,
+          mobile_ready: false,
+        })
+        .mockResolvedValue(reviewableAsset);
+      const wrapper = mountDetail();
+      await flushPromises();
+
+      expect(wrapper.text()).toContain("自动派生进行中");
+      expect(wrapper.text()).toContain("生成产物");
+      expect(wrapper.text()).toContain("每 8 秒自动刷新");
+
+      await vi.advanceTimersByTimeAsync(8000);
+      await flushPromises();
+
+      expect(clientMocks.getDesignAsset).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).toContain("自动派生已完成，预览已更新");
+      expect(wrapper.text()).not.toContain("自动派生进行中");
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows derivation failure details with attempt count", async () => {
+    const wrapper = mountDetail();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("DERIVATION_TIMEOUT");
+    expect(wrapper.text()).toContain("模型转换超时");
+    expect(wrapper.text()).toContain("已失败 1 / 3 次");
+    expect(wrapper.text()).toContain("派生失败");
   });
 });

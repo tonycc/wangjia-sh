@@ -1,12 +1,19 @@
+import uuid
+
 import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import models as db_models
 from app.db.base import Base
-from app.domains.styles.schemas import UpdateStyleTemplateRequest
+from app.domains.styles.schemas import (
+    CreateStyleTemplateRequest,
+    UpdateStyleTemplateRequest,
+)
 from app.domains.styles.seed import seed_default_style_templates
 from app.domains.styles.service import (
+    StyleTemplateBaseNotFoundError,
+    StyleTemplateCodeConflictError,
     StyleTemplateNotFoundError,
     StyleTemplateService,
 )
@@ -201,6 +208,100 @@ def test_update_prompt_preserves_ai_enhancement_enabled(
     assert synced.ai_enhancement.prompt_compat == {}
 
 
+def test_update_template_replaces_style_kit_and_bumps_revision(
+    db_session: Session,
+) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+    before = db_session.get(db_models.StyleTemplate, "style-modern-minimal")
+    assert before is not None
+    assert before.style_kit_revision == 1
+    kit = load_validated_style_kit(before)
+
+    new_kit = kit.model_dump(mode="python")
+    new_kit["lighting_rig"]["color_temperature_k"] = 6500.0
+    new_kit["lighting_rig"]["intensity"] = 1.5
+
+    updated = service.update_template(
+        "style-modern-minimal",
+        UpdateStyleTemplateRequest(style_kit_config=new_kit),
+    )
+
+    assert updated.style_kit_config is not None
+    assert updated.style_kit_revision == 2
+    stored = db_session.get(db_models.StyleTemplate, "style-modern-minimal")
+    assert stored is not None
+    synced = load_validated_style_kit(stored)
+    assert synced.lighting_rig.color_temperature_k == 6500.0
+    assert synced.lighting_rig.intensity == 1.5
+    # prompt_compat 仍与当前 prompt_config 一致
+    assert synced.ai_enhancement is not None
+    assert synced.ai_enhancement.prompt_compat == stored.prompt_config
+
+
+def test_update_template_rejects_invalid_style_kit(db_session: Session) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+    from app.domains.styles.style_kit import StyleKitError
+
+    with pytest.raises(StyleKitError):
+        service.update_template(
+            "style-modern-minimal",
+            UpdateStyleTemplateRequest(style_kit_config={"bad": "kit"}),
+        )
+
+
+def test_update_template_applies_prompt_and_style_kit_together(
+    db_session: Session,
+) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+    before = db_session.get(db_models.StyleTemplate, "style-modern-minimal")
+    assert before is not None
+    kit = load_validated_style_kit(before).model_dump(mode="python")
+    kit["lighting_rig"]["intensity"] = 1.8
+    new_prompt = {"style_keywords": ["新关键词"]}
+
+    updated = service.update_template(
+        "style-modern-minimal",
+        UpdateStyleTemplateRequest(prompt_config=new_prompt, style_kit_config=kit),
+    )
+
+    stored = db_session.get(db_models.StyleTemplate, updated.id)
+    assert stored is not None
+    # prompt 与 kit 同时生效，且 prompt_compat 反映新 prompt
+    assert stored.prompt_config == new_prompt
+    synced = load_validated_style_kit(stored)
+    assert synced.lighting_rig.intensity == 1.8
+    assert synced.ai_enhancement is not None
+    assert synced.ai_enhancement.prompt_compat == new_prompt
+
+
+def test_create_template_with_custom_style_kit(db_session: Session) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+    base = db_session.get(db_models.StyleTemplate, "style-modern-minimal")
+    assert base is not None
+    kit = load_validated_style_kit(base).model_dump(mode="python")
+    kit["lighting_rig"]["color_temperature_k"] = 5000.0
+
+    created = service.create_template(
+        CreateStyleTemplateRequest(
+            code="custom_kit_style",
+            name="自定义风格",
+            style_kit_config=kit,
+        )
+    )
+
+    assert created.style_kit_config is not None
+    stored = db_session.get(db_models.StyleTemplate, created.id)
+    assert stored is not None
+    synced = load_validated_style_kit(stored)
+    assert synced.lighting_rig.color_temperature_k == 5000.0
+    assert synced.ai_enhancement is not None
+    assert synced.ai_enhancement.prompt_compat == {}
+
+
 def test_update_template_keeps_fields_omitted_from_request(db_session: Session) -> None:
     seed_default_style_templates(db_session)
     service = StyleTemplateService(db_session=db_session)
@@ -235,3 +336,151 @@ def test_update_template_raises_not_found_for_unknown_template(
             "not-found",
             UpdateStyleTemplateRequest(name="不存在"),
         )
+
+
+def test_read_paths_do_not_seed_implicitly(db_session: Session) -> None:
+    """seed 已移至 lifespan 启动钩子，读/更新路径不得再隐式写库。"""
+    service = StyleTemplateService(db_session=db_session)
+
+    assert service.list_all_templates() == []
+    assert service.list_enabled_templates() == []
+    assert service.list_enabled_public_templates() == []
+    with pytest.raises(StyleTemplateNotFoundError):
+        service.update_template(
+            "style-modern-minimal",
+            UpdateStyleTemplateRequest(enabled=False),
+        )
+
+    template_count = db_session.scalar(
+        select(func.count()).select_from(db_models.StyleTemplate)
+    )
+    assert template_count == 0
+
+
+class _MemoryStorage:
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        return f"https://assets.example/{path}?expires={expires_seconds}"
+
+
+def test_create_template_with_default_base(db_session: Session) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+
+    created = service.create_template(
+        CreateStyleTemplateRequest(
+            code="french_retro",
+            name="法式复古",
+            description="雕花线条与暖色调。",
+            enabled=True,
+            prompt_config={"style_keywords": ["法式", "复古"]},
+        )
+    )
+
+    assert len(created.id) <= 36
+    uuid.UUID(created.id)
+    assert created.code == "french_retro"
+    assert created.enabled is True
+    stored = db_session.get(db_models.StyleTemplate, created.id)
+    assert stored is not None
+    assert stored.style_kit_revision == 1
+    kit = load_validated_style_kit(stored)
+    assert kit.ai_enhancement is not None
+    assert kit.ai_enhancement.prompt_compat == {"style_keywords": ["法式", "复古"]}
+
+
+def test_create_template_inherits_base_style_kit(db_session: Session) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+
+    created = service.create_template(
+        CreateStyleTemplateRequest(
+            code="japanese_zen",
+            name="日式禅意",
+            base_template_id="style-warm-wood",
+        )
+    )
+
+    stored = db_session.get(db_models.StyleTemplate, created.id)
+    base = db_session.get(db_models.StyleTemplate, "style-warm-wood")
+    assert stored is not None and base is not None
+    stored_kit = load_validated_style_kit(stored)
+    base_kit = load_validated_style_kit(base)
+    # 复制基底的材料/灯光，但 prompt_compat 来自新模板自己的 prompt_config
+    assert stored_kit.lighting_rig == base_kit.lighting_rig
+    assert stored_kit.material_slots.floor.tags == base_kit.material_slots.floor.tags
+
+
+def test_create_template_duplicate_code_conflict(db_session: Session) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+
+    with pytest.raises(StyleTemplateCodeConflictError):
+        service.create_template(
+            CreateStyleTemplateRequest(code="modern_minimal", name="重复")
+        )
+
+
+def test_create_template_unknown_base_raises(db_session: Session) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+
+    with pytest.raises(StyleTemplateBaseNotFoundError):
+        service.create_template(
+            CreateStyleTemplateRequest(
+                code="x_style",
+                name="x",
+                base_template_id="not-exist",
+            )
+        )
+
+
+def test_public_list_includes_enabled_custom_template(db_session: Session) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+    service.create_template(
+        CreateStyleTemplateRequest(code="custom_a", name="自定义 A", enabled=True)
+    )
+    service.create_template(
+        CreateStyleTemplateRequest(code="custom_off", name="未启用", enabled=False)
+    )
+
+    public = service.list_enabled_public_templates()
+    codes = [t.code for t in public]
+
+    assert "custom_a" in codes
+    assert "custom_off" not in codes
+    # 默认 3 个仍在前
+    assert codes[:3] == ["modern_minimal", "warm_wood", "light_luxury"]
+
+
+def test_public_templates_include_cover_image_url(db_session: Session) -> None:
+    seed_default_style_templates(db_session)
+    asset = db_models.StyleReferenceAsset(
+        id="asset-1",
+        tenant_id="tenant-a",
+        style_template_id="style-modern-minimal",
+        room_family="bedroom",
+        object_path="style-references/tenant-a/style-modern-minimal/bedroom/r1-x.png",
+        content_hash="a" * 64,
+        mime_type="image/png",
+        width=320,
+        height=256,
+        byte_size=100,
+        revision=1,
+        status="active",
+    )
+    db_session.add(asset)
+    template = db_session.get(db_models.StyleTemplate, "style-modern-minimal")
+    assert template is not None
+    template.cover_reference_asset_id = "asset-1"
+    db_session.commit()
+
+    service = StyleTemplateService(db_session=db_session, storage=_MemoryStorage())
+    templates = service.list_enabled_public_templates()
+    modern = next(t for t in templates if t.code == "modern_minimal")
+    others = [t for t in templates if t.code != "modern_minimal"]
+
+    assert modern.cover_image_url is not None
+    assert modern.cover_image_url.startswith("https://assets.example/style-references/")
+    for t in others:
+        assert t.cover_image_url is None

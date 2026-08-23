@@ -28,7 +28,7 @@
         <el-select v-model="structureTypeFilter" placeholder="酷家乐类型" clearable size="small" style="width: 160px">
           <el-option v-for="value in structureTypeOptions" :key="value" :label="value" :value="value" />
         </el-select>
-        <el-select v-model="styleFilter" placeholder="风格模板" clearable size="small" style="width: 160px">
+        <el-select v-model="styleFilter" placeholder="设计风格" clearable size="small" style="width: 160px">
           <el-option v-for="item in styleOptions" :key="item.id" :label="item.name" :value="item.id" />
         </el-select>
         <div class="filter-divider"></div>

@@ -13,7 +13,7 @@ REQUEST_SCHEMA_VERSION = "derivation-request-v1"
 MANIFEST_SCHEMA_VERSION = "derivation-manifest-v1"
 MANIFEST_FILE_NAME = f"{MANIFEST_SCHEMA_VERSION}.json"
 EXPECTED_PURPOSES = frozenset(
-    {"canonical", "plan_2d", "preview_lod1", "preview_lod2", "ai_control", "appearance_ref"}
+    {"canonical", "preview_lod1", "preview_lod2", "ai_control", "appearance_ref"}
 )
 EXPECTED_CANONICAL_FRAME = {
     "frame_version": 1,

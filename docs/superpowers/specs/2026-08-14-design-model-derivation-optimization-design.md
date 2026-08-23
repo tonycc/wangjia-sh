@@ -27,8 +27,9 @@
    `appearance_ref` 两类产物。
 5. 生产环境以腾讯云 COS 为权威对象存储；转换 Worker 自动上传派生产物，数据库不保存
    文件字节或短时签名 URL。
-6. 小程序只加载 `preview_lod1`、`preview_lod2` 和 `plan_2d`；源文件、标准化主模型和
-   AI 控制模型保持私有，不进入小程序下载链路。
+6. 小程序只加载 `preview_lod1` 和 `preview_lod2`；源文件、标准化主模型和
+   AI 控制模型保持私有，不进入小程序下载链路。布局页 2D 使用固定品类图标，**不再派生
+   `plan_2d`**。存量 `plan_2d` 仍可被 layout/manifest 只读下发。
 7. 移动展示就绪与 AI 控制就绪分开计算，不再用一个“渲染模型是否存在”同时代表两类能力。
 
 ## 2. 目标与非目标
@@ -56,13 +57,12 @@
 FBX/OBJ/ZIP 源资产包
     -> 安全检查与解包
     -> Canonical 标准化主模型
-       -> plan_2d
        -> preview_lod1
        -> preview_lod2
        -> ai_control
        -> appearance_ref[1..4]
 
-plan_2d + preview_lod1 + preview_lod2 -> 小程序资产清单 -> XRFrame
+preview_lod1 + preview_lod2 -> 小程序资产清单 -> XRFrame
 ai_control + 冻结相机 -> depth/normal/silhouette/instance/semantic -> AI 主渲染
 appearance_ref + 风格参考 + 结构化描述 -----------------------------> AI 主渲染
 ```
@@ -107,7 +107,6 @@ appearance_ref + 风格参考 + 结构化描述 -----------------------------> A
 | purpose | 格式 | 目标大小 | 硬上限 | 主要约束 | 消费方 |
 | --- | --- | ---: | ---: | --- | --- |
 | `canonical` | GLB | 20 MiB | 50 MiB | 标准单位、原点、朝向、PBR 子集 | 派生 Worker，私有 |
-| `plan_2d` | WebP/PNG | 200 KiB | 300 KiB | 透明俯视、主体不触边 | 小程序、管理端 |
 | `preview_lod1` | GLB | 2 MiB | 3 MiB | 目标 30k、最多 50k 三角面；贴图最长边 1024 | 小程序当前关注对象 |
 | `preview_lod2` | GLB | 800 KiB | 1 MiB | 目标 10k、最多 15k 三角面；贴图最长边 512 | 小程序铺场、远景 |
 | `ai_control` | GLB | 1 MiB | 2 MiB | 最多 50k 三角面；不携带外观贴图 | 服务端控制图生成 |
@@ -120,14 +119,15 @@ appearance_ref + 风格参考 + 结构化描述 -----------------------------> A
 - `ai_control` 不以照片级材质为目标，只保留尺寸、轮廓、遮挡和可选语义部件。
 - GLB 必须自包含，不允许外链纹理或二进制缓冲。
 - 压缩扩展只有在冻结的小程序渲染栈和最低基础库版本通过真机验证后才能进入发布白名单。
-- 当前契约明确不存在 `preview_lod0`、`preview` 和 `render` 新产物。
+- 当前契约明确不存在 `preview_lod0`、`preview`、`render` 和新建 `plan_2d`。存量 `plan_2d`
+  仅只读保留，新派生任务不再生成。
 
 ## 6. 就绪状态与发布闸
 
 版本分别计算以下就绪状态：
 
 - `catalog_ready`：源资产、`canonical`、尺寸、坐标和派生血缘完整。
-- `mobile_ready`：`plan_2d`、`preview_lod1`、`preview_lod2` 全部通过自动检查。
+- `mobile_ready`：`preview_lod1`、`preview_lod2` 全部通过自动检查。
 - `ai_ready`：`ai_control` 和至少一张 `appearance_ref` 通过自动检查。
 - `publish_ready`：整体质量审核通过、`catalog_ready` 与 `mobile_ready` 为真。
 
@@ -215,12 +215,12 @@ Artifact；配置或工具链发生变化时必须创建新的派生批次。
 小程序通过版本化 API 契约获取场景资产清单，不自行拼接 COS 对象键。清单至少包含：
 
 - `asset_id`、`asset_version_id`、实例 ID。
-- `plan_2d`、`preview_lod1`、`preview_lod2` 的短时 HTTPS URL、SHA-256 和字节数。
+- `preview_lod1`、`preview_lod2` 的短时 HTTPS URL、SHA-256 和字节数。
 - 位置、旋转、缩放、包围盒、锚点和正面方向。
 
 加载策略：
 
-1. 首屏先显示 `plan_2d` 或占位图。
+1. 首屏 2D 使用固定品类俯视图标或色块，不依赖派生产物 `plan_2d`。
 2. 当前视野内家具优先加载 `preview_lod2`。
 3. 被选中或进入近距离阈值的实例升级为 `preview_lod1`。
 4. 同一 Artifact 在场景内只下载一次，多次摆放使用实例化节点。
@@ -294,7 +294,7 @@ Artifact；配置或工具链发生变化时必须创建新的派生批次。
 ### M2：FBX/OBJ 自动派生
 
 - 独立容器 Worker 完成解析、标准化和 `canonical`。
-- 自动生成 `plan_2d`、双预览 LOD、`ai_control` 和外观参考图。
+- 自动生成双预览 LOD、`ai_control` 和外观参考图。不再生成 `plan_2d`。
 - 自动上传 COS、生成 manifest 并执行容量/格式门禁。
 
 退出条件：固定 FBX/OBJ 样本集可重复派生，失败可诊断、可重试、无本地持久副本。
@@ -313,6 +313,9 @@ Artifact；配置或工具链发生变化时必须创建新的派生批次。
 manifest 保持 `storage://`，hash 语义不变），C 端可直接加载。已验证派生 → 激活 → 进目录 →
 签名 URL 可下载 GLB 全链路。2026-08-20 小程序真机加载 **人工验收通过**；版本化清单维持
 scene_compiler preview-artifact 出参，不另开独立 manifest 端点。
+2026-08-21：C 端出参不再签发 `canonical`。目录与响应里的兼容字段 `render_lod` 改为与
+`preview_lod1` 同源；存量 compiled manifest 仍可能把 `render_lod` 存成 canonical 句柄，
+翻译边界会改写成 preview LOD，库内 JSON 与 hash 不变。
 实施细节见 [路线 B 任务级实施计划](../plans/2026-08-16-task-ASSET-MODEL-B-derived-preview-lod-implementation-plan.md)。
 
 ### M4：AI 控制接入

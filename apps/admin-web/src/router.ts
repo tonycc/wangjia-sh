@@ -258,7 +258,7 @@ const router = createRouter({
         {
           path: "admin/style-templates",
           component: () => import("./views/style-templates/index.vue"),
-          meta: { title: "风格模板", permission: "admin:config:write" },
+          meta: { title: "设计风格", permission: "admin:config:write" },
         },
         {
           path: "admin/config",

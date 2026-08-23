@@ -20,8 +20,6 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PIL import Image
-
 from app.domains.design_assets.artifact_validation import (
     validate_converter_artifacts,
 )
@@ -192,7 +190,6 @@ def _run_positive_sample(
     if spec.textured:
         if not canonical.max_texture_edge_px:
             raise RuntimeError(f"{spec.name}: textured canonical lost its texture")
-        _assert_plan_view_silhouette(spec, artifacts_a)
     if spec.name == "coffee-table-heavy-fbx":
         if not (
             canonical.triangle_count > 50_000
@@ -388,16 +385,6 @@ def _assert_bounds(
                 raise RuntimeError(
                     f"{spec.name}: canonical bounds {actual_vector} != {expected_vector}"
                 )
-
-
-def _assert_plan_view_silhouette(spec: SampleSpec, artifacts: tuple) -> None:
-    plan = next(
-        artifact for artifact in artifacts if artifact.declaration.purpose == "plan_2d"
-    )
-    with Image.open(plan.path) as image:
-        minimum, maximum = image.getchannel("A").getextrema()
-    if minimum >= 255 or maximum <= 0:
-        raise RuntimeError(f"{spec.name}: plan_2d lost its top-view silhouette")
 
 
 def _sha256(path: Path) -> str:

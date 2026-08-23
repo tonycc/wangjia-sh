@@ -76,6 +76,7 @@ class DesignAssetUpdateRequest(BaseModel):
 
     name: str | None = None
     semantic_category: str | None = None
+    style_template_ids: list[str] | None = None
 
 
 class DesignAssetVersionCreateRequest(BaseModel):
@@ -238,6 +239,7 @@ class DesignAssetOperationsView(BaseModel):
     derivation_status: str
     missing_purposes: list[str]
     activation_issue: dict[str, str] | None = None
+    style_template_ids: list[str] = Field(default_factory=list)
     updated_at: datetime
 
 
@@ -250,13 +252,36 @@ class DesignAssetSemanticCategoryView(BaseModel):
 
     code: str
     label: str
+    layout_category: str | None = None
+    aliases: list[str] = Field(default_factory=list)
+    enabled: bool = True
+    custom: bool = False
 
 
 class DesignAssetSemanticCategoryCatalogView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal["design-asset-semantic-categories-v1"]
+    schema_version: Literal["design-asset-semantic-categories-v2"]
+    layout_categories: list[str] = Field(default_factory=list)
     categories: list[DesignAssetSemanticCategoryView]
+
+
+class DesignAssetSemanticCategoryCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str | None = Field(default=None, max_length=64)
+    label: str = Field(min_length=1, max_length=64)
+    layout_category: str | None = None
+    aliases: list[str] = Field(default_factory=list)
+
+
+class DesignAssetSemanticCategoryUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str | None = Field(default=None, min_length=1, max_length=64)
+    layout_category: str | None = None
+    aliases: list[str] | None = None
+    enabled: bool | None = None
 
 
 class DesignAssetSourceProfileView(BaseModel):
@@ -278,7 +303,6 @@ class DesignAssetArtifactProfileView(BaseModel):
 
     purpose: Literal[
         "canonical",
-        "plan_2d",
         "preview_lod1",
         "preview_lod2",
         "ai_control",
@@ -305,7 +329,7 @@ class DesignAssetArtifactProfileView(BaseModel):
 class DesignAssetDerivationProfileView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    profile_version: Literal["design-model-derivation-v1"]
+    profile_version: Literal["design-model-derivation-v2"]
     profile_hash: str
     source: DesignAssetSourceProfileView
     artifacts: list[DesignAssetArtifactProfileView]

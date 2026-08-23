@@ -28,11 +28,10 @@ from converter_protocol import (  # noqa: E402 - Blender script directory is exp
     write_manifest,
 )
 
-CONVERTER_VERSION = "fbx-obj-derivation-v3"
+CONVERTER_VERSION = "fbx-obj-derivation-v4"
 OPTIMIZER_VERSION = "blender-mobile-budget-v3"
 CANONICAL_TEXTURE_EDGE = 4096
 MIN_TEXTURE_EDGE = 128
-PLAN_RESOLUTION = 1024
 APPEARANCE_RESOLUTION = 768
 APPEARANCE_VARIANTS = (
     ("front", Vector((0.0, -1.0, 0.15))),
@@ -68,18 +67,6 @@ def main() -> None:
     )
 
     _configure_cpu_renderer(blender_bounds)
-    plan_path = request.output_directory / "plan_2d.webp"
-    _render_view(
-        plan_path,
-        blender_bounds,
-        direction=Vector((0.0, 0.0, 1.0)),
-        resolution=PLAN_RESOLUTION,
-        max_bytes=_required_int(request.profiles["plan_2d"], "max_byte_size"),
-        orthographic=True,
-        transparent=True,
-    )
-    artifacts.append(_image_artifact(request, "plan_2d", "default", plan_path))
-
     appearance_directory = request.output_directory / "appearance"
     appearance_directory.mkdir(mode=0o700)
     for variant, direction in APPEARANCE_VARIANTS:

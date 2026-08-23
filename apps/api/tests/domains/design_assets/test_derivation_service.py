@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import re
 import struct
 import zipfile
 from pathlib import Path
@@ -161,7 +162,6 @@ class FixtureConverter:
                 }
             )
         for purpose, variant, relative_path in (
-            ("plan_2d", "default", "plan_2d.webp"),
             ("appearance_ref", "front", "appearance/front.webp"),
         ):
             path = output / relative_path
@@ -374,13 +374,12 @@ def test_run_derives_uploads_and_atomically_records_artifacts(tmp_path: Path) ->
         assert DesignAssetOperationsService._canonical_metadata_ready(version)
         assert {item.purpose for item in artifacts} == {
             "canonical",
-            "plan_2d",
             "preview_lod1",
             "preview_lod2",
             "ai_control",
             "appearance_ref",
         }
-        assert len(reports) == 6
+        assert len(reports) == 5
         assert all(item.quality_status == "passed" for item in artifacts)
         assert all(item.object_path in storage.objects for item in artifacts)
         assert job.result_manifest_json["manifest_object_path"] in storage.objects
@@ -388,11 +387,10 @@ def test_run_derives_uploads_and_atomically_records_artifacts(tmp_path: Path) ->
             tenant_id="tenant", asset_id="asset"
         )
         assert detail.version is not None
-        assert len(detail.version.artifacts) == 6
-        assert len(detail.version.validation_reports) == 6
+        assert len(detail.version.artifacts) == 5
+        assert len(detail.version.validation_reports) == 5
         assert {item.purpose for item in detail.version.artifacts} == {
             "canonical",
-            "plan_2d",
             "preview_lod1",
             "preview_lod2",
             "ai_control",
@@ -441,7 +439,7 @@ def test_run_writes_artifacts_without_catalog_lod_projection(tmp_path: Path) -> 
                 )
             ).all()
         }
-        assert {"canonical", "preview_lod1", "preview_lod2", "plan_2d"}.issubset(
+        assert {"canonical", "preview_lod1", "preview_lod2"}.issubset(
             artifact_purposes
         )
         # ASSET-ROOT-001 P2/P3：派生不再投影 catalog LOD，design_asset_lods 模型已移除。
@@ -645,9 +643,10 @@ def test_derived_asset_enters_scene_compiler_catalog_after_activation(
         )
         bound = by_id["asset"]
         assert bound.preview_lod.uri.startswith("storage://")
-        assert bound.render_lod.uri.startswith("storage://")
+        assert bound.render_lod.uri == bound.preview_lod.uri
         assert bound.preview_lod.format == "glb"
         assert bound.render_lod.format == "glb"
+        assert "/canonical/" not in bound.render_lod.uri
 
 
 def test_catalog_sample_job_retry_records_attempt_and_clears_workspace(
@@ -724,7 +723,6 @@ def test_catalog_sample_job_retry_records_attempt_and_clears_workspace(
         artifacts = list(db.scalars(select(DesignAssetArtifact)).all())
         assert {item.purpose for item in artifacts} == {
             "canonical",
-            "plan_2d",
             "preview_lod1",
             "preview_lod2",
             "ai_control",
@@ -738,3 +736,47 @@ def test_catalog_sample_job_retry_records_attempt_and_clears_workspace(
 
     assert converter.calls == 2
     assert list(workspaces.iterdir()) == []
+
+
+def _code_session(tmp_path: Path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'codes.db'}")
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+def test_generated_asset_code_uses_short_hex_format(tmp_path: Path) -> None:
+    Session = _code_session(tmp_path)
+    with Session() as db:
+        ops = DesignAssetOperationsService(db, MemoryStorage())
+        for _ in range(20):
+            code = ops._generate_asset_code("tenant")
+            assert re.fullmatch(r"DA-[0-9A-F]{8}", code)
+
+
+def test_generated_asset_code_retries_on_tenant_collision(tmp_path: Path) -> None:
+    Session = _code_session(tmp_path)
+    with Session() as db:
+        db.add(
+            DesignAsset(
+                id="existing",
+                tenant_id="tenant",
+                code="DA-A1B2C3D4",
+                name="已有资产",
+                semantic_category="chair",
+                asset_kind="model",
+                content_version="v1",
+                status="draft",
+                license_status="unverified",
+                quality_status="pending",
+                created_by="test",
+                updated_by="test",
+            )
+        )
+        db.commit()
+
+        ops = DesignAssetOperationsService(db, MemoryStorage())
+        for _ in range(20):
+            assert ops._generate_asset_code("tenant") != "DA-A1B2C3D4"
+        # 其他租户的相同编码不视为冲突
+        codes = {ops._generate_asset_code("other-tenant") for _ in range(20)}
+        assert all(re.fullmatch(r"DA-[0-9A-F]{8}", code) for code in codes)

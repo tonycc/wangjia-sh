@@ -1039,23 +1039,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/style-templates/{template_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Style Template */
-        patch: operations["update_style_template_api_v1_style_templates__template_id__patch"];
-        trace?: never;
-    };
     "/api/v1/render-jobs": {
         parameters: {
             query?: never;
@@ -1788,6 +1771,41 @@ export interface paths {
         patch: operations["update_admin_lead_api_v1_admin_leads__lead_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/style-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Style Templates */
+        get: operations["list_style_templates_api_v1_admin_style_templates_get"];
+        put?: never;
+        /** Create Style Template */
+        post: operations["create_style_template_api_v1_admin_style_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/style-templates/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Style Template Options */
+        get: operations["list_style_template_options_api_v1_admin_style_templates_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/style-templates/{template_id}": {
         parameters: {
             query?: never;
@@ -1833,11 +1851,30 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Style Reference Asset */
+        delete: operations["delete_style_reference_asset_api_v1_admin_style_reference_assets__asset_id__delete"];
         options?: never;
         head?: never;
         /** Update Style Reference Asset */
         patch: operations["update_style_reference_asset_api_v1_admin_style_reference_assets__asset_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/style-reference-assets/{asset_id}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Style Reference Cover */
+        post: operations["set_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_post"];
+        /** Clear Style Reference Cover */
+        delete: operations["clear_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/config/quota": {
@@ -2009,11 +2046,30 @@ export interface paths {
         /** Get Design Asset Semantic Categories */
         get: operations["get_design_asset_semantic_categories_api_v1_admin_design_assets_semantic_categories_get"];
         put?: never;
-        post?: never;
+        /** Create Design Asset Semantic Category */
+        post: operations["create_design_asset_semantic_category_api_v1_admin_design_assets_semantic_categories_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/semantic-categories/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Design Asset Semantic Category */
+        delete: operations["delete_design_asset_semantic_category_api_v1_admin_design_assets_semantic_categories__code__delete"];
+        options?: never;
+        head?: never;
+        /** Update Design Asset Semantic Category */
+        patch: operations["update_design_asset_semantic_category_api_v1_admin_design_assets_semantic_categories__code__patch"];
         trace?: never;
     };
     "/api/v1/admin/design-assets/{asset_id}": {
@@ -2922,14 +2978,35 @@ export interface components {
             source_name?: string | null;
             /** Source Url */
             source_url?: string | null;
-            /**
-             * License Status
-             * @default pending
-             * @enum {string}
-             */
-            license_status: "pending" | "approved" | "rejected";
             /** License Name */
             license_name?: string | null;
+        };
+        /** CreateStyleTemplateRequest */
+        CreateStyleTemplateRequest: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /** Prompt Config */
+            prompt_config?: {
+                [key: string]: unknown;
+            };
+            /** Base Template Id */
+            base_template_id?: string | null;
+            /** Style Kit Config */
+            style_kit_config?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** CreateTenantRequest */
         CreateTenantRequest: {
@@ -3010,7 +3087,7 @@ export interface components {
              * Purpose
              * @enum {string}
              */
-            purpose: "canonical" | "plan_2d" | "preview_lod1" | "preview_lod2" | "ai_control" | "appearance_ref";
+            purpose: "canonical" | "preview_lod1" | "preview_lod2" | "ai_control" | "appearance_ref";
             /** Label */
             label: string;
             /** Allowed Formats */
@@ -3216,7 +3293,7 @@ export interface components {
              * Profile Version
              * @constant
              */
-            profile_version: "design-model-derivation-v1";
+            profile_version: "design-model-derivation-v2";
             /** Profile Hash */
             profile_hash: string;
             source: components["schemas"]["DesignAssetSourceProfileView"];
@@ -3272,6 +3349,8 @@ export interface components {
             activation_issue?: {
                 [key: string]: string;
             } | null;
+            /** Style Template Ids */
+            style_template_ids?: string[];
             /**
              * Updated At
              * Format: date-time
@@ -3323,6 +3402,8 @@ export interface components {
             activation_issue?: {
                 [key: string]: string;
             } | null;
+            /** Style Template Ids */
+            style_template_ids?: string[];
             /**
              * Updated At
              * Format: date-time
@@ -3347,9 +3428,33 @@ export interface components {
              * Schema Version
              * @constant
              */
-            schema_version: "design-asset-semantic-categories-v1";
+            schema_version: "design-asset-semantic-categories-v2";
+            /** Layout Categories */
+            layout_categories?: string[];
             /** Categories */
             categories: components["schemas"]["DesignAssetSemanticCategoryView"][];
+        };
+        /** DesignAssetSemanticCategoryCreateRequest */
+        DesignAssetSemanticCategoryCreateRequest: {
+            /** Code */
+            code?: string | null;
+            /** Label */
+            label: string;
+            /** Layout Category */
+            layout_category?: string | null;
+            /** Aliases */
+            aliases?: string[];
+        };
+        /** DesignAssetSemanticCategoryUpdateRequest */
+        DesignAssetSemanticCategoryUpdateRequest: {
+            /** Label */
+            label?: string | null;
+            /** Layout Category */
+            layout_category?: string | null;
+            /** Aliases */
+            aliases?: string[] | null;
+            /** Enabled */
+            enabled?: boolean | null;
         };
         /** DesignAssetSemanticCategoryView */
         DesignAssetSemanticCategoryView: {
@@ -3357,6 +3462,20 @@ export interface components {
             code: string;
             /** Label */
             label: string;
+            /** Layout Category */
+            layout_category?: string | null;
+            /** Aliases */
+            aliases?: string[];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Custom
+             * @default false
+             */
+            custom: boolean;
         };
         /** DesignAssetSourceProfileView */
         DesignAssetSourceProfileView: {
@@ -3440,6 +3559,8 @@ export interface components {
             name?: string | null;
             /** Semantic Category */
             semantic_category?: string | null;
+            /** Style Template Ids */
+            style_template_ids?: string[] | null;
         };
         /** DesignAssetValidationReportView */
         DesignAssetValidationReportView: {
@@ -4401,6 +4522,22 @@ export interface components {
             success: boolean;
             /** Message */
             message: string;
+        };
+        /**
+         * PublicStyleTemplate
+         * @description C 端公开契约，不含内部 prompt 配置。
+         */
+        PublicStyleTemplate: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Cover Image Url */
+            cover_image_url?: string | null;
         };
         /** QuantityComparisonResponse */
         QuantityComparisonResponse: {
@@ -5460,11 +5597,6 @@ export interface components {
                 [key: string]: unknown;
             }[] | null;
         };
-        /**
-         * StyleCode
-         * @enum {string}
-         */
-        StyleCode: "modern_minimal" | "warm_wood" | "light_luxury";
         /** StyleReferenceAsset */
         StyleReferenceAsset: {
             /** Id */
@@ -5498,19 +5630,14 @@ export interface components {
              */
             status: "draft" | "active" | "inactive";
             /**
-             * Quality Status
-             * @enum {string}
+             * Is Cover
+             * @default false
              */
-            quality_status: "pending" | "approved" | "rejected";
+            is_cover: boolean;
             /** Source Name */
             source_name: string | null;
             /** Source Url */
             source_url: string | null;
-            /**
-             * License Status
-             * @enum {string}
-             */
-            license_status: "pending" | "approved" | "rejected";
             /** License Name */
             license_name: string | null;
             /** Preview Url */
@@ -5526,11 +5653,15 @@ export interface components {
              */
             updated_at: string;
         };
-        /** StyleTemplate */
+        /**
+         * StyleTemplate
+         * @description 管理端风格模板契约，包含内部 prompt_config 与 StyleKit 配置。
+         */
         StyleTemplate: {
             /** Id */
             id: string;
-            code: components["schemas"]["StyleCode"];
+            /** Code */
+            code: string;
             /** Name */
             name: string;
             /** Description */
@@ -5541,6 +5672,26 @@ export interface components {
             prompt_config: {
                 [key: string]: unknown;
             };
+            /** Style Kit Config */
+            style_kit_config?: {
+                [key: string]: unknown;
+            } | null;
+            /** Style Kit Revision */
+            style_kit_revision?: number | null;
+        };
+        /**
+         * StyleTemplateOption
+         * @description 管理端下拉/筛选用的轻量风格选项，仅需认证即可读取。
+         */
+        StyleTemplateOption: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Enabled */
+            enabled: boolean;
         };
         /** SuQuantityComponent */
         SuQuantityComponent: {
@@ -5895,10 +6046,6 @@ export interface components {
         UpdateStyleReferenceAssetRequest: {
             /** Status */
             status?: ("draft" | "active" | "inactive") | null;
-            /** Quality Status */
-            quality_status?: ("pending" | "approved" | "rejected") | null;
-            /** License Status */
-            license_status?: ("pending" | "approved" | "rejected") | null;
             /** License Name */
             license_name?: string | null;
         };
@@ -5912,6 +6059,10 @@ export interface components {
             enabled?: boolean | null;
             /** Prompt Config */
             prompt_config?: {
+                [key: string]: unknown;
+            } | null;
+            /** Style Kit Config */
+            style_kit_config?: {
                 [key: string]: unknown;
             } | null;
         };
@@ -8736,9 +8887,7 @@ export interface operations {
     };
     list_style_templates_api_v1_style_templates_get: {
         parameters: {
-            query?: {
-                active_only?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -8751,51 +8900,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StyleTemplate"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_style_template_api_v1_style_templates__template_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                template_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateStyleTemplateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StyleTemplate"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["PublicStyleTemplate"][];
                 };
             };
         };
@@ -10530,6 +10635,103 @@ export interface operations {
             };
         };
     };
+    list_style_templates_api_v1_admin_style_templates_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleTemplate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_style_template_api_v1_admin_style_templates_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStyleTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_style_template_options_api_v1_admin_style_templates_options_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleTemplateOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_style_template_api_v1_admin_style_templates__template_id__patch: {
         parameters: {
             query?: never;
@@ -10571,6 +10773,8 @@ export interface operations {
         parameters: {
             query?: {
                 room_family?: string | null;
+                limit?: number | null;
+                offset?: number;
             };
             header?: {
                 Authorization?: string | null;
@@ -10639,6 +10843,37 @@ export interface operations {
             };
         };
     };
+    delete_style_reference_asset_api_v1_admin_style_reference_assets__asset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_style_reference_asset_api_v1_admin_style_reference_assets__asset_id__patch: {
         parameters: {
             query?: never;
@@ -10655,6 +10890,72 @@ export interface operations {
                 "application/json": components["schemas"]["UpdateStyleReferenceAssetRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleReferenceAsset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleReferenceAsset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -11195,6 +11496,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignAssetSemanticCategoryCatalogView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_design_asset_semantic_category_api_v1_admin_design_assets_semantic_categories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetSemanticCategoryCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetSemanticCategoryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_design_asset_semantic_category_api_v1_admin_design_assets_semantic_categories__code__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_design_asset_semantic_category_api_v1_admin_design_assets_semantic_categories__code__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetSemanticCategoryUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetSemanticCategoryView"];
                 };
             };
             /** @description Validation Error */

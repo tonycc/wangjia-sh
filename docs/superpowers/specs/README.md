@@ -40,7 +40,7 @@
 - [AI-RENDER-600 阶段 D 总计划与归档](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — 工程与内部演练完成，公开生产阻塞
 - [AI-RENDER-600 D6-C 公开生产质量准入](../plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md) — C0-C1 完成，C2-C3 延期
 - [AI-RENDER-610 受控生产环境上线](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — L0 `BLOCKED` 为历史快照；用户确认 production 已有真实流量，精确 SHA/config 待 AI-RENDER-620 R0 补证
-- [AI-RENDER-620 真实户型输入保真与三图风格控制整改](../plans/2026-07-29-task-ai-render-620-input-fidelity-style-ref-implementation-plan.md) — R8 本地真实流程缺陷修复完成，待新任务复测
+- [AI-RENDER-620 真实户型输入保真与三图风格控制整改](../plans/2026-07-29-task-ai-render-620-input-fidelity-style-ref-implementation-plan.md) — 已完成（2026-08-20；R8 体验版任务 b374eb0c 人工验收通过，非统计质量准入）
 - [W9.6 户型墙体编辑实施计划](../plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md) — 已完成（2026-08-03）
 - [WX-REPO-001 微信小程序独立仓库迁移实施计划](../plans/2026-08-11-task-WX-REPO-001-wechat-miniapp-repository-extraction-implementation-plan.md) — 已完成（2026-08-11）
 - [ASSET-MODEL-001 派生产物配置契约实施计划](../plans/2026-08-14-task-ASSET-MODEL-001-artifact-profile-contract-implementation-plan.md) — 已完成；设计模型自动派生 M0

@@ -1,6 +1,6 @@
 # 项目当前状态
 
-更新日期：2026-08-16
+更新日期：2026-08-21
 
 本文档只描述当前代码和当前待办。已退出方案、逐任务过程和历史验证记录通过 Git 历史
 追溯，不再在此维护。
@@ -18,8 +18,8 @@
 - Vue 管理端：业务运营、渲染管理、设计资产、IAM、材料和智能算量。
 - PostgreSQL、Redis 和 S3 兼容对象存储；当前生产架构使用私有 MinIO。
 
-SKU、价格和库存不进入当前设计资产与户型布局主链。设计资产当前只服务于布局展示、
-3D 预览和渲染控制。
+SKU、价格和库存不进入当前设计资产与户型布局主链。设计资产当前服务于 3D 预览、
+渲染控制和管理端审核；户型布局页 2D 不消费 `plan_2d`。
 
 ## 2. 当前用户主流程
 
@@ -34,9 +34,9 @@ SKU、价格和库存不进入当前设计资产与户型布局主链。设计�
 7. 创建逐空间渲染任务。
 8. 查看 AI 效果图、质量状态和失败重试入口。
 
-布局确认页使用确定性几何快速形成可交互草稿，随后加载家具和材质形成彩平/3D 预览。
-布局与渲染继续使用同一结构快照和家具几何，不允许图片生成反向修改墙体、门窗或家具
-位置。
+布局确认页使用确定性几何快速形成可交互草稿；2D 彩平绘制固定品类 PNG 俯视图，
+不使用派生 `plan_2d`。3D 鸟瞰加载 preview LOD。布局与渲染继续使用同一结构快照
+和家具几何，不允许图片生成反向修改墙体、门窗或家具位置。
 
 ## 3. 当前渲染架构
 
@@ -67,11 +67,11 @@ PBR、Blender、PBR shadow、Liblib、旧 Refiner、单图协议、系统最佳�
 - 设计资产元数据位于 `design_assets`、`design_asset_versions`、
   `design_asset_lods`、`design_asset_reviews` 和 `design_asset_artifacts`。
 - 设计模型以 FBX/OBJ/ZIP 单源上传，由 `model-derivation` Worker 派生 `canonical`、
-  `plan_2d`、`preview_lod1`、`preview_lod2`、`ai_control` 和 `appearance_ref`
-  （不生成 `preview_lod0`）；派生成功将 `preview_lod1`/`canonical` 桥接为场景编译目录
-  识别的 `preview`/`render` LOD。
-- 一个可发布设计资产需要 `plan_2d`、`preview`、`render` 三类交付文件和完整尺寸、
-  来源及质量审核。
+  `preview_lod1`、`preview_lod2`、`ai_control` 和 `appearance_ref`
+  （不生成 `preview_lod0` / `plan_2d`）。`canonical` 只作内部母版，不进入 C 端签名 URL；
+  场景编译目录与出参的 `preview_lod` / `render_lod` / `preview_lod1` 均指向 `preview_lod1`。
+- 一个可发布设计资产需要 `canonical`（内部）、`preview_lod1`、`preview_lod2`、完整尺寸、
+  来源及质量审核；C 端只加载 preview LOD。
 - 质量审核通过后自动发布；已发布资产须先下线（retire）后方可删除。
 - Alembic 历史迁移是生产数据库升级链的一部分，必须保留，不能按“历史文件”删除。
 
@@ -101,10 +101,8 @@ PBR、Blender、PBR shadow、Liblib、旧 Refiner、单图协议、系统最佳�
 
 ## 7. 当前待办
 
-1. 使用新任务完成 AI-RENDER-620 R8 真实小程序、酷家乐、对象存储和供应商链路复测。
-2. 完成户型墙体编辑设计中尚未实施的安全编辑能力。
-3. 继续验证布局草稿到彩平预览的加载速度、家具素材质量和跨端一致性。
-4. 配置微信订阅消息模板，或确认移除未启用的订阅通知能力。
+1. 完成户型墙体编辑设计中尚未实施的安全编辑能力。
+2. 配置微信订阅消息模板，或确认移除未启用的订阅通知能力。
 
 ## 8. 当前验证基线
 

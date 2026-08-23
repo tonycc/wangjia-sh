@@ -25,6 +25,9 @@ from app.domains.design_assets.schemas import (
     DesignAssetOperationsView,
     DesignAssetReviewRequest,
     DesignAssetSemanticCategoryCatalogView,
+    DesignAssetSemanticCategoryCreateRequest,
+    DesignAssetSemanticCategoryUpdateRequest,
+    DesignAssetSemanticCategoryView,
     DesignAssetSourceUploadCompletionRequest,
     DesignAssetSourceUploadIntentRequest,
     DesignAssetSourceUploadIntentView,
@@ -111,10 +114,77 @@ def get_design_asset_derivation_profile(
     response_model=DesignAssetSemanticCategoryCatalogView,
 )
 def get_design_asset_semantic_categories(
-    _subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:read"))],
+    db: Annotated[Session, Depends(get_db_session)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:read"))],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> DesignAssetSemanticCategoryCatalogView:
-    return DesignAssetSemanticCategoryCatalogView(**semantic_category_catalog_document())
+    return DesignAssetSemanticCategoryCatalogView(
+        **semantic_category_catalog_document(db, subject.tenant_id or "")
+    )
+
+
+@router.post(
+    "/semantic-categories",
+    response_model=DesignAssetSemanticCategoryView,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_design_asset_semantic_category(
+    body: DesignAssetSemanticCategoryCreateRequest,
+    svc: Annotated[DesignAssetOperationsService, Depends(_service)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> DesignAssetSemanticCategoryView:
+    try:
+        return DesignAssetSemanticCategoryView(
+            **svc.create_semantic_category(
+                tenant_id=subject.tenant_id or "",
+                data=body,
+                actor_id=subject.identity_user_id,
+            )
+        )
+    except AssetOperationsError as error:
+        _raise(error)
+
+
+@router.patch(
+    "/semantic-categories/{code}",
+    response_model=DesignAssetSemanticCategoryView,
+)
+def update_design_asset_semantic_category(
+    code: str,
+    body: DesignAssetSemanticCategoryUpdateRequest,
+    svc: Annotated[DesignAssetOperationsService, Depends(_service)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> DesignAssetSemanticCategoryView:
+    try:
+        return DesignAssetSemanticCategoryView(
+            **svc.update_semantic_category(
+                tenant_id=subject.tenant_id or "",
+                code=code,
+                data=body,
+                actor_id=subject.identity_user_id,
+            )
+        )
+    except AssetOperationsError as error:
+        _raise(error)
+
+
+@router.delete("/semantic-categories/{code}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_design_asset_semantic_category(
+    code: str,
+    svc: Annotated[DesignAssetOperationsService, Depends(_service)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> None:
+    try:
+        svc.delete_semantic_category(
+            tenant_id=subject.tenant_id or "",
+            code=code,
+            actor_id=subject.identity_user_id,
+        )
+    except AssetOperationsError as error:
+        _raise(error)
 
 
 @router.delete("/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)

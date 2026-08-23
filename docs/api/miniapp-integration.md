@@ -184,7 +184,7 @@ Authorization: Bearer <session_token>
 
 `GET` 返回当前布局（含家具摆放覆盖），`PUT` 保存用户在布局确认页的调整。渲染时若绑定 `structure_snapshot_id`，出图严格使用该快照，不会静默取最新值。
 
-**按件资产绑定（`asset_bindings[]`）**：layout 响应额外携带每个 `slot_id` 的资产绑定，供 2D 平面图与缩略图渲染：
+**按件资产绑定（`asset_bindings[]`）**：layout 响应额外携带每个 `slot_id` 的资产绑定。当前小程序户型布局页 **2D 彩平不消费 `plan_2d`**，改为使用仓库内固定品类俯视 PNG；`asset_bindings` 仍下发，供 3D 预览与后续扩展：
 
 | 字段 | 说明 |
 | --- | --- |
@@ -194,7 +194,7 @@ Authorization: Bearer <session_token>
 | `asset_bindings[].preview_lod2` | 轻量 3D 缩略 LOD（可选），资产缺失时为 `null` |
 | `asset_bindings[].design_asset_id` / `content_version` | 命中的资产与版本，`unresolved` 时为 `null` |
 
-口径说明：layout 绑定在**用户未选风格**时也会给出（此时不做风格过滤，仅按 slot + 房间类型 + 就绪资产匹配），仅供 2D 展示，**不代表最终 3D 编译结果**；最终以 §7 的 manifest 为准，两者允许偏差。`unresolved` 的 slot 客户端用色块兜底（见 §7.4 降级约定）。
+口径说明：layout 绑定在**用户未选风格**时也会给出（此时不做风格过滤，仅按 slot + 房间类型 + 就绪资产匹配），**不代表最终 3D 编译结果**；最终以 §7 的 manifest 为准，两者允许偏差。户型布局页 2D 家具图使用固定品类 PNG，缺图才色块；`unresolved` 不影响 2D 品类图标。
 
 ## 6. 渲染任务
 
@@ -310,7 +310,7 @@ Authorization: Bearer <session_token>
 | `glb_content_hash` / `glb_byte_size` | 整场景 GLB 内容 hash 与体积 |
 | `furniture_bindings[]` | 家具绑定列表，`status=resolved/unresolved`；`resolved` 时含 `preview_lod`、`render_lod` |
 | `furniture_bindings[].preview_lod` | 移动预览 LOD：`uri`（签名 URL）、`content_hash`、`byte_size`、`format` |
-| `furniture_bindings[].render_lod` | 渲染级 LOD（全保真 canonical） |
+| `furniture_bindings[].render_lod` | 兼容别名，出参与 `preview_lod` / `preview_lod1` 同源；**不是** `canonical` 大文件 |
 | `furniture_bindings[].preview_lod1` | 标准移动预览 LOD（≡ `preview_lod`，显式语义字段，0.2.0 起） |
 | `furniture_bindings[].preview_lod2` | 轻量移动预览 LOD（体积更小，可选；资产缺失该产物时为 `null`） |
 | `furniture_bindings[].plan_2d` | 2D 俯视贴图 `webp`（可选；资产缺失该产物时为 `null`） |
@@ -318,11 +318,11 @@ Authorization: Bearer <session_token>
 | `camera` | 场景相机 |
 | `issues[]` | 编译告警/错误（如 `asset_not_ready`、`furniture_unresolved`） |
 
-小程序应优先用 `preview_lod`/`preview_lod1`（体积小，适合铺场/远景），关注对象或近景再用 `render_lod`；`unresolved` 的家具不加载。
+小程序应优先用 `preview_lod2` 铺场/远景，近景或选中对象用 `preview_lod`/`preview_lod1`。兼容字段 `render_lod` 与 `preview_lod1` 指向同一文件，不再下发内部母版 `canonical`。`unresolved` 的家具不加载。
 
-**降级约定（色块兜底）**：`resolved` 但 `plan_2d`/`preview_lod2` 为 `null`，或整个绑定 `unresolved` 时，客户端用纯色块占位（`semantic_category` → 固定色值映射），**不要**引用任何本地家具模型/贴图资源。本接口的目标是让小程序完全移除本地资产映射，仅依赖服务端签名 URL。
+**降级约定**：3D 预览在 `unresolved` 或缺少 `preview_lod*` 时用体块占位，不加载远程 GLB。2D 彩平使用固定品类 PNG，缺图才色块，**不绘制** `plan_2d`。
 
-**`preview_lod` 与三产物的关系**：`preview_lod1` ≡ `preview_lod`（同一标准移动 LOD，0.2.0 起以 `preview_lod1` 为显式语义字段）；`preview_lod2` 是更轻的独立产物；`plan_2d` 是 2D 俯视贴图。兼容字段 `preview_lod`/`render_lod` 保留且语义不变，旧版小程序不受影响。
+**`preview_lod` 与三产物的关系**：`preview_lod1` ≡ `preview_lod` ≡ 出参 `render_lod`（同一标准移动 LOD）；`preview_lod2` 是更轻的独立产物；`plan_2d` 仅存量只读。内部 `canonical` 不出现在 C 端响应里。
 
 ## 8. 契约包版本对齐
 

@@ -36,6 +36,8 @@
 
         <AiModelConfig v-if="activeNav === 'ai-models'" />
 
+        <SemanticCategoryConfig v-if="activeNav === 'semantic-categories'" ref="categoryRef" />
+
         <!-- Rendering -->
         <div v-if="activeNav === 'rendering'" v-loading="renderingLoading" class="content-panel config-panel">
           <div class="panel-heading">
@@ -228,7 +230,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, reactive, ref, watch } from "vue";
+import { computed, h, nextTick, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox, ElTag } from "element-plus";
 
 import {
@@ -245,6 +247,8 @@ import {
   type UpdateAdminWechatConfigRequest,
 } from "../../api/client";
 import AiModelConfig from "./AiModelConfig.vue";
+import SemanticCategoryConfig from "./SemanticCategoryConfig.vue";
+import { useIdentityStore } from "../../stores/identity";
 
 // 字段来源标签：在 customized_fields 中 → 已自定义，否则 → 默认
 const SrcTag = (props: { fields?: string[]; name: string }) => {
@@ -258,14 +262,26 @@ const SrcTag = (props: { fields?: string[]; name: string }) => {
 
 const activeNav = ref("quota");
 
-const navItems = [
-  { key: "quota", label: "用量配额" },
-  { key: "ai-models", label: "AI 模型" },
-  { key: "rendering", label: "渲染参数" },
-  { key: "feature-flags", label: "运营开关" },
-  { key: "kujiale", label: "酷家乐接入" },
-  { key: "wechat", label: "微信接入" },
-];
+const identity = useIdentityStore();
+// 语义类别页签首屏调用 design_asset:read 接口：无读取权限的角色隐藏该页签，避免稳定 403
+const canReadDesignAssets = computed(() => identity.hasPermission("design_asset:read"));
+
+const navItems = computed(() => {
+  const items = [
+    { key: "quota", label: "用量配额" },
+    { key: "ai-models", label: "AI 模型" },
+    ...(canReadDesignAssets.value
+      ? [{ key: "semantic-categories", label: "语义类别" }]
+      : []),
+    { key: "rendering", label: "渲染参数" },
+    { key: "feature-flags", label: "运营开关" },
+    { key: "kujiale", label: "酷家乐接入" },
+    { key: "wechat", label: "微信接入" },
+  ];
+  return items;
+});
+
+const categoryRef = ref<InstanceType<typeof SemanticCategoryConfig> | null>(null);
 
 // ---- Quota ----
 const quotaLoading = ref(false), quotaSaving = ref(false);
@@ -436,6 +452,10 @@ async function saveWechat() {
 const loaders: Record<string, () => Promise<void>> = {
   quota: loadQuota, rendering: loadRendering,
   "feature-flags": loadFlags, kujiale: loadKujiale, wechat: loadWechat,
+  "semantic-categories": async () => {
+    await nextTick();
+    await categoryRef.value?.load();
+  },
 };
 
 watch(activeNav, (key) => { void loaders[key]?.(); }, { immediate: true });

@@ -98,8 +98,9 @@ def seed_default_style_templates(db_session: Session) -> list[db_models.StyleTem
             apply_style_kit_to_template(existing, kit, bump_revision=False)
             dirty = True
 
+    # 只 flush，把事务边界交给调用方（lifespan 启动钩子或请求级 session 依赖）。
     if dirty:
-        db_session.commit()
+        db_session.flush()
 
     return _select_default_templates_in_order(db_session)
 

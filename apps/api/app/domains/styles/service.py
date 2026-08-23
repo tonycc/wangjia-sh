@@ -1,10 +1,19 @@
+import uuid
 from copy import deepcopy
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.storage import Storage
 from app.db import models as db_models
-from app.domains.styles.schemas import StyleTemplate, UpdateStyleTemplateRequest
-from app.domains.styles.seed import DEFAULT_STYLE_TEMPLATE_ORDER, seed_default_style_templates
+from app.domains.styles.schemas import (
+    CreateStyleTemplateRequest,
+    PublicStyleTemplate,
+    StyleTemplate,
+    UpdateStyleTemplateRequest,
+)
+from app.domains.styles.seed import DEFAULT_STYLE_TEMPLATE_ORDER
 from app.domains.styles.style_kit import (
     StyleKitError,
     apply_style_kit_to_template,
@@ -20,25 +29,104 @@ class StyleTemplateNotFoundError(Exception):
     pass
 
 
-class StyleTemplateService:
-    def __init__(self, db_session: Session) -> None:
-        self.db_session = db_session
+class StyleTemplateCodeConflictError(ValueError):
+    pass
 
+
+class StyleTemplateBaseNotFoundError(ValueError):
+    pass
+
+
+class StyleTemplateService:
+    def __init__(self, db_session: Session, storage: Storage | None = None) -> None:
+        self.db_session = db_session
+        self.storage = storage
+
+    # 读路径不触发 seed；默认模板由应用 lifespan 启动钩子保证落库。
     def list_all_templates(self) -> list[StyleTemplate]:
-        templates = seed_default_style_templates(self.db_session)
-        return [
-            self._to_schema(template)
-            for template in templates
-            if template.code in DEFAULT_STYLE_TEMPLATE_ORDER
-        ]
+        return [self._to_schema(template) for template in self._ordered_templates()]
 
     def list_enabled_templates(self) -> list[StyleTemplate]:
-        templates = seed_default_style_templates(self.db_session)
         return [
             self._to_schema(template)
-            for template in templates
-            if template.enabled and template.code in DEFAULT_STYLE_TEMPLATE_ORDER
+            for template in self._ordered_templates()
+            if template.enabled
         ]
+
+    def list_enabled_public_templates(self) -> list[PublicStyleTemplate]:
+        return [
+            PublicStyleTemplate(
+                id=template.id,
+                code=template.code,
+                name=template.name,
+                description=template.description,
+                cover_image_url=self._cover_image_url(template),
+            )
+            for template in self._ordered_templates()
+            if template.enabled
+        ]
+
+    def _cover_image_url(self, template: db_models.StyleTemplate) -> str | None:
+        cover = template.cover_reference_asset
+        if cover is None or self.storage is None:
+            return None
+        try:
+            return self.storage.signed_url(cover.object_path, 3600)
+        except Exception:
+            return None
+
+    def _ordered_templates(self) -> list[db_models.StyleTemplate]:
+        # 全部模板：默认 3 个固定顺序在前，其余自定义模板按创建时间排后
+        templates = list(self.db_session.scalars(select(db_models.StyleTemplate)).all())
+        default_rank = {code: index for index, code in enumerate(DEFAULT_STYLE_TEMPLATE_ORDER)}
+        default_last = len(DEFAULT_STYLE_TEMPLATE_ORDER)
+        return sorted(
+            templates,
+            key=lambda t: (default_rank.get(t.code, default_last), t.created_at, t.id),
+        )
+
+    def create_template(
+        self,
+        request: CreateStyleTemplateRequest,
+        commit: bool = True,
+    ) -> StyleTemplate:
+        base_kit = self._resolve_base_kit(request)
+        if request.style_kit_config is not None:
+            # 自定义模式：显式 kit 覆盖基底（仍需 base 校验逻辑可走默认）
+            base_kit = parse_style_kit_config(request.style_kit_config)
+        template = db_models.StyleTemplate(
+            id=str(uuid.uuid4()),
+            code=request.code,
+            name=request.name,
+            description=request.description,
+            enabled=request.enabled,
+            prompt_config=request.prompt_config,
+        )
+        try:
+            self.db_session.add(template)
+            self.db_session.flush()
+        except IntegrityError as exc:
+            self.db_session.rollback()
+            raise StyleTemplateCodeConflictError(request.code) from exc
+        # StyleKit：以基底 kit 复制并叠加本次 prompt 快照，同事务写 hash/revision
+        kit = with_prompt_compat(base_kit, deepcopy(template.prompt_config))
+        apply_style_kit_to_template(template, parse_style_kit_config(kit), bump_revision=True)
+        if commit:
+            self.db_session.commit()
+        else:
+            self.db_session.flush()
+        self.db_session.refresh(template)
+        return self._to_schema(template)
+
+    def _resolve_base_kit(self, request: CreateStyleTemplateRequest):
+        if request.base_template_id is not None:
+            base = self.db_session.get(db_models.StyleTemplate, request.base_template_id)
+            if base is None:
+                raise StyleTemplateBaseNotFoundError(request.base_template_id)
+            if template_has_style_kit(base):
+                return load_validated_style_kit(base)
+            return default_style_kit_for_code(base.code, prompt_config=None)
+        return default_style_kit_for_code(DEFAULT_STYLE_TEMPLATE_ORDER[0], prompt_config=None)
 
     def update_template(
         self,
@@ -46,7 +134,6 @@ class StyleTemplateService:
         request: UpdateStyleTemplateRequest,
         commit: bool = True,
     ) -> StyleTemplate:
-        seed_default_style_templates(self.db_session)
         template = self.db_session.get(db_models.StyleTemplate, template_id)
         if template is None:
             raise StyleTemplateNotFoundError(template_id)
@@ -57,14 +144,18 @@ class StyleTemplateService:
             template.description = request.description
         if request.enabled is not None:
             template.enabled = request.enabled
-        if request.prompt_config is not None:
-            template.prompt_config = request.prompt_config
-            try:
+        try:
+            if request.prompt_config is not None:
+                template.prompt_config = request.prompt_config
+            if request.style_kit_config is not None:
+                # 显式替换 StyleKit：叠加（可能刚更新的）prompt 快照，校验后落库
+                self._replace_style_kit(template, request.style_kit_config)
+            elif request.prompt_config is not None:
                 self._sync_style_kit_with_prompt(template)
-            except StyleKitError:
-                if commit:
-                    self.db_session.rollback()
-                raise
+        except StyleKitError:
+            if commit:
+                self.db_session.rollback()
+            raise
 
         if commit:
             self.db_session.commit()
@@ -86,6 +177,16 @@ class StyleTemplateService:
         parsed = parse_style_kit_config(synced)
         apply_style_kit_to_template(template, parsed, bump_revision=True)
 
+    def _replace_style_kit(
+        self,
+        template: db_models.StyleTemplate,
+        style_kit_config: dict,
+    ) -> None:
+        """整体替换 StyleKit：保留 ai_enhancement.prompt_compat 与当前 prompt 一致。"""
+        parsed = parse_style_kit_config(style_kit_config)
+        synced = with_prompt_compat(parsed, deepcopy(template.prompt_config))
+        apply_style_kit_to_template(template, parse_style_kit_config(synced), bump_revision=True)
+
     def _to_schema(self, template: db_models.StyleTemplate) -> StyleTemplate:
         return StyleTemplate(
             id=template.id,
@@ -94,4 +195,6 @@ class StyleTemplateService:
             description=template.description,
             enabled=template.enabled,
             prompt_config=template.prompt_config,
+            style_kit_config=template.style_kit_config,
+            style_kit_revision=template.style_kit_revision,
         )

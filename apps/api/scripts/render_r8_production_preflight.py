@@ -140,8 +140,6 @@ def collect_preflight(
         .where(
             db_models.StyleReferenceAsset.tenant_id == tenant_id,
             db_models.StyleReferenceAsset.status == "active",
-            db_models.StyleReferenceAsset.quality_status == "approved",
-            db_models.StyleReferenceAsset.license_status == "approved",
         )
         .group_by(db_models.StyleReferenceAsset.room_family)
         .order_by(db_models.StyleReferenceAsset.room_family)

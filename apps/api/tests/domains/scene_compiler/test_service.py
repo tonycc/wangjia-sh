@@ -192,9 +192,9 @@ def test_storage_scheme_lod_uri_is_signed_via_design_model_bucket(tmp_path: Path
     assert binding.preview_lod.uri == (
         "https://design.test/design-assets/t/a/v/preview_lod1/default/abc.glb?expires=600"
     )
-    assert binding.render_lod.uri == (
-        "https://design.test/design-assets/t/a/v/canonical/default/def.glb?expires=600"
-    )
+    # 出参把 render_lod 别名到 preview_lod1，避免给 C 端签发 canonical
+    assert binding.render_lod.uri == binding.preview_lod.uri
+    assert "/canonical/" not in binding.render_lod.uri
     # 顶层 glb_url 仍走通用桶
     assert response.glb_url.startswith("https://general.test/compiled-scenes/")
     dumped = response.model_dump(mode="json")
@@ -216,7 +216,7 @@ def test_public_https_lod_uri_passes_through_unsigned(tmp_path: Path) -> None:
     assert binding.preview_lod is not None
     assert binding.render_lod is not None
     assert binding.preview_lod.uri == "https://cdn.example.com/models/sofa.glb"
-    assert binding.render_lod.uri == "https://cdn.example.com/models/sofa-render.glb"
+    assert binding.render_lod.uri == binding.preview_lod.uri
 
 
 def test_canonical_manifest_in_db_keeps_storage_scheme_unchanged(tmp_path: Path) -> None:
@@ -235,6 +235,9 @@ def test_canonical_manifest_in_db_keeps_storage_scheme_unchanged(tmp_path: Path)
         stored_binding = stored["furniture_bindings"][0]
         assert stored_binding["preview_lod"]["uri"].startswith("storage://")
         assert stored_binding["render_lod"]["uri"].startswith("storage://")
+        assert stored_binding["render_lod"]["uri"].endswith(
+            "canonical/default/def.glb"
+        )
         assert sha256_hex(row.manifest_canonical_json.encode("utf-8")) == (
             row.manifest_content_hash
         )

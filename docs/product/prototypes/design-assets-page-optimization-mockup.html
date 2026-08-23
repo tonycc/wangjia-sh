@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1440" />
+  <title>设计资产 · 列表与详情页优化原型</title>
+  <style>
+    :root {
+      --color-bg-base: #FFFFFF;
+      --color-bg-page: #F9FAFB;
+      --color-bg-subtle: #F3F4F6;
+      --color-border: #E5E7EB;
+      --color-border-strong: #D1D5DB;
+      --color-text-muted: #9CA3AF;
+      --color-text-secondary: #6B7280;
+      --color-text-primary: #374151;
+      --color-text-heading: #111827;
+      --color-primary: #2563EB;
+      --color-primary-light: #EFF6FF;
+      --color-success: #10B981;
+      --color-warning: #F59E0B;
+      --color-danger: #EF4444;
+      --font-size-heading: 20px;
+      --font-size-title: 14px;
+      --font-size-body: 13px;
+      --font-size-caption: 12px;
+      --font-size-badge: 11px;
+      --font-weight-heading: 700;
+      --font-weight-title: 600;
+      --font-weight-body: 400;
+      --font-weight-badge: 500;
+      --spacing-card: 16px;
+      --spacing-section: 20px;
+      --radius-card: 10px;
+      --radius-button: 8px;
+      --radius-tag: 6px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-width: 1120px;
+      background: var(--color-bg-page);
+      color: var(--color-text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+      font-size: var(--font-size-body);
+    }
+    button, input, select { font: inherit; }
+    a { color: inherit; text-decoration: none; }
+
+    .proto-bar {
+      position: sticky;
+      top: 0;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--color-border);
+      background: #111827;
+      color: #F9FAFB;
+    }
+    .proto-bar strong { font-size: 12px; letter-spacing: 0.04em; }
+    .proto-bar span { color: #9CA3AF; font-size: 12px; }
+    .proto-tabs { display: flex; gap: 8px; margin-left: 12px; flex-wrap: wrap; }
+    .proto-tab {
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 10px;
+      background: #1F2937;
+      color: #E5E7EB;
+      cursor: pointer;
+    }
+    .proto-tab.active { background: #2563EB; color: #fff; }
+    body.shot .proto-bar { display: none; }
+
+    .app {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      min-height: 100vh;
+    }
+    body:not(.shot) .app { min-height: calc(100vh - 45px); }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      background: var(--color-bg-base);
+      border-right: 1px solid var(--color-border);
+    }
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 16px 20px;
+      border-bottom: 1px solid #F3F4F6;
+    }
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #111827;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .brand-name { font-size: 14px; font-weight: 700; color: var(--color-text-heading); }
+    .sidebar-nav { padding: 12px 0; }
+    .nav-group-label {
+      padding: 8px 20px 4px;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-badge);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 1px 8px;
+      padding: 7px 12px;
+      border-radius: 6px;
+      color: var(--color-text-secondary);
+    }
+    .nav-item.active {
+      background: var(--color-primary-light);
+      color: var(--color-primary);
+      font-weight: 500;
+    }
+    .nav-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.55;
+    }
+
+    .workspace { min-width: 0; background: var(--color-bg-page); }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 48px;
+      padding: 0 20px;
+      background: var(--color-bg-base);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .header-left { display: flex; align-items: center; gap: 10px; }
+    .header-back {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      padding: 0 8px 0 6px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--color-text-secondary);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .header-back.is-hidden { display: none; }
+    .header-title {
+      color: var(--color-text-heading);
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .header-user { display: flex; align-items: center; gap: 8px; color: var(--color-text-secondary); }
+    .user-avatar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--color-bg-subtle);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .main { padding: 10px 14px 18px; }
+    .ops-page { display: flex; flex-direction: column; gap: var(--spacing-section); }
+    .content-panel {
+      padding: var(--spacing-card);
+      background: var(--color-bg-base);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+    }
+    .filter-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin: -10px -14px -10px;
+      padding: 8px 14px;
+      border: 0;
+      border-radius: 0;
+    }
+    .status-tabs { display: flex; }
+    .status-tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: none;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+    .status-tab.active {
+      color: var(--color-text-heading);
+      border-bottom-color: var(--color-text-heading);
+    }
+    .tab-count {
+      padding: 1px 6px;
+      border-radius: var(--radius-card);
+      background: var(--color-bg-subtle);
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-badge);
+    }
+    .status-tab.active .tab-count {
+      background: var(--color-text-heading);
+      color: var(--color-bg-base);
+    }
+    .filter-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-height: 34px; }
+
+    .field, .select, .btn {
+      height: 32px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .field, .select { padding: 0 10px; color: var(--color-text-primary); }
+    .field::placeholder { color: var(--color-text-muted); }
+    .select {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      min-width: 150px;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+    .select .caret { color: var(--color-text-muted); font-size: 10px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 14px;
+      cursor: pointer;
+      color: var(--color-text-primary);
+    }
+    .btn-primary {
+      border-color: var(--color-primary);
+      background: var(--color-primary);
+      color: #fff;
+    }
+    .btn-ghost { border-color: transparent; background: transparent; }
+    .btn-success { border-color: #059669; background: #059669; color: #fff; }
+    .btn-danger-plain { border-color: #FECACA; color: var(--color-danger); background: #fff; }
+    .create-button { margin-left: auto; }
+    .link {
+      border: 0;
+      background: none;
+      color: var(--color-primary);
+      cursor: pointer;
+      padding: 0;
+    }
+    .link.warning { color: #B45309; }
+    .link.danger { color: var(--color-danger); }
+
+    table.data-table { width: 100%; border-collapse: collapse; }
+    .data-table th {
+      padding: 10px 16px;
+      background: var(--color-bg-page);
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-badge);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-align: left;
+      text-transform: uppercase;
+    }
+    .data-table td {
+      padding: 12px 16px;
+      border-top: 1px solid #F3F4F6;
+      vertical-align: top;
+    }
+    .asset-name { color: var(--color-primary); font-weight: 600; }
+    .muted { color: var(--color-text-muted); }
+    .code-text { font-family: "SF Mono", Menlo, monospace; font-size: 12px; color: var(--color-text-secondary); }
+    .danger-note { color: var(--color-danger); font-size: var(--font-size-caption); }
+
+    .table-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+      padding-top: 14px;
+      border-top: 1px solid var(--color-bg-subtle);
+      color: var(--color-text-muted);
+      font-size: var(--font-size-caption);
+    }
+    .pagination { display: flex; align-items: center; gap: 6px; }
+    .page-btn {
+      min-width: 28px;
+      height: 28px;
+      padding: 0 6px;
+      border: 1px solid var(--color-border);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+    .page-btn.active {
+      border-color: var(--color-primary);
+      background: var(--color-primary);
+      color: #fff;
+    }
+    .page-btn:disabled { opacity: 0.4; cursor: default; }
+
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 10px;
+      border-radius: var(--radius-tag);
+      font-size: var(--font-size-badge);
+      font-weight: 500;
+      line-height: 1.6;
+    }
+    .status-tag::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-tag.success { background: #DCFCE7; color: #15803D; }
+    .status-tag.success::before { background: #16A34A; }
+    .status-tag.processing { background: #DBEAFE; color: #1D4ED8; }
+    .status-tag.processing::before { background: #2563EB; }
+    .status-tag.pending { background: #FEF3C7; color: #92400E; }
+    .status-tag.pending::before { background: #F59E0B; }
+    .status-tag.closed { background: #F3F4F6; color: #6B7280; }
+    .status-tag.closed::before { background: #9CA3AF; }
+    .status-tag.failed { background: #FEE2E2; color: #B91C1C; }
+    .status-tag.failed::before { background: #EF4444; }
+    .readiness, .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .stack-cell { display: grid; gap: 4px; }
+    .status-note { color: var(--color-text-muted); font-size: var(--font-size-caption); }
+
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* ============ 详情页 ============ */
+    .eyebrow { margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-caption); }
+    .asset-summary-heading, .section-heading {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .asset-summary-heading h2, .section-heading h3, .section-heading p { margin: 0; }
+    .asset-summary-heading h2 {
+      margin-top: 4px;
+      color: var(--color-text-heading);
+      font-size: 20px;
+    }
+    .summary-actions, .delivery-readiness { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--color-bg-subtle);
+    }
+    .label { display: block; color: var(--color-text-muted); font-size: 12px; margin-bottom: 4px; }
+    .summary-grid strong { color: var(--color-text-heading); }
+
+    /* 派生进度条 */
+    .derivation-progress {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border: 1px solid #BFDBFE;
+      border-radius: var(--radius-card);
+      background: var(--color-primary-light);
+    }
+    .derivation-progress-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .derivation-progress-head strong { color: #1D4ED8; }
+    .auto-refresh-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-caption);
+    }
+    .spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid #BFDBFE;
+      border-top-color: var(--color-primary);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .progress-steps {
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+    .progress-step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-caption);
+      white-space: nowrap;
+    }
+    .progress-step .step-dot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      border: 1px solid var(--color-border-strong);
+      color: var(--color-text-muted);
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .progress-step.done { color: #15803D; }
+    .progress-step.done .step-dot { background: #16A34A; border-color: #16A34A; color: #fff; }
+    .progress-step.current { color: #1D4ED8; font-weight: 600; }
+    .progress-step.current .step-dot { border-color: var(--color-primary); color: var(--color-primary); }
+    .step-line {
+      flex: 1;
+      min-width: 24px;
+      height: 1px;
+      margin: 0 10px;
+      background: var(--color-border-strong);
+    }
+    .step-line.done { background: #16A34A; }
+
+    .review-workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(320px, 0.85fr);
+      align-items: start;
+      gap: var(--spacing-section);
+    }
+
+    /* 缩略图预览选择器 */
+    .preview-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .view-mode-switch {
+      display: inline-flex;
+      padding: 2px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-button);
+      background: var(--color-bg-page);
+    }
+    .view-mode-switch button {
+      height: 26px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-caption);
+      cursor: pointer;
+    }
+    .view-mode-switch button.active {
+      background: #fff;
+      color: var(--color-primary);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08);
+    }
+    .preview-thumbs {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .preview-thumb {
+      position: relative;
+      display: grid;
+      gap: 6px;
+      padding: 6px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-button);
+      background: #fff;
+      cursor: pointer;
+      text-align: left;
+    }
+    .preview-thumb.active {
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 1px var(--color-primary);
+    }
+    .thumb-canvas {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      aspect-ratio: 4 / 3;
+      border-radius: 6px;
+      overflow: hidden;
+      background:
+        linear-gradient(45deg, #F3F4F6 25%, transparent 25%) 0 0 / 12px 12px,
+        linear-gradient(45deg, transparent 75%, #F3F4F6 75%) 6px 6px / 12px 12px,
+        #fff;
+    }
+    .thumb-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-badge);
+    }
+    .preview-thumb.active .thumb-label { color: var(--color-primary); }
+    .thumb-check {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: #fff;
+    }
+    .thumb-check.ok { background: #16A34A; }
+    .thumb-check.bad { background: #EF4444; }
+    .thumb-3d-badge {
+      position: absolute;
+      left: 4px;
+      top: 4px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(17, 24, 39, 0.72);
+      color: #fff;
+      font-size: 10px;
+    }
+
+    /* 预览舞台与占位模型 */
+    .preview-stage {
+      display: grid;
+      min-height: 420px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+      background:
+        linear-gradient(45deg, #F3F4F6 25%, transparent 25%) 0 0 / 20px 20px,
+        linear-gradient(45deg, transparent 75%, #F3F4F6 75%) 10px 10px / 20px 20px,
+        #fff;
+      place-items: center;
+    }
+    .sofa {
+      width: 240px;
+      height: 128px;
+      border-radius: 10px 10px 6px 6px;
+      background: #D6D3D1;
+      box-shadow: inset 0 -20px 0 #A8A29E;
+      position: relative;
+    }
+    .sofa::before, .sofa::after {
+      content: "";
+      position: absolute;
+      top: 12px;
+      width: 46px;
+      height: 76px;
+      border-radius: 9px;
+      background: #A8A29E;
+    }
+    .sofa::before { left: 10px; }
+    .sofa::after { right: 10px; }
+    .sofa.small { width: 150px; height: 80px; }
+    .sofa.small::before, .sofa.small::after { width: 30px; height: 48px; top: 8px; }
+    .sofa.small::before { left: 7px; }
+    .sofa.small::after { right: 7px; }
+    .sofa.tone-warm { background: #D8C3A5; box-shadow: inset 0 -20px 0 #B39A76; }
+    .sofa.tone-warm::before, .sofa.tone-warm::after { background: #B39A76; }
+    .sofa.tone-dark { background: #9CA3AF; box-shadow: inset 0 -20px 0 #6B7280; }
+    .sofa.tone-dark::before, .sofa.tone-dark::after { background: #6B7280; }
+    .sofa.tone-blue { background: #A8B8D8; box-shadow: inset 0 -20px 0 #7A8DB8; }
+    .sofa.tone-blue::before, .sofa.tone-blue::after { background: #7A8DB8; }
+
+    /* 四视图宫格 */
+    .preview-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      min-height: 420px;
+    }
+    .preview-grid-cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+      background:
+        linear-gradient(45deg, #F3F4F6 25%, transparent 25%) 0 0 / 16px 16px,
+        linear-gradient(45deg, transparent 75%, #F3F4F6 75%) 8px 8px / 16px 16px,
+        #fff;
+    }
+    .preview-grid-cell .cell-label {
+      position: absolute;
+      left: 10px;
+      top: 8px;
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-caption);
+      font-weight: 600;
+    }
+    .preview-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+    }
+    .preview-caption > div { display: grid; gap: 4px; }
+    .preview-caption strong { color: var(--color-text-heading); }
+
+    /* 审核面板 */
+    .review-panel { position: sticky; top: var(--spacing-card); }
+    .audit-checklist { list-style: none; margin: 16px 0 0; padding: 0; border-top: 1px solid var(--color-bg-subtle); }
+    .audit-checklist li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--color-bg-subtle);
+    }
+    .audit-checklist strong { display: block; color: var(--color-text-heading); }
+    .audit-checklist li span:not(.status-tag) {
+      color: var(--color-text-muted);
+      font-size: var(--font-size-caption);
+      line-height: 1.5;
+    }
+    .review-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+
+    .collapse-block { border-top: 1px solid var(--color-border); }
+    .collapse-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 14px 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+      color: var(--color-text-heading);
+      font-weight: 600;
+      text-align: left;
+    }
+    .collapse-head .caret { color: var(--color-text-muted); font-size: 10px; }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 72px 24px 24px;
+      background: rgba(17, 24, 39, 0.36);
+    }
+    .overlay.open { display: flex; }
+    .dialog {
+      width: 520px;
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 12px 40px rgba(17, 24, 39, 0.18);
+    }
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px 8px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--color-text-heading);
+    }
+    .dialog-body { padding: 4px 20px 8px; }
+    .dialog-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px 16px;
+    }
+    .review-summary {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--color-bg-page);
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-caption);
+    }
+    .review-summary strong { color: var(--color-text-heading); }
+    .form-item { margin-bottom: 14px; }
+    .form-item label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--color-text-heading);
+      font-weight: 600;
+    }
+    .form-item textarea {
+      width: 100%;
+      min-height: 96px;
+      padding: 8px 10px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      resize: vertical;
+      font: inherit;
+      color: var(--color-text-primary);
+    }
+    .checkbox-line { display: flex; align-items: flex-start; gap: 8px; color: var(--color-text-secondary); font-size: var(--font-size-caption); line-height: 1.5; }
+    .checkbox-line input { margin-top: 2px; }
+    .field-hint {
+      margin: 6px 0 0;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-caption);
+      line-height: 1.5;
+    }
+
+    .alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius-button);
+      font-size: var(--font-size-caption);
+      line-height: 1.5;
+    }
+    .alert.error { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+    .alert.info { background: var(--color-primary-light); color: #1D4ED8; border: 1px solid #BFDBFE; }
+    .alert .alert-action { margin-left: auto; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <strong>优化原型</strong>
+    <span>设计资产 · 列表与详情页优化（预览缩略图 / 宫格对比 / 派生进度与自动刷新 / 分页）</span>
+    <div class="proto-tabs">
+      <button class="proto-tab active" data-screen="list">列表 · 默认</button>
+      <button class="proto-tab" data-screen="list-empty">列表 · 筛选无结果</button>
+      <button class="proto-tab" data-screen="detail-review">详情 · 待审核（缩略图）</button>
+      <button class="proto-tab" data-screen="detail-grid">详情 · 四视图宫格</button>
+      <button class="proto-tab" data-screen="detail-processing">详情 · 派生进行中</button>
+      <button class="proto-tab" data-screen="detail-failed">详情 · 派生失败</button>
+      <button class="proto-tab" data-screen="review-dialog">详情 · 审核弹窗</button>
+    </div>
+  </div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo">WJ</div>
+        <span class="brand-name">WANGJIA AI</span>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-group-label">概览</div>
+        <div class="nav-item"><span class="nav-dot"></span>运营概览</div>
+        <div class="nav-group-label">业务管理</div>
+        <div class="nav-item"><span class="nav-dot"></span>渲染任务</div>
+        <div class="nav-item active"><span class="nav-dot"></span>设计资产</div>
+        <div class="nav-item"><span class="nav-dot"></span>线索管理</div>
+        <div class="nav-item"><span class="nav-dot"></span>用户管理</div>
+      </nav>
+    </aside>
+
+    <div class="workspace">
+      <header class="header">
+        <div class="header-left">
+          <button class="header-back is-hidden" id="header-back">‹ 返回设计资产</button>
+          <span class="header-title" id="header-title">设计资产</span>
+        </div>
+        <div class="header-user">
+          <div class="user-avatar">管</div>
+          <span>平台管理员</span>
+        </div>
+      </header>
+
+      <main class="main">
+        <!-- ==================== 列表 · 默认 ==================== -->
+        <section class="screen active" id="screen-list">
+          <div class="ops-page">
+            <section class="content-panel filter-panel">
+              <div class="status-tabs">
+                <button class="status-tab active">全部 <span class="tab-count">128</span></button>
+                <button class="status-tab">草稿 <span class="tab-count">12</span></button>
+                <button class="status-tab">已发布 <span class="tab-count">102</span></button>
+                <button class="status-tab">已下线 <span class="tab-count">11</span></button>
+                <button class="status-tab">已阻断 <span class="tab-count">3</span></button>
+              </div>
+              <div class="filter-bar">
+                <input class="field" style="width:260px" placeholder="搜索名称或编码，回车查询" />
+                <button class="select" style="width:150px">语义类别 <span class="caret">▾</span></button>
+                <button class="select" style="width:170px">派生状态 <span class="caret">▾</span></button>
+                <button class="btn btn-primary create-button">新建设计资产</button>
+              </div>
+            </section>
+
+            <section class="content-panel">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>资产</th>
+                    <th>源模型</th>
+                    <th>自动派生</th>
+                    <th>交付就绪</th>
+                    <th>状态</th>
+                    <th>更新时间</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <div class="asset-name">现代布艺三人沙发</div>
+                      <div class="muted code-text">DA-SOFA-001 · 沙发</div>
+                    </td>
+                    <td><span class="status-tag success">已入库</span></td>
+                    <td><span class="status-tag success">已完成</span></td>
+                    <td class="readiness">
+                      <span class="status-tag success">解析完成</span>
+                      <span class="status-tag success">小程序就绪</span>
+                      <span class="status-tag success">AI就绪</span>
+                    </td>
+                    <td><span class="status-tag success">已发布</span></td>
+                    <td class="muted">2026-08-20 18:42</td>
+                    <td class="actions"><button class="link">查看详情</button></td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="asset-name">原木双人床</div>
+                      <div class="muted code-text">DA-BED-004 · 床</div>
+                    </td>
+                    <td><span class="status-tag success">已入库</span></td>
+                    <td>
+                      <div class="stack-cell">
+                        <span class="status-tag processing">生成产物</span>
+                        <span class="status-note">阶段 3/4 · 完成后自动刷新</span>
+                      </div>
+                    </td>
+                    <td class="readiness">
+                      <span class="status-tag success">解析完成</span>
+                      <span class="status-tag closed">小程序待派生</span>
+                      <span class="status-tag closed">AI待派生</span>
+                    </td>
+                    <td><span class="status-tag pending">草稿</span></td>
+                    <td class="muted">2026-08-21 13:05</td>
+                    <td class="actions"><button class="link">查看详情</button></td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="asset-name">意式岩板茶几</div>
+                      <div class="muted code-text">DA-TABLE-017 · 茶几</div>
+                    </td>
+                    <td><span class="status-tag success">已入库</span></td>
+                    <td>
+                      <div class="stack-cell">
+                        <span class="status-tag failed">失败</span>
+                        <span class="danger-note">TEXTURE_TOO_LARGE · 贴图最长边 8192px</span>
+                      </div>
+                    </td>
+                    <td class="readiness">
+                      <span class="status-tag closed">待解析</span>
+                      <span class="status-tag closed">小程序待派生</span>
+                      <span class="status-tag closed">AI待派生</span>
+                    </td>
+                    <td><span class="status-tag pending">草稿</span></td>
+                    <td class="muted">2026-08-21 09:31</td>
+                    <td class="actions">
+                      <button class="link">查看详情</button>
+                      <button class="link warning">重新派生</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="asset-name">通用储物柜</div>
+                      <div class="muted code-text">DA-WARD-002 · 衣柜</div>
+                    </td>
+                    <td><span class="status-tag closed">待上传</span></td>
+                    <td><span class="status-tag closed">未开始</span></td>
+                    <td class="readiness">
+                      <span class="status-tag closed">待解析</span>
+                      <span class="status-tag closed">小程序待派生</span>
+                      <span class="status-tag closed">AI待派生</span>
+                    </td>
+                    <td><span class="status-tag pending">草稿</span></td>
+                    <td class="muted">2026-08-19 16:20</td>
+                    <td class="actions">
+                      <button class="link">上传源模型</button>
+                      <button class="link danger">删除</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="table-footer">
+                <span>共 128 条 · 按更新时间倒序</span>
+                <div class="pagination">
+                  <button class="page-btn" disabled>‹</button>
+                  <button class="page-btn active">1</button>
+                  <button class="page-btn">2</button>
+                  <button class="page-btn">3</button>
+                  <span>…</span>
+                  <button class="page-btn">7</button>
+                  <button class="page-btn">›</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ==================== 列表 · 筛选无结果 ==================== -->
+        <section class="screen" id="screen-list-empty">
+          <div class="ops-page">
+            <section class="content-panel filter-panel">
+              <div class="status-tabs">
+                <button class="status-tab active">全部 <span class="tab-count">128</span></button>
+                <button class="status-tab">草稿 <span class="tab-count">12</span></button>
+                <button class="status-tab">已发布 <span class="tab-count">102</span></button>
+                <button class="status-tab">已下线 <span class="tab-count">11</span></button>
+                <button class="status-tab">已阻断 <span class="tab-count">3</span></button>
+              </div>
+              <div class="filter-bar">
+                <input class="field" style="width:260px" value="北欧吊灯" />
+                <button class="select" style="width:150px">语义类别 <span class="caret">▾</span></button>
+                <button class="select" style="width:170px">派生状态 <span class="caret">▾</span></button>
+                <button class="btn btn-primary create-button">新建设计资产</button>
+              </div>
+            </section>
+
+            <section class="content-panel">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>资产</th>
+                    <th>源模型</th>
+                    <th>自动派生</th>
+                    <th>交付就绪</th>
+                    <th>状态</th>
+                    <th>更新时间</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+              </table>
+              <div style="padding:48px 0; text-align:center;">
+                <p style="margin:0; color:var(--color-text-heading); font-weight:600;">没有找到匹配「北欧吊灯」的设计资产</p>
+                <p style="margin:8px 0 16px; color:var(--color-text-muted); font-size:var(--font-size-caption);">
+                  试试调整关键词、清空语义类别或切换状态标签
+                </p>
+                <button class="btn">清空筛选条件</button>
+              </div>
+              <div class="table-footer">
+                <span>筛选结果 0 条 · 全部资产 128 条</span>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ==================== 详情 · 待审核（缩略图单视图） ==================== -->
+        <section class="screen" id="screen-detail">
+          <div class="ops-page">
+            <section class="content-panel">
+              <div class="asset-summary-heading">
+                <div>
+                  <p class="eyebrow">DA-SOFA-001 · 沙发</p>
+                  <h2>现代布艺三人沙发</h2>
+                  <p class="muted">工作版本 v3 · 更新于 2026-08-21 13:40</p>
+                </div>
+                <div class="summary-actions">
+                  <span class="status-tag pending">草稿</span>
+                  <span class="status-tag success">派生完成</span>
+                  <button class="btn">刷新</button>
+                </div>
+              </div>
+              <div class="summary-grid">
+                <div><span class="label">源模型</span><strong>已入库</strong></div>
+                <div><span class="label">自动派生</span><strong>已完成</strong></div>
+                <div><span class="label">质量审核</span><strong>待审核</strong></div>
+                <div><span class="label">识别尺寸</span><strong>2200 × 900 × 800 mm</strong></div>
+              </div>
+            </section>
+
+            <div class="review-workspace" id="workspace-single">
+              <section class="content-panel">
+                <div class="section-heading">
+                  <div>
+                    <h3>资产预览</h3>
+                    <p class="muted">缩略图快速定位视角，宫格模式可同时对比四个方向。</p>
+                  </div>
+                  <span class="muted">签名链接有效期 10 分钟</span>
+                </div>
+                <div class="preview-toolbar">
+                  <div class="view-mode-switch" data-mode-group="single">
+                    <button class="active" data-mode="single">单视图</button>
+                    <button data-mode="grid">四视图对比</button>
+                  </div>
+                  <span class="muted">6 个可预览产物 · 全部通过自动检查</span>
+                </div>
+                <div class="preview-thumbs" data-thumbs="single">
+                  <button class="preview-thumb active">
+                    <span class="thumb-canvas"><span class="thumb-3d-badge">3D</span><span class="sofa small"></span><span class="thumb-check ok">✓</span></span>
+                    <span class="thumb-label"><span>3D 标准预览</span><span>2.4M</span></span>
+                  </button>
+                  <button class="preview-thumb">
+                    <span class="thumb-canvas"><span class="thumb-3d-badge">3D</span><span class="sofa small"></span><span class="thumb-check ok">✓</span></span>
+                    <span class="thumb-label"><span>3D 轻量预览</span><span>860K</span></span>
+                  </button>
+                  <button class="preview-thumb">
+                    <span class="thumb-canvas"><span class="sofa small tone-warm"></span><span class="thumb-check ok">✓</span></span>
+                    <span class="thumb-label"><span>外观·等轴测</span><span>312K</span></span>
+                  </button>
+                  <button class="preview-thumb">
+                    <span class="thumb-canvas"><span class="sofa small tone-dark"></span><span class="thumb-check ok">✓</span></span>
+                    <span class="thumb-label"><span>外观·正面</span><span>298K</span></span>
+                  </button>
+                  <button class="preview-thumb">
+                    <span class="thumb-canvas"><span class="sofa small tone-blue"></span><span class="thumb-check ok">✓</span></span>
+                    <span class="thumb-label"><span>外观·右侧</span><span>301K</span></span>
+                  </button>
+                  <button class="preview-thumb">
+                    <span class="thumb-canvas"><span class="sofa small"></span><span class="thumb-check ok">✓</span></span>
+                    <span class="thumb-label"><span>外观·背面</span><span>289K</span></span>
+                  </button>
+                </div>
+                <div class="preview-stage" data-stage="single">
+                  <div class="sofa"></div>
+                </div>
+                <div class="preview-grid" data-stage="grid" style="display:none">
+                  <div class="preview-grid-cell"><span class="cell-label">等轴测</span><div class="sofa small tone-warm"></div></div>
+                  <div class="preview-grid-cell"><span class="cell-label">正面</span><div class="sofa small tone-dark"></div></div>
+                  <div class="preview-grid-cell"><span class="cell-label">右侧</span><div class="sofa small tone-blue"></div></div>
+                  <div class="preview-grid-cell"><span class="cell-label">背面</span><div class="sofa small"></div></div>
+                </div>
+                <div class="preview-caption">
+                  <div>
+                    <strong>3D 标准预览</strong>
+                    <span class="muted">GLB · 2.4 MiB · 18,420 三角面 · 6 材质 · 贴图最长边 2048px</span>
+                  </div>
+                  <span class="status-tag success">已通过</span>
+                </div>
+              </section>
+
+              <aside class="content-panel review-panel">
+                <div class="section-heading">
+                  <div>
+                    <h3>质量审核</h3>
+                    <p class="muted">审核通过后将立即发布当前版本。</p>
+                  </div>
+                  <span class="status-tag pending">待审核</span>
+                </div>
+                <ul class="audit-checklist">
+                  <li>
+                    <div><strong>模型解析</strong><span>标准化主模型、尺寸与坐标信息</span></div>
+                    <span class="status-tag success">就绪</span>
+                  </li>
+                  <li>
+                    <div><strong>小程序交付</strong><span>双 LOD 预览产物</span></div>
+                    <span class="status-tag success">就绪</span>
+                  </li>
+                  <li>
+                    <div><strong>3D 交互预览</strong><span>检查比例、轮廓、朝向与明显破面</span></div>
+                    <span class="status-tag success">可查看</span>
+                  </li>
+                  <li>
+                    <div><strong>外观参考图</strong><span>检查材质、贴图与主要视角</span></div>
+                    <span class="status-tag success">可查看</span>
+                  </li>
+                  <li>
+                    <div><strong>服务端自动检查</strong><span>6 个产物的大小与复杂度门禁</span></div>
+                    <span class="status-tag success">已通过</span>
+                  </li>
+                </ul>
+                <div class="review-actions">
+                  <button class="btn btn-success">审核通过并发布</button>
+                  <button class="btn btn-danger-plain">标记不通过</button>
+                </div>
+              </aside>
+            </div>
+
+            <section class="content-panel">
+              <div class="section-heading">
+                <div>
+                  <h3>技术信息</h3>
+                  <p class="muted">源文件、任务、产物指标和报告默认收起，需要排障时再展开。</p>
+                </div>
+              </div>
+              <div class="collapse-block">
+                <button class="collapse-head"><span>源文件与标准化信息 · sofa_modern_v3.fbx</span><span class="caret">▾</span></button>
+              </div>
+              <div class="collapse-block">
+                <button class="collapse-head"><span>自动派生任务 · 1 条记录</span><span class="caret">▾</span></button>
+              </div>
+              <div class="collapse-block">
+                <button class="collapse-head"><span>派生产物指标 · 8 个产物</span><span class="caret">▾</span></button>
+              </div>
+              <div class="collapse-block">
+                <button class="collapse-head"><span>自动检查报告 · 2 份报告</span><span class="caret">▾</span></button>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ==================== 详情 · 派生进行中 ==================== -->
+        <section class="screen" id="screen-processing">
+          <div class="ops-page">
+            <section class="content-panel">
+              <div class="asset-summary-heading">
+                <div>
+                  <p class="eyebrow">DA-BED-004 · 床</p>
+                  <h2>原木双人床</h2>
+                  <p class="muted">工作版本 v1 · 更新于 2026-08-21 13:05</p>
+                </div>
+                <div class="summary-actions">
+                  <span class="status-tag pending">草稿</span>
+                  <span class="status-tag processing">生成产物</span>
+                  <button class="btn">刷新</button>
+                </div>
+              </div>
+              <div class="derivation-progress">
+                <div class="derivation-progress-head">
+                  <strong>自动派生进行中 · 当前阶段：生成产物</strong>
+                  <span class="auto-refresh-note"><span class="spinner"></span>每 8 秒自动刷新，完成后自动更新预览</span>
+                </div>
+                <div class="progress-steps">
+                  <span class="progress-step done"><span class="step-dot">✓</span>检查源文件</span>
+                  <span class="step-line done"></span>
+                  <span class="progress-step done"><span class="step-dot">✓</span>标准化</span>
+                  <span class="step-line done"></span>
+                  <span class="progress-step current"><span class="step-dot">3</span>生成产物</span>
+                  <span class="step-line"></span>
+                  <span class="progress-step"><span class="step-dot">4</span>自动检查</span>
+                </div>
+              </div>
+            </section>
+
+            <div class="review-workspace">
+              <section class="content-panel">
+                <div class="section-heading">
+                  <div>
+                    <h3>资产预览</h3>
+                    <p class="muted">派生完成后预览会自动出现，无需手动刷新。</p>
+                  </div>
+                </div>
+                <div class="preview-stage">
+                  <div style="text-align:center; color:var(--color-text-muted);">
+                    <div class="spinner" style="width:28px; height:28px; margin:0 auto 12px;"></div>
+                    模型正在转换，完成后会自动显示预览
+                  </div>
+                </div>
+              </section>
+              <aside class="content-panel review-panel">
+                <div class="section-heading">
+                  <div>
+                    <h3>质量审核</h3>
+                    <p class="muted">审核通过后将立即发布当前版本。</p>
+                  </div>
+                  <span class="status-tag pending">待审核</span>
+                </div>
+                <ul class="audit-checklist">
+                  <li>
+                    <div><strong>模型解析</strong><span>标准化主模型、尺寸与坐标信息</span></div>
+                    <span class="status-tag success">就绪</span>
+                  </li>
+                  <li>
+                    <div><strong>小程序交付</strong><span>双 LOD 预览产物</span></div>
+                    <span class="status-tag processing">派生中</span>
+                  </li>
+                  <li>
+                    <div><strong>3D 交互预览</strong><span>检查比例、轮廓、朝向与明显破面</span></div>
+                    <span class="status-tag closed">缺失</span>
+                  </li>
+                  <li>
+                    <div><strong>外观参考图</strong><span>检查材质、贴图与主要视角</span></div>
+                    <span class="status-tag closed">缺失</span>
+                  </li>
+                  <li>
+                    <div><strong>服务端自动检查</strong><span>产物的大小与复杂度门禁</span></div>
+                    <span class="status-tag processing">等待产物</span>
+                  </li>
+                </ul>
+                <div class="alert info" style="margin-top:16px;">
+                  等待小程序双 LOD 产物完成自动检查后才可提交审核结论。
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 详情 · 派生失败 ==================== -->
+        <section class="screen" id="screen-failed">
+          <div class="ops-page">
+            <section class="content-panel">
+              <div class="asset-summary-heading">
+                <div>
+                  <p class="eyebrow">DA-TABLE-017 · 茶几</p>
+                  <h2>意式岩板茶几</h2>
+                  <p class="muted">工作版本 v2 · 更新于 2026-08-21 09:31</p>
+                </div>
+                <div class="summary-actions">
+                  <span class="status-tag pending">草稿</span>
+                  <span class="status-tag failed">派生失败</span>
+                  <button class="btn">刷新</button>
+                </div>
+              </div>
+              <div class="summary-grid">
+                <div><span class="label">源模型</span><strong>已入库</strong></div>
+                <div><span class="label">自动派生</span><strong style="color:var(--color-danger)">失败</strong></div>
+                <div><span class="label">质量审核</span><strong>待审核</strong></div>
+                <div><span class="label">识别尺寸</span><strong>待识别</strong></div>
+              </div>
+            </section>
+
+            <div class="review-workspace">
+              <section class="content-panel">
+                <div class="section-heading">
+                  <div>
+                    <h3>资产预览</h3>
+                    <p class="muted">修复源文件或调整贴图后，可直接重新派生。</p>
+                  </div>
+                </div>
+                <div class="alert error" style="margin-bottom:16px;">
+                  <div>
+                    <strong>TEXTURE_TOO_LARGE</strong> · 贴图最长边 8192px，超过 4096px 上限。请压缩贴图后重新派生，已失败 2 / 3 次。
+                  </div>
+                  <button class="btn btn-primary alert-action">重新派生</button>
+                </div>
+                <div class="preview-stage">
+                  <div style="color:var(--color-text-muted);">自动派生失败，暂时没有可审核的预览</div>
+                </div>
+              </section>
+              <aside class="content-panel review-panel">
+                <div class="section-heading">
+                  <div>
+                    <h3>质量审核</h3>
+                    <p class="muted">审核通过后将立即发布当前版本。</p>
+                  </div>
+                  <span class="status-tag pending">待审核</span>
+                </div>
+                <ul class="audit-checklist">
+                  <li>
+                    <div><strong>模型解析</strong><span>标准化主模型、尺寸与坐标信息</span></div>
+                    <span class="status-tag failed">派生失败</span>
+                  </li>
+                  <li>
+                    <div><strong>小程序交付</strong><span>双 LOD 预览产物</span></div>
+                    <span class="status-tag failed">派生失败</span>
+                  </li>
+                  <li>
+                    <div><strong>3D 交互预览</strong><span>检查比例、轮廓、朝向与明显破面</span></div>
+                    <span class="status-tag closed">缺失</span>
+                  </li>
+                  <li>
+                    <div><strong>外观参考图</strong><span>检查材质、贴图与主要视角</span></div>
+                    <span class="status-tag closed">缺失</span>
+                  </li>
+                  <li>
+                    <div><strong>服务端自动检查</strong><span>产物的大小与复杂度门禁</span></div>
+                    <span class="status-tag failed">未通过</span>
+                  </li>
+                </ul>
+                <div class="alert info" style="margin-top:16px;">
+                  自动派生失败，修复问题并重新派生成功后才可审核。
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== 审核弹窗 ==================== -->
+  <div class="overlay" id="overlay-review">
+    <div class="dialog">
+      <div class="dialog-head">审核通过并发布 <button class="btn btn-ghost">✕</button></div>
+      <div class="dialog-body">
+        <div class="review-summary">
+          <span><strong>6</strong> 个可预览产物</span>
+          <span><strong>18,420</strong> 三角面</span>
+          <span>贴图最长边 <strong>2048px</strong></span>
+          <span><strong>8</strong> 个产物全部通过自动检查</span>
+        </div>
+        <div class="form-item">
+          <label>审核备注（可选）</label>
+          <textarea placeholder="可记录本次人工检查的重点"></textarea>
+        </div>
+        <label class="checkbox-line">
+          <input type="checkbox" checked />
+          <span>我已查看当前可用的 3D 预览和外观参考图，并确认本次审核结论</span>
+        </label>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn">取消</button>
+        <button class="btn btn-success">确认通过并发布</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const screens = {
+      "list": { title: "设计资产", back: false, overlay: null, view: "list" },
+      "list-empty": { title: "设计资产", back: false, overlay: null, view: "list-empty" },
+      "detail-review": { title: "设计资产详情", back: true, overlay: null, view: "detail" },
+      "detail-grid": { title: "设计资产详情", back: true, overlay: null, view: "detail", grid: true },
+      "detail-processing": { title: "设计资产详情", back: true, overlay: null, view: "processing" },
+      "detail-failed": { title: "设计资产详情", back: true, overlay: null, view: "failed" },
+      "review-dialog": { title: "设计资产详情", back: true, overlay: "overlay-review", view: "detail" },
+    };
+
+    function setGridMode(on) {
+      const stageSingle = document.querySelector('[data-stage="single"]');
+      const stageGrid = document.querySelector('[data-stage="grid"]');
+      const switcher = document.querySelector('[data-mode-group="single"]');
+      if (!stageSingle || !stageGrid || !switcher) return;
+      stageSingle.style.display = on ? "none" : "";
+      stageGrid.style.display = on ? "" : "none";
+      switcher.querySelectorAll("button").forEach((btn) => {
+        btn.classList.toggle("active", (btn.dataset.mode === "grid") === on);
+      });
+    }
+
+    function show(name) {
+      const conf = screens[name] || screens.list;
+      document.querySelectorAll(".screen").forEach((el) => {
+        el.classList.toggle("active", el.id === "screen-" + conf.view);
+      });
+      document.querySelectorAll(".proto-tab").forEach((el) => el.classList.toggle("active", el.dataset.screen === name));
+      document.querySelectorAll(".overlay").forEach((el) => el.classList.remove("open"));
+      const title = document.getElementById("header-title");
+      const back = document.getElementById("header-back");
+      if (title) title.textContent = conf.title;
+      if (back) back.classList.toggle("is-hidden", !conf.back);
+      if (conf.overlay) document.getElementById(conf.overlay)?.classList.add("open");
+      if (conf.view === "detail") setGridMode(Boolean(conf.grid));
+    }
+
+    document.querySelectorAll(".proto-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = new URL(location.href);
+        next.searchParams.set("screen", btn.dataset.screen);
+        history.replaceState({}, "", next);
+        show(btn.dataset.screen);
+      });
+    });
+
+    document.querySelectorAll(".view-mode-switch button").forEach((btn) => {
+      btn.addEventListener("click", () => setGridMode(btn.dataset.mode === "grid"));
+    });
+
+    document.querySelectorAll(".preview-thumb").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        btn.parentElement.querySelectorAll(".preview-thumb").forEach((el) => el.classList.remove("active"));
+        btn.classList.add("active");
+      });
+    });
+
+    const params = new URLSearchParams(location.search);
+    if (params.has("shot")) document.body.classList.add("shot");
+    show(params.get("screen") || "list");
+  </script>
+</body>
+</html>

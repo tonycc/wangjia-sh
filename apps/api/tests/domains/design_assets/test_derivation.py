@@ -32,7 +32,7 @@ def _artifact(
     *,
     variant: str = "default",
 ) -> dict:
-    if purpose in {"plan_2d", "appearance_ref"}:
+    if purpose in {"appearance_ref"}:
         return {
             "purpose": purpose,
             "variant": variant,
@@ -94,7 +94,6 @@ def _manifest() -> dict:
         },
         "artifacts": [
             _artifact("canonical", "canonical.glb"),
-            _artifact("plan_2d", "plan_2d.webp"),
             _artifact("preview_lod1", "preview_lod1.glb"),
             _artifact("preview_lod2", "preview_lod2.glb"),
             _artifact("ai_control", "ai_control.glb"),
@@ -213,7 +212,6 @@ def test_load_manifest_resolves_only_regular_files_inside_output(tmp_path: Path)
     assert parsed.schema_version == "derivation-manifest-v1"
     assert {artifact.declaration.purpose for artifact in artifacts} == {
         "canonical",
-        "plan_2d",
         "preview_lod1",
         "preview_lod2",
         "ai_control",

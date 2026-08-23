@@ -74,7 +74,7 @@ class DesignAssetBinding(BaseModel):
     height_mm: float | None = None
     default_orientation_deg: float | None = None
     preview_lod: LodBinding | None = None
-    render_lod: LodBinding | None = None
+    render_lod: LodBinding | None = None  # 兼容别名，出参与 preview_lod1 同源，不是 canonical
     # 显式三产物（方案 A）；preview_lod1 ≡ preview_lod，初期可选下发
     plan_2d: LodBinding | None = None
     preview_lod1: LodBinding | None = None

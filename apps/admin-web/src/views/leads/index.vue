@@ -63,14 +63,14 @@ import { useRouter } from "vue-router";
 import {
   getErrorMessage,
   listAdminLeads,
-  listStyleTemplates,
+  listStyleTemplateOptions,
   type ConsultLead,
-  type StyleTemplate,
+  type StyleTemplateOption,
 } from "../../api/client";
 
 const router = useRouter();
 const leads = ref<ConsultLead[]>([]);
-const styles = ref<StyleTemplate[]>([]);
+const styles = ref<StyleTemplateOption[]>([]);
 const loading = ref(false);
 const errorMessage = ref("");
 const statusFilter = ref("");
@@ -119,7 +119,7 @@ function maskPhone(phone: string): string {
 }
 
 function getStyleName(templateId: string | null): string {
-  return styles.value.find((s: StyleTemplate) => s.id === templateId)?.name ?? "—";
+  return styles.value.find((s: StyleTemplateOption) => s.id === templateId)?.name ?? "—";
 }
 
 function formatRelative(iso: string | null | undefined): string {
@@ -137,7 +137,7 @@ function goDetail(row: ConsultLead) {
 }
 
 async function loadStyles(): Promise<void> {
-  try { styles.value = await listStyleTemplates(); } catch { styles.value = []; }
+  try { styles.value = await listStyleTemplateOptions(); } catch { styles.value = []; }
 }
 
 async function loadLeads(): Promise<void> {

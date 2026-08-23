@@ -708,9 +708,8 @@ export interface UpdateAdminRenderingConfigRequest {
   render_style_reference_mode?: "dual_fallback" | "required";
 }
 export interface UpdateConsultLeadRequest { status?: string | null; follow_up_note?: string | null; }
-export interface UpdateStyleTemplateRequest { name?: string | null; description?: string | null; enabled?: boolean | null; prompt_config?: Record<string, unknown> | null; }
+export interface UpdateStyleTemplateRequest { name?: string | null; description?: string | null; enabled?: boolean | null; prompt_config?: Record<string, unknown> | null; style_kit_config?: Record<string, unknown> | null; }
 export type StyleReferenceAssetStatus = "draft" | "active" | "inactive";
-export type StyleReferenceReviewStatus = "pending" | "approved" | "rejected";
 export interface StyleReferenceAsset {
   id: string;
   tenant_id: string;
@@ -724,10 +723,9 @@ export interface StyleReferenceAsset {
   byte_size: number;
   revision: number;
   status: StyleReferenceAssetStatus;
-  quality_status: StyleReferenceReviewStatus;
+  is_cover: boolean;
   source_name: string | null;
   source_url: string | null;
-  license_status: StyleReferenceReviewStatus;
   license_name: string | null;
   preview_url: string | null;
   created_at: string;
@@ -739,13 +737,10 @@ export interface CreateStyleReferenceAssetRequest {
   mime_type: "image/png" | "image/jpeg" | "image/webp";
   source_name?: string | null;
   source_url?: string | null;
-  license_status?: StyleReferenceReviewStatus;
   license_name?: string | null;
 }
 export interface UpdateStyleReferenceAssetRequest {
   status?: StyleReferenceAssetStatus;
-  quality_status?: StyleReferenceReviewStatus;
-  license_status?: StyleReferenceReviewStatus;
   license_name?: string | null;
 }
 
@@ -825,7 +820,19 @@ export function getAdminLead(leadId: string): Promise<ConsultLeadDetail> { retur
 export function updateAdminLead(leadId: string, body: UpdateConsultLeadRequest): Promise<ConsultLeadDetail> { return apiRequest({ body, method: "PATCH", path: `/api/v1/admin/leads/${encodeURIComponent(leadId)}` }); }
 
 // Style Templates (admin)
-export function listStyleTemplates(): Promise<StyleTemplate[]> { return apiRequest({ method: "GET", path: "/api/v1/style-templates" }); }
+export interface CreateStyleTemplateRequest {
+  code: string;
+  name: string;
+  description?: string;
+  enabled?: boolean;
+  prompt_config?: Record<string, unknown>;
+  base_template_id?: string | null;
+  style_kit_config?: Record<string, unknown> | null;
+}
+export function listStyleTemplates(): Promise<StyleTemplate[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/style-templates" }); }
+export interface StyleTemplateOption { id: string; code: string; name: string; enabled: boolean; }
+export function listStyleTemplateOptions(): Promise<StyleTemplateOption[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/style-templates/options" }); }
+export function createStyleTemplate(body: CreateStyleTemplateRequest): Promise<StyleTemplate> { return apiRequest({ body, method: "POST", path: "/api/v1/admin/style-templates" }); }
 export function updateStyleTemplate(templateId: string, body: UpdateStyleTemplateRequest): Promise<StyleTemplate> { return apiRequest({ body, method: "PATCH", path: `/api/v1/admin/style-templates/${encodeURIComponent(templateId)}` }); }
 export function listStyleReferenceAssets(templateId: string, roomFamily?: string): Promise<StyleReferenceAsset[]> {
   return apiRequest({
@@ -851,6 +858,24 @@ export function updateStyleReferenceAsset(
   return apiRequest({
     body,
     method: "PATCH",
+    path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}`,
+  });
+}
+export function setStyleReferenceCover(assetId: string): Promise<StyleReferenceAsset> {
+  return apiRequest({
+    method: "POST",
+    path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}/cover`,
+  });
+}
+export function clearStyleReferenceCover(assetId: string): Promise<StyleReferenceAsset> {
+  return apiRequest({
+    method: "DELETE",
+    path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}/cover`,
+  });
+}
+export function deleteStyleReferenceAsset(assetId: string): Promise<void> {
+  return apiRequest({
+    method: "DELETE",
     path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}`,
   });
 }
@@ -997,8 +1022,15 @@ export interface DesignAsset {
   derivation_status: string;
   missing_purposes: string[];
   activation_issue?: { code: string; message: string } | null;
+  style_template_ids?: string[];
   updated_at: string;
   version?: DesignAssetVersion | null;
+}
+
+export interface UpdateDesignAssetRequest {
+  name?: string;
+  semantic_category?: string;
+  style_template_ids?: string[];
 }
 
 export interface CreateDesignAssetRequest {
@@ -1018,11 +1050,30 @@ export interface CreateDesignAssetRequest {
 export interface DesignAssetSemanticCategory {
   code: string;
   label: string;
+  layout_category: string | null;
+  aliases: string[];
+  enabled: boolean;
+  custom: boolean;
 }
 
 export interface DesignAssetSemanticCategoryCatalog {
-  schema_version: "design-asset-semantic-categories-v1";
+  schema_version: "design-asset-semantic-categories-v2";
+  layout_categories: string[];
   categories: DesignAssetSemanticCategory[];
+}
+
+export interface CreateSemanticCategoryRequest {
+  code?: string;
+  label: string;
+  layout_category?: string | null;
+  aliases?: string[];
+}
+
+export interface UpdateSemanticCategoryRequest {
+  label?: string;
+  layout_category?: string | null;
+  aliases?: string[];
+  enabled?: boolean;
 }
 
 export function listDesignAssets(query: Record<string, string | undefined> = {}): Promise<DesignAsset[]> {
@@ -1034,8 +1085,20 @@ export function getDesignAsset(assetId: string): Promise<DesignAsset> {
 export function createDesignAsset(body: CreateDesignAssetRequest): Promise<DesignAsset> {
   return apiRequest({ body, method: "POST", path: "/api/v1/admin/design-assets" });
 }
+export function updateDesignAsset(assetId: string, body: UpdateDesignAssetRequest): Promise<DesignAsset> {
+  return apiRequest({ body, method: "PATCH", path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}` });
+}
 export function getDesignAssetSemanticCategories(): Promise<DesignAssetSemanticCategoryCatalog> {
   return apiRequest({ method: "GET", path: "/api/v1/admin/design-assets/semantic-categories" });
+}
+export function createSemanticCategory(body: CreateSemanticCategoryRequest): Promise<DesignAssetSemanticCategory> {
+  return apiRequest({ body, method: "POST", path: "/api/v1/admin/design-assets/semantic-categories" });
+}
+export function updateSemanticCategory(code: string, body: UpdateSemanticCategoryRequest): Promise<DesignAssetSemanticCategory> {
+  return apiRequest({ body, method: "PATCH", path: `/api/v1/admin/design-assets/semantic-categories/${encodeURIComponent(code)}` });
+}
+export function deleteSemanticCategory(code: string): Promise<void> {
+  return apiRequest({ method: "DELETE", path: `/api/v1/admin/design-assets/semantic-categories/${encodeURIComponent(code)}` });
 }
 export function deleteDesignAsset(assetId: string): Promise<void> {
   return apiRequest({ method: "DELETE", path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}` });

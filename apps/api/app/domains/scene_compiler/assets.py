@@ -79,7 +79,7 @@ class ReadyDesignAsset:
     height_mm: float
     default_orientation_deg: float
     preview_lod: ReadyLod
-    render_lod: ReadyLod
+    render_lod: ReadyLod  # 兼容字段，与 preview_lod 同源（preview_lod1），不下发 canonical
     # 可选下发（初期存量资产可能缺失，缺失不降级 resolved）
     preview_lod2: ReadyLod | None = None
     plan_2d: ReadyLod | None = None
@@ -88,6 +88,8 @@ class ReadyDesignAsset:
     canonical_bounds: dict[str, Any] | None = None
     canonical_forward_axis: str | None = None
     derivation_job_id: str | None = None
+    # 适用风格绑定（ASSET 风格元数据）：空 = 通用资产，所有风格兜底。
+    style_template_ids: tuple[str, ...] = ()
 
 
 # StyleKit role ↔ 布局 role：secondary 覆盖 central
@@ -150,7 +152,11 @@ def _categories_for_instance(
     *,
     style_kit: dict[str, Any] | None,
     room_type: str,
+    category_map: dict[str, tuple[str, ...]] | None = None,
+    name_hints: tuple[tuple[str, str], ...] | None = None,
 ) -> list[str]:
+    alias_map = category_map if category_map is not None else SEMANTIC_CATEGORY_ALIASES_V1
+    hints = name_hints if name_hints is not None else NAME_HINTS_V1
     categories: list[str] = []
     if style_kit:
         sets = (style_kit.get("furniture_sets_by_room") or {})
@@ -172,7 +178,7 @@ def _categories_for_instance(
     name_categories: list[str] = []
     used_needles: list[str] = []
     # 长词优先,避免「床」命中「床头柜」后把床模型绑到床头柜
-    for needle, cat in sorted(NAME_HINTS_V1, key=lambda pair: len(pair[0]), reverse=True):
+    for needle, cat in sorted(hints, key=lambda pair: len(pair[0]), reverse=True):
         if needle not in item.name:
             continue
         if any(needle != used and needle in used for used in used_needles):
@@ -185,7 +191,7 @@ def _categories_for_instance(
     # 展开别名
     expanded: list[str] = []
     for cat in categories:
-        aliases = SEMANTIC_CATEGORY_ALIASES_V1.get(cat, (cat,))
+        aliases = alias_map.get(cat, (cat,))
         expanded.extend(aliases)
     # 稳定去重
     seen: set[str] = set()
@@ -230,6 +236,9 @@ def resolve_slot_binding(
     room_type: str,
     ready_assets: list[ReadyDesignAsset],
     style_kit: dict[str, Any] | None,
+    category_map: dict[str, tuple[str, ...]] | None = None,
+    name_hints: tuple[tuple[str, str], ...] | None = None,
+    style_template_id: str | None = None,
 ) -> DesignAssetBinding:
     """单 slot 资产匹配（编译器与 layout 共用同一事实源）。
 
@@ -258,14 +267,30 @@ def resolve_slot_binding(
         orientation_deg=0.0,
         source=ValueSource.LAYOUT_SOLVER,
     )
-    categories = _categories_for_instance(probe, style_kit=style_kit, room_type=room_type)
+    categories = _categories_for_instance(
+        probe,
+        style_kit=style_kit,
+        room_type=room_type,
+        category_map=category_map,
+        name_hints=name_hints,
+    )
     candidates = [a for a in ready_assets if a.semantic_category in categories]
     if not candidates:
         return _unresolved_furniture(slot_id, CompileIssueCode.ASSET_NO_CANDIDATE)
     category_rank = {category: index for index, category in enumerate(categories)}
+
+    def _style_rank(asset: ReadyDesignAsset) -> int:
+        # 风格命中(0) > 通用兜底(1) > 绑定了其它风格(2)；仅影响排序，不绕过类别/尺寸。
+        if style_template_id and style_template_id in asset.style_template_ids:
+            return 0
+        if not asset.style_template_ids:
+            return 1
+        return 2
+
     candidates.sort(
         key=lambda asset: (
             category_rank.get(asset.semantic_category, len(categories)),
+            _style_rank(asset),
             _size_error(asset, probe),
             asset.code,
             asset.id,
@@ -279,6 +304,9 @@ def resolve_furniture_bindings(
     *,
     ready_assets: list[ReadyDesignAsset],
     style_kit: dict[str, Any] | None,
+    category_map: dict[str, tuple[str, ...]] | None = None,
+    name_hints: tuple[tuple[str, str], ...] | None = None,
+    style_template_id: str | None = None,
 ) -> tuple[list[DesignAssetBinding], list[CompileIssue]]:
     issues: list[CompileIssue] = []
     bindings: list[DesignAssetBinding] = []
@@ -297,6 +325,9 @@ def resolve_furniture_bindings(
             room_type=room_type,
             ready_assets=ready_assets,
             style_kit=style_kit,
+            category_map=category_map,
+            name_hints=name_hints,
+            style_template_id=style_template_id,
         )
         bindings.append(binding)
         if binding.status == "unresolved":

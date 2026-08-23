@@ -109,10 +109,10 @@ describe("DesignAssetList", () => {
     expect(wrapper.text()).toContain("长、宽、高将在源模型转换后自动识别");
 
     await wrapper.get('input[placeholder="请输入资产名称"]').setValue("休闲椅");
-    wrapper.findAllComponents(ElSelect)[1].vm.$emit(
-      "update:modelValue",
-      "chair",
-    );
+    wrapper
+      .findAllComponents(ElSelect)
+      .find((s) => s.attributes("data-field") === "semantic-category")
+      ?.vm.$emit("update:modelValue", "chair");
     const sourceInput = wrapper.get('input[type="file"]');
     const sourceFile = new File([
       "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
@@ -156,7 +156,10 @@ describe("DesignAssetList", () => {
     await flushPromises();
 
     await wrapper.get('input[placeholder="请输入资产名称"]').setValue("休闲椅");
-    wrapper.findAllComponents(ElSelect)[1].vm.$emit("update:modelValue", "chair");
+    wrapper
+      .findAllComponents(ElSelect)
+      .find((s) => s.attributes("data-field") === "semantic-category")
+      ?.vm.$emit("update:modelValue", "chair");
     const sourceInput = wrapper.get('input[type="file"]');
     const sourceFile = new File(["not-a-zip"], "chair.zip", {
       type: "application/zip",
@@ -199,5 +202,65 @@ describe("DesignAssetList", () => {
     expect(
       wrapper.findAll(".status-tag.success").some((item) => item.text() === "已完成"),
     ).toBe(true);
+  });
+
+  it("sorts by updated_at descending and renders new columns", async () => {
+    clientMocks.listDesignAssets.mockResolvedValue([
+      { ...createdAsset, id: "asset-old", name: "旧资产", updated_at: "2026-08-10T00:00:00Z" },
+      { ...createdAsset, id: "asset-new", name: "新资产", updated_at: "2026-08-20T00:00:00Z" },
+    ]);
+
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("更新时间");
+    expect(wrapper.text()).toContain("按更新时间倒序");
+    const names = wrapper.findAll(".asset-name").map((item) => item.text());
+    expect(names).toEqual(["新资产", "旧资产"]);
+  });
+
+  it("distinguishes filtered empty state and offers filter reset", async () => {
+    clientMocks.listDesignAssets.mockResolvedValue([createdAsset]);
+
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('input[placeholder="搜索名称或编码，回车查询"]').setValue("不存在的资产");
+
+    expect(wrapper.text()).toContain("没有找到匹配当前筛选条件的设计资产");
+    expect(wrapper.text()).toContain("筛选结果 0 条 · 全部资产 1 条");
+
+    const reset = wrapper.findAll("button")
+      .find((button) => button.text().trim() === "清空筛选条件");
+    expect(reset).toBeDefined();
+    await reset?.trigger("click");
+
+    expect(wrapper.text()).toContain("休闲椅");
+    expect(wrapper.text()).toContain("共 1 条");
+  });
+
+  it("filters by derivation status groups", async () => {
+    clientMocks.listDesignAssets.mockResolvedValue([
+      { ...createdAsset, id: "a1", name: "排队中", derivation_status: "queued" },
+      { ...createdAsset, id: "a2", name: "转换中", derivation_status: "deriving" },
+      { ...createdAsset, id: "a3", name: "已完成", derivation_status: "awaiting_review" },
+      { ...createdAsset, id: "a4", name: "失败项", derivation_status: "failed" },
+    ]);
+
+    const wrapper = mountPage();
+    await flushPromises();
+
+    wrapper.findAllComponents(ElSelect)[1].vm.$emit("update:modelValue", "in_progress");
+    await flushPromises();
+    expect(wrapper.text()).toContain("排队中");
+    expect(wrapper.text()).toContain("转换中");
+    expect(wrapper.text()).not.toContain("已完成");
+
+    wrapper.findAllComponents(ElSelect)[1].vm.$emit("update:modelValue", "failed");
+    await flushPromises();
+    expect(wrapper.text()).toContain("失败项");
+    expect(wrapper.text()).not.toContain("排队中");
+
+    expect(wrapper.text()).toContain("派生失败，可在详情页重新派生");
   });
 });

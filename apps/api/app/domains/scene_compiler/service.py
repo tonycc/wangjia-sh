@@ -31,7 +31,9 @@ from app.domains.rendering.viewport_contract import (
 )
 from app.domains.scene_compiler.canonical import sha256_hex
 from app.domains.scene_compiler.catalog import (
+    load_name_hints,
     load_ready_design_assets,
+    load_semantic_category_map,
 )
 from app.domains.scene_compiler.compiler import (
     CompileError,
@@ -142,16 +144,19 @@ class SceneCompilerService:
         existing = self._get_fresh_artifact(
             tenant_id=tenant_id,
             snapshot_id=scene.scene_spec_snapshot_id,
+            style_template_id=job.style_template_id,
         )
         if existing is not None:
             return self._to_response(existing, reused=True)
 
         return self._compile_for_snapshot(
-            tenant_id=tenant_id, snapshot_id=scene.scene_spec_snapshot_id
+            tenant_id=tenant_id,
+            snapshot_id=scene.scene_spec_snapshot_id,
+            style_template_id=job.style_template_id,
         )
 
     def _compile_for_snapshot(
-        self, *, tenant_id: str, snapshot_id: str
+        self, *, tenant_id: str, snapshot_id: str, style_template_id: str | None = None
     ) -> CompiledPreviewArtifactResponse:
         """按 SceneSpec 快照编译并持久化 preview artifact；不区分渲染/预览入口。"""
         try:
@@ -165,8 +170,16 @@ class SceneCompilerService:
                 str(exc),
             ) from exc
         ready_assets = load_ready_design_assets(self.db_session, tenant_id=tenant_id)
+        category_map = load_semantic_category_map(self.db_session, tenant_id=tenant_id)
+        name_hints = load_name_hints(self.db_session, tenant_id=tenant_id)
         try:
-            compiled = compile_preview_scene(spec, ready_assets=ready_assets)
+            compiled = compile_preview_scene(
+                spec,
+                ready_assets=ready_assets,
+                category_map=category_map,
+                name_hints=name_hints,
+                style_template_id=style_template_id,
+            )
         except CompileError as exc:
             raise SceneCompilerError(exc.code, str(exc)) from exc
 
@@ -396,13 +409,14 @@ class SceneCompilerService:
         )
 
     def _get_fresh_artifact(
-        self, *, tenant_id: str, snapshot_id: str
+        self, *, tenant_id: str, snapshot_id: str, style_template_id: str | None = None
     ) -> CompiledSceneArtifact | None:
         """命中缓存后校验资产绑定是否漂移（ASSET-ROOT-001 P5）。
 
         缓存命中键只含 (tenant, snapshot, kind, compiler_version)，不含目录状态；
         资产激活/下线后旧 manifest 会 stuck。此处用当前目录重算 asset_bindings_hash
         与缓存行比对，漂移则视为未命中（返回 None 触发重编译）。
+        style_template_id 必须与首次编译同口径，否则风格专属资产会反复触发漂移重编译。
         """
         existing = self._get_artifact(tenant_id=tenant_id, snapshot_id=snapshot_id)
         if existing is None:
@@ -415,7 +429,13 @@ class SceneCompilerService:
         except SceneSpecValidationError:
             return None
         ready_assets = load_ready_design_assets(self.db_session, tenant_id=tenant_id)
-        current_hash = compute_furniture_bindings_hash(spec, ready_assets=ready_assets)
+        current_hash = compute_furniture_bindings_hash(
+            spec,
+            ready_assets=ready_assets,
+            category_map=load_semantic_category_map(self.db_session, tenant_id=tenant_id),
+            name_hints=load_name_hints(self.db_session, tenant_id=tenant_id),
+            style_template_id=style_template_id,
+        )
         if current_hash != existing.asset_bindings_hash:
             # 漂移即过期：删除旧行，避免重编译时撞 (tenant,snapshot,kind,version) 唯一约束
             self.db_session.delete(existing)
@@ -636,6 +656,10 @@ class SceneCompilerService:
                 else None
             )
 
+        def _render_lod_for_client(binding):  # noqa: ANN001, ANN202
+            # 近景兼容字段不再签发 canonical；存量 manifest 也在出参边界改写。
+            return binding.preview_lod1 or binding.preview_lod or binding.render_lod
+
         # M4-6 响应边界动态签发 binding_token：token 不写入持久化 canonical
         # manifest、不参与任何内容指纹 hash，仅下发客户端原样回传。
         binding_tokens = self._issue_manifest_binding_tokens(
@@ -657,7 +681,7 @@ class SceneCompilerService:
                     **{
                         **binding.model_dump(mode="python"),
                         "preview_lod": _tx(binding.preview_lod),
-                        "render_lod": _tx(binding.render_lod),
+                        "render_lod": _tx(_render_lod_for_client(binding)),
                         "preview_lod1": _tx(binding.preview_lod1),
                         "preview_lod2": _tx(binding.preview_lod2),
                         "plan_2d": _tx(binding.plan_2d),

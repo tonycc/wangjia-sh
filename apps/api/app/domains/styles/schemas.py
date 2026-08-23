@@ -11,13 +11,50 @@ class StyleCode(StrEnum):
     LIGHT_LUXURY = "light_luxury"
 
 
+STYLE_CODE_PATTERN = r"^[a-z][a-z0-9_]{1,63}$"
+
+
 class StyleTemplate(BaseModel):
+    """管理端风格模板契约，包含内部 prompt_config 与 StyleKit 配置。"""
+
     id: str
-    code: StyleCode
+    code: str
     name: str
     description: str
     enabled: bool
     prompt_config: dict
+    style_kit_config: dict | None = None
+    style_kit_revision: int | None = None
+
+
+class PublicStyleTemplate(BaseModel):
+    """C 端公开契约，不含内部 prompt 配置。"""
+
+    id: str
+    code: str
+    name: str
+    description: str
+    cover_image_url: str | None = None
+
+
+class StyleTemplateOption(BaseModel):
+    """管理端下拉/筛选用的轻量风格选项，仅需认证即可读取。"""
+
+    id: str
+    code: str
+    name: str
+    enabled: bool
+
+
+class CreateStyleTemplateRequest(BaseModel):
+    code: str = Field(pattern=STYLE_CODE_PATTERN)
+    name: str = Field(min_length=1, max_length=128)
+    description: str = ""
+    enabled: bool = False
+    prompt_config: dict = Field(default_factory=dict)
+    base_template_id: str | None = None
+    # 提供时覆盖基底 kit（自定义模式），按 StyleKitConfigV1 校验
+    style_kit_config: dict | None = None
 
 
 class UpdateStyleTemplateRequest(BaseModel):
@@ -25,10 +62,11 @@ class UpdateStyleTemplateRequest(BaseModel):
     description: str | None = None
     enabled: bool | None = None
     prompt_config: dict | None = None
+    # 整体替换 StyleKit 配置；提供时按 StyleKitConfigV1 校验并重算 hash/revision
+    style_kit_config: dict | None = None
 
 
 StyleReferenceAssetStatus = Literal["draft", "active", "inactive"]
-StyleReferenceReviewStatus = Literal["pending", "approved", "rejected"]
 StyleReferenceRoomFamily = Literal[
     "all",
     "bedroom",
@@ -48,14 +86,11 @@ class CreateStyleReferenceAssetRequest(BaseModel):
     mime_type: Literal["image/png", "image/jpeg", "image/webp"]
     source_name: str | None = Field(default=None, max_length=255)
     source_url: str | None = Field(default=None, max_length=1024)
-    license_status: StyleReferenceReviewStatus = "pending"
     license_name: str | None = Field(default=None, max_length=255)
 
 
 class UpdateStyleReferenceAssetRequest(BaseModel):
     status: StyleReferenceAssetStatus | None = None
-    quality_status: StyleReferenceReviewStatus | None = None
-    license_status: StyleReferenceReviewStatus | None = None
     license_name: str | None = Field(default=None, max_length=255)
 
 
@@ -72,10 +107,9 @@ class StyleReferenceAsset(BaseModel):
     byte_size: int
     revision: int
     status: StyleReferenceAssetStatus
-    quality_status: StyleReferenceReviewStatus
+    is_cover: bool = False
     source_name: str | None
     source_url: str | None
-    license_status: StyleReferenceReviewStatus
     license_name: str | None
     preview_url: str | None = None
     created_at: datetime

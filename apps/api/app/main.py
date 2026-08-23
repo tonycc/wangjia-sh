@@ -36,6 +36,7 @@ from app.domains.quotas.router import router as quotas_router
 from app.domains.rendering.router import router as rendering_router
 from app.domains.scene_compiler.router import router as scene_compiler_router
 from app.domains.styles.router import router as styles_router
+from app.domains.styles.seed import seed_default_style_templates
 from app.domains.users.router import router as users_router
 
 
@@ -46,6 +47,8 @@ async def lifespan(app: FastAPI):
     try:
         seed_identity(db, environment=settings.environment)
         seed_default_material_catalog(db)
+        seed_default_style_templates(db)
+        db.commit()
     finally:
         db.close()
     yield

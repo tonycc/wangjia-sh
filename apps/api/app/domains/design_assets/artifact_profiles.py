@@ -17,7 +17,7 @@ from typing import Literal
 DerivationReadiness = Literal["catalog_ready", "mobile_ready", "ai_ready"]
 DeliveryScope = Literal["internal", "miniapp"]
 
-DERIVATION_PROFILE_VERSION = "design-model-derivation-v1"
+DERIVATION_PROFILE_VERSION = "design-model-derivation-v2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,23 +78,6 @@ ARTIFACT_PROFILES: tuple[ArtifactProfile, ...] = (
         max_variant_count=1,
         delivery_scope="internal",
         readiness_dimensions=("catalog_ready",),
-    ),
-    ArtifactProfile(
-        purpose="plan_2d",
-        label="2D 平面图",
-        allowed_formats=("webp", "png"),
-        mime_types=("image/webp", "image/png"),
-        target_byte_size=200 * 1024,
-        max_byte_size=300 * 1024,
-        target_triangle_count=None,
-        max_triangle_count=None,
-        max_texture_edge_px=None,
-        max_image_edge_px=2048,
-        max_material_count=None,
-        max_draw_calls=None,
-        max_variant_count=1,
-        delivery_scope="miniapp",
-        readiness_dimensions=("mobile_ready",),
     ),
     ArtifactProfile(
         purpose="preview_lod1",

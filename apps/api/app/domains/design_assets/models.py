@@ -56,6 +56,57 @@ class DesignAsset(TenantScopedBase):
     )
 
 
+class DesignAssetSemanticCategory(TenantScopedBase):
+    """Customizable semantic category catalog (global rows use tenant_id='*').
+
+    ``layout_category`` binds a custom asset-side category back to the controlled
+    layout vocabulary used by StyleKit and the scene compiler, so custom categories
+    stay matchable in scenes.
+    """
+
+    __tablename__ = "design_asset_semantic_categories"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code", name="uq_design_asset_semantic_categories_code"),
+        Index("ix_design_asset_semantic_categories_tenant", "tenant_id", "enabled"),
+    )
+
+    GLOBAL_TENANT_ID = "*"
+
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    label: Mapped[str] = mapped_column(String(64), nullable=False)
+    layout_category: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    aliases_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    enabled: Mapped[bool] = mapped_column(nullable=False, default=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class DesignAssetStyleBinding(TenantScopedBase):
+    """Many-to-many binding between a design asset and style templates.
+
+    Metadata-only: affects candidate ranking in scene matching, never bypasses
+    category/size/quality gates. Unbound assets act as generic fallback.
+    """
+
+    __tablename__ = "design_asset_style_bindings"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "design_asset_id",
+            "style_template_id",
+            name="uq_design_asset_style_bindings",
+        ),
+        Index("ix_design_asset_style_bindings_asset", "tenant_id", "design_asset_id"),
+    )
+
+    design_asset_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_assets.id"), nullable=False
+    )
+    style_template_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("style_templates.id"), nullable=False
+    )
+    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class DesignAssetVersion(TenantScopedBase):
     """Immutable content snapshot used by the operations workflow."""
 

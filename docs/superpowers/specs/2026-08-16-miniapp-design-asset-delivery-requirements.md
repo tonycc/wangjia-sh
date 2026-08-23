@@ -1,9 +1,9 @@
 # 小程序设计资产 C 端交付需求（规格草稿）
 
-> 状态：草稿（由小程序仓库 `wangjia-sh-app` 侧提出，供平台排期）  
+> 状态：部分过时（由小程序仓库 `wangjia-sh-app` 侧提出，供平台排期）  
 > 日期：2026-08-16  
-> 目标：小程序**不再维护本地家具模型 / 俯视图片映射**，全部消费服务端设计资产。  
-> 相关：`docs/api/miniapp-integration.md` §7、`docs/superpowers/specs/2026-08-14-design-model-derivation-optimization-design.md` §9
+> 2026-08-20 产品决定：户型布局页 **2D 彩平不再消费派生 `plan_2d`**，改用仓库内固定品类 PNG 俯视图（`pkg-design/assets/furniture-icons/`）；缺图回退色块。3D 仍消费 `preview_lod1` / `preview_lod2`。平台 **新派生不再生成 `plan_2d`**；存量产物仍可在 layout/manifest 中只读下发，字段为 `null` 时属正常。  
+> 相关：`docs/api/miniapp-integration.md` §5 / §7、`docs/superpowers/specs/2026-08-14-design-model-derivation-optimization-design.md` §9
 
 ## 1. 背景
 
@@ -169,9 +169,9 @@ preview_lod2?: { … }   // 可选预取
 - [x] 响应中无 `storage://`；OpenAPI 与 `@tonycc/api-client`（0.2.0）类型一致（漂移检查通过）。
 - [x] unresolved / 缺产物行为可测且稳定（layout 无候选 → `unresolved`；缺可选产物 → 字段 `null`，均不降级）。
 
-小程序侧（2026-08-20 人工验收通过）：
+小程序侧（2026-08-20 口径）：
 
-- [x] 小程序在升级契约后，布局与出图页不再依赖本地家具图标与 COS 模型表（仅允许色块降级）。
+- [x] 户型布局页 2D 用品类固定 PNG 俯视图，不绘制 `plan_2d`；3D 鸟瞰/出图页消费 preview LOD 签名 URL，缺 LOD 时体块兜底。
 
 ## 11. 开放问题（已随实施确认结论）
 

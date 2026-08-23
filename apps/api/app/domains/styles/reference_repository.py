@@ -22,6 +22,8 @@ class StyleReferenceAssetRepository:
         tenant_id: str,
         style_template_id: str,
         room_family: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> list[db_models.StyleReferenceAsset]:
         query = select(db_models.StyleReferenceAsset).where(
             db_models.StyleReferenceAsset.tenant_id == tenant_id,
@@ -31,15 +33,14 @@ class StyleReferenceAssetRepository:
             query = query.where(
                 db_models.StyleReferenceAsset.room_family == room_family
             )
-        return list(
-            self.db_session.scalars(
-                query.order_by(
-                    db_models.StyleReferenceAsset.room_family,
-                    db_models.StyleReferenceAsset.revision.desc(),
-                    db_models.StyleReferenceAsset.id,
-                )
-            ).all()
+        query = query.order_by(
+            db_models.StyleReferenceAsset.room_family,
+            db_models.StyleReferenceAsset.revision.desc(),
+            db_models.StyleReferenceAsset.id,
         )
+        if limit is not None:
+            query = query.limit(limit).offset(offset)
+        return list(self.db_session.scalars(query).all())
 
     def next_revision(
         self,
@@ -71,8 +72,6 @@ class StyleReferenceAssetRepository:
                 db_models.StyleReferenceAsset.style_template_id == style_template_id,
                 db_models.StyleReferenceAsset.room_family.in_([room_family, "all"]),
                 db_models.StyleReferenceAsset.status == "active",
-                db_models.StyleReferenceAsset.quality_status == "approved",
-                db_models.StyleReferenceAsset.license_status == "approved",
             )
             .order_by(
                 (db_models.StyleReferenceAsset.room_family == room_family).desc(),
@@ -84,3 +83,6 @@ class StyleReferenceAssetRepository:
 
     def add(self, row: db_models.StyleReferenceAsset) -> None:
         self.db_session.add(row)
+
+    def delete(self, row: db_models.StyleReferenceAsset) -> None:
+        self.db_session.delete(row)

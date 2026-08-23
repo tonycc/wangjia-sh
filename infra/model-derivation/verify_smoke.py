@@ -30,7 +30,6 @@ def main() -> None:
     purposes = {artifact.declaration.purpose for artifact in validated}
     expected = {
         "canonical",
-        "plan_2d",
         "preview_lod1",
         "preview_lod2",
         "ai_control",

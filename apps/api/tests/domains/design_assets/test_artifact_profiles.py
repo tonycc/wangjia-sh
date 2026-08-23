@@ -9,7 +9,7 @@ from app.domains.design_assets.artifact_profiles import (
 
 
 def test_derivation_profile_accepts_fbx_obj_and_excludes_legacy_purposes() -> None:
-    assert DERIVATION_PROFILE_VERSION == "design-model-derivation-v1"
+    assert DERIVATION_PROFILE_VERSION == "design-model-derivation-v2"
     assert SOURCE_ASSET_PROFILE.accepted_extensions == ("fbx", "obj", "zip")
     assert SOURCE_ASSET_PROFILE.zip_model_file_count == 1
     assert SOURCE_ASSET_PROFILE.zip_fbx_file_count == 1
@@ -18,13 +18,12 @@ def test_derivation_profile_accepts_fbx_obj_and_excludes_legacy_purposes() -> No
     purposes = tuple(profile.purpose for profile in ARTIFACT_PROFILES)
     assert purposes == (
         "canonical",
-        "plan_2d",
         "preview_lod1",
         "preview_lod2",
         "ai_control",
         "appearance_ref",
     )
-    assert {"preview_lod0", "preview", "render"}.isdisjoint(purposes)
+    assert {"preview_lod0", "preview", "render", "plan_2d"}.isdisjoint(purposes)
     assert all(profile.external_upload is False for profile in ARTIFACT_PROFILES)
 
 
@@ -54,7 +53,7 @@ def test_mobile_profiles_enforce_the_agreed_size_and_complexity_budgets() -> Non
     mobile_purposes = {
         profile.purpose for profile in ARTIFACT_PROFILES if profile.delivery_scope == "miniapp"
     }
-    assert mobile_purposes == {"plan_2d", "preview_lod1", "preview_lod2"}
+    assert mobile_purposes == {"preview_lod1", "preview_lod2"}
 
 
 def test_ai_control_is_private_textureless_and_separate_from_appearance() -> None:
@@ -77,5 +76,5 @@ def test_profile_document_and_hash_are_deterministic() -> None:
 
     assert first == second
     assert derivation_profile_hash() == (
-        "404f53bcc8b8f04b880538dcc371ae14e86c151dc0c79123304844419cd10732"
+        "3209b046716e76b9ff24d163fb65377f12da26f1bbc9600c15249a9f4e47a68c"
     )

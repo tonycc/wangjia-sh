@@ -132,8 +132,6 @@ def _seed_ready_configuration(db_session: Session) -> None:
         byte_size=1024,
         revision=1,
         status="active",
-        quality_status="approved",
-        license_status="approved",
     )
     db_session.add_all([style, reference])
     db_session.commit()

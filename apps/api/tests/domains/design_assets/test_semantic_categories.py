@@ -1,22 +1,60 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
+from app.db.base import Base
+from app.domains.design_assets.models import DesignAssetSemanticCategory
 from app.domains.design_assets.semantic_categories import (
-    SEMANTIC_CATEGORY_CODES,
+    GLOBAL_TENANT_ID,
+    LAYOUT_CATEGORY_CODES,
     normalize_semantic_category,
+    resolve_category,
     semantic_category_catalog_document,
 )
 
+_SEED = (
+    ("sofa", "沙发", "sofa", []),
+    ("chair", "椅子", "chair", []),
+    ("wardrobe", "衣柜", "wardrobe", ["closet"]),
+    ("toilet", "马桶", "toilet", ["bathroom"]),
+    ("lighting", "灯具", "lighting", ["lamp"]),
+)
 
-def test_semantic_category_catalog_is_versioned_and_unique() -> None:
-    document = semantic_category_catalog_document()
 
-    assert document["schema_version"] == "design-asset-semantic-categories-v1"
+def _session(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'categories.db'}")
+    Base.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    db = Session()
+    for code, label, layout, aliases in _SEED:
+        db.add(
+            DesignAssetSemanticCategory(
+                id=f"seed-{code}",
+                tenant_id=GLOBAL_TENANT_ID,
+                code=code,
+                label=label,
+                layout_category=layout,
+                aliases_json=aliases,
+                enabled=True,
+                sort_order=0,
+            )
+        )
+    db.commit()
+    return db
+
+
+def test_semantic_category_catalog_is_versioned_and_unique(tmp_path) -> None:
+    db = _session(tmp_path)
+    document = semantic_category_catalog_document(db, "tenant")
+
+    assert document["schema_version"] == "design-asset-semantic-categories-v2"
     codes = [item["code"] for item in document["categories"]]
     assert len(codes) == len(set(codes))
-    assert set(codes) == SEMANTIC_CATEGORY_CODES
-    assert {"chair", "coffee_table", "sofa", "wardrobe"}.issubset(codes)
+    assert {"chair", "sofa", "wardrobe"}.issubset(codes)
+    assert set(document["layout_categories"]) == LAYOUT_CATEGORY_CODES
+    db.close()
 
 
 @pytest.mark.parametrize(
@@ -29,12 +67,45 @@ def test_semantic_category_catalog_is_versioned_and_unique() -> None:
     ],
 )
 def test_normalize_semantic_category_supports_canonical_values_and_legacy_aliases(
-    source: str,
-    expected: str,
+    tmp_path, source: str, expected: str
 ) -> None:
-    assert normalize_semantic_category(source) == expected
+    db = _session(tmp_path)
+    assert normalize_semantic_category(db, "tenant", source) == expected
+    db.close()
 
 
-def test_normalize_semantic_category_rejects_free_form_values() -> None:
+def test_normalize_semantic_category_rejects_free_form_values(tmp_path) -> None:
+    db = _session(tmp_path)
     with pytest.raises(ValueError, match="unsupported semantic category"):
-        normalize_semantic_category("custom-category")
+        normalize_semantic_category(db, "tenant", "custom-category")
+    db.close()
+
+
+def test_tenant_custom_category_resolves_and_shadows_nothing(tmp_path) -> None:
+    db = _session(tmp_path)
+    db.add(
+        DesignAssetSemanticCategory(
+            id="custom-1",
+            tenant_id="tenant",
+            code="bookshelf",
+            label="书架",
+            layout_category="sideboard",
+            aliases_json=["bookcase"],
+            enabled=True,
+            sort_order=1000,
+        )
+    )
+    db.commit()
+
+    assert normalize_semantic_category(db, "tenant", "bookshelf") == "bookshelf"
+    assert normalize_semantic_category(db, "tenant", "bookcase") == "bookshelf"
+    # 其他租户看不到
+    assert resolve_category(db, "other-tenant", "bookshelf") is None
+    with pytest.raises(ValueError, match="unsupported semantic category"):
+        normalize_semantic_category(db, "other-tenant", "bookshelf")
+
+    document = semantic_category_catalog_document(db, "tenant")
+    custom = next(item for item in document["categories"] if item["code"] == "bookshelf")
+    assert custom["custom"] is True
+    assert custom["layout_category"] == "sideboard"
+    db.close()

@@ -64,7 +64,7 @@ def _normalize_room_key(label: str) -> str:
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 4  # 卫浴洁具尺寸修正；删除独立餐椅的 v3 语义继续保留
-RULESET_VERSION = 2  # 语义组摆位:电视柜对沙发/茶几沙发前/餐区靠厨房
+RULESET_VERSION = 3  # 电视柜面宽贴满所靠墙(两端留缝;压门则回退)
 
 # 家具真实占位尺寸(mm):name -> (width 面宽, depth 进深, height 高)
 FURNITURE_DIMENSIONS: dict[str, tuple[int, int, int]] = {
@@ -293,7 +293,8 @@ def solve_room_layout(
         idx = role_index.get(role, 0)
         role_index[role] = idx + 1
         slot_id = f"{room.id}:{role}:{idx}"
-        # LI-2:该槽位被用户钉住 → 原位不动 + 作障碍,不重新求解(仍作语义锚)
+        # LI-2:该槽位被用户钉住 → 原位不动 + 作障碍,不重新求解(仍作语义锚)。
+        # fixed_items 是用户显式保存的布局,所有家具(含电视柜)都必须尊重。
         pinned = fixed_by_slot.get(slot_id)
         if pinned is not None:
             placed.append(_item_aabb(
@@ -307,12 +308,16 @@ def solve_room_layout(
                 table_ref = pinned
             continue
 
-        # RULESET 2 语义组摆位(无解回退通用策略)
+        # RULESET 2/3 语义组摆位(无解回退通用策略)
         placement = None
+        item_width, item_depth, item_height = width, depth, height
         if name == "电视柜" and sofa_ref is not None:
-            placement = _place_facing_sofa(
+            spanned = _place_tv_cabinet_span_wall(
                 width, depth, sofa_ref, walls, centroid, polygon, room_box, placed
             )
+            if spanned is not None:
+                cx, cy, orientation, aabb, item_width = spanned
+                placement = (cx, cy, orientation, aabb)
         elif name == "茶几" and sofa_ref is not None:
             placement = _place_front_of_sofa(
                 width, depth, sofa_ref, polygon, room_box, placed
@@ -346,7 +351,8 @@ def solve_room_layout(
         placed.append(aabb)
         item = FurnitureItem(
             slot_id=slot_id, name=name, role=role, x_mm=cx, y_mm=cy,
-            width_mm=width, depth_mm=depth, height_mm=height, orientation_deg=orientation,
+            width_mm=item_width, depth_mm=item_depth, height_mm=item_height,
+            orientation_deg=orientation,
         )
         items.append(item)
         if name == "沙发":
@@ -416,6 +422,171 @@ def _place_central(
 # ---------------------------------------------------------------------------
 # RULESET 2 语义组摆位:客厅组(沙发-电视-茶几)与餐厅组(餐桌-餐边柜)
 # ---------------------------------------------------------------------------
+
+
+def _place_against_wall(
+    width: int, depth: int, a: tuple[float, float], b: tuple[float, float],
+    along: float, centroid: tuple[float, float], polygon: list,
+    room_box: tuple[float, float, float, float], placed: list,
+) -> tuple[float, float, float, tuple] | None:
+    """把靠墙件放到墙段 a→b 的 along 处(沿墙距离),背靠墙。"""
+    seg_len = math.dist(a, b)
+    if seg_len + 1e-6 < width:
+        return None
+    dxw, dyw = (b[0] - a[0]) / seg_len, (b[1] - a[1]) / seg_len
+    nx, ny = _inward_normal(a, b, centroid)
+    orientation = math.degrees(math.atan2(ny, nx))
+    along = min(max(along, width / 2), seg_len - width / 2)
+    wall_pt = (a[0] + dxw * along, a[1] + dyw * along)
+    cx = wall_pt[0] + nx * (depth / 2 + _WALL_GAP_MM)
+    cy = wall_pt[1] + ny * (depth / 2 + _WALL_GAP_MM)
+    aabb = _item_aabb(cx, cy, width, depth, orientation)
+    if _fits(aabb, polygon, room_box, placed):
+        return cx, cy, orientation, aabb
+    return None
+
+
+def _facing_sofa_wall_candidates(
+    sofa: FurnitureItem, walls: list, centroid: tuple[float, float],
+) -> list[tuple[float, int, float]]:
+    """沙发对面墙,按到沙发的距离排序。返回 (距离, 墙下标, 投影比例 t)。"""
+    theta = math.radians(sofa.orientation_deg)
+    fx, fy = math.cos(theta), math.sin(theta)
+    candidates: list[tuple[float, int, float]] = []
+    for wi, (a, b) in enumerate(walls):
+        nx, ny = _inward_normal(a, b, centroid)
+        if fx * nx + fy * ny > -0.5:
+            continue
+        dxw, dyw = b[0] - a[0], b[1] - a[1]
+        seg2 = dxw * dxw + dyw * dyw
+        if seg2 < 1e-9:
+            continue
+        t = max(0.0, min(1.0, ((sofa.x_mm - a[0]) * dxw + (sofa.y_mm - a[1]) * dyw) / seg2))
+        proj = (a[0] + dxw * t, a[1] + dyw * t)
+        candidates.append((math.dist((sofa.x_mm, sofa.y_mm), proj), wi, t))
+    candidates.sort()
+    return candidates
+
+
+def _extend_collinear_wall(
+    walls: list, wi: int, centroid: tuple[float, float],
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """把与墙 wi 共线、同内法向的相邻段并成一条视觉墙(户型轮廓常在门垛打断)。"""
+    a, b = walls[wi]
+    nx, ny = _inward_normal(a, b, centroid)
+    n_walls = len(walls)
+
+    def can_merge(p0: tuple[float, float], p1: tuple[float, float]) -> bool:
+        mx, my = _inward_normal(p0, p1, centroid)
+        if mx * nx + my * ny < 0.985:
+            return False
+        dist0 = abs((p0[0] - a[0]) * nx + (p0[1] - a[1]) * ny)
+        dist1 = abs((p1[0] - a[0]) * nx + (p1[1] - a[1]) * ny)
+        return dist0 <= 40.0 and dist1 <= 40.0
+
+    start, end = a, b
+    prev = (wi - 1) % n_walls
+    for _ in range(n_walls - 1):
+        p0, p1 = walls[prev]
+        if math.dist(p1, start) > 1.0 or not can_merge(p0, p1):
+            break
+        start = p0
+        prev = (prev - 1) % n_walls
+    nxt = (wi + 1) % n_walls
+    for _ in range(n_walls - 1):
+        p0, p1 = walls[nxt]
+        if math.dist(p0, end) > 1.0 or not can_merge(p0, p1):
+            break
+        end = p1
+        nxt = (nxt + 1) % n_walls
+    return start, end
+
+
+def _blocked_along_wall(
+    a: tuple[float, float], b: tuple[float, float], depth: int,
+    centroid: tuple[float, float], placed: list,
+) -> list[tuple[float, float]]:
+    """门洞/已放件在电视柜贴墙条带上的沿墙占用区间。"""
+    seg_len = math.dist(a, b)
+    if seg_len < 1e-9:
+        return []
+    ux, uy = (b[0] - a[0]) / seg_len, (b[1] - a[1]) / seg_len
+    nx, ny = _inward_normal(a, b, centroid)
+    strip = depth + _WALL_GAP_MM + 1.0
+    blocked: list[tuple[float, float]] = []
+    for obs in placed:
+        minx, miny, maxx, maxy = obs
+        alongs: list[float] = []
+        perps: list[float] = []
+        for px, py in ((minx, miny), (maxx, miny), (maxx, maxy), (minx, maxy)):
+            dx, dy = px - a[0], py - a[1]
+            alongs.append(dx * ux + dy * uy)
+            perps.append(dx * nx + dy * ny)
+        if max(perps) < -1.0 or min(perps) > strip:
+            continue
+        start = max(0.0, min(alongs))
+        end = min(seg_len, max(alongs))
+        if end - start > 1.0:
+            blocked.append((start, end))
+    return blocked
+
+
+def _free_spans_along_wall(
+    seg_len: float, blocked: list[tuple[float, float]], inset: float,
+) -> list[tuple[float, float]]:
+    """从墙段去掉占用,返回按长度降序的可摆区间。"""
+    lo, hi = inset, seg_len - inset
+    if hi - lo < 400:
+        lo, hi = 0.0, seg_len
+    spans = [(lo, hi)]
+    for b0, b1 in blocked:
+        nxt: list[tuple[float, float]] = []
+        for a0, a1 in spans:
+            if b1 <= a0 or b0 >= a1:
+                nxt.append((a0, a1))
+                continue
+            if b0 > a0:
+                nxt.append((a0, min(b0, a1)))
+            if b1 < a1:
+                nxt.append((max(b1, a0), a1))
+        spans = nxt
+    usable = [(s0, s1) for s0, s1 in spans if s1 - s0 >= 400]
+    usable.sort(key=lambda span: span[1] - span[0], reverse=True)
+    return usable
+
+
+def _place_tv_cabinet_span_wall(
+    min_width: int, depth: int, sofa: FurnitureItem, walls: list,
+    centroid: tuple[float, float], polygon: list,
+    room_box: tuple[float, float, float, float], placed: list,
+) -> tuple[float, float, float, tuple, int] | None:
+    """电视柜铺满沙发对面墙的最长连续空档(门洞只切掉被占的一端,不两端对称缩短)。"""
+    step = int(_SCAN_STEP_MM)
+    for _, wi, _t in _facing_sofa_wall_candidates(sofa, walls, centroid):
+        a, b = _extend_collinear_wall(walls, wi, centroid)
+        seg_len = math.dist(a, b)
+        if seg_len < 400:
+            continue
+        blocked = _blocked_along_wall(a, b, depth, centroid, placed)
+        for s0, s1 in _free_spans_along_wall(seg_len, blocked, _WALL_GAP_MM):
+            for inset in range(0, int(s1 - s0) // 2, step):
+                width = int(s1 - s0) - 2 * inset
+                if width < 400:
+                    break
+                along = (s0 + s1) / 2.0
+                placed_item = _place_against_wall(
+                    width, depth, a, b, along, centroid, polygon, room_box, placed
+                )
+                if placed_item is not None:
+                    cx, cy, orientation, aabb = placed_item
+                    return cx, cy, orientation, aabb, width
+    fallback = _place_facing_sofa(
+        min_width, depth, sofa, walls, centroid, polygon, room_box, placed
+    )
+    if fallback is None:
+        return None
+    cx, cy, orientation, aabb = fallback
+    return cx, cy, orientation, aabb, min_width
 
 
 def _place_facing_sofa(

@@ -4877,91 +4877,17 @@
         ],
         "summary": "List Style Templates",
         "operationId": "list_style_templates_api_v1_style_templates_get",
-        "parameters": [
-          {
-            "name": "active_only",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Active Only"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/StyleTemplate"
+                    "$ref": "#/components/schemas/PublicStyleTemplate"
                   },
+                  "type": "array",
                   "title": "Response List Style Templates Api V1 Style Templates Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/style-templates/{template_id}": {
-      "patch": {
-        "tags": [
-          "styles"
-        ],
-        "summary": "Update Style Template",
-        "operationId": "update_style_template_api_v1_style_templates__template_id__patch",
-        "parameters": [
-          {
-            "name": "template_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Template Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateStyleTemplateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StyleTemplate"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -8175,6 +8101,169 @@
         }
       }
     },
+    "/api/v1/admin/style-templates": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Style Templates",
+        "operationId": "list_style_templates_api_v1_admin_style_templates_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StyleTemplate"
+                  },
+                  "title": "Response List Style Templates Api V1 Admin Style Templates Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create Style Template",
+        "operationId": "create_style_template_api_v1_admin_style_templates_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStyleTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleTemplate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/style-templates/options": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Style Template Options",
+        "operationId": "list_style_template_options_api_v1_admin_style_templates_options_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StyleTemplateOption"
+                  },
+                  "title": "Response List Style Template Options Api V1 Admin Style Templates Options Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/style-templates/{template_id}": {
       "patch": {
         "tags": [
@@ -8275,6 +8364,35 @@
                 }
               ],
               "title": "Room Family"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 200,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           },
           {
@@ -8432,6 +8550,169 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleReferenceAsset"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Delete Style Reference Asset",
+        "operationId": "delete_style_reference_asset_api_v1_admin_style_reference_assets__asset_id__delete",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/style-reference-assets/{asset_id}/cover": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set Style Reference Cover",
+        "operationId": "set_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_post",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleReferenceAsset"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Clear Style Reference Cover",
+        "operationId": "clear_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_delete",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -9347,6 +9628,180 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-design-assets"
+        ],
+        "summary": "Create Design Asset Semantic Category",
+        "operationId": "create_design_asset_semantic_category_api_v1_admin_design_assets_semantic_categories_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignAssetSemanticCategoryCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignAssetSemanticCategoryView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/design-assets/semantic-categories/{code}": {
+      "patch": {
+        "tags": [
+          "admin-design-assets"
+        ],
+        "summary": "Update Design Asset Semantic Category",
+        "operationId": "update_design_asset_semantic_category_api_v1_admin_design_assets_semantic_categories__code__patch",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignAssetSemanticCategoryUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignAssetSemanticCategoryView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin-design-assets"
+        ],
+        "summary": "Delete Design Asset Semantic Category",
+        "operationId": "delete_design_asset_semantic_category_api_v1_admin_design_assets_semantic_categories__code__delete",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -12384,16 +12839,6 @@
             ],
             "title": "Source Url"
           },
-          "license_status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "approved",
-              "rejected"
-            ],
-            "title": "License Status",
-            "default": "pending"
-          },
           "license_name": {
             "anyOf": [
               {
@@ -12414,6 +12859,65 @@
           "mime_type"
         ],
         "title": "CreateStyleReferenceAssetRequest"
+      },
+      "CreateStyleTemplateRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,63}$",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "prompt_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Prompt Config"
+          },
+          "base_template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Template Id"
+          },
+          "style_kit_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Kit Config"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "CreateStyleTemplateRequest"
       },
       "CreateTenantRequest": {
         "properties": {
@@ -12642,7 +13146,6 @@
             "type": "string",
             "enum": [
               "canonical",
-              "plan_2d",
               "preview_lod1",
               "preview_lod2",
               "ai_control",
@@ -13358,7 +13861,7 @@
         "properties": {
           "profile_version": {
             "type": "string",
-            "const": "design-model-derivation-v1",
+            "const": "design-model-derivation-v2",
             "title": "Profile Version"
           },
           "profile_hash": {
@@ -13516,6 +14019,13 @@
             ],
             "title": "Activation Issue"
           },
+          "style_template_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Style Template Ids"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -13670,6 +14180,13 @@
             ],
             "title": "Activation Issue"
           },
+          "style_template_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Style Template Ids"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -13742,8 +14259,15 @@
         "properties": {
           "schema_version": {
             "type": "string",
-            "const": "design-asset-semantic-categories-v1",
+            "const": "design-asset-semantic-categories-v2",
             "title": "Schema Version"
+          },
+          "layout_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Layout Categories"
           },
           "categories": {
             "items": {
@@ -13761,6 +14285,108 @@
         ],
         "title": "DesignAssetSemanticCategoryCatalogView"
       },
+      "DesignAssetSemanticCategoryCreateRequest": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "layout_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Category"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "DesignAssetSemanticCategoryCreateRequest"
+      },
+      "DesignAssetSemanticCategoryUpdateRequest": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "layout_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Category"
+          },
+          "aliases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliases"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DesignAssetSemanticCategoryUpdateRequest"
+      },
       "DesignAssetSemanticCategoryView": {
         "properties": {
           "code": {
@@ -13770,6 +14396,34 @@
           "label": {
             "type": "string",
             "title": "Label"
+          },
+          "layout_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Category"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "custom": {
+            "type": "boolean",
+            "title": "Custom",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -13999,6 +14653,20 @@
               }
             ],
             "title": "Semantic Category"
+          },
+          "style_template_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Template Ids"
           }
         },
         "additionalProperties": false,
@@ -16979,6 +17647,46 @@
           "message"
         ],
         "title": "ProviderConnectionTestResult"
+      },
+      "PublicStyleTemplate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description"
+        ],
+        "title": "PublicStyleTemplate",
+        "description": "C 端公开契约，不含内部 prompt 配置。"
       },
       "QuantityComparisonResponse": {
         "properties": {
@@ -20124,15 +20832,6 @@
         ],
         "title": "StructureSnapshot"
       },
-      "StyleCode": {
-        "type": "string",
-        "enum": [
-          "modern_minimal",
-          "warm_wood",
-          "light_luxury"
-        ],
-        "title": "StyleCode"
-      },
       "StyleReferenceAsset": {
         "properties": {
           "id": {
@@ -20199,14 +20898,10 @@
             ],
             "title": "Status"
           },
-          "quality_status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "approved",
-              "rejected"
-            ],
-            "title": "Quality Status"
+          "is_cover": {
+            "type": "boolean",
+            "title": "Is Cover",
+            "default": false
           },
           "source_name": {
             "anyOf": [
@@ -20229,15 +20924,6 @@
               }
             ],
             "title": "Source Url"
-          },
-          "license_status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "approved",
-              "rejected"
-            ],
-            "title": "License Status"
           },
           "license_name": {
             "anyOf": [
@@ -20286,10 +20972,8 @@
           "byte_size",
           "revision",
           "status",
-          "quality_status",
           "source_name",
           "source_url",
-          "license_status",
           "license_name",
           "created_at",
           "updated_at"
@@ -20303,7 +20987,8 @@
             "title": "Id"
           },
           "code": {
-            "$ref": "#/components/schemas/StyleCode"
+            "type": "string",
+            "title": "Code"
           },
           "name": {
             "type": "string",
@@ -20321,6 +21006,29 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Prompt Config"
+          },
+          "style_kit_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Kit Config"
+          },
+          "style_kit_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Kit Revision"
           }
         },
         "type": "object",
@@ -20332,7 +21040,37 @@
           "enabled",
           "prompt_config"
         ],
-        "title": "StyleTemplate"
+        "title": "StyleTemplate",
+        "description": "管理端风格模板契约，包含内部 prompt_config 与 StyleKit 配置。"
+      },
+      "StyleTemplateOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "enabled"
+        ],
+        "title": "StyleTemplateOption",
+        "description": "管理端下拉/筛选用的轻量风格选项，仅需认证即可读取。"
       },
       "SuQuantityComponent": {
         "properties": {
@@ -21678,38 +22416,6 @@
             ],
             "title": "Status"
           },
-          "quality_status": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "pending",
-                  "approved",
-                  "rejected"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quality Status"
-          },
-          "license_status": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "pending",
-                  "approved",
-                  "rejected"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "License Status"
-          },
           "license_name": {
             "anyOf": [
               {
@@ -21772,6 +22478,18 @@
               }
             ],
             "title": "Prompt Config"
+          },
+          "style_kit_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Kit Config"
           }
         },
         "type": "object",
