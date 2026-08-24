@@ -56,40 +56,40 @@ POST /api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare
 
 ### 4.1 prepare service
 
-- [ ] 从结构快照加载当前 layout revision，按 selected rooms 运行 solver，得到完整动态 slot；禁止要求客户端预先提供 slot。
-- [ ] 一次构造 `BindingResolverContextV2`、一次加载 ready assets，对所有 slot 确定性解析。
-- [ ] 持久化 `RenderBindingPreparationSnapshot`（完整 slot 集、每 slot 内部 `binding_result_hash`、resolved 钉定 derivation job 的 artifact snapshot、整包 `binding_set_hash`、过期时间），只存 `storage://` 句柄与内部 hash。
-- [ ] 签发单个 render-scope `bnd2` binding-set token（`bnd2.<preparation_id>.<hmac>`）；unresolved 也随快照持久化，后续变 resolved 不影响本次提交。
-- [ ] 执行前后复核 structure/layout/style context；并发变化返回 409 `binding_prepare_context_changed`，不返回混合版本结果。
+- [x] 从结构快照加载当前 layout revision，按 selected rooms 运行 solver，得到完整动态 slot；禁止要求客户端预先提供 slot。（代码级完成）
+- [x] 一次构造 `BindingResolverContextV2`、一次加载 ready assets，对所有 slot 确定性解析。（代码级完成）
+- [x] 持久化 `RenderBindingPreparationSnapshot`（完整 slot 集、每 slot 内部 `binding_result_hash`、resolved 钉定 derivation job 的 artifact snapshot、整包 `binding_set_hash`、过期时间），只存 `storage://` 句柄与内部 hash。（代码级完成）
+- [x] 签发单个 render-scope `bnd2` binding-set token（`bnd2.<preparation_id>.<hmac>`）；unresolved 也随快照持久化，后续变 resolved 不影响本次提交。（代码级完成）
+- [x] 执行前后复核 structure/layout/style context；并发变化返回 409 `binding_prepare_context_changed`，不返回混合版本结果。（代码级完成，P2-2）
 
 ### 4.2 API 与安全出参
 
-- [ ] 新增严格 Pydantic request/response，禁止客户端提交 resolver context/hash 作为真值。
-- [ ] 预览 LOD 只返回签名 URL 和公开内容信息；`ai_control/appearance_ref` hash/path 永不下发。
-- [ ] 多房间响应保持 slot 唯一和稳定排序，完整包含 unresolved。
-- [ ] 增加认证、租户隔离、snapshot/room/style 不存在和跨租户拒绝测试。
+- [x] 新增严格 Pydantic request/response，禁止客户端提交 resolver context/hash 作为真值。（代码级完成）
+- [x] 预览 LOD 只返回签名 URL 和公开内容信息；`ai_control/appearance_ref` hash/path 永不下发。（代码级完成，P1-2 preview URL 用 design_model_storage）
+- [x] 多房间响应保持 slot 唯一和稳定排序，完整包含 unresolved。（代码级完成）
+- [x] 增加认证、租户隔离、snapshot/room/style 不存在和跨租户拒绝测试。（代码级完成）
 
 ### 4.3 CreateRenderJob bnd2 校验（不重解析）
 
-- [ ] 显式 `binding_preparation_token` 分支先校验 token、租户、用户、过期时间与快照 `binding_set_hash`。
-- [ ] 比较 structure、房间范围、layout revision、solver version；重建当前 context 只比较 `resolver_context_hash`，不逐 slot 重解析。
-- [ ] resolved slot 按快照钉定的 asset/version/job 装载 artifact 并比较完整 hash；校验资产仍 active；全部通过后才冻结、扣额度和写 outbox，并在同事务标记 preparation 已消费。
-- [ ] bnd1、layout/manifest preview scope token 返回 `asset_binding_scope_invalid` 或 stale，禁止静默转入 None compat。
-- [ ] `asset_bindings=None` 暂保留并使用 A 阶段完整 context，增加调用计数和 client version 维度。
+- [x] 显式 `binding_preparation_token` 分支先校验 token、租户、用户、过期时间与快照 `binding_set_hash`。（代码级完成，P1-3 重算 binding_set_hash 常量时间比较）
+- [x] 比较 structure、房间范围、layout revision、solver version；重建当前 context 只比较 `resolver_context_hash`，不逐 slot 重解析。（代码级完成，P2-1 solver 身份绑定版本常量）
+- [x] resolved slot 按快照钉定的 asset/version/job 装载 artifact 并比较完整 hash；校验资产仍 active；全部通过后才冻结、扣额度和写 outbox，并在同事务标记 preparation 已消费。（代码级完成，P1-2/P1-5 fail-closed + P1-3 CAS 原子消费）
+- [x] bnd1、layout/manifest preview scope token 返回 `asset_binding_scope_invalid` 或 stale，禁止静默转入 None compat。（代码级完成）
+- [x] `asset_bindings=None` 暂保留并使用 A 阶段完整 context，增加调用计数和 client version 维度。（R1 分支保留兼容）
 
 ### 4.4 旧响应兼容
 
-- [ ] R1 暂不删除 layout/PreviewManifest 的 token 字段，OpenAPI标记 deprecated，并明确其不是 render token。
-- [ ] 新代码不再从 layout/manifest 签发 render scope token；若为 wire compatibility 返回 token，必须使用不可提交的 preview scope。
-- [ ] 当前文档和新测试只从 prepare 获取提交 token，防止兼容字段继续扩散。
+- [x] R1 暂不删除 layout/PreviewManifest 的 token 字段，OpenAPI标记 deprecated，并明确其不是 render token。（R1 分支保留）
+- [x] 新代码不再从 layout/manifest 签发 render scope token；若为 wire compatibility 返回 token，必须使用不可提交的 preview scope。（R1 分支保留）
+- [x] 当前文档和新测试只从 prepare 获取提交 token，防止兼容字段继续扩散。（代码级完成）
 
 ### 4.5 OpenAPI、api-client 与小程序
 
-- [ ] 与 #8 P1 汇总 R1 OpenAPI 候选，集成分支 package version 统一升 0.6.0，不提前单独合入 main或发布稳定包。
-- [ ] 更新 `docs/api/miniapp-integration.md`：选择 style/rooms 后调用 prepare，请求示例必须提交完整 bindings。
-- [ ] 用集成分支生成的本地 tarball/候选包改造小程序，展示 prepare 返回的风格感知资产；stale/409 时自动重新 prepare 一次并提示用户。
-- [ ] 完成本地类型检查、开发者工具、多房间、全 unresolved、布局变更和 style 切换候选验收；稳定包、体验版和生产验收归 P2。
-- [ ] 记录客户端版本和 `asset_bindings=None/bnd1` 指标，为 C 阶段提供退出证据。
+- [x] 与 #8 P1 汇总 R1 OpenAPI 候选，集成分支 package version 统一升 0.6.0，不提前单独合入 main或发布稳定包。（R1 分支已生成 0.6.0）
+- [ ] 更新 `docs/api/miniapp-integration.md`：选择 style/rooms 后调用 prepare，请求示例必须提交完整 bindings。（跨仓/文档，待外部）
+- [ ] 用集成分支生成的本地 tarball/候选包改造小程序，展示 prepare 返回的风格感知资产；stale/409 时自动重新 prepare 一次并提示用户。（跨仓小程序，待外部）
+- [ ] 完成本地类型检查、开发者工具、多房间、全 unresolved、布局变更和 style 切换候选验收；稳定包、体验版和生产验收归 P2。（跨仓小程序，待外部）
+- [ ] 记录客户端版本和 `asset_bindings=None/bnd1` 指标，为 C 阶段提供退出证据。（生产指标，待外部）
 
 ## 5. 验证方式
 

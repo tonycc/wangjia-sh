@@ -2,7 +2,7 @@
 
 - 任务编号：BINDING-CONTEXT-001-C
 - 任务名称：删除 None/bnd1/旧 asset_bindings/layout-manifest token 兼容，强制单个 binding_preparation_token
-- 状态：未开始（设计已改为持久化快照方案，见规格 §5）
+- 状态：进行中（代码级必填切换已完成并回归通过：binding_preparation_token 必填、删除 bnd1/None 重解析/旧逐 slot asset_bindings、测试统一先 prepare；R1 退出指标证据、api-client 0.7.0 稳定发布与跨仓验收待 STYLE-COVER-001-P3 统一执行）
 - 总计划：[两项改造总实施计划](./2026-08-23-style-binding-cover-remediation-rollout-plan.md)
 - 对应规格：[绑定解析上下文与渲染 token 身份贯通设计](../specs/2026-08-23-style-binding-context-propagation-design.md)
 - 前置任务：BINDING-CONTEXT-001-B 完成，R1 客户端退出门禁满足
@@ -35,16 +35,16 @@
 
 ## 4. 实施步骤
 
-- [ ] 保存并审核 R1 退出指标、客户端版本和直接调用方清单，作为切换证据附在本计划。
-- [ ] 将 `binding_preparation_token` 改为必填；缺字段由 Pydantic 返回 422，旧逐 slot `asset_bindings` 字段删除。
-- [ ] 删除 `asset_binding_refs=None`、`resolution_source=server_compat` 和冻结增量重解析代码。
-- [ ] 删除 bnd1 签发/验证分派及兼容测试，只保留 bnd2 render scope。
-- [ ] 删除 `LayoutAssetBinding.binding_token`、PreviewManifest 响应 token subtype及对应动态签发逻辑。
-- [ ] 保留 layout/manifest 内容 binding 和预览 LOD，但文档明确提交 token 只来自 prepare。
-- [ ] 重写单步 Mock adapter/service 测试：先调用共享 preparation service 获取动态 slot，再创建 RenderJob；禁止为了测试恢复 optional DTO。
-- [ ] 清理 metrics 中仅用于兼容窗口的 None/bnd1 统计，保留 stale/scope/result/artifact 原因指标。
-- [ ] 与 #8 P3 汇总 R2 OpenAPI 候选，将集成分支 package version 从 0.6.0 升 0.7.0，重新生成客户端并准备小程序升级分支；不在本任务单独发布稳定包。
-- [ ] 执行全量后端、契约和跨仓回归，更新计划与规格状态。
+- [ ] 保存并审核 R1 退出指标、客户端版本和直接调用方清单，作为切换证据附在本计划。（生产指标，待外部）
+- [x] 将 `binding_preparation_token` 改为必填；缺字段由 Pydantic 返回 422，旧逐 slot `asset_bindings` 字段删除。（代码级完成，R2 分支）
+- [x] 删除 `asset_binding_refs=None`、`resolution_source=server_compat` 和冻结增量重解析代码。（代码级完成，R2 分支）
+- [x] 删除 bnd1 签发/验证分派及兼容测试，只保留 bnd2 render scope。（代码级完成，R2 分支）
+- [x] 删除 `LayoutAssetBinding.binding_token`、PreviewManifest 响应 token subtype及对应动态签发逻辑。（代码级完成，R2 分支）
+- [x] 保留 layout/manifest 内容 binding 和预览 LOD，但文档明确提交 token 只来自 prepare。（代码级完成，R2 分支）
+- [x] 重写单步 Mock adapter/service 测试：先调用共享 preparation service 获取动态 slot，再创建 RenderJob；禁止为了测试恢复 optional DTO。（代码级完成，R2 分支；eval_lib 同步适配）
+- [x] 清理 metrics 中仅用于兼容窗口的 None/bnd1 统计，保留 stale/scope/result/artifact 原因指标。（代码级完成，R2 分支）
+- [x] 与 #8 P3 汇总 R2 OpenAPI 候选，将集成分支 package version 从 0.6.0 升 0.7.0，重新生成客户端并准备小程序升级分支；不在本任务单独发布稳定包。（R2 分支已生成 0.7.0；稳定包发布与跨仓升级待 P3）
+- [ ] 执行全量后端、契约和跨仓回归，更新计划与规格状态。（后端全量 2582 passed/ruff/drift/version gate 已通过；跨仓小程序验收待外部）
 
 ## 5. 验证方式
 
