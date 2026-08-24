@@ -17,12 +17,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.storage import Storage, StorageObjectNotFoundError, normalize_storage_path
 from app.db import models as db_models
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
+from app.domains.styles.audit import record_style_audit_isolated
 from app.domains.styles.image_normalization import (
     StyleImageValidationError,
     normalize_style_image,
@@ -76,10 +77,17 @@ def cover_object_path(style_template_id: str, content_hash: str) -> str:
 
 
 class StyleCoverService:
-    def __init__(self, db_session: Session, storage: Storage) -> None:
+    def __init__(
+        self,
+        db_session: Session,
+        storage: Storage,
+        audit_session_factory: sessionmaker[Session] | None = None,
+    ) -> None:
         self.db_session = db_session
         self.storage = storage
         self._audit = IdentityAuditService(db_session)
+        # P2-1：失败/冲突审计走独立事务（不被业务回滚）；成功审计留业务事务
+        self._audit_session_factory = audit_session_factory
 
     # ------------------------------------------------------------------
     # 读取
@@ -116,24 +124,58 @@ class StyleCoverService:
         trace_id: str,
     ) -> CoverSetResult:
         if not (license_name or "").strip():
+            self._record(
+                action="style_template.cover.set",
+                result="failure",
+                error_code="style_cover_validation_failed",
+                target_id=style_template_id,
+                identity_user_id=identity_user_id,
+                client_id=client_id,
+                client_type=client_type,
+                trace_id=trace_id,
+            )
             raise StyleCoverValidationError("必须提供版权/授权声明 license_name")
 
         try:
             png, width, height = normalize_style_image(image_base64, mime_type)
         except StyleImageValidationError as exc:
+            self._record(
+                action="style_template.cover.set",
+                result="failure",
+                error_code="style_cover_validation_failed",
+                target_id=style_template_id,
+                identity_user_id=identity_user_id,
+                client_id=client_id,
+                client_type=client_type,
+                trace_id=trace_id,
+            )
             raise StyleCoverValidationError(str(exc)) from exc
         content_hash = style_image_content_hash(png)
         byte_size = len(png)
         object_path = cover_object_path(style_template_id, content_hash)
 
         # 1) 先完成不可变对象写入；同路径已存在则 stat 核验后复用（幂等）。
-        self._put_or_reuse_object(
-            object_path=object_path,
-            png=png,
-            content_hash=content_hash,
-            style_template_id=style_template_id,
-            byte_size=byte_size,
-        )
+        created_new = False
+        try:
+            created_new = self._put_or_reuse_object(
+                object_path=object_path,
+                png=png,
+                content_hash=content_hash,
+                style_template_id=style_template_id,
+                byte_size=byte_size,
+            )
+        except StyleCoverStorageError:
+            self._record(
+                action="style_template.cover.set",
+                result="failure",
+                error_code="style_cover_storage_failed",
+                target_id=style_template_id,
+                identity_user_id=identity_user_id,
+                client_id=client_id,
+                client_type=client_type,
+                trace_id=trace_id,
+            )
+            raise
 
         # 2) 锁模板行，CAS 校验后切换指针并写审计。
         template = self.db_session.scalars(
@@ -142,10 +184,24 @@ class StyleCoverService:
             .with_for_update()
         ).first()
         if template is None:
+            # P2-4：模板不存在 → DB 不提交，补偿删除本次新建对象（防 GC 盲区孤儿）
+            self._cleanup_new_object(object_path, created_new)
+            self._record(
+                action="style_template.cover.set",
+                result="failure",
+                error_code="style_template_not_found",
+                target_id=style_template_id,
+                identity_user_id=identity_user_id,
+                client_id=client_id,
+                client_type=client_type,
+                trace_id=trace_id,
+            )
             raise StyleCoverNotFoundError(style_template_id)
 
         current_hash = self.active_cover_hash(template)
         if current_hash != expected_cover_content_hash:
+            # P2-4：CAS 冲突 → DB 不提交，补偿删除本次新建对象
+            self._cleanup_new_object(object_path, created_new)
             self._record(
                 action="style_template.cover.set",
                 result="conflict",
@@ -281,7 +337,8 @@ class StyleCoverService:
         content_hash: str,
         style_template_id: str,
         byte_size: int,
-    ) -> None:
+    ) -> bool:
+        """写入或复用对象；返回 True=本次新建，False=同路径幂等复用。"""
         metadata = {
             "sha256": content_hash,
             "style-template-id": style_template_id,
@@ -294,7 +351,8 @@ class StyleCoverService:
         except Exception as exc:  # backend error
             raise StyleCoverStorageError(f"stat 封面对象失败: {exc}") from exc
 
-        if existing is None:
+        created_new = existing is None
+        if created_new:
             try:
                 self.storage.put_bytes(
                     object_path, "image/png", png, metadata=metadata
@@ -314,6 +372,22 @@ class StyleCoverService:
             raise StyleCoverStorageError(f"封面对象类型不符: {stat.content_type}")
         if stat.metadata.get("sha256") != content_hash:
             raise StyleCoverStorageError("封面对象 sha256 metadata 不符")
+        return created_new
+
+    def _cleanup_new_object(self, object_path: str, created_new: bool) -> None:
+        """P2-4：DB 未提交（模板不存在/CAS 冲突）时补偿删除本次新建对象。
+
+        仅当本次确实新建（created_new）才删除；幂等复用的对象可能被其它
+        active/历史引用，不得触碰。删除失败仅告警，不掩盖原始异常。
+        """
+        if not created_new:
+            return
+        try:
+            self.storage.delete_object(object_path)
+        except StorageObjectNotFoundError:
+            pass
+        except Exception:
+            _logger.warning("cover 孤儿对象补偿删除失败 path=%s", object_path, exc_info=True)
 
     def _get_or_create_asset(
         self,
@@ -381,6 +455,22 @@ class StyleCoverService:
         payload_diff: dict | None = None,
         error_code: str | None = None,
     ) -> None:
+        # P2-1：非 success 结果（conflict/failure）走独立事务，避免业务回滚带走审计；
+        # success 结果与业务同事务（保证原子性）。
+        if result != "success" and self._audit_session_factory is not None:
+            record_style_audit_isolated(
+                self._audit_session_factory,
+                action=action,
+                result=result,
+                target_id=target_id,
+                identity_user_id=identity_user_id,
+                client_id=client_id,
+                client_type=client_type,
+                trace_id=trace_id,
+                payload_diff=payload_diff,
+                error_code=error_code,
+            )
+            return
         self._audit.record_event(
             subject_scope=SubjectScope.PLATFORM,
             identity_user_id=identity_user_id,

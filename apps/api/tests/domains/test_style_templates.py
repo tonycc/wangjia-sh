@@ -483,3 +483,66 @@ def test_public_templates_include_cover_image_url(db_session: Session) -> None:
     assert modern.cover_content_hash == "a" * 64
     for t in others:
         assert t.cover_image_url is None
+
+
+def _template_audit_events(db_session):
+    from app.domains.identity.models import IdentityAuditEvent
+
+    return [
+        e
+        for e in db_session.scalars(select(IdentityAuditEvent)).all()
+        if e.target_type == "style_template"
+    ]
+
+
+def _auth():
+    from app.domains.styles.service import TemplateAuditContext
+
+    return TemplateAuditContext(
+        identity_user_id="iu-1", client_id="admin-web",
+        client_type="web", trace_id="trace-1",
+    )
+
+
+def test_create_template_records_audit(db_session: Session) -> None:
+    # P1-4：全局模板创建写 create 审计（同事务）
+    service = StyleTemplateService(db_session=db_session)
+    created = service.create_template(
+        CreateStyleTemplateRequest(
+            code=f"audit_{uuid.uuid4().hex[:8]}", name="审计模板",
+            description="d", enabled=True, prompt_config={},
+        ),
+        commit=True,
+        auth=_auth(),
+    )
+    events = _template_audit_events(db_session)
+    creates = [e for e in events if e.action == "style_template.create"]
+    assert len(creates) == 1
+    assert creates[0].target_id == created.id
+    assert creates[0].result == "success"
+    assert creates[0].identity_user_id == "iu-1"
+
+
+def test_update_template_records_update_and_disable_audit(db_session: Session) -> None:
+    # P1-4：update 记 update 审计；enabled 变化单独记 enable/disable 审计
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+    service.update_template(
+        "style-modern-minimal",
+        UpdateStyleTemplateRequest(name="新名称", enabled=False),
+        commit=True,
+        auth=_auth(),
+    )
+    events = _template_audit_events(db_session)
+    actions = {e.action for e in events}
+    assert "style_template.update" in actions
+    assert "style_template.disable" in actions
+    # 再启用 → enable 审计
+    service.update_template(
+        "style-modern-minimal",
+        UpdateStyleTemplateRequest(enabled=True),
+        commit=True,
+        auth=_auth(),
+    )
+    actions2 = {e.action for e in _template_audit_events(db_session)}
+    assert "style_template.enable" in actions2

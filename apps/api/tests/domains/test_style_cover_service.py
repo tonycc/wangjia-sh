@@ -80,11 +80,23 @@ def _png(color=(10, 20, 30)) -> str:
 
 
 @pytest.fixture
-def db_session() -> Session:
-    engine = create_engine("sqlite:///:memory:")
+def db_session_factory():
+    # StaticPool 共享连接：独立审计事务（P2-1）与业务 session 可见同一内存库
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    session = factory()
+    yield factory
+
+
+@pytest.fixture
+def db_session(db_session_factory) -> Session:
+    session = db_session_factory()
     try:
         yield session
     finally:
@@ -239,3 +251,108 @@ def test_cover_asset_isolated_from_ai_reference_selection(db_session, template_i
         )
     ).all()
     assert leak == []
+
+
+def _audit_events(factory):
+    from app.domains.identity.models import IdentityAuditEvent
+
+    s = factory()
+    try:
+        return s.scalars(select(IdentityAuditEvent)).all()
+    finally:
+        s.close()
+
+
+def test_conflict_audit_persists_via_isolated_transaction(
+    db_session, db_session_factory, template_id
+):
+    # P2-1：冲突审计走独立事务，业务 rollback 后审计仍落库
+    storage = _MemoryStorage()
+    svc = StyleCoverService(
+        db_session=db_session,
+        storage=storage,
+        audit_session_factory=db_session_factory,
+    )
+    _set(svc, template_id, (8, 8, 8), None)
+    db_session.commit()
+    with pytest.raises(StyleCoverConflictError):
+        _set(svc, template_id, (9, 9, 9), None)  # stale expected → conflict
+    db_session.rollback()  # 模拟请求级回滚
+    events = [
+        e for e in _audit_events(db_session_factory)
+        if e.action == "style_template.cover.set"
+    ]
+    results = {e.result for e in events}
+    assert "success" in results
+    assert "conflict" in results  # 冲突审计未被回滚
+
+
+def test_orphan_object_compensated_on_template_not_found(
+    db_session, db_session_factory
+):
+    # P2-4：模板不存在 → 本次新建对象被补偿删除，不留 GC 盲区孤儿
+    storage = _MemoryStorage()
+    svc = StyleCoverService(
+        db_session=db_session,
+        storage=storage,
+        audit_session_factory=db_session_factory,
+    )
+    from app.domains.styles.cover_service import StyleCoverNotFoundError
+
+    with pytest.raises(StyleCoverNotFoundError):
+        _set(svc, "missing-template", (11, 11, 11), None)
+    # 新建对象已被补偿删除
+    assert storage.objects == {}
+
+
+def test_orphan_object_compensated_on_conflict(
+    db_session, db_session_factory, template_id
+):
+    # P2-4：CAS 冲突 → 本次新建对象被补偿删除
+    storage = _MemoryStorage()
+    svc = StyleCoverService(
+        db_session=db_session,
+        storage=storage,
+        audit_session_factory=db_session_factory,
+    )
+    r1 = _set(svc, template_id, (12, 12, 12), None)
+    db_session.commit()
+    before = set(storage.objects.keys())
+    with pytest.raises(StyleCoverConflictError):
+        _set(svc, template_id, (13, 13, 13), None)  # 新对象 + stale expected
+    after = set(storage.objects.keys())
+    assert after == before  # 冲突新建对象已补偿，无新增孤儿
+    assert r1.object_path in storage.objects  # 原对象保留
+
+
+def test_failure_audit_on_validation_and_storage(
+    db_session, db_session_factory, template_id
+):
+    # P2-1：图片校验与 storage 失败均记录 failure 审计
+    from app.domains.styles.cover_service import StyleCoverValidationError
+
+    storage = _MemoryStorage()
+    svc = StyleCoverService(
+        db_session=db_session,
+        storage=storage,
+        audit_session_factory=db_session_factory,
+    )
+    # license 缺失 → validation failure
+    with pytest.raises(StyleCoverValidationError):
+        svc.set_cover(
+            style_template_id=template_id, image_base64=_png((1, 2, 3)),
+            mime_type="image/png", expected_cover_content_hash=None,
+            source_name=None, source_url=None, license_name=None,
+            identity_user_id=None, client_id="c", client_type="web", trace_id="t",
+        )
+    # storage 失败
+    storage.fail_put = True
+    with pytest.raises(StyleCoverStorageError):
+        _set(svc, template_id, (2, 3, 4), None)
+    events = [
+        e for e in _audit_events(db_session_factory)
+        if e.action == "style_template.cover.set" and e.result == "failure"
+    ]
+    codes = {e.error_code for e in events}
+    assert "style_cover_validation_failed" in codes
+    assert "style_cover_storage_failed" in codes

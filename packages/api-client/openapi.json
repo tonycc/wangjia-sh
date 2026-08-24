@@ -20870,7 +20870,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 128
               },
               {
                 "type": "null"
@@ -20882,7 +20882,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 1024
+                "maxLength": 512
               },
               {
                 "type": "null"
@@ -20894,7 +20894,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 128
               },
               {
                 "type": "null"
@@ -20906,7 +20906,8 @@
         "type": "object",
         "required": [
           "image_base64",
-          "mime_type"
+          "mime_type",
+          "expected_cover_content_hash"
         ],
         "title": "SetStyleCoverRequest",
         "description": "PUT /platform/style-templates/{id}/cover。\n\nexpected_cover_content_hash 必填但可为 null，作为 CAS 前置条件：\n当前无封面传 null，有封面传页面读取到的当前 hash；不符返回 409。"

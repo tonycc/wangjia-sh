@@ -61,6 +61,18 @@ class PrepareRenderRequest(BaseModel):
     # 逐空间渲染:None=整户所有房间；非空=只 prepare 这些 structure_room_id。
     structure_room_ids: list[str] | None = None
 
+    @model_validator(mode="after")
+    def validate_unique_room_ids(self) -> "PrepareRenderRequest":
+        # P2-6：去空白 + 重复校验，与 CreateRenderJobRequest 一致
+        selected = [
+            room_id.strip()
+            for room_id in (self.structure_room_ids or [])
+            if room_id.strip()
+        ]
+        if len(selected) != len(set(selected)):
+            raise ValueError("structure_room_ids must not contain duplicates")
+        return self
+
 
 class PrepareSlotBinding(BaseModel):
     """prepare 返回的公开 slot 绑定（只含展示字段与签名预览 URL；不含内部 hash）。"""

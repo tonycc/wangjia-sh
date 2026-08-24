@@ -1,6 +1,7 @@
 import logging
 import uuid
 from copy import deepcopy
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -40,10 +41,50 @@ class StyleTemplateBaseNotFoundError(ValueError):
     pass
 
 
+@dataclass(frozen=True)
+class TemplateAuditContext:
+    """平台模板写操作审计上下文（P1-4）：subject 身份与追踪。"""
+
+    identity_user_id: str | None
+    client_id: str
+    client_type: str
+    trace_id: str
+
+
 class StyleTemplateService:
     def __init__(self, db_session: Session, storage: Storage | None = None) -> None:
         self.db_session = db_session
         self.storage = storage
+
+    def _audit(
+        self,
+        *,
+        action: str,
+        target_id: str,
+        result: str,
+        auth: "TemplateAuditContext | None",
+        payload_diff: dict | None = None,
+        error_code: str | None = None,
+    ) -> None:
+        """P1-4：全局模板写操作审计，与业务修改同一请求事务。"""
+        if auth is None:
+            return
+        from app.domains.identity.audit_schemas import SubjectScope
+        from app.domains.identity.audit_service import IdentityAuditService
+
+        IdentityAuditService(self.db_session).record_event(
+            subject_scope=SubjectScope.PLATFORM,
+            identity_user_id=auth.identity_user_id,
+            client_id=auth.client_id,
+            client_type=auth.client_type,
+            action=action,
+            target_type="style_template",
+            target_id=target_id,
+            payload_diff=payload_diff,
+            result=result,
+            error_code=error_code,
+            trace_id=auth.trace_id,
+        )
 
     # 读路径不触发 seed；默认模板由应用 lifespan 启动钩子保证落库。
     def list_all_templates(self) -> list[StyleTemplate]:
@@ -111,6 +152,7 @@ class StyleTemplateService:
         self,
         request: CreateStyleTemplateRequest,
         commit: bool = True,
+        auth: "TemplateAuditContext | None" = None,
     ) -> StyleTemplate:
         base_kit = self._resolve_base_kit(request)
         if request.style_kit_config is not None:
@@ -133,6 +175,18 @@ class StyleTemplateService:
         # StyleKit：以基底 kit 复制并叠加本次 prompt 快照，同事务写 hash/revision
         kit = with_prompt_compat(base_kit, deepcopy(template.prompt_config))
         apply_style_kit_to_template(template, parse_style_kit_config(kit), bump_revision=True)
+        # P1-4：create 审计与业务同事务
+        self._audit(
+            action="style_template.create",
+            target_id=template.id,
+            result="success",
+            auth=auth,
+            payload_diff={
+                "code": template.code,
+                "name": template.name,
+                "enabled": template.enabled,
+            },
+        )
         if commit:
             self.db_session.commit()
         else:
@@ -155,29 +209,63 @@ class StyleTemplateService:
         template_id: str,
         request: UpdateStyleTemplateRequest,
         commit: bool = True,
+        auth: "TemplateAuditContext | None" = None,
     ) -> StyleTemplate:
         template = self.db_session.get(db_models.StyleTemplate, template_id)
         if template is None:
             raise StyleTemplateNotFoundError(template_id)
 
-        if request.name is not None:
+        changes: dict = {}
+        if request.name is not None and request.name != template.name:
+            changes["name"] = {"old": template.name, "new": request.name}
             template.name = request.name
-        if request.description is not None:
+        if request.description is not None and request.description != template.description:
+            changes["description"] = {
+                "old": template.description,
+                "new": request.description,
+            }
             template.description = request.description
-        if request.enabled is not None:
+        enabled_change: dict | None = None
+        if request.enabled is not None and request.enabled != template.enabled:
+            enabled_change = {"old": template.enabled, "new": request.enabled}
             template.enabled = request.enabled
         try:
             if request.prompt_config is not None:
+                if request.prompt_config != template.prompt_config:
+                    changes["prompt_config"] = "updated"
                 template.prompt_config = request.prompt_config
             if request.style_kit_config is not None:
                 # 显式替换 StyleKit：叠加（可能刚更新的）prompt 快照，校验后落库
                 self._replace_style_kit(template, request.style_kit_config)
+                changes["style_kit_config"] = "updated"
             elif request.prompt_config is not None:
                 self._sync_style_kit_with_prompt(template)
         except StyleKitError:
             if commit:
                 self.db_session.rollback()
             raise
+
+        # P1-4：enable/disable 单独审计动作；其余字段变化记 update（同事务）
+        if enabled_change is not None:
+            self._audit(
+                action=(
+                    "style_template.enable"
+                    if enabled_change["new"]
+                    else "style_template.disable"
+                ),
+                target_id=template.id,
+                result="success",
+                auth=auth,
+                payload_diff={"enabled": enabled_change},
+            )
+        if changes:
+            self._audit(
+                action="style_template.update",
+                target_id=template.id,
+                result="success",
+                auth=auth,
+                payload_diff=changes,
+            )
 
         if commit:
             self.db_session.commit()

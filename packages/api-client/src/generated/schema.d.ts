@@ -5562,7 +5562,7 @@ export interface components {
              */
             mime_type: "image/png" | "image/jpeg" | "image/webp";
             /** Expected Cover Content Hash */
-            expected_cover_content_hash?: string | null;
+            expected_cover_content_hash: string | null;
             /** Source Name */
             source_name?: string | null;
             /** Source Url */

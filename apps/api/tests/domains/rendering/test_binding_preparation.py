@@ -658,4 +658,153 @@ def test_freeze_rejects_artifact_identity_drift(db_session, monkeypatch) -> None
     assert exc.value.code == "asset_binding_stale"
 
 
+def _prepare_resolved(db_session, monkeypatch):
+    """prepare 得到 resolved 快照 + 该房间 layout，供漂移测试复用。"""
+    from app.domains.scenes.freezing import _resolve_scene_slot_bindings_from_snapshot  # noqa: F401
+
+    _seed_structure(db_session)
+    _seed_template(db_session)
+    seed_ready_asset(db_session, tenant_id="t1", asset_id="a1")
+    _mock_model(monkeypatch, _room_model())
+    service = BindingPreparationService(db_session)
+    snapshot, _ = service.prepare(
+        user_id="u1",
+        tenant_id="t1",
+        structure_snapshot_id="snap1",
+        style_template_id="style-a",
+        structure_room_ids=None,
+    )
+    db_session.commit()
+    resolved = [r for r in snapshot.slot_bindings_json if r["status"] == "resolved"]
+    assert resolved, "expected at least one resolved slot from prepare"
+    room_id = resolved[0]["room_id"]
+    slot_ids = [r["slot_id"] for r in snapshot.slot_bindings_json if r["room_id"] == room_id]
+    return snapshot, room_id, _layout(*slot_ids)
+
+
+def test_freeze_rejects_active_version_switch_drift(db_session, monkeypatch) -> None:
+    """P1-3：钉定后切换 active_version → 生效 version 漂移 → asset_binding_stale。"""
+    from app.domains.design_assets.models import DesignAsset
+    from app.domains.scenes.freezing import (
+        SceneSpecFreezeError,
+        _resolve_scene_slot_bindings_from_snapshot,
+    )
+
+    snapshot, room_id, layout = _prepare_resolved(db_session, monkeypatch)
+    # 切换生效版本：新 version + 成功 job + artifacts，active_version_id 指向新版本
+    asset = db_session.get(DesignAsset, "a1")
+    asset.active_version_id = "version-a1-v2"
+    from app.domains.design_assets.artifact_profiles import (
+        DERIVATION_PROFILE_VERSION,
+        derivation_profile_hash,
+    )
+    from app.domains.design_assets.models import (
+        DesignAssetArtifact,
+        DesignAssetDerivationJob,
+        DesignAssetVersion,
+    )
+
+    profile_hash = derivation_profile_hash()
+    db_session.add(
+        DesignAssetVersion(
+            id="version-a1-v2", tenant_id="t1", design_asset_id="a1",
+            content_version="v2", status="active", license_status="verified",
+            quality_status="passed", source_uri="https://example.com/sofa2.glb",
+            width_mm=2000.0, depth_mm=900.0, height_mm=800.0,
+            default_orientation_deg=0.0, canonical_frame_version=1,
+            source_to_canonical_matrix_json=[1.0]*16,
+            canonical_bounds_json={"min_m": [0, 0, 0], "max_m": [1, 1, 1]},
+            canonical_forward_axis="+Z",
+        )
+    )
+    db_session.add(
+        DesignAssetDerivationJob(
+            id="job-a1-v2", tenant_id="t1", design_asset_id="a1",
+            design_asset_version_id="version-a1-v2", status="awaiting_review",
+            current_stage="awaiting_review", source_object_path="sources/sofa2.fbx",
+            source_content_hash="d"*64, profile_version=DERIVATION_PROFILE_VERSION,
+            profile_hash=profile_hash, idempotency_key="idem-a1-v2", attempt_count=1,
+        )
+    )
+    for purpose, fmt, size in [("canonical", "glb", 5), ("preview_lod1", "glb", 2)]:
+        db_session.add(
+            DesignAssetArtifact(
+                id=f"artifact-v2-{purpose}", tenant_id="t1", design_asset_id="a1",
+                design_asset_version_id="version-a1-v2", derivation_job_id="job-a1-v2",
+                purpose=purpose, variant="default", format=fmt,
+                object_path=f"assets/v2/{purpose}.{fmt}", mime_type="model/gltf-binary",
+                content_hash="e"*64, byte_size=size,
+                profile_version=DERIVATION_PROFILE_VERSION, profile_hash=profile_hash,
+                quality_status="passed",
+            )
+        )
+    db_session.commit()
+
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        _resolve_scene_slot_bindings_from_snapshot(
+            db_session,
+            tenant_id="t1",
+            layout=layout,
+            room_id=room_id,
+            snapshot_records=snapshot.slot_bindings_json,
+        )
+    assert exc.value.code == "asset_binding_stale"
+
+
+def test_freeze_rejects_newer_derivation_job_drift(db_session, monkeypatch) -> None:
+    """P1-3：同 version 产生更新成功 job → 生效 derivation_job 漂移 → stale。"""
+    from datetime import UTC, datetime, timedelta
+
+    from app.domains.design_assets.artifact_profiles import (
+        DERIVATION_PROFILE_VERSION,
+        derivation_profile_hash,
+    )
+    from app.domains.design_assets.models import (
+        DesignAssetArtifact,
+        DesignAssetDerivationJob,
+    )
+    from app.domains.scenes.freezing import (
+        SceneSpecFreezeError,
+        _resolve_scene_slot_bindings_from_snapshot,
+    )
+
+    snapshot, room_id, layout = _prepare_resolved(db_session, monkeypatch)
+    # 同 version 新增一条 finished_at 更新的成功 job + artifacts → _pick_job 选新 job
+    profile_hash = derivation_profile_hash()
+    newer = datetime.now(UTC) + timedelta(days=1)
+    db_session.add(
+        DesignAssetDerivationJob(
+            id="job-a1-newer", tenant_id="t1", design_asset_id="a1",
+            design_asset_version_id="version-a1", status="awaiting_review",
+            current_stage="awaiting_review", source_object_path="sources/sofa3.fbx",
+            source_content_hash="f"*64, profile_version=DERIVATION_PROFILE_VERSION,
+            profile_hash=profile_hash, idempotency_key="idem-a1-newer", attempt_count=1,
+            finished_at=newer,
+        )
+    )
+    for purpose, fmt, size in [("canonical", "glb", 5), ("preview_lod1", "glb", 2)]:
+        db_session.add(
+            DesignAssetArtifact(
+                id=f"artifact-newer-{purpose}", tenant_id="t1", design_asset_id="a1",
+                design_asset_version_id="version-a1", derivation_job_id="job-a1-newer",
+                purpose=purpose, variant="default", format=fmt,
+                object_path=f"assets/newer/{purpose}.{fmt}", mime_type="model/gltf-binary",
+                content_hash="0"*64, byte_size=size,
+                profile_version=DERIVATION_PROFILE_VERSION, profile_hash=profile_hash,
+                quality_status="passed",
+            )
+        )
+    db_session.commit()
+
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        _resolve_scene_slot_bindings_from_snapshot(
+            db_session,
+            tenant_id="t1",
+            layout=layout,
+            room_id=room_id,
+            snapshot_records=snapshot.slot_bindings_json,
+        )
+    assert exc.value.code == "asset_binding_stale"
+
+
 

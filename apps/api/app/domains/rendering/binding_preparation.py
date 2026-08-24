@@ -382,6 +382,7 @@ class BindingPreparationService:
             "status": "resolved" if resolved else "unresolved",
             "reason_code": None if resolved else binding.reason_code,
             "design_asset_id": binding.design_asset_id if resolved else None,
+            "design_asset_code": None,
             "design_asset_version_id": None,
             "derivation_job_id": None,
             "profile_hash": None,
@@ -396,6 +397,7 @@ class BindingPreparationService:
             record["status"] = "unresolved"
             record["reason_code"] = "asset_not_ready"
             return record
+        record["design_asset_code"] = asset.code
         job_id = binding.derivation_job_id
         snapshot = (
             resolve_snapshot_for_derivation_job(self.db_session, asset, job_id)
@@ -489,5 +491,13 @@ class BindingPreparationService:
             raise BindingPreparationError(
                 "no_renderable_rooms",
                 f"no renderable rooms matched selection: {sorted(wanted)}",
+            )
+        # P2-6：wanted 与实际选中必须完全一致，部分无效房间不得静默丢弃
+        selected_ids = {room.id for room in selected}
+        missing = wanted - selected_ids
+        if missing:
+            raise BindingPreparationError(
+                "structure_room_not_found",
+                f"rooms not found or not renderable: {sorted(missing)}",
             )
         return selected

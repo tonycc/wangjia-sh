@@ -346,3 +346,56 @@ def test_platform_cover_clear_missing_if_match(db_session_factory, storage):
     tid = _first_template_id(db_session_factory)
     resp = client.delete(f"/api/v1/platform/style-templates/{tid}/cover")
     assert resp.status_code == 422
+
+
+def test_platform_cover_set_missing_expected_hash_returns_422(
+    db_session_factory, storage
+):
+    # P2-2：expected_cover_content_hash 必填可空，省略字段 → 422
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    tid = _first_template_id(db_session_factory)
+    resp = client.put(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        json={
+            "image_base64": _valid_png_base64(),
+            "mime_type": "image/png",
+            "license_name": "内部授权",
+            # 省略 expected_cover_content_hash
+        },
+    )
+    assert resp.status_code == 422
+
+
+def test_platform_cover_set_source_field_max_length(db_session_factory, storage):
+    # P2-3：source_name/source_url/license_name 与 DB 列长度对齐（128/512/128）
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    tid = _first_template_id(db_session_factory)
+    base = {
+        "image_base64": _valid_png_base64(),
+        "mime_type": "image/png",
+        "expected_cover_content_hash": None,
+        "license_name": "内部授权",
+    }
+    # 边界内：128/512/128 通过
+    ok = client.put(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        json={
+            **base,
+            "source_name": "n" * 128,
+            "source_url": "u" * 512,
+            "license_name": "l" * 128,
+        },
+    )
+    assert ok.status_code == 200, ok.text
+    # 超界：source_name 129 → 422
+    over = client.put(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        json={**base, "source_name": "n" * 129},
+    )
+    assert over.status_code == 422
+    # 超界：source_url 513 → 422
+    over_url = client.put(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        json={**base, "source_url": "u" * 513},
+    )
+    assert over_url.status_code == 422

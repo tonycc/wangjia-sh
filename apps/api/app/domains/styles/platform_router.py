@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.logging import get_current_trace_id, new_trace_id
 from app.core.storage import build_storage
-from app.db.session import get_db_session
+from app.db.session import SessionLocal, get_db_session
 from app.domains.identity.dependencies import (
     CurrentSubject,
     require_platform_permission,
@@ -54,7 +54,12 @@ def _get_cover_service(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> StyleCoverService:
-    return StyleCoverService(db_session=db, storage=build_storage(settings))
+    # audit_session_factory：失败/冲突审计走独立事务（P2-1），不被业务回滚
+    return StyleCoverService(
+        db_session=db,
+        storage=build_storage(settings),
+        audit_session_factory=SessionLocal,
+    )
 
 
 def _trace_id() -> str:
@@ -82,12 +87,21 @@ def list_style_templates(
 def create_style_template(
     body: CreateStyleTemplateRequest,
     svc: Annotated[StyleTemplateService, Depends(_get_style_template_service)],
-    _subject: Annotated[
+    subject: Annotated[
         CurrentSubject, Depends(require_platform_permission("platform:style:manage"))
     ],
 ) -> StyleTemplate:
+    from app.domains.styles.service import TemplateAuditContext
+
+    # P1-4：commit=False，审计与业务同一请求事务，由 get_db_session 统一提交
+    auth = TemplateAuditContext(
+        identity_user_id=subject.identity_user_id,
+        client_id=subject.client_id,
+        client_type=subject.client_type,
+        trace_id=_trace_id(),
+    )
     try:
-        return svc.create_template(body, commit=True)
+        return svc.create_template(body, commit=False, auth=auth)
     except StyleTemplateCodeConflictError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -113,12 +127,20 @@ def update_style_template(
     template_id: str,
     body: UpdateStyleTemplateRequest,
     svc: Annotated[StyleTemplateService, Depends(_get_style_template_service)],
-    _subject: Annotated[
+    subject: Annotated[
         CurrentSubject, Depends(require_platform_permission("platform:style:manage"))
     ],
 ) -> StyleTemplate:
+    from app.domains.styles.service import TemplateAuditContext
+
+    auth = TemplateAuditContext(
+        identity_user_id=subject.identity_user_id,
+        client_id=subject.client_id,
+        client_type=subject.client_type,
+        trace_id=_trace_id(),
+    )
     try:
-        return svc.update_template(template_id, body, commit=True)
+        return svc.update_template(template_id, body, commit=False, auth=auth)
     except StyleTemplateNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
     except StyleKitError as exc:

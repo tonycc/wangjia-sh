@@ -194,6 +194,10 @@ def test_prepare_route_returns_token_and_slots(ctx, monkeypatch) -> None:
     assert body["style_template_id"] == "style-1"
     assert isinstance(body["layout_revision"], int)
     assert len(body["slot_bindings"]) >= 1
+    # P2-7：resolved slot 的 design_asset_code 应来自资产 code（不再恒为 null）
+    resolved = [s for s in body["slot_bindings"] if s["status"] == "resolved"]
+    assert resolved, "expected at least one resolved slot"
+    assert resolved[0]["design_asset_code"] == "sofa"
     # 安全出参：不含内部 binding_result_hash/binding_set_hash/object_path
     assert "binding_result_hash" not in body["slot_bindings"][0]
     assert "binding_set_hash" not in body
@@ -301,3 +305,36 @@ def test_create_job_with_preparation_token_freezes_from_snapshot(ctx, monkeypatc
         )
     assert exc.value.code == "binding_preparation_consumed"
     db.close()
+
+
+def test_prepare_route_rejects_partial_invalid_rooms(ctx, monkeypatch) -> None:
+    # P2-6：请求含有效+不存在房间 → 拒绝，不静默丢弃
+    _mock_model(monkeypatch)
+    session = _login(ctx["client"])
+    db = ctx["session_factory"]()
+    _seed_structure_and_style(db, DEFAULT_TENANT_ID)
+    seed_ready_asset(db, tenant_id=DEFAULT_TENANT_ID, asset_id="a1")
+    db.close()
+
+    resp = ctx["client"].post(
+        "/api/v1/structure-snapshots/struct-1/render-bindings/prepare",
+        headers=_headers(session),
+        json={"style_template_id": "style-1", "structure_room_ids": ["r1", "ghost"]},
+    )
+    assert resp.status_code in (404, 422), resp.text
+
+
+def test_prepare_route_rejects_duplicate_room_ids(ctx, monkeypatch) -> None:
+    # P2-6：重复 room id 在 schema 层拒绝
+    _mock_model(monkeypatch)
+    session = _login(ctx["client"])
+    db = ctx["session_factory"]()
+    _seed_structure_and_style(db, DEFAULT_TENANT_ID)
+    db.close()
+
+    resp = ctx["client"].post(
+        "/api/v1/structure-snapshots/struct-1/render-bindings/prepare",
+        headers=_headers(session),
+        json={"style_template_id": "style-1", "structure_room_ids": ["r1", "r1"]},
+    )
+    assert resp.status_code == 422

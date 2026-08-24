@@ -131,10 +131,11 @@ class SetStyleCoverRequest(BaseModel):
 
     image_base64: str = Field(min_length=1)
     mime_type: Literal["image/png", "image/jpeg", "image/webp"]
-    expected_cover_content_hash: str | None = None
-    source_name: str | None = Field(default=None, max_length=255)
-    source_url: str | None = Field(default=None, max_length=1024)
-    license_name: str | None = Field(default=None, max_length=255)
+    # 必填但可为 null（CAS 前置条件）：无默认值，省略字段返回 422
+    expected_cover_content_hash: str | None
+    source_name: str | None = Field(default=None, max_length=128)
+    source_url: str | None = Field(default=None, max_length=512)
+    license_name: str | None = Field(default=None, max_length=128)
 
 
 class StyleCoverResponse(BaseModel):

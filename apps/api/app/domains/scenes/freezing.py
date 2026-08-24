@@ -142,7 +142,7 @@ def _resolve_scene_slot_bindings_from_snapshot(
     """
     from app.domains.design_assets import constants as C
     from app.domains.design_assets.active_artifacts import (
-        resolve_snapshot_for_derivation_job,
+        resolve_asset_binding_snapshot,
     )
     from app.domains.design_assets.models import DesignAsset
 
@@ -195,25 +195,31 @@ def _resolve_scene_slot_bindings_from_snapshot(
                 f"slot {slot_id}: prepare 钉定资产 {rec['design_asset_id']} 已下线/删除，"
                 "请重新 prepare",
             )
-        snapshot = resolve_snapshot_for_derivation_job(
-            db_session, asset, rec["derivation_job_id"]
-        )
+        # P1-3：以「当前生效快照」为准比对钉定记录。仅按钉定 derivation_job_id 重装载
+        # 无法检测 active_version 切换或同 version 更新的成功 job（旧 token 仍冻结旧产物）。
+        # 当前生效 version/job/profile/artifact 与钉定记录任一漂移 → stale，强制重新 prepare。
+        snapshot = resolve_asset_binding_snapshot(db_session, asset)
         if not snapshot.resolved:
             raise SceneSpecFreezeError(
                 "asset_binding_stale",
                 f"slot {slot_id}: prepare 钉定派生任务无法装载，请重新 prepare",
             )
-        # 产物身份逐项核对（P1-2）：version / profile / 完整 artifact hash 任一漂移
-        # → asset_binding_stale，不允许静默进入 SceneSpec。
+        # 产物身份逐项核对：version / derivation job / profile / 完整 artifact hash
+        # 任一漂移 → asset_binding_stale，不允许静默进入 SceneSpec。
         if snapshot.design_asset_version_id != rec.get("design_asset_version_id"):
             raise SceneSpecFreezeError(
                 "asset_binding_stale",
-                f"slot {slot_id}: 钉定 design_asset_version_id 漂移，请重新 prepare",
+                f"slot {slot_id}: 生效 design_asset_version_id 漂移，请重新 prepare",
+            )
+        if snapshot.derivation_job_id != rec.get("derivation_job_id"):
+            raise SceneSpecFreezeError(
+                "asset_binding_stale",
+                f"slot {slot_id}: 生效 derivation_job_id 漂移，请重新 prepare",
             )
         if snapshot.profile_hash != rec.get("profile_hash"):
             raise SceneSpecFreezeError(
                 "asset_binding_stale",
-                f"slot {slot_id}: 钉定 profile_hash 漂移，请重新 prepare",
+                f"slot {slot_id}: 生效 profile_hash 漂移，请重新 prepare",
             )
         current_hashes = {
             f"{p}/{v}": h for (p, v), h in snapshot.artifact_hashes().items()
@@ -221,7 +227,7 @@ def _resolve_scene_slot_bindings_from_snapshot(
         if current_hashes != (rec.get("artifact_hashes") or {}):
             raise SceneSpecFreezeError(
                 "asset_binding_stale",
-                f"slot {slot_id}: 钉定 artifact hash 集漂移，请重新 prepare",
+                f"slot {slot_id}: 生效 artifact hash 集漂移，请重新 prepare",
             )
         resolutions[slot_id] = _snapshot_to_resolution(
             slot_id, asset, snapshot, resolution_source="prepared_snapshot"

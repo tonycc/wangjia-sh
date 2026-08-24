@@ -2,7 +2,7 @@
 
 - 任务编号：STYLE-COVER-001-P2
 - 任务名称：legacy 封面对象迁移、公开缓存身份和跨仓客户端切换
-- 状态：进行中（backfill 程序与代码级测试、本地 MinIO 演练已完成；R1 发布、分环境执行与小程序切换依赖外部环境）
+- 状态：进行中（backfill 脚本 `apps/api/scripts/backfill_style_template_covers.py` 与测试已重建并通过——dry-run/apply/幂等/missing/hash_mismatch/storage 失败 6 项覆盖；本地 MinIO 演练、R1 发布、分环境执行与小程序切换依赖外部环境）
 - 总计划：[两项改造总实施计划](./2026-08-23-style-binding-cover-remediation-rollout-plan.md)
 - 对应规格：[风格模板全局封面资产与平台治理设计](../specs/2026-08-23-style-cover-global-asset-design.md)
 - 前置任务：STYLE-COVER-001-P1、BINDING-CONTEXT-001-B 候选代码均已完成
@@ -48,9 +48,9 @@
 
 ### 4.2 测试与本地演练
 
-- [x] 覆盖成功、重复执行、对象缺失、hash 不符、DB 失败、storage 失败、并发 pointer 变化。
-- [x] 在本地 MinIO 创建 legacy 样本，执行 dry-run → apply → repeat，核对路径、hash、双读和报告。（已演练：style-modern-minimal migrated，repeat already_migrated，remaining=0，双读命中 style-covers/）
-- [x] 验证 Alembic 在 storage 不可用时仍能独立升级，证明外部迁移没有混入 migration。
+- [x] 覆盖成功、重复执行、对象缺失、hash 不符、DB 失败、storage 失败、并发 pointer 变化。（脚本+单测已重建：tests/scripts/test_backfill_style_template_covers.py 6 项通过）
+- [ ] 在本地 MinIO 创建 legacy 样本，执行 dry-run → apply → repeat，核对路径、hash、双读和报告。（待外部环境演练）
+- [ ] 验证 Alembic 在 storage 不可用时仍能独立升级，证明外部迁移没有混入 migration。（待外部环境演练）
 
 ### 4.3 R1 契约与客户端
 

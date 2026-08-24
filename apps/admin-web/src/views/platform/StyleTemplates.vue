@@ -85,6 +85,9 @@ const createForm = reactive({
   name: "",
   description: "",
   enabled: false,
+  baseTemplateId: null as string | null,
+  promptConfigJson: "",
+  styleKitJson: "",
 });
 
 function openCreate(): void {
@@ -92,7 +95,21 @@ function openCreate(): void {
   createForm.name = "";
   createForm.description = "";
   createForm.enabled = false;
+  createForm.baseTemplateId = null;
+  createForm.promptConfigJson = "";
+  createForm.styleKitJson = "";
   createVisible.value = true;
+}
+
+function parseJsonField(raw: string, label: string): Record<string, unknown> | null | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    return JSON.parse(trimmed) as Record<string, unknown>;
+  } catch {
+    ElMessage.error(`${label} JSON 格式不正确`);
+    return null;
+  }
 }
 
 async function submitCreate(): Promise<void> {
@@ -100,6 +117,10 @@ async function submitCreate(): Promise<void> {
     ElMessage.error("请填写 code 与名称");
     return;
   }
+  const promptConfig = parseJsonField(createForm.promptConfigJson, "Prompt");
+  if (promptConfig === null) return;
+  const styleKit = parseJsonField(createForm.styleKitJson, "StyleKit");
+  if (styleKit === null) return;
   createSubmitting.value = true;
   try {
     await createPlatformStyleTemplate({
@@ -107,7 +128,9 @@ async function submitCreate(): Promise<void> {
       name: createForm.name.trim(),
       description: createForm.description.trim(),
       enabled: createForm.enabled,
-      prompt_config: {},
+      prompt_config: promptConfig ?? {},
+      base_template_id: createForm.baseTemplateId || null,
+      style_kit_config: styleKit ?? null,
     });
     ElMessage.success("设计风格已创建");
     createVisible.value = false;
@@ -116,6 +139,62 @@ async function submitCreate(): Promise<void> {
     ElMessage.error(getErrorMessage(error, "创建失败"));
   } finally {
     createSubmitting.value = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 编辑模板配置（名称/描述/启用/Prompt/StyleKit）
+// ---------------------------------------------------------------------------
+const editVisible = ref(false);
+const editSubmitting = ref(false);
+const editStyle = ref<StyleTemplate | null>(null);
+const editForm = reactive({
+  name: "",
+  description: "",
+  enabled: false,
+  promptConfigJson: "",
+  styleKitJson: "",
+});
+
+function openEdit(row: StyleTemplate): void {
+  editStyle.value = row;
+  editForm.name = row.name;
+  editForm.description = row.description;
+  editForm.enabled = row.enabled;
+  editForm.promptConfigJson = JSON.stringify(row.prompt_config ?? {}, null, 2);
+  editForm.styleKitJson = row.style_kit_config
+    ? JSON.stringify(row.style_kit_config, null, 2)
+    : "";
+  editVisible.value = true;
+}
+
+async function submitEdit(): Promise<void> {
+  const style = editStyle.value;
+  if (!style) return;
+  if (!editForm.name.trim()) {
+    ElMessage.error("请填写名称");
+    return;
+  }
+  const promptConfig = parseJsonField(editForm.promptConfigJson, "Prompt");
+  if (promptConfig === null) return;
+  const styleKit = parseJsonField(editForm.styleKitJson, "StyleKit");
+  if (styleKit === null) return;
+  editSubmitting.value = true;
+  try {
+    await updatePlatformStyleTemplate(style.id, {
+      name: editForm.name.trim(),
+      description: editForm.description,
+      enabled: editForm.enabled,
+      prompt_config: promptConfig ?? null,
+      style_kit_config: styleKit ?? null,
+    });
+    ElMessage.success("设计风格已保存");
+    editVisible.value = false;
+    await load();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, "保存失败"));
+  } finally {
+    editSubmitting.value = false;
   }
 }
 
@@ -345,9 +424,12 @@ onMounted(() => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="300" fixed="right">
           <template #default="{ row }">
             <template v-if="canManage">
+              <el-button link type="primary" size="small" @click="openEdit(row)">
+                编辑
+              </el-button>
               <el-button link type="primary" size="small" @click="openCover(row)">
                 {{ row.cover_content_hash ? "替换封面" : "设置封面" }}
               </el-button>
@@ -368,7 +450,7 @@ onMounted(() => {
     </section>
 
     <!-- 新建 -->
-    <el-dialog v-model="createVisible" title="新建设计风格" width="520px">
+    <el-dialog v-model="createVisible" title="新建设计风格" width="640px">
       <el-form label-position="top">
         <el-form-item label="风格 code" required>
           <el-input v-model="createForm.code" placeholder="例如 french_retro（小写字母/数字/下划线）" />
@@ -379,6 +461,23 @@ onMounted(() => {
         <el-form-item label="描述">
           <el-input v-model="createForm.description" type="textarea" :rows="3" />
         </el-form-item>
+        <el-form-item label="基底模板">
+          <el-select v-model="createForm.baseTemplateId" clearable placeholder="默认基底（不选则用首个默认风格）">
+            <el-option
+              v-for="option in rows"
+              :key="option.id"
+              :label="`${option.name}（${option.code}）`"
+              :value="option.id"
+            />
+          </el-select>
+          <span class="field-hint">以基底风格的 StyleKit 为起点复制</span>
+        </el-form-item>
+        <el-form-item label="Prompt JSON">
+          <el-input v-model="createForm.promptConfigJson" type="textarea" :rows="6" class="json-textarea" placeholder='{"style_keywords":[],"material_keywords":[],"lighting":"","negative_prompt":""}' />
+        </el-form-item>
+        <el-form-item label="StyleKit JSON（可选，覆盖基底）">
+          <el-input v-model="createForm.styleKitJson" type="textarea" :rows="4" class="json-textarea" placeholder="留空则沿用基底 StyleKit" />
+        </el-form-item>
         <el-form-item label="立即启用">
           <el-switch v-model="createForm.enabled" />
         </el-form-item>
@@ -386,6 +485,35 @@ onMounted(() => {
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
         <el-button type="primary" :loading="createSubmitting" @click="submitCreate">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 编辑模板配置 -->
+    <el-dialog v-model="editVisible" :title="`编辑「${editStyle?.name ?? ''}」配置`" width="720px">
+      <el-form v-if="editStyle" label-position="top">
+        <el-form-item label="模板 code">
+          <span class="code-text">{{ editStyle.code }}</span>
+        </el-form-item>
+        <el-form-item label="名称" required>
+          <el-input v-model="editForm.name" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="editForm.description" type="textarea" :rows="3" />
+        </el-form-item>
+        <el-form-item label="启用状态">
+          <el-switch v-model="editForm.enabled" />
+        </el-form-item>
+        <el-form-item label="Prompt JSON">
+          <el-input v-model="editForm.promptConfigJson" type="textarea" :rows="8" class="json-textarea" />
+        </el-form-item>
+        <el-form-item label="StyleKit JSON（可选，整体替换）">
+          <el-input v-model="editForm.styleKitJson" type="textarea" :rows="5" class="json-textarea" placeholder="留空则不修改 StyleKit" />
+          <span class="field-hint">当前 StyleKit revision：{{ editStyle.style_kit_revision ?? "—" }}</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editSubmitting" @click="submitEdit">保存修改</el-button>
       </template>
     </el-dialog>
 
@@ -483,6 +611,10 @@ onMounted(() => {
 .desc-text { font-size: 13px; }
 .cover-form { margin-top: 8px; }
 .file-input { max-width: 320px; }
+.json-textarea :deep(textarea) {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
 .field-hint {
   margin-left: 8px;
   font-size: 11px;
