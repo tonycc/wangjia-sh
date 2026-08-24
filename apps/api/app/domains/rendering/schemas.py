@@ -92,6 +92,40 @@ SlotAssetBinding = Annotated[
 ]
 
 
+class PrepareRenderRequest(BaseModel):
+    """渲染绑定 prepare（BINDING-CONTEXT-001-B，规格 §5）。
+
+    结构快照由路径参数提供（权威）；body 只携带风格与房间范围。
+    """
+
+    style_template_id: str
+    # 逐空间渲染:None=整户所有房间；非空=只 prepare 这些 structure_room_id。
+    structure_room_ids: list[str] | None = None
+
+
+class PrepareSlotBinding(BaseModel):
+    """prepare 返回的公开 slot 绑定（只含展示字段与签名预览 URL；不含内部 hash）。"""
+
+    slot_id: str
+    room_id: str
+    status: str
+    reason_code: str | None = None
+    design_asset_id: str | None = None
+    design_asset_code: str | None = None
+    # 客户端安全的签名预览 LOD（mesh 视图）；无产物/未解析为 None。不含内部 hash/path。
+    preview_lod_url: str | None = None
+
+
+class PrepareRenderResponse(BaseModel):
+    binding_preparation_token: str
+    expires_at: str
+    # prepare 实际解析出的渲染上下文（供小程序绑定/展示，避免再回查）。
+    structure_snapshot_id: str
+    layout_revision: int
+    style_template_id: str
+    slot_bindings: list[PrepareSlotBinding] = Field(default_factory=list)
+
+
 class CreateRenderJobRequest(BaseModel):
     plan_id: str
     style_template_id: str
@@ -108,6 +142,9 @@ class CreateRenderJobRequest(BaseModel):
     # 非 None=必须逐 slot 完整覆盖，服务端重算校验 fail-closed（缺失/多余/token 不符/
     # 资产下线 → 422）。空列表仅当渲染范围内无家具 slot 时合法。
     asset_bindings: list[SlotAssetBinding] | None = None
+    # BINDING-CONTEXT-001-B：prepare 下发的单个 binding-set token。提供时服务端
+    # 装载持久化 prepare 快照冻结（不重解析），与 asset_bindings 互斥。
+    binding_preparation_token: str | None = None
     # P2-5：移除 asset_bindings_hash（无法对应可靠服务端真值，客户端传值不可靠）；
     # 整包 hash 由编译器 PreviewManifest 承载并校验（PreviewAssetBindingsHashMismatchError）。
 

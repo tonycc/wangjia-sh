@@ -45,7 +45,13 @@ class Storage(Protocol):
         pass
 
     def put_bytes(
-        self, path: str, content_type: str, data: bytes, *, public_read: bool = False
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+        *,
+        public_read: bool = False,
+        metadata: dict[str, str] | None = None,
     ) -> StorageObject:
         pass
 

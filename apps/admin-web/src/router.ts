@@ -309,6 +309,16 @@ const router = createRouter({
             permission: "platform:user:manage",
           },
         },
+        {
+          path: "style-templates",
+          name: "platform-style-templates",
+          component: () => import("./views/platform/StyleTemplates.vue"),
+          meta: {
+            title: "设计风格",
+            scope: "platform",
+            permission: "platform:style:manage",
+          },
+        },
       ],
     },
     {

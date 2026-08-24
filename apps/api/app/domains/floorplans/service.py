@@ -47,6 +47,7 @@ from app.domains.rendering.furniture_layout import (
 )
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scene_compiler.assets import resolve_slot_binding
+from app.domains.scene_compiler.binding_context import build_binding_resolver_context
 from app.domains.scene_compiler.catalog import load_ready_design_assets
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
@@ -634,6 +635,13 @@ class FloorPlanService:
         ready_assets = load_ready_design_assets(
             self.db_session, tenant_id=tenant_id
         )
+        # layout 无风格展示口径：显式 null style，但加载动态类别映射/名称提示，
+        # 避免租户自定义类别在布局页退化到静态规则（#5 规格 §4.2）。
+        context = build_binding_resolver_context(
+            self.db_session,
+            tenant_id=tenant_id,
+            style_template_id=None,
+        )
         bindings: list[LayoutAssetBinding] = []
         for room in rooms:
             room_type = room.room_label or ""
@@ -648,7 +656,7 @@ class FloorPlanService:
                     height_mm=float(item.height_mm),
                     room_type=room_type,
                     ready_assets=ready_assets,
-                    style_kit=None,
+                    context=context,
                 )
                 bindings.append(
                     LayoutAssetBinding(

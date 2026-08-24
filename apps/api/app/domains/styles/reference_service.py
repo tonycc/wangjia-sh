@@ -86,10 +86,6 @@ class StyleReferenceAssetConflictError(ValueError):
     pass
 
 
-class StyleReferenceAssetNotCoverableError(ValueError):
-    pass
-
-
 def room_family_for_room(
     room_type: str,
     room_name: str = "",
@@ -217,9 +213,6 @@ class StyleReferenceAssetService:
             row.status = request.status
         if "license_name" in request.model_fields_set:
             row.license_name = request.license_name
-        # 展示图被停用时自动摘除封面，避免小程序展示失效图
-        if row.status != "active":
-            self._clear_cover_if_current(row)
         self.db_session.flush()
         self._enforce_active_limit(row)
         self.db_session.refresh(row)
@@ -243,54 +236,6 @@ class StyleReferenceAssetService:
         if self.db_session.get(db_models.StyleTemplate, style_template_id) is None:
             raise StyleReferenceAssetNotFoundError(style_template_id)
 
-    def set_cover(
-        self,
-        *,
-        tenant_id: str,
-        asset_id: str,
-    ) -> StyleReferenceAsset:
-        row = self.repository.get(tenant_id=tenant_id, asset_id=asset_id)
-        if row is None:
-            raise StyleReferenceAssetNotFoundError(asset_id)
-        if row.status != "active":
-            raise StyleReferenceAssetNotCoverableError(
-                "只有已启用的风格参考图才能设为展示图"
-            )
-        template = self.db_session.get(
-            db_models.StyleTemplate, row.style_template_id
-        )
-        if template is None:
-            raise StyleReferenceAssetNotFoundError(row.style_template_id)
-        template.cover_reference_asset_id = row.id
-        self.db_session.flush()
-        self.db_session.refresh(row)
-        return self._to_schema(row)
-
-    def clear_cover(
-        self,
-        *,
-        tenant_id: str,
-        asset_id: str,
-    ) -> StyleReferenceAsset:
-        row = self.repository.get(tenant_id=tenant_id, asset_id=asset_id)
-        if row is None:
-            raise StyleReferenceAssetNotFoundError(asset_id)
-        template = self.db_session.get(
-            db_models.StyleTemplate, row.style_template_id
-        )
-        if template is not None and template.cover_reference_asset_id == row.id:
-            template.cover_reference_asset_id = None
-            self.db_session.flush()
-        self.db_session.refresh(row)
-        return self._to_schema(row)
-
-    def _clear_cover_if_current(self, row: db_models.StyleReferenceAsset) -> None:
-        template = self.db_session.get(
-            db_models.StyleTemplate, row.style_template_id
-        )
-        if template is not None and template.cover_reference_asset_id == row.id:
-            template.cover_reference_asset_id = None
-
     def delete_asset(
         self,
         *,
@@ -300,13 +245,12 @@ class StyleReferenceAssetService:
         row = self.repository.get(tenant_id=tenant_id, asset_id=asset_id)
         if row is None:
             raise StyleReferenceAssetNotFoundError(asset_id)
+        # AI reference 生命周期独立于全局封面；停用后即可删除
         if row.status == "active":
             raise StyleReferenceAssetConflictError(
                 "已启用的风格参考图不能删除，请先停用"
             )
         object_path = row.object_path
-        # 先摘除封面关联，再删行；对象清理仅在根事务提交成功后执行
-        self._clear_cover_if_current(row)
         self.repository.delete(row)
         self.db_session.flush()
         # 回滚（含嵌套 savepoint 回滚）时取消清理，避免行恢复后留下悬空路径
@@ -403,20 +347,10 @@ class StyleReferenceAssetService:
             byte_size=row.byte_size,
             revision=row.revision,
             status=row.status,
-            is_cover=self._is_cover(row),
             source_name=row.source_name,
             source_url=row.source_url,
             license_name=row.license_name,
             preview_url=preview_url,
             created_at=row.created_at,
             updated_at=row.updated_at,
-        )
-
-    def _is_cover(self, row: db_models.StyleReferenceAsset) -> bool:
-        template = self.db_session.get(
-            db_models.StyleTemplate, row.style_template_id
-        )
-        return (
-            template is not None
-            and template.cover_reference_asset_id == row.id
         )

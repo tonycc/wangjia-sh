@@ -97,17 +97,150 @@ def _active_version_id_for_asset(asset) -> str | None:
     return asset.active_version_id
 
 
+def _snapshot_to_resolution(
+    slot_id: str,
+    asset,
+    snapshot,
+    *,
+    resolution_source: str | None = None,
+) -> SlotAssetResolution:
+    return SlotAssetResolution(
+        asset_id=asset.id,
+        design_asset_version_id=snapshot.design_asset_version_id,
+        resolved=True,
+        resolution_source=resolution_source,
+        artifacts=tuple(
+            SlotArtifactRef(
+                purpose=a.purpose,
+                content_hash=a.content_hash or "",
+                object_path=a.object_path,
+                mime_type=a.mime_type or "",
+                byte_size=a.byte_size,
+                derivation_job_id=a.derivation_job_id,
+                derivation_profile_hash=a.profile_hash,
+            )
+            for a in sorted(
+                snapshot.artifacts.values(),
+                key=lambda art: (art.purpose, art.variant, art.id),
+            )
+        ),
+    )
+
+
+def _resolve_scene_slot_bindings_from_snapshot(
+    db_session: Session,
+    *,
+    tenant_id: str,
+    layout,
+    room_id: str,
+    snapshot_records: list[dict],
+) -> dict[str, SlotAssetResolution]:
+    """按 prepare 快照 slot_bindings_json 装载本房间 resolutions（不重解析）。
+
+    对快照钉定的 derivation_job_id 装载 artifact 快照，复核资产仍 active 且
+    content_hash 未漂移（规格 §6.3 步骤 4-6）；unresolved 保持 unresolved。
+    """
+    from app.domains.design_assets import constants as C
+    from app.domains.design_assets.active_artifacts import (
+        resolve_snapshot_for_derivation_job,
+    )
+    from app.domains.design_assets.models import DesignAsset
+
+    by_slot = {
+        rec["slot_id"]: rec for rec in snapshot_records if rec["room_id"] == room_id
+    }
+    # slot 集漂移（P1-5）：快照中该房间的 slot 集必须与当前 layout 产出的 slot 集
+    # 完全一致；缺失/多余/重复一律拒绝，不静默降级为 unresolved。
+    layout_slot_ids = [item.slot_id for item in layout.items]
+    if len(layout_slot_ids) != len(set(layout_slot_ids)):
+        raise SceneSpecFreezeError(
+            "asset_binding_stale",
+            f"room {room_id}: 当前 layout 产出重复 slot，请重新 prepare",
+        )
+    snapshot_slot_ids = list(by_slot.keys())
+    if len(snapshot_slot_ids) != len(set(snapshot_slot_ids)):
+        raise SceneSpecFreezeError(
+            "asset_binding_stale",
+            f"room {room_id}: prepare 快照存在重复 slot，请重新 prepare",
+        )
+    if set(layout_slot_ids) != set(snapshot_slot_ids):
+        raise SceneSpecFreezeError(
+            "asset_binding_stale",
+            f"room {room_id}: prepare 快照 slot 集与当前 layout 不一致，请重新 prepare",
+        )
+
+    resolutions: dict[str, SlotAssetResolution] = {}
+    for item in layout.items:
+        slot_id = item.slot_id
+        rec = by_slot.get(slot_id)
+        if rec is None or rec["status"] != "resolved":
+            # 仅快照明确记录为 unresolved 的 slot 才允许保持 unresolved
+            resolutions[slot_id] = SlotAssetResolution(
+                asset_id=None,
+                design_asset_version_id=None,
+                resolved=False,
+                artifacts=(),
+            )
+            continue
+        asset = db_session.get(DesignAsset, rec["design_asset_id"])
+        if (
+            asset is None
+            or asset.tenant_id != tenant_id
+            or getattr(asset, "deleted_at", None) is not None
+            or asset.status != C.ASSET_STATUS_ACTIVE
+        ):
+            raise SceneSpecFreezeError(
+                "asset_binding_invalid",
+                f"slot {slot_id}: prepare 钉定资产 {rec['design_asset_id']} 已下线/删除，"
+                "请重新 prepare",
+            )
+        snapshot = resolve_snapshot_for_derivation_job(
+            db_session, asset, rec["derivation_job_id"]
+        )
+        if not snapshot.resolved:
+            raise SceneSpecFreezeError(
+                "asset_binding_stale",
+                f"slot {slot_id}: prepare 钉定派生任务无法装载，请重新 prepare",
+            )
+        # 产物身份逐项核对（P1-2）：version / profile / 完整 artifact hash 任一漂移
+        # → asset_binding_stale，不允许静默进入 SceneSpec。
+        if snapshot.design_asset_version_id != rec.get("design_asset_version_id"):
+            raise SceneSpecFreezeError(
+                "asset_binding_stale",
+                f"slot {slot_id}: 钉定 design_asset_version_id 漂移，请重新 prepare",
+            )
+        if snapshot.profile_hash != rec.get("profile_hash"):
+            raise SceneSpecFreezeError(
+                "asset_binding_stale",
+                f"slot {slot_id}: 钉定 profile_hash 漂移，请重新 prepare",
+            )
+        current_hashes = {
+            f"{p}/{v}": h for (p, v), h in snapshot.artifact_hashes().items()
+        }
+        if current_hashes != (rec.get("artifact_hashes") or {}):
+            raise SceneSpecFreezeError(
+                "asset_binding_stale",
+                f"slot {slot_id}: 钉定 artifact hash 集漂移，请重新 prepare",
+            )
+        resolutions[slot_id] = _snapshot_to_resolution(
+            slot_id, asset, snapshot, resolution_source="prepared_snapshot"
+        )
+    return resolutions
+
+
 def _resolve_scene_slot_bindings(
     db_session: Session,
     *,
     tenant_id: str,
     layout,
     room_type: str,
-    style_kit: dict | None,
+    style_template_id: str | None,
     asset_binding_refs: dict | None,
     structure_snapshot_id: str,
     room_id: str,
     layout_revision: int,
+    shared_resolver_context=None,
+    shared_ready_assets=None,
 ) -> dict[str, SlotAssetResolution]:
     """逐 slot 校验并冻结所见资产绑定（M4-6 不透明 token，fail-closed）。
 
@@ -134,6 +267,7 @@ def _resolve_scene_slot_bindings(
     )
     from app.domains.design_assets.models import DesignAsset
     from app.domains.scene_compiler.assets import resolve_slot_binding
+    from app.domains.scene_compiler.binding_context import build_binding_resolver_context
     from app.domains.scene_compiler.catalog import load_ready_design_assets
 
     secret = get_settings().jwt_secret_key
@@ -153,8 +287,7 @@ def _resolve_scene_slot_bindings(
             )
 
     def _verify_token(binding, snapshot) -> None:
-        artifact_hashes = (
-            snapshot.artifact_hashes()
+        artifact_hashes = (            snapshot.artifact_hashes()
             if snapshot is not None
             else {key: None for key in BINDING_TOKEN_PURPOSES}
         )
@@ -182,36 +315,8 @@ def _resolve_scene_slot_bindings(
                 "请刷新预览后重试",
             )
 
-    def _snapshot_to_resolution(
-        slot_id: str,
-        asset,
-        snapshot,
-        *,
-        resolution_source: str | None = None,
-    ) -> SlotAssetResolution:
-        return SlotAssetResolution(
-            asset_id=asset.id,
-            design_asset_version_id=snapshot.design_asset_version_id,
-            resolved=True,
-            resolution_source=resolution_source,
-            artifacts=tuple(
-                SlotArtifactRef(
-                    purpose=a.purpose,
-                    content_hash=a.content_hash or "",
-                    object_path=a.object_path,
-                    mime_type=a.mime_type or "",
-                    byte_size=a.byte_size,
-                    derivation_job_id=a.derivation_job_id,
-                    derivation_profile_hash=a.profile_hash,
-                )
-                for a in sorted(
-                    snapshot.artifacts.values(),
-                    key=lambda art: (art.purpose, art.variant, art.id),
-                )
-            ),
-        )
-
     ready_assets = None  # 仅 None 兼容路径需要
+    resolver_context = None  # 仅 None 兼容路径需要：完整动态上下文，避免静态退化
     resolutions: dict[str, SlotAssetResolution] = {}
     for item in layout.items:
         slot_id = item.slot_id
@@ -258,8 +363,26 @@ def _resolve_scene_slot_bindings(
             continue
 
         # None 兼容路径：增量 re-resolve（非用户所见，服务端补解析）。
+        # 必须使用完整 BindingResolverContextV2（含动态类别/名称提示/风格），
+        # 不能只补 style_template_id，否则与编译主路径漂移（#5）。同一 RenderJob
+        # 多房间冻结共享调用方传入的 context/ready_assets，避免逐房间重建导致
+        # 上下文混用与重复查询。
         if ready_assets is None:
-            ready_assets = load_ready_design_assets(db_session, tenant_id=tenant_id)
+            ready_assets = (
+                shared_ready_assets
+                if shared_ready_assets is not None
+                else load_ready_design_assets(db_session, tenant_id=tenant_id)
+            )
+        if resolver_context is None:
+            resolver_context = (
+                shared_resolver_context
+                if shared_resolver_context is not None
+                else build_binding_resolver_context(
+                    db_session,
+                    tenant_id=tenant_id,
+                    style_template_id=style_template_id,
+                )
+            )
         re_binding = resolve_slot_binding(
             slot_id=slot_id,
             name=item.name,
@@ -270,7 +393,7 @@ def _resolve_scene_slot_bindings(
             height_mm=float(item.height_mm),
             room_type=room_type,
             ready_assets=ready_assets,
-            style_kit=style_kit,
+            context=resolver_context,
         )
         if re_binding.status != "resolved" or re_binding.design_asset_id is None:
             continue
@@ -294,12 +417,17 @@ def freeze_job_scenes(
     style_template: db_models.StyleTemplate,
     scenes: list[db_models.RenderScene],
     asset_binding_refs: dict | None = None,
+    preparation_snapshot: db_models.RenderBindingPreparationSnapshot | None = None,
 ) -> None:
     """为每个 RenderScene 构建并绑定不可变 SceneSpecSnapshot。
 
     asset_binding_refs: slot_id -> ResolvedSlotBinding|UnresolvedSlotBinding（M4-6
     判别联合），由 rendering.service 从请求原样构造（含 binding_token）。失败抛
     SceneSpecFreezeError / SceneSpecValidationError，由调用方保证事务回滚。
+
+    preparation_snapshot（BINDING-CONTEXT-001-B）：prepare 持久化快照。提供时
+    按快照 slot_bindings_json 装载冻结（不重解析、不逐 slot 验 bnd1 token），
+    与 asset_binding_refs 互斥；渲染结果严格等于用户 prepare 时所见。
     """
     if not scenes:
         raise SceneSpecFreezeError("no_scenes", f"job {job.id} has no scenes to freeze")
@@ -335,6 +463,22 @@ def freeze_job_scenes(
             "scene_spec_build_failed",
             f"job {job.id} 冻结 input_contract 非法: {exc}",
         ) from exc
+
+    # None 兼容路径（旧客户端未提交 asset_bindings）：同一 RenderJob 的所有房间
+    # 共享一次构建的 resolver context 与 ready_assets，避免逐房间重建导致上下文
+    # 混用与重复查询。
+    from app.domains.scene_compiler.binding_context import build_binding_resolver_context
+    from app.domains.scene_compiler.catalog import load_ready_design_assets
+
+    shared_resolver_context = None
+    shared_ready_assets = None
+    if asset_binding_refs is None:
+        shared_resolver_context = build_binding_resolver_context(
+            db_session,
+            tenant_id=job.tenant_id,
+            style_template_id=style_template.id,
+        )
+        shared_ready_assets = load_ready_design_assets(db_session, tenant_id=job.tenant_id)
 
     if asset_binding_refs is not None:
         expected_all: set[str] = set()
@@ -477,17 +621,28 @@ def freeze_job_scenes(
                 target_height_mm=target_height_mm,
                 fov_horizontal_deg=fov_horizontal_deg,
             )
-            slot_bindings = _resolve_scene_slot_bindings(
-                db_session,
-                tenant_id=job.tenant_id,
-                layout=layout,
-                room_type=scene.room_type or target_room.room_type or "",
-                style_kit=style_kit_config,
-                asset_binding_refs=room_binding_refs,
-                structure_snapshot_id=structure_snapshot.id,
-                room_id=target_room.id,
-                layout_revision=layout_revision,
-            )
+            if preparation_snapshot is not None:
+                slot_bindings = _resolve_scene_slot_bindings_from_snapshot(
+                    db_session,
+                    tenant_id=job.tenant_id,
+                    layout=layout,
+                    room_id=target_room.id,
+                    snapshot_records=preparation_snapshot.slot_bindings_json,
+                )
+            else:
+                slot_bindings = _resolve_scene_slot_bindings(
+                    db_session,
+                    tenant_id=job.tenant_id,
+                    layout=layout,
+                    room_type=scene.room_type or target_room.room_type or "",
+                    style_template_id=style_template.id,
+                    asset_binding_refs=room_binding_refs,
+                    structure_snapshot_id=structure_snapshot.id,
+                    room_id=target_room.id,
+                    layout_revision=layout_revision,
+                    shared_resolver_context=shared_resolver_context,
+                    shared_ready_assets=shared_ready_assets,
+                )
             build_input = SceneSpecBuildInput(
                 structure_snapshot_id=structure_snapshot.id,
                 structure_hash=structure_hash,

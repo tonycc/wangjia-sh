@@ -103,6 +103,7 @@ def _lod(uri: str) -> dict:
 def _manifest_dict(preview_uri: str, render_uri: str) -> dict:
     glb_bytes = b"glb-bytes"
     return {
+        "compiler_version": COMPILER_VERSION,
         "scene_spec_content_hash": "b" * 64,
         "compile_input_hash": "c" * 64,
         "glb_content_hash": sha256_hex(glb_bytes),

@@ -42,6 +42,14 @@ async function logout() {
         >
           权限目录
         </router-link>
+        <router-link
+          v-if="identity.hasPermission('platform:style:manage')"
+          to="/platform/style-templates"
+          class="platform-nav-item"
+          :class="{ active: route.path === '/platform/style-templates' }"
+        >
+          设计风格
+        </router-link>
       </nav>
       <div class="platform-user">
         <span class="platform-username">{{ username }}</span>

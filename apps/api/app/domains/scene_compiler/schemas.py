@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-COMPILER_VERSION = "scene-compiler-v10"
+COMPILER_VERSION = "scene-compiler-v11"
 GEOMETRY_RULES_VERSION = "scene-geometry-v3"
 ASSET_MATCH_RULES_VERSION = "scene-asset-match-v6"
 GLB_WRITER_VERSION = "scene-glb-writer-v2"
@@ -126,7 +126,10 @@ class PreviewManifestV1(BaseModel):
 
     schema_version: Literal[1] = MANIFEST_SCHEMA_VERSION
     artifact_kind: Literal["preview"] = ARTIFACT_KIND_PREVIEW
-    compiler_version: str = COMPILER_VERSION
+    # 必填（无默认值）：compiler_version 是内部缓存版本，由 compiler 显式注入。
+    # 若保留随 COMPILER_VERSION 的默认值，内部版本递增会改变公开 OpenAPI 默认值
+    # 造成契约漂移；改为必填使公开契约不含会漂移的内部版本默认值（#5 阶段 A P1）。
+    compiler_version: str
     geometry_rules_version: str = GEOMETRY_RULES_VERSION
     asset_match_rules_version: str = ASSET_MATCH_RULES_VERSION
     glb_writer_version: str = GLB_WRITER_VERSION

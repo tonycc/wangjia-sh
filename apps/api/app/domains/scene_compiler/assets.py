@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from app.domains.scene_compiler.binding_context import BindingResolverContextV2
 from app.domains.scene_compiler.schemas import (
     ASSET_MATCH_RULES_VERSION,
     CompileIssue,
@@ -235,17 +236,18 @@ def resolve_slot_binding(
     height_mm: float,
     room_type: str,
     ready_assets: list[ReadyDesignAsset],
-    style_kit: dict[str, Any] | None,
-    category_map: dict[str, tuple[str, ...]] | None = None,
-    name_hints: tuple[tuple[str, str], ...] | None = None,
-    style_template_id: str | None = None,
+    context: BindingResolverContextV2,
 ) -> DesignAssetBinding:
     """单 slot 资产匹配（编译器与 layout 共用同一事实源）。
 
     asset_id 命中则精确绑定（不允许重绑）；否则按 名称/StyleKit/role 类别 +
-    尺寸误差 排序选首个 ready 资产。layout 时点 style_kit 可为 None（用户未选风格），
-    仅用于 2D 展示，不代表最终编译结果。
+    尺寸误差 排序选首个 ready 资产。layout 时点 context.style_kit_config 可为
+    None（用户未选风格），仅用于 2D 展示，不代表最终编译结果。
     """
+    style_kit = context.style_kit_config
+    category_map = context.category_map
+    name_hints = context.name_hints
+    style_template_id = context.style_template_id
     by_id = {asset.id: asset for asset in ready_assets}
     if asset_id:
         asset = by_id.get(asset_id)
@@ -303,10 +305,7 @@ def resolve_furniture_bindings(
     spec: SceneSpecV2,
     *,
     ready_assets: list[ReadyDesignAsset],
-    style_kit: dict[str, Any] | None,
-    category_map: dict[str, tuple[str, ...]] | None = None,
-    name_hints: tuple[tuple[str, str], ...] | None = None,
-    style_template_id: str | None = None,
+    context: BindingResolverContextV2,
 ) -> tuple[list[DesignAssetBinding], list[CompileIssue]]:
     issues: list[CompileIssue] = []
     bindings: list[DesignAssetBinding] = []
@@ -324,10 +323,7 @@ def resolve_furniture_bindings(
             height_mm=item.height_mm,
             room_type=room_type,
             ready_assets=ready_assets,
-            style_kit=style_kit,
-            category_map=category_map,
-            name_hints=name_hints,
-            style_template_id=style_template_id,
+            context=context,
         )
         bindings.append(binding)
         if binding.status == "unresolved":

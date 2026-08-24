@@ -4895,6 +4895,385 @@
         }
       }
     },
+    "/api/v1/platform/style-templates": {
+      "get": {
+        "tags": [
+          "platform-styles"
+        ],
+        "summary": "List Style Templates",
+        "operationId": "list_style_templates_api_v1_platform_style_templates_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StyleTemplate"
+                  },
+                  "title": "Response List Style Templates Api V1 Platform Style Templates Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "platform-styles"
+        ],
+        "summary": "Create Style Template",
+        "operationId": "create_style_template_api_v1_platform_style_templates_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStyleTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleTemplate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/style-templates/{template_id}": {
+      "patch": {
+        "tags": [
+          "platform-styles"
+        ],
+        "summary": "Update Style Template",
+        "operationId": "update_style_template_api_v1_platform_style_templates__template_id__patch",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStyleTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleTemplate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/style-templates/{template_id}/cover": {
+      "put": {
+        "tags": [
+          "platform-styles"
+        ],
+        "summary": "Set Style Cover",
+        "operationId": "set_style_cover_api_v1_platform_style_templates__template_id__cover_put",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetStyleCoverRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleCoverResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "platform-styles"
+        ],
+        "summary": "Clear Style Cover",
+        "operationId": "clear_style_cover_api_v1_platform_style_templates__template_id__cover_delete",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare": {
+      "post": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Prepare Render",
+        "operationId": "prepare_render_api_v1_structure_snapshots__snapshot_id__render_bindings_prepare_post",
+        "parameters": [
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Snapshot Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareRenderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareRenderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/render-jobs": {
       "post": {
         "tags": [
@@ -8609,120 +8988,6 @@
         "responses": {
           "204": {
             "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/style-reference-assets/{asset_id}/cover": {
-      "post": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Set Style Reference Cover",
-        "operationId": "set_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_post",
-        "parameters": [
-          {
-            "name": "asset_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Asset Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StyleReferenceAsset"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Clear Style Reference Cover",
-        "operationId": "clear_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_delete",
-        "parameters": [
-          {
-            "name": "asset_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Asset Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StyleReferenceAsset"
-                }
-              }
-            }
           },
           "422": {
             "description": "Validation Error",
@@ -12661,6 +12926,17 @@
               }
             ],
             "title": "Asset Bindings"
+          },
+          "binding_preparation_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binding Preparation Token"
           }
         },
         "type": "object",
@@ -16824,6 +17100,158 @@
         ],
         "title": "PermissionListResponse"
       },
+      "PrepareRenderRequest": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "structure_room_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure Room Ids"
+          },
+          "structure_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure Snapshot Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "style_template_id"
+        ],
+        "title": "PrepareRenderRequest",
+        "description": "渲染绑定 prepare（BINDING-CONTEXT-001-B，规格 §5）。"
+      },
+      "PrepareRenderResponse": {
+        "properties": {
+          "binding_preparation_token": {
+            "type": "string",
+            "title": "Binding Preparation Token"
+          },
+          "expires_at": {
+            "type": "string",
+            "title": "Expires At"
+          },
+          "structure_snapshot_id": {
+            "type": "string",
+            "title": "Structure Snapshot Id"
+          },
+          "layout_revision": {
+            "type": "integer",
+            "title": "Layout Revision"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "slot_bindings": {
+            "items": {
+              "$ref": "#/components/schemas/PrepareSlotBinding"
+            },
+            "type": "array",
+            "title": "Slot Bindings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "binding_preparation_token",
+          "expires_at",
+          "structure_snapshot_id",
+          "layout_revision",
+          "style_template_id"
+        ],
+        "title": "PrepareRenderResponse"
+      },
+      "PrepareSlotBinding": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "design_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Id"
+          },
+          "design_asset_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Code"
+          },
+          "preview_lod_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Lod Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "room_id",
+          "status"
+        ],
+        "title": "PrepareSlotBinding",
+        "description": "prepare 返回的公开 slot 绑定（只含展示字段与签名预览 URL；不含内部 hash）。"
+      },
       "PreviewManifestResponse": {
         "properties": {
           "schema_version": {
@@ -16840,8 +17268,7 @@
           },
           "compiler_version": {
             "type": "string",
-            "title": "Compiler Version",
-            "default": "scene-compiler-v10"
+            "title": "Compiler Version"
           },
           "geometry_rules_version": {
             "type": "string",
@@ -16912,6 +17339,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "compiler_version",
           "scene_spec_content_hash",
           "compile_input_hash",
           "glb_content_hash",
@@ -17676,6 +18104,17 @@
               }
             ],
             "title": "Cover Image Url"
+          },
+          "cover_content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Content Hash"
           }
         },
         "type": "object",
@@ -20503,6 +20942,78 @@
         ],
         "title": "SessionsResponse"
       },
+      "SetStyleCoverRequest": {
+        "properties": {
+          "image_base64": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Image Base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "title": "Mime Type"
+          },
+          "expected_cover_content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Cover Content Hash"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "license_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image_base64",
+          "mime_type"
+        ],
+        "title": "SetStyleCoverRequest",
+        "description": "PUT /platform/style-templates/{id}/cover。\n\nexpected_cover_content_hash 必填但可为 null，作为 CAS 前置条件：\n当前无封面传 null，有封面传页面读取到的当前 hash；不符返回 409。"
+      },
       "SkuCreate": {
         "properties": {
           "name": {
@@ -20832,6 +21343,50 @@
         ],
         "title": "StructureSnapshot"
       },
+      "StyleCoverResponse": {
+        "properties": {
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "cover_asset_id": {
+            "type": "string",
+            "title": "Cover Asset Id"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          }
+        },
+        "type": "object",
+        "required": [
+          "style_template_id",
+          "cover_asset_id",
+          "content_hash",
+          "width",
+          "height",
+          "byte_size",
+          "created"
+        ],
+        "title": "StyleCoverResponse",
+        "description": "封面写入结果。不向客户端暴露 object_path / 来源租户等内部信息。"
+      },
       "StyleReferenceAsset": {
         "properties": {
           "id": {
@@ -20897,11 +21452,6 @@
               "inactive"
             ],
             "title": "Status"
-          },
-          "is_cover": {
-            "type": "boolean",
-            "title": "Is Cover",
-            "default": false
           },
           "source_name": {
             "anyOf": [
@@ -21029,6 +21579,28 @@
               }
             ],
             "title": "Style Kit Revision"
+          },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
+          },
+          "cover_content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Content Hash"
           }
         },
         "type": "object",

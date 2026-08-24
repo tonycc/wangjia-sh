@@ -96,6 +96,28 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
 
 ## 变更记录
 
+### 0.6.0（2026-08-24）
+
+- 新增 prepare 接口 `POST /api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare`：
+  服务端创建短期 `RenderBindingPreparationSnapshot` 并签发单个 `binding_preparation_token`
+  （bnd2 binding-set），客户端不再回传逐 slot hash。响应含 `structure_snapshot_id`、
+  `layout_revision`、`style_template_id` 渲染上下文，以及带客户端安全签名预览 LOD
+  （`preview_lod_url`）的公开 `slot_bindings`，不暴露内部 hash/path。
+- `CreateRenderJobRequest` 新增可选 `binding_preparation_token`：提交时服务端
+  fail-closed 校验（风格/结构/房间范围/布局/solver/resolver context/产物身份任一漂移
+  → 422），成功后原子消费 token。与 `asset_bindings` 互斥。
+- 风格模板新增公开封面读取：`StyleTemplate` 增加 `cover_image_url`、`cover_content_hash`，
+  全局 cover asset 成为唯一事实源（STYLE-COVER-001）。
+- 随 STYLE-COVER-001-P3 旧契约清理的破坏性项（小程序需同步升级后消费）：
+  - 删除路径 `/api/v1/style-templates/{template_id}`（租户删除入口收敛）；
+  - 删除字段 `CreateStyleReferenceAssetRequest.license_status`、
+    `StyleReferenceAsset.quality_status`、`StyleReferenceAsset.license_status`、
+    `UpdateStyleReferenceAssetRequest.quality_status`、`UpdateStyleReferenceAssetRequest.license_status`；
+  - 删除 schema `StyleCode`，`StyleTemplate.code` 类型变更；
+  - 枚举值变更 `DesignAssetArtifactProfileView.purpose`（响应枚举扩展，视为破坏性）；
+  - 新增必填字段 `PreviewManifestResponse.compiler_version`。
+- 以上属 0.x 版本线的破坏性契约变更，按 minor 递增（0.5.0 → 0.6.0）。
+
 ### 0.5.0（2026-08-18）
 
 - 渲染任务创建 `CreateRenderJobRequest.asset_bindings` 改为**判别联合**

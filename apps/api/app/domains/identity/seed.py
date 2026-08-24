@@ -81,6 +81,14 @@ _PERMISSIONS = [
         "平台管理",
         10,
     ),
+    (
+        "platform:style:manage",
+        "platform",
+        "管理全局设计风格模板与全局封面",
+        "platform",
+        "平台管理",
+        10,
+    ),
     ("tenant:member:manage", "tenant", "管理租户成员与成员会话", "system", "系统设置", 60),
     ("tenant:role:manage", "tenant", "创建/修改/删除本租户自定义 role", "system", "系统设置", 60),
     ("tenant:invite", "tenant", "邀请新成员加入本租户", "system", "系统设置", 60),
@@ -109,6 +117,7 @@ _PLATFORM_ADMIN_PERMISSIONS = {
     "platform:module:manage",
     "platform:user:manage",
     "platform:membership:manage",
+    "platform:style:manage",
 }
 
 _TENANT_ADMIN_PERMISSIONS = {

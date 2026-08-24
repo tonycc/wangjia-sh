@@ -20,6 +20,7 @@ from app.domains.design_assets.models import DesignAssetArtifact, DesignAssetSty
 from app.domains.design_assets.semantic_categories import _rows
 from app.domains.design_assets.service import DesignAssetCatalogService
 from app.domains.scene_compiler.assets import (
+    NAME_HINTS_V1,
     SEMANTIC_CATEGORY_ALIASES_V1,
     ReadyDesignAsset,
     ReadyLod,
@@ -52,8 +53,12 @@ def load_semantic_category_map(
 
 
 def load_name_hints(db_session: Session, *, tenant_id: str) -> tuple[tuple[str, str], ...]:
-    """名称提示 → 类别，包含租户自定义类别（label 与文本别名都作为提示词）。"""
-    hints: list[tuple[str, str]] = []
+    """名称提示 → 类别，以静态 NAME_HINTS_V1 为基底，叠加租户自定义类别。
+
+    与 category_map 一致：无租户自定义时仍保留静态提示，避免 slot 名推导退化；
+    租户自定义提示追加在后，resolver 按长词优先消费，重复 needle 由 resolver 去重。
+    """
+    hints: list[tuple[str, str]] = list(NAME_HINTS_V1)
     for row in _rows(db_session, tenant_id, enabled_only=True):
         label = row.label.strip()
         if label:

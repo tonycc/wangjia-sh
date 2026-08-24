@@ -24,6 +24,8 @@
 - [户型确认页墙体编辑设计](2026-07-28-floorplan-wall-editing-design.md) — **已实施（2026-08-03）**：确认页墙体编辑、派生快照下游贯穿及开发者工具完整渲染验收均已完成
 - [设计资产运营管理设计](2026-08-02-design-asset-operations-management-design.md) — **实施中（阶段 A）**：资产身份、版本、审核、生命周期和运营权限基线；模型输入与派生规则已由 ASSET-MODEL-001 覆盖
 - [设计模型自动派生优化设计](2026-08-14-design-model-derivation-optimization-design.md) — **已确认（M0–M3 已完成；M4 未开始）**：FBX 单源上传、COS 自动入库、`preview_lod1/lod2` 小程序交付、`ai_control` 与外观参考分离；明确不生成 `preview_lod0`
+- [绑定解析上下文与渲染 token 身份贯通设计](2026-08-23-style-binding-context-propagation-design.md) — **已定案，任务计划已创建（#5）**：统一 `BindingResolverContextV2`，以风格感知 prepare 接口和 `bnd2` token 钉定解析上下文、结果及派生产物
+- [风格模板全局封面资产与平台治理设计](2026-08-23-style-cover-global-asset-design.md) — **已定案，任务计划已创建（#8；阶段 0 为第一项）**：全局封面独立资产、平台权限治理、COS/MinIO 可重入迁移及 C 端稳定缓存身份
 
 ## 当前实施计划入口
 
@@ -31,6 +33,7 @@
 干净切换取代。当前只保留仍可作为实施入口或准入证据的文档：
 
 - [AI 装修渲染平台 MVP 实施计划](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
+- [#5 绑定上下文与 #8 全局封面治理总实施计划](../plans/2026-08-23-style-binding-cover-remediation-rollout-plan.md) — 7 个任务计划已创建；第一项为 STYLE-COVER-001-P0 权限止血
 - [DEPLOY-001 轻量应用服务器规范化生产部署实施计划](../plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md)
 - [AI-RENDER-100 供应商能力 Spike 报告](../plans/2026-07-24-task-ai-render-100-spike-report.md) — 有条件 `GO`
 - [AI-RENDER-300 B1 评测报告](../plans/2026-07-26-ai-render-300-b1-evaluation-report.md) — Q0-Q2 评测基线

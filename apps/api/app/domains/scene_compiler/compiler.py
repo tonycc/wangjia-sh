@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.domains.scene_compiler.assets import ReadyDesignAsset, resolve_furniture_bindings
+from app.domains.scene_compiler.binding_context import BindingResolverContextV2
 from app.domains.scene_compiler.canonical import (
     compile_bindings_hash,
     compile_input_hash,
@@ -43,33 +44,40 @@ class CompileResult:
     manifest_content_hash: str
 
 
-def compute_furniture_bindings_hash(
+def compute_compile_input_hash_for_drift(
     spec: SceneSpecV2,
     *,
     ready_assets: list[ReadyDesignAsset],
-    category_map: dict[str, tuple[str, ...]] | None = None,
-    name_hints: tuple[tuple[str, str], ...] | None = None,
-    style_template_id: str | None = None,
+    context: BindingResolverContextV2,
 ) -> str:
-    """按当前资产目录重算家具绑定哈希（编译与缓存漂移校验共用口径）。"""
+    """按编译器相同口径重算完整 compile_input_hash（缓存漂移校验用）。
+
+    仅比对 asset_bindings_hash 会漏掉 context-only 漂移：category_map/name_hints/
+    StyleKit 变化但仍选中同一资产时，resolver_context_hash 与 compile_input_hash
+    已变，却复用旧 manifest。此处重算含 resolver_context_hash 的完整输入哈希。
+    """
     furniture_bindings, _ = resolve_furniture_bindings(
         spec,
         ready_assets=ready_assets,
-        style_kit=spec.design.style_kit,
-        category_map=category_map,
-        name_hints=name_hints,
-        style_template_id=style_template_id,
+        context=context,
     )
-    return compile_bindings_hash(furniture_bindings)
+    bindings_hash = compile_bindings_hash(furniture_bindings)
+    return compile_input_hash(
+        scene_spec_content_hash=spec.metadata.content_hash,
+        compiler_version=COMPILER_VERSION,
+        geometry_rules_version=GEOMETRY_RULES_VERSION,
+        asset_match_rules_version=ASSET_MATCH_RULES_VERSION,
+        glb_writer_version=GLB_WRITER_VERSION,
+        bindings_hash=bindings_hash,
+        resolver_context_hash=context.resolver_context_hash,
+    )
 
 
 def compile_preview_scene(
     spec: SceneSpecV2,
     *,
     ready_assets: list[ReadyDesignAsset],
-    category_map: dict[str, tuple[str, ...]] | None = None,
-    name_hints: tuple[tuple[str, str], ...] | None = None,
-    style_template_id: str | None = None,
+    context: BindingResolverContextV2,
 ) -> CompileResult:
     """编译不依赖旧材质渲染链的通用空间预览。"""
     if not spec.metadata.content_hash:
@@ -82,10 +90,7 @@ def compile_preview_scene(
     furniture_bindings, asset_issues = resolve_furniture_bindings(
         spec,
         ready_assets=ready_assets,
-        style_kit=spec.design.style_kit,
-        category_map=category_map,
-        name_hints=name_hints,
-        style_template_id=style_template_id,
+        context=context,
     )
     try:
         floor = build_floor_mesh(target)
@@ -130,9 +135,11 @@ def compile_preview_scene(
         asset_match_rules_version=ASSET_MATCH_RULES_VERSION,
         glb_writer_version=GLB_WRITER_VERSION,
         bindings_hash=bindings_hash,
+        resolver_context_hash=context.resolver_context_hash,
     )
     camera = spec.presentation.camera
     manifest = PreviewManifestV1(
+        compiler_version=COMPILER_VERSION,
         scene_spec_content_hash=spec.metadata.content_hash,
         compile_input_hash=input_hash,
         glb_content_hash=glb.content_hash,

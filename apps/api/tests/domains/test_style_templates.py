@@ -455,24 +455,22 @@ def test_public_list_includes_enabled_custom_template(db_session: Session) -> No
 
 def test_public_templates_include_cover_image_url(db_session: Session) -> None:
     seed_default_style_templates(db_session)
-    asset = db_models.StyleReferenceAsset(
-        id="asset-1",
-        tenant_id="tenant-a",
+    cover = db_models.StyleTemplateCoverAsset(
+        id="cover-1",
         style_template_id="style-modern-minimal",
-        room_family="bedroom",
-        object_path="style-references/tenant-a/style-modern-minimal/bedroom/r1-x.png",
+        object_path="style-covers/style-modern-minimal/" + "a" * 64 + ".png",
         content_hash="a" * 64,
         mime_type="image/png",
         width=320,
         height=256,
         byte_size=100,
-        revision=1,
-        status="active",
+        source_type="upload",
     )
-    db_session.add(asset)
+    db_session.add(cover)
+    db_session.flush()
     template = db_session.get(db_models.StyleTemplate, "style-modern-minimal")
     assert template is not None
-    template.cover_reference_asset_id = "asset-1"
+    template.active_cover_asset_id = "cover-1"
     db_session.commit()
 
     service = StyleTemplateService(db_session=db_session, storage=_MemoryStorage())
@@ -481,6 +479,7 @@ def test_public_templates_include_cover_image_url(db_session: Session) -> None:
     others = [t for t in templates if t.code != "modern_minimal"]
 
     assert modern.cover_image_url is not None
-    assert modern.cover_image_url.startswith("https://assets.example/style-references/")
+    assert modern.cover_image_url.startswith("https://assets.example/style-covers/")
+    assert modern.cover_content_hash == "a" * 64
     for t in others:
         assert t.cover_image_url is None

@@ -1039,6 +1039,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/style-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Style Templates */
+        get: operations["list_style_templates_api_v1_platform_style_templates_get"];
+        put?: never;
+        /** Create Style Template */
+        post: operations["create_style_template_api_v1_platform_style_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/style-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Style Template */
+        patch: operations["update_style_template_api_v1_platform_style_templates__template_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/platform/style-templates/{template_id}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Style Cover */
+        put: operations["set_style_cover_api_v1_platform_style_templates__template_id__cover_put"];
+        post?: never;
+        /** Clear Style Cover */
+        delete: operations["clear_style_cover_api_v1_platform_style_templates__template_id__cover_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Render */
+        post: operations["prepare_render_api_v1_structure_snapshots__snapshot_id__render_bindings_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/render-jobs": {
         parameters: {
             query?: never;
@@ -1857,24 +1927,6 @@ export interface paths {
         head?: never;
         /** Update Style Reference Asset */
         patch: operations["update_style_reference_asset_api_v1_admin_style_reference_assets__asset_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/admin/style-reference-assets/{asset_id}/cover": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Set Style Reference Cover */
-        post: operations["set_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_post"];
-        /** Clear Style Reference Cover */
-        delete: operations["clear_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/config/quota": {
@@ -2911,6 +2963,8 @@ export interface components {
             structure_snapshot_id?: string | null;
             /** Asset Bindings */
             asset_bindings?: (components["schemas"]["ResolvedSlotBinding"] | components["schemas"]["UnresolvedSlotBinding"])[] | null;
+            /** Binding Preparation Token */
+            binding_preparation_token?: string | null;
         };
         /** CreateRoleRequest */
         CreateRoleRequest: {
@@ -4236,6 +4290,55 @@ export interface components {
             permissions: components["schemas"]["PermissionInfo"][];
         };
         /**
+         * PrepareRenderRequest
+         * @description 渲染绑定 prepare（BINDING-CONTEXT-001-B，规格 §5）。
+         */
+        PrepareRenderRequest: {
+            /** Plan Id */
+            plan_id: string;
+            /** Style Template Id */
+            style_template_id: string;
+            /** Structure Room Ids */
+            structure_room_ids?: string[] | null;
+            /** Structure Snapshot Id */
+            structure_snapshot_id?: string | null;
+        };
+        /** PrepareRenderResponse */
+        PrepareRenderResponse: {
+            /** Binding Preparation Token */
+            binding_preparation_token: string;
+            /** Expires At */
+            expires_at: string;
+            /** Structure Snapshot Id */
+            structure_snapshot_id: string;
+            /** Layout Revision */
+            layout_revision: number;
+            /** Style Template Id */
+            style_template_id: string;
+            /** Slot Bindings */
+            slot_bindings?: components["schemas"]["PrepareSlotBinding"][];
+        };
+        /**
+         * PrepareSlotBinding
+         * @description prepare 返回的公开 slot 绑定（只含展示字段与签名预览 URL；不含内部 hash）。
+         */
+        PrepareSlotBinding: {
+            /** Slot Id */
+            slot_id: string;
+            /** Room Id */
+            room_id: string;
+            /** Status */
+            status: string;
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Design Asset Id */
+            design_asset_id?: string | null;
+            /** Design Asset Code */
+            design_asset_code?: string | null;
+            /** Preview Lod Url */
+            preview_lod_url?: string | null;
+        };
+        /**
          * PreviewManifestResponse
          * @description API 下发的 preview manifest：绑定声明为 DesignAssetBindingResponse。
          *
@@ -4256,10 +4359,7 @@ export interface components {
              * @constant
              */
             artifact_kind: "preview";
-            /**
-             * Compiler Version
-             * @default scene-compiler-v10
-             */
+            /** Compiler Version */
             compiler_version: string;
             /**
              * Geometry Rules Version
@@ -4538,6 +4638,8 @@ export interface components {
             description: string;
             /** Cover Image Url */
             cover_image_url?: string | null;
+            /** Cover Content Hash */
+            cover_content_hash?: string | null;
         };
         /** QuantityComparisonResponse */
         QuantityComparisonResponse: {
@@ -5488,6 +5590,30 @@ export interface components {
             /** Sessions */
             sessions: components["schemas"]["SessionItem"][];
         };
+        /**
+         * SetStyleCoverRequest
+         * @description PUT /platform/style-templates/{id}/cover。
+         *
+         *     expected_cover_content_hash 必填但可为 null，作为 CAS 前置条件：
+         *     当前无封面传 null，有封面传页面读取到的当前 hash；不符返回 409。
+         */
+        SetStyleCoverRequest: {
+            /** Image Base64 */
+            image_base64: string;
+            /**
+             * Mime Type
+             * @enum {string}
+             */
+            mime_type: "image/png" | "image/jpeg" | "image/webp";
+            /** Expected Cover Content Hash */
+            expected_cover_content_hash?: string | null;
+            /** Source Name */
+            source_name?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** License Name */
+            license_name?: string | null;
+        };
         /** SkuCreate */
         SkuCreate: {
             /** Name */
@@ -5597,6 +5723,26 @@ export interface components {
                 [key: string]: unknown;
             }[] | null;
         };
+        /**
+         * StyleCoverResponse
+         * @description 封面写入结果。不向客户端暴露 object_path / 来源租户等内部信息。
+         */
+        StyleCoverResponse: {
+            /** Style Template Id */
+            style_template_id: string;
+            /** Cover Asset Id */
+            cover_asset_id: string;
+            /** Content Hash */
+            content_hash: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Byte Size */
+            byte_size: number;
+            /** Created */
+            created: boolean;
+        };
         /** StyleReferenceAsset */
         StyleReferenceAsset: {
             /** Id */
@@ -5629,11 +5775,6 @@ export interface components {
              * @enum {string}
              */
             status: "draft" | "active" | "inactive";
-            /**
-             * Is Cover
-             * @default false
-             */
-            is_cover: boolean;
             /** Source Name */
             source_name: string | null;
             /** Source Url */
@@ -5678,6 +5819,10 @@ export interface components {
             } | null;
             /** Style Kit Revision */
             style_kit_revision?: number | null;
+            /** Cover Image Url */
+            cover_image_url?: string | null;
+            /** Cover Content Hash */
+            cover_content_hash?: string | null;
         };
         /**
          * StyleTemplateOption
@@ -8905,6 +9050,215 @@ export interface operations {
             };
         };
     };
+    list_style_templates_api_v1_platform_style_templates_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleTemplate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_style_template_api_v1_platform_style_templates_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStyleTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_style_template_api_v1_platform_style_templates__template_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStyleTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_style_cover_api_v1_platform_style_templates__template_id__cover_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetStyleCoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleCoverResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_style_cover_api_v1_platform_style_templates__template_id__cover_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+                Authorization?: string | null;
+            };
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_render_api_v1_structure_snapshots__snapshot_id__render_bindings_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareRenderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareRenderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_render_job_api_v1_render_jobs_post: {
         parameters: {
             query?: never;
@@ -10890,72 +11244,6 @@ export interface operations {
                 "application/json": components["schemas"]["UpdateStyleReferenceAssetRequest"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StyleReferenceAsset"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                asset_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StyleReferenceAsset"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    clear_style_reference_cover_api_v1_admin_style_reference_assets__asset_id__cover_delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                asset_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

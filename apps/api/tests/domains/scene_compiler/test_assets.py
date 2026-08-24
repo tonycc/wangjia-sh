@@ -2,7 +2,39 @@
 
 from __future__ import annotations
 
-from app.domains.scene_compiler.assets import ReadyDesignAsset, ReadyLod, resolve_slot_binding
+from app.domains.scene_compiler.assets import (
+    NAME_HINTS_V1,
+    SEMANTIC_CATEGORY_ALIASES_V1,
+    ReadyDesignAsset,
+    ReadyLod,
+    resolve_slot_binding,
+)
+from app.domains.scene_compiler.binding_context import (
+    BindingResolverContextV2,
+    compute_resolver_context_hash,
+)
+
+
+def _no_style_context() -> BindingResolverContextV2:
+    # 纯无风格单元口径：以静态跨类别回退映射/名称为基底（无租户自定义时等同 loader 输出）
+    ctx_hash = compute_resolver_context_hash(
+        tenant_id="t",
+        style_template_id=None,
+        style_kit_revision=None,
+        style_kit_content_hash=None,
+        category_map=SEMANTIC_CATEGORY_ALIASES_V1,
+        name_hints=NAME_HINTS_V1,
+    )
+    return BindingResolverContextV2(
+        tenant_id="t",
+        style_template_id=None,
+        style_kit_config=None,
+        style_kit_revision=None,
+        style_kit_content_hash=None,
+        category_map=SEMANTIC_CATEGORY_ALIASES_V1,
+        name_hints=NAME_HINTS_V1,
+        resolver_context_hash=ctx_hash,
+    )
 
 
 def _lod() -> ReadyLod:
@@ -45,7 +77,7 @@ def test_nightstand_does_not_bind_bed_asset() -> None:
         height_mm=500,
         room_type="卧室",
         ready_assets=[bed, nightstand],
-        style_kit=None,
+        context=_no_style_context(),
     )
     assert binding.status == "resolved"
     assert binding.semantic_category == "nightstand"
@@ -64,7 +96,7 @@ def test_nightstand_unresolved_when_only_bed_asset_exists() -> None:
         height_mm=500,
         room_type="卧室",
         ready_assets=[bed],
-        style_kit=None,
+        context=_no_style_context(),
     )
     assert binding.status == "unresolved"
 
@@ -81,7 +113,7 @@ def test_bed_still_matches_bed_asset() -> None:
         height_mm=500,
         room_type="卧室",
         ready_assets=[bed],
-        style_kit=None,
+        context=_no_style_context(),
     )
     assert binding.status == "resolved"
     assert binding.semantic_category == "bed"

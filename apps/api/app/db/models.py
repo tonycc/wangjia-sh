@@ -212,21 +212,67 @@ class StyleTemplate(TimestampMixin, Base):
     style_kit_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
     style_kit_config: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     style_kit_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # 小程序风格选择页展示图：指向本模板下一张风格参考图
-    cover_reference_asset_id: Mapped[str | None] = mapped_column(
-        String(36),
-        ForeignKey("style_reference_assets.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="style_template")
     consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="style_template")
     style_reference_assets: Mapped[list["StyleReferenceAsset"]] = relationship(
         back_populates="style_template",
         foreign_keys="StyleReferenceAsset.style_template_id",
     )
-    cover_reference_asset: Mapped["StyleReferenceAsset | None"] = relationship(
-        foreign_keys="StyleTemplate.cover_reference_asset_id"
+    # STYLE-COVER-001：平台拥有的全局封面资产指针（唯一事实源）
+    active_cover_asset_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("style_template_cover_assets.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    active_cover_asset: Mapped["StyleTemplateCoverAsset | None"] = relationship(
+        foreign_keys="StyleTemplate.active_cover_asset_id"
+    )
+
+
+class StyleTemplateCoverAsset(TimestampMixin, Base):
+    """平台拥有的全局风格封面资产（不可变内容，#8 阶段 1 expand）。
+
+    内容寻址（object_path 含 content_hash），创建后不可原地修改；替换封面创建/复用
+    新行并切换 StyleTemplate.active_cover_asset_id 指针。source_* 仅作来源审计，
+    不建外键，源参考图删除不影响本资产。retired_at 仅表示已离开 active 指针；
+    对象实际删除由延迟 GC 完成。
+    """
+
+    __tablename__ = "style_template_cover_assets"
+    __table_args__ = (
+        UniqueConstraint(
+            "style_template_id",
+            "content_hash",
+            name="uq_style_template_cover_assets_template_hash",
+        ),
+        Index("ix_style_template_cover_assets_template", "style_template_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    style_template_id: Mapped[str] = mapped_column(
+        ForeignKey("style_templates.id"), nullable=False
+    )
+    object_path: Mapped[str] = mapped_column(String(512), unique=True, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    # upload | promoted_reference | legacy_backfill
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    license_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # 来源审计值，不建外键
+    source_tenant_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_reference_asset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by_identity_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("identity_users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    retired_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
 
@@ -276,6 +322,44 @@ class StyleReferenceAsset(TimestampMixin, Base):
         back_populates="style_reference_assets",
         foreign_keys=[style_template_id],
     )
+
+
+class RenderBindingPreparationSnapshot(TimestampMixin, Base):
+    """渲染绑定 prepare 短期快照（BINDING-CONTEXT-001-B，规格 §5.3）。
+
+    prepare 创建一份不可变快照：完整 slot 集、每 slot 内部 binding_result_hash、
+    整包 binding_set_hash 与过期时间。提交渲染只回传 binding_preparation_token，
+    服务端不重解析，仅校验快照。slot_bindings_json 只存 storage:// 句柄与内部 hash，
+    不存签名 URL。consumed_render_job_id 标记已被哪个任务消费（幂等）。
+    """
+
+    __tablename__ = "render_binding_preparation_snapshots"
+    __table_args__ = (
+        Index(
+            "ix_render_binding_prep_tenant",
+            "tenant_id",
+            "structure_snapshot_id",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    identity_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    structure_snapshot_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    structure_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    layout_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    solver_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    style_template_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    style_kit_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resolver_context_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # [{slot_id, room_id, status, reason_code, design_asset_id,
+    #   design_asset_version_id, derivation_job_id, profile_hash,
+    #   binding_result_hash, artifact_hashes{purpose/variant: hash}}]
+    slot_bindings_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    structure_room_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    binding_set_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_render_job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
 
 class AdminConfig(TimestampMixin, Base):

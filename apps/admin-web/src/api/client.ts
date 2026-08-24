@@ -90,6 +90,7 @@ interface ApiRequestOptions {
   includeAuth?: boolean;
   query?: Record<string, string | undefined>;
   retry?: boolean;
+  headers?: Record<string, string>;
 }
 
 export function getErrorMessage(error: unknown, fallback = "操作失败"): string {
@@ -159,7 +160,10 @@ async function fetchWithAuth(
 
 export async function apiRequest<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
   const shouldIncludeAuth = options.includeAuth !== false;
-  const headers: Record<string, string> = { "content-type": "application/json" };
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    ...(options.headers ?? {}),
+  };
 
   const response = await fetchWithAuth(buildUrl(options.path, options.query), {
     method: options.method,
@@ -723,7 +727,6 @@ export interface StyleReferenceAsset {
   byte_size: number;
   revision: number;
   status: StyleReferenceAssetStatus;
-  is_cover: boolean;
   source_name: string | null;
   source_url: string | null;
   license_name: string | null;
@@ -861,22 +864,47 @@ export function updateStyleReferenceAsset(
     path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}`,
   });
 }
-export function setStyleReferenceCover(assetId: string): Promise<StyleReferenceAsset> {
-  return apiRequest({
-    method: "POST",
-    path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}/cover`,
-  });
-}
-export function clearStyleReferenceCover(assetId: string): Promise<StyleReferenceAsset> {
-  return apiRequest({
-    method: "DELETE",
-    path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}/cover`,
-  });
-}
 export function deleteStyleReferenceAsset(assetId: string): Promise<void> {
   return apiRequest({
     method: "DELETE",
     path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}`,
+  });
+}
+
+// Platform global style templates & covers (STYLE-COVER-001-P1, platform scope)
+export type SetStyleCoverRequest = components["schemas"]["SetStyleCoverRequest"];
+export type StyleCoverResponse = components["schemas"]["StyleCoverResponse"];
+export function listPlatformStyleTemplates(): Promise<StyleTemplate[]> {
+  return apiRequest({ method: "GET", path: "/api/v1/platform/style-templates" });
+}
+export function createPlatformStyleTemplate(body: CreateStyleTemplateRequest): Promise<StyleTemplate> {
+  return apiRequest({ body, method: "POST", path: "/api/v1/platform/style-templates" });
+}
+export function updatePlatformStyleTemplate(
+  templateId: string,
+  body: UpdateStyleTemplateRequest,
+): Promise<StyleTemplate> {
+  return apiRequest({
+    body,
+    method: "PATCH",
+    path: `/api/v1/platform/style-templates/${encodeURIComponent(templateId)}`,
+  });
+}
+export function setPlatformStyleCover(
+  templateId: string,
+  body: SetStyleCoverRequest,
+): Promise<StyleCoverResponse> {
+  return apiRequest({
+    body,
+    method: "PUT",
+    path: `/api/v1/platform/style-templates/${encodeURIComponent(templateId)}/cover`,
+  });
+}
+export function clearPlatformStyleCover(templateId: string, ifMatch: string): Promise<void> {
+  return apiRequest({
+    method: "DELETE",
+    path: `/api/v1/platform/style-templates/${encodeURIComponent(templateId)}/cover`,
+    headers: { "If-Match": ifMatch },
   });
 }
 

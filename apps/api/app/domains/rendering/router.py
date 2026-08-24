@@ -17,9 +17,16 @@ from app.domains.quotas.service import (
     QuotaReversalError,
     QuotaService,
 )
+from app.domains.rendering.binding_preparation import (
+    BindingPreparationError,
+    BindingPreparationService,
+)
 from app.domains.rendering.config_freeze import RecoveryConfigError
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
+    PrepareRenderRequest,
+    PrepareRenderResponse,
+    PrepareSlotBinding,
     RenderJob,
     RenderJobListItem,
     RenderJobStatus,
@@ -73,6 +80,65 @@ def get_render_job_service(
         quota_service=quota_service,
         queue=CeleryRenderJobQueue(),
         scene_max_retries=settings.render_scene_max_retries,
+    )
+
+
+@router.post(
+    "/api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare",
+    response_model=PrepareRenderResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def prepare_render(
+    snapshot_id: str,
+    request: PrepareRenderRequest,
+    db_session: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    tenant_context: Annotated[TenantContext, Depends(get_default_tenant_context)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> PrepareRenderResponse:
+    service = BindingPreparationService(db_session)
+    try:
+        snapshot, token = service.prepare(
+            user_id=current_user_id,
+            tenant_id=tenant_context.tenant_id,
+            # 权威结构快照来自路径参数；body 的 plan/structure_snapshot_id 不再决定目标
+            structure_snapshot_id=snapshot_id,
+            style_template_id=request.style_template_id,
+            structure_room_ids=request.structure_room_ids,
+        )
+        db_session.commit()
+    except BindingPreparationError as error:
+        db_session.rollback()
+        status_code = (
+            status.HTTP_404_NOT_FOUND
+            if error.code in ("structure_snapshot_not_found", "style_template_not_found")
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+        raise HTTPException(status_code=status_code, detail=str(error)) from error
+    storage = build_storage(settings)
+    return PrepareRenderResponse(
+        binding_preparation_token=token,
+        expires_at=snapshot.expires_at.isoformat(),
+        structure_snapshot_id=snapshot.structure_snapshot_id,
+        layout_revision=snapshot.layout_revision,
+        style_template_id=snapshot.style_template_id or "",
+        slot_bindings=[
+            PrepareSlotBinding(
+                slot_id=rec["slot_id"],
+                room_id=rec["room_id"],
+                status=rec["status"],
+                reason_code=rec["reason_code"],
+                design_asset_id=rec["design_asset_id"],
+                design_asset_code=rec.get("design_asset_code"),
+                # 客户端安全的签名预览 URL；内部 object_path 不下发
+                preview_lod_url=(
+                    storage.signed_url(rec["preview_lod_path"], 3600)
+                    if rec.get("preview_lod_path")
+                    else None
+                ),
+            )
+            for rec in snapshot.slot_bindings_json
+        ],
     )
 
 
@@ -141,6 +207,16 @@ def create_render_job(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="结构快照不存在或已失效",
+        ) from error
+    except BindingPreparationError as error:
+        log_event(
+            "render.job.binding_preparation_failed",
+            error_code=error.code,
+            message=str(error),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
         ) from error
     except SceneSpecFreezeError as error:
         if error.is_client_error:

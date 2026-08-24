@@ -25,6 +25,9 @@ class StyleTemplate(BaseModel):
     prompt_config: dict
     style_kit_config: dict | None = None
     style_kit_revision: int | None = None
+    # STYLE-COVER-001-P1 additive：平台封面管理展示用；双读 active 优先/legacy 兜底
+    cover_image_url: str | None = None
+    cover_content_hash: str | None = None
 
 
 class PublicStyleTemplate(BaseModel):
@@ -35,6 +38,8 @@ class PublicStyleTemplate(BaseModel):
     name: str
     description: str
     cover_image_url: str | None = None
+    # STYLE-COVER-001-P1 additive：封面内容身份，供 C 端做缓存键；无封面为 null
+    cover_content_hash: str | None = None
 
 
 class StyleTemplateOption(BaseModel):
@@ -64,7 +69,6 @@ class UpdateStyleTemplateRequest(BaseModel):
     prompt_config: dict | None = None
     # 整体替换 StyleKit 配置；提供时按 StyleKitConfigV1 校验并重算 hash/revision
     style_kit_config: dict | None = None
-
 
 StyleReferenceAssetStatus = Literal["draft", "active", "inactive"]
 StyleReferenceRoomFamily = Literal[
@@ -107,10 +111,39 @@ class StyleReferenceAsset(BaseModel):
     byte_size: int
     revision: int
     status: StyleReferenceAssetStatus
-    is_cover: bool = False
     source_name: str | None
     source_url: str | None
     license_name: str | None
     preview_url: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+# ----------------------------------------------------------------------
+# 平台全局封面（STYLE-COVER-001-P1，platform scope）
+# ----------------------------------------------------------------------
+class SetStyleCoverRequest(BaseModel):
+    """PUT /platform/style-templates/{id}/cover。
+
+    expected_cover_content_hash 必填但可为 null，作为 CAS 前置条件：
+    当前无封面传 null，有封面传页面读取到的当前 hash；不符返回 409。
+    """
+
+    image_base64: str = Field(min_length=1)
+    mime_type: Literal["image/png", "image/jpeg", "image/webp"]
+    expected_cover_content_hash: str | None = None
+    source_name: str | None = Field(default=None, max_length=255)
+    source_url: str | None = Field(default=None, max_length=1024)
+    license_name: str | None = Field(default=None, max_length=255)
+
+
+class StyleCoverResponse(BaseModel):
+    """封面写入结果。不向客户端暴露 object_path / 来源租户等内部信息。"""
+
+    style_template_id: str
+    cover_asset_id: str
+    content_hash: str
+    width: int
+    height: int
+    byte_size: int
+    created: bool

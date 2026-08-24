@@ -1,0 +1,220 @@
+"""平台级全局风格模板与封面管理（STYLE-COVER-001-P1，#8 阶段 1）。
+
+所有路由要求 ``platform:style:manage``，仅接受 ``subject_scope=platform``；
+tenant subject 一律 403。与租户 admin style-template 写路由（已在 P0 全部 deny）
+彻底分离。全局写操作在同一 DB 事务内写审计。
+"""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings, get_settings
+from app.core.logging import get_current_trace_id, new_trace_id
+from app.core.storage import build_storage
+from app.db.session import get_db_session
+from app.domains.identity.dependencies import (
+    CurrentSubject,
+    require_platform_permission,
+)
+from app.domains.styles.cover_service import (
+    StyleCoverConflictError,
+    StyleCoverNotFoundError,
+    StyleCoverService,
+    StyleCoverStorageError,
+    StyleCoverValidationError,
+)
+from app.domains.styles.schemas import (
+    CreateStyleTemplateRequest,
+    SetStyleCoverRequest,
+    StyleCoverResponse,
+    StyleTemplate,
+    UpdateStyleTemplateRequest,
+)
+from app.domains.styles.service import (
+    StyleTemplateBaseNotFoundError,
+    StyleTemplateCodeConflictError,
+    StyleTemplateNotFoundError,
+    StyleTemplateService,
+)
+from app.domains.styles.style_kit import StyleKitError
+
+router = APIRouter(tags=["platform-styles"])
+
+
+def _get_style_template_service(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> StyleTemplateService:
+    return StyleTemplateService(db_session=db, storage=build_storage(settings))
+
+
+def _get_cover_service(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> StyleCoverService:
+    return StyleCoverService(db_session=db, storage=build_storage(settings))
+
+
+def _trace_id() -> str:
+    return get_current_trace_id() or new_trace_id()
+
+
+# ----------------------------------------------------------------------
+# 全局模板管理
+# ----------------------------------------------------------------------
+@router.get("/api/v1/platform/style-templates", response_model=list[StyleTemplate])
+def list_style_templates(
+    svc: Annotated[StyleTemplateService, Depends(_get_style_template_service)],
+    _subject: Annotated[
+        CurrentSubject, Depends(require_platform_permission("platform:style:manage"))
+    ],
+) -> list[StyleTemplate]:
+    return svc.list_all_templates()
+
+
+@router.post(
+    "/api/v1/platform/style-templates",
+    response_model=StyleTemplate,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_style_template(
+    body: CreateStyleTemplateRequest,
+    svc: Annotated[StyleTemplateService, Depends(_get_style_template_service)],
+    _subject: Annotated[
+        CurrentSubject, Depends(require_platform_permission("platform:style:manage"))
+    ],
+) -> StyleTemplate:
+    try:
+        return svc.create_template(body, commit=True)
+    except StyleTemplateCodeConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"风格 code 已存在: {exc}",
+        ) from exc
+    except StyleTemplateBaseNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"基底模板不存在: {exc}",
+        ) from exc
+    except StyleKitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"StyleKit 配置无效: {exc}",
+        ) from exc
+
+
+@router.patch(
+    "/api/v1/platform/style-templates/{template_id}",
+    response_model=StyleTemplate,
+)
+def update_style_template(
+    template_id: str,
+    body: UpdateStyleTemplateRequest,
+    svc: Annotated[StyleTemplateService, Depends(_get_style_template_service)],
+    _subject: Annotated[
+        CurrentSubject, Depends(require_platform_permission("platform:style:manage"))
+    ],
+) -> StyleTemplate:
+    try:
+        return svc.update_template(template_id, body, commit=True)
+    except StyleTemplateNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    except StyleKitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"StyleKit 配置无效: {exc}",
+        ) from exc
+
+
+# ----------------------------------------------------------------------
+# 全局封面
+# ----------------------------------------------------------------------
+@router.put(
+    "/api/v1/platform/style-templates/{template_id}/cover",
+    response_model=StyleCoverResponse,
+)
+def set_style_cover(
+    template_id: str,
+    body: SetStyleCoverRequest,
+    svc: Annotated[StyleCoverService, Depends(_get_cover_service)],
+    subject: Annotated[
+        CurrentSubject, Depends(require_platform_permission("platform:style:manage"))
+    ],
+) -> StyleCoverResponse:
+    try:
+        result = svc.set_cover(
+            style_template_id=template_id,
+            image_base64=body.image_base64,
+            mime_type=body.mime_type,
+            expected_cover_content_hash=body.expected_cover_content_hash,
+            source_name=body.source_name,
+            source_url=body.source_url,
+            license_name=body.license_name,
+            identity_user_id=subject.identity_user_id,
+            client_id=subject.client_id,
+            client_type=subject.client_type,
+            trace_id=_trace_id(),
+        )
+    except StyleCoverNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    except StyleCoverValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+    except StyleCoverConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"error_code": "style_cover_conflict", "message": str(exc)},
+        ) from exc
+    except StyleCoverStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
+        ) from exc
+    return StyleCoverResponse(
+        style_template_id=result.template_id,
+        cover_asset_id=result.cover_asset_id,
+        content_hash=result.content_hash,
+        width=result.width,
+        height=result.height,
+        byte_size=result.byte_size,
+        created=result.created,
+    )
+
+
+@router.delete(
+    "/api/v1/platform/style-templates/{template_id}/cover",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def clear_style_cover(
+    template_id: str,
+    svc: Annotated[StyleCoverService, Depends(_get_cover_service)],
+    subject: Annotated[
+        CurrentSubject, Depends(require_platform_permission("platform:style:manage"))
+    ],
+    if_match: Annotated[str | None, Header()] = None,
+) -> Response:
+    # If-Match 携带当前 cover content hash 作为 CAS 前置条件；缺失按 422 处理
+    if if_match is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="缺少 If-Match（当前封面 content hash）",
+        )
+    try:
+        svc.clear_cover(
+            style_template_id=template_id,
+            expected_cover_content_hash=if_match,
+            identity_user_id=subject.identity_user_id,
+            client_id=subject.client_id,
+            client_type=subject.client_type,
+            trace_id=_trace_id(),
+        )
+    except StyleCoverNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    except StyleCoverConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"error_code": "style_cover_conflict", "message": str(exc)},
+        ) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -53,7 +53,6 @@ from app.domains.rendering.service import (
 )
 from app.domains.styles.reference_service import (
     StyleReferenceAssetConflictError,
-    StyleReferenceAssetNotCoverableError,
     StyleReferenceAssetNotFoundError,
     StyleReferenceAssetService,
     StyleReferenceAssetValidationError,
@@ -129,6 +128,24 @@ def _get_style_reference_service(
     return StyleReferenceAssetService(
         db_session=db,
         storage=build_storage(settings),
+    )
+
+
+def deny_global_style_write(
+    _subject: Annotated[CurrentSubject, Depends(require_subject)],
+) -> None:
+    """P0 权限止血：全局 StyleTemplate 与封面写操作对所有 HTTP subject fail-closed。
+
+    平台管理入口由 STYLE-COVER-001-P1 的 platform scope API 提供；此处统一拒绝，
+    禁止 tenant subject 修改全局目录，也避免在 P1 前暴露半成品写入口。
+    应用启动 seed 等内部流程直接调用 service，不经过本 HTTP 边界，不受影响。
+    """
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "GLOBAL_STYLE_WRITE_REQUIRES_PLATFORM",
+            "message": "全局风格模板与封面由平台统一管理，平台入口将在后续版本提供",
+        },
     )
 
 
@@ -324,8 +341,7 @@ def list_style_template_options(
 def create_style_template(
     body: CreateStyleTemplateRequest,
     svc: Annotated[StyleTemplateService, Depends(_get_style_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
-    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+    _deny: Annotated[None, Depends(deny_global_style_write)],
 ) -> StyleTemplate:
     try:
         return svc.create_template(body, commit=False)
@@ -354,8 +370,7 @@ def update_style_template(
     template_id: str,
     body: UpdateStyleTemplateRequest,
     svc: Annotated[StyleTemplateService, Depends(_get_style_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
-    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+    _deny: Annotated[None, Depends(deny_global_style_write)],
 ) -> StyleTemplate:
     try:
         return svc.update_template(template_id, body, commit=False)
@@ -465,55 +480,6 @@ def update_style_reference_asset(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
-
-
-@router.post(
-    "/api/v1/admin/style-reference-assets/{asset_id}/cover",
-    response_model=StyleReferenceAsset,
-)
-def set_style_reference_cover(
-    asset_id: str,
-    svc: Annotated[
-        StyleReferenceAssetService,
-        Depends(_get_style_reference_service),
-    ],
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("admin:config:write")),
-    ],
-    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
-) -> StyleReferenceAsset:
-    try:
-        return svc.set_cover(tenant_id=subject.tenant_id, asset_id=asset_id)
-    except StyleReferenceAssetNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
-    except StyleReferenceAssetNotCoverableError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
-        ) from exc
-
-
-@router.delete(
-    "/api/v1/admin/style-reference-assets/{asset_id}/cover",
-    response_model=StyleReferenceAsset,
-)
-def clear_style_reference_cover(
-    asset_id: str,
-    svc: Annotated[
-        StyleReferenceAssetService,
-        Depends(_get_style_reference_service),
-    ],
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("admin:config:write")),
-    ],
-    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
-) -> StyleReferenceAsset:
-    try:
-        return svc.clear_cover(tenant_id=subject.tenant_id, asset_id=asset_id)
-    except StyleReferenceAssetNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
 
 
 @router.delete(

@@ -80,6 +80,7 @@ def compile_input_hash(
     asset_match_rules_version: str,
     glb_writer_version: str,
     bindings_hash: str,
+    resolver_context_hash: str,
 ) -> str:
     payload = {
         "asset_bindings_hash": bindings_hash,
@@ -87,6 +88,7 @@ def compile_input_hash(
         "compiler_version": compiler_version,
         "geometry_rules_version": geometry_rules_version,
         "glb_writer_version": glb_writer_version,
+        "resolver_context_hash": resolver_context_hash,
         "scene_spec_content_hash": scene_spec_content_hash,
     }
     return sha256_hex(canonical_json_bytes(payload))

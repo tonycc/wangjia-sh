@@ -1,0 +1,348 @@
+import base64
+import io
+from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.core.config import Settings, get_settings
+from app.core.storage import (
+    StorageDownload,
+    StorageObject,
+    StorageObjectNotFoundError,
+    StorageObjectStat,
+)
+from app.core.tenancy import DEFAULT_TENANT_ID
+from app.db import models as db_models
+from app.db.base import Base
+from app.db.session import get_db_session
+from app.domains.identity.dependencies import CurrentSubject, require_subject
+from app.domains.identity.models import TenantModuleAccess
+from app.domains.styles.cover_service import StyleCoverService
+from app.domains.styles.platform_router import (
+    _get_cover_service,
+    _get_style_template_service,
+)
+from app.domains.styles.router import get_style_template_service as public_style_service
+from app.domains.styles.seed import seed_default_style_templates
+from app.domains.styles.service import StyleTemplateService
+from app.main import app
+
+
+class _MemoryStorage:
+    def __init__(self) -> None:
+        self.objects: dict[str, tuple[str, bytes]] = {}
+        self.metadata: dict[str, dict[str, str]] = {}
+
+    def put_bytes(
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+        *,
+        public_read: bool = False,
+        metadata: dict[str, str] | None = None,
+    ) -> StorageObject:
+        del public_read
+        self.objects[path] = (content_type, data)
+        self.metadata[path] = dict(metadata or {})
+        return StorageObject(
+            path=path,
+            url=f"memory://{path}",
+            content_type=content_type,
+            size_bytes=len(data),
+        )
+
+    def stat_object(self, path: str) -> StorageObjectStat:
+        if path not in self.objects:
+            raise StorageObjectNotFoundError(path)
+        content_type, data = self.objects[path]
+        return StorageObjectStat(
+            path=path,
+            content_type=content_type,
+            size_bytes=len(data),
+            metadata=dict(self.metadata.get(path, {})),
+        )
+
+    def open_object(self, path: str) -> StorageDownload:
+        content_type, data = self.objects[path]
+        return StorageDownload(
+            body=io.BytesIO(data), content_type=content_type, content_length=len(data)
+        )
+
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        return f"https://assets.example/{path}?expires={expires_seconds}"
+
+    def delete_object(self, path: str) -> None:
+        self.objects.pop(path, None)
+        self.metadata.pop(path, None)
+
+
+def _valid_png_base64(width: int = 320, height: int = 256, color=(210, 190, 160)) -> str:
+    buf = io.BytesIO()
+    Image.new("RGB", (width, height), color).save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _make_platform_subject() -> CurrentSubject:
+    return CurrentSubject(
+        identity_user_id="platform-user-id",
+        tenant_id=None,
+        membership_id=None,
+        session_id="platform-session-id",
+        client_id="platform-admin-web",
+        client_type="web",
+        subject_scope="platform",
+        roles=["platform-admin"],
+        permissions=["platform:style:manage"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+
+
+def _make_platform_subject_no_permission() -> CurrentSubject:
+    return CurrentSubject(
+        identity_user_id="platform-user-id",
+        tenant_id=None,
+        membership_id=None,
+        session_id="platform-session-id",
+        client_id="platform-admin-web",
+        client_type="web",
+        subject_scope="platform",
+        roles=["platform-admin"],
+        permissions=[],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+
+
+def _make_tenant_subject() -> CurrentSubject:
+    return CurrentSubject(
+        identity_user_id="tenant-user-id",
+        tenant_id=DEFAULT_TENANT_ID,
+        membership_id="tenant-membership-id",
+        session_id="tenant-session-id",
+        client_id="supply-web",
+        client_type="web",
+        subject_scope="tenant",
+        roles=["ops-admin"],
+        permissions=["admin:config:write"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+
+
+@pytest.fixture
+def storage() -> _MemoryStorage:
+    return _MemoryStorage()
+
+
+@pytest.fixture
+def db_session_factory():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    with factory() as seed_session:
+        seed_default_style_templates(seed_session)
+        for code in ("render", "ops"):
+            seed_session.add(
+                TenantModuleAccess(
+                    id=f"mod-{code}",
+                    tenant_id=DEFAULT_TENANT_ID,
+                    module_code=code,
+                    enabled=True,
+                )
+            )
+        seed_session.commit()
+    return factory
+
+
+def _override_db(factory):
+    def override() -> Generator[Session, None, None]:
+        session = factory()
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    return override
+
+
+def _build_client(factory, storage, subject_factory) -> TestClient:
+    db_override = _override_db(factory)
+    app.dependency_overrides[get_db_session] = db_override
+    app.dependency_overrides[require_subject] = subject_factory
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        admin_local_username="local-admin",
+        admin_local_password="local-admin-password",
+    )
+
+    def override_style_service() -> Generator[StyleTemplateService, None, None]:
+        gen = db_override()
+        session = next(gen)
+        try:
+            yield StyleTemplateService(db_session=session, storage=storage)
+        finally:
+            try:
+                next(gen)
+            except StopIteration:
+                pass
+
+    def override_cover_service() -> Generator[StyleCoverService, None, None]:
+        gen = db_override()
+        session = next(gen)
+        try:
+            yield StyleCoverService(db_session=session, storage=storage)
+        finally:
+            try:
+                next(gen)
+            except StopIteration:
+                pass
+
+    app.dependency_overrides[_get_style_template_service] = override_style_service
+    app.dependency_overrides[_get_cover_service] = override_cover_service
+    app.dependency_overrides[public_style_service] = override_style_service
+    return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _clear_overrides():
+    yield
+    app.dependency_overrides.clear()
+
+
+def _first_template_id(factory) -> str:
+    with factory() as s:
+        return s.scalars(select(db_models.StyleTemplate.id)).first()
+
+
+def test_platform_cover_set_cas_and_public_read(db_session_factory, storage):
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    tid = _first_template_id(db_session_factory)
+
+    # 1) 初始无封面：expected=null 设置成功
+    resp = client.put(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        json={
+            "image_base64": _valid_png_base64(),
+            "mime_type": "image/png",
+            "expected_cover_content_hash": None,
+            "source_name": "现代简约封面",
+            "license_name": "内部授权",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    first_hash = body["content_hash"]
+    assert body["created"] is True
+    # 内容寻址路径
+    assert f"style-covers/{tid}/{first_hash}.png" in storage.objects
+    # metadata 含 sha256
+    assert storage.metadata[f"style-covers/{tid}/{first_hash}.png"]["sha256"] == first_hash
+
+    # 2) 双读：公开契约返回 cover_content_hash
+    pub = client.get("/api/v1/style-templates")
+    assert pub.status_code == 200
+    match = [t for t in pub.json() if t["id"] == tid][0]
+    assert match["cover_content_hash"] == first_hash
+    assert match["cover_image_url"] is not None
+
+    # 3) 用 stale expected 替换 -> 409，不切换指针
+    conflict = client.put(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        json={
+            "image_base64": _valid_png_base64(color=(1, 2, 3)),
+            "mime_type": "image/png",
+            "expected_cover_content_hash": None,  # stale
+            "license_name": "内部授权",
+        },
+    )
+    assert conflict.status_code == 409
+    pub2 = client.get("/api/v1/style-templates")
+    assert [t for t in pub2.json() if t["id"] == tid][0]["cover_content_hash"] == first_hash
+
+    # 4) 同内容重复设置（幂等复用）：hash 不变，created=False
+    same = client.put(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        json={
+            "image_base64": _valid_png_base64(),
+            "mime_type": "image/png",
+            "expected_cover_content_hash": first_hash,
+            "license_name": "内部授权",
+        },
+    )
+    assert same.status_code == 200
+    assert same.json()["content_hash"] == first_hash
+    assert same.json()["created"] is False
+
+    # 5) 清除：If-Match 错误 -> 409；正确 -> 204
+    bad = client.delete(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        headers={"If-Match": "wrong-hash"},
+    )
+    assert bad.status_code == 409
+    ok = client.delete(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        headers={"If-Match": first_hash},
+    )
+    assert ok.status_code == 204
+    pub3 = client.get("/api/v1/style-templates")
+    assert [t for t in pub3.json() if t["id"] == tid][0]["cover_content_hash"] is None
+
+
+def test_platform_cover_requires_permission(db_session_factory, storage):
+    tid = _first_template_id(db_session_factory)
+    payload = {
+        "image_base64": _valid_png_base64(),
+        "mime_type": "image/png",
+        "expected_cover_content_hash": None,
+        "license_name": "内部授权",
+    }
+    # 缺权限 platform -> 403
+    client = _build_client(
+        db_session_factory, storage, _make_platform_subject_no_permission
+    )
+    assert client.put(
+        f"/api/v1/platform/style-templates/{tid}/cover", json=payload
+    ).status_code == 403
+    # tenant subject -> 403 (wrong scope)
+    client2 = _build_client(db_session_factory, storage, _make_tenant_subject)
+    assert client2.put(
+        f"/api/v1/platform/style-templates/{tid}/cover", json=payload
+    ).status_code == 403
+    assert client2.get("/api/v1/platform/style-templates").status_code == 403
+
+
+def test_platform_cover_license_required(db_session_factory, storage):
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    tid = _first_template_id(db_session_factory)
+    resp = client.put(
+        f"/api/v1/platform/style-templates/{tid}/cover",
+        json={
+            "image_base64": _valid_png_base64(),
+            "mime_type": "image/png",
+            "expected_cover_content_hash": None,
+            "license_name": None,
+        },
+    )
+    assert resp.status_code == 422
+
+
+def test_platform_cover_clear_missing_if_match(db_session_factory, storage):
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    tid = _first_template_id(db_session_factory)
+    resp = client.delete(f"/api/v1/platform/style-templates/{tid}/cover")
+    assert resp.status_code == 422

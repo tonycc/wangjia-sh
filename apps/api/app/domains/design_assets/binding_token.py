@@ -24,6 +24,11 @@ BINDING_TOKEN_VERSION = "bnd1"
 # 绑定解析规则版本：resolver 选择逻辑（profile/派生规则）变化时递增，纳入摘要。
 BINDING_RECIPE_VERSION = "binding-recipe-v1"
 
+# bnd2：#5 阶段 A 引入的上下文贯通版本。当前线上签发仍用 bnd1（本常量未被签发方
+# 引用），bnd2 仅提供文档/签名/校验 primitive 与显式版本分派；签发切换属于阶段 B。
+BINDING_TOKEN_VERSION_V2 = "bnd2"
+BINDING_RECIPE_VERSION_V2 = "binding-recipe-v2"
+
 
 def _canonical_json(document: dict[str, Any]) -> bytes:
     return json.dumps(
@@ -90,3 +95,80 @@ def verify_binding_token(
         return False
     expected = compute_binding_token(document, secret_key)
     return hmac.compare_digest(token, expected)
+
+
+# ---------------------------------------------------------------------------
+# bnd2：binding-set token（BINDING-CONTEXT-001-B，规格 §5）
+#
+# bnd2 重定义为「持久化 prepare 快照 + 单个 binding-set token」：
+# ``bnd2.<preparation_id>.<hmac[:32]>``。HMAC 覆盖快照身份字段（见规格 §5.4），
+# 客户端只回传这一个 token；服务端据此装载持久化快照，不逐 slot 重解析。
+# （阶段 A 曾引入的 per-slot bnd2 primitive 从未上线，已被本设计取代并移除。）
+# ---------------------------------------------------------------------------
+
+BINDING_SET_TOKEN_VERSION = "bnd2"
+
+
+def binding_set_token_document(
+    *,
+    preparation_id: str,
+    tenant_id: str,
+    identity_user_id: str | None,
+    structure_snapshot_id: str,
+    layout_revision: int,
+    solver_version: str,
+    style_template_id: str | None,
+    resolver_context_hash: str,
+    binding_set_hash: str,
+    expires_at: str,
+) -> dict[str, Any]:
+    """binding-set token 的规范化 HMAC 文档（不下发客户端）。"""
+    return {
+        "token_version": BINDING_SET_TOKEN_VERSION,
+        "scope": "render",
+        "preparation_id": preparation_id,
+        "tenant_id": tenant_id,
+        "identity_user_id": identity_user_id,
+        "structure_snapshot_id": structure_snapshot_id,
+        "layout_revision": layout_revision,
+        "solver_version": solver_version,
+        "style_template_id": style_template_id,
+        "resolver_context_hash": resolver_context_hash,
+        "binding_set_hash": binding_set_hash,
+        "expires_at": expires_at,
+    }
+
+
+def compute_binding_set_token(document: dict[str, Any], secret_key: str) -> str:
+    """对 binding-set 文档计算 HMAC，返回 ``bnd2.<preparation_id>.<sig>``。"""
+    payload = _canonical_json(document)
+    sig = hmac.new(secret_key.encode("utf-8"), payload, hashlib.sha256).hexdigest()[:32]
+    return f"{BINDING_SET_TOKEN_VERSION}.{document['preparation_id']}.{sig}"
+
+
+def parse_binding_set_token(token: str) -> tuple[str, str] | None:
+    """解析 ``bnd2.<preparation_id>.<sig>``；非法/非 bnd2 返回 None。"""
+    parts = token.split(".")
+    if len(parts) != 3 or parts[0] != BINDING_SET_TOKEN_VERSION:
+        return None
+    return parts[1], parts[2]
+
+
+def verify_binding_set_token(
+    token: str, document: dict[str, Any], secret_key: str
+) -> bool:
+    """常量时间校验 binding-set token 是否与重算文档一致。"""
+    parsed = parse_binding_set_token(token)
+    if parsed is None or parsed[0] != document.get("preparation_id"):
+        return False
+    expected = compute_binding_set_token(document, secret_key)
+    return hmac.compare_digest(token, expected)
+
+
+def detect_binding_token_version(token: str) -> str | None:
+    """按前缀显式分派 token 版本；未知前缀返回 None（调用方应拒绝）。"""
+    if token.startswith(f"{BINDING_TOKEN_VERSION_V2}."):
+        return BINDING_TOKEN_VERSION_V2
+    if token.startswith(f"{BINDING_TOKEN_VERSION}."):
+        return BINDING_TOKEN_VERSION
+    return None

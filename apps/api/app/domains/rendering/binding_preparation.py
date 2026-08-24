@@ -1,0 +1,430 @@
+"""渲染绑定 prepare 编排服务（BINDING-CONTEXT-001-B，规格 §5）。
+
+prepare 创建一份服务端持久化的不可变快照 ``RenderBindingPreparationSnapshot``：
+structure/rooms/style/StyleKit/resolver_context 解析后，把**完整 slot 集**、每 slot
+的内部 ``binding_result_hash``、整包 ``binding_set_hash`` 与过期时间写入快照，
+返回单个 ``binding_preparation_token``。客户端提交渲染只回传该 token；服务端不重
+解析，仅按 8 步校验装载同一份快照冻结，实现「所见即所得」。
+
+快照只保存 ``storage://`` 句柄与内部 hash，不保存签名 URL；签名 URL 仅在出参
+边界（slot bindings 公开字段）临时生成。
+"""
+
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from sqlalchemy import update as sa_update
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.db import models as db_models
+from app.domains.design_assets.active_artifacts import (
+    resolve_asset_binding_snapshot,
+    resolve_snapshot_for_derivation_job,
+)
+from app.domains.design_assets.binding_token import (
+    binding_set_token_document,
+    compute_binding_set_token,
+    parse_binding_set_token,
+    verify_binding_set_token,
+)
+from app.domains.design_assets.models import DesignAsset
+from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.rendering.furniture_layout import (
+    kitchen_hint_from_rooms,
+    layout_structure_hash,
+    solve_room_layout,
+)
+from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.domains.scene_compiler.assets import resolve_slot_binding
+from app.domains.scene_compiler.binding_context import (
+    build_binding_resolver_context,
+    compute_binding_result_hash,
+)
+from app.domains.scene_compiler.canonical import canonical_json_bytes, sha256_hex
+from app.domains.scene_compiler.catalog import load_ready_design_assets
+
+# prepare 快照有效期（提交窗口）：过期 token fail-closed，提示重新 prepare。
+PREPARATION_TTL = timedelta(minutes=30)
+
+# 家具布局求解器版本：prepare 记录，提交时与当前求解器比对，版本变化 → stale。
+SOLVER_VERSION = "solver-v1"
+
+
+class BindingPreparationError(Exception):
+    """prepare / token 校验失败；code 供路由映射 HTTP 状态。"""
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _canonical_expires(expires_at: datetime) -> str:
+    """token HMAC 的 expires_at 统一格式：强制 UTC + 固定微秒精度。
+
+    SQLite/Postgres 对 timezone/微秒的往返表示不同；签发与校验必须用同一
+    规范化字符串，否则 HMAC 不匹配。
+    """
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    return expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f+00:00")
+
+
+def _preview_lod_path(snapshot) -> str | None:  # noqa: ANN001
+    """取预览 LOD 的内部 object_path（preview_lod1/default）。"""
+    for (purpose, _variant), artifact in snapshot.artifacts.items():
+        if purpose == "preview_lod1" and getattr(artifact, "object_path", None):
+            return artifact.object_path
+    return None
+
+
+class BindingPreparationService:
+    def __init__(self, db_session: Session) -> None:
+        self.db_session = db_session
+
+    # ------------------------------------------------------------------
+    # prepare：解析 + 持久化快照 + 签发 binding-set token
+    # ------------------------------------------------------------------
+    def prepare(
+        self,
+        *,
+        user_id: str,
+        tenant_id: str,
+        structure_snapshot_id: str,
+        style_template_id: str,
+        structure_room_ids: list[str] | None,
+        expires_at: datetime | None = None,
+    ) -> tuple[db_models.RenderBindingPreparationSnapshot, str]:
+        """解析并持久化 prepare 快照，返回 (snapshot, binding_preparation_token)。"""
+        structure_snapshot = self._get_structure_snapshot(structure_snapshot_id, user_id)
+        style_template = self._get_style_template(style_template_id, tenant_id)
+
+        source = structure_snapshot_source(structure_snapshot)
+        spatial_model = SpatialModelBuilder().build(source)
+        structure_hash = layout_structure_hash(source)
+        # 与冻结侧同一覆盖事实源：装载有效 FurnitureLayoutOverride（按 structure_hash
+        # 过滤失效覆盖），否则 prepare 解析默认布局、冻结用覆盖布局 → 漂移。
+        from app.domains.scenes.freezing import _load_override_fixed_items
+
+        fixed_by_room, layout_revision = _load_override_fixed_items(
+            self.db_session,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            structure_snapshot=structure_snapshot,
+            structure_hash=structure_hash,
+        )
+
+        selected = self._select_rooms(spatial_model, structure_room_ids)
+        context = build_binding_resolver_context(
+            self.db_session, tenant_id=tenant_id, style_template_id=style_template.id
+        )
+        ready_assets = load_ready_design_assets(self.db_session, tenant_id=tenant_id)
+        kitchen_hint = kitchen_hint_from_rooms(spatial_model.rooms)
+
+        slot_records: list[dict] = []
+        for room in selected:
+            layout = solve_room_layout(
+                room,
+                structure_hash=structure_hash,
+                room_label=room.name or room.room_type,
+                layout_revision=layout_revision,
+                openings=spatial_model.openings,
+                fixed_items=fixed_by_room.get(room.id) or None,
+                kitchen_hint=kitchen_hint,
+            )
+            room_type = room.name or room.room_type or ""
+            for item in layout.items:
+                binding = resolve_slot_binding(
+                    slot_id=item.slot_id,
+                    name=item.name,
+                    role=item.role,
+                    asset_id=None,
+                    width_mm=float(item.width_mm),
+                    depth_mm=float(item.depth_mm),
+                    height_mm=float(item.height_mm),
+                    room_type=room_type,
+                    ready_assets=ready_assets,
+                    context=context,
+                )
+                slot_records.append(
+                    self._slot_record(room.id, binding, tenant_id)
+                )
+
+        binding_set_hash = self._compute_binding_set_hash(
+            slot_records, [room.id for room in selected]
+        )
+        snapshot = db_models.RenderBindingPreparationSnapshot(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            identity_user_id=user_id,
+            structure_snapshot_id=structure_snapshot_id,
+            structure_hash=structure_hash,
+            layout_revision=layout_revision,
+            solver_version=SOLVER_VERSION,
+            style_template_id=style_template.id,
+            style_kit_content_hash=style_template.style_kit_content_hash,
+            resolver_context_hash=context.resolver_context_hash,
+            slot_bindings_json=slot_records,
+            # selected 的精确房间列表（含无家具 slot 的房间），不从 slot 记录反推
+            structure_room_ids=[room.id for room in selected],
+            binding_set_hash=binding_set_hash,
+            expires_at=expires_at or (_utcnow() + PREPARATION_TTL),
+        )
+        self.db_session.add(snapshot)
+        self.db_session.flush()
+
+        token = self._issue_token(snapshot)
+        return snapshot, token
+
+    # ------------------------------------------------------------------
+    # 提交侧校验（不重解析）：装载 + 8 步校验
+    # ------------------------------------------------------------------
+    def load_for_submit(
+        self,
+        *,
+        token: str,
+        user_id: str,
+        tenant_id: str,
+        structure_snapshot_id: str,
+        structure_room_ids: list[str] | None,
+        style_template_id: str,
+    ) -> db_models.RenderBindingPreparationSnapshot:
+        """按 token 装载快照并做不重解析校验；非法/过期/漂移 fail-closed。
+
+        校验步骤（规格 §6.3）：
+        1. token 解析 + preparation_id 定位快照 + HMAC。
+        2. tenant/user/structure_snapshot 一致。
+        3. structure_hash / layout_revision / solver_version / 房间范围一致。
+        4. resolver_context_hash 与当前一致（StyleKit/目录映射漂移 → stale）。
+        5. 过期时间未过。
+        6. 未被其它 job 消费（幂等消费由调用方在同一事务标记）。
+        逐 slot 的资产 active / content_hash 复核在冻结装载 artifact 时进行。
+        """
+        parsed = parse_binding_set_token(token)
+        if parsed is None:
+            raise BindingPreparationError(
+                "binding_preparation_token_invalid", "binding_preparation_token 非法"
+            )
+        preparation_id, _ = parsed
+        snapshot = self.db_session.get(
+            db_models.RenderBindingPreparationSnapshot, preparation_id
+        )
+        if snapshot is None:
+            raise BindingPreparationError(
+                "binding_preparation_token_invalid", "prepare 快照不存在"
+            )
+        # 1. HMAC（用快照字段重算文档，常量时间比对）
+        if not verify_binding_set_token(
+            token, self._token_document(snapshot), get_settings().jwt_secret_key
+        ):
+            raise BindingPreparationError(
+                "binding_preparation_token_invalid", "binding_preparation_token 校验失败"
+            )
+        # 2. scope（含风格：style A 签发的 token 不得随 style B 请求通过）
+        if snapshot.tenant_id != tenant_id or snapshot.identity_user_id != user_id:
+            raise BindingPreparationError(
+                "binding_preparation_scope_mismatch", "prepare 快照与当前租户/用户不符"
+            )
+        if snapshot.style_template_id != style_template_id:
+            raise BindingPreparationError(
+                "binding_preparation_scope_mismatch", "prepare 快照与当前风格不符"
+            )
+        if snapshot.structure_snapshot_id != structure_snapshot_id:
+            raise BindingPreparationError(
+                "binding_preparation_structure_mismatch", "prepare 快照与结构快照不符"
+            )
+        # 3. structure / layout / solver / 房间范围
+        structure_snapshot = self._get_structure_snapshot(structure_snapshot_id, user_id)
+        source = structure_snapshot_source(structure_snapshot)
+        spatial_model = SpatialModelBuilder().build(source)
+        if layout_structure_hash(source) != snapshot.structure_hash:
+            raise BindingPreparationError(
+                "binding_preparation_stale", "结构已变化，请重新 prepare"
+            )
+        from app.domains.scenes.freezing import _load_override_fixed_items
+
+        _, current_revision = _load_override_fixed_items(
+            self.db_session,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            structure_snapshot=structure_snapshot,
+            structure_hash=snapshot.structure_hash,
+        )
+        if current_revision != snapshot.layout_revision:
+            raise BindingPreparationError(
+                "binding_preparation_stale", "布局已变化，请重新 prepare"
+            )
+        if snapshot.solver_version != SOLVER_VERSION:
+            raise BindingPreparationError(
+                "binding_preparation_stale", "布局求解器版本已变化，请重新 prepare"
+            )
+        requested = self._select_rooms(spatial_model, structure_room_ids)
+        # 与快照持久化的 selected 精确房间列表比对（不从 slot 记录反推）
+        if {room.id for room in requested} != set(snapshot.structure_room_ids or []):
+            raise BindingPreparationError(
+                "binding_preparation_scope_mismatch", "渲染房间范围与 prepare 快照不符"
+            )
+        # 4. resolver context 漂移
+        context = build_binding_resolver_context(
+            self.db_session, tenant_id=tenant_id, style_template_id=snapshot.style_template_id
+        )
+        if context.resolver_context_hash != snapshot.resolver_context_hash:
+            raise BindingPreparationError(
+                "binding_preparation_stale", "风格/目录上下文已变化，请重新 prepare"
+            )
+        # 5. 过期（SQLite 可能返回 naive datetime，统一按 UTC 处理）
+        expires_at = snapshot.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if _utcnow() > expires_at:
+            raise BindingPreparationError(
+                "binding_preparation_expired", "prepare 快照已过期，请重新 prepare"
+            )
+        # 6. 消费标记（重复提交由幂等键处理；同 token 第二次提交拒绝）
+        if snapshot.consumed_render_job_id is not None:
+            raise BindingPreparationError(
+                "binding_preparation_consumed", "prepare 快照已被消费，请重新 prepare"
+            )
+        return snapshot
+
+    def mark_consumed(
+        self, snapshot: db_models.RenderBindingPreparationSnapshot, render_job_id: str
+    ) -> None:
+        """同一事务内 CAS 消费：仅当未被消费时更新，竞争失败则拒绝并回滚。
+
+        两个并发事务用不同幂等键读到 NULL 时，只有一个 CAS 成功，另一个
+        rowcount=0 → 抛错 → 整个建单事务回滚，避免重复消费同一 token。
+        """
+        result = self.db_session.execute(
+            sa_update(db_models.RenderBindingPreparationSnapshot)
+            .where(
+                db_models.RenderBindingPreparationSnapshot.id == snapshot.id,
+                db_models.RenderBindingPreparationSnapshot.consumed_render_job_id.is_(None),
+            )
+            .values(consumed_render_job_id=render_job_id)
+        )
+        if result.rowcount != 1:
+            raise BindingPreparationError(
+                "binding_preparation_consumed", "prepare 快照已被消费，请重新 prepare"
+            )
+        snapshot.consumed_render_job_id = render_job_id
+
+    # ------------------------------------------------------------------
+    # 内部：slot 记录 / hash / token
+    # ------------------------------------------------------------------
+    def _slot_record(self, room_id: str, binding, tenant_id: str) -> dict:  # noqa: ANN001
+        resolved = binding.status == "resolved" and binding.design_asset_id is not None
+        record: dict = {
+            "slot_id": binding.slot_id,
+            "room_id": room_id,
+            "status": "resolved" if resolved else "unresolved",
+            "reason_code": None if resolved else binding.reason_code,
+            "design_asset_id": binding.design_asset_id if resolved else None,
+            "design_asset_version_id": None,
+            "derivation_job_id": None,
+            "profile_hash": None,
+            "binding_result_hash": compute_binding_result_hash(binding),
+            "artifact_hashes": {},
+            "preview_lod_path": None,
+        }
+        if not resolved:
+            return record
+        asset = self.db_session.get(DesignAsset, binding.design_asset_id)
+        if asset is None:
+            record["status"] = "unresolved"
+            record["reason_code"] = "asset_not_ready"
+            return record
+        job_id = binding.derivation_job_id
+        snapshot = (
+            resolve_snapshot_for_derivation_job(self.db_session, asset, job_id)
+            if job_id
+            else resolve_asset_binding_snapshot(self.db_session, asset)
+        )
+        if not snapshot.resolved:
+            record["status"] = "unresolved"
+            record["reason_code"] = snapshot.reason_code or "derivation_job_missing"
+            return record
+        record.update(
+            {
+                "design_asset_version_id": snapshot.design_asset_version_id,
+                "derivation_job_id": snapshot.derivation_job_id,
+                "profile_hash": snapshot.profile_hash,
+                "artifact_hashes": {
+                    f"{p}/{v}": h for (p, v), h in snapshot.artifact_hashes().items()
+                },
+                # 内部 object_path（服务端事实）；响应时签名，不直接下发
+                "preview_lod_path": _preview_lod_path(snapshot),
+            }
+        )
+        return record
+
+    def _compute_binding_set_hash(
+        self, slot_records: list[dict], selected_room_ids: list[str]
+    ) -> str:
+        ordered = sorted(slot_records, key=lambda r: (r["room_id"], r["slot_id"]))
+        # 纳入 selected 精确房间列表（含无家具 slot 的房间），房间范围漂移也令 hash 变化
+        payload = {"rooms": sorted(selected_room_ids), "slots": ordered}
+        return sha256_hex(canonical_json_bytes(payload))
+
+    def _issue_token(self, snapshot: db_models.RenderBindingPreparationSnapshot) -> str:
+        return compute_binding_set_token(
+            self._token_document(snapshot), get_settings().jwt_secret_key
+        )
+
+    def _token_document(
+        self, snapshot: db_models.RenderBindingPreparationSnapshot
+    ) -> dict:
+        return binding_set_token_document(
+            preparation_id=snapshot.id,
+            tenant_id=snapshot.tenant_id,
+            identity_user_id=snapshot.identity_user_id,
+            structure_snapshot_id=snapshot.structure_snapshot_id,
+            layout_revision=snapshot.layout_revision,
+            solver_version=snapshot.solver_version,
+            style_template_id=snapshot.style_template_id,
+            resolver_context_hash=snapshot.resolver_context_hash,
+            binding_set_hash=snapshot.binding_set_hash,
+            expires_at=_canonical_expires(snapshot.expires_at),
+        )
+
+    # ------------------------------------------------------------------
+    # 数据访问
+    # ------------------------------------------------------------------
+    def _get_structure_snapshot(
+        self, snapshot_id: str, user_id: str
+    ) -> db_models.StructureSnapshot:
+        row = self.db_session.get(db_models.StructureSnapshot, snapshot_id)
+        if row is None or (
+            row.created_by_user_id is not None and row.created_by_user_id != user_id
+        ):
+            raise BindingPreparationError(
+                "structure_snapshot_not_found", f"structure snapshot not found: {snapshot_id}"
+            )
+        return row
+
+    def _get_style_template(
+        self, template_id: str, tenant_id: str
+    ) -> db_models.StyleTemplate:
+        row = self.db_session.get(db_models.StyleTemplate, template_id)
+        if row is None:
+            raise BindingPreparationError(
+                "style_template_not_found", f"style template not found: {template_id}"
+            )
+        return row
+
+    def _select_rooms(self, spatial_model, structure_room_ids):  # noqa: ANN001
+        renderable = [room for room in spatial_model.rooms if len(room.polygon) >= 3]
+        if structure_room_ids is None:
+            return renderable
+        wanted = {rid.strip() for rid in structure_room_ids if rid and rid.strip()}
+        selected = [room for room in renderable if room.id in wanted]
+        if not selected:
+            raise BindingPreparationError(
+                "no_renderable_rooms",
+                f"no renderable rooms matched selection: {sorted(wanted)}",
+            )
+        return selected

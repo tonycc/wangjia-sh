@@ -94,6 +94,8 @@ def _rows(db: Session, tenant_id: str, *, enabled_only: bool) -> list[DesignAsse
             stmt.order_by(
                 DesignAssetSemanticCategory.sort_order,
                 DesignAssetSemanticCategory.created_at,
+                # 同 sort_order/created_at 行由 id 消歧，保证 resolver 消费顺序稳定
+                DesignAssetSemanticCategory.id,
             )
         ).all()
     )

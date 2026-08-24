@@ -2064,6 +2064,123 @@ glTF（与派生 byte_size 一致）。后端全量 `2342 passed`、Ruff、OpenA
 `glb_url` 签名 URL 加载派生 GLB；本仓库未另开版本化小程序 manifest API。未在本会话复测
 微信开发者工具或真机指标（首屏体积、峰值内存、LOD 切换、失败降级）。
 
+## 设计资产绑定与全局风格治理整改
+
+权威规格：
+
+- [绑定解析上下文与渲染 token 身份贯通设计](../specs/2026-08-23-style-binding-context-propagation-design.md)
+- [风格模板全局封面资产与平台治理设计](../specs/2026-08-23-style-cover-global-asset-design.md)
+
+总实施计划：
+[两项改造总实施计划](2026-08-23-style-binding-cover-remediation-rollout-plan.md)
+
+### 任务 STYLE-COVER-001-P0: 全局风格写权限止血
+
+状态: 已完成
+
+任务级实施计划:
+[STYLE-COVER-001-P0 权限止血实施计划](2026-08-23-task-STYLE-COVER-001-P0-permission-containment-implementation-plan.md)
+
+目标: 在不改公共 DTO、数据库封面模型和对象存储的前提下，立即阻断 tenant subject 修改全局
+StyleTemplate 与封面，并移除租户管理端越权写入口。
+
+- [x] 阻断全局模板 create/update/enable/disable 和租户 set/clear cover。
+- [x] 阻断租户经启停/删除当前封面图间接清空全局封面的旁路。
+- [x] 保持 C 端读取与租户 AI 风格参考图 CRUD 可用。
+- [x] 完成后端权限、数据库不变和管理端回归验证。
+- [x] 更新本计划、总计划和任务级计划状态。
+
+### 任务 BINDING-CONTEXT-001-A: 解析上下文与 bnd2 基础
+
+状态: 已完成
+
+任务级实施计划:
+[BINDING-CONTEXT-001-A 实施计划](2026-08-23-task-BINDING-CONTEXT-001-A-resolver-context-foundation-implementation-plan.md)
+
+目标: 建立 `BindingResolverContextV2`、稳定 canonical hash、`binding_result_hash` 和 bnd2
+primitive，修复 compiler 与 freezing compat 的风格/动态类别上下文漂移，不改变公共 API。
+
+- [x] 实现统一 context 工厂和动态 category/name hints 稳定排序。
+- [x] compiler/cache/freezing compat 改用同一 context。
+- [x] 实现结果指纹、bnd2 primitive 和 compiler version/cache 口径。
+- [x] 完成定向后端验证并同步计划状态。
+
+### 任务 STYLE-COVER-001-P1: 全局封面基础能力
+
+状态: 已完成
+
+任务级实施计划:
+[STYLE-COVER-001-P1 实施计划](2026-08-23-task-STYLE-COVER-001-P1-global-cover-foundation-implementation-plan.md)
+
+目标: 新增 `platform:style:manage`、平台管理入口、全局不可变 cover asset、expand migration、
+CAS 指针切换、审计、双读和 MinIO/COS 存储边界；保留全部 legacy 契约。
+
+- [x] 完成 IAM、model 和仅数据库 expand migration。
+- [x] 完成全局对象写入、校验、CAS、审计和延迟 GC。
+- [x] 完成平台 API/管理端、公开 hash 和 AI 隔离测试。
+- [x] 将契约变更纳入 R1 集成分支，不提前单独发布版本。
+
+### 任务 BINDING-CONTEXT-001-B: prepare API 与客户端迁移
+
+状态: 未开始
+
+任务级实施计划:
+[BINDING-CONTEXT-001-B 实施计划](2026-08-23-task-BINDING-CONTEXT-001-B-prepare-api-client-migration-implementation-plan.md)
+
+目标: 新增风格感知 prepare API，以 bnd2 钉定 context/result/artifact，迁移小程序到“先 prepare、
+后提交”流程；R1 继续保留 `asset_bindings=None` 和 deprecated 旧响应字段。
+
+- [ ] 实现 prepare service/API、完整 slot 和 bnd2 签发。
+- [ ] CreateRenderJob 显式路径完成三层 fail-closed，拒绝 bnd1/preview scope。
+- [ ] 完成 R1 OpenAPI/api-client 0.6.0 与小程序候选代码，稳定发布交由 STYLE-COVER-001-P2。
+- [ ] 建立 None/bnd1/stale 指标和客户端退出证据。
+
+### 任务 STYLE-COVER-001-P2: backfill 与客户端切换
+
+状态: 未开始（下一项）
+
+任务级实施计划:
+[STYLE-COVER-001-P2 实施计划](2026-08-23-task-STYLE-COVER-001-P2-backfill-client-cutover-implementation-plan.md)
+
+目标: 在 R1 expand 部署后，按 MinIO→测试/预发→腾讯云 COS 顺序执行可重入 backfill，完成
+hash 对账、平台/小程序切换与一个稳定观察周期。
+
+- [ ] 实现并测试 dry-run/apply/report backfill 命令。
+- [ ] 分环境执行、归档报告并处理 missing/hash mismatch。
+- [ ] 小程序使用 `cover_content_hash` 缓存，管理端退出 legacy cover 路由。
+- [ ] 运行门禁满足前保持任务进行中，不以代码合并代替完成。
+
+### 任务 BINDING-CONTEXT-001-C: 资产绑定必填干净切换
+
+状态: 未开始
+
+任务级实施计划:
+[BINDING-CONTEXT-001-C 实施计划](2026-08-23-task-BINDING-CONTEXT-001-C-required-binding-cutover-implementation-plan.md)
+
+目标: 客户端退出门禁满足后，将 `asset_bindings` 改为必填，删除 None/server_compat、bnd1 和
+layout/PreviewManifest token 签发，与封面 contract cleanup 共用 R2 api-client 0.7.0。
+
+- [ ] 审核生产 None/bnd1 和客户端版本退出证据。
+- [ ] 删除兼容分支并强制完整 resolved/unresolved slot 覆盖。
+- [ ] 测试改为先 prepare 后 create，不硬编码 solver slot。
+- [ ] 与 STYLE-COVER-001-P3 汇总 R2 候选契约，稳定发布交由 P3。
+
+### 任务 STYLE-COVER-001-P3: 旧封面契约清理
+
+状态: 未开始
+
+任务级实施计划:
+[STYLE-COVER-001-P3 实施计划](2026-08-23-task-STYLE-COVER-001-P3-legacy-contract-cleanup-implementation-plan.md)
+
+目标: backfill、双读和客户端退出门禁满足后，执行 contract migration，删除 legacy FK、关系、
+tenant cover 路由、`is_cover` 和 fallback，与绑定干净切换共同发布 api-client 0.7.0。
+
+- [ ] 执行 contract preflight 并保存数据库备份/迁移报告。
+- [ ] 删除旧 DB 字段、运行时代码、API 和管理端消费。
+- [ ] 完成唯一全局 cover 事实源与 AI 隔离回归。
+- [ ] 唯一发布 R2 0.7.0，先切换应用并排空旧实例，再独立执行 DB contract migration。
+- [ ] 同步全部计划/规格状态。
+
 ## 仓库治理与发布解耦
 
 ### 任务 WX-REPO-001: 微信小程序独立仓库迁移

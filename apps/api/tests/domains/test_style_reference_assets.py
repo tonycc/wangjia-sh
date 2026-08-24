@@ -11,7 +11,6 @@ from app.db import models as db_models
 from app.db.base import Base
 from app.domains.styles.reference_service import (
     StyleReferenceAssetConflictError,
-    StyleReferenceAssetNotCoverableError,
     StyleReferenceAssetService,
     StyleReferenceAssetValidationError,
     room_family_for_room,
@@ -250,67 +249,6 @@ def test_create_retries_revision_on_unique_conflict(
     assert storage.objects[created.object_path]
 
 
-def test_set_and_clear_cover(db_session: Session) -> None:
-    storage = _MemoryStorage()
-    service = StyleReferenceAssetService(db_session, storage)
-    created = service.create_asset(
-        tenant_id="tenant-a",
-        style_template_id="style-1",
-        request=_request(),
-        created_by_identity_user_id=None,
-    )
-    db_session.commit()
-
-    with pytest.raises(StyleReferenceAssetNotCoverableError):
-        service.set_cover(tenant_id="tenant-a", asset_id=created.id)
-
-    service.update_asset(
-        tenant_id="tenant-a",
-        asset_id=created.id,
-        request=UpdateStyleReferenceAssetRequest(status="active"),
-    )
-    covered = service.set_cover(tenant_id="tenant-a", asset_id=created.id)
-    db_session.commit()
-    assert covered.is_cover is True
-    template = db_session.get(db_models.StyleTemplate, "style-1")
-    assert template is not None
-    assert template.cover_reference_asset_id == created.id
-
-    cleared = service.clear_cover(tenant_id="tenant-a", asset_id=created.id)
-    db_session.commit()
-    assert cleared.is_cover is False
-    assert template.cover_reference_asset_id is None
-
-
-def test_deactivating_cover_auto_clears_it(db_session: Session) -> None:
-    storage = _MemoryStorage()
-    service = StyleReferenceAssetService(db_session, storage)
-    created = service.create_asset(
-        tenant_id="tenant-a",
-        style_template_id="style-1",
-        request=_request(),
-        created_by_identity_user_id=None,
-    )
-    service.update_asset(
-        tenant_id="tenant-a",
-        asset_id=created.id,
-        request=UpdateStyleReferenceAssetRequest(status="active"),
-    )
-    service.set_cover(tenant_id="tenant-a", asset_id=created.id)
-    db_session.commit()
-
-    service.update_asset(
-        tenant_id="tenant-a",
-        asset_id=created.id,
-        request=UpdateStyleReferenceAssetRequest(status="inactive"),
-    )
-    db_session.commit()
-
-    template = db_session.get(db_models.StyleTemplate, "style-1")
-    assert template is not None
-    assert template.cover_reference_asset_id is None
-
-
 def test_delete_draft_asset_removes_row_and_object(db_session: Session) -> None:
     storage = _MemoryStorage()
     service = StyleReferenceAssetService(db_session, storage)
@@ -431,39 +369,6 @@ def test_delete_active_asset_rejected(db_session: Session) -> None:
 
     with pytest.raises(StyleReferenceAssetConflictError):
         service.delete_asset(tenant_id="tenant-a", asset_id=created.id)
-
-
-def test_delete_cover_asset_clears_template_cover(db_session: Session) -> None:
-    storage = _MemoryStorage()
-    service = StyleReferenceAssetService(db_session, storage)
-    created = service.create_asset(
-        tenant_id="tenant-a",
-        style_template_id="style-1",
-        request=_request(),
-        created_by_identity_user_id=None,
-    )
-    service.update_asset(
-        tenant_id="tenant-a",
-        asset_id=created.id,
-        request=UpdateStyleReferenceAssetRequest(status="active"),
-    )
-    service.set_cover(tenant_id="tenant-a", asset_id=created.id)
-    db_session.commit()
-    # 先停用再删
-    service.update_asset(
-        tenant_id="tenant-a",
-        asset_id=created.id,
-        request=UpdateStyleReferenceAssetRequest(status="inactive"),
-    )
-    db_session.commit()
-
-    service.delete_asset(tenant_id="tenant-a", asset_id=created.id)
-    db_session.commit()
-
-    template = db_session.get(db_models.StyleTemplate, "style-1")
-    assert template is not None
-    assert template.cover_reference_asset_id is None
-    assert db_session.get(db_models.StyleReferenceAsset, created.id) is None
 
 
 def test_limits_eligible_assets_to_three_per_room(db_session: Session) -> None:

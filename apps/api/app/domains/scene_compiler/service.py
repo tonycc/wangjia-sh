@@ -29,16 +29,15 @@ from app.domains.rendering.viewport_contract import (
     build_camera_viewport_contract,
     render_size_contract,
 )
+from app.domains.scene_compiler.binding_context import build_binding_resolver_context
 from app.domains.scene_compiler.canonical import sha256_hex
 from app.domains.scene_compiler.catalog import (
-    load_name_hints,
     load_ready_design_assets,
-    load_semantic_category_map,
 )
 from app.domains.scene_compiler.compiler import (
     CompileError,
     compile_preview_scene,
-    compute_furniture_bindings_hash,
+    compute_compile_input_hash_for_drift,
 )
 from app.domains.scene_compiler.models import CompiledSceneArtifact
 from app.domains.scene_compiler.schemas import (
@@ -170,15 +169,16 @@ class SceneCompilerService:
                 str(exc),
             ) from exc
         ready_assets = load_ready_design_assets(self.db_session, tenant_id=tenant_id)
-        category_map = load_semantic_category_map(self.db_session, tenant_id=tenant_id)
-        name_hints = load_name_hints(self.db_session, tenant_id=tenant_id)
+        context = build_binding_resolver_context(
+            self.db_session,
+            tenant_id=tenant_id,
+            style_template_id=style_template_id,
+        )
         try:
             compiled = compile_preview_scene(
                 spec,
                 ready_assets=ready_assets,
-                category_map=category_map,
-                name_hints=name_hints,
-                style_template_id=style_template_id,
+                context=context,
             )
         except CompileError as exc:
             raise SceneCompilerError(exc.code, str(exc)) from exc
@@ -429,14 +429,17 @@ class SceneCompilerService:
         except SceneSpecValidationError:
             return None
         ready_assets = load_ready_design_assets(self.db_session, tenant_id=tenant_id)
-        current_hash = compute_furniture_bindings_hash(
-            spec,
-            ready_assets=ready_assets,
-            category_map=load_semantic_category_map(self.db_session, tenant_id=tenant_id),
-            name_hints=load_name_hints(self.db_session, tenant_id=tenant_id),
+        context = build_binding_resolver_context(
+            self.db_session,
+            tenant_id=tenant_id,
             style_template_id=style_template_id,
         )
-        if current_hash != existing.asset_bindings_hash:
+        current_input_hash = compute_compile_input_hash_for_drift(
+            spec,
+            ready_assets=ready_assets,
+            context=context,
+        )
+        if current_input_hash != existing.compile_input_hash:
             # 漂移即过期：删除旧行，避免重编译时撞 (tenant,snapshot,kind,version) 唯一约束
             self.db_session.delete(existing)
             self.db_session.flush()

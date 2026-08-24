@@ -1,3 +1,4 @@
+import logging
 import uuid
 from copy import deepcopy
 
@@ -23,6 +24,8 @@ from app.domains.styles.style_kit import (
     template_has_style_kit,
     with_prompt_compat,
 )
+
+_logger = logging.getLogger(__name__)
 
 
 class StyleTemplateNotFoundError(Exception):
@@ -61,19 +64,38 @@ class StyleTemplateService:
                 name=template.name,
                 description=template.description,
                 cover_image_url=self._cover_image_url(template),
+                cover_content_hash=self._cover_content_hash(template),
             )
             for template in self._ordered_templates()
             if template.enabled
         ]
 
     def _cover_image_url(self, template: db_models.StyleTemplate) -> str | None:
-        cover = template.cover_reference_asset
-        if cover is None or self.storage is None:
+        object_path = self._cover_object_path(template)
+        if object_path is None or self.storage is None:
             return None
         try:
-            return self.storage.signed_url(cover.object_path, 3600)
+            return self.storage.signed_url(object_path, 3600)
         except Exception:
+            # 签名失败仍返回模板，URL 置 null；按 template/hash 记录供可观测告警
+            _logger.warning(
+                "cover signed_url failed template=%s hash=%s",
+                template.id,
+                self._cover_content_hash(template),
+            )
             return None
+
+    def _cover_object_path(self, template: db_models.StyleTemplate) -> str | None:
+        active = template.active_cover_asset
+        if active is not None:
+            return active.object_path
+        return None
+
+    def _cover_content_hash(self, template: db_models.StyleTemplate) -> str | None:
+        active = template.active_cover_asset
+        if active is not None:
+            return active.content_hash
+        return None
 
     def _ordered_templates(self) -> list[db_models.StyleTemplate]:
         # 全部模板：默认 3 个固定顺序在前，其余自定义模板按创建时间排后
@@ -197,4 +219,6 @@ class StyleTemplateService:
             prompt_config=template.prompt_config,
             style_kit_config=template.style_kit_config,
             style_kit_revision=template.style_kit_revision,
+            cover_image_url=self._cover_image_url(template),
+            cover_content_hash=self._cover_content_hash(template),
         )

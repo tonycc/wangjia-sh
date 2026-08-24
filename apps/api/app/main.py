@@ -35,6 +35,7 @@ from app.domains.quantity.router import router as quantity_router
 from app.domains.quotas.router import router as quotas_router
 from app.domains.rendering.router import router as rendering_router
 from app.domains.scene_compiler.router import router as scene_compiler_router
+from app.domains.styles.platform_router import router as platform_styles_router
 from app.domains.styles.router import router as styles_router
 from app.domains.styles.seed import seed_default_style_templates
 from app.domains.users.router import router as users_router
@@ -161,6 +162,7 @@ def create_app() -> FastAPI:
     app.include_router(floorplans_router)
     app.include_router(material_router)
     app.include_router(styles_router)
+    app.include_router(platform_styles_router)
     app.include_router(rendering_router)
     app.include_router(scene_compiler_router)
     app.include_router(quantity_router)
