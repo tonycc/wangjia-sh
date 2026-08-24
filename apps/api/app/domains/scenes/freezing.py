@@ -146,11 +146,17 @@ def _resolve_scene_slot_bindings_from_snapshot(
     )
     from app.domains.design_assets.models import DesignAsset
 
-    by_slot = {
-        rec["slot_id"]: rec for rec in snapshot_records if rec["room_id"] == room_id
-    }
+    # 先保留该房间原始 record 列表查重（构造 dict 前），重复 slot 一律拒绝
+    room_records = [rec for rec in snapshot_records if rec["room_id"] == room_id]
+    raw_slot_ids = [rec["slot_id"] for rec in room_records]
+    if len(raw_slot_ids) != len(set(raw_slot_ids)):
+        raise SceneSpecFreezeError(
+            "asset_binding_stale",
+            f"room {room_id}: prepare 快照存在重复 slot，请重新 prepare",
+        )
+    by_slot = {rec["slot_id"]: rec for rec in room_records}
     # slot 集漂移（P1-5）：快照中该房间的 slot 集必须与当前 layout 产出的 slot 集
-    # 完全一致；缺失/多余/重复一律拒绝，不静默降级为 unresolved。
+    # 完全一致；缺失/多余一律拒绝，不静默降级为 unresolved。
     layout_slot_ids = [item.slot_id for item in layout.items]
     if len(layout_slot_ids) != len(set(layout_slot_ids)):
         raise SceneSpecFreezeError(
@@ -158,11 +164,6 @@ def _resolve_scene_slot_bindings_from_snapshot(
             f"room {room_id}: 当前 layout 产出重复 slot，请重新 prepare",
         )
     snapshot_slot_ids = list(by_slot.keys())
-    if len(snapshot_slot_ids) != len(set(snapshot_slot_ids)):
-        raise SceneSpecFreezeError(
-            "asset_binding_stale",
-            f"room {room_id}: prepare 快照存在重复 slot，请重新 prepare",
-        )
     if set(layout_slot_ids) != set(snapshot_slot_ids):
         raise SceneSpecFreezeError(
             "asset_binding_stale",

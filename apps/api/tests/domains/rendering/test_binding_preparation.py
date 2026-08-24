@@ -194,7 +194,7 @@ def test_load_rejects_tampered_token(db_session, monkeypatch) -> None:
         structure_room_ids=None,
     )
     db_session.commit()
-    # 篡改 binding_set_hash → HMAC 不匹配 → fail-closed
+    # 篡改 binding_set_hash → 重算 hash 与保存值不一致 → snapshot_corrupt（fail-closed）
     snapshot.binding_set_hash = "9" * 64
     db_session.commit()
     with pytest.raises(BindingPreparationError) as exc:
@@ -206,7 +206,7 @@ def test_load_rejects_tampered_token(db_session, monkeypatch) -> None:
             structure_room_ids=None,
             style_template_id="style-a",
         )
-    assert exc.value.code == "binding_preparation_token_invalid"
+    assert exc.value.code == "binding_preparation_snapshot_corrupt"
 
 
 def test_load_rejects_expired(db_session, monkeypatch) -> None:
@@ -466,6 +466,97 @@ def test_freeze_allows_recorded_unresolved(db_session) -> None:
     )
     assert set(result.keys()) == {"s1", "s2"}
     assert all(not r.resolved for r in result.values())
+
+
+def test_freeze_rejects_duplicate_slot_in_snapshot(db_session) -> None:
+    """P2-5：快照含重复 slot（构造 dict 前查重）→ stale，不静默由最后一条决定。"""
+    from app.domains.scenes.freezing import (
+        SceneSpecFreezeError,
+        _resolve_scene_slot_bindings_from_snapshot,
+    )
+
+    layout = _layout("s1")
+    records = _snapshot_records("r1", "s1") + _snapshot_records("r1", "s1")  # 重复
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        _resolve_scene_slot_bindings_from_snapshot(
+            db_session,
+            tenant_id="t1",
+            layout=layout,
+            room_id="r1",
+            snapshot_records=records,
+        )
+    assert exc.value.code == "asset_binding_stale"
+
+
+def test_load_rejects_tampered_slot_json(db_session, monkeypatch) -> None:
+    """P1-3：只篡改 slot_bindings_json（不改 binding_set_hash）→ 重算 hash 不一致拒绝。"""
+    _seed_structure(db_session)
+    _seed_template(db_session)
+    seed_ready_asset(db_session, tenant_id="t1", asset_id="a1")
+    _mock_model(monkeypatch, _room_model())
+    service = BindingPreparationService(db_session)
+    snapshot, token = service.prepare(
+        user_id="u1",
+        tenant_id="t1",
+        structure_snapshot_id="snap1",
+        style_template_id="style-a",
+        structure_room_ids=None,
+    )
+    db_session.commit()
+    # 篡改 slot JSON：把 unresolved 改成另一套一致的 resolved（但不同步 binding_set_hash）
+    tampered = [dict(r) for r in snapshot.slot_bindings_json]
+    for r in tampered:
+        if r["status"] == "unresolved":
+            r["status"] = "resolved"
+            r["design_asset_id"] = "a1"
+            break
+    snapshot.slot_bindings_json = tampered
+    db_session.commit()
+    with pytest.raises(BindingPreparationError) as exc:
+        service.load_for_submit(
+            token=token,
+            user_id="u1",
+            tenant_id="t1",
+            structure_snapshot_id="snap1",
+            structure_room_ids=None,
+            style_template_id="style-a",
+        )
+    assert exc.value.code == "binding_preparation_snapshot_corrupt"
+
+
+def test_solver_version_binds_layout_constants() -> None:
+    """P2-1：solver 身份由 furniture_layout 版本常量构造，任一升级 → 身份变化。"""
+    from app.domains.rendering.binding_preparation import SOLVER_VERSION
+    from app.domains.rendering.furniture_layout import (
+        CATALOG_VERSION,
+        RULESET_VERSION,
+        SCHEMA_VERSION,
+    )
+
+    expected = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
+    assert SOLVER_VERSION == expected
+    # 任一版本常量变化都会改变 solver 身份（防呆：与硬编码 v1 不同）
+    assert SOLVER_VERSION != "solver-v1"
+
+
+def test_prepare_rejects_disabled_style_template(db_session, monkeypatch) -> None:
+    """P2-4：停用风格模板不得 prepare（与建单同一可用性闸）。"""
+    _seed_structure(db_session)
+    _seed_template(db_session, "style-a")
+    _mock_model(monkeypatch, _room_model())
+    template = db_session.get(db_models.StyleTemplate, "style-a")
+    template.enabled = False
+    db_session.commit()
+    service = BindingPreparationService(db_session)
+    with pytest.raises(BindingPreparationError) as exc:
+        service.prepare(
+            user_id="u1",
+            tenant_id="t1",
+            structure_snapshot_id="snap1",
+            style_template_id="style-a",
+            structure_room_ids=None,
+        )
+    assert exc.value.code == "style_template_not_found"
 
 
 def test_prepare_uses_user_layout_override(db_session, monkeypatch) -> None:

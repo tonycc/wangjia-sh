@@ -7,7 +7,7 @@ from app.core.config import Settings, get_settings
 from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
-from app.core.storage import build_storage
+from app.core.storage import build_design_model_storage, build_storage
 from app.core.tenancy import TenantContext, get_default_tenant_context
 from app.db.session import get_db_session
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
@@ -109,13 +109,20 @@ def prepare_render(
         db_session.commit()
     except BindingPreparationError as error:
         db_session.rollback()
-        status_code = (
-            status.HTTP_404_NOT_FOUND
-            if error.code in ("structure_snapshot_not_found", "style_template_not_found")
-            else status.HTTP_422_UNPROCESSABLE_CONTENT
-        )
-        raise HTTPException(status_code=status_code, detail=str(error)) from error
-    storage = build_storage(settings)
+        # 结构化错误响应：detail 含稳定 code，客户端可按 code 自动重新 prepare
+        if error.code in ("structure_snapshot_not_found", "style_template_not_found"):
+            status_code = status.HTTP_404_NOT_FOUND
+        elif error.code == "binding_prepare_context_changed":
+            status_code = status.HTTP_409_CONFLICT
+        else:
+            status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+        raise HTTPException(
+            status_code=status_code,
+            detail={"code": error.code, "message": str(error)},
+        ) from error
+    # preview_lod_path 来自 design_asset_artifacts，必须用模型存储桶签名，
+    # 否则独立 design_model_storage_bucket 配置下 URL 指向错误桶 → 404
+    storage = build_design_model_storage(settings)
     return PrepareRenderResponse(
         binding_preparation_token=token,
         expires_at=snapshot.expires_at.isoformat(),
@@ -216,13 +223,14 @@ def create_render_job(
         )
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(error),
+            detail={"code": error.code, "message": str(error)},
         ) from error
     except SceneSpecFreezeError as error:
         if error.is_client_error:
+            # 客户端分支透传稳定 code（含 asset_binding_stale），供自动重新 prepare
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="场景规格冻结失败，请重新确认空间与布局后重试",
+                detail={"code": error.code, "message": str(error)},
             ) from error
         # 求解器/程序缺陷等不得伪装成客户端输入问题
         log_event(

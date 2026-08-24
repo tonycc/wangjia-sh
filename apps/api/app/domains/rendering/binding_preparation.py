@@ -47,8 +47,23 @@ from app.domains.scene_compiler.catalog import load_ready_design_assets
 # prepare 快照有效期（提交窗口）：过期 token fail-closed，提示重新 prepare。
 PREPARATION_TTL = timedelta(minutes=30)
 
-# 家具布局求解器版本：prepare 记录，提交时与当前求解器比对，版本变化 → stale。
-SOLVER_VERSION = "solver-v1"
+
+def _solver_version() -> str:
+    """由 furniture_layout 的真实版本常量构造 solver 身份。
+
+    目录/规则/schema 任一升级 → solver 身份变化 → 旧 token fail-closed。
+    """
+    from app.domains.rendering.furniture_layout import (
+        CATALOG_VERSION,
+        RULESET_VERSION,
+        SCHEMA_VERSION,
+    )
+
+    return f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
+
+
+# prepare 记录，提交时与当前求解器比对，版本变化 → stale。
+SOLVER_VERSION = _solver_version()
 
 
 class BindingPreparationError(Exception):
@@ -157,6 +172,37 @@ class BindingPreparationService:
         binding_set_hash = self._compute_binding_set_hash(
             slot_records, [room.id for room in selected]
         )
+
+        # P2-2：写快照前复核 prepare 上下文——并发修改发生在解析与持久化之间时，
+        # 返回 409 而非签发一枚已 stale 的 token。
+        recheck_source = structure_snapshot_source(
+            self._get_structure_snapshot(structure_snapshot_id, user_id)
+        )
+        if layout_structure_hash(recheck_source) != structure_hash:
+            raise BindingPreparationError(
+                "binding_prepare_context_changed", "结构在 prepare 期间已变化，请重试"
+            )
+        from app.domains.scenes.freezing import _load_override_fixed_items
+
+        _, recheck_revision = _load_override_fixed_items(
+            self.db_session,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            structure_snapshot=structure_snapshot,
+            structure_hash=structure_hash,
+        )
+        if recheck_revision != layout_revision:
+            raise BindingPreparationError(
+                "binding_prepare_context_changed", "布局在 prepare 期间已变化，请重试"
+            )
+        recheck_context = build_binding_resolver_context(
+            self.db_session, tenant_id=tenant_id, style_template_id=style_template.id
+        )
+        if recheck_context.resolver_context_hash != context.resolver_context_hash:
+            raise BindingPreparationError(
+                "binding_prepare_context_changed", "解析上下文在 prepare 期间已变化，请重试"
+            )
+
         snapshot = db_models.RenderBindingPreparationSnapshot(
             id=str(uuid4()),
             tenant_id=tenant_id,
@@ -216,6 +262,18 @@ class BindingPreparationService:
         if snapshot is None:
             raise BindingPreparationError(
                 "binding_preparation_token_invalid", "prepare 快照不存在"
+            )
+        # 0. 快照完整性：从 slot_bindings_json + structure_room_ids 重算 binding_set_hash，
+        # 常量时间比对保存值；防止快照 JSON 被篡改后旧 token 仍通过。
+        import hmac as _hmac
+
+        recomputed = self._compute_binding_set_hash(
+            list(snapshot.slot_bindings_json or []),
+            list(snapshot.structure_room_ids or []),
+        )
+        if not _hmac.compare_digest(recomputed, snapshot.binding_set_hash):
+            raise BindingPreparationError(
+                "binding_preparation_snapshot_corrupt", "prepare 快照内容已被篡改"
             )
         # 1. HMAC（用快照字段重算文档，常量时间比对）
         if not verify_binding_set_token(
@@ -413,6 +471,11 @@ class BindingPreparationService:
         if row is None:
             raise BindingPreparationError(
                 "style_template_not_found", f"style template not found: {template_id}"
+            )
+        # 与建单同一可用性闸：停用风格不得 prepare（否则泄漏绑定与模型签名 URL）
+        if not row.enabled:
+            raise BindingPreparationError(
+                "style_template_not_found", f"style template not available: {template_id}"
             )
         return row
 
