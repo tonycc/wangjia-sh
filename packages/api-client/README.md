@@ -96,6 +96,25 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
 
 ## 变更记录
 
+### 0.7.0（2026-08-24）
+
+- BINDING-CONTEXT-001-C 强制切换（小程序需升级后消费）：
+  - `CreateRenderJobRequest.binding_preparation_token` 由可选改为必填；
+  - 删除 `CreateRenderJobRequest.asset_bindings` 字段及 schema
+    `SlotAssetBinding`、`ResolvedSlotBinding`、`UnresolvedSlotBinding`；
+  - 删除 `LayoutAssetBinding.binding_token`、`PreviewManifest` 逐 slot
+    `binding_token` 与相关签发（bnd1 清理）；
+  - 渲染建单仅接受 bnd2 binding-set token，无 `None` 重解析兼容路径。
+- 随 STYLE-COVER-001-P3 旧契约清理的破坏性项（R1 双读回退到期移除）：
+  - 删除路径 `/api/v1/style-templates/{template_id}`（租户删除入口收敛）；
+  - 删除字段 `CreateStyleReferenceAssetRequest.license_status`、
+    `StyleReferenceAsset.quality_status`、`StyleReferenceAsset.license_status`、
+    `UpdateStyleReferenceAssetRequest.quality_status`、`UpdateStyleReferenceAssetRequest.license_status`；
+  - 删除 schema `StyleCode`，`StyleTemplate.code` 类型变更；
+  - 枚举值变更 `DesignAssetArtifactProfileView.purpose`（响应枚举扩展，视为破坏性）；
+  - 新增必填字段 `PreviewManifestResponse.compiler_version`。
+- 以上属 0.x 版本线的破坏性契约变更，按 minor 递增（0.6.0 → 0.7.0）。
+
 ### 0.6.0（2026-08-24）
 
 - 新增 prepare 接口 `POST /api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare`：
@@ -108,15 +127,8 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
   → 422），成功后原子消费 token。与 `asset_bindings` 互斥。
 - 风格模板新增公开封面读取：`StyleTemplate` 增加 `cover_image_url`、`cover_content_hash`，
   全局 cover asset 成为唯一事实源（STYLE-COVER-001）。
-- 随 STYLE-COVER-001-P3 旧契约清理的破坏性项（小程序需同步升级后消费）：
-  - 删除路径 `/api/v1/style-templates/{template_id}`（租户删除入口收敛）；
-  - 删除字段 `CreateStyleReferenceAssetRequest.license_status`、
-    `StyleReferenceAsset.quality_status`、`StyleReferenceAsset.license_status`、
-    `UpdateStyleReferenceAssetRequest.quality_status`、`UpdateStyleReferenceAssetRequest.license_status`；
-  - 删除 schema `StyleCode`，`StyleTemplate.code` 类型变更；
-  - 枚举值变更 `DesignAssetArtifactProfileView.purpose`（响应枚举扩展，视为破坏性）；
-  - 新增必填字段 `PreviewManifestResponse.compiler_version`。
-- 以上属 0.x 版本线的破坏性契约变更，按 minor 递增（0.5.0 → 0.6.0）。
+- 0.6.0 为 0.5.0 的兼容超集：仅新增能力，不删除 0.5 已发布的路径、字段与枚举，
+  R1 保留 legacy 封面双读与 `asset_bindings=None`/bnd1 兼容层。
 
 ### 0.5.0（2026-08-18）
 

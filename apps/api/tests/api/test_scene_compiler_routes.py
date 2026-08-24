@@ -108,6 +108,10 @@ def ctx(monkeypatch: pytest.MonkeyPatch) -> Generator[Ctx, None, None]:
 
     with session_factory() as session:
         seed_default_ai_model(session)
+        from app.domains.styles.seed import seed_default_style_templates
+
+        seed_default_style_templates(session)
+        session.commit()
 
     client = TestClient(app)
     try:
@@ -122,18 +126,43 @@ def _login(client: TestClient) -> str:
     return response.json()["session_token"]
 
 
+def _login_user(client: TestClient, code: str) -> dict:
+    response = client.post("/api/v1/auth/wechat-login", json={"code": code})
+    assert response.status_code == 200
+    return response.json()
 
-def test_preview_artifact_idempotent_and_does_not_touch_job_status(ctx: Ctx) -> None:
-    token = _login(ctx.client)
-    create = ctx.client.post(
-        "/api/v1/render-jobs",
-        headers={"Authorization": f"Bearer {token}"},
-        json=create_request().model_dump(),
+
+def _create_job_with_scene(
+    ctx: Ctx, token: str
+) -> tuple[str, str]:
+    """经 prepare→create 完整链路建单,返回 (job_id, scene_id)。"""
+    headers = {"Authorization": f"Bearer {token}"}
+    snap = ctx.client.post(
+        "/api/v1/floorplans/kjl-sz-sunshine-a2/snapshots", headers=headers
     )
+    assert snap.status_code in (200, 201), snap.text
+    structure_snapshot_id = snap.json()["structure_snapshot"]["id"]
+    prepare = ctx.client.post(
+        f"/api/v1/structure-snapshots/{structure_snapshot_id}/render-bindings/prepare",
+        headers=headers,
+        json={"style_template_id": "style-modern-minimal"},
+    )
+    assert prepare.status_code == 201, prepare.text
+    req = create_request(
+        binding_preparation_token=prepare.json()["binding_preparation_token"],
+        structure_snapshot_id=structure_snapshot_id,
+    )
+    create = ctx.client.post("/api/v1/render-jobs", headers=headers, json=req.model_dump())
     assert create.status_code == 201, create.text
     job = create.json()
-    scene_id = job["scenes"][0]["id"]
-    job_id = job["id"]
+    return job["id"], job["scenes"][0]["id"]
+
+
+
+def test_preview_artifact_idempotent_and_does_not_touch_job_status(ctx: Ctx) -> None:
+    session = _login_user(ctx.client, "openid-compiler")
+    token = session["session_token"]
+    job_id, scene_id = _create_job_with_scene(ctx, token)
 
     with ctx.session_factory() as session:
         before = session.get(db_models.RenderJob, job_id)
@@ -173,20 +202,13 @@ def test_preview_artifact_idempotent_and_does_not_touch_job_status(ctx: Ctx) -> 
 
 
 def test_preview_artifact_rejects_other_users_job(ctx: Ctx) -> None:
-    token_a = _login(ctx.client)
-    create = ctx.client.post(
-        "/api/v1/render-jobs",
-        headers={"Authorization": f"Bearer {token_a}"},
-        json=create_request().model_dump(),
-    )
-    job = create.json()
+    session_a = _login_user(ctx.client, "openid-compiler")
+    job_id, scene_id = _create_job_with_scene(ctx, session_a["session_token"])
     # 另一用户
-    token_b_resp = ctx.client.post(
-        "/api/v1/auth/wechat-login", json={"code": "openid-other"}
-    )
-    token_b = token_b_resp.json()["session_token"]
+    session_b = _login_user(ctx.client, "openid-other")
+    token_b = session_b["session_token"]
     response = ctx.client.put(
-        f"/api/v1/render-jobs/{job['id']}/scenes/{job['scenes'][0]['id']}/preview-artifact",
+        f"/api/v1/render-jobs/{job_id}/scenes/{scene_id}/preview-artifact",
         headers={"Authorization": f"Bearer {token_b}"},
     )
     assert response.status_code == 404

@@ -2832,7 +2832,7 @@ export interface components {
             glb_byte_size: number;
             /** Glb Url */
             glb_url: string;
-            manifest: components["schemas"]["PreviewManifestResponse"];
+            manifest: components["schemas"]["PreviewManifestV1"];
             /** Reused */
             reused: boolean;
         };
@@ -2961,10 +2961,8 @@ export interface components {
             room_cameras?: components["schemas"]["RoomCameraOverride"][];
             /** Structure Snapshot Id */
             structure_snapshot_id?: string | null;
-            /** Asset Bindings */
-            asset_bindings?: (components["schemas"]["ResolvedSlotBinding"] | components["schemas"]["UnresolvedSlotBinding"])[] | null;
             /** Binding Preparation Token */
-            binding_preparation_token?: string | null;
+            binding_preparation_token: string;
         };
         /** CreateRoleRequest */
         CreateRoleRequest: {
@@ -3227,15 +3225,8 @@ export interface components {
              */
             created_at: string;
         };
-        /**
-         * DesignAssetBindingResponse
-         * @description API 下发的绑定：在 canonical 绑定基础上附 binding_token（M4-6）。
-         *
-         *     token 由响应边界动态签发，不写入持久化 canonical manifest、不参与任何
-         *     内容指纹 hash。客户端在预览/布局页所见后原样回传，提交渲染时服务端
-         *     fail-closed 校验（重派生/换版/上下文变化 → 拒绝）。
-         */
-        DesignAssetBindingResponse: {
+        /** DesignAssetBinding */
+        DesignAssetBinding: {
             /**
              * Status
              * @enum {string}
@@ -3273,8 +3264,6 @@ export interface components {
             match_rule_version: string;
             /** Derivation Job Id */
             derivation_job_id?: string | null;
-            /** Binding Token */
-            binding_token: string;
         };
         /** DesignAssetCreateRequest */
         DesignAssetCreateRequest: {
@@ -3972,8 +3961,6 @@ export interface components {
             preview_lod2?: components["schemas"]["LayoutAssetLod"] | null;
             /** Derivation Job Id */
             derivation_job_id?: string | null;
-            /** Binding Token */
-            binding_token: string;
         };
         /**
          * LayoutAssetLod
@@ -4292,16 +4279,14 @@ export interface components {
         /**
          * PrepareRenderRequest
          * @description 渲染绑定 prepare（BINDING-CONTEXT-001-B，规格 §5）。
+         *
+         *     结构快照由路径参数提供（权威）；body 只携带风格与房间范围。
          */
         PrepareRenderRequest: {
-            /** Plan Id */
-            plan_id: string;
             /** Style Template Id */
             style_template_id: string;
             /** Structure Room Ids */
             structure_room_ids?: string[] | null;
-            /** Structure Snapshot Id */
-            structure_snapshot_id?: string | null;
         };
         /** PrepareRenderResponse */
         PrepareRenderResponse: {
@@ -4338,15 +4323,8 @@ export interface components {
             /** Preview Lod Url */
             preview_lod_url?: string | null;
         };
-        /**
-         * PreviewManifestResponse
-         * @description API 下发的 preview manifest：绑定声明为 DesignAssetBindingResponse。
-         *
-         *     持久化 canonical 仍用 PreviewManifestV1（无 token）。若响应模型继续声明
-         *     list[DesignAssetBinding]，Pydantic 按父类型序列化会裁掉子类 binding_token，
-         *     OpenAPI / api-client 也看不到该字段，客户端无法回传必填 token。
-         */
-        PreviewManifestResponse: {
+        /** PreviewManifestV1 */
+        PreviewManifestV1: {
             /**
              * Schema Version
              * @default 1
@@ -4387,7 +4365,7 @@ export interface components {
             /** Asset Bindings Hash */
             asset_bindings_hash: string;
             /** Furniture Bindings */
-            furniture_bindings: components["schemas"]["DesignAssetBindingResponse"][];
+            furniture_bindings: components["schemas"]["DesignAssetBinding"][];
             /** Nodes */
             nodes: components["schemas"]["ManifestNodeRef"][];
             /** Issues */
@@ -5416,28 +5394,6 @@ export interface components {
             /** Fields */
             fields: string[];
         };
-        /**
-         * ResolvedSlotBinding
-         * @description 预览/布局页所见的已解析家具 slot 绑定（M4-6 不透明 token 契约）。
-         *
-         *     客户端只负责原样回传 layout/manifest 下发的 ``binding_token``；服务端提交时
-         *     重新解析 + 重算 token 校验 fail-closed（覆盖 version/derivation job/profile/
-         *     完整 artifact hash）。``design_asset_version_id`` 不再作为一致性凭证（同版本
-         *     重派生时它不变），故从契约移除。
-         */
-        ResolvedSlotBinding: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "resolved";
-            /** Slot Id */
-            slot_id: string;
-            /** Asset Id */
-            asset_id: string;
-            /** Binding Token */
-            binding_token: string;
-        };
         /** RoleListResponse */
         RoleListResponse: {
             /** Roles */
@@ -6054,29 +6010,6 @@ export interface components {
             roles?: string[];
             /** Permissions */
             permissions?: string[];
-        };
-        /**
-         * UnresolvedSlotBinding
-         * @description 预览/布局页所见的未解析家具 slot 绑定（无可用资产）。
-         *
-         *     冻结时不重新解析（避免静默替换用户没看到的模型），渲染走 footprint。
-         *     ``binding_token`` 覆盖 slot/structure/layout 上下文 + unresolved reason +
-         *     resolver 规则版本，预览后解析结果变化会令 token 失效（要求刷新预览）。
-         */
-        UnresolvedSlotBinding: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "unresolved";
-            /** Slot Id */
-            slot_id: string;
-            /** Asset Id */
-            asset_id?: null;
-            /** Reason Code */
-            reason_code: string;
-            /** Binding Token */
-            binding_token: string;
         };
         /** UpdateAdminFeatureFlagsConfigRequest */
         UpdateAdminFeatureFlagsConfigRequest: {

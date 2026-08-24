@@ -92,6 +92,13 @@ def build_render_job_route_context(
         seed.commit()
         seed.close()
 
+    from app.domains.styles.seed import seed_default_style_templates
+
+    style_seed = session_factory()
+    seed_default_style_templates(style_seed)
+    style_seed.commit()
+    style_seed.close()
+
     app.dependency_overrides[get_db_session] = override_db_session
     app.dependency_overrides[get_settings] = lambda: test_settings
     app.dependency_overrides[get_default_tenant_context] = lambda: tenant_context["value"]
@@ -155,17 +162,42 @@ def user_camera_payload() -> dict:
     }
 
 
+def prepare_render_binding(
+    client: TestClient,
+    session: dict,
+    plan_id: str = "kjl-sz-sunshine-a2",
+    style_template_id: str = "style-modern-minimal",
+) -> tuple[str, str]:
+    """建结构快照并 prepare，返回 (structure_snapshot_id, binding_preparation_token)。"""
+    snap = client.post(
+        f"/api/v1/floorplans/{plan_id}/snapshots",
+        headers=user_auth_headers(session),
+    )
+    assert snap.status_code in (200, 201), snap.text
+    structure_snapshot_id = snap.json()["structure_snapshot"]["id"]
+    prepare = client.post(
+        f"/api/v1/structure-snapshots/{structure_snapshot_id}/render-bindings/prepare",
+        headers=user_auth_headers(session),
+        json={"style_template_id": style_template_id},
+    )
+    assert prepare.status_code == 201, prepare.text
+    return structure_snapshot_id, prepare.json()["binding_preparation_token"]
+
+
 def create_render_job(
     client: TestClient,
     session: dict,
     plan_id: str = "kjl-sz-sunshine-a2",
 ) -> dict:
+    structure_snapshot_id, token = prepare_render_binding(client, session, plan_id=plan_id)
     response = client.post(
         "/api/v1/render-jobs",
         headers=user_auth_headers(session),
         json={
             "plan_id": plan_id,
             "style_template_id": "style-modern-minimal",
+            "structure_snapshot_id": structure_snapshot_id,
+            "binding_preparation_token": token,
             **user_camera_payload(),
         },
     )
@@ -226,6 +258,9 @@ def test_create_render_job_route_rejects_semantically_empty_structure() -> None:
             json={
                 "plan_id": "plan-bad",
                 "style_template_id": "style-modern-minimal",
+                # 结构语义闸在 token 校验之前触发，占位 token 即可。
+                "structure_snapshot_id": "struct-bad",
+                "binding_preparation_token": "unused-placeholder",
                 **user_camera_payload(),
             },
         )
@@ -259,12 +294,15 @@ def test_create_render_job_returns_503_without_default_ai_model() -> None:
     )
     try:
         session = login(context.client)
+        structure_snapshot_id, token = prepare_render_binding(context.client, session)
         response = context.client.post(
             "/api/v1/render-jobs",
             headers=user_auth_headers(session),
             json={
                 "plan_id": "kjl-sz-sunshine-a2",
                 "style_template_id": "style-modern-minimal",
+                "structure_snapshot_id": structure_snapshot_id,
+                "binding_preparation_token": token,
                 **user_camera_payload(),
             },
         )
@@ -291,12 +329,15 @@ def test_create_render_job_route_uses_room_name_overrides(
 ) -> None:
     session = login_with_openid(client, "wechat-openid-render-room-name-001")
 
+    structure_snapshot_id, token = prepare_render_binding(client, session)
     response = client.post(
         "/api/v1/render-jobs",
         headers=user_auth_headers(session),
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
+            "structure_snapshot_id": structure_snapshot_id,
+            "binding_preparation_token": token,
             **user_camera_payload(),
             "room_name_overrides": [
                 {
@@ -340,23 +381,23 @@ def test_create_render_job_route_is_idempotent_with_idempotency_key(
         "Idempotency-Key": "miniapp-create-job-001",
     }
 
+    structure_snapshot_id, token = prepare_render_binding(client, session)
+    payload = {
+        "plan_id": "kjl-sz-sunshine-a2",
+        "style_template_id": "style-modern-minimal",
+        "structure_snapshot_id": structure_snapshot_id,
+        "binding_preparation_token": token,
+        **user_camera_payload(),
+    }
     first_response = client.post(
         "/api/v1/render-jobs",
         headers=headers,
-        json={
-            "plan_id": "kjl-sz-sunshine-a2",
-            "style_template_id": "style-modern-minimal",
-            **user_camera_payload(),
-        },
+        json=payload,
     )
     second_response = client.post(
         "/api/v1/render-jobs",
         headers=headers,
-        json={
-            "plan_id": "kjl-sz-sunshine-a2",
-            "style_template_id": "style-modern-minimal",
-            **user_camera_payload(),
-        },
+        json=payload,
     )
     quota_response = client.get(
         "/api/v1/quotas/me/today",
@@ -393,6 +434,7 @@ def test_render_job_routes_require_wechat_session(client: TestClient) -> None:
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
+            "binding_preparation_token": "unused-placeholder",
             **user_camera_payload(),
         },
     )
@@ -411,6 +453,7 @@ def test_render_job_routes_reject_forged_user_header(client: TestClient) -> None
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
+            "binding_preparation_token": "unused-placeholder",
             **user_camera_payload(),
         },
     )
@@ -440,6 +483,7 @@ def test_create_render_job_route_returns_404_for_unknown_plan(
         json={
             "plan_id": "not-found",
             "style_template_id": "style-modern-minimal",
+            "binding_preparation_token": "unused-placeholder",
             **user_camera_payload(),
         },
     )
@@ -470,6 +514,13 @@ def test_create_render_job_route_binds_structure_snapshot_id(
         == structure_snapshot_id
     )
 
+    # 用该明确快照 prepare,token 与 snapshot 身份绑定。
+    prepare = client.post(
+        f"/api/v1/structure-snapshots/{structure_snapshot_id}/render-bindings/prepare",
+        headers=user_auth_headers(session),
+        json={"style_template_id": "style-modern-minimal"},
+    )
+    assert prepare.status_code == 201, prepare.text
     response = client.post(
         "/api/v1/render-jobs",
         headers=user_auth_headers(session),
@@ -478,6 +529,7 @@ def test_create_render_job_route_binds_structure_snapshot_id(
             "style_template_id": "style-modern-minimal",
             **user_camera_payload(),
             "structure_snapshot_id": structure_snapshot_id,
+            "binding_preparation_token": prepare.json()["binding_preparation_token"],
             "structure_room_ids": ["843"],
         },
     )
@@ -560,6 +612,8 @@ def test_create_render_job_route_returns_409_when_quota_exceeded() -> None:
             json={
                 "plan_id": "kjl-sz-sunshine-a2",
                 "style_template_id": "style-modern-minimal",
+                # 配额闸在 token 校验之前触发，占位 token 即可。
+                "binding_preparation_token": "unused-placeholder",
                 **user_camera_payload(),
             },
         )
@@ -615,12 +669,15 @@ def test_create_render_job_route_maps_client_freeze_error_to_422(
     )
     try:
         session = login(context.client)
+        structure_snapshot_id, token = prepare_render_binding(context.client, session)
         response = context.client.post(
             "/api/v1/render-jobs",
             headers=user_auth_headers(session),
             json={
                 "plan_id": "kjl-sz-sunshine-a2",
                 "style_template_id": "style-modern-minimal",
+                "structure_snapshot_id": structure_snapshot_id,
+                "binding_preparation_token": token,
                 **user_camera_payload(),
             },
         )
@@ -646,12 +703,15 @@ def test_create_render_job_route_maps_build_failed_freeze_error_to_500(
     )
     try:
         session = login(context.client)
+        structure_snapshot_id, token = prepare_render_binding(context.client, session)
         response = context.client.post(
             "/api/v1/render-jobs",
             headers=user_auth_headers(session),
             json={
                 "plan_id": "kjl-sz-sunshine-a2",
                 "style_template_id": "style-modern-minimal",
+                "structure_snapshot_id": structure_snapshot_id,
+                "binding_preparation_token": token,
                 **user_camera_payload(),
             },
         )

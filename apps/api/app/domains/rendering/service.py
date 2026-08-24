@@ -302,38 +302,21 @@ class RenderJobService:
             self.db_session.flush()
 
             # SCENE-002:逐场景冻结 SceneSpecSnapshot（扣配额/outbox 之前）
-            # M4-6/P1-7：所见绑定三态显式传递——None=未提交绑定契约（兼容路径，
-            # 服务端 re-resolve，非所见即所得）；非 None=必须逐 slot 完整覆盖
-            # （含 resolved/unresolved，原样携带 binding_token），冻结 fail-closed
-            # 校验（缺失/多余/token 不符/资产下线 → 422）。空列表仅在无家具 slot 时
-            # 合法。禁止 or None 折叠「全 unresolved 空列表」与「未提交」的语义差异。
-            # BINDING-CONTEXT-001-B：提供 binding_preparation_token 时装载持久化
-            # prepare 快照冻结（不重解析），与 asset_bindings 互斥。
-            preparation_snapshot = None
-            if request.binding_preparation_token is not None:
-                if request.asset_bindings is not None:
-                    raise SceneSpecFreezeError(
-                        "binding_input_conflict",
-                        "binding_preparation_token 与 asset_bindings 互斥，只能提交一种",
-                    )
-                from app.domains.rendering.binding_preparation import (
-                    BindingPreparationService,
-                )
+            # BINDING-CONTEXT-001-C：binding_preparation_token 必填，服务端装载持久化
+            # prepare 快照冻结（不重解析）；不存在 None/asset_bindings 兼容路径。
+            from app.domains.rendering.binding_preparation import (
+                BindingPreparationService,
+            )
 
-                preparation_snapshot = BindingPreparationService(
-                    self.db_session
-                ).load_for_submit(
-                    token=request.binding_preparation_token,
-                    user_id=user_id,
-                    tenant_id=tenant_id,
-                    structure_snapshot_id=structure_snapshot.id,
-                    structure_room_ids=request.structure_room_ids,
-                    style_template_id=request.style_template_id,
-                )
-            asset_binding_refs = (
-                None
-                if request.asset_bindings is None
-                else {b.slot_id.strip(): b for b in request.asset_bindings}
+            preparation_snapshot = BindingPreparationService(
+                self.db_session
+            ).load_for_submit(
+                token=request.binding_preparation_token,
+                user_id=user_id,
+                tenant_id=tenant_id,
+                structure_snapshot_id=structure_snapshot.id,
+                structure_room_ids=request.structure_room_ids,
+                style_template_id=request.style_template_id,
             )
             freeze_job_scenes(
                 self.db_session,
@@ -341,12 +324,10 @@ class RenderJobService:
                 structure_snapshot=structure_snapshot,
                 style_template=style_template,
                 scenes=scenes,
-                asset_binding_refs=asset_binding_refs,
                 preparation_snapshot=preparation_snapshot,
             )
-            if preparation_snapshot is not None:
-                BindingPreparationService(self.db_session).mark_consumed(
-                    preparation_snapshot, job.id
+            BindingPreparationService(self.db_session).mark_consumed(
+                preparation_snapshot, job.id
                 )
 
             self.quota_service.deduct_for_render_job(

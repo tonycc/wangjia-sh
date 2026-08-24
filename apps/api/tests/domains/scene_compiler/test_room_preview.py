@@ -87,12 +87,12 @@ def test_room_preview_creates_no_render_job_and_signs_urls(
     assert response.scene_spec_snapshot_id
     assert response.manifest.target_room_id == "843"
     dumped = response.model_dump(mode="json")
-    tokens = [
-        item["binding_token"]
+    # BINDING-CONTEXT-001-C：preview manifest 不再下发逐 slot binding_token。
+    assert dumped["manifest"]["furniture_bindings"]
+    assert all(
+        "binding_token" not in item
         for item in dumped["manifest"]["furniture_bindings"]
-    ]
-    assert tokens, "preview manifest 必须下发逐 slot binding_token"
-    assert all(token.startswith("bnd1.") for token in tokens)
+    )
 
 
 def test_room_preview_is_idempotent_reused(

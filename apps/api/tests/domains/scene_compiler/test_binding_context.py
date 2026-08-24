@@ -9,16 +9,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.design_assets.binding_token import (
-    BINDING_TOKEN_VERSION,
-    BINDING_TOKEN_VERSION_V2,
     binding_set_token_document,
-    binding_token_document,
     compute_binding_set_token,
-    compute_binding_token,
-    detect_binding_token_version,
     parse_binding_set_token,
     verify_binding_set_token,
-    verify_binding_token,
 )
 from app.domains.scene_compiler.assets import NAME_HINTS_V1, SEMANTIC_CATEGORY_ALIASES_V1
 from app.domains.scene_compiler.binding_context import (
@@ -251,31 +245,6 @@ def test_binding_set_token_parse() -> None:
     assert parse_binding_set_token("bnd1.x.y") is None
     assert parse_binding_set_token("garbage") is None
     assert parse_binding_set_token("bnd2.only-two") is None
-
-
-def test_version_dispatch_explicit() -> None:
-    set_token = compute_binding_set_token(_set_doc(), SECRET)
-    v1_doc = binding_token_document(
-        tenant_id="t1",
-        structure_snapshot_id="snap1",
-        room_id="r1",
-        slot_id="s1",
-        status="resolved",
-        asset_id="a1",
-        design_asset_version_id="v1",
-        derivation_job_id="j1",
-        profile_hash="p",
-        artifact_hashes={("canonical", "glb"): "f" * 64},
-    )
-    v1_token = compute_binding_token(v1_doc, SECRET)
-
-    assert detect_binding_token_version(set_token) == BINDING_TOKEN_VERSION_V2
-    assert detect_binding_token_version(v1_token) == BINDING_TOKEN_VERSION
-    assert detect_binding_token_version("garbage") is None
-
-    # 交叉校验：旧 verifier 不认 bnd2 set token，set verifier 不认 bnd1
-    assert not verify_binding_token(set_token, v1_doc, SECRET)
-    assert not verify_binding_set_token(v1_token, _set_doc(), SECRET)
 
 
 def test_binding_recipe_version_bumped() -> None:

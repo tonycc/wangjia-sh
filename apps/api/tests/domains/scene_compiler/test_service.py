@@ -76,13 +76,6 @@ def _service(db, general, design) -> SceneCompilerService:
     service = SceneCompilerService(
         db, storage=general, settings=_settings(), design_model_storage=design
     )
-    # 本文件用伪造 snapshot 行（无对应 SceneSpec），无法签发与冻结同源的 token。
-    # 出参翻译测试只关心 LOD URI，这里注入非空占位 token 以满足响应契约。
-    service._issue_manifest_binding_tokens = (  # type: ignore[method-assign]
-        lambda **kwargs: {
-            binding.slot_id: "bnd1." + "a" * 32 for binding in kwargs["bindings"]
-        }
-    )
     return service
 
 
@@ -199,7 +192,8 @@ def test_storage_scheme_lod_uri_is_signed_via_design_model_bucket(tmp_path: Path
     # 顶层 glb_url 仍走通用桶
     assert response.glb_url.startswith("https://general.test/compiled-scenes/")
     dumped = response.model_dump(mode="json")
-    assert dumped["manifest"]["furniture_bindings"][0]["binding_token"].startswith("bnd1.")
+    # BINDING-CONTEXT-001-C：preview manifest 不再下发逐 slot binding_token。
+    assert "binding_token" not in dumped["manifest"]["furniture_bindings"][0]
 
 
 def test_public_https_lod_uri_passes_through_unsigned(tmp_path: Path) -> None:

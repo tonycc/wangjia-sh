@@ -1,8 +1,8 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
@@ -51,47 +51,6 @@ class RoomCameraOverride(BaseModel):
         return self
 
 
-class ResolvedSlotBinding(BaseModel):
-    """预览/布局页所见的已解析家具 slot 绑定（M4-6 不透明 token 契约）。
-
-    客户端只负责原样回传 layout/manifest 下发的 ``binding_token``；服务端提交时
-    重新解析 + 重算 token 校验 fail-closed（覆盖 version/derivation job/profile/
-    完整 artifact hash）。``design_asset_version_id`` 不再作为一致性凭证（同版本
-    重派生时它不变），故从契约移除。
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    status: Literal["resolved"]
-    slot_id: str = Field(min_length=1, max_length=128)
-    asset_id: str = Field(min_length=1, max_length=64)
-    binding_token: str = Field(min_length=1, max_length=128)
-
-
-class UnresolvedSlotBinding(BaseModel):
-    """预览/布局页所见的未解析家具 slot 绑定（无可用资产）。
-
-    冻结时不重新解析（避免静默替换用户没看到的模型），渲染走 footprint。
-    ``binding_token`` 覆盖 slot/structure/layout 上下文 + unresolved reason +
-    resolver 规则版本，预览后解析结果变化会令 token 失效（要求刷新预览）。
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    status: Literal["unresolved"]
-    slot_id: str = Field(min_length=1, max_length=128)
-    asset_id: None = None
-    reason_code: str = Field(min_length=1, max_length=64)
-    binding_token: str = Field(min_length=1, max_length=128)
-
-
-# 判别联合：每条 slot 绑定必须显式 resolved/unresolved（P1-7，消除空列表歧义）。
-SlotAssetBinding = Annotated[
-    ResolvedSlotBinding | UnresolvedSlotBinding,
-    Field(discriminator="status"),
-]
-
-
 class PrepareRenderRequest(BaseModel):
     """渲染绑定 prepare（BINDING-CONTEXT-001-B，规格 §5）。
 
@@ -136,17 +95,9 @@ class CreateRenderJobRequest(BaseModel):
     room_cameras: list[RoomCameraOverride] = Field(default_factory=list)
     # 绑定布局确认页快照:有值时出图必须用该结构快照(含家具覆盖),禁止静默取最新快照
     structure_snapshot_id: str | None = None
-    # 所见即所得绑定（M4-6 不透明 token 契约）：客户端在预览/布局页所见的逐 slot
-    # 绑定（判别联合 resolved/unresolved），原样回传 layout/manifest 下发的
-    # binding_token。None=未提交绑定契约（兼容路径，服务端 re-resolve，非所见即所得）；
-    # 非 None=必须逐 slot 完整覆盖，服务端重算校验 fail-closed（缺失/多余/token 不符/
-    # 资产下线 → 422）。空列表仅当渲染范围内无家具 slot 时合法。
-    asset_bindings: list[SlotAssetBinding] | None = None
-    # BINDING-CONTEXT-001-B：prepare 下发的单个 binding-set token。提供时服务端
-    # 装载持久化 prepare 快照冻结（不重解析），与 asset_bindings 互斥。
-    binding_preparation_token: str | None = None
-    # P2-5：移除 asset_bindings_hash（无法对应可靠服务端真值，客户端传值不可靠）；
-    # 整包 hash 由编译器 PreviewManifest 承载并校验（PreviewAssetBindingsHashMismatchError）。
+    # BINDING-CONTEXT-001-C：prepare 下发的单个 binding-set token（必填，R2 干净切换）。
+    # 服务端装载持久化 prepare 快照冻结，不存在 None 重解析或逐 slot asset_bindings 提交。
+    binding_preparation_token: str
 
     @model_validator(mode="after")
     def validate_unique_room_inputs(self) -> "CreateRenderJobRequest":
@@ -160,9 +111,6 @@ class CreateRenderJobRequest(BaseModel):
         camera_room_ids = [camera.room_id.strip() for camera in self.room_cameras]
         if len(camera_room_ids) != len(set(camera_room_ids)):
             raise ValueError("room_cameras must not contain duplicate room_id values")
-        binding_slot_ids = [b.slot_id.strip() for b in (self.asset_bindings or [])]
-        if len(binding_slot_ids) != len(set(binding_slot_ids)):
-            raise ValueError("asset_bindings must not contain duplicate slot_id values")
         return self
 
 

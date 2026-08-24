@@ -123,9 +123,14 @@ def create_frozen_job(
     db_session: Session,
     user: db_models.User,
 ) -> db_models.RenderJob:
+    from tests.domains.test_render_job_creation import prepared_create_request
+
     service, _ = build_service(db_session)
+    request = prepared_create_request(
+        db_session, service, user.id, tenant_id=DEFAULT_TENANT_ID
+    )
     created = service.create_render_job(
-        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID
+        user.id, request, tenant_id=DEFAULT_TENANT_ID
     )
     job = db_session.get(db_models.RenderJob, created.id)
     assert job is not None

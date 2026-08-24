@@ -901,6 +901,7 @@ def _seed_eval_job(
     control_map_style: str,
     render_mode: str,
 ) -> None:
+    from app.domains.rendering.binding_preparation import BindingPreparationService
     from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
     from app.domains.scenes.freezing import freeze_job_scenes
 
@@ -938,11 +939,21 @@ def _seed_eval_job(
     session.flush()
     style = session.get(db_models.StyleTemplate, style_id)
     assert style is not None
+    # BINDING-CONTEXT-001-C：freeze 需 prepare 持久化快照；评测先 prepare 再冻结
+    prep_snapshot, _ = BindingPreparationService(session).prepare(
+        user_id="eval",
+        tenant_id="eval",
+        structure_snapshot_id=structure.id,
+        style_template_id=style_id,
+        structure_room_ids=None,
+    )
+    session.flush()
     freeze_job_scenes(
         session,
         job=job,
         structure_snapshot=structure,
         style_template=style,
         scenes=scenes,
+        preparation_snapshot=prep_snapshot,
     )
     session.commit()

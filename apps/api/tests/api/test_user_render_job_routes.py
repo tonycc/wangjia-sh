@@ -44,6 +44,10 @@ def client() -> Generator[TestClient, None, None]:
 
     seed_session = session_factory()
     seed_default_ai_model(seed_session)
+    from app.domains.styles.seed import seed_default_style_templates
+
+    seed_default_style_templates(seed_session)
+    seed_session.commit()
     seed_session.close()
 
     original_delay = worker_tasks.process_render_job.delay
@@ -78,12 +82,17 @@ def create_render_job(
     session: dict,
     plan_id: str = "kjl-sz-sunshine-a2",
 ) -> dict:
+    from tests.api.test_render_job_routes import prepare_render_binding
+
+    structure_snapshot_id, token = prepare_render_binding(client, session, plan_id=plan_id)
     response = client.post(
         "/api/v1/render-jobs",
         headers=user_auth_headers(session),
         json={
             "plan_id": plan_id,
             "style_template_id": "style-modern-minimal",
+            "structure_snapshot_id": structure_snapshot_id,
+            "binding_preparation_token": token,
             "structure_room_ids": ["843"],
             "room_cameras": [{
                 "room_id": "843",

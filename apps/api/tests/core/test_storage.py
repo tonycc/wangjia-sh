@@ -21,7 +21,6 @@ from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.pipeline import RenderPipeline
-from app.domains.rendering.schemas import CreateRenderJobRequest
 from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
@@ -479,23 +478,14 @@ def test_render_pipeline_stores_real_renderer_bytes_to_s3(
         quota_service=QuotaService(db_session=db_session, daily_limit=3),
         queue=FakeRenderJobQueue(),
     )
+    from tests.domains.test_render_job_creation import prepared_create_request
+
+    request = prepared_create_request(
+        db_session, service, user.id, tenant_id=DEFAULT_TENANT_ID
+    )
     job = service.create_render_job(
         user.id,
-        CreateRenderJobRequest(
-            plan_id="kjl-sz-sunshine-a2",
-            style_template_id="style-modern-minimal",
-            structure_room_ids=["843"],
-            room_cameras=[{
-                "room_id": "843",
-                "eye_x_mm": -17800,
-                "eye_y_mm": -1700,
-                "target_x_mm": -14500,
-                "target_y_mm": 500,
-                "eye_height_mm": 1600,
-                "target_height_mm": 1000,
-                "fov_horizontal_deg": 65,
-            }],
-        ),
+        request,
         tenant_id=DEFAULT_TENANT_ID,
     )
     frozen_job = db_session.get(db_models.RenderJob, job.id)

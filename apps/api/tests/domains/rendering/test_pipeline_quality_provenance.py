@@ -41,7 +41,6 @@ from app.domains.rendering.quality import (
 )
 from app.domains.rendering.quality_report import canonical_json_sha256
 from app.domains.rendering.schemas import (
-    CreateRenderJobRequest,
     RenderJobStatus,
     RenderSceneStatus,
 )
@@ -188,23 +187,14 @@ def _create_job(
         quota_service=QuotaService(db_session=db_session, daily_limit=3),
         queue=FakeRenderJobQueue(),
     )
+    from tests.domains.test_render_job_creation import prepared_create_request
+
+    request = prepared_create_request(
+        db_session, service, user.id, tenant_id=TENANT_ID
+    )
     job = service.create_render_job(
         user.id,
-        CreateRenderJobRequest(
-            plan_id="kjl-sz-sunshine-a2",
-            style_template_id="style-modern-minimal",
-            structure_room_ids=["843"],
-            room_cameras=[{
-                "room_id": "843",
-                "eye_x_mm": -17800,
-                "eye_y_mm": -1700,
-                "target_x_mm": -14500,
-                "target_y_mm": 500,
-                "eye_height_mm": 1600,
-                "target_height_mm": 1000,
-                "fov_horizontal_deg": 65,
-            }],
-        ),
+        request,
         tenant_id=TENANT_ID,
     )
     existing_scenes = db_session.scalars(

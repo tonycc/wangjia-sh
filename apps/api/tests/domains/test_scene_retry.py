@@ -11,7 +11,6 @@ from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.schemas import (
-    CreateRenderJobRequest,
     RenderJobStatus,
     RenderSceneStatus,
 )
@@ -79,23 +78,14 @@ def create_render_job(
     service: RenderJobService,
     user: db_models.User,
 ) -> db_models.RenderJob:
+    from tests.domains.test_render_job_creation import prepared_create_request
+
+    request = prepared_create_request(
+        db_session, service, user.id, tenant_id=DEFAULT_TENANT_ID
+    )
     created = service.create_render_job(
         user.id,
-        CreateRenderJobRequest(
-            plan_id="kjl-sz-sunshine-a2",
-            style_template_id="style-modern-minimal",
-            structure_room_ids=["843"],
-            room_cameras=[{
-                "room_id": "843",
-                "eye_x_mm": -17800,
-                "eye_y_mm": -1700,
-                "target_x_mm": -14500,
-                "target_y_mm": 500,
-                "eye_height_mm": 1600,
-                "target_height_mm": 1000,
-                "fov_horizontal_deg": 65,
-            }],
-        ),
+        request,
         tenant_id=DEFAULT_TENANT_ID,
     )
     job = db_session.get(db_models.RenderJob, created.id)
