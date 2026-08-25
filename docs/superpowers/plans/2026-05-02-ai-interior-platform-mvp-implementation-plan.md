@@ -2122,7 +2122,7 @@ CAS 指针切换、审计、双读和 MinIO/COS 存储边界；保留全部 lega
 
 ### 任务 BINDING-CONTEXT-001-B: prepare API 与客户端迁移
 
-状态: 未开始
+状态: 进行中（代码级完成，R1 发布与跨仓迁移待 STYLE-COVER-001-P2）
 
 任务级实施计划:
 [BINDING-CONTEXT-001-B 实施计划](2026-08-23-task-BINDING-CONTEXT-001-B-prepare-api-client-migration-implementation-plan.md)
@@ -2130,14 +2130,14 @@ CAS 指针切换、审计、双读和 MinIO/COS 存储边界；保留全部 lega
 目标: 新增风格感知 prepare API，以 bnd2 钉定 context/result/artifact，迁移小程序到“先 prepare、
 后提交”流程；R1 继续保留 `asset_bindings=None` 和 deprecated 旧响应字段。
 
-- [ ] 实现 prepare service/API、完整 slot 和 bnd2 签发。
-- [ ] CreateRenderJob 显式路径完成三层 fail-closed，拒绝 bnd1/preview scope。
+- [x] 实现 prepare service/API、完整 slot 和 bnd2 签发。
+- [x] CreateRenderJob 显式路径完成三层 fail-closed，拒绝 bnd1/preview scope。
 - [ ] 完成 R1 OpenAPI/api-client 0.6.0 与小程序候选代码，稳定发布交由 STYLE-COVER-001-P2。
 - [ ] 建立 None/bnd1/stale 指标和客户端退出证据。
 
 ### 任务 STYLE-COVER-001-P2: backfill 与客户端切换
 
-状态: 未开始（下一项）
+状态: 进行中（代码级完成，环境执行待外部；backfill 属 R1 分支提交 cae0e35）
 
 任务级实施计划:
 [STYLE-COVER-001-P2 实施计划](2026-08-23-task-STYLE-COVER-001-P2-backfill-client-cutover-implementation-plan.md)
@@ -2145,14 +2145,14 @@ CAS 指针切换、审计、双读和 MinIO/COS 存储边界；保留全部 lega
 目标: 在 R1 expand 部署后，按 MinIO→测试/预发→腾讯云 COS 顺序执行可重入 backfill，完成
 hash 对账、平台/小程序切换与一个稳定观察周期。
 
-- [ ] 实现并测试 dry-run/apply/report backfill 命令。
+- [x] 实现并测试 dry-run/apply/report backfill 命令。（仅 R1 分支 `r1-expand-0.6` 提交 cae0e35）
 - [ ] 分环境执行、归档报告并处理 missing/hash mismatch。
 - [ ] 小程序使用 `cover_content_hash` 缓存，管理端退出 legacy cover 路由。
 - [ ] 运行门禁满足前保持任务进行中，不以代码合并代替完成。
 
 ### 任务 BINDING-CONTEXT-001-C: 资产绑定必填干净切换
 
-状态: 未开始
+状态: 进行中（代码级完成，R2 发布与跨仓验收待 STYLE-COVER-001-P3）
 
 任务级实施计划:
 [BINDING-CONTEXT-001-C 实施计划](2026-08-23-task-BINDING-CONTEXT-001-C-required-binding-cutover-implementation-plan.md)
@@ -2161,13 +2161,13 @@ hash 对账、平台/小程序切换与一个稳定观察周期。
 layout/PreviewManifest token 签发，与封面 contract cleanup 共用 R2 api-client 0.7.0。
 
 - [ ] 审核生产 None/bnd1 和客户端版本退出证据。
-- [ ] 删除兼容分支并强制完整 resolved/unresolved slot 覆盖。
-- [ ] 测试改为先 prepare 后 create，不硬编码 solver slot。
+- [x] 删除兼容分支并强制完整 resolved/unresolved slot 覆盖。
+- [x] 测试改为先 prepare 后 create，不硬编码 solver slot。
 - [ ] 与 STYLE-COVER-001-P3 汇总 R2 候选契约，稳定发布交由 P3。
 
 ### 任务 STYLE-COVER-001-P3: 旧封面契约清理
 
-状态: 未开始
+状态: 进行中（代码级清理完成，R2 发布待外部）
 
 任务级实施计划:
 [STYLE-COVER-001-P3 实施计划](2026-08-23-task-STYLE-COVER-001-P3-legacy-contract-cleanup-implementation-plan.md)

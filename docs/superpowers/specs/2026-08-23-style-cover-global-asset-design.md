@@ -1,6 +1,6 @@
 # 风格模板全局封面资产与平台治理设计方案（#8）
 
-状态：已定案，任务计划已创建，待实施
+状态：已定案，P0/P1 已完成，P2/P3 代码级进行中（R1/R2 发布与跨仓验收待外部环境）
 
 总实施计划：[两项改造总实施计划](../plans/2026-08-23-style-binding-cover-remediation-rollout-plan.md)
 
@@ -380,7 +380,7 @@ expand 和 contract migration 不能出现在同一次部署的 Alembic upgrade 
 
 任务级实施计划：[STYLE-COVER-001-P2](../plans/2026-08-23-task-STYLE-COVER-001-P2-backfill-client-cutover-implementation-plan.md)
 
-状态：未开始
+状态：进行中（代码级完成，backfill 属 R1 分支提交 cae0e35；环境执行待外部）
 
 - 在本地 MinIO 先 dry-run/apply 验证，再在腾讯云环境执行。
 - 发布 R1 OpenAPI/api-client 0.6.0，升级 admin-web 和小程序。
@@ -390,7 +390,7 @@ expand 和 contract migration 不能出现在同一次部署的 Alembic upgrade 
 
 任务级实施计划：[STYLE-COVER-001-P3](../plans/2026-08-23-task-STYLE-COVER-001-P3-legacy-contract-cleanup-implementation-plan.md)
 
-状态：未开始
+状态：进行中（代码级清理完成，R2 发布与环境排空门禁待外部）
 
 - 满足 cutover 条件后删除旧外键、旧路由和 `is_cover`。
 - 与 #5 阶段 C 汇总 R2 OpenAPI，发布 api-client 0.7.0。

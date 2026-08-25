@@ -131,7 +131,9 @@ docker run --rm --user "$(id -u):$(id -g)" \
     mc mirror --overwrite "cos/$COS_BACKUP_BUCKET/$RESTORE_SOURCE_ID/minio" "local/$OBJECT_STORAGE_BUCKET"
   '
 
-"${compose[@]}" run --rm migration
+# restore 恢复到 head（备份可能已处于 contract revision，不能用固定 expand 祖先目标）
+# migration-head 经 restore profile 显式启用（P1-2）
+"${compose[@]}" --profile restore run --rm migration-head
 "${compose[@]}" up -d --no-deps --wait --wait-timeout 180 \
   api admin-web celery-worker celery-beat model-derivation-worker
 SMOKE_BASE_URL="http://127.0.0.1:$API_HOST_PORT" \

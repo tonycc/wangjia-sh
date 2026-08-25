@@ -155,9 +155,10 @@ class StyleCoverService:
         object_path = cover_object_path(style_template_id, content_hash)
 
         # 1) 先完成不可变对象写入；同路径已存在则 stat 核验后复用（幂等）。
-        created_new = False
+        # P1-2：不区分本次是否新建、失败也不做同步删除——内容寻址对象可能被并发
+        # 胜者引用，孤儿对象由并发安全 GC 对账回收。
         try:
-            created_new = self._put_or_reuse_object(
+            self._put_or_reuse_object(
                 object_path=object_path,
                 png=png,
                 content_hash=content_hash,
@@ -184,8 +185,8 @@ class StyleCoverService:
             .with_for_update()
         ).first()
         if template is None:
-            # P2-4：模板不存在 → DB 不提交，补偿删除本次新建对象（防 GC 盲区孤儿）
-            self._cleanup_new_object(object_path, created_new)
+            # 模板不存在 → DB 不提交。本次新建对象不做同步删除（P1-2：并发胜者可能
+            # 引用同一内容寻址路径，同步删除会误删其封面）；孤儿对象由并发安全 GC 回收。
             self._record(
                 action="style_template.cover.set",
                 result="failure",
@@ -200,8 +201,7 @@ class StyleCoverService:
 
         current_hash = self.active_cover_hash(template)
         if current_hash != expected_cover_content_hash:
-            # P2-4：CAS 冲突 → DB 不提交，补偿删除本次新建对象
-            self._cleanup_new_object(object_path, created_new)
+            # CAS 冲突 → DB 不提交。不同步删除本次新建对象（P1-2 同上），由 GC 回收。
             self._record(
                 action="style_template.cover.set",
                 result="conflict",
@@ -219,6 +219,31 @@ class StyleCoverService:
             raise StyleCoverConflictError(
                 f"封面已被更新：expected={expected_cover_content_hash} actual={current_hash}"
             )
+
+        # P1-5：持模板锁后、建 asset 行前重 stat/重写——若并发 GC 先获锁并删除了本路径
+        # 孤儿对象（含步 1 刚写入、但 GC 已删的复用场景），此处重新写入并校验，
+        # 避免建立指向缺失对象的 active pointer。_put_or_reuse_object 幂等（同路径
+        # 内容相同则 stat 校验通过，不重复写）。
+        try:
+            self._put_or_reuse_object(
+                object_path=object_path,
+                png=png,
+                content_hash=content_hash,
+                style_template_id=style_template_id,
+                byte_size=byte_size,
+            )
+        except StyleCoverStorageError:
+            self._record(
+                action="style_template.cover.set",
+                result="failure",
+                error_code="style_cover_storage_failed",
+                target_id=style_template_id,
+                identity_user_id=identity_user_id,
+                client_id=client_id,
+                client_type=client_type,
+                trace_id=trace_id,
+            )
+            raise
 
         asset, created = self._get_or_create_asset(
             template=template,
@@ -286,6 +311,17 @@ class StyleCoverService:
             .with_for_update()
         ).first()
         if template is None:
+            # P2-b：清除封面 404 也记录 failure 审计（独立事务，不随回滚丢失）
+            self._record(
+                action="style_template.cover.clear",
+                result="failure",
+                error_code="style_template_not_found",
+                target_id=style_template_id,
+                identity_user_id=identity_user_id,
+                client_id=client_id,
+                client_type=client_type,
+                trace_id=trace_id,
+            )
             raise StyleCoverNotFoundError(style_template_id)
 
         current_hash = self.active_cover_hash(template)
@@ -337,8 +373,8 @@ class StyleCoverService:
         content_hash: str,
         style_template_id: str,
         byte_size: int,
-    ) -> bool:
-        """写入或复用对象；返回 True=本次新建，False=同路径幂等复用。"""
+    ) -> None:
+        """写入或复用对象（同路径幂等）。失败路径不做同步删除，孤儿由 GC 回收。"""
         metadata = {
             "sha256": content_hash,
             "style-template-id": style_template_id,
@@ -354,9 +390,7 @@ class StyleCoverService:
         created_new = existing is None
         if created_new:
             try:
-                self.storage.put_bytes(
-                    object_path, "image/png", png, metadata=metadata
-                )
+                self.storage.put_bytes(object_path, "image/png", png, metadata=metadata)
             except Exception as exc:
                 raise StyleCoverStorageError(f"写入封面对象失败: {exc}") from exc
         # 写入或复用后统一 stat 校验 size / content type / sha256 metadata
@@ -372,22 +406,6 @@ class StyleCoverService:
             raise StyleCoverStorageError(f"封面对象类型不符: {stat.content_type}")
         if stat.metadata.get("sha256") != content_hash:
             raise StyleCoverStorageError("封面对象 sha256 metadata 不符")
-        return created_new
-
-    def _cleanup_new_object(self, object_path: str, created_new: bool) -> None:
-        """P2-4：DB 未提交（模板不存在/CAS 冲突）时补偿删除本次新建对象。
-
-        仅当本次确实新建（created_new）才删除；幂等复用的对象可能被其它
-        active/历史引用，不得触碰。删除失败仅告警，不掩盖原始异常。
-        """
-        if not created_new:
-            return
-        try:
-            self.storage.delete_object(object_path)
-        except StorageObjectNotFoundError:
-            pass
-        except Exception:
-            _logger.warning("cover 孤儿对象补偿删除失败 path=%s", object_path, exc_info=True)
 
     def _get_or_create_asset(
         self,
@@ -431,14 +449,10 @@ class StyleCoverService:
         self.db_session.flush()
         return asset, True
 
-    def _retire_previous(
-        self, previous_asset_id: str | None, *, keep_id: str | None
-    ) -> None:
+    def _retire_previous(self, previous_asset_id: str | None, *, keep_id: str | None) -> None:
         if previous_asset_id is None or previous_asset_id == keep_id:
             return
-        previous = self.db_session.get(
-            db_models.StyleTemplateCoverAsset, previous_asset_id
-        )
+        previous = self.db_session.get(db_models.StyleTemplateCoverAsset, previous_asset_id)
         if previous is not None and previous.retired_at is None:
             previous.retired_at = datetime.now(UTC)
 
@@ -503,13 +517,17 @@ class StyleCoverGarbageCollector:
         *,
         retention_days: int = COVER_RETENTION_DAYS,
         now: datetime | None = None,
+        orphan_known_paths_hook=None,  # 测试注入：known_paths 收集后的交错钩子
     ) -> None:
         self.db_session = db_session
         self.storage = storage
         self.retention_days = retention_days
         self._now = now or datetime.now(UTC)
+        self._orphan_known_paths_hook = orphan_known_paths_hook
 
     def collect(self) -> dict[str, int]:
+        from sqlalchemy import delete as sql_delete
+
         cutoff = self._now - timedelta(days=self.retention_days)
         candidates = list(
             self.db_session.scalars(
@@ -521,13 +539,35 @@ class StyleCoverGarbageCollector:
         )
         report = {"scanned": len(candidates), "deleted": 0, "skipped_active": 0, "failed": 0}
         for asset in candidates:
-            # 删除前重验无 active 引用（防并发指针切回）
-            still_active = self.db_session.scalars(
-                select(db_models.StyleTemplate.id).where(
-                    db_models.StyleTemplate.active_cover_asset_id == asset.id
-                )
+            # P1-a：先按 asset.style_template_id 对模板行加 FOR UPDATE 锁（与 set_cover
+            # 的模板锁同一把）。set_cover 可能已持锁、完成第二次对象 stat 但尚未重建
+            # asset 行——此时条件 DELETE 看不到其未提交指针，会删行+删对象，set_cover
+            # 随后建指向缺失对象的 active 指针。持同一锁后 set_cover 必然已提交或回滚，
+            # 再重验/删除才安全。
+            self.db_session.scalars(
+                select(db_models.StyleTemplate.id)
+                .where(db_models.StyleTemplate.id == asset.style_template_id)
+                .with_for_update()
             ).first()
-            if still_active is not None:
+            # P2-4：原子条件 DELETE（CAS）。仅当行仍 retired 且此刻无 active 引用时才删除；
+            # 并发重新激活（set_cover 将 active_cover_asset_id 指回本 asset）会使
+            # NOT EXISTS 子查询命中 → DELETE 影响 0 行 → 跳过对象删除，避免误删。
+            # 行删除与对象删除虽非同一事务，但先做原子行 CAS：行删成功才删对象；
+            # 行删失败（被重新激活）则绝不动对象，不会清掉刚设置的 active pointer。
+            active_subq = (
+                select(db_models.StyleTemplate.id)
+                .where(db_models.StyleTemplate.active_cover_asset_id == asset.id)
+                .exists()
+            )
+            result = self.db_session.execute(
+                sql_delete(db_models.StyleTemplateCoverAsset)
+                .where(db_models.StyleTemplateCoverAsset.id == asset.id)
+                .where(db_models.StyleTemplateCoverAsset.retired_at.is_not(None))
+                .where(~active_subq)
+            )
+            self.db_session.flush()
+            if result.rowcount == 0:  # type: ignore[attr-defined]
+                # 被并发重新激活或已非 retired → 跳过，不删对象
                 report["skipped_active"] += 1
                 continue
             try:
@@ -538,7 +578,74 @@ class StyleCoverGarbageCollector:
                 _logger.warning("cover GC delete failed path=%s err=%s", asset.object_path, exc)
                 report["failed"] += 1
                 continue
-            self.db_session.delete(asset)
             report["deleted"] += 1
+
+        # 第二阶段（P1-2）：object-only 孤儿对账。set_cover 在模板不存在/CAS 冲突时
+        # 不做同步删除（避免误删并发胜者），其残留 object 由本阶段回收。仅回收
+        # last_modified 早于 cutoff（保留期）的对象，规避上传与 DB 提交之间的竞态窗口。
+        orphan_report = self._collect_orphan_objects(cutoff)
+        for key, value in orphan_report.items():
+            report[key] = report.get(key, 0) + value
         self.db_session.flush()
+        return report
+
+    @staticmethod
+    def _template_id_from_cover_path(path: str) -> str | None:
+        # object_path 形如 style-covers/{style_template_id}/{content_hash}.png
+        parts = path.split("/")
+        if len(parts) == 3 and parts[0] == "style-covers" and parts[1]:
+            return parts[1]
+        return None
+
+    def _collect_orphan_objects(self, cutoff: datetime) -> dict[str, int]:
+        report = {"orphan_scanned": 0, "orphan_deleted": 0, "orphan_failed": 0}
+        try:
+            stats = self.storage.list_object_stats("style-covers")
+        except (AttributeError, NotImplementedError):
+            return report  # 存储后端不支持列表，跳过孤儿对账
+        except Exception as exc:
+            _logger.warning("cover GC orphan list failed err=%s", exc)
+            report["orphan_failed"] += 1
+            return report
+        # DB 中所有 cover asset 引用路径（active 与 retired 均算引用，retired 由一阶段处理）
+        known_paths = set(
+            self.db_session.scalars(select(db_models.StyleTemplateCoverAsset.object_path)).all()
+        )
+        # 测试钩子：模拟 known_paths 收集后、删除前的并发交错
+        if self._orphan_known_paths_hook is not None:
+            self._orphan_known_paths_hook()
+        for path, last_modified in stats:
+            report["orphan_scanned"] += 1
+            if path in known_paths:
+                continue
+            if last_modified >= cutoff:
+                continue  # 仍在保留窗口内（可能在途上传），跳过
+            # P1-c：删除孤儿前，从 path 解析 template_id 并对该模板行加 with_for_update
+            # 锁（与 set_cover 的模板行锁同一把）。持锁后重验 DB 引用——若并发 set_cover
+            # 已复用此孤儿对象并建成 active asset 行，重验会命中引用而跳过，避免删除
+            # 正在复用的对象导致 active pointer 指向不存在对象。
+            template_id = self._template_id_from_cover_path(path)
+            if template_id is not None:
+                self.db_session.scalars(
+                    select(db_models.StyleTemplate.id)
+                    .where(db_models.StyleTemplate.id == template_id)
+                    .with_for_update()
+                ).first()
+                # 持锁后重验：该 path 是否已被并发建为 asset 行
+                now_known = self.db_session.scalars(
+                    select(db_models.StyleTemplateCoverAsset.id).where(
+                        db_models.StyleTemplateCoverAsset.object_path == path
+                    )
+                ).first()
+                if now_known is not None:
+                    continue
+            try:
+                self.storage.delete_object(path)
+            except StorageObjectNotFoundError:
+                pass
+            except Exception as exc:
+                _logger.warning("cover GC orphan delete failed path=%s err=%s", path, exc)
+                report["orphan_failed"] += 1
+                continue
+            report["orphan_deleted"] += 1
         return report

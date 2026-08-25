@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "260823_drop_legacy_cover_fk"
-down_revision: str | None = "260824_render_binding_prep"
+down_revision: str | None = "260825_prep_cleanup_idx"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import PurePosixPath
 from typing import Any, Protocol
 
@@ -83,6 +84,14 @@ class Storage(Protocol):
 
     def delete_object(self, path: str) -> None:
         pass
+
+    def list_objects(self, prefix: str) -> list[str]:
+        """列出指定前缀下的对象路径，供 GC 对账孤儿对象。默认空实现。"""
+        return []
+
+    def list_object_stats(self, prefix: str) -> list[tuple[str, datetime]]:
+        """列出指定前缀下对象路径与最后修改时间（UTC），供 GC 宽限期对账。"""
+        return []
 
 
 def normalize_storage_path(path: str) -> str:

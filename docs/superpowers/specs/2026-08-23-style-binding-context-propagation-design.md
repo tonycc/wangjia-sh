@@ -1,6 +1,6 @@
 # 绑定解析上下文与渲染 token 身份贯通设计方案（#5）
 
-状态：已定案，任务计划已创建，待实施
+状态：已定案，A 已完成，B/C 代码级进行中（R1/R2 发布与跨仓验收待外部环境）
 
 总实施计划：[两项改造总实施计划](../plans/2026-08-23-style-binding-cover-remediation-rollout-plan.md)
 
@@ -308,7 +308,7 @@ Mock adapter 测试不需要预先猜测 solver 生成的 `slot_id`。测试和�
 
 任务级实施计划：[BINDING-CONTEXT-001-B](../plans/2026-08-23-task-BINDING-CONTEXT-001-B-prepare-api-client-migration-implementation-plan.md)
 
-状态：未开始（下一项）
+状态：进行中（代码级完成，R1 发布与跨仓小程序迁移待外部环境）
 
 - 新增 prepare endpoint 和完整覆盖校验。
 - prepare 成为唯一合法 render token 签发入口，显式拒绝 bnd1/preview scope。
@@ -321,7 +321,7 @@ Mock adapter 测试不需要预先猜测 solver 生成的 `slot_id`。测试和�
 
 任务级实施计划：[BINDING-CONTEXT-001-C](../plans/2026-08-23-task-BINDING-CONTEXT-001-C-required-binding-cutover-implementation-plan.md)
 
-状态：未开始
+状态：进行中（代码级完成，R1 退出门禁与 R2 发布待外部环境）
 
 - 根据兼容路径指标确认旧客户端已退出。
 - `asset_bindings` 改为必填。

@@ -45,6 +45,16 @@ def create_celery_app() -> Celery:
                 "schedule": settings.model_derivation_dispatch_interval_seconds,
                 "options": {"queue": "default"},
             },
+            "cleanup-binding-preparation-snapshots": {
+                "task": "app.workers.tasks.cleanup_binding_preparation_snapshots",
+                "schedule": settings.binding_preparation_cleanup_interval_seconds,
+                "options": {"queue": "default"},
+            },
+            "collect-style-cover-garbage": {
+                "task": "app.workers.tasks.collect_style_cover_garbage",
+                "schedule": settings.style_cover_gc_interval_seconds,
+                "options": {"queue": "default"},
+            },
         },
     )
     return app

@@ -312,17 +312,16 @@ def test_platform_cover_requires_permission(db_session_factory, storage):
         "license_name": "内部授权",
     }
     # 缺权限 platform -> 403
-    client = _build_client(
-        db_session_factory, storage, _make_platform_subject_no_permission
+    client = _build_client(db_session_factory, storage, _make_platform_subject_no_permission)
+    assert (
+        client.put(f"/api/v1/platform/style-templates/{tid}/cover", json=payload).status_code == 403
     )
-    assert client.put(
-        f"/api/v1/platform/style-templates/{tid}/cover", json=payload
-    ).status_code == 403
     # tenant subject -> 403 (wrong scope)
     client2 = _build_client(db_session_factory, storage, _make_tenant_subject)
-    assert client2.put(
-        f"/api/v1/platform/style-templates/{tid}/cover", json=payload
-    ).status_code == 403
+    assert (
+        client2.put(f"/api/v1/platform/style-templates/{tid}/cover", json=payload).status_code
+        == 403
+    )
     assert client2.get("/api/v1/platform/style-templates").status_code == 403
 
 
@@ -348,9 +347,7 @@ def test_platform_cover_clear_missing_if_match(db_session_factory, storage):
     assert resp.status_code == 422
 
 
-def test_platform_cover_set_missing_expected_hash_returns_422(
-    db_session_factory, storage
-):
+def test_platform_cover_set_missing_expected_hash_returns_422(db_session_factory, storage):
     # P2-2：expected_cover_content_hash 必填可空，省略字段 → 422
     client = _build_client(db_session_factory, storage, _make_platform_subject)
     tid = _first_template_id(db_session_factory)
@@ -399,3 +396,87 @@ def test_platform_cover_set_source_field_max_length(db_session_factory, storage)
         json={**base, "source_url": "u" * 513},
     )
     assert over_url.status_code == 422
+
+
+def _template_audit_events(factory):
+    from app.domains.identity.models import IdentityAuditEvent
+
+    with factory() as s:
+        return [
+            (e.action, e.result, e.error_code)
+            for e in s.scalars(select(IdentityAuditEvent)).all()
+            if e.target_type == "style_template"
+        ]
+
+
+def test_template_create_conflict_audit_survives_rollback(db_session_factory, storage, monkeypatch):
+    # P2-2：code 冲突 409 → 独立事务 conflict 审计落库（业务回滚不影响）
+    import app.domains.styles.platform_router as pr
+
+    monkeypatch.setattr(pr, "SessionLocal", db_session_factory)
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    # 已有模板 code 列表，取一个触发冲突
+    with db_session_factory() as s:
+        existing_code = s.scalars(select(db_models.StyleTemplate.code)).first()
+    resp = client.post(
+        "/api/v1/platform/style-templates",
+        json={
+            "code": existing_code,
+            "name": "冲突模板",
+            "description": "d",
+            "enabled": True,
+            "prompt_config": {},
+        },
+    )
+    assert resp.status_code == 409
+    events = _template_audit_events(db_session_factory)
+    assert (
+        "style_template.create",
+        "conflict",
+        "style_template_code_conflict",
+    ) in events
+
+
+def test_template_create_base_not_found_audit(db_session_factory, storage, monkeypatch):
+    # P2-2：基底不存在 422 → 独立 failure 审计
+    import app.domains.styles.platform_router as pr
+
+    monkeypatch.setattr(pr, "SessionLocal", db_session_factory)
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    resp = client.post(
+        "/api/v1/platform/style-templates",
+        json={
+            "code": "new_code_x",
+            "name": "新模板",
+            "description": "d",
+            "enabled": True,
+            "prompt_config": {},
+            "base_template_id": "missing-base",
+        },
+    )
+    assert resp.status_code == 422
+    events = _template_audit_events(db_session_factory)
+    assert (
+        "style_template.create",
+        "failure",
+        "style_template_base_not_found",
+    ) in events
+
+
+def test_template_update_not_found_audit(db_session_factory, storage, monkeypatch):
+    # P2-2：update 404 → 独立 failure 审计
+    import app.domains.styles.platform_router as pr
+
+    monkeypatch.setattr(pr, "SessionLocal", db_session_factory)
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    resp = client.patch(
+        "/api/v1/platform/style-templates/missing-template",
+        json={"name": "x"},
+    )
+    assert resp.status_code == 404
+    events = _template_audit_events(db_session_factory)
+    assert (
+        "style_template.update",
+        "failure",
+        "style_template_not_found",
+    ) in events

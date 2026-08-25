@@ -44,6 +44,9 @@ def upgrade() -> None:
         "render_binding_preparation_snapshots",
         ["tenant_id", "structure_snapshot_id"],
     )
+    # 注：清理索引（expires_at / consumed）由后续 expand migration
+    # 260825_prep_cleanup_idx 单独交付——R1 不可变提交已含本 revision
+    # （无索引），改写旧 migration 不会在 R1→R2 部署中再次执行。
 
 
 def downgrade() -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import models as db_models
@@ -29,6 +29,21 @@ def db_session() -> Session:
         yield session
     finally:
         session.close()
+
+
+@pytest.fixture
+def shared_session_factory():
+    # StaticPool 共享连接：两个 session 可见同一内存库（模拟并发事务）
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    yield factory
 
 
 def _seed_structure(session: Session, snapshot_id: str = "snap1") -> None:
@@ -108,6 +123,57 @@ def _mock_model(monkeypatch, model: SpatialModel) -> None:
         "app.domains.rendering.binding_preparation.SpatialModelBuilder",
         lambda: type("B", (), {"build": lambda self, source: model})(),
     )
+
+
+def test_prepare_detects_concurrent_context_change_via_recheck(
+    shared_session_factory, monkeypatch
+) -> None:
+    # P2-1：prepare 主流程加载实体（装入 identity map）后，另一事务并发更新
+    # StyleTemplate（改变 style_kit_revision/hash → resolver context hash）。复核必须
+    # 重查数据库（expire_all）读到新值，返回 binding_prepare_context_changed，而非
+    # 凭缓存签发 stale token。
+    s1 = shared_session_factory()
+    try:
+        _seed_structure(s1)
+        _seed_template(s1)
+        seed_ready_asset(s1, tenant_id="t1", asset_id="a1")
+        _mock_model(monkeypatch, _room_model())
+
+        service = BindingPreparationService(s1)
+        # 预加载模板入 s1 的 identity map（模拟 prepare 主流程已读取）
+        template = s1.get(db_models.StyleTemplate, "style-a")
+        assert template is not None
+
+        # 并发事务：另一 session 更新 style kit revision/hash/config
+        s2 = shared_session_factory()
+        try:
+            from app.domains.styles.style_kit import (
+                default_style_kit_for_code,
+                style_kit_content_hash,
+            )
+
+            t2 = s2.get(db_models.StyleTemplate, "style-a")
+            kit2 = default_style_kit_for_code("modern_minimal", prompt_config={"concurrent": True})
+            t2.prompt_config = {"concurrent": True}
+            t2.style_kit_config = kit2.model_dump(mode="python")
+            t2.style_kit_revision = t2.style_kit_revision + 1
+            t2.style_kit_content_hash = style_kit_content_hash(kit2)
+            s2.commit()
+        finally:
+            s2.close()
+
+        # s1 执行 prepare：复核应重查到并发更新后的 context hash → 409
+        with pytest.raises(BindingPreparationError) as excinfo:
+            service.prepare(
+                user_id="u1",
+                tenant_id="t1",
+                structure_snapshot_id="snap1",
+                style_template_id="style-a",
+                structure_room_ids=None,
+            )
+        assert excinfo.value.code == "binding_prepare_context_changed"
+    finally:
+        s1.close()
 
 
 def test_prepare_persists_snapshot_and_issues_token(db_session, monkeypatch) -> None:
@@ -637,9 +703,7 @@ def test_freeze_rejects_artifact_identity_drift(db_session, monkeypatch) -> None
     resolved = [r for r in snapshot.slot_bindings_json if r["status"] == "resolved"]
     assert resolved, "expected at least one resolved slot from prepare"
     room_id = resolved[0]["room_id"]
-    slot_ids = [
-        r["slot_id"] for r in snapshot.slot_bindings_json if r["room_id"] == room_id
-    ]
+    slot_ids = [r["slot_id"] for r in snapshot.slot_bindings_json if r["room_id"] == room_id]
     layout = _layout(*slot_ids)
     # 篡改产物身份：artifact hash 漂移
     tampered = [dict(r) for r in snapshot.slot_bindings_json]
@@ -707,34 +771,57 @@ def test_freeze_rejects_active_version_switch_drift(db_session, monkeypatch) -> 
     profile_hash = derivation_profile_hash()
     db_session.add(
         DesignAssetVersion(
-            id="version-a1-v2", tenant_id="t1", design_asset_id="a1",
-            content_version="v2", status="active", license_status="verified",
-            quality_status="passed", source_uri="https://example.com/sofa2.glb",
-            width_mm=2000.0, depth_mm=900.0, height_mm=800.0,
-            default_orientation_deg=0.0, canonical_frame_version=1,
-            source_to_canonical_matrix_json=[1.0]*16,
+            id="version-a1-v2",
+            tenant_id="t1",
+            design_asset_id="a1",
+            content_version="v2",
+            status="active",
+            license_status="verified",
+            quality_status="passed",
+            source_uri="https://example.com/sofa2.glb",
+            width_mm=2000.0,
+            depth_mm=900.0,
+            height_mm=800.0,
+            default_orientation_deg=0.0,
+            canonical_frame_version=1,
+            source_to_canonical_matrix_json=[1.0] * 16,
             canonical_bounds_json={"min_m": [0, 0, 0], "max_m": [1, 1, 1]},
             canonical_forward_axis="+Z",
         )
     )
     db_session.add(
         DesignAssetDerivationJob(
-            id="job-a1-v2", tenant_id="t1", design_asset_id="a1",
-            design_asset_version_id="version-a1-v2", status="awaiting_review",
-            current_stage="awaiting_review", source_object_path="sources/sofa2.fbx",
-            source_content_hash="d"*64, profile_version=DERIVATION_PROFILE_VERSION,
-            profile_hash=profile_hash, idempotency_key="idem-a1-v2", attempt_count=1,
+            id="job-a1-v2",
+            tenant_id="t1",
+            design_asset_id="a1",
+            design_asset_version_id="version-a1-v2",
+            status="awaiting_review",
+            current_stage="awaiting_review",
+            source_object_path="sources/sofa2.fbx",
+            source_content_hash="d" * 64,
+            profile_version=DERIVATION_PROFILE_VERSION,
+            profile_hash=profile_hash,
+            idempotency_key="idem-a1-v2",
+            attempt_count=1,
         )
     )
     for purpose, fmt, size in [("canonical", "glb", 5), ("preview_lod1", "glb", 2)]:
         db_session.add(
             DesignAssetArtifact(
-                id=f"artifact-v2-{purpose}", tenant_id="t1", design_asset_id="a1",
-                design_asset_version_id="version-a1-v2", derivation_job_id="job-a1-v2",
-                purpose=purpose, variant="default", format=fmt,
-                object_path=f"assets/v2/{purpose}.{fmt}", mime_type="model/gltf-binary",
-                content_hash="e"*64, byte_size=size,
-                profile_version=DERIVATION_PROFILE_VERSION, profile_hash=profile_hash,
+                id=f"artifact-v2-{purpose}",
+                tenant_id="t1",
+                design_asset_id="a1",
+                design_asset_version_id="version-a1-v2",
+                derivation_job_id="job-a1-v2",
+                purpose=purpose,
+                variant="default",
+                format=fmt,
+                object_path=f"assets/v2/{purpose}.{fmt}",
+                mime_type="model/gltf-binary",
+                content_hash="e" * 64,
+                byte_size=size,
+                profile_version=DERIVATION_PROFILE_VERSION,
+                profile_hash=profile_hash,
                 quality_status="passed",
             )
         )
@@ -774,23 +861,38 @@ def test_freeze_rejects_newer_derivation_job_drift(db_session, monkeypatch) -> N
     newer = datetime.now(UTC) + timedelta(days=1)
     db_session.add(
         DesignAssetDerivationJob(
-            id="job-a1-newer", tenant_id="t1", design_asset_id="a1",
-            design_asset_version_id="version-a1", status="awaiting_review",
-            current_stage="awaiting_review", source_object_path="sources/sofa3.fbx",
-            source_content_hash="f"*64, profile_version=DERIVATION_PROFILE_VERSION,
-            profile_hash=profile_hash, idempotency_key="idem-a1-newer", attempt_count=1,
+            id="job-a1-newer",
+            tenant_id="t1",
+            design_asset_id="a1",
+            design_asset_version_id="version-a1",
+            status="awaiting_review",
+            current_stage="awaiting_review",
+            source_object_path="sources/sofa3.fbx",
+            source_content_hash="f" * 64,
+            profile_version=DERIVATION_PROFILE_VERSION,
+            profile_hash=profile_hash,
+            idempotency_key="idem-a1-newer",
+            attempt_count=1,
             finished_at=newer,
         )
     )
     for purpose, fmt, size in [("canonical", "glb", 5), ("preview_lod1", "glb", 2)]:
         db_session.add(
             DesignAssetArtifact(
-                id=f"artifact-newer-{purpose}", tenant_id="t1", design_asset_id="a1",
-                design_asset_version_id="version-a1", derivation_job_id="job-a1-newer",
-                purpose=purpose, variant="default", format=fmt,
-                object_path=f"assets/newer/{purpose}.{fmt}", mime_type="model/gltf-binary",
-                content_hash="0"*64, byte_size=size,
-                profile_version=DERIVATION_PROFILE_VERSION, profile_hash=profile_hash,
+                id=f"artifact-newer-{purpose}",
+                tenant_id="t1",
+                design_asset_id="a1",
+                design_asset_version_id="version-a1",
+                derivation_job_id="job-a1-newer",
+                purpose=purpose,
+                variant="default",
+                format=fmt,
+                object_path=f"assets/newer/{purpose}.{fmt}",
+                mime_type="model/gltf-binary",
+                content_hash="0" * 64,
+                byte_size=size,
+                profile_version=DERIVATION_PROFILE_VERSION,
+                profile_hash=profile_hash,
                 quality_status="passed",
             )
         )
@@ -807,4 +909,86 @@ def test_freeze_rejects_newer_derivation_job_drift(db_session, monkeypatch) -> N
     assert exc.value.code == "asset_binding_stale"
 
 
+def _seed_snapshot_row(
+    session: Session,
+    *,
+    sid: str,
+    consumed: bool,
+    expires_at: datetime,
+    updated_at: datetime | None = None,
+) -> None:
+    row = db_models.RenderBindingPreparationSnapshot(
+        id=sid,
+        tenant_id="t1",
+        identity_user_id="u1",
+        structure_snapshot_id="snap1",
+        structure_hash="h" * 64,
+        layout_revision=1,
+        solver_version="solver-v1",
+        style_template_id="style-a",
+        style_kit_content_hash=None,
+        resolver_context_hash="r" * 64,
+        slot_bindings_json=[],
+        structure_room_ids=None,
+        binding_set_hash="b" * 64,
+        expires_at=expires_at,
+        consumed_render_job_id=("job-1" if consumed else None),
+    )
+    session.add(row)
+    session.commit()
+    if updated_at is not None:
+        from sqlalchemy import update as _upd
 
+        session.execute(
+            _upd(db_models.RenderBindingPreparationSnapshot)
+            .where(db_models.RenderBindingPreparationSnapshot.id == sid)
+            .values(updated_at=updated_at)
+        )
+        session.commit()
+
+
+def test_cleanup_preparation_snapshots(db_session) -> None:
+    from app.domains.rendering.binding_preparation import (
+        PREPARATION_CONSUMED_RETENTION,
+        PREPARATION_EXPIRED_GRACE,
+        cleanup_preparation_snapshots,
+    )
+
+    now = datetime.now(UTC)
+    _seed_snapshot_row(db_session, sid="fresh", consumed=False, expires_at=now + timedelta(hours=1))
+    _seed_snapshot_row(
+        db_session,
+        sid="grace",
+        consumed=False,
+        expires_at=now - PREPARATION_EXPIRED_GRACE + timedelta(hours=1),
+    )
+    _seed_snapshot_row(
+        db_session,
+        sid="expired",
+        consumed=False,
+        expires_at=now - PREPARATION_EXPIRED_GRACE - timedelta(hours=1),
+    )
+    _seed_snapshot_row(
+        db_session,
+        sid="consumed-fresh",
+        consumed=True,
+        expires_at=now - timedelta(days=30),
+        updated_at=now - PREPARATION_CONSUMED_RETENTION + timedelta(hours=1),
+    )
+    _seed_snapshot_row(
+        db_session,
+        sid="consumed-old",
+        consumed=True,
+        expires_at=now - timedelta(days=30),
+        updated_at=now - PREPARATION_CONSUMED_RETENTION - timedelta(hours=1),
+    )
+
+    report = cleanup_preparation_snapshots(db_session, now=now)
+    assert report["expired_deleted"] == 1
+    assert report["consumed_deleted"] == 1
+
+    remaining = set(db_session.scalars(select(db_models.RenderBindingPreparationSnapshot.id)).all())
+    assert remaining == {"fresh", "grace", "consumed-fresh"}
+    report2 = cleanup_preparation_snapshots(db_session, now=now)
+    assert report2["expired_deleted"] == 0
+    assert report2["consumed_deleted"] == 0

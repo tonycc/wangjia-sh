@@ -796,6 +796,60 @@ def dispatch_outbox_events() -> int:
         db_session.close()
 
 
+@celery_app.task(queue="default")
+def cleanup_binding_preparation_snapshots() -> dict:
+    """P2-3：定期清理超过保留期的 prepare 短期快照（幂等、可重入、分批）。"""
+    from app.domains.rendering.binding_preparation import cleanup_preparation_snapshots
+
+    db_session = SessionLocal()
+    try:
+        report = cleanup_preparation_snapshots(db_session, now=datetime.now(UTC))
+        log_event(
+            "worker.binding_preparation.cleanup",
+            expired_deleted=report["expired_deleted"],
+            consumed_deleted=report["consumed_deleted"],
+            batches=report["batches"],
+        )
+        return report
+    finally:
+        db_session.close()
+
+
+@celery_app.task(queue="default")
+def collect_style_cover_garbage() -> dict:
+    """P2：定期回收封面 retired 资产与 object-only 孤儿（幂等、可重入）。
+
+    set_cover 在模板不存在/CAS 冲突时故意保留对象、retired 资产延迟删除，
+    均依赖本任务周期对账回收，避免对象永久累积。GC 内部仅 flush，由本任务
+    统一提交事务。
+    """
+    from app.core.config import get_settings
+    from app.core.storage import build_storage
+    from app.domains.styles.cover_service import StyleCoverGarbageCollector
+
+    settings = get_settings()
+    db_session = SessionLocal()
+    try:
+        gc = StyleCoverGarbageCollector(
+            db_session=db_session, storage=build_storage(settings)
+        )
+        report = gc.collect()
+        db_session.commit()
+        log_event(
+            "worker.style_cover.gc",
+            deleted=report.get("deleted", 0),
+            skipped_active=report.get("skipped_active", 0),
+            orphan_deleted=report.get("orphan_deleted", 0),
+            failed=report.get("failed", 0) + report.get("orphan_failed", 0),
+        )
+        return report
+    except Exception:
+        db_session.rollback()
+        raise
+    finally:
+        db_session.close()
+
+
 outbox_dispatcher.register(
     "render.job.enqueue",
     lambda payload: process_render_job.delay(payload["job_id"]),

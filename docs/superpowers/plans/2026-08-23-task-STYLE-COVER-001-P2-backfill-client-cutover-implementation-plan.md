@@ -2,7 +2,7 @@
 
 - 任务编号：STYLE-COVER-001-P2
 - 任务名称：legacy 封面对象迁移、公开缓存身份和跨仓客户端切换
-- 状态：进行中（backfill 脚本 `apps/api/scripts/backfill_style_template_covers.py` 与测试已重建并通过——dry-run/apply/幂等/missing/hash_mismatch/storage 失败 6 项覆盖；本地 MinIO 演练、R1 发布、分环境执行与小程序切换依赖外部环境）
+- 状态：进行中（backfill 脚本与测试仅存在于 **R1 分支** `r1-expand-0.6`，不可变提交 `cae0e35`，随 R1 0.6.0 发布标签交付；R2 分支 `r2-contract-0.7` 已按 P3 契约清理删除该脚本与测试。dry-run/apply/幂等/missing/hash_mismatch/storage 失败 6 项覆盖在 R1 分支通过；本地 MinIO 演练、R1 发布、分环境执行与小程序切换依赖外部环境）
 - 总计划：[两项改造总实施计划](./2026-08-23-style-binding-cover-remediation-rollout-plan.md)
 - 对应规格：[风格模板全局封面资产与平台治理设计](../specs/2026-08-23-style-cover-global-asset-design.md)
 - 前置任务：STYLE-COVER-001-P1、BINDING-CONTEXT-001-B 候选代码均已完成
@@ -70,6 +70,8 @@
 - [ ] 观察至少一个稳定发布周期，记录 new/legacy read、签名失败、旧路由调用和小程序版本占比。
 
 ## 5. 验证方式
+
+> **分支归属（P2-5）**：backfill 脚本与测试仅存在于 **R1 分支** `r1-expand-0.6`（不可变提交 `cae0e35`，随 R1 0.6.0 标签交付）。下列涉及 `tests/scripts` 与 `backfill_style_template_covers.py` 的命令须在 R1 分支执行；在 R2 分支 `r2-contract-0.7` 上该脚本与测试已按 P3 契约清理删除，命令不可运行。backfill 的生产执行以 R1 发布制品为准，与 R2 的删列 contract migration 相互独立。
 
 ```sh
 cd apps/api && uv run pytest tests/domains/test_style_templates.py tests/domains/test_style_reference_assets.py tests/api/test_style_template_routes.py tests/scripts

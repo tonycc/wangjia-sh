@@ -1,6 +1,7 @@
 import ipaddress
 import json
 import logging
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -241,6 +242,40 @@ class S3Storage:
             self.client.delete_object(Bucket=self.bucket, Key=normalized_path)
         except (BotoCoreError, ClientError) as error:
             raise StorageBackendError(normalized_path) from error
+
+    def list_objects(self, prefix: str) -> list[str]:
+        """分页列出指定前缀下的对象 key（供 GC 对账孤儿对象）。"""
+        normalized_prefix = prefix.rstrip("/") + "/"
+        keys: list[str] = []
+        try:
+            paginator = self.client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=normalized_prefix):
+                for obj in page.get("Contents", []) or []:
+                    key = obj.get("Key")
+                    if key:
+                        keys.append(key)
+        except (BotoCoreError, ClientError) as error:
+            raise StorageBackendError(normalized_prefix) from error
+        return keys
+
+    def list_object_stats(self, prefix: str) -> list[tuple[str, datetime]]:
+        """分页列出指定前缀下对象 key 与 LastModified（UTC），供 GC 宽限期对账。"""
+        normalized_prefix = prefix.rstrip("/") + "/"
+        stats: list[tuple[str, datetime]] = []
+        try:
+            paginator = self.client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=normalized_prefix):
+                for obj in page.get("Contents", []) or []:
+                    key = obj.get("Key")
+                    last_modified = obj.get("LastModified")
+                    if key and last_modified is not None:
+                        lm = last_modified
+                        if lm.tzinfo is None:
+                            lm = lm.replace(tzinfo=UTC)
+                        stats.append((key, lm))
+        except (BotoCoreError, ClientError) as error:
+            raise StorageBackendError(normalized_prefix) from error
+        return stats
 
     def _create_client(
         self,

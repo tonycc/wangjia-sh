@@ -18,6 +18,7 @@ from app.domains.identity.dependencies import (
     CurrentSubject,
     require_platform_permission,
 )
+from app.domains.styles.audit import record_style_audit_isolated
 from app.domains.styles.cover_service import (
     StyleCoverConflictError,
     StyleCoverNotFoundError,
@@ -103,16 +104,50 @@ def create_style_template(
     try:
         return svc.create_template(body, commit=False, auth=auth)
     except StyleTemplateCodeConflictError as exc:
+        # P2-2：失败/冲突审计走独立事务，不随业务 HTTPException 回滚
+        record_style_audit_isolated(
+            SessionLocal,
+            action="style_template.create",
+            result="conflict",
+            target_id=body.code,
+            identity_user_id=subject.identity_user_id,
+            client_id=subject.client_id,
+            client_type=subject.client_type,
+            trace_id=auth.trace_id,
+            error_code="style_template_code_conflict",
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"风格 code 已存在: {exc}",
         ) from exc
     except StyleTemplateBaseNotFoundError as exc:
+        record_style_audit_isolated(
+            SessionLocal,
+            action="style_template.create",
+            result="failure",
+            target_id=body.code,
+            identity_user_id=subject.identity_user_id,
+            client_id=subject.client_id,
+            client_type=subject.client_type,
+            trace_id=auth.trace_id,
+            error_code="style_template_base_not_found",
+        )
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"基底模板不存在: {exc}",
         ) from exc
     except StyleKitError as exc:
+        record_style_audit_isolated(
+            SessionLocal,
+            action="style_template.create",
+            result="failure",
+            target_id=body.code,
+            identity_user_id=subject.identity_user_id,
+            client_id=subject.client_id,
+            client_type=subject.client_type,
+            trace_id=auth.trace_id,
+            error_code="style_template_stylekit_invalid",
+        )
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"StyleKit 配置无效: {exc}",
@@ -142,8 +177,31 @@ def update_style_template(
     try:
         return svc.update_template(template_id, body, commit=False, auth=auth)
     except StyleTemplateNotFoundError as exc:
+        # P2-2：update 404 也记录独立失败审计
+        record_style_audit_isolated(
+            SessionLocal,
+            action="style_template.update",
+            result="failure",
+            target_id=template_id,
+            identity_user_id=subject.identity_user_id,
+            client_id=subject.client_id,
+            client_type=subject.client_type,
+            trace_id=auth.trace_id,
+            error_code="style_template_not_found",
+        )
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
     except StyleKitError as exc:
+        record_style_audit_isolated(
+            SessionLocal,
+            action="style_template.update",
+            result="failure",
+            target_id=template_id,
+            identity_user_id=subject.identity_user_id,
+            client_id=subject.client_id,
+            client_type=subject.client_type,
+            trace_id=auth.trace_id,
+            error_code="style_template_stylekit_invalid",
+        )
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"StyleKit 配置无效: {exc}",
@@ -191,9 +249,7 @@ def set_style_cover(
             detail={"error_code": "style_cover_conflict", "message": str(exc)},
         ) from exc
     except StyleCoverStorageError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     return StyleCoverResponse(
         style_template_id=result.template_id,
         cover_asset_id=result.cover_asset_id,

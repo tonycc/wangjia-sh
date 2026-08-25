@@ -340,6 +340,14 @@ class RenderBindingPreparationSnapshot(TimestampMixin, Base):
             "tenant_id",
             "structure_snapshot_id",
         ),
+        # P2-3：清理任务按 expires_at / updated_at 范围谓词批量扫描，需索引避免全表扫描。
+        # P2-1：consumed 谓词为范围条件 updated_at < cutoff，updated_at 置首列。
+        Index("ix_render_binding_prep_expires_at", "expires_at"),
+        Index(
+            "ix_render_binding_prep_consumed_updated",
+            "updated_at",
+            "consumed_render_job_id",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)

@@ -10,7 +10,11 @@ def test_production_compose_requires_immutable_images_and_migration_gate() -> No
     assert "${ADMIN_WEB_IMAGE:?" in source
     assert "${MODEL_DERIVATION_IMAGE:?" in source
     assert "entrypoint: []" in source
-    assert 'command: ["uv", "run", "alembic", "upgrade", "head"]' in source
+    # P1-a：预切换迁移用固定、不可覆盖的 expand 服务（不删列）
+    assert "migration-expand:" in source
+    assert '"upgrade", "260825_prep_cleanup_idx"' in source
+    # 应用部署链路 depends_on 只能依赖 expand 服务
+    assert "migration-expand:" in source
     assert "minio-init:" in source
     assert "mc mb --ignore-existing" in source
     assert source.count("condition: service_completed_successfully") >= 5
@@ -23,6 +27,104 @@ def test_production_compose_requires_immutable_images_and_migration_gate() -> No
     assert "pids_limit:" in source
     assert "no-new-privileges:true" in source
     assert "AI_INTERIOR_DESIGN_MODEL_STORAGE_ADDRESSING_STYLE" in source
+
+
+def test_migration_targets_are_fixed_and_not_overridable() -> None:
+    """P1-a：三个迁移服务目标全部硬编码，无 env 插值（不可被 shell/env 覆盖）。"""
+    source = COMPOSE.read_text(encoding="utf-8")
+    # 不再存在可被覆盖的 ALEMBIC_UPGRADE_TARGET
+    assert "ALEMBIC_UPGRADE_TARGET" not in source
+    # expand 固定不删列、contract 固定删列 revision、head 供 restore
+    assert '"upgrade", "260825_prep_cleanup_idx"' in source
+    assert '"upgrade", "260823_drop_legacy_cover_fk"' in source
+    assert '"upgrade", "head"' in source  # 仅 migration-head（restore 专用）
+    # 删列 revision 只出现在 migration-contract 服务
+    contract_section = source.split("migration-contract:")[1].split("migration-head:")[0]
+    assert "260823_drop_legacy_cover_fk" in contract_section
+
+
+def test_compose_yaml_is_valid_via_docker_compose_config() -> None:
+    """P1-1：实际执行 docker compose config 校验 YAML，而非仅字符串搜索。"""
+    import shutil
+    import subprocess
+
+    if shutil.which("docker") is None:
+        import pytest
+
+        pytest.skip("docker CLI not available")
+    result = subprocess.run(
+        ["docker", "compose", "-f", str(COMPOSE), "config", "--no-interpolate", "--quiet"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, f"compose config failed: {result.stderr}"
+
+
+def test_destructive_migrations_not_in_default_profile() -> None:
+    """P1-2：migration-contract/head 移出默认 profile，无服务参数的 up 不会启动它们。"""
+    import shutil
+    import subprocess
+
+    import yaml
+
+    if shutil.which("docker") is None:
+        import pytest
+
+        pytest.skip("docker CLI not available")
+    result = subprocess.run(
+        ["docker", "compose", "-f", str(COMPOSE), "config", "--no-interpolate"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    config = yaml.safe_load(result.stdout)
+    services = config.get("services", {})
+    # 破坏性迁移服务必须带非默认 profile（不在默认启动集）；expand 无 profile（默认含）
+    assert services["migration-contract"].get("profiles") == ["contract"]
+    assert services["migration-head"].get("profiles") == ["restore"]
+    assert not services["migration-expand"].get("profiles")  # 默认 profile 含 expand
+
+
+def test_deploy_and_restore_use_distinct_migration_services() -> None:
+    """P1-a：deploy 用 migration-expand，restore 用 migration-head，互不串用。"""
+    deploy = (ROOT / "infra/production/scripts/deploy.sh").read_text(encoding="utf-8")
+    restore = (ROOT / "infra/production/scripts/restore.sh").read_text(encoding="utf-8")
+    assert "run --rm migration-expand" in deploy
+    assert "--profile restore run --rm migration-head" in restore
+    # deploy 不得触发 contract 或 head（避免切换前删列）
+    assert "migration-contract" not in deploy
+    assert "migration-head" not in deploy
+
+
+def test_contract_migration_is_separate_post_drain_step() -> None:
+    """P1-1/P1-b：删列 contract migration 独立、固定目标、含身份/排空/preflight 门禁。"""
+    compose = COMPOSE.read_text(encoding="utf-8")
+    # 应用部署路径的 expand 目标不是删列 revision
+    assert '"upgrade", "260825_prep_cleanup_idx"' in compose
+    script = ROOT / "infra/production/scripts/run-contract-migration.sh"
+    assert script.exists()
+    body = script.read_text(encoding="utf-8")
+    assert "260823_drop_legacy_cover_fk" in body
+    assert "--profile contract run --rm migration-contract" in body  # 固定服务+显式 profile
+    assert "ALEMBIC_UPGRADE_TARGET" not in body  # 不再可覆盖
+    assert "drained" in body  # 排空确认门禁
+    # P1-b：发布身份与运行镜像校验 + preflight 门禁
+    assert "API_IMAGE" in body and "docker inspect" in body
+    assert "contract_preflight.py" in body and "--require-clean" in body
+
+
+def test_contract_script_drain_confirmation_precedes_final_preflight() -> None:
+    """P1-b：排空确认必须早于最终 preflight，且 preflight 紧邻 migration。"""
+    body = (ROOT / "infra/production/scripts/run-contract-migration.sh").read_text(
+        encoding="utf-8"
+    )
+    drain_idx = body.index("Type 'drained' to confirm")
+    preflight_idx = body.index("contract_preflight.py --require-clean")
+    migration_idx = body.index("run --rm migration-contract")
+    # 排空确认 < 最终 preflight < migration
+    assert drain_idx < preflight_idx < migration_idx
 
 
 def test_api_entrypoint_does_not_run_migrations() -> None:

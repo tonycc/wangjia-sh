@@ -93,9 +93,41 @@ services:
     restart: "no"
     logging: *default-logging
 
-  migration:
+  # 迁移拆分为固定、不可覆盖目标的独立服务，避免 env/shell 覆盖导致误升级：
+  #  - migration-expand：应用部署预切换迁移，固定升到 expand head（不含删列），不可覆盖；
+  #  - migration-contract：删列 contract migration，仅 run-contract-migration.sh 排空后调用；
+  #  - migration-head：restore 专用，恢复任意 revision 备份须到 head（见 restore.sh）。
+  migration-expand:
     image: ${API_IMAGE:?API_IMAGE is required}
     entrypoint: []
+    # 固定升到 expand head（含 prepare 清理索引，不含删列），不可覆盖。
+    command: ["uv", "run", "alembic", "upgrade", "260825_prep_cleanup_idx"]
+    restart: "no"
+    environment: *api-runtime-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *default-logging
+
+  migration-contract:
+    image: ${API_IMAGE:?API_IMAGE is required}
+    entrypoint: []
+    # 破坏性删列迁移：仅 run-contract-migration.sh 经 --profile contract 显式启用，
+    # 不随默认 `docker compose up` 启动（P1-2）。
+    profiles: ["contract"]
+    command: ["uv", "run", "alembic", "upgrade", "260823_drop_legacy_cover_fk"]
+    restart: "no"
+    environment: *api-runtime-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *default-logging
+
+  migration-head:
+    image: ${API_IMAGE:?API_IMAGE is required}
+    entrypoint: []
+    # restore 专用：仅 restore.sh 经 --profile restore 显式启用（P1-2）。
+    profiles: ["restore"]
     command: ["uv", "run", "alembic", "upgrade", "head"]
     restart: "no"
     environment: *api-runtime-env
@@ -120,7 +152,7 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-      migration:
+      migration-expand:
         condition: service_completed_successfully
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
@@ -156,7 +188,7 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-      migration:
+      migration-expand:
         condition: service_completed_successfully
     restart: unless-stopped
     logging: *default-logging
@@ -171,7 +203,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      migration:
+      migration-expand:
         condition: service_completed_successfully
     restart: unless-stopped
     logging: *default-logging
@@ -194,7 +226,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      migration:
+      migration-expand:
         condition: service_completed_successfully
     init: true
     user: "10001:10001"

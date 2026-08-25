@@ -89,7 +89,9 @@ compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$COMPOSE_
 "${compose[@]}" run --rm --no-deps --entrypoint /opt/blender/blender \
   model-derivation-worker --version
 "${compose[@]}" up -d postgres redis minio
-"${compose[@]}" run --rm migration
+# 预切换迁移固定升到 expand head（不可覆盖），不删列；删列由 run-contract-migration.sh
+# 在排空后单独执行。
+"${compose[@]}" run --rm migration-expand
 
 if [[ -f "$CURRENT" ]]; then
   cp "$CURRENT" "$PREVIOUS"

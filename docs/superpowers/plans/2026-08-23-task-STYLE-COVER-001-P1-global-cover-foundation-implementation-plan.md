@@ -116,4 +116,3 @@ git diff --check
 - expand migration、双读、CAS、审计、MinIO 和 adapter 测试全部通过。
 - legacy 字段/路由仍在，尚未执行 contract cleanup。
 - R1 api-client 变更已在集成分支汇总，但未绕过 P2 和 R1 运行门禁。
-

@@ -102,4 +102,3 @@ git diff --check
 - 无公共 API/OpenAPI 变化。
 - 定向 pytest、ruff、diff check 通过。
 - BINDING-CONTEXT-001-B 标记为下一项，#5 总状态仍为“实施中”。
-

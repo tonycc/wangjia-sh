@@ -13,6 +13,7 @@ structure/rooms/style/StyleKit/resolver_context 解析后，把**完整 slot 集
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy import update as sa_update
 from sqlalchemy.orm import Session
 
@@ -165,9 +166,7 @@ class BindingPreparationService:
                     ready_assets=ready_assets,
                     context=context,
                 )
-                slot_records.append(
-                    self._slot_record(room.id, binding, tenant_id)
-                )
+                slot_records.append(self._slot_record(room.id, binding, tenant_id))
 
         binding_set_hash = self._compute_binding_set_hash(
             slot_records, [room.id for room in selected]
@@ -175,6 +174,10 @@ class BindingPreparationService:
 
         # P2-2：写快照前复核 prepare 上下文——并发修改发生在解析与持久化之间时，
         # 返回 409 而非签发一枚已 stale 的 token。
+        # P2-1：此前 structure_snapshot/override/style_template/类别行均已装入本 session
+        # 的 identity map，并发事务更新不会覆盖已加载属性。复核前 expire_all 强制
+        # 下一次访问重查数据库，确保读到的是最新 hash/revision，而非缓存快照。
+        self.db_session.expire_all()
         recheck_source = structure_snapshot_source(
             self._get_structure_snapshot(structure_snapshot_id, user_id)
         )
@@ -188,7 +191,7 @@ class BindingPreparationService:
             self.db_session,
             tenant_id=tenant_id,
             user_id=user_id,
-            structure_snapshot=structure_snapshot,
+            structure_snapshot=self._get_structure_snapshot(structure_snapshot_id, user_id),
             structure_hash=structure_hash,
         )
         if recheck_revision != layout_revision:
@@ -256,13 +259,9 @@ class BindingPreparationService:
                 "binding_preparation_token_invalid", "binding_preparation_token 非法"
             )
         preparation_id, _ = parsed
-        snapshot = self.db_session.get(
-            db_models.RenderBindingPreparationSnapshot, preparation_id
-        )
+        snapshot = self.db_session.get(db_models.RenderBindingPreparationSnapshot, preparation_id)
         if snapshot is None:
-            raise BindingPreparationError(
-                "binding_preparation_token_invalid", "prepare 快照不存在"
-            )
+            raise BindingPreparationError("binding_preparation_token_invalid", "prepare 快照不存在")
         # 0. 快照完整性：从 slot_bindings_json + structure_room_ids 重算 binding_set_hash，
         # 常量时间比对保存值；防止快照 JSON 被篡改后旧 token 仍通过。
         import hmac as _hmac
@@ -300,9 +299,7 @@ class BindingPreparationService:
         source = structure_snapshot_source(structure_snapshot)
         spatial_model = SpatialModelBuilder().build(source)
         if layout_structure_hash(source) != snapshot.structure_hash:
-            raise BindingPreparationError(
-                "binding_preparation_stale", "结构已变化，请重新 prepare"
-            )
+            raise BindingPreparationError("binding_preparation_stale", "结构已变化，请重新 prepare")
         from app.domains.scenes.freezing import _load_override_fixed_items
 
         _, current_revision = _load_override_fixed_items(
@@ -313,9 +310,7 @@ class BindingPreparationService:
             structure_hash=snapshot.structure_hash,
         )
         if current_revision != snapshot.layout_revision:
-            raise BindingPreparationError(
-                "binding_preparation_stale", "布局已变化，请重新 prepare"
-            )
+            raise BindingPreparationError("binding_preparation_stale", "布局已变化，请重新 prepare")
         if snapshot.solver_version != SOLVER_VERSION:
             raise BindingPreparationError(
                 "binding_preparation_stale", "布局求解器版本已变化，请重新 prepare"
@@ -435,9 +430,7 @@ class BindingPreparationService:
             self._token_document(snapshot), get_settings().jwt_secret_key
         )
 
-    def _token_document(
-        self, snapshot: db_models.RenderBindingPreparationSnapshot
-    ) -> dict:
+    def _token_document(self, snapshot: db_models.RenderBindingPreparationSnapshot) -> dict:
         return binding_set_token_document(
             preparation_id=snapshot.id,
             tenant_id=snapshot.tenant_id,
@@ -466,9 +459,7 @@ class BindingPreparationService:
             )
         return row
 
-    def _get_style_template(
-        self, template_id: str, tenant_id: str
-    ) -> db_models.StyleTemplate:
+    def _get_style_template(self, template_id: str, tenant_id: str) -> db_models.StyleTemplate:
         row = self.db_session.get(db_models.StyleTemplate, template_id)
         if row is None:
             raise BindingPreparationError(
@@ -501,3 +492,66 @@ class BindingPreparationService:
                 f"rooms not found or not renderable: {sorted(missing)}",
             )
         return selected
+
+
+# ----------------------------------------------------------------------
+# P2-3：短期快照保留与清理
+# ----------------------------------------------------------------------
+# 已过期的未消费快照对提交已无用（load_for_submit 会拒绝过期 token），
+# 过期后再保留一个宽限期用于排查，随后可被批量清理。
+PREPARATION_EXPIRED_GRACE = timedelta(days=1)
+# 已消费快照仅用于审计/幂等追溯，保留更久后可清理。
+PREPARATION_CONSUMED_RETENTION = timedelta(days=7)
+
+
+def cleanup_preparation_snapshots(
+    db_session: Session,
+    *,
+    now: datetime | None = None,
+    batch_size: int = 500,
+) -> dict[str, int]:
+    """删除超过保留期的 prepare 快照（幂等、可重入、分批）。
+
+    清理两类：
+      1. 未消费且 expires_at 早于 ``now - PREPARATION_EXPIRED_GRACE``（过期 + 宽限期）；
+      2. 已消费且 updated_at 早于 ``now - PREPARATION_CONSUMED_RETENTION``。
+    分批提交，单批失败不影响后续；重复执行安全（已删除的行不再匹配）。
+    """
+    from sqlalchemy import delete as sql_delete
+
+    now = now or datetime.now(UTC)
+    expired_cutoff = now - PREPARATION_EXPIRED_GRACE
+    consumed_cutoff = now - PREPARATION_CONSUMED_RETENTION
+    report = {"expired_deleted": 0, "consumed_deleted": 0, "batches": 0}
+
+    def _purge(predicate, key: str) -> None:  # noqa: ANN001
+        while True:
+            ids = list(
+                db_session.scalars(
+                    select(db_models.RenderBindingPreparationSnapshot.id)
+                    .where(predicate)
+                    .limit(batch_size)
+                ).all()
+            )
+            if not ids:
+                break
+            result = db_session.execute(
+                sql_delete(db_models.RenderBindingPreparationSnapshot).where(
+                    db_models.RenderBindingPreparationSnapshot.id.in_(ids)
+                )
+            )
+            db_session.commit()
+            report["batches"] += 1
+            report[key] += result.rowcount or 0  # type: ignore[attr-defined]
+
+    _purge(
+        (db_models.RenderBindingPreparationSnapshot.consumed_render_job_id.is_(None))
+        & (db_models.RenderBindingPreparationSnapshot.expires_at < expired_cutoff),
+        "expired_deleted",
+    )
+    _purge(
+        (db_models.RenderBindingPreparationSnapshot.consumed_render_job_id.is_not(None))
+        & (db_models.RenderBindingPreparationSnapshot.updated_at < consumed_cutoff),
+        "consumed_deleted",
+    )
+    return report
