@@ -83,6 +83,8 @@ class PrepareSlotBinding(BaseModel):
     reason_code: str | None = None
     design_asset_id: str | None = None
     design_asset_code: str | None = None
+    # 资产模型默认朝向偏移；客户端加载 preview_lod 时与 layout orientation 叠加。
+    default_orientation_deg: float = 0.0
     # 客户端安全的签名预览 LOD（mesh 视图）；无产物/未解析为 None。不含内部 hash/path。
     preview_lod_url: str | None = None
 

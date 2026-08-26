@@ -17,6 +17,13 @@ class FloorPlanSearchResult(BaseModel):
     source: str = "kujiale"
 
 
+class FloorPlanSearchResponse(BaseModel):
+    total: int
+    start: int
+    num: int
+    items: list[FloorPlanSearchResult] = Field(default_factory=list)
+
+
 class FloorPlanSnapshot(BaseModel):
     id: str
     source_plan_id: str

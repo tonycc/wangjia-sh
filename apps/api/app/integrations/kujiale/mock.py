@@ -13,6 +13,7 @@ from app.domains.floorplans.schemas import (
 from app.integrations.kujiale.schemas import (
     KujialeFloorPlan,
     KujialeFloorPlanDetail,
+    KujialeFloorPlanSearchPage,
     KujialeStructureMesh,
 )
 
@@ -201,6 +202,15 @@ MOCK_AREA_CATALOG = FloorPlanAreaCatalog(
     ],
 )
 
+# area_id → 城市名，供 mock 户型搜索对齐真实「area_id + keyword」流程。
+MOCK_AREA_ID_TO_CITY: dict[int, str] = {
+    city.id: city.name
+    for province in MOCK_AREA_CATALOG.provinces
+    for city in province.cities
+}
+# 深圳 mock 户型使用「深圳」而非「深圳市」
+MOCK_AREA_ID_TO_CITY[440300] = "深圳"
+
 MOCK_COMMUNITIES = [
     FloorPlanCommunitySearchResult(
         community_id="community-sz-sunshine",
@@ -247,21 +257,32 @@ class MockKujialeAdapter:
         area_type: int | None = None,
         start: int = 0,
         num: int = 20,
-    ) -> list[KujialeFloorPlan]:
-        city_query = (city or "").strip()
+    ) -> KujialeFloorPlanSearchPage:
+        # area_id 为权威城市范围；有 area_id 时忽略 city 差异（如「深圳市」vs「深圳」）。
+        if area_id is not None:
+            city_query = MOCK_AREA_ID_TO_CITY.get(area_id, "")
+            if not city_query:
+                return KujialeFloorPlanSearchPage(items=[], total=0)
+        else:
+            city_query = (city or "").strip()
         community_query = (community or "").strip()
         keyword_query = keyword.strip().casefold() if keyword else ""
 
         results: list[KujialeFloorPlan] = []
         for plan in MOCK_FLOORPLANS:
-            if plan.city != city_query:
+            if city_query and plan.city != city_query:
                 continue
-            if community_query not in plan.community_name:
+            # 平台模式：仅 area_id + keyword，不再要求 community 子串命中。
+            if community_query and community_query not in plan.community_name:
                 continue
             if keyword_query and (
                 keyword_query not in plan.name.casefold()
                 and keyword_query not in plan.room_summary.casefold()
+                and keyword_query not in plan.community_name.casefold()
             ):
+                continue
+            # 无 keyword、无 community 时不返回全量（避免误宽搜）。
+            if not keyword_query and not community_query:
                 continue
             results.append(
                 KujialeFloorPlan(
@@ -272,9 +293,12 @@ class MockKujialeAdapter:
                     area_square_meters=plan.area_square_meters,
                     room_summary=plan.room_summary,
                     thumbnail_url=plan.thumbnail_url,
+                    community_id=getattr(plan, "community_id", None),
                 )
             )
-        return results
+        total = len(results)
+        page_items = results[start : start + num]
+        return KujialeFloorPlanSearchPage(items=page_items, total=total)
 
     def get_floorplan(self, plan_id: str) -> KujialeFloorPlanDetail:
         for plan in MOCK_FLOORPLANS:

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db import models as db_models
 from app.domains.scenes.canonical import canonical_json, content_hash
-from app.domains.scenes.schemas_v2 import SceneSpecV2
+from app.domains.scenes.schemas_v2 import SCHEMA_VERSION_V2, SceneSpecV2
 from app.domains.scenes.validation import SceneSpecValidationError, validate_scene_spec
 
 
@@ -105,7 +105,7 @@ class SceneSpecSnapshotService:
         metadata = dict(data.get("metadata") or {})
         metadata["content_hash"] = row.content_hash
         data["metadata"] = metadata
-        if row.schema_version != 3:
+        if row.schema_version != SCHEMA_VERSION_V2:
             raise SceneSpecValidationError(
                 "unsupported_schema_version",
                 f"snapshot {snapshot_id}: schema_version={row.schema_version}",

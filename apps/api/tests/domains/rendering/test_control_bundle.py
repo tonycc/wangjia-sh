@@ -108,6 +108,11 @@ def _build(**overrides: object) -> ControlBundle:
         "layout_hash": LAYOUT_HASH,
     }
     kwargs.update(overrides)
+    if (
+        kwargs.get("control_renderer_version") == CONTROL_RENDERER_VERSION_V7
+        and "geometry_control_recipe_version" not in kwargs
+    ):
+        kwargs["geometry_control_recipe_version"] = GEOMETRY_CONTROL_RECIPE_VERSION
     return build_control_bundle(**kwargs)  # type: ignore[arg-type]
 
 
@@ -609,3 +614,11 @@ class TestGeometryMapsInBundle:
     def test_v7_without_geometry_maps_raises(self) -> None:
         with pytest.raises(ControlMapBuildError, match="geometry_maps"):
             _build(control_renderer_version=CONTROL_RENDERER_VERSION_V7)
+
+    def test_v7_without_frozen_recipe_raises(self) -> None:
+        with pytest.raises(ControlMapBuildError, match="geometry_control_recipe_version"):
+            _build(
+                control_renderer_version=CONTROL_RENDERER_VERSION_V7,
+                geometry_maps=_geometry_maps(),
+                geometry_control_recipe_version=None,
+            )

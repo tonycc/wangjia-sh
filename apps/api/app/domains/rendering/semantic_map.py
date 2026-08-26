@@ -556,6 +556,8 @@ def _draw_furniture(
     时改为占地三角填充，并写入 normals / furniture_mask。
     """
     from app.domains.rendering.glb_rasterizer import (
+        furniture_fit_scale,
+        mesh_axis_extents_m,
         placement_matrix,
         rasterize_mesh_solid,
         transform_vertices,
@@ -572,15 +574,30 @@ def _draw_furniture(
         )
         mesh = meshes.get(item.slot_id)
         if mesh is not None:
+            # 空网格：跳过真几何（与旧行为一致），不回退 footprint。
+            if len(mesh.vertices) == 0 or len(mesh.triangles) == 0:
+                continue
             # origin_world_x/y 与 item.x_mm/y_mm 同为毫米（furniture_layout
             # coordinate_system.unit=mm，footprint 路径亦按毫米相加）；先按毫米
             # 相加再统一换算米，避免把毫米原点直接加到米坐标上导致家具被平移数千米。
             world_x_m = (origin_x + item.x_mm) / 1000.0
             world_z_m = (origin_y + item.y_mm) / 1000.0
+            # 先 R_default 再量包围盒分轴贴合，避免 90° 默认朝向把非方形 width/depth 互换。
+            default_orientation_deg = float(
+                getattr(item, "default_orientation_deg", 0.0) or 0.0
+            )
+            scale_xyz = furniture_fit_scale(
+                mesh_axis_extents_m(mesh, yaw_deg=default_orientation_deg),
+                width_mm=item.width_mm,
+                depth_mm=item.depth_mm,
+                height_mm=item.height_mm,
+            )
             matrix = placement_matrix(
                 orientation_deg=item.orientation_deg,
                 world_x_m=world_x_m,
                 world_z_m=world_z_m,
+                scale_xyz=scale_xyz,
+                default_orientation_deg=default_orientation_deg,
             )
             world_vertices = transform_vertices(mesh, matrix)
             rasterize_mesh_solid(

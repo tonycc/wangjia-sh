@@ -47,7 +47,7 @@
 
 instance 图继续 `quality_only`，不占 9 槽。
 
-### 0.3 三张几何控制图编码（recipe-v1）
+### 0.3 三张几何控制图编码（recipe；现行 `geometry-control-recipe-v2`）
 
 一次共享 z-buffer 栅格（房间外壳 + 家具 `ai_control`，无网格的家具回退 footprint），再派生三张
 PNG，禁止对同一网格跑三遍三角循环。
@@ -58,7 +58,7 @@ PNG，禁止对同一网格跑三遍三角循环。
 | normal | 全场景可见表面相机空间法线 | RGB PNG；`n' = (n_cam + 1)/2 * 255`；无命中=(128,128,255)（朝向相机） |
 | silhouette | 仅家具相对建筑的可见轮廓 | 1bit 观感的 RGB PNG：家具占位 mask 的 4-邻接形态学边缘为白，其余黑 |
 
-常量：`GEOMETRY_CONTROL_RECIPE_VERSION = "geometry-control-recipe-v1"`，写入三张
+常量：`GEOMETRY_CONTROL_RECIPE_VERSION = "geometry-control-recipe-v2"`，写入三张
 `ControlMapAsset.parameters`，进入 `bundle_hash`。map_id 固定为 `depth` / `normal` /
 `silhouette`（与 whitebox/semantic 同口径，每 role 一张）。
 
@@ -78,7 +78,8 @@ PNG，禁止对同一网格跑三遍三角循环。
 - 不把 instance 图改成 model_input。
 - 不内嵌真实 Blender / 供应商调用；微信实测由用户在开发者工具发起。
 - `control-bundle-v3` **不升 schema**：新图仍走现有 `ControlMapAsset`。配方变化用
-  `control-renderer-v7` + recipe 版本表达。
+  `control-renderer-v7` + recipe 版本表达；SceneSpec 升为 **v4**（`scene-canonical-v4`），
+  `FrozenInputContractV2.geometry_control_recipe_version` 在 v7 路径必填。
 - OpenAPI：仅当 `FrozenInputContractV2.control_renderer_version` 字面量暴露到导出契约时，
   才导出并生成 api-client；禁止手改 `packages/api-client/src/generated/*`。
 

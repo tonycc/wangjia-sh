@@ -37,10 +37,7 @@ from app.core.storage import Storage
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_maps import SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureLayout
-from app.domains.rendering.glb_rasterizer import (
-    GEOMETRY_CONTROL_RECIPE_VERSION,
-    GeometryControlMaps,
-)
+from app.domains.rendering.glb_rasterizer import GeometryControlMaps
 from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.semantic_map import (
@@ -362,6 +359,7 @@ def build_control_bundle(
     real_geometry_slot_ids: tuple[str, ...] = (),
     footprint_slot_ids: tuple[str, ...] = (),
     geometry_maps: GeometryControlMaps | None = None,
+    geometry_control_recipe_version: str | None = None,
 ) -> ControlBundle:
     """按冻结 schema 构建可回放 ControlBundle。
 
@@ -512,8 +510,16 @@ def build_control_bundle(
             raise ControlMapBuildError(
                 "v7 缺少 geometry_maps，不得发出缺几何控制图的 bundle"
             )
+        if geometry_control_recipe_version is None:
+            raise ControlMapBuildError(
+                "v7 缺少冻结 geometry_control_recipe_version，不得回退运行时配方"
+            )
+        if geometry_maps.recipe_version != geometry_control_recipe_version:
+            raise ControlMapBuildError(
+                "geometry_maps.recipe_version 与冻结 geometry_control_recipe_version 不一致"
+            )
         geometry_parameters = (
-            ("recipe_version", GEOMETRY_CONTROL_RECIPE_VERSION),
+            ("recipe_version", geometry_control_recipe_version),
         )
         assets.append(
             _make_asset(

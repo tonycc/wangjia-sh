@@ -3833,6 +3833,17 @@ export interface components {
             /** Cities */
             cities?: components["schemas"]["FloorPlanCity"][];
         };
+        /** FloorPlanSearchResponse */
+        FloorPlanSearchResponse: {
+            /** Total */
+            total: number;
+            /** Start */
+            start: number;
+            /** Num */
+            num: number;
+            /** Items */
+            items?: components["schemas"]["FloorPlanSearchResult"][];
+        };
         /** FloorPlanSearchResult */
         FloorPlanSearchResult: {
             /** Plan Id */
@@ -4320,6 +4331,11 @@ export interface components {
             design_asset_id?: string | null;
             /** Design Asset Code */
             design_asset_code?: string | null;
+            /**
+             * Default Orientation Deg
+             * @default 0
+             */
+            default_orientation_deg: number;
             /** Preview Lod Url */
             preview_lod_url?: string | null;
         };
@@ -7589,7 +7605,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FloorPlanSearchResult"][];
+                    "application/json": components["schemas"]["FloorPlanSearchResponse"];
                 };
             };
             /** @description Validation Error */

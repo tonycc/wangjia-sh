@@ -103,6 +103,8 @@ class SlotAssetResolution:
     resolved: bool
     artifacts: tuple[SlotArtifactRef, ...] = ()
     resolution_source: str | None = None
+    # 钉定自 prepare / 资产目录；控制图摆放与小程序 LOD 共用。
+    default_orientation_deg: float = 0.0
 
     def __post_init__(self) -> None:
         if self.resolved:
@@ -348,6 +350,11 @@ def _build_design(
             depth_mm=float(item.depth_mm),
             height_mm=float(item.height_mm),
             orientation_deg=item.orientation_deg,
+            default_orientation_deg=(
+                bindings[item.slot_id].default_orientation_deg
+                if item.slot_id in bindings
+                else 0.0
+            ),
             source=_furniture_source(item.slot_id, user_override_slot_ids),
         )
         for item in layout.items

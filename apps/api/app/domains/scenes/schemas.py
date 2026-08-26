@@ -179,6 +179,8 @@ class FurnitureInstance(BaseModel):
     depth_mm: float
     height_mm: float
     orientation_deg: float
+    # 资产模型相对 canonical 正面的默认朝向偏移；与 layout orientation 叠加后用于 LOD/控制图。
+    default_orientation_deg: float = 0.0
     source: ValueSource
 
 

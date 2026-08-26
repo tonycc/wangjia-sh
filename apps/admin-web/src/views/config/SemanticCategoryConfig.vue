@@ -157,6 +157,10 @@ import {
   type DesignAssetSemanticCategory,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
+import {
+  LAYOUT_CATEGORY_LABELS,
+  layoutCategoryDisplayLabel,
+} from "../design-assets/semantic-category-labels";
 
 const identity = useIdentityStore();
 const canWrite = computed(() => identity.hasPermission("design_asset:write"));
@@ -178,21 +182,7 @@ const form = reactive({
   aliasesText: "",
 });
 
-const LAYOUT_LABELS: Record<string, string> = {
-  sofa: "沙发",
-  chair: "座椅（椅/凳/单人沙发椅）",
-  coffee_table: "茶几",
-  table: "桌台（书桌/边几/工作台）",
-  tv_stand: "矮柜（电视柜/斗柜/地柜）",
-  bed: "床",
-  nightstand: "床头几（床头柜/床边几）",
-  wardrobe: "高柜（衣柜/到顶柜）",
-  dining: "餐桌椅",
-  sideboard: "储物柜（餐边柜/鞋柜/斗柜/置物柜）",
-  vanity: "浴室柜",
-  lighting: "灯具/照明（各类灯）",
-  toilet: "马桶/洁具（卫浴洁具）",
-};
+const LAYOUT_LABELS = LAYOUT_CATEGORY_LABELS;
 
 const filteredCategories = computed(() => {
   const needle = keyword.value.trim().toLowerCase();
@@ -206,7 +196,7 @@ const filteredCategories = computed(() => {
 });
 
 function layoutCategoryLabel(code: string) {
-  return LAYOUT_LABELS[code] || code;
+  return layoutCategoryDisplayLabel(code);
 }
 
 async function load() {

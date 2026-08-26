@@ -4,6 +4,7 @@ from app.domains.rendering.control_bundle import (
     CONTROL_RENDERER_VERSION_V6,
     CONTROL_RENDERER_VERSION_V7,
 )
+from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
 from app.domains.rendering.prompt import (
     planned_control_figures_from_spec,
     planned_model_input_map_ids_from_spec,
@@ -54,7 +55,7 @@ def test_v2_freezes_canonical_opening_and_complete_input_recipe(
     )
 
     assert isinstance(spec, SceneSpecV2)
-    assert spec.metadata.schema_version == 3
+    assert spec.metadata.schema_version == 4
     assert spec.metadata.content_hash
     assert spec.metadata.input_contract == contract
     opening = next(
@@ -206,10 +207,16 @@ def test_v5_freeze_omits_appearance_plan_despite_artifacts(
 def test_frozen_input_contract_accepts_control_renderer_v7(
     rect_input: SceneSpecBuildInput,
 ) -> None:
+    from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
+
     contract = _contract(current_v2_input(rect_input)).model_copy(
-        update={"control_renderer_version": CONTROL_RENDERER_VERSION_V7}
+        update={
+            "control_renderer_version": CONTROL_RENDERER_VERSION_V7,
+            "geometry_control_recipe_version": GEOMETRY_CONTROL_RECIPE_VERSION,
+        }
     )
     assert contract.control_renderer_version == "control-renderer-v7"
+    assert contract.geometry_control_recipe_version == GEOMETRY_CONTROL_RECIPE_VERSION
 
 
 def test_appearance_delivery_top_k_follows_frozen_renderer_version(
@@ -288,7 +295,10 @@ def test_appearance_delivery_top_k_follows_frozen_renderer_version(
     v7 = build_scene_spec_v2(
         inp,
         input_contract=_contract(inp).model_copy(
-            update={"control_renderer_version": CONTROL_RENDERER_VERSION_V7}
+            update={
+                "control_renderer_version": CONTROL_RENDERER_VERSION_V7,
+                "geometry_control_recipe_version": GEOMETRY_CONTROL_RECIPE_VERSION,
+            }
         ),
         style_name="现代简约",
         room_type="客厅",

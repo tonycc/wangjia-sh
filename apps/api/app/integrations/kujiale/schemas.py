@@ -17,6 +17,11 @@ class KujialeFloorPlanDetail(KujialeFloorPlan):
     raw_snapshot_url: str | None = None
 
 
+class KujialeFloorPlanSearchPage(BaseModel):
+    items: list[KujialeFloorPlan] = Field(default_factory=list)
+    total: int = 0
+
+
 class KujialeStructureMesh(BaseModel):
     plan_id: str
     roomInfoList: list[dict] = Field(default_factory=list)

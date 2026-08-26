@@ -210,6 +210,9 @@ def _layout_from_spec(spec: SceneSpecV2) -> FurnitureLayout | None:
             height_mm=round(instance.height_mm),
             orientation_deg=instance.orientation_deg,
             asset_id=instance.asset_id,
+            default_orientation_deg=float(
+                getattr(instance, "default_orientation_deg", 0.0) or 0.0
+            ),
         )
         for instance in design.furniture_instances
     ]
@@ -293,7 +296,8 @@ def _load_furniture_meshes_from_storage(
     StorageBackendError（5xx/超时）不捕获，上抛触发 worker 重试。
 
     ai_control.glb 顶点已是 canonical（派生 _canonicalize 已把 scale/offset 烘焙进
-    顶点、导出 export_apply=True），此处直接使用解析结果，不做二次归一。
+    顶点、导出 export_apply=True），此处直接使用解析结果，不做源→canonical 二次归一。
+    摆放时按布局 footprint 分轴缩放（见 furniture_fit_scale）。
 
     模块级（storage 参数化）：生产（pipeline 实例方法薄包装）与 Q0 回放
     （workers/quality_tasks）共用同一口径。
@@ -921,6 +925,9 @@ class RenderPipeline:
                         real_geometry_slot_ids=real_geo_slots,
                         footprint_slot_ids=footprint_slots,
                         geometry_maps=geometry_maps,
+                        geometry_control_recipe_version=(
+                            frozen_spec.metadata.input_contract.geometry_control_recipe_version
+                        ),
                     )
                 except ControlMapBuildError as error:
                     # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
@@ -2110,6 +2117,9 @@ class RenderPipeline:
             real_geometry_slot_ids=real_geo_slots,
             footprint_slot_ids=footprint_slots,
             geometry_maps=geometry_maps,
+            geometry_control_recipe_version=(
+                frozen_spec.metadata.input_contract.geometry_control_recipe_version
+            ),
         )
         control_maps = self._sign_control_maps(job, scene, bundle, self._next_attempt_no(scene.id))
         # A2 input_hash 与 Q0 契约一致:重建 bundle 的 _derive_bundle_hash(与初次生成

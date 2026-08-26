@@ -23,9 +23,9 @@ from app.domains.scenes.schemas import (
     ValueSource,
 )
 
-SCHEMA_VERSION_V2: Literal[3] = 3
-CANONICAL_RULES_VERSION_V2 = "scene-canonical-v3"
-BUILDER_RULE_VERSION_V2 = "scene-builder-v3"
+SCHEMA_VERSION_V2: Literal[4] = 4
+CANONICAL_RULES_VERSION_V2 = "scene-canonical-v4"
+BUILDER_RULE_VERSION_V2 = "scene-builder-v4"
 REQUIRED_RULE_VERSIONS_V2: dict[str, str] = {
     "builder": BUILDER_RULE_VERSION_V2,
     "defaults": "scene-defaults-v1",
@@ -58,6 +58,8 @@ class FrozenInputContractV2(BaseModel):
     control_renderer_version: Literal[
         "control-renderer-v5", "control-renderer-v6", "control-renderer-v7"
     ]
+    # v7 几何控制图配方；与 geometry-control-recipe-v2 摆放/栅格语义绑定。
+    geometry_control_recipe_version: Literal["geometry-control-recipe-v2"] | None = None
     semantic_palette_version: Literal["semantic-palette-v2"]
     control_map_style: Literal["solid"]
     furniture_control_style: Literal["semantic_footprint_v1"]
@@ -207,7 +209,7 @@ class DesignLayerV2(DesignLayer):
 class SceneSpecMetadataV2(SceneSpecMetadata):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal[3] = SCHEMA_VERSION_V2
+    schema_version: Literal[4] = SCHEMA_VERSION_V2
     canonical_rules_version: str = CANONICAL_RULES_VERSION_V2
     hash_algorithm: Literal["sha256"] = HASH_ALGORITHM
     input_contract: FrozenInputContractV2

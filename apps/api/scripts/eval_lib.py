@@ -833,12 +833,14 @@ def _eval_renderer_snapshot(
     from app.domains.rendering.control_bundle import (
         CONTROL_BUNDLE_SCHEMA_VERSION,
         freeze_control_renderer_version,
+        uses_geometry_control_maps,
     )
     from app.domains.rendering.furniture_layout import (
         CATALOG_VERSION,
         RULESET_VERSION,
         SCHEMA_VERSION,
     )
+    from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
     from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
     from app.domains.rendering.prompt import (
         RENDER_PROMPT_TEMPLATE_HASH,
@@ -858,6 +860,7 @@ def _eval_renderer_snapshot(
             separators=(",", ":"),
         ).encode("utf-8")
     ).hexdigest()
+    control_renderer_version = freeze_control_renderer_version()
     input_contract = {
         "structure_parser_version": KUJIALE_OPENING_PARSER_VERSION,
         "layout_schema_version": SCHEMA_VERSION,
@@ -866,7 +869,12 @@ def _eval_renderer_snapshot(
         "camera_contract_version": CAMERA_CONTRACT_VERSION,
         "viewport_contract_version": CAMERA_VIEWPORT_CONTRACT_VERSION,
         "control_bundle_schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,
-        "control_renderer_version": freeze_control_renderer_version(),
+        "control_renderer_version": control_renderer_version,
+        "geometry_control_recipe_version": (
+            GEOMETRY_CONTROL_RECIPE_VERSION
+            if uses_geometry_control_maps(control_renderer_version)
+            else None
+        ),
         "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
         "control_map_style": control_map_style,
         "furniture_control_style": FURNITURE_CONTROL_STYLE_VERSION,

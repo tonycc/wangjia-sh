@@ -46,6 +46,27 @@ class KujialeCache:
             for r in rows
         ]
 
+    def get_community_by_id(
+        self, community_id: str
+    ) -> FloorPlanCommunitySearchResult | None:
+        row = self._db.scalars(
+            select(db_models.KujialeCommunity).where(
+                db_models.KujialeCommunity.community_id == community_id
+            )
+        ).first()
+        if row is None:
+            return None
+        return FloorPlanCommunitySearchResult(
+            community_id=row.community_id,
+            name=row.name,
+            province_id=row.province_id,
+            province_name=row.province_name,
+            city_id=row.city_id,
+            city_name=row.city_name,
+            region_id=row.region_id,
+            region_name=row.region_name,
+        )
+
     def save_communities(
         self, communities: list[FloorPlanCommunitySearchResult]
     ) -> None:
@@ -128,8 +149,19 @@ class KujialeCache:
             province=row.province,
         )
 
+    def _known_community_id(self, community_id: str | None) -> str | None:
+        if not community_id:
+            return None
+        known = self._db.scalar(
+            select(db_models.KujialeCommunity.community_id).where(
+                db_models.KujialeCommunity.community_id == community_id
+            )
+        )
+        return community_id if known else None
+
     def save_floorplans(self, floorplans: list[KujialeFloorPlan]) -> None:
         for fp in floorplans:
+            safe_community_id = self._known_community_id(fp.community_id)
             existing = self._db.scalars(
                 select(db_models.KujialeFloorplan).where(
                     db_models.KujialeFloorplan.plan_id == fp.plan_id
@@ -142,13 +174,13 @@ class KujialeCache:
                 existing.thumbnail_url = fp.thumbnail_url
                 existing.province = fp.province
                 existing.city = fp.city
-                if fp.community_id:
-                    existing.community_id = fp.community_id
+                if safe_community_id:
+                    existing.community_id = safe_community_id
             else:
                 self._db.add(
                     db_models.KujialeFloorplan(
                         plan_id=fp.plan_id,
-                        community_id=fp.community_id,
+                        community_id=safe_community_id,
                         name=fp.name,
                         area_square_meters=fp.area_square_meters,
                         room_summary=fp.room_summary,

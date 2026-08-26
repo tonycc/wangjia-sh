@@ -1381,6 +1381,9 @@ def _materialize_replay_context(
             real_geometry_slot_ids=real_geo_slots,
             footprint_slot_ids=footprint_slots,
             geometry_maps=geometry_maps,
+            geometry_control_recipe_version=(
+                frozen_spec.metadata.input_contract.geometry_control_recipe_version
+            ),
         )
         bundle = bundle_for_delivery(full_bundle)
     except StorageBackendError:

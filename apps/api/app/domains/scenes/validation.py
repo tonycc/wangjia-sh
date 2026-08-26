@@ -9,6 +9,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.domains.rendering.control_bundle import uses_geometry_control_maps
+from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
 from app.domains.rendering.viewport_contract import (
     CAMERA_VIEWPORT_CONTRACT_VERSION,
     validate_camera_viewport_contract,
@@ -224,6 +226,22 @@ def _validate_v2_input_contract(spec: SceneSpecV2) -> None:
         raise SceneSpecValidationError(
             "viewport_size_contract_mismatch",
             "viewport sizes != frozen size contract",
+        )
+    if uses_geometry_control_maps(contract.control_renderer_version):
+        if contract.geometry_control_recipe_version != GEOMETRY_CONTROL_RECIPE_VERSION:
+            raise SceneSpecValidationError(
+                "incomplete_input_contract",
+                (
+                    "metadata.input_contract.geometry_control_recipe_version "
+                    f"must be {GEOMETRY_CONTROL_RECIPE_VERSION!r} for "
+                    f"{contract.control_renderer_version!r}"
+                ),
+            )
+    elif contract.geometry_control_recipe_version is not None:
+        raise SceneSpecValidationError(
+            "incomplete_input_contract",
+            "geometry_control_recipe_version must be omitted when control renderer "
+            "does not emit geometry control maps",
         )
 
 

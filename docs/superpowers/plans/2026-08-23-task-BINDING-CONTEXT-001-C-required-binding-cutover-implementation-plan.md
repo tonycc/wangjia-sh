@@ -2,11 +2,11 @@
 
 - 任务编号：BINDING-CONTEXT-001-C
 - 任务名称：删除 None/bnd1/旧 asset_bindings/layout-manifest token 兼容，强制单个 binding_preparation_token
-- 状态：进行中（代码级必填切换已完成并回归通过：binding_preparation_token 必填、删除 bnd1/None 重解析/旧逐 slot asset_bindings、测试统一先 prepare；R1 退出指标证据、api-client 0.7.0 稳定发布与跨仓验收待 STYLE-COVER-001-P3 统一执行）
+- 状态：进行中（本仓完成、跨仓待验收：binding_preparation_token 必填、删除 bnd1/None 重解析/旧逐 slot asset_bindings、测试统一先 prepare 已落地；api-client 稳定发布与跨仓小程序验收仍待 STYLE-COVER-001-P3 / 外部完成）
 - 总计划：[两项改造总实施计划](./2026-08-23-style-binding-cover-remediation-rollout-plan.md)
 - 对应规格：[绑定解析上下文与渲染 token 身份贯通设计](../specs/2026-08-23-style-binding-context-propagation-design.md)
-- 前置任务：BINDING-CONTEXT-001-B 完成，R1 客户端退出门禁满足
-- 协调任务：与 STYLE-COVER-001-P3 共用 R2/api-client 0.7.0
+- 前置任务：BINDING-CONTEXT-001-B（本仓完成、跨仓待验收）
+- 协调任务：与 STYLE-COVER-001-P3 共用 R2 发布列车；现行对接基线已至 **0.8.0**
 
 ## 1. 任务目标
 
@@ -77,8 +77,10 @@ git diff --check
 
 ## 7. 完成条件
 
-- 所有 render create 请求都携带 prepare 签发的 `binding_preparation_token`（对应持久化快照）。
-- 运行时代码不存在 None 重解析、旧逐 slot `asset_bindings` 提交和 layout/manifest token 签发。
-- api-client 0.7.0、小程序和后端候选契约一致，稳定发布交由 P3。
-- 后端全量相关测试、ruff、OpenAPI drift、version gate 和跨仓验收通过。
-- #5 规格、总计划和本计划均更新为已完成。
+- [x] 本仓：所有 render create 请求都携带 prepare 签发的 `binding_preparation_token`（对应持久化快照）。
+- [x] 本仓：运行时代码不存在 None 重解析、旧逐 slot `asset_bindings` 提交和 layout/manifest token 签发。
+- [x] 本仓：OpenAPI / api-client 已反映干净切换；现行对接基线 **0.8.0**（历史 R2 列车曾为 0.7.0）。
+- [ ] 跨仓：小程序固定精确 api-client 版本并完成 prepare→create 流程验收。
+- [ ] 总计划与本计划在跨仓验收通过后才标「已完成」。
+
+未勾选的跨仓项未完成前，本任务保持「进行中（本仓完成、跨仓待验收）」。

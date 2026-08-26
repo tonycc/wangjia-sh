@@ -153,6 +153,50 @@ def test_furniture_orientation_zero_is_plus_x_ccw(rect_input: SceneSpecBuildInpu
     assert spec.structure.coordinate_system.rotation_positive == "ccw_looking_down"
 
 
+def test_furniture_instance_carries_default_orientation_deg(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    from app.domains.scenes.builder import SlotAssetResolution
+
+    room = rect_room()
+    slot_id = f"{room.id}:primary:0"
+    layout = sample_layout(
+        room,
+        items=[
+            FurnitureItem(
+                slot_id=slot_id,
+                name="沙发",
+                role="primary",
+                x_mm=2000,
+                y_mm=1000,
+                width_mm=2200,
+                depth_mm=900,
+                height_mm=800,
+                orientation_deg=0.0,
+            )
+        ],
+    )
+    inp = SceneSpecBuildInput(
+        structure_snapshot_id="snap-1",
+        structure_hash="struct-hash-1",
+        spatial_model=rect_spatial_model(room=room),
+        target_room_id=room.id,
+        furniture_layout=layout,
+        slot_bindings={
+            slot_id: SlotAssetResolution(
+                asset_id="asset-sofa",
+                design_asset_version_id="ver-sofa",
+                resolved=True,
+                default_orientation_deg=90.0,
+            )
+        },
+    )
+    spec = build_scene_spec(inp)
+    sofa = spec.design.furniture_instances[0]
+    assert sofa.orientation_deg == 0.0
+    assert sofa.default_orientation_deg == 90.0
+
+
 def test_user_camera_override_source(rect_input: SceneSpecBuildInput) -> None:
     inp = SceneSpecBuildInput(
         structure_snapshot_id=rect_input.structure_snapshot_id,

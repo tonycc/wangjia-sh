@@ -16,6 +16,7 @@ from app.domains.floorplans.schemas import (
     CreateSnapshotResponse,
     FloorPlanAreaCatalog,
     FloorPlanCommunitySearchResult,
+    FloorPlanSearchResponse,
     FloorPlanSearchResult,
     FloorPlanSnapshot,
     FurnitureItemView,
@@ -59,6 +60,12 @@ from app.integrations.kujiale.schemas import (
 
 
 class FloorPlanNotFoundError(Exception):
+    pass
+
+
+class FloorPlanSearchValidationError(Exception):
+    """户型搜索参数不足以构造安全查询（缺 keyword/area_id 等）。"""
+
     pass
 
 
@@ -128,26 +135,68 @@ class FloorPlanService:
         area_type: int | None = None,
         start: int = 0,
         num: int = 20,
-    ) -> list[FloorPlanSearchResult]:
-        if community_id:
-            cached = self.cache.get_floorplans_by_community(community_id)
-            if cached:
-                return [self._to_search_result(fp) for fp in cached]
+    ) -> FloorPlanSearchResponse:
+        search_keyword = (keyword or community or "").strip() or None
+        search_area_id = area_id
+        scope_community_id: str | None = None
 
-        floorplans = self.adapter.search_floorplans(
-            city=city,
+        if community_id and self.cache is not None:
+            resolved_keyword, resolved_area_id = self._resolve_community_search_params(
+                community_id=community_id,
+                community=community,
+                keyword=keyword,
+                area_id=area_id,
+            )
+            if resolved_keyword:
+                search_keyword = resolved_keyword
+            if resolved_area_id is not None:
+                search_area_id = resolved_area_id
+            # 缓存能解析出 keyword+area 时走平台模式（不传 community_id）；
+            # 否则保留 community_id，避免无约束宽搜。
+            if search_keyword and search_area_id is not None:
+                scope_community_id = None
+            else:
+                scope_community_id = community_id
+        elif community_id:
+            # 无 cache 时无法解析小区名/城市：若请求已自带完整 keyword+area，仍可宽搜；
+            # 否则保留 community_id 约束。
+            if search_keyword and search_area_id is not None:
+                scope_community_id = None
+            else:
+                scope_community_id = community_id
+
+        if not search_keyword and scope_community_id is None:
+            raise FloorPlanSearchValidationError(
+                "户型搜索需要 keyword（或 community）与 area_id，或可解析的 community_id"
+            )
+        # 真实酷家乐 API 不接受 city；地理范围只能靠 area_id 或 community_id。
+        # 若调用方只传了 city 名，尽量解析为 area_id，避免全国关键词宽搜。
+        if search_area_id is None and city:
+            search_area_id = self._resolve_area_id_from_city(city)
+        if search_keyword and search_area_id is None and scope_community_id is None:
+            raise FloorPlanSearchValidationError(
+                "按关键词搜索户型时必须提供 area_id（城市区域）"
+            )
+
+        page = self.adapter.search_floorplans(
+            city=None if search_area_id is not None else city,
             community=community,
-            keyword=keyword,
-            area_id=area_id,
-            community_id=community_id,
+            keyword=search_keyword,
+            area_id=search_area_id,
+            community_id=scope_community_id,
             spec_type=spec_type,
             area_type=area_type,
             start=start,
             num=num,
         )
-        if floorplans:
-            self.cache.save_floorplans(floorplans)
-        return [self._to_search_result(floorplan) for floorplan in floorplans]
+        if page.items and self.cache is not None:
+            self.cache.save_floorplans(page.items)
+        return FloorPlanSearchResponse(
+            total=page.total,
+            start=start,
+            num=num,
+            items=[self._to_search_result(floorplan) for floorplan in page.items],
+        )
 
     def create_snapshots(
         self,
@@ -270,6 +319,45 @@ class FloorPlanService:
 
     def list_areas(self) -> FloorPlanAreaCatalog:
         return self.adapter.list_areas()
+
+    def _resolve_area_id_from_city(self, city: str) -> int | None:
+        """将城市名解析为唯一 area_id；无法唯一匹配时返回 None。"""
+        query = city.strip()
+        if not query:
+            return None
+        query_norm = query.rstrip("市")
+        matches: list[int] = []
+        for province in self.adapter.list_areas().provinces:
+            for city_row in province.cities:
+                name = city_row.name.strip()
+                if name == query or name.rstrip("市") == query_norm:
+                    matches.append(city_row.id)
+        if len(matches) == 1:
+            return matches[0]
+        return None
+
+    def _resolve_community_search_params(
+        self,
+        *,
+        community_id: str,
+        community: str | None,
+        keyword: str | None,
+        area_id: int | None,
+    ) -> tuple[str | None, int | None]:
+        resolved_keyword = (keyword or community or "").strip() or None
+        resolved_area_id = area_id
+        if self.cache is None:
+            return resolved_keyword, resolved_area_id
+
+        community_meta = self.cache.get_community_by_id(community_id)
+        if community_meta is None:
+            return resolved_keyword, resolved_area_id
+
+        if not resolved_keyword:
+            resolved_keyword = community_meta.name
+        if resolved_area_id is None:
+            resolved_area_id = community_meta.city_id
+        return resolved_keyword, resolved_area_id
 
     def search_communities(
         self, area_id: int, keyword: str

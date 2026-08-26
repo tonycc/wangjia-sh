@@ -18,16 +18,18 @@
 | 1 | [STYLE-COVER-001-P0 权限止血](./2026-08-23-task-STYLE-COVER-001-P0-permission-containment-implementation-plan.md) | 已完成 | 可独立部署，不改公共 DTO |
 | 2 | [BINDING-CONTEXT-001-A 解析上下文与 bnd2 基础](./2026-08-23-task-BINDING-CONTEXT-001-A-resolver-context-foundation-implementation-plan.md) | 已完成 | 后端内部兼容改造 |
 | 3 | [STYLE-COVER-001-P1 全局封面基础能力](./2026-08-23-task-STYLE-COVER-001-P1-global-cover-foundation-implementation-plan.md) | 已完成 | R1 兼容扩展 |
-| 4 | [BINDING-CONTEXT-001-B prepare API 与客户端候选](./2026-08-23-task-BINDING-CONTEXT-001-B-prepare-api-client-migration-implementation-plan.md) | 进行中（代码级完成，R1 发布与跨仓迁移待 P2） | R1 候选代码，不单独发布 |
+| 4 | [BINDING-CONTEXT-001-B prepare API 与客户端候选](./2026-08-23-task-BINDING-CONTEXT-001-B-prepare-api-client-migration-implementation-plan.md) | 进行中（本仓完成、跨仓待验收） | 现行契约基线 0.8.0；小程序验收未完成 |
 | 5 | [STYLE-COVER-001-P2 R1 发布、backfill 与客户端切换](./2026-08-23-task-STYLE-COVER-001-P2-backfill-client-cutover-implementation-plan.md) | 进行中（代码级完成，环境执行待外部） | R1 发布与环境任务 |
-| 6 | [BINDING-CONTEXT-001-C 必填绑定切换候选](./2026-08-23-task-BINDING-CONTEXT-001-C-required-binding-cutover-implementation-plan.md) | 进行中（代码级完成，R2 发布与跨仓验收待 P3） | R2 候选代码，不单独发布 |
+| 6 | [BINDING-CONTEXT-001-C 必填绑定切换候选](./2026-08-23-task-BINDING-CONTEXT-001-C-required-binding-cutover-implementation-plan.md) | 进行中（本仓完成、跨仓待验收） | 本仓已删 None/bnd1/旧 asset_bindings；跨仓验收待外部 |
 | 7 | [STYLE-COVER-001-P3 R2 发布与旧封面清理](./2026-08-23-task-STYLE-COVER-001-P3-legacy-contract-cleanup-implementation-plan.md) | 进行中（代码级清理完成，R2 发布待外部） | R2 发布与 DB contract |
 
 任务 3 与任务 4 在同一 R1 集成分支完成候选代码，任务 5 负责汇总、发布和环境执行。任务 6 在 R2 集成分支完成候选代码，任务 7 负责汇总发布、应用切换和数据库 contract。每项仍需分别完成代码、测试和状态记录。
 
 ## 3. 发布与 api-client 版本策略
 
-当前 `@tonycc/api-client` 基线为 `0.5.0`。两项设计都存在必须跨部署观察的兼容窗口，不能把 expand、backfill、客户端迁移和 contract migration 放进同一次发布。
+> **当前事实（2026-08）**：本仓 `@tonycc/api-client` 对接基线为 **0.8.0**；渲染提交已为 prepare + 必填 `binding_preparation_token` 干净切换（无 `asset_bindings=None` / bnd1）。下文 R0–R2 为历史发布列车记录，勿再当作「尚未执行」的当前状态。
+
+当前 `@tonycc/api-client` 基线为 `0.5.0`（计划起草时）。两项设计都存在必须跨部署观察的兼容窗口，不能把 expand、backfill、客户端迁移和 contract migration 放进同一次发布。
 
 ### R0：安全止血
 

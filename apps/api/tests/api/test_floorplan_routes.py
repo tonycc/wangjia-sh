@@ -50,10 +50,23 @@ def test_search_floorplans_route_returns_stable_mock_results(client: TestClient)
 
     assert response.status_code == 200
     payload = response.json()
-    assert [item["plan_id"] for item in payload] == [
+    assert payload["total"] == 2
+    assert [item["plan_id"] for item in payload["items"]] == [
         "kjl-sz-sunshine-a2",
         "kjl-sz-sunshine-b1",
     ]
+
+
+def test_search_floorplans_route_supports_area_id_keyword(client: TestClient) -> None:
+    response = client.get(
+        "/api/v1/floorplans/search",
+        params={"area_id": 440300, "keyword": "阳光"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 2
+    assert len(payload["items"]) == 2
 
 
 def test_create_floorplan_snapshot_route_requires_auth(client: TestClient) -> None:

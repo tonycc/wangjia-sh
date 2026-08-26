@@ -6,6 +6,10 @@ STYLE-COVER-001-P3 contract migration：全局 cover asset 已成为唯一事实
 
 Revision ID: 260823_drop_legacy_cover_fk
 Revises: 260824_render_binding_prep
+
+注意：曾短暂改写为 Revises 260825_prep_cleanup_idx（线性化）。已恢复原始父节点，
+与 260825 形成双头，由 260826_merge_cover_fk_prep_idx 合并，避免已执行旧链的
+数据库无法 upgrade。
 """
 
 from collections.abc import Sequence
@@ -14,18 +18,21 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "260823_drop_legacy_cover_fk"
-down_revision: str | None = "260825_prep_cleanup_idx"
+down_revision: str | None = "260824_render_binding_prep"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.drop_constraint(
-        "style_templates_cover_reference_asset_id_fkey",
-        "style_templates",
-        type_="foreignkey",
+    # 部分环境已手工/并行迁移移除 legacy 列；contract 步骤需幂等。
+    op.execute(
+        "ALTER TABLE style_templates "
+        "DROP CONSTRAINT IF EXISTS style_templates_cover_reference_asset_id_fkey"
     )
-    op.drop_column("style_templates", "cover_reference_asset_id")
+    op.execute(
+        "ALTER TABLE style_templates "
+        "DROP COLUMN IF EXISTS cover_reference_asset_id"
+    )
 
 
 def downgrade() -> None:

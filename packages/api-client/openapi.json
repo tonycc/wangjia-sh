@@ -2253,11 +2253,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/FloorPlanSearchResult"
-                  },
-                  "title": "Response Search Floorplans Api V1 Floorplans Search Get"
+                  "$ref": "#/components/schemas/FloorPlanSearchResponse"
                 }
               }
             }
@@ -15691,6 +15687,36 @@
         ],
         "title": "FloorPlanProvince"
       },
+      "FloorPlanSearchResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "num": {
+            "type": "integer",
+            "title": "Num"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FloorPlanSearchResult"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "start",
+          "num"
+        ],
+        "title": "FloorPlanSearchResponse"
+      },
       "FloorPlanSearchResult": {
         "properties": {
           "plan_id": {
@@ -17165,6 +17191,11 @@
               }
             ],
             "title": "Design Asset Code"
+          },
+          "default_orientation_deg": {
+            "type": "number",
+            "title": "Default Orientation Deg",
+            "default": 0.0
           },
           "preview_lod_url": {
             "anyOf": [

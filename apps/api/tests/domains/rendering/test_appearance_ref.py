@@ -190,6 +190,7 @@ def _v7_kwargs() -> dict:
         **_CAM,
         "control_renderer_version": CONTROL_RENDERER_VERSION_V7,
         "geometry_maps": _geometry_maps(size.provider_input),
+        "geometry_control_recipe_version": GEOMETRY_CONTROL_RECIPE_VERSION,
     }
 
 

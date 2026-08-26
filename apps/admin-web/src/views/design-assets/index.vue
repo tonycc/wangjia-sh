@@ -41,7 +41,7 @@
           <el-option
             v-for="item in categoryOptions"
             :key="item.code"
-            :label="item.label"
+            :label="semanticCategoryDisplayLabel(item)"
             :value="item.code"
           />
         </el-select>
@@ -261,7 +261,7 @@
             <el-option
               v-for="item in enabledCategories"
               :key="item.code"
-              :label="`${item.label}（${item.code}）`"
+              :label="semanticCategoryDisplayLabel(item)"
               :value="item.code"
             />
           </el-select>
@@ -323,6 +323,7 @@ import {
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
 import { preflightDesignAssetSourceFile } from "./source-file-preflight";
+import { semanticCategoryDisplayLabel } from "./semantic-category-labels";
 import {
   assetStatusClass,
   assetStatusLabel,
@@ -481,7 +482,8 @@ function countFor(status: string) {
 }
 
 function categoryLabel(code: string) {
-  return categoryOptions.value.find((item) => item.code === code)?.label || code;
+  const item = categoryOptions.value.find((entry) => entry.code === code);
+  return item ? semanticCategoryDisplayLabel(item) : code;
 }
 
 async function selectSourceFile(event: Event) {

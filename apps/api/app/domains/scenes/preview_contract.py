@@ -16,6 +16,7 @@ from app.domains.rendering.control_bundle import (
     CONTROL_BUNDLE_SCHEMA_VERSION,
     STYLE_REFERENCE_RECIPE_VERSION,
     freeze_control_renderer_version,
+    uses_geometry_control_maps,
 )
 from app.domains.rendering.furniture_layout import (
     CATALOG_VERSION as LAYOUT_CATALOG_VERSION,
@@ -26,6 +27,7 @@ from app.domains.rendering.furniture_layout import (
 from app.domains.rendering.furniture_layout import (
     SCHEMA_VERSION as LAYOUT_SCHEMA_VERSION,
 )
+from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
 from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
 from app.domains.rendering.prompt import (
     RENDER_PROMPT_TEMPLATE_HASH,
@@ -43,6 +45,7 @@ from app.domains.scenes.schemas_v2 import FrozenInputContractV2, FrozenSizeContr
 def build_preview_input_contract() -> FrozenInputContractV2:
     """构造免费预览路径的冻结输入契约（确定性、无 AI 渲染配置依赖）。"""
     size_payload = render_size_contract().to_dict()
+    control_renderer_version = freeze_control_renderer_version()
     return FrozenInputContractV2(
         structure_parser_version=KUJIALE_OPENING_PARSER_VERSION,
         layout_schema_version=LAYOUT_SCHEMA_VERSION,
@@ -51,7 +54,12 @@ def build_preview_input_contract() -> FrozenInputContractV2:
         camera_contract_version=CAMERA_CONTRACT_VERSION,
         viewport_contract_version=CAMERA_VIEWPORT_CONTRACT_VERSION,
         control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
-        control_renderer_version=freeze_control_renderer_version(),
+        control_renderer_version=control_renderer_version,
+        geometry_control_recipe_version=(
+            GEOMETRY_CONTROL_RECIPE_VERSION
+            if uses_geometry_control_maps(control_renderer_version)
+            else None
+        ),
         semantic_palette_version=SEMANTIC_PALETTE_VERSION,
         control_map_style=CONTROL_MAP_STYLE_V1,
         furniture_control_style=FURNITURE_CONTROL_STYLE_VERSION,

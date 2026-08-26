@@ -25,6 +25,7 @@ from app.integrations.kujiale.client import (
 from app.integrations.kujiale.schemas import (
     KujialeFloorPlan,
     KujialeFloorPlanDetail,
+    KujialeFloorPlanSearchPage,
     KujialeStructureMesh,
 )
 
@@ -139,7 +140,7 @@ class RealKujialeAdapter:
         area_type: int | None = None,
         start: int = 0,
         num: int = 20,
-    ) -> list[KujialeFloorPlan]:
+    ) -> KujialeFloorPlanSearchPage:
         effective_keyword = keyword or community
         params: dict[str, str] = {
             **self._auth_params(),
@@ -163,14 +164,20 @@ class RealKujialeAdapter:
         resp.raise_for_status()
         d = parse_kujiale_response(resp.json())
         if not d:
-            return []
-        items = d if isinstance(d, list) else d.get("list", d.get("data", []))
+            return KujialeFloorPlanSearchPage()
+        if isinstance(d, list):
+            items = d
+            total = len(items)
+        else:
+            items = d.get("list", d.get("data", []))
+            total_raw = d.get("total")
+            total = int(total_raw) if total_raw is not None else len(items or [])
         if not items:
-            return []
+            return KujialeFloorPlanSearchPage(total=total)
         results = [self._map_floorplan(item) for item in items]
         for plan in results:
             self._plan_cache[plan.plan_id] = plan
-        return results
+        return KujialeFloorPlanSearchPage(items=results, total=total)
 
     def get_floorplan(self, plan_id: str) -> KujialeFloorPlanDetail:
         cached = self._plan_cache.get(plan_id)

@@ -86,7 +86,7 @@ def test_create_job_binds_snapshot_per_scene(
         )
         target = next(r for r in spec.structure.rooms if r.is_target)
         assert isinstance(spec, SceneSpecV2)
-        assert spec.metadata.schema_version == 3
+        assert spec.metadata.schema_version == 4
         assert spec.metadata.input_contract.prompt_template_hash
         assert spec.design.frozen_prompt
         assert target.id == scene.structure_room_id

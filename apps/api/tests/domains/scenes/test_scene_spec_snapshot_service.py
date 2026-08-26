@@ -123,7 +123,7 @@ def test_create_and_load_round_trip(
     assert row.content_hash == spec.metadata.content_hash
     assert row.canonical_json == canonical_json(spec)
     assert row.revision == spec.metadata.layout_revision
-    assert row.schema_version == 3
+    assert row.schema_version == 4
 
     loaded = service.load_spec(tenant_id="tenant-a", snapshot_id=row.id)
     assert loaded.metadata.content_hash == spec.metadata.content_hash

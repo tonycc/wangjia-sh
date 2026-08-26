@@ -16,13 +16,14 @@ from app.integrations.kujiale.schemas import (
 def test_mock_search_returns_stable_floorplan_ids() -> None:
     adapter: KujialeAdapter = MockKujialeAdapter()
 
-    results = adapter.search_floorplans(city="深圳", community="阳光花园", keyword=None)
+    page = adapter.search_floorplans(city="深圳", community="阳光花园", keyword=None)
 
-    assert [result.plan_id for result in results] == [
+    assert page.total == 2
+    assert [result.plan_id for result in page.items] == [
         "kjl-sz-sunshine-a2",
         "kjl-sz-sunshine-b1",
     ]
-    assert all(isinstance(result, KujialeFloorPlan) for result in results)
+    assert all(isinstance(result, KujialeFloorPlan) for result in page.items)
 
 
 def test_schema_imports_are_available_for_adapter_contract() -> None:
@@ -34,9 +35,9 @@ def test_schema_imports_are_available_for_adapter_contract() -> None:
 def test_mock_search_filters_by_keyword_case_insensitively() -> None:
     adapter = MockKujialeAdapter()
 
-    results = adapter.search_floorplans(city="深圳", community="阳光花园", keyword="a2")
+    page = adapter.search_floorplans(city="深圳", community="阳光花园", keyword="a2")
 
-    assert [result.plan_id for result in results] == ["kjl-sz-sunshine-a2"]
+    assert [result.plan_id for result in page.items] == ["kjl-sz-sunshine-a2"]
 
 
 def test_mock_get_floorplan_returns_detail() -> None:
@@ -206,3 +207,33 @@ def test_mock_search_communities_returns_empty_for_no_match() -> None:
     results = adapter.search_communities(area_id=440300, keyword="不存在的小区")
 
     assert results == []
+
+
+def test_mock_search_floorplans_by_area_id_and_keyword() -> None:
+    """平台模式：仅 area_id + keyword（无 city/community）应命中 mock 户型。"""
+    adapter = MockKujialeAdapter()
+
+    page = adapter.search_floorplans(area_id=440300, keyword="阳光")
+
+    assert page.total == 2
+    assert [item.plan_id for item in page.items] == [
+        "kjl-sz-sunshine-a2",
+        "kjl-sz-sunshine-b1",
+    ]
+
+
+def test_mock_search_floorplans_area_id_keyword_filters_name() -> None:
+    adapter = MockKujialeAdapter()
+
+    page = adapter.search_floorplans(area_id=440300, keyword="A2")
+
+    assert [item.plan_id for item in page.items] == ["kjl-sz-sunshine-a2"]
+
+
+def test_mock_search_floorplans_unknown_area_id_returns_empty() -> None:
+    adapter = MockKujialeAdapter()
+
+    page = adapter.search_floorplans(area_id=999999, keyword="阳光")
+
+    assert page.total == 0
+    assert page.items == []

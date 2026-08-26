@@ -96,6 +96,18 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
 
 ## 变更记录
 
+### 0.8.0（2026-08-25）
+
+- 户型搜索破坏性变更（小程序需升级后消费）：
+  - `GET /api/v1/floorplans/search` 响应由 `FloorPlanSearchResult[]` 改为
+    `FloorPlanSearchResponse`（含 `total`、`start`、`num`、`items`）；
+  - 选中小区后按「城市 `area_id` + 小区名关键词」搜索，不再用 `community_id`
+    精确限定酷家乐结果（与酷家乐平台一致）；
+  - 缺少可解析的 `keyword`/`area_id` 时返回 422，避免无约束的宽搜。
+- `PrepareSlotBinding` 增加 `default_orientation_deg`（默认 `0`），与冻结 SceneSpec /
+  AI 控制图摆放共用，便于小程序 preview LOD 朝向对齐。
+- 以上属 0.x 版本线的破坏性契约变更，按 minor 递增（0.7.0 → 0.8.0）。
+
 ### 0.7.0（2026-08-24）
 
 - BINDING-CONTEXT-001-C 强制切换（小程序需升级后消费）：

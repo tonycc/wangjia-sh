@@ -77,10 +77,25 @@ describe("DesignAssetList", () => {
     for (const mock of Object.values(clientMocks)) mock.mockReset();
     clientMocks.listDesignAssets.mockResolvedValue([]);
     clientMocks.getDesignAssetSemanticCategories.mockResolvedValue({
-      schema_version: "design-asset-semantic-categories-v1",
+      schema_version: "design-asset-semantic-categories-v2",
+      layout_categories: ["sofa", "chair"],
       categories: [
-        { code: "sofa", label: "沙发" },
-        { code: "chair", label: "椅子" },
+        {
+          code: "sofa",
+          label: "沙发",
+          layout_category: "sofa",
+          aliases: [],
+          enabled: true,
+          custom: false,
+        },
+        {
+          code: "chair",
+          label: "椅子",
+          layout_category: "chair",
+          aliases: [],
+          enabled: true,
+          custom: false,
+        },
       ],
     });
     clientMocks.createDesignAsset.mockResolvedValue(createdAsset);

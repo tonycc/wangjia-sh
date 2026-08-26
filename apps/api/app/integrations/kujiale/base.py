@@ -5,8 +5,8 @@ from app.domains.floorplans.schemas import (
     FloorPlanCommunitySearchResult,
 )
 from app.integrations.kujiale.schemas import (
-    KujialeFloorPlan,
     KujialeFloorPlanDetail,
+    KujialeFloorPlanSearchPage,
     KujialeStructureMesh,
 )
 
@@ -23,7 +23,7 @@ class KujialeAdapter(Protocol):
         area_type: int | None = None,
         start: int = 0,
         num: int = 20,
-    ) -> list[KujialeFloorPlan]:
+    ) -> KujialeFloorPlanSearchPage:
         ...
 
     def get_floorplan(self, plan_id: str) -> KujialeFloorPlanDetail:

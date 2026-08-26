@@ -103,12 +103,19 @@ def _snapshot_to_resolution(
     snapshot,
     *,
     resolution_source: str | None = None,
+    default_orientation_deg: float | None = None,
 ) -> SlotAssetResolution:
+    orientation = (
+        float(default_orientation_deg)
+        if default_orientation_deg is not None
+        else float(getattr(asset, "default_orientation_deg", 0.0) or 0.0)
+    )
     return SlotAssetResolution(
         asset_id=asset.id,
         design_asset_version_id=snapshot.design_asset_version_id,
         resolved=True,
         resolution_source=resolution_source,
+        default_orientation_deg=orientation,
         artifacts=tuple(
             SlotArtifactRef(
                 purpose=a.purpose,
@@ -230,7 +237,11 @@ def _resolve_scene_slot_bindings_from_snapshot(
                 f"slot {slot_id}: 生效 artifact hash 集漂移，请重新 prepare",
             )
         resolutions[slot_id] = _snapshot_to_resolution(
-            slot_id, asset, snapshot, resolution_source="prepared_snapshot"
+            slot_id,
+            asset,
+            snapshot,
+            resolution_source="prepared_snapshot",
+            default_orientation_deg=float(rec.get("default_orientation_deg") or 0.0),
         )
     return resolutions
 

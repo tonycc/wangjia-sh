@@ -137,6 +137,9 @@ def prepare_render(
                 reason_code=rec["reason_code"],
                 design_asset_id=rec["design_asset_id"],
                 design_asset_code=rec.get("design_asset_code"),
+                default_orientation_deg=float(
+                    rec.get("default_orientation_deg") or 0.0
+                ),
                 # 客户端安全的签名预览 URL；内部 object_path 不下发
                 preview_lod_url=(
                     storage.signed_url(rec["preview_lod_path"], 3600)

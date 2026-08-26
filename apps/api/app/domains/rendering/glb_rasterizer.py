@@ -43,7 +43,9 @@ class GlbRasterizeError(Exception):
     """GLB 解析/变换不可用（调用方据此回退 footprint）。"""
 
 
-GEOMETRY_CONTROL_RECIPE_VERSION = "geometry-control-recipe-v1"
+# 摆放/光栅算法变更时必须递增（v1→v2：default_orientation + 分轴 footprint，
+# 组合 T @ R_layout @ S @ R_default）。
+GEOMETRY_CONTROL_RECIPE_VERSION = "geometry-control-recipe-v2"
 
 
 @dataclass(frozen=True)
@@ -64,12 +66,76 @@ class GlbMesh:
 
     ai_control.glb 顶点在派生阶段已归一到 canonical（convert_fbx._canonicalize
     把 source scale/offset 烘焙进顶点，导出 export_apply=True），渲染侧不再
-    携带/应用 source_to_canonical——源→canonical 只在派生执行，渲染只做
-    canonical→世界 的旋转+平移（见 placement_matrix）。
+    携带/应用 source_to_canonical——源→canonical 只在派生执行。
+
+    摆放：先 R_default（资产 default_orientation），再按该坐标系分轴贴合 footprint
+    （furniture_fit_scale），再 R_layout + 平移。组合为
+    ``T @ R_layout @ S @ R_default``。不得用均匀 max 边缩放，否则进深偏大的沙发
+    靠背会埋进墙；也不得在旋转前对未校正包围盒分轴缩放，否则 90° 默认朝向会
+    把非方形模型的 width/depth 互换。
     """
 
     vertices: np.ndarray  # [N,3] float32
     triangles: np.ndarray  # [M,3] int64（顶点索引）
+
+
+def _rotation_y_matrix(deg: float) -> np.ndarray:
+    """绕 +Y 的 4×4 旋转（与 placement_matrix / glb rotY 约定一致）。"""
+    theta = math.radians(deg)
+    cos_t, sin_t = math.cos(theta), math.sin(theta)
+    return np.array(
+        [
+            [cos_t, 0.0, sin_t, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [-sin_t, 0.0, cos_t, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+
+
+def mesh_axis_extents_m(
+    mesh: GlbMesh, *, yaw_deg: float = 0.0
+) -> tuple[float, float, float]:
+    """轴对齐包围盒边长（米）：+X 面宽、+Y 高、+Z 进深。
+
+    ``yaw_deg`` 非零时先绕 +Y 旋转再量 AABB，供 default_orientation 校正后贴合 footprint。
+    """
+    if mesh.vertices.size == 0:
+        return (0.0, 0.0, 0.0)
+    verts = mesh.vertices.astype(np.float64, copy=False)
+    if abs(yaw_deg) > 1e-12:
+        theta = math.radians(yaw_deg)
+        cos_t, sin_t = math.cos(theta), math.sin(theta)
+        x = verts[:, 0]
+        z = verts[:, 2]
+        rotated = np.empty_like(verts, dtype=np.float64)
+        rotated[:, 0] = cos_t * x + sin_t * z
+        rotated[:, 1] = verts[:, 1]
+        rotated[:, 2] = -sin_t * x + cos_t * z
+        verts = rotated
+    mins = verts.min(axis=0)
+    maxs = verts.max(axis=0)
+    extents = maxs - mins
+    return (float(extents[0]), float(extents[1]), float(extents[2]))
+
+
+def furniture_fit_scale(
+    model_size_m: tuple[float, float, float],
+    *,
+    width_mm: float,
+    depth_mm: float,
+    height_mm: float,
+) -> tuple[float, float, float]:
+    """将（已按 default_orientation 校正后的）局部尺寸贴到布局 footprint（毫米→米）。
+
+    必须分轴：若用 max(宽,深)/max(sx,sz) 均匀放大，进深偏大的沙发会穿墙/靠背消失。
+    """
+    eps = 1e-4
+    sx = (width_mm / 1000.0) / max(model_size_m[0], eps)
+    sy = (height_mm / 1000.0) / max(model_size_m[1], eps)
+    sz = (depth_mm / 1000.0) / max(model_size_m[2], eps)
+    return (sx, sy, sz)
 
 
 def _split_chunks(data: bytes) -> tuple[dict, bytes]:
@@ -323,33 +389,46 @@ def placement_matrix(
     orientation_deg: float,
     world_x_m: float,
     world_z_m: float,
+    scale_xyz: tuple[float, float, float] = (1.0, 1.0, 1.0),
+    default_orientation_deg: float = 0.0,
 ) -> np.ndarray:
     """canonical 局部帧 → 世界 的 4×4 变换（G2：摆放取自冻结 spec）。
 
-    ai_control.glb 顶点已是 canonical（派生阶段归一），此处只做 canonical→世界 的
-    绕 +Y 旋转 + 平移到 (world_x_m, 0, world_z_m)。世界系 (x东, 高度, y北)。
-    不再乘 source_to_canonical——源→canonical 归一在派生阶段一次性完成，渲染侧
-    重复应用会把缩放/位移/轴转换执行两次。
+    ai_control.glb 顶点已是 canonical（派生阶段归一），组合顺序为：
+
+        T @ R_layout @ S @ R_default
+
+    1) ``R_default``：资产 ``default_orientation_deg``（绕 +Y），先校正模型正面
+    2) ``S``：分轴缩放（贴合布局 width/depth/height_mm；包围盒须在 R_default 之后量）
+    3) ``R_layout``：``rotY(90° - orientation_deg)``，布局朝向
+    4) ``T``：平移到 ``(world_x_m, 0, world_z_m)``
+
+    世界系 (x东, 高度, y北)。不再乘 source_to_canonical——源→canonical 归一在
+    派生阶段一次性完成，渲染侧重复应用会把缩放/位移/轴转换执行两次。
 
     朝向换算（P1-4）：设计资产契约的家具正面轴是 canonical +Z（canonical_forward_axis
     ="+Z"），而 FurnitureItem.orientation_deg 定义 0° 朝世界 +X、逆时针为正（布局 +y
     经 _to_world 映射到世界 +z，故 90° 朝世界 +Z）。glb_rasterizer 的 rotY 正角度把
     +X 转向 -Z（与世界 +z 反向），故取 90° - orientation_deg：先把 canonical 正面 +Z
-    预旋到 +X 基准，再按布局朝向反向叠加。直接用 orientation_deg 会把 canonical +X 误当
-    正面，且旋转方向相反，使正面固定的 +Z 家具相对 footprint 偏转。
+    预旋到 +X 基准，再按布局朝向反向叠加。
+
+    当 S 为均匀缩放时，``R_layout @ R_default`` 等价于单角
+    ``90 - orientation_deg + default_orientation_deg``（与小程序
+    ``90 + orientation_deg + default`` 同号叠加 default）。非均匀 S 时必须保持上述
+    拆分顺序，否则 90° 默认朝向会把非方形模型的 width/depth 互换。
     """
-    theta = math.radians(90.0 - orientation_deg)
-    cos_t, sin_t = math.cos(theta), math.sin(theta)
-    # 绕 +Y 旋转（与家具 orientation_deg 语义一致）
-    rotation = np.array(
+    sx, sy, sz = scale_xyz
+    scale = np.array(
         [
-            [cos_t, 0.0, sin_t, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [-sin_t, 0.0, cos_t, 0.0],
+            [sx, 0.0, 0.0, 0.0],
+            [0.0, sy, 0.0, 0.0],
+            [0.0, 0.0, sz, 0.0],
             [0.0, 0.0, 0.0, 1.0],
         ],
         dtype=np.float64,
     )
+    r_default = _rotation_y_matrix(default_orientation_deg)
+    r_layout = _rotation_y_matrix(90.0 - orientation_deg)
     translation = np.array(
         [
             [1.0, 0.0, 0.0, world_x_m],
@@ -359,7 +438,7 @@ def placement_matrix(
         ],
         dtype=np.float64,
     )
-    return translation @ rotation
+    return translation @ r_layout @ scale @ r_default
 
 
 def transform_vertices(mesh: GlbMesh, matrix: np.ndarray) -> np.ndarray:

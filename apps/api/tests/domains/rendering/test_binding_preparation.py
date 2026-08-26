@@ -200,6 +200,7 @@ def test_prepare_persists_snapshot_and_issues_token(db_session, monkeypatch) -> 
     assert rec["status"] == "resolved"
     assert rec["design_asset_id"] == "a1"
     assert rec["derivation_job_id"] is not None
+    assert rec.get("default_orientation_deg") == 0.0
     # 快照不存签名 URL；artifact_hashes 为内部 hash
     assert all(isinstance(v, (str, type(None))) for v in rec["artifact_hashes"].values())
 

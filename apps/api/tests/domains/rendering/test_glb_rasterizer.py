@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import struct
 
 import numpy as np
@@ -15,6 +16,8 @@ from app.domains.rendering.glb_rasterizer import (
     GEOMETRY_CONTROL_RECIPE_VERSION,
     GlbMesh,
     GlbRasterizeError,
+    furniture_fit_scale,
+    mesh_axis_extents_m,
     parse_glb_mesh,
     placement_matrix,
     rasterize_geometry_control_maps,
@@ -410,11 +413,108 @@ def test_placement_aligns_canonical_front_z_with_orientation() -> None:
     assert np.allclose(w90[0], [0.0, 0.0, 1.0], atol=1e-6)
 
 
-def test_placement_does_not_reapply_source_transform() -> None:
-    """P1-3 回归：ai_control.glb 顶点已 canonical，摆放只旋转+平移，不再缩放/偏移。
+def test_placement_matrix_applies_default_orientation_deg() -> None:
+    """default_orientation 与 layout 拆分：R_layout @ R_default，均匀缩放下等价单角叠加。"""
+    front = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], dtype=np.float32)
+    mesh = GlbMesh(vertices=front, triangles=np.array([[0, 1, 2]], dtype=np.int64))
+    # ori=0、default=0 → R_layout(90)：正面 +Z → 世界 +X
+    base = transform_vertices(
+        mesh,
+        placement_matrix(orientation_deg=0.0, world_x_m=0.0, world_z_m=0.0),
+    )
+    assert np.allclose(base[0], [1.0, 0.0, 0.0], atol=1e-6)
+    # ori=0、default=90 → R_layout(90) @ R_default(90) = rotY(180)：正面 +Z → 世界 -Z
+    with_default = transform_vertices(
+        mesh,
+        placement_matrix(
+            orientation_deg=0.0,
+            world_x_m=0.0,
+            world_z_m=0.0,
+            default_orientation_deg=90.0,
+        ),
+    )
+    assert np.allclose(with_default[0], [0.0, 0.0, -1.0], atol=1e-6)
 
-    即使顶点来自带 scale/offset 的源模型（派生已归一），placement 也不得二次应用
-    源→canonical 变换——顶点模长不变（无缩放），仅旋转+平移。
+
+def test_placement_fit_scale_after_default_orientation_keeps_footprint() -> None:
+    """非方形模型 + default_orientation=90°：须先校正再分轴缩放，世界 footprint 不互换。
+
+    模型 canonical 2m×1m（X×Z）；默认朝向 90° 后局部 AABB 变为 1m×2m。
+    若在旋转前按 2×1 贴合再叠 default，目标 2m×1m 会变成 1m×2m。
+    """
+    v = np.array(
+        [
+            [-1.0, 0.0, -0.5],
+            [1.0, 0.0, -0.5],
+            [1.0, 0.0, 0.5],
+            [-1.0, 0.0, 0.5],
+            [-1.0, 0.8, -0.5],
+            [1.0, 0.8, 0.5],
+        ],
+        dtype=np.float32,
+    )
+    mesh = GlbMesh(vertices=v, triangles=np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64))
+    assert mesh_axis_extents_m(mesh) == pytest.approx((2.0, 0.8, 1.0))
+    assert mesh_axis_extents_m(mesh, yaw_deg=90.0) == pytest.approx((1.0, 0.8, 2.0))
+
+    default_ori = 90.0
+    # 布局 footprint 2m 宽 × 1m 深；ori=90 → 世界 X=宽、Z=深
+    scale = furniture_fit_scale(
+        mesh_axis_extents_m(mesh, yaw_deg=default_ori),
+        width_mm=2000,
+        depth_mm=1000,
+        height_mm=800,
+    )
+    assert scale[0] == pytest.approx(2.0)  # 校正后 1m → 2m
+    assert scale[2] == pytest.approx(0.5)  # 校正后 2m → 1m
+
+    world = transform_vertices(
+        mesh,
+        placement_matrix(
+            orientation_deg=90.0,
+            world_x_m=0.0,
+            world_z_m=0.0,
+            scale_xyz=scale,
+            default_orientation_deg=default_ori,
+        ),
+    )
+    x_span = float(world[:, 0].max() - world[:, 0].min())
+    z_span = float(world[:, 2].max() - world[:, 2].min())
+    y_span = float(world[:, 1].max() - world[:, 1].min())
+    assert x_span == pytest.approx(2.0, abs=1e-6)
+    assert z_span == pytest.approx(1.0, abs=1e-6)
+    assert y_span == pytest.approx(0.8, abs=1e-6)
+
+    # 对照：旋转前贴合 + 单角叠 default → footprint 互换为 1×2
+    broken_scale = furniture_fit_scale(
+        mesh_axis_extents_m(mesh),
+        width_mm=2000,
+        depth_mm=1000,
+        height_mm=800,
+    )
+    theta = math.radians(90.0 - 90.0 + default_ori)
+    cos_t, sin_t = math.cos(theta), math.sin(theta)
+    sx, sy, sz = broken_scale
+    broken_m = np.array(
+        [
+            [cos_t * sx, 0.0, sin_t * sz, 0.0],
+            [0.0, sy, 0.0, 0.0],
+            [-sin_t * sx, 0.0, cos_t * sz, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    # R @ S applied as (R @ S) @ v — same as old T@R@S with T=I
+    broken = transform_vertices(mesh, broken_m)
+    assert float(broken[:, 0].max() - broken[:, 0].min()) == pytest.approx(1.0, abs=1e-6)
+    assert float(broken[:, 2].max() - broken[:, 2].min()) == pytest.approx(2.0, abs=1e-6)
+
+
+def test_placement_does_not_reapply_source_transform() -> None:
+    """P1-3 回归：ai_control.glb 顶点已 canonical，默认摆放不二次应用源→canonical 缩放。
+
+    派生已把 source scale/offset 烘焙进顶点；placement 默认 scale=1，边长不变。
+    （布局 footprint 贴合另见 furniture_fit_scale / scale_xyz，不得与源矩阵混淆。）
     """
     mesh = parse_glb_mesh(_minimal_glb())
     m = placement_matrix(orientation_deg=0.0, world_x_m=10.0, world_z_m=0.0)
@@ -422,6 +522,58 @@ def test_placement_does_not_reapply_source_transform() -> None:
     # (1,0,0) 经 rotY(90-0)=rotY(90) -> (0,0,-1)，+ 平移(10,0,0) -> (10,0,-1)；模长 1 不变
     assert np.allclose(world[1], [10.0, 0.0, -1.0], atol=1e-6)
     assert np.isclose(np.linalg.norm(world[1] - world[0]), 1.0)  # 边长不被缩放
+
+
+def test_furniture_fit_scale_shrinks_overdeep_mesh_to_footprint() -> None:
+    """进深偏大的 canonical 网格必须按布局 depth_mm 压缩，否则靠背会埋进墙。
+
+    旧路径只做旋转+平移：1.2m 深模型贴 0.9m 足迹时穿墙；分轴贴合后世界进深=足迹。
+    """
+    # 布局 2000×900×800；模型 bbox 宽 2m、高 1m、深 1.2m
+    sx, sy, sz = furniture_fit_scale(
+        (2.0, 1.0, 1.2),
+        width_mm=2000,
+        depth_mm=900,
+        height_mm=800,
+    )
+    assert sx == pytest.approx(1.0)
+    assert sy == pytest.approx(0.8)
+    assert sz == pytest.approx(0.75)
+    assert 1.2 * sz == pytest.approx(0.9)
+
+
+def test_placement_matrix_applies_fit_scale_before_yaw() -> None:
+    """scale_xyz 在 canonical 局部先贴合，再 yaw，使世界进深等于布局足迹。"""
+    # 宽 2、高 1、深 1.2 的轴对齐盒（底面中心原点）
+    v = np.array(
+        [
+            [-1.0, 0.0, -0.6],
+            [1.0, 0.0, -0.6],
+            [1.0, 0.0, 0.6],
+            [-1.0, 0.0, 0.6],
+            [-1.0, 1.0, -0.6],
+            [1.0, 1.0, 0.6],
+        ],
+        dtype=np.float32,
+    )
+    mesh = GlbMesh(vertices=v, triangles=np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64))
+    extents = mesh_axis_extents_m(mesh)
+    assert extents == pytest.approx((2.0, 1.0, 1.2))
+    scale = furniture_fit_scale(extents, width_mm=2000, depth_mm=900, height_mm=800)
+    # orientation=90°：canonical +Z → 世界 +Z；贴合后世界 Z 跨度应为 0.9m
+    m = placement_matrix(
+        orientation_deg=90.0,
+        world_x_m=0.0,
+        world_z_m=0.0,
+        scale_xyz=scale,
+    )
+    world = transform_vertices(mesh, m)
+    z_span = float(world[:, 2].max() - world[:, 2].min())
+    x_span = float(world[:, 0].max() - world[:, 0].min())
+    y_span = float(world[:, 1].max() - world[:, 1].min())
+    assert z_span == pytest.approx(0.9, abs=1e-6)
+    assert x_span == pytest.approx(2.0, abs=1e-6)
+    assert y_span == pytest.approx(0.8, abs=1e-6)
 
 
 # --- 真几何渲染集成（build_semantic_canvas 注入 furniture_meshes） ---
@@ -918,8 +1070,33 @@ def test_camera_facing_plane_normal_encodes_near_128_128_255() -> None:
         dtype=np.float32,
     )
     mesh = GlbMesh(vertices=local, triangles=np.array([[0, 1, 2]], dtype=np.int64))
+    # 布局足迹改为与局部三角 AABB 一致，使 furniture_fit_scale≈1，避免各向异性
+    # 缩放把「朝向相机的平面」扭成非平面法线测试失效。
+    extents = mesh_axis_extents_m(mesh)
+    fitted_item = FurnitureItem(
+        slot_id=item.slot_id,
+        name=item.name,
+        role=item.role,
+        x_mm=item.x_mm,
+        y_mm=item.y_mm,
+        width_mm=max(extents[0] * 1000.0, 1.0),
+        depth_mm=max(extents[2] * 1000.0, 1.0),
+        height_mm=max(extents[1] * 1000.0, 1.0),
+        orientation_deg=item.orientation_deg,
+    )
+    fitted_layout = FurnitureLayout(
+        room_id=layout.room_id,
+        items=[fitted_item],
+        structure_hash=layout.structure_hash,
+        origin_world_x=layout.origin_world_x,
+        origin_world_y=layout.origin_world_y,
+    )
     maps = rasterize_geometry_control_maps(
-        **_geom_kwargs(model=model, furniture_layout=layout, furniture_meshes={item.slot_id: mesh})
+        **_geom_kwargs(
+            model=model,
+            furniture_layout=fitted_layout,
+            furniture_meshes={fitted_item.slot_id: mesh},
+        )
     )
     assert maps is not None
     empty = rasterize_geometry_control_maps(
@@ -957,11 +1134,31 @@ def test_silhouette_black_without_furniture_and_white_edges_with_furniture() -> 
     assert empty_img.mode == "RGB"
     assert empty_img.getextrema() == ((0, 0), (0, 0), (0, 0))
 
+    # 足迹与网格同为 0.6m，fit scale=1，剪影边缘不因放大顶到画布角。
+    item = layout.items[0]
+    compact = FurnitureItem(
+        slot_id=item.slot_id,
+        name=item.name,
+        role=item.role,
+        x_mm=item.x_mm,
+        y_mm=item.y_mm,
+        width_mm=600,
+        depth_mm=600,
+        height_mm=600,
+        orientation_deg=item.orientation_deg,
+    )
+    compact_layout = FurnitureLayout(
+        room_id=layout.room_id,
+        items=[compact],
+        structure_hash=layout.structure_hash,
+        origin_world_x=layout.origin_world_x,
+        origin_world_y=layout.origin_world_y,
+    )
     filled = rasterize_geometry_control_maps(
         **_geom_kwargs(
             model=model,
-            furniture_layout=layout,
-            furniture_meshes={layout.items[0].slot_id: _cube_mesh(0.6)},
+            furniture_layout=compact_layout,
+            furniture_meshes={compact.slot_id: _cube_mesh(0.6)},
         )
     )
     assert filled is not None

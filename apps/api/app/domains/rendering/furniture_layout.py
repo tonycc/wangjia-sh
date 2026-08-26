@@ -98,6 +98,8 @@ class FurnitureItem:
     height_mm: int
     orientation_deg: float  # 家具正面朝向(0=+x,逆时针);靠墙家具朝房间内(墙内法向)
     asset_id: str | None = None  # 绑定的设计资产（D1 穿透;布局求解阶段为 None）
+    # 资产模型默认朝向；不入 to_dict()，避免污染 layout_hash（摆位语义不含模型校正）。
+    default_orientation_deg: float = 0.0
 
     def to_dict(self) -> dict:
         return {

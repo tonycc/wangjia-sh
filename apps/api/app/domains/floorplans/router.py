@@ -16,7 +16,7 @@ from app.domains.floorplans.schemas import (
     CreateSnapshotResponse,
     FloorPlanAreaCatalog,
     FloorPlanCommunitySearchResult,
-    FloorPlanSearchResult,
+    FloorPlanSearchResponse,
     SaveLayoutOverrideRequest,
     StructureLayoutResponse,
     StructureSnapshot,
@@ -25,6 +25,7 @@ from app.domains.floorplans.schemas import (
 )
 from app.domains.floorplans.service import (
     FloorPlanNotFoundError,
+    FloorPlanSearchValidationError,
     FloorPlanService,
     LayoutRevisionConflictError,
     LayoutValidationError,
@@ -99,7 +100,7 @@ def get_layout_service(
     )
 
 
-@router.get("/api/v1/floorplans/search", response_model=list[FloorPlanSearchResult])
+@router.get("/api/v1/floorplans/search", response_model=FloorPlanSearchResponse)
 def search_floorplans(
     service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
     city: str | None = None,
@@ -111,18 +112,24 @@ def search_floorplans(
     area_type: int | None = None,
     start: int = 0,
     num: int = 20,
-) -> list[FloorPlanSearchResult]:
-    return service.search_floorplans(
-        city=city,
-        community=community,
-        keyword=keyword,
-        area_id=area_id,
-        community_id=community_id,
-        spec_type=spec_type,
-        area_type=area_type,
-        start=start,
-        num=num,
-    )
+) -> FloorPlanSearchResponse:
+    try:
+        return service.search_floorplans(
+            city=city,
+            community=community,
+            keyword=keyword,
+            area_id=area_id,
+            community_id=community_id,
+            spec_type=spec_type,
+            area_type=area_type,
+            start=start,
+            num=num,
+        )
+    except FloorPlanSearchValidationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
 
 
 @router.get("/api/v1/floorplans/areas", response_model=FloorPlanAreaCatalog)

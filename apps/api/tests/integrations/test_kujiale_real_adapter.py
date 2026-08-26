@@ -163,13 +163,14 @@ class TestSearchFloorplans:
             app_key=APP_KEY, app_secret=APP_SECRET, client=client
         )
 
-        results = adapter.search_floorplans(
+        page = adapter.search_floorplans(
             keyword="绿城", area_id=175, start=0, num=5
         )
 
-        assert len(results) == 2
+        assert page.total == 2
+        assert len(page.items) == 2
 
-        first = results[0]
+        first = page.items[0]
         assert first.plan_id == "3FO3XO0QPN1B"
         assert first.community_name == "绿城"
         assert first.name == "绿城3室2厅1厨2卫"
@@ -191,9 +192,9 @@ class TestSearchFloorplans:
             app_key=APP_KEY, app_secret=APP_SECRET, client=client
         )
 
-        results = adapter.search_floorplans(keyword="绿城")
+        page = adapter.search_floorplans(keyword="绿城")
 
-        second = results[1]
+        second = page.items[1]
         assert second.plan_id == "PLAN002"
         # name falls back to commName
         assert second.name == "绿城桂花园"
@@ -214,8 +215,29 @@ class TestSearchFloorplans:
             app_key=APP_KEY, app_secret=APP_SECRET, client=client
         )
 
-        results = adapter.search_floorplans(keyword="empty")
-        assert results == []
+        page = adapter.search_floorplans(keyword="empty")
+        assert page.items == []
+        assert page.total == 0
+
+    def test_reads_total_from_paginated_payload(self) -> None:
+        def handler(_: httpx.Request) -> httpx.Response:
+            return _ok_response(
+                {
+                    "total": 3770,
+                    "start": 0,
+                    "num": 20,
+                    "list": FLOORPLAN_RESPONSE,
+                }
+            )
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        adapter = RealKujialeAdapter(
+            app_key=APP_KEY, app_secret=APP_SECRET, client=client
+        )
+
+        page = adapter.search_floorplans(keyword="保利天汇", area_id=294, start=0, num=20)
+        assert page.total == 3770
+        assert len(page.items) == 2
 
     def test_optional_params_forwarded(self) -> None:
         """community_id, spec_type, area_type appear in query string."""

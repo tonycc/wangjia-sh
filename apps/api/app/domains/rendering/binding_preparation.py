@@ -384,6 +384,7 @@ class BindingPreparationService:
             "binding_result_hash": compute_binding_result_hash(binding),
             "artifact_hashes": {},
             "preview_lod_path": None,
+            "default_orientation_deg": 0.0,
         }
         if not resolved:
             return record
@@ -393,6 +394,7 @@ class BindingPreparationService:
             record["reason_code"] = "asset_not_ready"
             return record
         record["design_asset_code"] = asset.code
+        record["default_orientation_deg"] = float(asset.default_orientation_deg)
         job_id = binding.derivation_job_id
         snapshot = (
             resolve_snapshot_for_derivation_job(self.db_session, asset, job_id)

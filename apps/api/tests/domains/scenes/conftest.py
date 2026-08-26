@@ -200,12 +200,16 @@ def current_v2_input(inp: SceneSpecBuildInput) -> SceneSpecBuildInput:
 
 def current_v2_contract(inp: SceneSpecBuildInput) -> FrozenInputContractV2:
     """构造当前三图编辑链的冻结输入合同。"""
+    from app.domains.rendering.control_bundle import uses_geometry_control_maps
+    from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
+
     size = render_size_contract()
     payload = size.to_dict()
     digest = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     layout = inp.furniture_layout
+    control_renderer_version = CONTROL_RENDERER_VERSION
     return FrozenInputContractV2(
         structure_parser_version="kujiale-opening-parser-v2",
         layout_schema_version=layout.schema_version,
@@ -214,7 +218,12 @@ def current_v2_contract(inp: SceneSpecBuildInput) -> FrozenInputContractV2:
         camera_contract_version=CAMERA_CONTRACT_VERSION,
         viewport_contract_version=CAMERA_VIEWPORT_CONTRACT_VERSION,
         control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
-        control_renderer_version=CONTROL_RENDERER_VERSION,
+        control_renderer_version=control_renderer_version,
+        geometry_control_recipe_version=(
+            GEOMETRY_CONTROL_RECIPE_VERSION
+            if uses_geometry_control_maps(control_renderer_version)
+            else None
+        ),
         semantic_palette_version=SEMANTIC_PALETTE_VERSION,
         control_map_style="solid",
         furniture_control_style="semantic_footprint_v1",

@@ -148,6 +148,9 @@ def _v2_contract(
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
     control_renderer_version: str = CONTROL_RENDERER_VERSION,
 ) -> FrozenInputContractV2:
+    from app.domains.rendering.control_bundle import uses_geometry_control_maps
+    from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
+
     size = render_size_contract()
     size_payload = size.to_dict()
     size_hash = hashlib.sha256(
@@ -166,6 +169,11 @@ def _v2_contract(
         viewport_contract_version=CAMERA_VIEWPORT_CONTRACT_VERSION,
         control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
         control_renderer_version=control_renderer_version,
+        geometry_control_recipe_version=(
+            GEOMETRY_CONTROL_RECIPE_VERSION
+            if uses_geometry_control_maps(control_renderer_version)
+            else None
+        ),
         semantic_palette_version=semantic_palette_version,
         control_map_style=control_map_style,
         furniture_control_style=furniture_control_style,
