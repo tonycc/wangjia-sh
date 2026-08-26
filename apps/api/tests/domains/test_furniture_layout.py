@@ -30,7 +30,10 @@ from app.domains.rendering.furniture_layout import (
 
 def _rect_room(room_id: str, name: str, w: float, d: float) -> RoomGeometry:
     return RoomGeometry(
-        id=room_id, name=name, room_type="living_room", area=w * d / 1e6,
+        id=room_id,
+        name=name,
+        room_type="living_room",
+        area=w * d / 1e6,
         polygon=[Point2D(0, 0), Point2D(w, 0), Point2D(w, d), Point2D(0, d)],
     )
 
@@ -53,8 +56,7 @@ def test_layout_is_deterministic() -> None:
 def test_items_do_not_overlap() -> None:
     layout = solve_room_layout(_rect_room("r1", "客厅", 6000, 4500), "h")
     boxes = [
-        _item_aabb(i.x_mm, i.y_mm, i.width_mm, i.depth_mm, i.orientation_deg)
-        for i in layout.items
+        _item_aabb(i.x_mm, i.y_mm, i.width_mm, i.depth_mm, i.orientation_deg) for i in layout.items
     ]
     for a in range(len(boxes)):
         for b in range(a + 1, len(boxes)):
@@ -67,8 +69,7 @@ def test_items_within_room_bounds() -> None:
     w, d = 5000.0, 4000.0
     layout = solve_room_layout(_rect_room("r1", "客厅", w, d), "h")
     for item in layout.items:
-        aabb = _item_aabb(item.x_mm, item.y_mm, item.width_mm, item.depth_mm,
-                          item.orientation_deg)
+        aabb = _item_aabb(item.x_mm, item.y_mm, item.width_mm, item.depth_mm, item.orientation_deg)
         assert aabb[0] >= -1e-6 and aabb[1] >= -1e-6
         assert aabb[2] <= w + 1e-6 and aabb[3] <= d + 1e-6  # 不出多边形(矩形房)
 
@@ -76,9 +77,16 @@ def test_items_within_room_bounds() -> None:
 def test_local_coordinates_offset_from_world_origin() -> None:
     # 房间在世界坐标 (10000,20000) 起;局部坐标从 0 起,origin 记世界位置
     room = RoomGeometry(
-        id="r", name="客厅", room_type="living_room", area=20.0,
-        polygon=[Point2D(10000, 20000), Point2D(15000, 20000),
-                 Point2D(15000, 24000), Point2D(10000, 24000)],
+        id="r",
+        name="客厅",
+        room_type="living_room",
+        area=20.0,
+        polygon=[
+            Point2D(10000, 20000),
+            Point2D(15000, 20000),
+            Point2D(15000, 24000),
+            Point2D(10000, 24000),
+        ],
     )
     layout = solve_room_layout(room, "h")
     assert layout.origin_world_x == 10000 and layout.origin_world_y == 20000
@@ -126,11 +134,7 @@ def test_catalog_all_furniture_have_dimensions() -> None:
             assert name in FURNITURE_DIMENSIONS, f"{name} 缺尺寸"
 
     assert "餐椅" not in FURNITURE_DIMENSIONS
-    assert all(
-        name != "餐椅"
-        for items in FURNITURE_CATALOG.values()
-        for name, _role in items
-    )
+    assert all(name != "餐椅" for items in FURNITURE_CATALOG.values() for name, _role in items)
 
 
 def test_toilet_uses_narrow_width_and_longer_depth() -> None:
@@ -150,9 +154,18 @@ def test_layout_structure_hash_stable_and_order_independent() -> None:
 def test_l_shaped_room_does_not_crash() -> None:
     # 凹多边形(L形):求解不崩溃,产出在 bbox 内
     l_room = RoomGeometry(
-        id="L", name="客厅", room_type="living_room", area=27.0,
-        polygon=[Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 6000),
-                 Point2D(0, 6000), Point2D(0, 3000), Point2D(3000, 3000)],
+        id="L",
+        name="客厅",
+        room_type="living_room",
+        area=27.0,
+        polygon=[
+            Point2D(0, 0),
+            Point2D(6000, 0),
+            Point2D(6000, 6000),
+            Point2D(0, 6000),
+            Point2D(0, 3000),
+            Point2D(3000, 3000),
+        ],
     )
     layout = solve_room_layout(l_room, "h")
     assert isinstance(layout.items, list)  # 不崩溃
@@ -171,7 +184,7 @@ def test_wall_preference_bed_avoids_window_desk_faces_window() -> None:
     ordered = [0, 1, 2, 3]
     wall_window = [True, False, False, False]  # 墙 0 是窗墙
     assert _wall_preference("primary", ordered, wall_window)[-1] == 0  # 床头避窗:窗墙排最后
-    assert _wall_preference("desk", ordered, wall_window)[0] == 0      # 书桌朝窗:窗墙排最前
+    assert _wall_preference("desk", ordered, wall_window)[0] == 0  # 书桌朝窗:窗墙排最前
     assert _wall_preference("storage", ordered, wall_window) == ordered  # 其他不变
 
 
@@ -184,8 +197,7 @@ def test_door_passage_kept_clear() -> None:
     layout = solve_room_layout(room, "h", openings=[door])
     passage = (2000.0, 0.0, 3000.0, 800.0)
     for item in layout.items:
-        aabb = _item_aabb(item.x_mm, item.y_mm, item.width_mm, item.depth_mm,
-                          item.orientation_deg)
+        aabb = _item_aabb(item.x_mm, item.y_mm, item.width_mm, item.depth_mm, item.orientation_deg)
         assert not _overlap(aabb, passage), f"{item.name} 压门通道"
 
 
@@ -202,12 +214,64 @@ def test_bed_avoids_window_wall_in_layout() -> None:
     assert not math.isclose(bed.orientation_deg, 90.0, abs_tol=1.0)
 
 
+def test_nightstand_is_grouped_beside_bed() -> None:
+    layout = solve_room_layout(_rect_room("r", "主卧", 4000, 3500), "h")
+    bed = next(item for item in layout.items if item.name == "床")
+    nightstand = next(item for item in layout.items if item.name == "床头柜")
+
+    theta = math.radians(bed.orientation_deg)
+    forward = (math.cos(theta), math.sin(theta))
+    tangent = (-forward[1], forward[0])
+    delta = (nightstand.x_mm - bed.x_mm, nightstand.y_mm - bed.y_mm)
+
+    assert nightstand.orientation_deg == pytest.approx(bed.orientation_deg)
+    assert delta[0] * forward[0] + delta[1] * forward[1] == pytest.approx(
+        (nightstand.depth_mm - bed.depth_mm) / 2,
+    )
+    assert abs(delta[0] * tangent[0] + delta[1] * tangent[1]) == pytest.approx(
+        bed.width_mm / 2 + nightstand.width_mm / 2 + 50.0,
+    )
+
+
+def test_nightstand_is_skipped_instead_of_scattered_without_bedside_space() -> None:
+    room = _rect_room("r", "次卧", 2950, 2490)
+    openings = [
+        OpeningGeometry(
+            id="window",
+            kind="window",
+            points=[Point2D(885, 0), Point2D(2065, 0)],
+            host_ids=[],
+        ),
+        OpeningGeometry(
+            id="door",
+            kind="door",
+            points=[Point2D(2050, 2490), Point2D(2850, 2490)],
+            host_ids=[],
+        ),
+    ]
+
+    layout = solve_room_layout(room, "h", openings=openings)
+
+    assert any(item.name == "床" for item in layout.items)
+    assert all(item.name != "床头柜" for item in layout.items)
+    assert "床头柜" in layout.skipped
+
+
 def test_furniture_center_inside_concave_polygon() -> None:
     # L 形房:家具中心必须在多边形内(凹角外的"缺口"不能放家具)
     l_room = RoomGeometry(
-        id="L", name="客厅", room_type="living_room", area=27.0,
-        polygon=[Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 6000),
-                 Point2D(0, 6000), Point2D(0, 3000), Point2D(3000, 3000)],
+        id="L",
+        name="客厅",
+        room_type="living_room",
+        area=27.0,
+        polygon=[
+            Point2D(0, 0),
+            Point2D(6000, 0),
+            Point2D(6000, 6000),
+            Point2D(0, 6000),
+            Point2D(0, 3000),
+            Point2D(3000, 3000),
+        ],
     )
     layout = solve_room_layout(l_room, "h")
     polygon = [(p.x, p.y) for p in l_room.polygon]  # origin=(0,0),局部=世界
@@ -224,12 +288,9 @@ def test_real_fixture_layout_respects_constraints() -> None:
     fixtures = Path(__file__).resolve().parents[2] / "eval" / "fixtures"
     model = fixture_to_spatial_model(load_fixture(fixtures / "cache-l-8r-02.json"))
     room = next((r for r in model.rooms if str(r.id) == "342"), model.rooms[0])
-    layout = solve_room_layout(
-        room, "h", room_label=room.name, openings=model.openings
-    )
+    layout = solve_room_layout(room, "h", room_label=room.name, openings=model.openings)
     boxes = [
-        _item_aabb(i.x_mm, i.y_mm, i.width_mm, i.depth_mm, i.orientation_deg)
-        for i in layout.items
+        _item_aabb(i.x_mm, i.y_mm, i.width_mm, i.depth_mm, i.orientation_deg) for i in layout.items
     ]
     for a in range(len(boxes)):
         for b in range(a + 1, len(boxes)):
@@ -253,9 +314,9 @@ def test_layout_to_prompt_text_describes_placed_only() -> None:
     layout = solve_room_layout(_rect_room("r", "客厅", 5000, 4000), "h")
     text = layout_to_prompt_text(layout, "客厅")
     assert "客厅内布置" in text and "沿墙" in text and "通行动线" in text
-    assert "沙发" in text                       # 放下的家具在描述里
+    assert "沙发" in text  # 放下的家具在描述里
     for name in layout.skipped:
-        assert name not in text                 # skip 的家具不提(不误导模型)
+        assert name not in text  # skip 的家具不提(不误导模型)
 
 
 def test_layout_to_prompt_text_empty_layout_yields_empty() -> None:
@@ -273,8 +334,15 @@ def test_layout_to_prompt_text_empty_layout_yields_empty() -> None:
 def _item(slot_id: str, name: str, role: str, x: float, y: float) -> FurnitureItem:
     w, d, h = FURNITURE_DIMENSIONS[name]
     return FurnitureItem(
-        slot_id=slot_id, name=name, role=role, x_mm=x, y_mm=y,
-        width_mm=w, depth_mm=d, height_mm=h, orientation_deg=0.0,
+        slot_id=slot_id,
+        name=name,
+        role=role,
+        x_mm=x,
+        y_mm=y,
+        width_mm=w,
+        depth_mm=d,
+        height_mm=h,
+        orientation_deg=0.0,
     )
 
 
@@ -364,14 +432,20 @@ def test_late_catalog_pinned_item_blocks_earlier_generated_items() -> None:
     placed_sideboard = next(i for i in layout.items if i.slot_id == pinned.slot_id)
     assert placed_sideboard == pinned
     pin_box = _item_aabb(
-        pinned.x_mm, pinned.y_mm, pinned.width_mm, pinned.depth_mm,
+        pinned.x_mm,
+        pinned.y_mm,
+        pinned.width_mm,
+        pinned.depth_mm,
         pinned.orientation_deg,
     )
     for item in layout.items:
         if item.slot_id == pinned.slot_id:
             continue
         box = _item_aabb(
-            item.x_mm, item.y_mm, item.width_mm, item.depth_mm,
+            item.x_mm,
+            item.y_mm,
+            item.width_mm,
+            item.depth_mm,
             item.orientation_deg,
         )
         assert not _overlap(box, pin_box)
@@ -390,7 +464,9 @@ def test_pinned_rearrange_is_deterministic() -> None:
 def test_layout_violation_serializes() -> None:
     v = LayoutViolation("r1:primary:0", "out_of_bounds", "沙发超出房间范围")
     assert v.to_dict() == {
-        "slot_id": "r1:primary:0", "kind": "out_of_bounds", "message": "沙发超出房间范围",
+        "slot_id": "r1:primary:0",
+        "kind": "out_of_bounds",
+        "message": "沙发超出房间范围",
     }
 
 
@@ -401,9 +477,7 @@ def test_tv_cabinet_faces_sofa() -> None:
     tv = next(i for i in layout.items if i.name == "电视柜")
     dot = math.cos(math.radians(sofa.orientation_deg)) * math.cos(
         math.radians(tv.orientation_deg)
-    ) + math.sin(math.radians(sofa.orientation_deg)) * math.sin(
-        math.radians(tv.orientation_deg)
-    )
+    ) + math.sin(math.radians(sofa.orientation_deg)) * math.sin(math.radians(tv.orientation_deg))
     assert dot < -0.5  # 朝向相对
     # 电视柜位于沙发正面方向
     fx = math.cos(math.radians(sofa.orientation_deg))
@@ -423,10 +497,7 @@ def test_tv_cabinet_scales_with_sofa_without_filling_wall() -> None:
         -math.sin(math.radians(sofa.orientation_deg)),
         math.cos(math.radians(sofa.orientation_deg)),
     )
-    lateral = abs(
-        (tv.x_mm - sofa.x_mm) * tangent[0]
-        + (tv.y_mm - sofa.y_mm) * tangent[1]
-    )
+    lateral = abs((tv.x_mm - sofa.x_mm) * tangent[0] + (tv.y_mm - sofa.y_mm) * tangent[1])
     assert lateral <= 1.0
 
 
@@ -440,9 +511,7 @@ def test_tv_cabinet_avoids_door_and_stays_near_sofa_axis() -> None:
     tv = next(i for i in layout.items if i.name == "电视柜")
     fy = math.sin(math.radians(tv.orientation_deg))
     assert fy < -0.5  # 顶墙,正面朝下
-    tv_box = _item_aabb(
-        tv.x_mm, tv.y_mm, tv.width_mm, tv.depth_mm, tv.orientation_deg
-    )
+    tv_box = _item_aabb(tv.x_mm, tv.y_mm, tv.width_mm, tv.depth_mm, tv.orientation_deg)
     assert not _overlap(tv_box, (0.0, d - 800.0, 1000.0, d))
     assert FURNITURE_DIMENSIONS["电视柜"][0] <= tv.width_mm <= 5500
 
@@ -534,10 +603,7 @@ def test_adaptive_size_candidates_keep_semantic_proportions_and_fallback() -> No
         (3073, 1257, 1118),
         (2200, 900, 800),
     ]
-    assert all(
-        current[0] > following[0]
-        for current, following in pairwise(candidates)
-    )
+    assert all(current[0] > following[0] for current, following in pairwise(candidates))
     for width, depth, height in candidates:
         axis_scales = (width / 2200, depth / 900, height / 800)
         assert max(axis_scales) - min(axis_scales) <= 0.003
@@ -674,9 +740,9 @@ def test_representative_rooms_reach_functional_density(
 ) -> None:
     area_m2 = width * depth / 1_000_000
     layout = solve_room_layout(_rect_room("r", room_name, width, depth), "h")
-    actual_coverage = sum(
-        item.width_mm * item.depth_mm for item in layout.items
-    ) / (area_m2 * 1_000_000)
+    actual_coverage = sum(item.width_mm * item.depth_mm for item in layout.items) / (
+        area_m2 * 1_000_000
+    )
 
     assert layout.skipped == []
     assert actual_coverage >= minimum_coverage - 0.005
@@ -772,9 +838,7 @@ def test_large_living_dining_room_separates_living_and_dining_zones() -> None:
     sideboard = by_name["餐边柜"]
 
     # 餐区靠厨房、会客区远离厨房，避免所有家具挤在同一墙角。
-    assert math.dist((table.x_mm, table.y_mm), kitchen) < math.dist(
-        (sofa.x_mm, sofa.y_mm), kitchen
-    )
+    assert math.dist((table.x_mm, table.y_mm), kitchen) < math.dist((sofa.x_mm, sofa.y_mm), kitchen)
     assert math.dist((sofa.x_mm, sofa.y_mm), (table.x_mm, table.y_mm)) > 2500
     assert math.dist((table.x_mm, table.y_mm), (sideboard.x_mm, sideboard.y_mm)) < 3000
 
@@ -784,15 +848,15 @@ def test_large_living_dining_room_separates_living_and_dining_zones() -> None:
         math.cos(math.radians(sofa.orientation_deg)),
     )
     for item in (tv, coffee):
-        lateral = abs(
-            (item.x_mm - sofa.x_mm) * tangent[0]
-            + (item.y_mm - sofa.y_mm) * tangent[1]
-        )
+        lateral = abs((item.x_mm - sofa.x_mm) * tangent[0] + (item.y_mm - sofa.y_mm) * tangent[1])
         assert lateral <= 1.0
 
     boxes = [
         _item_aabb(
-            item.x_mm, item.y_mm, item.width_mm, item.depth_mm,
+            item.x_mm,
+            item.y_mm,
+            item.width_mm,
+            item.depth_mm,
             item.orientation_deg,
         )
         for item in layout.items
@@ -800,14 +864,15 @@ def test_large_living_dining_room_separates_living_and_dining_zones() -> None:
     for index, box in enumerate(boxes):
         assert box[0] >= -1e-6 and box[1] >= -1e-6
         assert box[2] <= 9000.0 + 1e-6 and box[3] <= 6400.0 + 1e-6
-        for other in boxes[index + 1:]:
+        for other in boxes[index + 1 :]:
             assert not _overlap(box, other)
 
 
 @pytest.mark.parametrize("room_name", ["客厅", "客餐厅", "餐厅"])
 def test_future_layouts_never_include_standalone_dining_chair(room_name: str) -> None:
     layout = solve_room_layout(
-        _rect_room("r1", room_name, 7000, 5000), "h",
+        _rect_room("r1", room_name, 7000, 5000),
+        "h",
         kitchen_hint=(9000.0, 2500.0),
     )
     assert "餐椅" not in {item.name for item in layout.items}

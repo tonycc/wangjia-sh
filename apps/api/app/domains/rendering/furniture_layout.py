@@ -27,7 +27,9 @@ FURNITURE_CATALOG: dict[str, list[tuple[str, str]]] = {
     ],
     "卧室": [("床", "primary"), ("床头柜", "storage"), ("衣柜", "storage")],
     "儿童房": [
-        ("儿童床", "primary"), ("书桌", "desk"), ("书架", "storage"),
+        ("儿童床", "primary"),
+        ("书桌", "desk"),
+        ("书架", "storage"),
         ("衣柜", "storage"),
     ],
     "书房": [("书桌", "desk"), ("书架", "storage"), ("座椅", "central")],
@@ -48,12 +50,7 @@ def _normalize_room_key(label: str) -> str:
     normalized = text.lower()
     if "儿童" in text or "children" in normalized or "kid" in normalized:
         return "儿童房"
-    if (
-        "客餐" in text
-        or "客厅" in text
-        or "起居" in text
-        or "living" in normalized
-    ):
+    if "客餐" in text or "客厅" in text or "起居" in text or "living" in normalized:
         return "客厅"
     if "餐" in text or "dining" in normalized:
         return "餐厅"
@@ -63,12 +60,7 @@ def _normalize_room_key(label: str) -> str:
         return "卧室"
     if "厨" in text or "kitchen" in normalized:
         return "厨房"
-    if (
-        "卫" in text
-        or "洗手间" in text
-        or "bathroom" in normalized
-        or "toilet" in normalized
-    ):
+    if "卫" in text or "洗手间" in text or "bathroom" in normalized or "toilet" in normalized:
         return "卫生间"
     if "阳台" in text or "balcony" in normalized:
         return "阳台"
@@ -82,20 +74,36 @@ def _normalize_room_key(label: str) -> str:
         return "其他"
     return text
 
+
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 12  # 绑定模型的真实长宽高比例进入布局尺寸与旧摆位迁移
-RULESET_VERSION = 8  # 模型比例候选、等比回退与碰撞摆位统一求解
+RULESET_VERSION = 9  # 模型比例候选、等比回退、碰撞与卧室家具组统一求解
 
 # 家具模型基准占位尺寸(mm):name -> (width 面宽, depth 进深, height 高)
 FURNITURE_DIMENSIONS: dict[str, tuple[int, int, int]] = {
-    "沙发": (2200, 900, 800), "茶几": (1200, 600, 450), "电视柜": (1800, 400, 500),
-    "床": (1800, 2000, 500), "床头柜": (500, 400, 500), "衣柜": (1600, 600, 2200),
-    "儿童床": (1200, 2000, 500), "书桌": (1200, 600, 750), "书架": (800, 300, 2000),
-    "座椅": (500, 500, 900), "餐桌": (1400, 800, 750),
-    "餐边柜": (1200, 400, 800), "橱柜": (2000, 600, 850), "灶台": (700, 600, 850),
-    "水槽": (800, 600, 850), "马桶": (400, 700, 750), "洗手台": (800, 500, 800),
-    "淋浴": (900, 900, 2000), "休闲椅": (700, 700, 900), "洗衣机": (600, 600, 850),
-    "鞋柜": (1000, 350, 1200), "挂衣架": (1000, 600, 1800), "储物柜": (800, 400, 1800),
+    "沙发": (2200, 900, 800),
+    "茶几": (1200, 600, 450),
+    "电视柜": (1800, 400, 500),
+    "床": (1800, 2000, 500),
+    "床头柜": (500, 400, 500),
+    "衣柜": (1600, 600, 2200),
+    "儿童床": (1200, 2000, 500),
+    "书桌": (1200, 600, 750),
+    "书架": (800, 300, 2000),
+    "座椅": (500, 500, 900),
+    "餐桌": (1400, 800, 750),
+    "餐边柜": (1200, 400, 800),
+    "橱柜": (2000, 600, 850),
+    "灶台": (700, 600, 850),
+    "水槽": (800, 600, 850),
+    "马桶": (400, 700, 750),
+    "洗手台": (800, 500, 800),
+    "淋浴": (900, 900, 2000),
+    "休闲椅": (700, 700, 900),
+    "洗衣机": (600, 600, 850),
+    "鞋柜": (1000, 350, 1200),
+    "挂衣架": (1000, 600, 1800),
+    "储物柜": (800, 400, 1800),
 }
 _DEFAULT_DIM = (800, 400, 1000)
 FurnitureModelDimensions = tuple[float, float, float]
@@ -125,14 +133,29 @@ _ADAPTIVE_ROOM_PROFILES: dict[str, tuple[float, float, float, float]] = {
 # 单件家具保持原始长宽高比例时的最大线性倍率。达到上限后通过补充模块增加空间密度，
 # 不再把一件家具放大到接近墙高或穿过相邻墙体。
 _ADAPTIVE_ITEM_MAX_SCALES: dict[str, float] = {
-    "沙发": 1.55, "茶几": 1.65, "电视柜": 1.55,
-    "床": 1.20, "床头柜": 1.30, "衣柜": 1.20,
-    "儿童床": 1.20, "书桌": 1.35, "书架": 1.20,
-    "座椅": 1.30, "餐桌": 1.45, "餐边柜": 1.50,
-    "橱柜": 1.30, "灶台": 1.15, "水槽": 1.15,
-    "马桶": 1.10, "洗手台": 1.20, "淋浴": 1.10,
-    "休闲椅": 1.30, "洗衣机": 1.10, "鞋柜": 1.40,
-    "挂衣架": 1.25, "储物柜": 1.25,
+    "沙发": 1.55,
+    "茶几": 1.65,
+    "电视柜": 1.55,
+    "床": 1.20,
+    "床头柜": 1.30,
+    "衣柜": 1.20,
+    "儿童床": 1.20,
+    "书桌": 1.35,
+    "书架": 1.20,
+    "座椅": 1.30,
+    "餐桌": 1.45,
+    "餐边柜": 1.50,
+    "橱柜": 1.30,
+    "灶台": 1.15,
+    "水槽": 1.15,
+    "马桶": 1.10,
+    "洗手台": 1.20,
+    "淋浴": 1.10,
+    "休闲椅": 1.30,
+    "洗衣机": 1.10,
+    "鞋柜": 1.40,
+    "挂衣架": 1.25,
+    "储物柜": 1.25,
 }
 
 # 大空间达到单件合理尺度后，用现有模型补足组合密度；避免把一个模型无限拉长。
@@ -163,13 +186,13 @@ _OPENING_WALL_THRESHOLD_MM = 300.0  # 开口归属墙的中点距离阈值
 
 @dataclass(frozen=True)
 class FurnitureItem:
-    slot_id: str          # room_id:role:index —— 稳定 ID(LI 覆盖用)
+    slot_id: str  # room_id:role:index —— 稳定 ID(LI 覆盖用)
     name: str
     role: str
-    x_mm: float           # 家具中心,房间局部坐标(相对 origin_world)
+    x_mm: float  # 家具中心,房间局部坐标(相对 origin_world)
     y_mm: float
-    width_mm: int         # 面宽(沿墙方向)
-    depth_mm: int         # 进深(法向)
+    width_mm: int  # 面宽(沿墙方向)
+    depth_mm: int  # 进深(法向)
     height_mm: int
     orientation_deg: float  # 家具正面朝向(0=+x,逆时针);靠墙家具朝房间内(墙内法向)
     asset_id: str | None = None  # 绑定的设计资产（D1 穿透;布局求解阶段为 None）
@@ -178,10 +201,15 @@ class FurnitureItem:
 
     def to_dict(self) -> dict:
         return {
-            "slot_id": self.slot_id, "name": self.name, "role": self.role,
-            "x_mm": round(self.x_mm, 1), "y_mm": round(self.y_mm, 1),
-            "width_mm": self.width_mm, "depth_mm": self.depth_mm,
-            "height_mm": self.height_mm, "orientation_deg": round(self.orientation_deg, 1),
+            "slot_id": self.slot_id,
+            "name": self.name,
+            "role": self.role,
+            "x_mm": round(self.x_mm, 1),
+            "y_mm": round(self.y_mm, 1),
+            "width_mm": self.width_mm,
+            "depth_mm": self.depth_mm,
+            "height_mm": self.height_mm,
+            "orientation_deg": round(self.orientation_deg, 1),
             "asset_id": self.asset_id,
         }
 
@@ -190,8 +218,8 @@ class FurnitureItem:
 class FurnitureLayout:
     room_id: str
     items: list[FurnitureItem]
-    structure_hash: str            # 绑定结构快照,防旧布局错套新结构(LI-2)
-    origin_world_x: float          # 局部坐标原点的世界位置(bbox min)
+    structure_hash: str  # 绑定结构快照,防旧布局错套新结构(LI-2)
+    origin_world_x: float  # 局部坐标原点的世界位置(bbox min)
     origin_world_y: float
     schema_version: int = SCHEMA_VERSION
     catalog_version: int = CATALOG_VERSION
@@ -201,11 +229,14 @@ class FurnitureLayout:
 
     def to_dict(self) -> dict:
         return {
-            "schema_version": self.schema_version, "room_id": self.room_id,
+            "schema_version": self.schema_version,
+            "room_id": self.room_id,
             "structure_hash": self.structure_hash,
             "coordinate_system": {
-                "unit": "mm", "origin_world": [self.origin_world_x, self.origin_world_y],
-                "x_axis": "world +x", "y_axis": "world +y",
+                "unit": "mm",
+                "origin_world": [self.origin_world_x, self.origin_world_y],
+                "x_axis": "world +x",
+                "y_axis": "world +y",
                 "orientation": "家具正面朝向角度,0=+x 逆时针为正",
             },
             "catalog_version": self.catalog_version,
@@ -219,7 +250,7 @@ class FurnitureLayout:
 @dataclass(frozen=True)
 class LayoutViolation:
     slot_id: str
-    kind: str        # out_of_bounds(唯一拦截项:家具须在房间内)
+    kind: str  # out_of_bounds(唯一拦截项:家具须在房间内)
     message: str
 
     def to_dict(self) -> dict:
@@ -274,8 +305,8 @@ def _item_aabb(
 ) -> tuple[float, float, float, float]:
     """旋转矩形的世界轴对齐包围盒。orientation=正面法向;面宽沿切向(法向+90°)。"""
     theta = math.radians(orientation_deg)
-    nx, ny = math.cos(theta), math.sin(theta)          # 法向(进深方向)
-    tx, ty = -ny, nx                                    # 切向(面宽方向)
+    nx, ny = math.cos(theta), math.sin(theta)  # 法向(进深方向)
+    tx, ty = -ny, nx  # 切向(面宽方向)
     hw, hd = width / 2, depth / 2
     corners = [
         (cx + tx * hw + nx * hd, cy + ty * hw + ny * hd),
@@ -294,8 +325,10 @@ def _overlap(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
 
 def _within(inner: tuple[float, ...], outer: tuple[float, float, float, float]) -> bool:
     return (
-        inner[0] >= outer[0] - 1e-6 and inner[1] >= outer[1] - 1e-6
-        and inner[2] <= outer[2] + 1e-6 and inner[3] <= outer[3] + 1e-6
+        inner[0] >= outer[0] - 1e-6
+        and inner[1] >= outer[1] - 1e-6
+        and inner[2] <= outer[2] + 1e-6
+        and inner[3] <= outer[3] + 1e-6
     )
 
 
@@ -352,9 +385,7 @@ def _predicted_coverage(
     footprint_mm2 = sum(
         width * depth
         for name, _role in catalog
-        for width, depth, _height in [
-            _scaled_dimensions(name, room_key, area_scale)
-        ]
+        for width, depth, _height in [_scaled_dimensions(name, room_key, area_scale)]
     )
     return footprint_mm2 / (area_m2 * 1_000_000)
 
@@ -372,8 +403,7 @@ def _adaptive_area_scale(room_key: str, area_m2: float) -> float:
     catalog = _catalog_for_room(room_key, area_m2)
     if (
         base_scale >= maximum_scale
-        or _predicted_coverage(room_key, area_m2, catalog, base_scale)
-        >= target_coverage
+        or _predicted_coverage(room_key, area_m2, catalog, base_scale) >= target_coverage
     ):
         return base_scale
 
@@ -402,24 +432,17 @@ def _dimension_candidates(
     """按空间面积连续缩放；有绑定模型时保持其真实三轴比例再参与碰撞回退。"""
     standard = _dimensions(name)
     uses_standard_dimensions = (
-        room_key not in _ADAPTIVE_ROOM_PROFILES
-        or name not in FURNITURE_DIMENSIONS
-        or area_m2 <= 0
+        room_key not in _ADAPTIVE_ROOM_PROFILES or name not in FURNITURE_DIMENSIONS or area_m2 <= 0
     )
     if uses_standard_dimensions:
         catalog_candidates = [standard]
     else:
         resolved_scale = (
-            _adaptive_area_scale(room_key, area_m2)
-            if area_scale is None else area_scale
+            _adaptive_area_scale(room_key, area_m2) if area_scale is None else area_scale
         )
         # 放大时依次尝试目标尺寸、2/3 尺寸、1/3 尺寸和原尺寸；缩小时直接使用
         # 最小目标，因为更大的回退尺寸不会改善放不下的问题。
-        strengths = (
-            (1.0, 2 / 3, 1 / 3, 0.0)
-            if resolved_scale > 1.0
-            else (1.0,)
-        )
+        strengths = (1.0, 2 / 3, 1 / 3, 0.0) if resolved_scale > 1.0 else (1.0,)
         catalog_candidates = []
         for strength in strengths:
             candidate_scale = 1.0 + (resolved_scale - 1.0) * strength
@@ -478,12 +501,8 @@ def _resize_fixed_item_to_current_catalog(
     model_dimensions: FurnitureModelDimensions | None = None,
 ) -> FurnitureItem:
     """保留用户摆位与朝向，但把不可编辑的模型尺寸升级到当前目录规则。"""
-    if (
-        model_dimensions is None
-        and (
-            room_key not in _ADAPTIVE_ROOM_PROFILES
-            or item.name not in FURNITURE_DIMENSIONS
-        )
+    if model_dimensions is None and (
+        room_key not in _ADAPTIVE_ROOM_PROFILES or item.name not in FURNITURE_DIMENSIONS
     ):
         return item
 
@@ -555,10 +574,8 @@ def _living_zone_anchor(
     shift = min(distance * 0.45, min(width, depth) * 0.28)
     margin = min(600.0, min(width, depth) * 0.1)
     return (
-        min(max(centroid[0] + dx / distance * shift, room_box[0] + margin),
-            room_box[2] - margin),
-        min(max(centroid[1] + dy / distance * shift, room_box[1] + margin),
-            room_box[3] - margin),
+        min(max(centroid[0] + dx / distance * shift, room_box[0] + margin), room_box[2] - margin),
+        min(max(centroid[1] + dy / distance * shift, room_box[1] + margin), room_box[3] - margin),
     )
 
 
@@ -591,8 +608,9 @@ def solve_room_layout(
     (凹房正确);无解逐件降级(记 skipped 而非失败)。
     LI-2 钉住重排:fixed_items(用户拖定的家具,按 slot_id)位置/朝向不动并作障碍；
     全空间尺寸按当前目录自动升级，其余件绕开重排。
-    RULESET 8 语义组:电视柜与沙发同轴、茶几放沙发正前;会客区远离厨房，餐桌向
-    厨房方向锚定(kitchen_hint=厨房质心世界坐标)、餐边柜就近餐桌;无解回退通用策略。
+    RULESET 9 语义组:电视柜与沙发同轴、茶几放沙发正前;会客区远离厨房，餐桌向
+    厨房方向锚定(kitchen_hint=厨房质心世界坐标)、餐边柜就近餐桌;床头柜只放床侧，
+    避免在卧室任意墙边形成孤立家具;无解回退通用策略。
     按名称特判而非扩 role:slot_id 含 role,保持稳定以兼容已保存的用户覆盖。
     """
     label = room_label or room.name
@@ -639,7 +657,10 @@ def solve_room_layout(
         *door_obstacles,
         *[
             _item_aabb(
-                item.x_mm, item.y_mm, item.width_mm, item.depth_mm,
+                item.x_mm,
+                item.y_mm,
+                item.width_mm,
+                item.depth_mm,
                 item.orientation_deg,
             )
             for item in fixed_by_slot.values()
@@ -648,15 +669,16 @@ def solve_room_layout(
     items: list[FurnitureItem] = []
     skipped: list[str] = []
     role_index: dict[str, int] = {}
-    sofa_ref: FurnitureItem | None = None   # 客厅组锚:电视柜/茶几跟随
+    sofa_ref: FurnitureItem | None = None  # 客厅组锚:电视柜/茶几跟随
     table_ref: FurnitureItem | None = None  # 餐厅组锚:餐边柜跟随
+    bed_ref: FurnitureItem | None = None  # 卧室组锚:床头柜必须贴床侧
     local_kitchen = (
         (kitchen_hint[0] - origin_x, kitchen_hint[1] - origin_y)
-        if kitchen_hint is not None else None
+        if kitchen_hint is not None
+        else None
     )
     living_anchor = (
-        _living_zone_anchor(centroid, local_kitchen, room_box)
-        if room_key == "客厅" else None
+        _living_zone_anchor(centroid, local_kitchen, room_box) if room_key == "客厅" else None
     )
 
     for name, role in catalog:
@@ -672,9 +694,11 @@ def solve_room_layout(
                 sofa_ref = pinned
             elif name == "餐桌":
                 table_ref = pinned
+            elif name in {"床", "儿童床"}:
+                bed_ref = pinned
             continue
 
-        # RULESET 8 语义组摆位；绑定模型比例与目录目标共同生成等比回退候选。
+        # RULESET 9 语义组摆位；绑定模型比例与目录目标共同生成等比回退候选。
         placement = None
         selected_dimensions: tuple[int, int, int] | None = None
         for width, depth, height in _dimension_candidates(
@@ -685,7 +709,22 @@ def solve_room_layout(
             model_dimensions=(model_dimensions_by_slot or {}).get(slot_id),
         ):
             item_width, item_depth, item_height = width, depth, height
-            if name == "电视柜" and sofa_ref is not None:
+            if name == "床头柜":
+                # 床头柜不是独立墙柜：床不存在或两侧均无合法位置时继续尝试更小候选，
+                # 最终记为 skipped，不能退化到房间另一端的任意墙边。
+                if bed_ref is None:
+                    continue
+                placement = _place_beside_bed(
+                    width,
+                    depth,
+                    bed_ref,
+                    polygon,
+                    room_box,
+                    placed,
+                )
+                if placement is None:
+                    continue
+            elif name == "电视柜" and sofa_ref is not None:
                 aligned = _place_tv_cabinet_aligned(
                     width, depth, sofa_ref, walls, centroid, polygon, room_box, placed
                 )
@@ -693,19 +732,22 @@ def solve_room_layout(
                     cx, cy, orientation, aabb, item_width = aligned
                     placement = (cx, cy, orientation, aabb)
             elif name == "茶几" and sofa_ref is not None:
-                placement = _place_front_of_sofa(
-                    width, depth, sofa_ref, polygon, room_box, placed
-                )
+                placement = _place_front_of_sofa(width, depth, sofa_ref, polygon, room_box, placed)
             elif name == "餐桌" and local_kitchen is not None:
                 placement = _place_biased_central(
                     width, depth, centroid, local_kitchen, polygon, room_box, placed
                 )
             elif name == "餐边柜" and table_ref is not None:
-                near_order = _walls_near_point(
-                    ordered, walls, (table_ref.x_mm, table_ref.y_mm)
-                )
+                near_order = _walls_near_point(ordered, walls, (table_ref.x_mm, table_ref.y_mm))
                 placement = _place_wall(
-                    width, depth, near_order, walls, centroid, polygon, room_box, placed,
+                    width,
+                    depth,
+                    near_order,
+                    walls,
+                    centroid,
+                    polygon,
+                    room_box,
+                    placed,
                     preferred_point=(table_ref.x_mm, table_ref.y_mm),
                 )
 
@@ -719,21 +761,28 @@ def solve_room_layout(
                             wall_order,
                             key=lambda wi: (
                                 wall_window[wi],
-                                _point_segment_distance(
-                                    living_anchor, walls[wi][0], walls[wi][1]
-                                ),
+                                _point_segment_distance(living_anchor, walls[wi][0], walls[wi][1]),
                                 wall_rank[wi],
                             ),
                         )
                         preferred_point = living_anchor
+                    elif name in {"床", "儿童床"}:
+                        # 床优先沿床头墙居中，为两侧床头柜保留连续位置；门洞或其它
+                        # 障碍存在时 _place_wall 仍会从中心向两侧确定性扫描。
+                        preferred_point = centroid
                     placement = _place_wall(
-                        width, depth, wall_order, walls, centroid, polygon, room_box, placed,
+                        width,
+                        depth,
+                        wall_order,
+                        walls,
+                        centroid,
+                        polygon,
+                        room_box,
+                        placed,
                         preferred_point=preferred_point,
                     )
                 else:
-                    placement = _place_central(
-                        width, depth, centroid, polygon, room_box, placed
-                    )
+                    placement = _place_central(width, depth, centroid, polygon, room_box, placed)
             if placement is not None:
                 selected_dimensions = (item_width, item_depth, item_height)
                 break
@@ -745,8 +794,14 @@ def solve_room_layout(
         cx, cy, orientation, aabb = placement
         placed.append(aabb)
         item = FurnitureItem(
-            slot_id=slot_id, name=name, role=role, x_mm=cx, y_mm=cy,
-            width_mm=item_width, depth_mm=item_depth, height_mm=item_height,
+            slot_id=slot_id,
+            name=name,
+            role=role,
+            x_mm=cx,
+            y_mm=cy,
+            width_mm=item_width,
+            depth_mm=item_depth,
+            height_mm=item_height,
             orientation_deg=orientation,
         )
         items.append(item)
@@ -754,17 +809,21 @@ def solve_room_layout(
             sofa_ref = item
         elif name == "餐桌":
             table_ref = item
+        elif name in {"床", "儿童床"}:
+            bed_ref = item
 
     return FurnitureLayout(
-        room_id=room.id, items=items, structure_hash=structure_hash,
-        origin_world_x=origin_x, origin_world_y=origin_y, layout_revision=layout_revision,
+        room_id=room.id,
+        items=items,
+        structure_hash=structure_hash,
+        origin_world_x=origin_x,
+        origin_world_y=origin_y,
+        layout_revision=layout_revision,
         skipped=skipped,
     )
 
 
-def _fits(
-    aabb: tuple[float, ...], polygon: list, room_box: tuple, placed: list
-) -> bool:
+def _fits(aabb: tuple[float, ...], polygon: list, room_box: tuple, placed: list) -> bool:
     """占位合法:在多边形内(凹房正确)+ 不与已放置/门通道重叠。"""
     return (
         _within(aabb, room_box)
@@ -774,9 +833,14 @@ def _fits(
 
 
 def _place_wall(
-    width: int, depth: int, wall_order: list[int], walls: list,
-    centroid: tuple[float, float], polygon: list,
-    room_box: tuple[float, float, float, float], placed: list,
+    width: int,
+    depth: int,
+    wall_order: list[int],
+    walls: list,
+    centroid: tuple[float, float],
+    polygon: list,
+    room_box: tuple[float, float, float, float],
+    placed: list,
     preferred_point: tuple[float, float] | None = None,
 ) -> tuple[float, float, float, tuple] | None:
     """靠墙家具：可围绕功能区投影点双向扫描，避免总从墙端开始堆放。"""
@@ -794,16 +858,13 @@ def _place_wall(
                 for offset in range(0, int(seg_len - width) + 1, int(_SCAN_STEP_MM))
             ]
         else:
-            projected = (
-                (preferred_point[0] - a[0]) * dx
-                + (preferred_point[1] - a[1]) * dy
-            )
+            projected = (preferred_point[0] - a[0]) * dx + (preferred_point[1] - a[1]) * dy
             preferred_along = min(max(projected, width / 2), seg_len - width / 2)
             along_candidates = []
             seen: set[float] = set()
             offset = 0.0
             while offset <= seg_len + 1e-6:
-                for signed in ((0.0,) if offset == 0 else (offset, -offset)):
+                for signed in (0.0,) if offset == 0 else (offset, -offset):
                     along = min(
                         max(preferred_along + signed, width / 2),
                         seg_len - width / 2,
@@ -824,8 +885,12 @@ def _place_wall(
 
 
 def _place_central(
-    width: int, depth: int, centroid: tuple[float, float],
-    polygon: list, room_box: tuple[float, float, float, float], placed: list,
+    width: int,
+    depth: int,
+    centroid: tuple[float, float],
+    polygon: list,
+    room_box: tuple[float, float, float, float],
+    placed: list,
 ) -> tuple[float, float, float, tuple] | None:
     """central 家具(茶几/餐桌):置质心附近,螺旋找首个合法位。朝向 0。"""
     for radius in range(0, 3000, int(_SCAN_STEP_MM)):
@@ -839,14 +904,20 @@ def _place_central(
 
 
 # ---------------------------------------------------------------------------
-# RULESET 8 语义组摆位:客厅组(沙发-电视-茶几)与餐厅组(餐桌-餐边柜)
+# RULESET 9 语义组摆位:客厅组、餐厅组与卧室床组
 # ---------------------------------------------------------------------------
 
 
 def _place_against_wall(
-    width: int, depth: int, a: tuple[float, float], b: tuple[float, float],
-    along: float, centroid: tuple[float, float], polygon: list,
-    room_box: tuple[float, float, float, float], placed: list,
+    width: int,
+    depth: int,
+    a: tuple[float, float],
+    b: tuple[float, float],
+    along: float,
+    centroid: tuple[float, float],
+    polygon: list,
+    room_box: tuple[float, float, float, float],
+    placed: list,
 ) -> tuple[float, float, float, tuple] | None:
     """把靠墙件放到墙段 a→b 的 along 处(沿墙距离),背靠墙。"""
     seg_len = math.dist(a, b)
@@ -866,7 +937,9 @@ def _place_against_wall(
 
 
 def _facing_sofa_wall_candidates(
-    sofa: FurnitureItem, walls: list, centroid: tuple[float, float],
+    sofa: FurnitureItem,
+    walls: list,
+    centroid: tuple[float, float],
 ) -> list[tuple[float, int, float]]:
     """沙发对面墙,按到沙发的距离排序。返回 (距离, 墙下标, 投影比例 t)。"""
     theta = math.radians(sofa.orientation_deg)
@@ -888,7 +961,9 @@ def _facing_sofa_wall_candidates(
 
 
 def _extend_collinear_wall(
-    walls: list, wi: int, centroid: tuple[float, float],
+    walls: list,
+    wi: int,
+    centroid: tuple[float, float],
 ) -> tuple[tuple[float, float], tuple[float, float]]:
     """把与墙 wi 共线、同内法向的相邻段并成一条视觉墙(户型轮廓常在门垛打断)。"""
     a, b = walls[wi]
@@ -922,8 +997,11 @@ def _extend_collinear_wall(
 
 
 def _blocked_along_wall(
-    a: tuple[float, float], b: tuple[float, float], depth: int,
-    centroid: tuple[float, float], placed: list,
+    a: tuple[float, float],
+    b: tuple[float, float],
+    depth: int,
+    centroid: tuple[float, float],
+    placed: list,
 ) -> list[tuple[float, float]]:
     """门洞/已放件在电视柜贴墙条带上的沿墙占用区间。"""
     seg_len = math.dist(a, b)
@@ -951,7 +1029,9 @@ def _blocked_along_wall(
 
 
 def _free_spans_along_wall(
-    seg_len: float, blocked: list[tuple[float, float]], inset: float,
+    seg_len: float,
+    blocked: list[tuple[float, float]],
+    inset: float,
 ) -> list[tuple[float, float]]:
     """从墙段去掉占用,返回按长度降序的可摆区间。"""
     lo, hi = inset, seg_len - inset
@@ -975,9 +1055,14 @@ def _free_spans_along_wall(
 
 
 def _place_tv_cabinet_aligned(
-    min_width: int, depth: int, sofa: FurnitureItem, walls: list,
-    centroid: tuple[float, float], polygon: list,
-    room_box: tuple[float, float, float, float], placed: list,
+    min_width: int,
+    depth: int,
+    sofa: FurnitureItem,
+    walls: list,
+    centroid: tuple[float, float],
+    polygon: list,
+    room_box: tuple[float, float, float, float],
+    placed: list,
 ) -> tuple[float, float, float, tuple, int] | None:
     """电视柜位于沙发对面并保持同轴；尺寸由等比候选统一决定。"""
     for _, wi, _t in _facing_sofa_wall_candidates(sofa, walls, centroid):
@@ -986,10 +1071,7 @@ def _place_tv_cabinet_aligned(
         if seg_len < 400:
             continue
         ux, uy = (b[0] - a[0]) / seg_len, (b[1] - a[1]) / seg_len
-        target_along = (
-            (sofa.x_mm - a[0]) * ux
-            + (sofa.y_mm - a[1]) * uy
-        )
+        target_along = (sofa.x_mm - a[0]) * ux + (sofa.y_mm - a[1]) * uy
         blocked = _blocked_along_wall(a, b, depth, centroid, placed)
         for s0, s1 in _free_spans_along_wall(seg_len, blocked, _WALL_GAP_MM):
             available = int(s1 - s0)
@@ -1015,9 +1097,14 @@ def _place_tv_cabinet_aligned(
 
 
 def _place_facing_sofa(
-    width: int, depth: int, sofa: FurnitureItem, walls: list,
-    centroid: tuple[float, float], polygon: list,
-    room_box: tuple[float, float, float, float], placed: list,
+    width: int,
+    depth: int,
+    sofa: FurnitureItem,
+    walls: list,
+    centroid: tuple[float, float],
+    polygon: list,
+    room_box: tuple[float, float, float, float],
+    placed: list,
 ) -> tuple[float, float, float, tuple] | None:
     """电视柜:沙发对面的墙(墙面朝向与沙发正面相对),正对沙发中心处优先,
     自投影点沿墙双向扫描。"""
@@ -1049,7 +1136,7 @@ def _place_facing_sofa(
         center_along = t * seg_len
         offset = 0.0
         while offset <= seg_len:
-            for signed in ((offset,) if offset == 0 else (offset, -offset)):
+            for signed in (offset,) if offset == 0 else (offset, -offset):
                 along = min(max(center_along + signed, half), seg_len - half)
                 wall_pt = (a[0] + dxw * along, a[1] + dyw * along)
                 cx = wall_pt[0] + nx * (depth / 2 + _WALL_GAP_MM)
@@ -1062,8 +1149,12 @@ def _place_facing_sofa(
 
 
 def _place_front_of_sofa(
-    width: int, depth: int, sofa: FurnitureItem, polygon: list,
-    room_box: tuple[float, float, float, float], placed: list,
+    width: int,
+    depth: int,
+    sofa: FurnitureItem,
+    polygon: list,
+    room_box: tuple[float, float, float, float],
+    placed: list,
 ) -> tuple[float, float, float, tuple] | None:
     """茶几:沙发正前方(留过腿间距),放不下沿正面方向后退/横向微调。"""
     theta = math.radians(sofa.orientation_deg)
@@ -1080,10 +1171,39 @@ def _place_front_of_sofa(
     return None
 
 
+def _place_beside_bed(
+    width: int,
+    depth: int,
+    bed: FurnitureItem,
+    polygon: list,
+    room_box: tuple[float, float, float, float],
+    placed: list,
+) -> tuple[float, float, float, tuple] | None:
+    """床头柜：与床共用床头墙，依次尝试床的两侧，不允许退化成孤立墙柜。"""
+
+    theta = math.radians(bed.orientation_deg)
+    fx, fy = math.cos(theta), math.sin(theta)
+    tx, ty = -fy, fx
+    lateral_offset = bed.width_mm / 2 + width / 2 + _WALL_GAP_MM
+    # orientation 指向房间内部；按进深差修正中心后，床与柜的背面落在同一墙线上。
+    forward_offset = (depth - bed.depth_mm) / 2
+    for side in (1.0, -1.0):
+        cx = bed.x_mm + tx * lateral_offset * side + fx * forward_offset
+        cy = bed.y_mm + ty * lateral_offset * side + fy * forward_offset
+        aabb = _item_aabb(cx, cy, width, depth, bed.orientation_deg)
+        if _fits(aabb, polygon, room_box, placed):
+            return cx, cy, bed.orientation_deg, aabb
+    return None
+
+
 def _place_biased_central(
-    width: int, depth: int, centroid: tuple[float, float],
-    kitchen_local: tuple[float, float], polygon: list,
-    room_box: tuple[float, float, float, float], placed: list,
+    width: int,
+    depth: int,
+    centroid: tuple[float, float],
+    kitchen_local: tuple[float, float],
+    polygon: list,
+    room_box: tuple[float, float, float, float],
+    placed: list,
 ) -> tuple[float, float, float, tuple] | None:
     """餐桌:锚点自质心向厨房方向偏置(餐区靠近厨房),再走螺旋扫描。"""
     dx = kitchen_local[0] - centroid[0]
@@ -1119,10 +1239,14 @@ def _localize_openings(openings: list, ox: float, oy: float) -> list[dict]:
             continue
         a = (pts[0].x - ox, pts[0].y - oy)
         b = (pts[-1].x - ox, pts[-1].y - oy)
-        result.append({
-            "kind": getattr(op, "kind", "door"), "a": a, "b": b,
-            "mid": ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2),
-        })
+        result.append(
+            {
+                "kind": getattr(op, "kind", "door"),
+                "a": a,
+                "b": b,
+                "mid": ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2),
+            }
+        )
     return result
 
 
@@ -1151,7 +1275,8 @@ def _door_passage_aabb(op: dict, wall: tuple, centroid: tuple[float, float]) -> 
     a, b = op["a"], op["b"]
     nx, ny = _inward_normal(wall[0], wall[1], centroid)
     corners = [
-        a, b,
+        a,
+        b,
         (a[0] + nx * _DOOR_CLEARANCE_MM, a[1] + ny * _DOOR_CLEARANCE_MM),
         (b[0] + nx * _DOOR_CLEARANCE_MM, b[1] + ny * _DOOR_CLEARANCE_MM),
     ]
@@ -1232,9 +1357,14 @@ def rebuild_fixed_items(overrides: dict | None) -> dict[str, list[FurnitureItem]
     return {
         room_id: [
             FurnitureItem(
-                slot_id=it["slot_id"], name=it["name"], role=it["role"],
-                x_mm=it["x_mm"], y_mm=it["y_mm"], width_mm=it["width_mm"],
-                depth_mm=it["depth_mm"], height_mm=it["height_mm"],
+                slot_id=it["slot_id"],
+                name=it["name"],
+                role=it["role"],
+                x_mm=it["x_mm"],
+                y_mm=it["y_mm"],
+                width_mm=it["width_mm"],
+                depth_mm=it["depth_mm"],
+                height_mm=it["height_mm"],
                 orientation_deg=it["orientation_deg"],
             )
             for it in items
@@ -1259,7 +1389,8 @@ def layout_to_prompt_text(layout: FurnitureLayout, room_label: str) -> str:
     if central_names:
         clauses.append("、".join(_dedup_counts(central_names)) + "居中摆放")
     return (
-        f"{room_label}内布置以下家具：" + "；".join(clauses)
+        f"{room_label}内布置以下家具："
+        + "；".join(clauses)
         + "；家具之间留出通行动线，不遮挡门窗。"
     )
 
