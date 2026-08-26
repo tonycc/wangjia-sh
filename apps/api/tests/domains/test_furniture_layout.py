@@ -198,8 +198,8 @@ def test_bed_avoids_window_wall_in_layout() -> None:
     layout = solve_room_layout(room, "h", openings=[window])
     bed = next((i for i in layout.items if i.name == "床"), None)
     assert bed is not None
-    # 床进深 2000,若贴底墙(窗墙)中心 y≈1050;避窗后应贴其他墙,y 明显更大或床在别处
-    assert bed.y_mm > 1200 or bed.x_mm < 1200 or bed.x_mm > 2800
+    # 底墙内法向为 90°；床应选择其它非窗墙，尺寸变化不应影响这个语义判断。
+    assert not math.isclose(bed.orientation_deg, 90.0, abs_tol=1.0)
 
 
 def test_furniture_center_inside_concave_polygon() -> None:
@@ -351,7 +351,7 @@ def test_old_pinned_living_size_is_upgraded_without_moving_item() -> None:
 
     assert (placed.x_mm, placed.y_mm) == (old_sofa.x_mm, old_sofa.y_mm)
     assert placed.orientation_deg == old_sofa.orientation_deg
-    assert (placed.width_mm, placed.depth_mm, placed.height_mm) == (4800, 1150, 930)
+    assert (placed.width_mm, placed.depth_mm, placed.height_mm) == (3410, 1395, 1240)
 
 
 def test_late_catalog_pinned_item_blocks_earlier_generated_items() -> None:
@@ -412,7 +412,7 @@ def test_tv_cabinet_faces_sofa() -> None:
 
 
 def test_tv_cabinet_scales_with_sofa_without_filling_wall() -> None:
-    # RULESET 4:电视柜与沙发同轴，宽度随沙发变化但不再无上限铺满整墙
+    # RULESET 8:电视柜与沙发同轴，使用自身等比目标尺寸，不再横向铺满整墙
     w, d = 6000.0, 4500.0
     layout = solve_room_layout(_rect_room("r1", "客厅", w, d), "h")
     sofa = next(i for i in layout.items if i.name == "沙发")
@@ -487,11 +487,21 @@ def test_large_living_dining_room_continuously_scales_furniture() -> None:
     layout = solve_room_layout(room, "h", kitchen_hint=(-1500.0, 1000.0))
     by_name = {item.name: item for item in layout.items}
 
-    assert (by_name["沙发"].width_mm, by_name["沙发"].depth_mm) == (4800, 1150)
-    assert (by_name["茶几"].width_mm, by_name["茶几"].depth_mm) == (2650, 1300)
-    assert (by_name["餐桌"].width_mm, by_name["餐桌"].depth_mm) == (3050, 1250)
-    assert (by_name["餐边柜"].width_mm, by_name["餐边柜"].depth_mm) == (2650, 500)
-    assert by_name["电视柜"].width_mm == 5500
+    assert (by_name["沙发"].width_mm, by_name["沙发"].depth_mm) == (3410, 1395)
+    assert (by_name["茶几"].width_mm, by_name["茶几"].depth_mm) == (1980, 990)
+    assert (by_name["餐桌"].width_mm, by_name["餐桌"].depth_mm) == (2030, 1160)
+    assert (by_name["餐边柜"].width_mm, by_name["餐边柜"].depth_mm) == (1800, 600)
+    assert by_name["电视柜"].width_mm == 2790
+    assert sum(item.name == "沙发" for item in layout.items) == 2
+
+    for item in layout.items:
+        base_width, base_depth, base_height = FURNITURE_DIMENSIONS[item.name]
+        axis_scales = (
+            item.width_mm / base_width,
+            item.depth_mm / base_depth,
+            item.height_mm / base_height,
+        )
+        assert max(axis_scales) - min(axis_scales) <= 0.003
 
 
 def test_living_room_sofa_size_continuously_tracks_room_area() -> None:
@@ -511,23 +521,102 @@ def test_living_room_sofa_size_continuously_tracks_room_area() -> None:
         )
         widths.append(next(item.width_mm for item in layout.items if item.name == "沙发"))
 
-    assert widths == [2200, 2850, 3400, 3550, 4800]
+    assert widths == [2200, 2840, 3410, 3410, 3410]
     assert widths == sorted(widths)
-    assert widths[3] - widths[2] == 150  # 29→31㎡无分档突跳
+    assert widths[3] == widths[2]  # 达安全上限后不再把单件家具继续放大
 
 
 def test_adaptive_size_candidates_keep_semantic_proportions_and_fallback() -> None:
     candidates = _dimension_candidates("沙发", "客厅", 57.6)
 
     assert candidates == [
-        (4800, 1150, 930),
-        (3950, 1100, 890),
-        (3050, 1000, 840),
+        (3410, 1395, 1240),
+        (3073, 1257, 1118),
         (2200, 900, 800),
     ]
     assert all(
         current[0] > following[0]
         for current, following in pairwise(candidates)
+    )
+    for width, depth, height in candidates:
+        axis_scales = (width / 2200, depth / 900, height / 800)
+        assert max(axis_scales) - min(axis_scales) <= 0.003
+
+
+def test_bound_model_dimensions_keep_real_aspect_ratio_in_all_fallbacks() -> None:
+    model_dimensions = (3519.6501, 2564.9101, 960.5402)
+
+    candidates = _dimension_candidates(
+        "沙发",
+        "客厅",
+        57.6,
+        model_dimensions=model_dimensions,
+    )
+
+    assert candidates[0] == (3410, 2485, 931)
+    assert candidates[-1] == (1235, 900, 337)
+    for width, depth, height in candidates:
+        axis_scales = (
+            width / model_dimensions[0],
+            depth / model_dimensions[1],
+            height / model_dimensions[2],
+        )
+        assert max(axis_scales) - min(axis_scales) <= 0.002
+
+
+def test_bound_tall_model_never_exceeds_visual_height_limit() -> None:
+    candidates = _dimension_candidates(
+        "餐边柜",
+        "客厅",
+        57.6,
+        model_dimensions=(1829.2599, 309.5690, 2310.0002),
+    )
+
+    assert candidates[0][2] == 2600
+    assert all(height <= 2600 for _width, _depth, height in candidates)
+
+
+def test_bound_extreme_aspect_model_caps_horizontal_overflow() -> None:
+    """浅柜不得因 cover 候选在长墙上被优先放大成数倍宽的巨型家具。"""
+    candidates = _dimension_candidates(
+        "餐边柜",
+        "客厅",
+        57.6,
+        model_dimensions=(1800.0, 200.0, 800.0),
+    )
+
+    assert candidates[0] == (3240, 360, 1440)
+    assert all(width <= 1800 * 1.8 for width, _depth, _height in candidates)
+    assert all(depth <= 600 * 1.8 for _width, depth, _height in candidates)
+
+
+def test_bound_deep_sofa_reflows_group_instead_of_client_side_shrinking() -> None:
+    room = _rect_room("r1", "客餐厅", 9000, 6400)
+    layout = solve_room_layout(
+        room,
+        "h",
+        kitchen_hint=(-1500.0, 1000.0),
+        model_dimensions_by_slot={
+            "r1:primary:0": (3519.6501, 2564.9101, 960.5402),
+        },
+    )
+    sofa = next(item for item in layout.items if item.slot_id == "r1:primary:0")
+
+    assert (sofa.width_mm, sofa.depth_mm, sofa.height_mm) == (3410, 2485, 931)
+    boxes = [
+        _item_aabb(
+            item.x_mm,
+            item.y_mm,
+            item.width_mm,
+            item.depth_mm,
+            item.orientation_deg,
+        )
+        for item in layout.items
+    ]
+    assert not any(
+        _overlap(boxes[left], boxes[right])
+        for left in range(len(boxes))
+        for right in range(left + 1, len(boxes))
     )
 
 
@@ -598,6 +687,7 @@ def test_density_calibration_uses_supplemental_modules_before_overstretching() -
     scale = _adaptive_area_scale("客厅", 57.6)
 
     assert catalog.count(("座椅", "central")) == 2
+    assert catalog.count(("沙发", "primary")) == 2
     assert _predicted_coverage("客厅", 57.6, catalog, scale) >= 0.25
 
 
@@ -675,7 +765,7 @@ def test_large_living_dining_room_separates_living_and_dining_zones() -> None:
     kitchen = (-1500.0, 1000.0)
     layout = solve_room_layout(room, "h", kitchen_hint=kitchen)
     by_name = {item.name: item for item in layout.items}
-    sofa = by_name["沙发"]
+    sofa = next(item for item in layout.items if item.name == "沙发")
     tv = by_name["电视柜"]
     coffee = by_name["茶几"]
     table = by_name["餐桌"]

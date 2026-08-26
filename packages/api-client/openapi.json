@@ -13862,7 +13862,7 @@
           "match_rule_version": {
             "type": "string",
             "title": "Match Rule Version",
-            "default": "scene-asset-match-v6"
+            "default": "scene-asset-match-v7"
           },
           "derivation_job_id": {
             "anyOf": [
@@ -17244,7 +17244,7 @@
           "asset_match_rules_version": {
             "type": "string",
             "title": "Asset Match Rules Version",
-            "default": "scene-asset-match-v6"
+            "default": "scene-asset-match-v7"
           },
           "glb_writer_version": {
             "type": "string",

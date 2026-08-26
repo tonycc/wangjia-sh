@@ -16,6 +16,9 @@ from app.domains.rendering.furniture_layout import (
     rebuild_fixed_items,
     solve_room_layout,
 )
+from app.domains.rendering.furniture_model_dimensions import (
+    snapshot_model_dimensions_by_slot,
+)
 from app.domains.rendering.perspective import parse_camera_params, validate_user_camera
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.rendering.viewport_contract import (
@@ -354,6 +357,10 @@ def freeze_job_scenes(
                 f"scene {scene.id} 用户机位非法: {camera_invalid_reason}",
             )
         try:
+            model_dimensions = snapshot_model_dimensions_by_slot(
+                preparation_snapshot.slot_bindings_json,
+                room_id=target_room.id,
+            )
             layout = solve_room_layout(
                 target_room,
                 structure_hash=structure_hash,
@@ -365,6 +372,7 @@ def freeze_job_scenes(
                 openings=spatial_model.openings,
                 fixed_items=fixed_items or None,
                 kitchen_hint=kitchen_hint,
+                model_dimensions_by_slot=model_dimensions,
             )
             # 布局接口可能保留已退出 catalog 的旧 slot；求解器会丢弃它们。
             # 冻结时只把实际仍出现在布局中的覆盖槽位标为 user_override。

@@ -8,6 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from app.domains.rendering.furniture_model_dimensions import (
+    oriented_model_dimensions,
+)
 from app.domains.scene_compiler.binding_context import BindingResolverContextV2
 from app.domains.scene_compiler.schemas import (
     ASSET_MATCH_RULES_VERSION,
@@ -140,12 +143,45 @@ def _unresolved_furniture(
     )
 
 
-def _size_error(asset: ReadyDesignAsset, item: FurnitureInstance) -> float:
-    return (
-        abs(asset.width_mm - item.width_mm)
-        + abs(asset.depth_mm - item.depth_mm)
-        + abs(asset.height_mm - item.height_mm)
+def _size_error(
+    asset: ReadyDesignAsset,
+    item: FurnitureInstance,
+) -> tuple[float, float]:
+    """按默认朝向后的等比内接误差排序，绝对尺寸只作次级判定。"""
+
+    asset_dimensions = oriented_model_dimensions(
+        width_mm=asset.width_mm,
+        depth_mm=asset.depth_mm,
+        height_mm=asset.height_mm,
+        default_orientation_deg=asset.default_orientation_deg,
     )
+    target_dimensions = (item.width_mm, item.depth_mm, item.height_mm)
+    if asset_dimensions is None or any(value <= 0 for value in target_dimensions):
+        return (float("inf"), float("inf"))
+
+    # 客户端使用三轴统一倍率内接布局包围盒；选择模型时按同一口径比较缩放后的
+    # 留白，而不是比较原始 SKU 尺寸。相同比例的大小号模型因此具有相同主误差。
+    uniform_scale = min(
+        target / actual for actual, target in zip(asset_dimensions, target_dimensions, strict=True)
+    )
+    fitted_dimensions = tuple(actual * uniform_scale for actual in asset_dimensions)
+    proportional_error = sum(
+        abs(fitted - target) / target
+        for fitted, target in zip(
+            fitted_dimensions,
+            target_dimensions,
+            strict=True,
+        )
+    )
+    absolute_error = sum(
+        abs(actual - target)
+        for actual, target in zip(
+            asset_dimensions,
+            target_dimensions,
+            strict=True,
+        )
+    )
+    return (proportional_error, absolute_error)
 
 
 def _categories_for_instance(
@@ -160,7 +196,7 @@ def _categories_for_instance(
     hints = name_hints if name_hints is not None else NAME_HINTS_V1
     categories: list[str] = []
     if style_kit:
-        sets = (style_kit.get("furniture_sets_by_room") or {})
+        sets = style_kit.get("furniture_sets_by_room") or {}
         # living_room / bedroom 等
         room_key = "living_room" if "living" in room_type or "厅" in room_type else None
         if room_key is None and ("bed" in room_type or "卧" in room_type):
@@ -241,8 +277,9 @@ def resolve_slot_binding(
     """单 slot 资产匹配（编译器与 layout 共用同一事实源）。
 
     asset_id 命中则精确绑定（不允许重绑）；否则按 名称/StyleKit/role 类别 +
-    尺寸误差 排序选首个 ready 资产。layout 时点 context.style_kit_config 可为
-    None（用户未选风格），仅用于 2D 展示，不代表最终编译结果。
+    默认朝向校正后的等比内接误差排序选首个 ready 资产。layout 时点
+    context.style_kit_config 可为 None（用户未选风格），仅用于 2D 展示，不代表
+    最终编译结果。
     """
     style_kit = context.style_kit_config
     category_map = context.category_map
@@ -333,8 +370,7 @@ def resolve_furniture_bindings(
                         code=CompileIssueCode.ASSET_NOT_READY.value,
                         severity=CompileIssueSeverity.WARNING,
                         message=(
-                            f"exact asset_id {item.asset_id!r} unavailable; "
-                            "no rebinding allowed"
+                            f"exact asset_id {item.asset_id!r} unavailable; no rebinding allowed"
                         ),
                         subject_id=item.slot_id,
                     )

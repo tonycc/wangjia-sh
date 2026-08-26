@@ -335,11 +335,15 @@ def _build_design(
             name=item.name,
             role=item.role,
             asset_id=(
-                bindings[item.slot_id].asset_id if item.slot_id in bindings else None
+                bindings[item.slot_id].asset_id
+                if item.slot_id in bindings
+                else item.asset_id
             ),
             resolution_status=(
                 FurnitureResolutionStatus.RESOLVED
-                if item.slot_id in bindings and bindings[item.slot_id].resolved
+                if (
+                    item.slot_id in bindings and bindings[item.slot_id].resolved
+                ) or (item.slot_id not in bindings and item.asset_id is not None)
                 else FurnitureResolutionStatus.UNRESOLVED
             ),
             x_mm=item.x_mm,
@@ -353,7 +357,7 @@ def _build_design(
             default_orientation_deg=(
                 bindings[item.slot_id].default_orientation_deg
                 if item.slot_id in bindings
-                else 0.0
+                else item.default_orientation_deg
             ),
             source=_furniture_source(item.slot_id, user_override_slot_ids),
         )

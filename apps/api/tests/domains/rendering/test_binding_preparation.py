@@ -201,6 +201,11 @@ def test_prepare_persists_snapshot_and_issues_token(db_session, monkeypatch) -> 
     assert rec["design_asset_id"] == "a1"
     assert rec["derivation_job_id"] is not None
     assert rec.get("default_orientation_deg") == 0.0
+    assert (
+        rec["asset_width_mm"],
+        rec["asset_depth_mm"],
+        rec["asset_height_mm"],
+    ) == (2000.0, 900.0, 800.0)
     # 快照不存签名 URL；artifact_hashes 为内部 hash
     assert all(isinstance(v, (str, type(None))) for v in rec["artifact_hashes"].values())
 
@@ -658,14 +663,14 @@ def test_prepare_uses_user_layout_override(db_session, monkeypatch) -> None:
 
     captured: dict = {}
 
-    real_solve = bp.solve_room_layout
+    real_solve = bp.solve_model_aware_room_layout
 
-    def spy_solve(room, **kwargs):
+    def spy_solve(room, structure_hash, **kwargs):
         captured["fixed_items"] = kwargs.get("fixed_items")
         captured["layout_revision"] = kwargs.get("layout_revision")
-        return real_solve(room, **kwargs)
+        return real_solve(room, structure_hash, **kwargs)
 
-    monkeypatch.setattr(bp, "solve_room_layout", spy_solve)
+    monkeypatch.setattr(bp, "solve_model_aware_room_layout", spy_solve)
 
     service = BindingPreparationService(db_session)
     snapshot, _ = service.prepare(

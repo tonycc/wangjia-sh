@@ -43,13 +43,15 @@ from app.domains.rendering.furniture_layout import (
     kitchen_hint_from_rooms,
     layout_structure_hash,
     rebuild_fixed_items,
-    solve_room_layout,
     validate_layout,
 )
 from app.domains.rendering.structure_validation import structure_snapshot_source
-from app.domains.scene_compiler.assets import resolve_slot_binding
 from app.domains.scene_compiler.binding_context import build_binding_resolver_context
 from app.domains.scene_compiler.catalog import load_ready_design_assets
+from app.domains.scene_compiler.model_aware_layout import (
+    solve_model_aware_room_layout,
+)
+from app.domains.scene_compiler.schemas import DesignAssetBinding
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.schemas import (
@@ -666,19 +668,36 @@ class FloorPlanService:
             else:
                 override_stale = True  # 结构变更,旧覆盖失效 → 回退求解器布局
 
+        # 资产元数据决定布局几何，与是否配置 URL 签名存储无关；存储仅影响绑定出参。
+        ready_assets = load_ready_design_assets(
+            self.db_session,
+            tenant_id=tenant_id,
+        )
+        binding_context = build_binding_resolver_context(
+            self.db_session,
+            tenant_id=tenant_id,
+            style_template_id=None,
+        )
+
         rooms: list[RoomLayoutView] = []
+        selected_bindings: dict[str, DesignAssetBinding] = {}
         kitchen_hint = kitchen_hint_from_rooms(model.rooms)  # 客餐一体空间的餐区靠厨房
         for room in model.rooms:
             if len(room.polygon) < 3:
                 continue
-            layout = solve_room_layout(
-                room, structure_hash,
+            result = solve_model_aware_room_layout(
+                room,
+                structure_hash,
                 room_label=room.name or room.room_type,
+                ready_assets=ready_assets,
+                context=binding_context,
                 layout_revision=revision,
                 openings=model.openings,
                 fixed_items=fixed_by_room.get(room.id),
                 kitchen_hint=kitchen_hint,
             )
+            layout = result.layout
+            selected_bindings.update(result.bindings_by_slot)
             rooms.append(RoomLayoutView(
                 room_id=room.id,
                 room_label=room.name or room.room_type,
@@ -694,9 +713,7 @@ class FloorPlanService:
 
         asset_bindings = self._resolve_layout_asset_bindings(
             rooms,
-            structure_snapshot_id=snapshot_id,
-            layout_revision=revision,
-            tenant_id=tenant_id,
+            selected_bindings=selected_bindings,
         )
         return StructureLayoutResponse(
             structure_snapshot_id=snapshot_id, structure_hash=structure_hash,
@@ -709,43 +726,18 @@ class FloorPlanService:
         self,
         rooms: list[RoomLayoutView],
         *,
-        structure_snapshot_id: str,
-        layout_revision: int,
-        tenant_id: str,
+        selected_bindings: dict[str, DesignAssetBinding],
     ) -> list[LayoutAssetBinding]:
-        """按 slot 解析 2D 展示用资产绑定；无 design_model_storage 时跳过(不阻塞布局)。
+        """下发求解时已钉定的资产；无模型存储时跳过 URL 签名。
 
-        与编译 manifest 共用 resolve_slot_binding 事实源;layout 时点 style_kit=None
-        (用户可能未选风格),结果仅供 2D,可能与最终 manifest 偏差(见计划 P1-4)。
+        layout 时点没有 style_kit；最终渲染会用实际风格再次执行同一模型感知求解。
         """
         if self.design_model_storage is None:
             return []
-        ready_assets = load_ready_design_assets(
-            self.db_session, tenant_id=tenant_id
-        )
-        # layout 无风格展示口径：显式 null style，但加载动态类别映射/名称提示，
-        # 避免租户自定义类别在布局页退化到静态规则（#5 规格 §4.2）。
-        context = build_binding_resolver_context(
-            self.db_session,
-            tenant_id=tenant_id,
-            style_template_id=None,
-        )
         bindings: list[LayoutAssetBinding] = []
         for room in rooms:
-            room_type = room.room_label or ""
             for item in room.items:
-                binding = resolve_slot_binding(
-                    slot_id=item.slot_id,
-                    name=item.name,
-                    role=item.role,
-                    asset_id=None,
-                    width_mm=float(item.width_mm),
-                    depth_mm=float(item.depth_mm),
-                    height_mm=float(item.height_mm),
-                    room_type=room_type,
-                    ready_assets=ready_assets,
-                    context=context,
-                )
+                binding = selected_bindings[item.slot_id]
                 bindings.append(
                     LayoutAssetBinding(
                         slot_id=binding.slot_id,

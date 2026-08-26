@@ -248,7 +248,7 @@ def test_binding_set_token_parse() -> None:
 
 
 def test_binding_recipe_version_bumped() -> None:
-    assert BINDING_RECIPE_VERSION == "binding-recipe-v2"
+    assert BINDING_RECIPE_VERSION == "binding-recipe-v3"
 
 
 def test_compile_input_hash_context_only_drift() -> None:

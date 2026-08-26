@@ -26,7 +26,7 @@ from app.domains.styles.style_kit import (
 
 BINDING_RESOLVER_CONTEXT_SCHEMA_VERSION = "binding-resolver-context-v2"
 # 解析规则版本：resolver 选择逻辑或上下文口径变化时递增，纳入摘要。
-BINDING_RECIPE_VERSION = "binding-recipe-v2"
+BINDING_RECIPE_VERSION = "binding-recipe-v3"
 
 
 class BindingContextError(ValueError):

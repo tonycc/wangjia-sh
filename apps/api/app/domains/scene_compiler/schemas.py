@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 COMPILER_VERSION = "scene-compiler-v11"
 GEOMETRY_RULES_VERSION = "scene-geometry-v3"
-ASSET_MATCH_RULES_VERSION = "scene-asset-match-v6"
+ASSET_MATCH_RULES_VERSION = "scene-asset-match-v7"
 GLB_WRITER_VERSION = "scene-glb-writer-v2"
 MANIFEST_SCHEMA_VERSION: Literal[1] = 1
 ARTIFACT_KIND_PREVIEW = "preview"

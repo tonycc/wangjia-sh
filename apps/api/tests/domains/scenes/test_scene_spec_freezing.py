@@ -95,6 +95,50 @@ def test_create_job_binds_snapshot_per_scene(
         assert spec.metadata.structure_snapshot_id == orm_job.structure_snapshot_id
 
 
+def test_create_job_freezes_model_aware_dimensions_from_prepare(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """冻结必须恢复 prepare 钉定资产的朝向后比例，而不是再跑通用目录尺寸。"""
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    seed_ready_asset(
+        db_session,
+        tenant_id=DEFAULT_TENANT_ID,
+        asset_id="storage-rotated",
+        code="storage-rotated",
+        name="储物柜",
+        semantic_category="storage",
+        width_mm=2000.0,
+        depth_mm=1000.0,
+        height_mm=800.0,
+        default_orientation_deg=90.0,
+    )
+    service, _queue = build_service(db_session)
+    job = service.create_render_job(
+        user.id,
+        prepared_create_request(db_session, service, user.id),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    scene = _orm_scenes(db_session, job.id)[0]
+    assert scene.scene_spec_snapshot_id is not None
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    furniture = next(
+        item
+        for item in spec.design.furniture_instances
+        if item.asset_id == "storage-rotated"
+    )
+
+    assert furniture.width_mm / furniture.depth_mm == pytest.approx(
+        0.5,
+        abs=0.002,
+    )
+    assert furniture.default_orientation_deg == 90.0
+
+
 def test_create_job_freezes_style_kit_and_ignores_later_template_edits(
     db_session: Session,
     user: db_models.User,

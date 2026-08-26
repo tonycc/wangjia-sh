@@ -362,6 +362,7 @@ class RenderBindingPreparationSnapshot(TimestampMixin, Base):
     resolver_context_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     # [{slot_id, room_id, status, reason_code, design_asset_id,
     #   design_asset_version_id, derivation_job_id, profile_hash,
+    #   asset_width_mm, asset_depth_mm, asset_height_mm, default_orientation_deg,
     #   binding_result_hash, artifact_hashes{purpose/variant: hash}}]
     slot_bindings_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     structure_room_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)

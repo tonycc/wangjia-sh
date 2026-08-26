@@ -34,16 +34,17 @@ from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.furniture_layout import (
     kitchen_hint_from_rooms,
     layout_structure_hash,
-    solve_room_layout,
 )
 from app.domains.rendering.structure_validation import structure_snapshot_source
-from app.domains.scene_compiler.assets import resolve_slot_binding
 from app.domains.scene_compiler.binding_context import (
     build_binding_resolver_context,
     compute_binding_result_hash,
 )
 from app.domains.scene_compiler.canonical import canonical_json_bytes, sha256_hex
 from app.domains.scene_compiler.catalog import load_ready_design_assets
+from app.domains.scene_compiler.model_aware_layout import (
+    solve_model_aware_room_layout,
+)
 
 # prepare 快照有效期（提交窗口）：过期 token fail-closed，提示重新 prepare。
 PREPARATION_TTL = timedelta(minutes=30)
@@ -143,29 +144,19 @@ class BindingPreparationService:
 
         slot_records: list[dict] = []
         for room in selected:
-            layout = solve_room_layout(
+            result = solve_model_aware_room_layout(
                 room,
-                structure_hash=structure_hash,
+                structure_hash,
                 room_label=room.name or room.room_type,
+                ready_assets=ready_assets,
+                context=context,
                 layout_revision=layout_revision,
                 openings=spatial_model.openings,
                 fixed_items=fixed_by_room.get(room.id) or None,
                 kitchen_hint=kitchen_hint,
             )
-            room_type = room.name or room.room_type or ""
-            for item in layout.items:
-                binding = resolve_slot_binding(
-                    slot_id=item.slot_id,
-                    name=item.name,
-                    role=item.role,
-                    asset_id=None,
-                    width_mm=float(item.width_mm),
-                    depth_mm=float(item.depth_mm),
-                    height_mm=float(item.height_mm),
-                    room_type=room_type,
-                    ready_assets=ready_assets,
-                    context=context,
-                )
+            for item in result.layout.items:
+                binding = result.bindings_by_slot[item.slot_id]
                 slot_records.append(self._slot_record(room.id, binding, tenant_id))
 
         binding_set_hash = self._compute_binding_set_hash(
@@ -385,6 +376,9 @@ class BindingPreparationService:
             "artifact_hashes": {},
             "preview_lod_path": None,
             "default_orientation_deg": 0.0,
+            "asset_width_mm": binding.width_mm if resolved else None,
+            "asset_depth_mm": binding.depth_mm if resolved else None,
+            "asset_height_mm": binding.height_mm if resolved else None,
         }
         if not resolved:
             return record

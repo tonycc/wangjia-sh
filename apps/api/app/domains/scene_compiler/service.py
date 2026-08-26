@@ -16,7 +16,6 @@ from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.furniture_layout import (
     kitchen_hint_from_rooms,
     layout_structure_hash,
-    solve_room_layout,
 )
 from app.domains.rendering.perspective import (
     CameraPlacementError,
@@ -38,6 +37,9 @@ from app.domains.scene_compiler.compiler import (
     CompileError,
     compile_preview_scene,
     compute_compile_input_hash_for_drift,
+)
+from app.domains.scene_compiler.model_aware_layout import (
+    solve_model_aware_room_layout,
 )
 from app.domains.scene_compiler.models import CompiledSceneArtifact
 from app.domains.scene_compiler.schemas import (
@@ -283,15 +285,27 @@ class SceneCompilerService:
         )
         fixed_items = fixed_by_room.get(target_room.id) or []
         kitchen_hint = kitchen_hint_from_rooms(spatial_model.rooms)
-        layout = solve_room_layout(
+        ready_assets = load_ready_design_assets(
+            self.db_session,
+            tenant_id=tenant_id,
+        )
+        binding_context = build_binding_resolver_context(
+            self.db_session,
+            tenant_id=tenant_id,
+            style_template_id=None,
+        )
+        layout_result = solve_model_aware_room_layout(
             target_room,
-            structure_hash=structure_hash,
+            structure_hash,
             room_label=target_room.name or target_room.room_type,
+            ready_assets=ready_assets,
+            context=binding_context,
             layout_revision=layout_revision,
             openings=spatial_model.openings,
             fixed_items=fixed_items or None,
             kitchen_hint=kitchen_hint,
         )
+        layout = layout_result.layout
         known_slots = {item.slot_id for item in layout.items}
         user_override_slot_ids = frozenset(
             item.slot_id for item in fixed_items if item.slot_id in known_slots

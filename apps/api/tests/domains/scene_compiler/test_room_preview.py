@@ -13,6 +13,7 @@ from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.scene_compiler.service import SceneCompilerService
+from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from tests.helpers.ai_models import seed_default_ai_model
@@ -166,6 +167,16 @@ def test_room_preview_recompiles_when_catalog_changes(
     assert second.artifact_id != first.artifact_id
     assert second.manifest.asset_bindings_hash != first.manifest.asset_bindings_hash
     assert second.manifest.furniture_bindings[0].status == "resolved"
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=second.scene_spec_snapshot_id,
+    )
+    furniture = spec.design.furniture_instances[0]
+    assert furniture.asset_id == "cab-1"
+    assert furniture.width_mm / furniture.depth_mm == pytest.approx(
+        2000 / 900,
+        abs=0.002,
+    )
 
 
 def test_room_preview_unknown_room_404(db_session: Session, user: db_models.User) -> None:

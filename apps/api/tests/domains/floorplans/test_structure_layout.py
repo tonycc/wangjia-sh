@@ -208,7 +208,7 @@ def test_saved_living_override_refreshes_dimensions_from_current_catalog(
     assert (saved_sofa.x_mm, saved_sofa.y_mm) == (old_sofa.x_mm, old_sofa.y_mm)
     assert saved_sofa.orientation_deg == old_sofa.orientation_deg
     assert (saved_sofa.width_mm, saved_sofa.depth_mm, saved_sofa.height_mm) == (
-        4800, 1150, 930,
+        3410, 1395, 1240,
     )
 
 
@@ -345,6 +345,108 @@ def test_layout_bindings_resolved_with_signed_plan_2d(db_session, monkeypatch) -
     assert sofa.plan_2d.purpose == "plan_2d"
     assert sofa.plan_2d.uri.startswith("https://cdn/assets/plan_2d.webp")
     assert "assets/plan_2d.webp" in storage.signed  # 确认走了签名路径
+
+
+def test_layout_reflows_with_bound_model_real_dimensions(db_session, monkeypatch) -> None:
+    """深沙发组合模型先按真实比例放大，再由求解器更新中心点和碰撞。"""
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    seed_ready_asset(
+        db_session,
+        tenant_id=DEFAULT_TENANT_ID,
+        asset_id="asset-sofa",
+        code="sofa",
+        with_optional=True,
+        width_mm=3519.6501,
+        depth_mm=2564.9101,
+        height_mm=960.5402,
+    )
+
+    resp = _layout_service(db_session, _FakeStorage()).get_structure_layout("snap1")
+    sofa = next(item for item in resp.rooms[0].items if item.name == "沙发")
+
+    assert (sofa.width_mm, sofa.depth_mm, sofa.height_mm) == (2840, 2070, 775)
+
+
+def test_layout_uses_dimensions_after_default_orientation(db_session, monkeypatch) -> None:
+    """90° 资产应先交换宽深再求解，且不能依赖 URL 签名存储是否存在。"""
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    seed_ready_asset(
+        db_session,
+        tenant_id=DEFAULT_TENANT_ID,
+        asset_id="asset-rotated-sofa",
+        code="rotated-sofa",
+        width_mm=2000.0,
+        depth_mm=1000.0,
+        height_mm=800.0,
+        default_orientation_deg=90.0,
+    )
+
+    resp = _service(db_session).get_structure_layout("snap1")
+    sofa = next(item for item in resp.rooms[0].items if item.name == "沙发")
+
+    assert sofa.width_mm / sofa.depth_mm == pytest.approx(0.5, abs=0.002)
+    assert resp.asset_bindings == []
+
+
+def test_layout_keeps_initial_asset_binding_after_model_reflow(
+    db_session, monkeypatch
+) -> None:
+    """最终尺寸变化即使更接近另一资产，也必须继续下发求解时钉定的资产。"""
+    _seed_snapshot(db_session)
+    _mock_model(
+        monkeypatch,
+        SpatialModel(
+            rooms=[RoomGeometry(
+                id="r1",
+                name="客厅",
+                room_type="living_room",
+                area=57.6,
+                polygon=[
+                    Point2D(0, 0),
+                    Point2D(9000, 0),
+                    Point2D(9000, 6400),
+                    Point2D(0, 6400),
+                ],
+            )],
+            walls=[],
+            openings=[],
+            structural_elements=[],
+        ),
+    )
+    seed_ready_asset(
+        db_session,
+        tenant_id=DEFAULT_TENANT_ID,
+        asset_id="asset-a",
+        code="asset-a",
+        width_mm=1496.0,
+        depth_mm=1364.0,
+        height_mm=1242.0,
+    )
+    seed_ready_asset(
+        db_session,
+        tenant_id=DEFAULT_TENANT_ID,
+        asset_id="asset-b",
+        code="asset-b",
+        width_mm=2918.0,
+        depth_mm=3215.0,
+        height_mm=643.0,
+    )
+
+    resp = _layout_service(db_session, _FakeStorage()).get_structure_layout("snap1")
+    sofa_item = next(item for item in resp.rooms[0].items if item.name == "沙发")
+    sofa_binding = next(
+        binding
+        for binding in resp.asset_bindings
+        if binding.slot_id == sofa_item.slot_id
+    )
+
+    assert sofa_binding.design_asset_id == "asset-a"
+    assert sofa_item.width_mm / sofa_item.depth_mm == pytest.approx(
+        1496 / 1364,
+        abs=0.002,
+    )
 
 
 def test_layout_bindings_skipped_without_storage(db_session, monkeypatch) -> None:

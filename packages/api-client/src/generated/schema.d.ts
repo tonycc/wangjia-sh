@@ -3259,7 +3259,7 @@ export interface components {
             preview_lod2?: components["schemas"]["LodBinding"] | null;
             /**
              * Match Rule Version
-             * @default scene-asset-match-v6
+             * @default scene-asset-match-v7
              */
             match_rule_version: string;
             /** Derivation Job Id */
@@ -4362,7 +4362,7 @@ export interface components {
             geometry_rules_version: string;
             /**
              * Asset Match Rules Version
-             * @default scene-asset-match-v6
+             * @default scene-asset-match-v7
              */
             asset_match_rules_version: string;
             /**

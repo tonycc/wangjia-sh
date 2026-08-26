@@ -48,7 +48,16 @@ def _lod() -> ReadyLod:
     )
 
 
-def _asset(asset_id: str, code: str, category: str, width: float, depth: float) -> ReadyDesignAsset:
+def _asset(
+    asset_id: str,
+    code: str,
+    category: str,
+    width: float,
+    depth: float,
+    *,
+    height: float = 500,
+    default_orientation_deg: float = 0,
+) -> ReadyDesignAsset:
     lod = _lod()
     return ReadyDesignAsset(
         id=asset_id,
@@ -57,8 +66,8 @@ def _asset(asset_id: str, code: str, category: str, width: float, depth: float) 
         semantic_category=category,
         width_mm=width,
         depth_mm=depth,
-        height_mm=500,
-        default_orientation_deg=0,
+        height_mm=height,
+        default_orientation_deg=default_orientation_deg,
         preview_lod=lod,
         render_lod=lod,
     )
@@ -117,3 +126,45 @@ def test_bed_still_matches_bed_asset() -> None:
     )
     assert binding.status == "resolved"
     assert binding.semantic_category == "bed"
+
+
+def test_size_ranking_uses_oriented_uniform_model_proportions() -> None:
+    """候选排序应选择旋转后比例匹配者，而不是原始尺寸看似接近者。"""
+
+    raw_size_match_but_wrong_after_rotation = _asset(
+        "asset-wrong",
+        "sofa-a",
+        "sofa",
+        2200,
+        900,
+        height=800,
+        default_orientation_deg=90,
+    )
+    double_size_but_correct_after_rotation = _asset(
+        "asset-correct",
+        "sofa-b",
+        "sofa",
+        1800,
+        4400,
+        height=1600,
+        default_orientation_deg=90,
+    )
+
+    binding = resolve_slot_binding(
+        slot_id="living:primary:0",
+        name="沙发",
+        role="primary",
+        asset_id=None,
+        width_mm=2200,
+        depth_mm=900,
+        height_mm=800,
+        room_type="客厅",
+        ready_assets=[
+            raw_size_match_but_wrong_after_rotation,
+            double_size_but_correct_after_rotation,
+        ],
+        context=_no_style_context(),
+    )
+
+    assert binding.status == "resolved"
+    assert binding.design_asset_id == "asset-correct"
