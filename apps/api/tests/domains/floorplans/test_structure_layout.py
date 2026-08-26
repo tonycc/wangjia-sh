@@ -169,6 +169,49 @@ def test_save_layout_override_then_get_applies_it(db_session, monkeypatch) -> No
     assert anon.layout_revision == 0 and anon.override_stale is False
 
 
+def test_saved_living_override_refreshes_dimensions_from_current_catalog(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    model = SpatialModel(
+        rooms=[RoomGeometry(
+            id="r1", name="客餐厅", room_type="living_room", area=57.6,
+            polygon=[
+                Point2D(0, 0), Point2D(9000, 0),
+                Point2D(9000, 6400), Point2D(0, 6400),
+            ],
+        )],
+        walls=[], openings=[], structural_elements=[],
+    )
+    _mock_model(monkeypatch, model)
+    service = _service(db_session)
+    baseline = service.get_structure_layout("snap1")
+    sofa = next(item for room in baseline.rooms for item in room.items if item.name == "沙发")
+    old_sofa = sofa.model_copy(update={
+        "width_mm": 2200,
+        "depth_mm": 900,
+        "height_mm": 800,
+    })
+
+    saved = service.save_layout_override(
+        "snap1",
+        "user1",
+        SaveLayoutOverrideRequest(
+            rooms=[RoomLayoutOverrideInput(room_id="r1", items=[old_sofa])],
+        ),
+    )
+    saved_sofa = next(
+        item for room in saved.rooms for item in room.items if item.name == "沙发"
+    )
+
+    assert (saved_sofa.x_mm, saved_sofa.y_mm) == (old_sofa.x_mm, old_sofa.y_mm)
+    assert saved_sofa.orientation_deg == old_sofa.orientation_deg
+    assert (saved_sofa.width_mm, saved_sofa.depth_mm, saved_sofa.height_mm) == (
+        4800, 1150, 930,
+    )
+
+
 def test_save_rejects_out_of_bounds_layout(db_session, monkeypatch) -> None:
     _seed_snapshot(db_session)
     _mock_model(monkeypatch, _living_room_model())
