@@ -193,6 +193,8 @@ class FurnitureLayoutOverride(TimestampMixin, Base):
         ForeignKey("structure_snapshots.id"), nullable=False
     )
     structure_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # 用户覆盖只对创建它的求解器目录/规则版本有效；升级后保留行但不再钉住旧布局。
+    solver_version: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     layout_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     overrides: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 

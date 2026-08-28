@@ -1,7 +1,18 @@
+import re
 from pathlib import Path
+
+from app.domains.rendering.cp_sat_layout import LAYOUT_REQUEST_DEADLINE_SECONDS
 
 ROOT = Path(__file__).resolve().parents[4]
 COMPOSE = ROOT / "infra/production/docker-compose.yml"
+
+
+def test_layout_solver_deadline_precedes_reverse_proxy_timeout() -> None:
+    nginx = (ROOT / "infra/production/nginx/default.conf").read_text(encoding="utf-8")
+    match = re.search(r"proxy_read_timeout\s+(\d+)s;", nginx)
+
+    assert match is not None
+    assert LAYOUT_REQUEST_DEADLINE_SECONDS + 10 < int(match.group(1))
 
 
 def test_production_compose_requires_immutable_images_and_migration_gate() -> None:
@@ -12,7 +23,7 @@ def test_production_compose_requires_immutable_images_and_migration_gate() -> No
     assert "entrypoint: []" in source
     # P1-a：预切换迁移用固定、不可覆盖的 expand 服务（不删列）
     assert "migration-expand:" in source
-    assert '"upgrade", "260825_prep_cleanup_idx"' in source
+    assert '"upgrade", "260827_layout_solver_ver"' in source
     # 应用部署链路 depends_on 只能依赖 expand 服务
     assert "migration-expand:" in source
     assert "minio-init:" in source
@@ -35,7 +46,7 @@ def test_migration_targets_are_fixed_and_not_overridable() -> None:
     # 不再存在可被覆盖的 ALEMBIC_UPGRADE_TARGET
     assert "ALEMBIC_UPGRADE_TARGET" not in source
     # expand 固定不删列、contract 固定删列 revision、head 供 restore
-    assert '"upgrade", "260825_prep_cleanup_idx"' in source
+    assert '"upgrade", "260827_layout_solver_ver"' in source
     assert '"upgrade", "260823_drop_legacy_cover_fk"' in source
     assert '"upgrade", "head"' in source  # 仅 migration-head（restore 专用）
     # 删列 revision 只出现在 migration-contract 服务
@@ -102,7 +113,7 @@ def test_contract_migration_is_separate_post_drain_step() -> None:
     """P1-1/P1-b：删列 contract migration 独立、固定目标、含身份/排空/preflight 门禁。"""
     compose = COMPOSE.read_text(encoding="utf-8")
     # 应用部署路径的 expand 目标不是删列 revision
-    assert '"upgrade", "260825_prep_cleanup_idx"' in compose
+    assert '"upgrade", "260827_layout_solver_ver"' in compose
     script = ROOT / "infra/production/scripts/run-contract-migration.sh"
     assert script.exists()
     body = script.read_text(encoding="utf-8")
@@ -113,6 +124,18 @@ def test_contract_migration_is_separate_post_drain_step() -> None:
     # P1-b：发布身份与运行镜像校验 + preflight 门禁
     assert "API_IMAGE" in body and "docker inspect" in body
     assert "contract_preflight.py" in body and "--require-clean" in body
+
+
+def test_layout_solver_column_stays_on_non_destructive_expand_branch() -> None:
+    """布局覆盖新增列可随应用部署，且最终仍汇合为单一 migration head。"""
+    migrations = ROOT / "apps/api/app/db/migrations/versions"
+    expand = (migrations / "260827_layout_solver_ver.py").read_text(encoding="utf-8")
+    merge = (migrations / "260827_merge_layout_solver.py").read_text(encoding="utf-8")
+
+    assert 'down_revision: str | None = "260825_prep_cleanup_idx"' in expand
+    assert "260823_drop_legacy_cover_fk" not in expand
+    assert '"260826_merge_cover_fk_prep_idx"' in merge
+    assert '"260827_layout_solver_ver"' in merge
 
 
 def test_contract_script_drain_confirmation_precedes_final_preflight() -> None:

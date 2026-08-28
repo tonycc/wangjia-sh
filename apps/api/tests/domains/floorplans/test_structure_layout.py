@@ -20,6 +20,7 @@ from app.domains.floorplans.service import (
     LayoutValidationError,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+from app.domains.rendering.cp_sat_layout import LayoutSolverError
 
 
 @pytest.fixture
@@ -71,6 +72,9 @@ def test_get_structure_layout_returns_solved_layout(db_session, monkeypatch) -> 
 
     assert resp.structure_snapshot_id == "snap1"
     assert resp.structure_hash and resp.schema_version >= 1
+    assert resp.solver_type == "cp_sat_shapely"
+    assert resp.catalog_version >= 13
+    assert resp.ruleset_version >= 11
     assert len(resp.rooms) == 1
     room = resp.rooms[0]
     assert room.room_id == "r1" and room.room_label == "客厅"
@@ -79,6 +83,8 @@ def test_get_structure_layout_returns_solved_layout(db_session, monkeypatch) -> 
     assert all(item.slot_id.startswith("r1:") for item in room.items)
     assert len(room.polygon) == 4  # 房间局部多边形(供俯视图 + 客户端校验)
     assert min(p[0] for p in room.polygon) == 0  # 局部坐标:原点在 min 角
+    assert room.actual_coverage >= room.target_coverage
+    assert len(room.skipped_details) == len(room.skipped)
     dumped = room.model_dump()
     assert "camera_viewport" not in dumped
     assert "camera_selection_reason_code" not in dumped
@@ -169,6 +175,105 @@ def test_save_layout_override_then_get_applies_it(db_session, monkeypatch) -> No
     assert anon.layout_revision == 0 and anon.override_stale is False
 
 
+def test_dragging_sofa_preserves_other_furniture_positions(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    model = SpatialModel(
+        rooms=[RoomGeometry(
+            id="r1", name="客餐厅", room_type="living_room", area=57.6,
+            polygon=[
+                Point2D(0, 0), Point2D(9000, 0),
+                Point2D(9000, 6400), Point2D(0, 6400),
+            ],
+        )],
+        walls=[], openings=[], structural_elements=[],
+    )
+    _mock_model(monkeypatch, model)
+    service = _service(db_session)
+    baseline = service.get_structure_layout("snap1")
+    room = baseline.rooms[0]
+    sofa = next(item for item in room.items if item.name == "沙发")
+    previous_positions = {
+        item.slot_id: (item.x_mm, item.y_mm)
+        for item in room.items
+        if item.slot_id != sofa.slot_id
+    }
+
+    saved = service.save_layout_override(
+        "snap1",
+        "user1",
+        SaveLayoutOverrideRequest(
+            rooms=[RoomLayoutOverrideInput(
+                room_id="r1",
+                items=[sofa.model_copy(update={"x_mm": sofa.x_mm + 100.0})],
+            )],
+        ),
+    )
+    saved_room = saved.rooms[0]
+
+    assert sum(item.name == "座椅" for item in saved_room.items) == 2
+    assert {
+        item.slot_id: (item.x_mm, item.y_mm)
+        for item in saved_room.items
+        if item.slot_id != sofa.slot_id
+    } == previous_positions
+
+
+def test_save_layout_override_rolls_back_when_solver_fails(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    request = _sofa_override(service)
+    real_get_layout = service.get_structure_layout
+    call_count = 0
+
+    def fail_after_flush(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return real_get_layout(*args, **kwargs)
+        raise LayoutSolverError(
+            "LAYOUT_SOLVER_TIMEOUT",
+            "家具布局计算超时，请稍后重试",
+            room_id="r1",
+            retryable=True,
+        )
+
+    monkeypatch.setattr(service, "get_structure_layout", fail_after_flush)
+
+    with pytest.raises(LayoutSolverError):
+        service.save_layout_override("snap1", "user1", request)
+
+    assert call_count == 2
+    assert db_session.query(db_models.FurnitureLayoutOverride).count() == 0
+
+
+def test_stale_revision_is_rejected_before_layout_solver_runs(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    stale_request = _sofa_override(service)
+    service.save_layout_override("snap1", "user1", stale_request)
+
+    def fail_if_called(*_args, **_kwargs):
+        raise AssertionError("版本冲突应在整屋求解前返回")
+
+    monkeypatch.setattr(service, "get_structure_layout", fail_if_called)
+
+    with pytest.raises(LayoutRevisionConflictError) as exc_info:
+        service.save_layout_override("snap1", "user1", stale_request)
+
+    assert exc_info.value.actual == 1
+
+
 def test_saved_living_override_refreshes_dimensions_from_current_catalog(
     db_session,
     monkeypatch,
@@ -208,7 +313,7 @@ def test_saved_living_override_refreshes_dimensions_from_current_catalog(
     assert (saved_sofa.x_mm, saved_sofa.y_mm) == (old_sofa.x_mm, old_sofa.y_mm)
     assert saved_sofa.orientation_deg == old_sofa.orientation_deg
     assert (saved_sofa.width_mm, saved_sofa.depth_mm, saved_sofa.height_mm) == (
-        3410, 1395, 1240,
+        3190, 1305, 1160,
     )
 
 
@@ -253,6 +358,28 @@ def test_override_marked_stale_after_structure_change(db_session, monkeypatch) -
     assert stale.layout_revision == 0  # 失效覆盖不报版本
     stale_sofa = next(i for r in stale.rooms for i in r.items if i.name == "沙发")
     assert (stale_sofa.x_mm, stale_sofa.y_mm) != (2500.0, 2000.0)  # 回退求解器布局
+
+
+def test_override_marked_stale_after_solver_upgrade_and_can_be_replaced(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    service.save_layout_override("snap1", "user1", _sofa_override(service))
+    override = db_session.query(db_models.FurnitureLayoutOverride).one()
+    override.solver_version = "legacy-solver"
+    db_session.commit()
+
+    stale = service.get_structure_layout("snap1", user_id="user1")
+    assert stale.override_stale is True
+    assert stale.layout_revision == 0
+
+    replacement = _sofa_override(service)
+    saved = service.save_layout_override("snap1", "user1", replacement)
+    assert saved.override_stale is False
+    assert saved.layout_revision == 1
 
 
 def test_parent_snapshot_override_is_stale_for_derived_structure(
@@ -348,7 +475,7 @@ def test_layout_bindings_resolved_with_signed_plan_2d(db_session, monkeypatch) -
 
 
 def test_layout_reflows_with_bound_model_real_dimensions(db_session, monkeypatch) -> None:
-    """深沙发组合模型先按真实比例放大，再由求解器更新中心点和碰撞。"""
+    """深沙发保持真实比例，但受品类尺度上限约束后再参与碰撞求解。"""
     _seed_snapshot(db_session)
     _mock_model(monkeypatch, _living_room_model())
     seed_ready_asset(
@@ -365,7 +492,9 @@ def test_layout_reflows_with_bound_model_real_dimensions(db_session, monkeypatch
     resp = _layout_service(db_session, _FakeStorage()).get_structure_layout("snap1")
     sofa = next(item for item in resp.rooms[0].items if item.name == "沙发")
 
-    assert (sofa.width_mm, sofa.depth_mm, sofa.height_mm) == (2840, 2070, 775)
+    # 沿墙客餐布局采用 15% 家具本体下限后，可选择更大的等比档位；三轴仍由
+    # 同一模型倍率产生，不能为了贴墙分别拉伸。
+    assert (sofa.width_mm, sofa.depth_mm, sofa.height_mm) == (2073, 1511, 566)
 
 
 def test_layout_uses_dimensions_after_default_orientation(db_session, monkeypatch) -> None:
@@ -386,7 +515,7 @@ def test_layout_uses_dimensions_after_default_orientation(db_session, monkeypatc
     resp = _service(db_session).get_structure_layout("snap1")
     sofa = next(item for item in resp.rooms[0].items if item.name == "沙发")
 
-    assert sofa.width_mm / sofa.depth_mm == pytest.approx(0.5, abs=0.002)
+    assert sofa.width_mm / sofa.depth_mm == pytest.approx(2.0, abs=0.002)
     assert resp.asset_bindings == []
 
 

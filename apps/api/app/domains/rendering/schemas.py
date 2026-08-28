@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
@@ -26,6 +26,42 @@ class RenderSceneStatus(StrEnum):
     RENDERING = "RENDERING"
     SUCCEEDED = "SUCCEEDED"
     FAILED = "FAILED"
+
+
+class MessageErrorResponse(BaseModel):
+    """仅含安全提示文字的标准 HTTP 错误响应。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    detail: str
+
+
+class StructuredErrorDetail(BaseModel):
+    """带稳定错误码的通用响应明细。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    message: str
+
+
+class StructuredErrorResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    detail: StructuredErrorDetail
+
+
+class LayoutSolverErrorDetail(StructuredErrorDetail):
+    """CP-SAT/Shapely 布局失败的统一公开契约。"""
+
+    room_id: str | None
+    retryable: bool
+
+
+class LayoutSolverErrorResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    detail: LayoutSolverErrorDetail
 
 
 class RenderRoomNameOverride(BaseModel):

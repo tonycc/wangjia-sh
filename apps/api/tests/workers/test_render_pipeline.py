@@ -217,7 +217,7 @@ def create_render_job(
             db_session,
             orm_job,
             scene,
-            camera_xy=((-17800.0, -1700.0), (-14500.0, 500.0)),
+            camera_xy=None,
             render_mode="edit",
         )
     return job.id

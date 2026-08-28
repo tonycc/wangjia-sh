@@ -28,7 +28,13 @@ from app.domains.rendering.furniture_layout import (
     layout_structure_hash,
     solve_room_layout,
 )
-from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION, CameraXY
+from app.domains.rendering.perspective import (
+    CAMERA_CONTRACT_VERSION,
+    CameraXY,
+    camera_for_room,
+    camera_obstacles_for_layout,
+    structural_camera_obstacles,
+)
 from app.domains.rendering.prompt import (
     RENDER_PROMPT_TEMPLATE_HASH,
     RENDER_PROMPT_TEMPLATE_VERSION,
@@ -63,7 +69,7 @@ def freeze_scene_for_test(
     job: db_models.RenderJob,
     scene: db_models.RenderScene,
     *,
-    camera_xy: CameraXY,
+    camera_xy: CameraXY | None,
     camera_eye_height_mm: float = 1600.0,
     camera_target_height_mm: float = 1000.0,
     camera_fov_horizontal_deg: float = 65.0,
@@ -92,6 +98,25 @@ def freeze_scene_for_test(
         room_label=scene.room_type or room.name,
     )
     size_contract = render_size_contract()
+    if camera_xy is None:
+        # 与生产相机选择共用避障逻辑。家具目录放大后固定测试坐标可能落入家具，
+        # 管线测试关注状态机而非某个历史坐标，因此自动选取并继续严格校验安全点。
+        camera = camera_for_room(
+            room,
+            size_contract.logical_viewport[0],
+            size_contract.logical_viewport[1],
+            eye_height=camera_eye_height_mm / 1000.0,
+            fov_deg=camera_fov_horizontal_deg,
+            obstacles=[
+                *camera_obstacles_for_layout(layout),
+                *structural_camera_obstacles(model, room),
+            ],
+        )
+        camera_xy = (
+            (camera.eye[0] * 1000.0, camera.eye[2] * 1000.0),
+            (camera.target[0] * 1000.0, camera.target[2] * 1000.0),
+        )
+        camera_target_height_mm = camera_eye_height_mm * 0.8
     size_payload = size_contract.to_dict()
     size_hash = hashlib.sha256(
         json.dumps(

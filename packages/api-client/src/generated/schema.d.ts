@@ -3991,6 +3991,53 @@ export interface components {
             /** Byte Size */
             byte_size: number;
         };
+        /** LayoutSkippedItemView */
+        LayoutSkippedItemView: {
+            /** Slot Id */
+            slot_id: string;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * LayoutSolverErrorDetail
+         * @description CP-SAT/Shapely 布局失败的统一公开契约。
+         */
+        LayoutSolverErrorDetail: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Room Id */
+            room_id: string | null;
+            /** Retryable */
+            retryable: boolean;
+        };
+        /** LayoutSolverErrorResponse */
+        LayoutSolverErrorResponse: {
+            detail: components["schemas"]["LayoutSolverErrorDetail"];
+        };
+        /** LayoutValidationErrorDetail */
+        LayoutValidationErrorDetail: {
+            /** Message */
+            message: string;
+            /** Violations */
+            violations: components["schemas"]["LayoutValidationViolationView"][];
+        };
+        /** LayoutValidationErrorResponse */
+        LayoutValidationErrorResponse: {
+            detail: components["schemas"]["LayoutValidationErrorDetail"];
+        };
+        /** LayoutValidationViolationView */
+        LayoutValidationViolationView: {
+            /** Slot Id */
+            slot_id: string;
+            /** Kind */
+            kind: string;
+            /** Message */
+            message: string;
+        };
         /** LodBinding */
         LodBinding: {
             /** Lod Id */
@@ -4184,6 +4231,14 @@ export interface components {
         MembershipsResponse: {
             /** Members */
             members: components["schemas"]["MemberInfo"][];
+        };
+        /**
+         * MessageErrorResponse
+         * @description 仅含安全提示文字的标准 HTTP 错误响应。
+         */
+        MessageErrorResponse: {
+            /** Detail */
+            detail: string;
         };
         /** ModuleAccessItem */
         ModuleAccessItem: {
@@ -5479,6 +5534,12 @@ export interface components {
             items: components["schemas"]["FurnitureItemView"][];
             /** Skipped */
             skipped?: string[];
+            /** Skipped Details */
+            skipped_details?: components["schemas"]["LayoutSkippedItemView"][];
+            /** Actual Coverage */
+            actual_coverage: number;
+            /** Target Coverage */
+            target_coverage: number;
         };
         /** RoomPreviewArtifactRequest */
         RoomPreviewArtifactRequest: {
@@ -5640,6 +5701,12 @@ export interface components {
             structure_hash: string;
             /** Schema Version */
             schema_version: number;
+            /** Solver Type */
+            solver_type: string;
+            /** Catalog Version */
+            catalog_version: number;
+            /** Ruleset Version */
+            ruleset_version: number;
             /** Rooms */
             rooms: components["schemas"]["RoomLayoutView"][];
             /**
@@ -5694,6 +5761,20 @@ export interface components {
             edit_operations?: {
                 [key: string]: unknown;
             }[] | null;
+        };
+        /**
+         * StructuredErrorDetail
+         * @description 带稳定错误码的通用响应明细。
+         */
+        StructuredErrorDetail: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** StructuredErrorResponse */
+        StructuredErrorResponse: {
+            detail: components["schemas"]["StructuredErrorDetail"];
         };
         /**
          * StyleCoverResponse
@@ -7843,13 +7924,22 @@ export interface operations {
                     "application/json": components["schemas"]["StructureLayoutResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
                 };
             };
         };
@@ -7880,13 +7970,22 @@ export interface operations {
                     "application/json": components["schemas"]["StructureLayoutResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["LayoutValidationErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
                 };
             };
         };
@@ -9197,13 +9296,22 @@ export interface operations {
                     "application/json": components["schemas"]["PrepareRenderResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["StructuredErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
                 };
             };
         };
@@ -9233,13 +9341,22 @@ export interface operations {
                     "application/json": components["schemas"]["RenderJob"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["MessageErrorResponse"] | components["schemas"]["StructuredErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
                 };
             };
         };
@@ -9400,13 +9517,22 @@ export interface operations {
                     "application/json": components["schemas"]["CompiledPreviewArtifactResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["StructuredErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
                 };
             };
         };
@@ -9437,13 +9563,22 @@ export interface operations {
                     "application/json": components["schemas"]["CompiledPreviewArtifactResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["StructuredErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
                 };
             };
         };

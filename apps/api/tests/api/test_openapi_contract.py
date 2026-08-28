@@ -107,3 +107,54 @@ def test_openapi_exposes_wall_editing_contract() -> None:
     assert "ROOM_SELF_INTERSECTION" in components["WallEditErrorCode"]["enum"]
     assert "409" in paths[edit_path]["post"]["responses"]
     assert "422" in paths[edit_path]["post"]["responses"]
+
+
+def test_openapi_exposes_layout_solver_error_contract_on_all_entrypoints() -> None:
+    schema = app.openapi()
+    components = schema["components"]["schemas"]
+    detail = components["LayoutSolverErrorDetail"]
+
+    assert set(detail["required"]) == {
+        "code",
+        "message",
+        "retryable",
+        "room_id",
+    }
+
+    routes = [
+        ("get", "/api/v1/structure-snapshots/{snapshot_id}/layout"),
+        ("put", "/api/v1/structure-snapshots/{snapshot_id}/layout"),
+        (
+            "post",
+            "/api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare",
+        ),
+        ("post", "/api/v1/render-jobs"),
+        (
+            "put",
+            "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/preview-artifact",
+        ),
+        (
+            "post",
+            "/api/v1/structure-snapshots/{structure_snapshot_id}/preview-artifact",
+        ),
+    ]
+    for method, path in routes:
+        responses = schema["paths"][path][method]["responses"]
+        assert "LayoutSolverErrorResponse" in str(responses["422"])
+        assert "LayoutSolverErrorResponse" in str(responses["503"])
+
+
+def test_openapi_exposes_layout_solver_identity_and_quality_diagnostics() -> None:
+    components = app.openapi()["components"]["schemas"]
+    response = components["StructureLayoutResponse"]
+    room = components["RoomLayoutView"]
+
+    assert {
+        "solver_type",
+        "catalog_version",
+        "ruleset_version",
+    }.issubset(response["required"])
+    assert {"actual_coverage", "target_coverage"}.issubset(room["required"])
+    assert room["properties"]["skipped_details"]["items"]["$ref"] == (
+        "#/components/schemas/LayoutSkippedItemView"
+    )

@@ -721,3 +721,48 @@ def test_create_render_job_route_maps_build_failed_freeze_error_to_500(
     finally:
         context.restore_delay()
         app.dependency_overrides.clear()
+
+
+def test_create_render_job_route_exposes_layout_solver_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.domains.scenes.freezing import SceneSpecFreezeError
+
+    context = build_render_job_route_context()
+    monkeypatch.setattr(
+        "app.domains.rendering.service.freeze_job_scenes",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            SceneSpecFreezeError(
+                "LAYOUT_SOLVER_TIMEOUT",
+                "家具布局计算超时，请稍后重试",
+                room_id="room-1",
+                retryable=True,
+            )
+        ),
+    )
+    try:
+        session = login(context.client)
+        structure_snapshot_id, token = prepare_render_binding(context.client, session)
+        response = context.client.post(
+            "/api/v1/render-jobs",
+            headers=user_auth_headers(session),
+            json={
+                "plan_id": "kjl-sz-sunshine-a2",
+                "style_template_id": "style-modern-minimal",
+                "structure_snapshot_id": structure_snapshot_id,
+                "binding_preparation_token": token,
+                **user_camera_payload(),
+            },
+        )
+        assert response.status_code == 503
+        assert response.json()["detail"] == {
+            "code": "LAYOUT_SOLVER_TIMEOUT",
+            "message": "家具布局计算超时，请稍后重试",
+            "room_id": "room-1",
+            "retryable": True,
+        }
+        with context.session_factory() as db:
+            assert db.scalar(select(func.count()).select_from(db_models.RenderJob)) == 0
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()

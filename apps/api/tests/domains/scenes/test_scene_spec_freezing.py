@@ -133,10 +133,10 @@ def test_create_job_freezes_model_aware_dimensions_from_prepare(
     )
 
     assert furniture.width_mm / furniture.depth_mm == pytest.approx(
-        0.5,
+        2.0,
         abs=0.002,
     )
-    assert furniture.default_orientation_deg == 90.0
+    assert furniture.default_orientation_deg == 180.0
 
 
 def test_create_job_freezes_style_kit_and_ignores_later_template_edits(
@@ -725,6 +725,8 @@ def test_obsolete_override_slots_do_not_fail_create_job(
     pinned = baseline.items[0]
 
     obsolete_slot = f"{room.id}:legacy_removed:0"
+    from app.domains.rendering.furniture_layout import LAYOUT_SOLVER_VERSION
+
     db_session.add(
         db_models.FurnitureLayoutOverride(
             id="ov-obsolete-slots",
@@ -732,6 +734,7 @@ def test_obsolete_override_slots_do_not_fail_create_job(
             user_id=user.id,
             structure_snapshot_id=orm_job.structure_snapshot_id,
             structure_hash=structure_hash,
+            solver_version=LAYOUT_SOLVER_VERSION,
             layout_revision=2,
             overrides={
                 room.id: [

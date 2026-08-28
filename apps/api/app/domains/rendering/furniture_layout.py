@@ -5,15 +5,26 @@
 的占位框 + 房间局部坐标 + 朝向,可 JSON 序列化、可覆盖
 (为阶段五 LI 用户拖拽调整摆位预埋:稳定 slot_id + 版本 + 结构绑定防错套)。
 
-求解保持确定性：先按房间面积计算家具模型目标尺寸，再按门窗、厨房方向和语义家具组完成
-客餐分区、靠墙摆位与中心家具落位；任何大规格无解时回退标准规格。
+求解保持确定性：先按房间面积与模型原始比例生成离散候选，再由 CP-SAT 全局选择
+家具组合，并用 Shapely 对旋转后的真实占位多边形做边界、门区和碰撞校验。旧启发式
+实现仅保留作迁移对照，不在生产入口中回退调用。
 """
 
 import hashlib
 import math
+import time
 from dataclasses import dataclass, field, replace
 
+from shapely.geometry import Point, Polygon
+from shapely.geometry.base import BaseGeometry
+
 from app.domains.rendering.control_maps import RoomGeometry
+from app.domains.rendering.cp_sat_layout import (
+    DEFAULT_SOLVE_TIMEOUT_SECONDS,
+    CpSatPlacementCandidate,
+    LayoutSolverError,
+    select_layout_candidates,
+)
 
 # role-based catalog:规范化房间键 → [(家具, role)]。目录属于几何求解器的生产输入，
 # 与已退役的文字版 furniture_plan 解耦后在本模块单一维护。
@@ -25,7 +36,16 @@ FURNITURE_CATALOG: dict[str, list[tuple[str, str]]] = {
         ("餐桌", "central"),
         ("餐边柜", "storage"),
     ],
+    "客餐厅": [
+        ("沙发", "primary"),
+        ("电视柜", "storage"),
+        ("茶几", "central"),
+        ("餐桌", "central"),
+        ("餐边柜", "storage"),
+    ],
     "卧室": [("床", "primary"), ("床头柜", "storage"), ("衣柜", "storage")],
+    "主卧": [("床", "primary"), ("床头柜", "storage"), ("衣柜", "storage")],
+    "次卧": [("床", "primary"), ("床头柜", "storage"), ("衣柜", "storage")],
     "儿童房": [
         ("儿童床", "primary"),
         ("书桌", "desk"),
@@ -50,12 +70,23 @@ def _normalize_room_key(label: str) -> str:
     normalized = text.lower()
     if "儿童" in text or "children" in normalized or "kid" in normalized:
         return "儿童房"
-    if "客餐" in text or "客厅" in text or "起居" in text or "living" in normalized:
+    if "客餐" in text or "living_dining" in normalized or "living dining" in normalized:
+        return "客餐厅"
+    if "客厅" in text or "起居" in text or "living" in normalized:
         return "客厅"
     if "餐" in text or "dining" in normalized:
         return "餐厅"
     if "书房" in text or "study" in normalized or "office" in normalized:
         return "书房"
+    if "主卧" in text or "master_bedroom" in normalized or "master bedroom" in normalized:
+        return "主卧"
+    if (
+        "次卧" in text
+        or "客卧" in text
+        or "guest_bedroom" in normalized
+        or "guest bedroom" in normalized
+    ):
+        return "次卧"
     if "卧" in text or "bedroom" in normalized:
         return "卧室"
     if "厨" in text or "kitchen" in normalized:
@@ -76,8 +107,10 @@ def _normalize_room_key(label: str) -> str:
 
 
 SCHEMA_VERSION = 1
-CATALOG_VERSION = 12  # 绑定模型的真实长宽高比例进入布局尺寸与旧摆位迁移
-RULESET_VERSION = 9  # 模型比例候选、等比回退、碰撞与卧室家具组统一求解
+CATALOG_VERSION = 14  # 大空间优先补充功能模块，不再用重复主家具填充覆盖率
+RULESET_VERSION = 20  # 紧凑厨卫共享通行净空，小卧室采用分级衣柜操作净空
+SOLVER_TYPE = "cp_sat_shapely"
+LAYOUT_SOLVER_VERSION = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
 
 # 家具模型基准占位尺寸(mm):name -> (width 面宽, depth 进深, height 高)
 FURNITURE_DIMENSIONS: dict[str, tuple[int, int, int]] = {
@@ -110,17 +143,51 @@ FurnitureModelDimensions = tuple[float, float, float]
 _MAX_BOUND_MODEL_HEIGHT_MM = 2600.0
 # 真实模型长宽比与目录语义足迹可能差异很大。允许适度溢出以提升视觉占比，但任一
 # 水平轴不得超过当前目录候选的 1.8 倍，避免浅柜/长凳在长墙空间被 cover 放大数倍。
-_MAX_BOUND_MODEL_AXIS_OVERFLOW = 1.8
+_MAX_BOUND_MODEL_AXIS_OVERFLOW = 1.30
+
+# 绑定模型可以因原始包围盒比例与品类基准不同而无法同时填满三个目标轴。此时仍只
+# 使用统一倍率，但最终实际包围盒不得突破品类的功能尺度上限；大空间通过组合家具
+# 增加密度，不能继续把床、沙发或柜体放大成“建筑构件”。
+_MODEL_MAX_DIMENSIONS: dict[str, tuple[int, int, int]] = {
+    "沙发": (3200, 1800, 1200),
+    "茶几": (1800, 1000, 750),
+    "电视柜": (2800, 650, 900),
+    "床": (2600, 2400, 1100),
+    "床头柜": (750, 650, 850),
+    "衣柜": (2600, 900, 2600),
+    "儿童床": (1600, 2400, 1100),
+    "书桌": (1800, 900, 1100),
+    "书架": (1600, 600, 2600),
+    "座椅": (1100, 1100, 1300),
+    "餐桌": (2400, 1400, 1200),
+    # 当前通用餐边柜资产本体高约 2.31 m；高度上限过低会因统一倍率把平面占地
+    # 一并压到 1.2 m × 0.2 m。允许高柜形态后仍保持三轴同倍率，不拉伸模型。
+    "餐边柜": (2200, 700, 2400),
+    "橱柜": (3000, 850, 1200),
+    "灶台": (1100, 850, 1200),
+    "水槽": (1200, 850, 1200),
+    "马桶": (750, 1100, 1200),
+    "洗手台": (1400, 800, 1200),
+    "淋浴": (1400, 1400, 2400),
+    "休闲椅": (1100, 1100, 1300),
+    "洗衣机": (900, 900, 1200),
+    "鞋柜": (1800, 650, 1800),
+    "挂衣架": (1800, 900, 2400),
+    "储物柜": (1600, 800, 2400),
+}
 
 # 空间画像：(模型原始尺寸参考面积㎡, 最小/最大线性系数, 目标家具占地率)。
 # 面积平方根给出连续线性系数；若预测占比低于目标，再在上限内二分增大。
 # 目标是视觉密度而非真实 SKU；同一件家具的宽、深、高始终使用相同线性系数。
 _ADAPTIVE_ROOM_PROFILES: dict[str, tuple[float, float, float, float]] = {
-    "客厅": (12.0, 1.00, 2.40, 0.25),
+    "客厅": (12.0, 1.00, 2.20, 0.18),
+    "客餐厅": (12.0, 1.00, 2.20, 0.18),
     "卧室": (10.0, 1.00, 1.55, 0.30),
+    "主卧": (14.0, 1.00, 1.45, 0.28),
+    "次卧": (9.0, 1.00, 1.35, 0.27),
     "儿童房": (8.0, 1.00, 1.65, 0.28),
     "书房": (7.0, 1.00, 1.80, 0.18),
-    "餐厅": (8.0, 1.00, 2.00, 0.24),
+    "餐厅": (8.0, 1.00, 1.70, 0.18),
     "厨房": (6.0, 1.00, 2.00, 0.24),
     "卫生间": (4.0, 1.00, 1.45, 0.25),
     "阳台": (4.0, 1.00, 1.70, 0.22),
@@ -133,8 +200,8 @@ _ADAPTIVE_ROOM_PROFILES: dict[str, tuple[float, float, float, float]] = {
 # 单件家具保持原始长宽高比例时的最大线性倍率。达到上限后通过补充模块增加空间密度，
 # 不再把一件家具放大到接近墙高或穿过相邻墙体。
 _ADAPTIVE_ITEM_MAX_SCALES: dict[str, float] = {
-    "沙发": 1.55,
-    "茶几": 1.65,
+    "沙发": 1.45,
+    "茶几": 1.45,
     "电视柜": 1.55,
     "床": 1.20,
     "床头柜": 1.30,
@@ -143,7 +210,7 @@ _ADAPTIVE_ITEM_MAX_SCALES: dict[str, float] = {
     "书桌": 1.35,
     "书架": 1.20,
     "座椅": 1.30,
-    "餐桌": 1.45,
+    "餐桌": 1.35,
     "餐边柜": 1.50,
     "橱柜": 1.30,
     "灶台": 1.15,
@@ -158,19 +225,37 @@ _ADAPTIVE_ITEM_MAX_SCALES: dict[str, float] = {
     "储物柜": 1.25,
 }
 
+# 同一品类在不同空间中的合理上限不同；主卧需要明显区别于次卧，但所有三轴仍使用
+# 同一个倍率，不能通过分别拉伸宽/深来制造“变大”的假象。
+_ROOM_ITEM_MAX_SCALES: dict[tuple[str, str], float] = {
+    ("主卧", "床"): 1.25,
+    ("主卧", "床头柜"): 1.30,
+    ("主卧", "衣柜"): 1.20,
+    ("次卧", "床"): 1.15,
+    ("次卧", "衣柜"): 1.20,
+}
+
 # 大空间达到单件合理尺度后，用现有模型补足组合密度；避免把一个模型无限拉长。
 # 餐椅仍由餐桌组合模型/语义足迹表达，不新增独立 SKU 或契约类型。
 _SUPPLEMENTAL_MODULES: dict[str, tuple[tuple[float, str, str], ...]] = {
     "客厅": (
         (30.0, "座椅", "central"),
-        (48.0, "座椅", "central"),
-        (48.0, "沙发", "primary"),
+        (45.0, "座椅", "central"),
+    ),
+    "客餐厅": (
+        (30.0, "座椅", "central"),
+        (45.0, "座椅", "central"),
     ),
     "卧室": ((14.0, "床头柜", "storage"),),
+    "主卧": (
+        (14.0, "床头柜", "storage"),
+        (18.0, "书桌", "desk"),
+    ),
+    "次卧": ((14.0, "床头柜", "storage"),),
     "书房": ((12.0, "书架", "storage"),),
     "餐厅": ((12.0, "餐边柜", "storage"),),
     "厨房": ((10.0, "橱柜", "fixture"),),
-    "阳台": ((8.0, "休闲椅", "central"), (10.0, "休闲椅", "central")),
+    "阳台": ((6.0, "休闲椅", "central"), (10.0, "休闲椅", "central")),
     "玄关": ((6.0, "鞋柜", "storage"),),
     "衣帽间": ((8.0, "储物柜", "storage"), (12.0, "储物柜", "storage")),
     "储物间": ((5.0, "储物柜", "storage"), (8.0, "储物柜", "storage")),
@@ -179,9 +264,45 @@ _SUPPLEMENTAL_MODULES: dict[str, tuple[tuple[float, str, str], ...]] = {
 
 _WALL_ROLES = frozenset({"primary", "desk", "storage", "fixture"})  # 靠墙
 _WALL_GAP_MM = 50.0  # 家具与墙间隙
+_SOFA_BACK_GAP_MM = 0.0  # 沙发后沿与墙线重合
+_BED_HEADBOARD_GAP_MM = 0.0  # 床头后沿与墙线重合
 _SCAN_STEP_MM = 100.0  # 沿墙扫描步长
-_DOOR_CLEARANCE_MM = 800.0  # 门洞前通道深(OPT2-2:≥0.8m 不压门)
+_DOOR_CLEARANCE_MM = 900.0  # 门洞前净空深度；同时覆盖常见平开门扇范围
+_DOOR_LATERAL_CLEARANCE_MM = 100.0
+_NON_PASSAGE_OPENING_SILL_MM = 150.0  # 高门槛推拉扇不作为地面通行口计算
 _OPENING_WALL_THRESHOLD_MM = 300.0  # 开口归属墙的中点距离阈值
+# 凹形卧室的入口常位于窄走廊/转角处。只保留门扇回转矩形会允许床组
+# 紧贴门框，数值上不碰撞却把进入主空间的通道完全堵住。只对明显凹房扩大
+# 650 mm 转身区，标准矩形小卧室仍使用原门区，避免过度约束。
+_BEDROOM_ENTRY_TURN_CLEARANCE_MM = 650.0
+_CONCAVE_ROOM_AREA_THRESHOLD_MM2 = 500_000.0
+
+# 实际选中家具的最低占地率。该约束在 CP-SAT 内计算，不再相信“目录全部能放下”的
+# 求解前预测；不满足时明确失败，禁止输出过度空旷的半成品。
+_MINIMUM_SELECTED_COVERAGE: dict[str, float] = {
+    "客厅": 0.16,
+    # 沙发、餐桌都沿墙后，客餐分区与门洞会保留更大连续动线；15% 是家具本体
+    # 足迹下限（不把通道净空虚算为家具），尺寸评分仍优先选择可行的大规格组合。
+    "客餐厅": 0.15,
+    "卧室": 0.26,
+    "主卧": 0.24,
+    "次卧": 0.25,
+    "儿童房": 0.25,
+    "书房": 0.16,
+    "餐厅": 0.15,
+    "厨房": 0.21,
+    "卫生间": 0.21,
+    "阳台": 0.13,
+    "玄关": 0.10,
+    "衣帽间": 0.16,
+    "储物间": 0.12,
+    "其他": 0.08,
+}
+
+# 目录理论足迹并不等于几何上可同时摆放的足迹（靠墙、门区与功能距离还会继续
+# 压缩可行域）。最低占地率最多取目录理论上限的这一比例，避免在超大卫生间、
+# 狭长阳台等非典型空间中要求有限家具目录覆盖一个不可能达到的固定百分比。
+_CATALOG_CAPACITY_TARGET_RATIO = 0.80
 
 
 @dataclass(frozen=True)
@@ -226,6 +347,10 @@ class FurnitureLayout:
     ruleset_version: int = RULESET_VERSION
     layout_revision: int = 0
     skipped: list[str] = field(default_factory=list)  # 放不下的家具名
+    skipped_reasons: dict[str, str] = field(default_factory=dict)
+    actual_coverage: float = 0.0
+    target_coverage: float = 0.0
+    solver_type: str = SOLVER_TYPE
 
     def to_dict(self) -> dict:
         return {
@@ -241,9 +366,13 @@ class FurnitureLayout:
             },
             "catalog_version": self.catalog_version,
             "ruleset_version": self.ruleset_version,
+            "solver_type": self.solver_type,
             "layout_revision": self.layout_revision,
+            "actual_coverage": round(self.actual_coverage, 4),
+            "target_coverage": round(self.target_coverage, 4),
             "items": [item.to_dict() for item in self.items],
             "skipped": list(self.skipped),
+            "skipped_reasons": dict(self.skipped_reasons),
         }
 
 
@@ -286,18 +415,71 @@ def _centroid(polygon: list[tuple[float, float]]) -> tuple[float, float]:
 
 
 def _inward_normal(
-    a: tuple[float, float], b: tuple[float, float], centroid: tuple[float, float]
+    a: tuple[float, float],
+    b: tuple[float, float],
+    centroid: tuple[float, float],
+    room_geometry: BaseGeometry | None = None,
 ) -> tuple[float, float]:
-    """墙段 a→b 的单位法向,指向房间内侧(质心方向)。"""
+    """墙段 a→b 的单位内法向。
+
+    凹房的整体质心可能位于某段局部边界的外侧，仅用“朝向质心”会把
+    L 形入口墙的门区生成到房间外。CP-SAT 路径传入 Shapely 房间时，优先用
+    墙中点两侧的小步试探判定局部内侧；旧启发式对照路径仍可回退质心判定。
+    """
     dx, dy = b[0] - a[0], b[1] - a[1]
     length = math.hypot(dx, dy)
     if length < 1e-9:
         return 0.0, 0.0
     nx, ny = -dy / length, dx / length
     mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    if room_geometry is not None:
+        for probe_mm in (1.0, 10.0, 50.0):
+            positive_inside = room_geometry.covers(
+                Point(mid[0] + nx * probe_mm, mid[1] + ny * probe_mm)
+            )
+            negative_inside = room_geometry.covers(
+                Point(mid[0] - nx * probe_mm, mid[1] - ny * probe_mm)
+            )
+            if positive_inside != negative_inside:
+                return (nx, ny) if positive_inside else (-nx, -ny)
     if nx * (centroid[0] - mid[0]) + ny * (centroid[1] - mid[1]) < 0:
         nx, ny = -nx, -ny
     return nx, ny
+
+
+def _collapse_collinear_wall_vertices(
+    polygon: list[tuple[float, float]],
+) -> list[tuple[float, float]]:
+    """合并轮廓上连续共线的墙节点。
+
+    户型解析会在门窗端点处拆分外轮廓。若直接把每两个节点都当成独立墙段，
+    一面完整长墙会变成若干只有几百毫米的短墙，沙发和餐桌便无法生成靠墙
+    候选。门窗净空仍会在后续作为独立几何障碍过滤，因此这里可以安全恢复
+    连续墙面的真实长度。
+    """
+
+    points = list(polygon)
+    changed = True
+    while changed and len(points) > 3:
+        changed = False
+        for index, current in enumerate(points):
+            previous = points[index - 1]
+            following = points[(index + 1) % len(points)]
+            first = (current[0] - previous[0], current[1] - previous[1])
+            second = (following[0] - current[0], following[1] - current[1])
+            first_length = math.hypot(*first)
+            second_length = math.hypot(*second)
+            if first_length <= 1e-6 or second_length <= 1e-6:
+                del points[index]
+                changed = True
+                break
+            cross = first[0] * second[1] - first[1] * second[0]
+            dot = first[0] * second[0] + first[1] * second[1]
+            if abs(cross) <= first_length * second_length * 1e-8 and dot > 0:
+                del points[index]
+                changed = True
+                break
+    return points
 
 
 def _item_aabb(
@@ -341,6 +523,29 @@ def _dimensions(name: str) -> tuple[int, int, int]:
     return FURNITURE_DIMENSIONS.get(name, _DEFAULT_DIM)
 
 
+def align_model_dimensions_to_category(
+    name: str,
+    model_dimensions: FurnitureModelDimensions,
+) -> tuple[FurnitureModelDimensions, float]:
+    """把模型水平轴归一到品类语义，返回尺寸与附加 Y 轴旋转角。
+
+    部分资产的默认朝向元数据会把床长/宽、柜体面宽/进深对调。直接用该包围盒
+    求解会产生横床、深柜，并迫使 2D 层伪造另一套占地。这里只允许交换两个水平
+    轴，不改变任何轴的比例；调用方把返回的 90° 校正同步应用到模型朝向。
+    """
+
+    standard = FURNITURE_DIMENSIONS.get(name)
+    width, depth, height = model_dimensions
+    if standard is None or min(width, depth, height) <= 0:
+        return model_dimensions, 0.0
+    target_ratio = standard[0] / standard[1]
+    direct_error = abs(math.log((width / depth) / target_ratio))
+    swapped_error = abs(math.log((depth / width) / target_ratio))
+    if swapped_error + 1e-9 < direct_error:
+        return (depth, width, height), 90.0
+    return model_dimensions, 0.0
+
+
 def _round_dimension_mm(value: float, step: int) -> int:
     return max(step, int(math.floor(value / step + 0.5)) * step)
 
@@ -365,7 +570,11 @@ def _scaled_dimensions(
     standard = _dimensions(name)
     if room_key not in _ADAPTIVE_ROOM_PROFILES or name not in FURNITURE_DIMENSIONS:
         return standard
-    resolved_scale = min(area_scale, _ADAPTIVE_ITEM_MAX_SCALES.get(name, 1.25))
+    item_max_scale = _ROOM_ITEM_MAX_SCALES.get(
+        (room_key, name),
+        _ADAPTIVE_ITEM_MAX_SCALES.get(name, 1.25),
+    )
+    resolved_scale = min(area_scale, item_max_scale)
     return (
         _round_dimension_mm(standard[0] * resolved_scale, 1),
         _round_dimension_mm(standard[1] * resolved_scale, 1),
@@ -453,12 +662,32 @@ def _dimension_candidates(
             )
             if dimensions not in catalog_candidates:
                 catalog_candidates.append(dimensions)
+        # 仅作“核心组合否则无解”的紧凑回退。候选评分始终优先前面的目标大尺寸，
+        # 因此正常空间不会选小；门洞切割严重或净宽不足时，允许等比缩至 90%/80%，
+        # 仍保持三轴统一倍率，不会再次出现只拉长某一轴的模型变形。
+        for compact_scale in (0.90, 0.80):
+            dimensions = _scaled_dimensions(name, room_key, compact_scale)
+            if dimensions not in catalog_candidates:
+                catalog_candidates.append(dimensions)
 
     if model_dimensions is None or any(value <= 0 for value in model_dimensions):
         return catalog_candidates
 
-    model_width, model_depth, model_height = model_dimensions
-    maximum_model_scale = _MAX_BOUND_MODEL_HEIGHT_MM / model_height
+    aligned_dimensions, _orientation_correction = align_model_dimensions_to_category(
+        name,
+        model_dimensions,
+    )
+    model_width, model_depth, model_height = aligned_dimensions
+    category_max = _MODEL_MAX_DIMENSIONS.get(
+        name,
+        (_DEFAULT_DIM[0] * 2, _DEFAULT_DIM[1] * 2, _MAX_BOUND_MODEL_HEIGHT_MM),
+    )
+    maximum_model_scale = min(
+        _MAX_BOUND_MODEL_HEIGHT_MM / model_height,
+        category_max[0] / model_width,
+        category_max[1] / model_depth,
+        category_max[2] / model_height,
+    )
     model_scales: set[float] = set()
     for target_width, target_depth, _target_height in catalog_candidates:
         width_scale = target_width / model_width
@@ -495,7 +724,6 @@ def _resize_fixed_item_to_current_catalog(
     room_key: str,
     area_m2: float,
     polygon: list[tuple[float, float]],
-    room_box: tuple[float, float, float, float],
     *,
     area_scale: float | None = None,
     model_dimensions: FurnitureModelDimensions | None = None,
@@ -513,21 +741,16 @@ def _resize_fixed_item_to_current_catalog(
         area_scale=area_scale,
         model_dimensions=model_dimensions,
     )
+    room_geometry = Polygon(polygon)
     for width, depth, height in candidates:
-        aabb = _item_aabb(
-            item.x_mm,
-            item.y_mm,
-            width,
-            depth,
-            item.orientation_deg,
+        resized = replace(
+            item,
+            width_mm=width,
+            depth_mm=depth,
+            height_mm=height,
         )
-        if _within(aabb, room_box) and _polygon_contains_aabb(aabb, polygon):
-            return replace(
-                item,
-                width_mm=width,
-                depth_mm=depth,
-                height_mm=height,
-            )
+        if room_geometry.covers(_item_polygon(resized)):
+            return resized
     # 理论上旧覆盖已通过边界校验；若当前目标尺寸都放不下，保留原尺寸与位置。
     return item
 
@@ -537,7 +760,6 @@ def _resize_fixed_items_to_current_catalog(
     room_key: str,
     area_m2: float,
     polygon: list[tuple[float, float]],
-    room_box: tuple[float, float, float, float],
     model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
 ) -> list[FurnitureItem]:
     """迁移旧保存布局：位置/朝向是用户意图，尺寸由当前空间规则统一决定。"""
@@ -548,7 +770,6 @@ def _resize_fixed_items_to_current_catalog(
             room_key,
             area_m2,
             polygon,
-            room_box,
             area_scale=area_scale,
             model_dimensions=(model_dimensions_by_slot or {}).get(item.slot_id),
         )
@@ -601,6 +822,32 @@ def solve_room_layout(
     fixed_items: list[FurnitureItem] | None = None,
     kitchen_hint: tuple[float, float] | None = None,
     model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
+    deadline_monotonic: float | None = None,
+) -> FurnitureLayout:
+    """使用 CP-SAT 主求解器生成布局；失败直接抛错，不回退旧启发式算法。"""
+
+    return _solve_room_layout_cp_sat(
+        room,
+        structure_hash,
+        room_label=room_label,
+        layout_revision=layout_revision,
+        openings=openings,
+        fixed_items=fixed_items,
+        kitchen_hint=kitchen_hint,
+        model_dimensions_by_slot=model_dimensions_by_slot,
+        deadline_monotonic=deadline_monotonic,
+    )
+
+
+def _solve_room_layout_heuristic(
+    room: RoomGeometry,
+    structure_hash: str,
+    room_label: str | None = None,
+    layout_revision: int = 0,
+    openings: list | None = None,
+    fixed_items: list[FurnitureItem] | None = None,
+    kitchen_hint: tuple[float, float] | None = None,
+    model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
 ) -> FurnitureLayout:
     """求解单房间家具布局。确定性:同输入同输出(catalog 顺序 + 最长锚墙 + 固定扫描)。
 
@@ -608,9 +855,10 @@ def solve_room_layout(
     (凹房正确);无解逐件降级(记 skipped 而非失败)。
     LI-2 钉住重排:fixed_items(用户拖定的家具,按 slot_id)位置/朝向不动并作障碍；
     全空间尺寸按当前目录自动升级，其余件绕开重排。
-    RULESET 9 语义组:电视柜与沙发同轴、茶几放沙发正前;会客区远离厨房，餐桌向
+    旧 RULESET 9 语义组:电视柜与沙发同轴、茶几放沙发正前;会客区远离厨房，餐桌向
     厨房方向锚定(kitchen_hint=厨房质心世界坐标)、餐边柜就近餐桌;床头柜只放床侧，
     避免在卧室任意墙边形成孤立家具;无解回退通用策略。
+    仅保留为迁移期对照实现，生产入口不会调用本函数。
     按名称特判而非扩 role:slot_id 含 role,保持稳定以兼容已保存的用户覆盖。
     """
     label = room_label or room.name
@@ -629,7 +877,6 @@ def solve_room_layout(
         room_key,
         area_m2,
         polygon,
-        room_box,
         model_dimensions_by_slot,
     )
     fixed_by_slot = {item.slot_id: item for item in current_fixed_items}
@@ -821,6 +1068,1848 @@ def solve_room_layout(
         layout_revision=layout_revision,
         skipped=skipped,
     )
+
+
+_CP_CANDIDATE_STEP_MM = 150
+_CP_MAX_CANDIDATES_PER_DIMENSION = 36
+_CP_MAX_CANDIDATES_PER_SLOT = 144
+_CP_MAX_ANCHOR_CANDIDATES = 64
+_CP_MAX_DEPENDENT_CANDIDATES = 240
+_CP_MAX_WALL_SAMPLE_POSITIONS = 257
+_CP_MAX_CENTRAL_RADII = 160
+_CP_MAX_CANDIDATE_OPERATIONS = 3_000_000
+_CP_MAX_CANDIDATE_GENERATION_SECONDS = 15.0
+_CP_AREA_EPSILON = 1e-6
+_LIVING_DINING_MIN_ZONE_DISTANCE_MM = 2500.0
+_TV_MIN_CENTER_DISTANCE_MM = 1800.0
+# 沙发改为沿墙后，大客餐厅的对向电视墙可能超过 4.5 m；允许到 7 m，评分仍会优先
+# 选择接近 3.2 m 的组合，因此只在空间跨度确实较大时使用远端墙。
+_TV_MAX_CENTER_DISTANCE_MM = 7000.0
+_DINING_CLEARANCE_MM = 700.0
+_COMPACT_BED_WARDROBE_CLEARANCE_MM = 300.0
+_DINING_USE_CLEARANCE_MM = 450.0
+_WARDROBE_FRONT_CLEARANCE_MM = 500.0
+_COMPACT_WARDROBE_FRONT_CLEARANCE_MM = 300.0
+_COMPACT_BEDROOM_MAX_AREA_M2 = 7.5
+_KITCHEN_FRONT_CLEARANCE_MM = 400.0
+_BATH_FRONT_CLEARANCE_MM = 650.0
+_COMPACT_WET_ROOM_MAX_AREA_M2 = {
+    "厨房": 5.0,
+    "卫生间": 4.5,
+}
+_SHARED_CIRCULATION_SCORE_PENALTY = 900_000
+_KITCHEN_MAX_CLUSTER_DISTANCE_MM = 1300.0
+_KITCHEN_MIN_SINK_STOVE_DISTANCE_MM = 450.0
+
+
+@dataclass(frozen=True)
+class _LayoutSlot:
+    order: int
+    slot_id: str
+    name: str
+    role: str
+    dimensions: tuple[tuple[int, int, int], ...]
+    supplemental: bool
+    required: bool
+    zone: str
+
+
+@dataclass(frozen=True)
+class _CandidateDraft:
+    item: FurnitureItem
+    footprint: BaseGeometry
+    score: int
+    requires_candidate_id: str | None = None
+
+
+@dataclass(frozen=True)
+class _PlacementCandidate:
+    option: CpSatPlacementCandidate
+    item: FurnitureItem
+    footprint: BaseGeometry
+    use_clearance: BaseGeometry | None
+    bounds: tuple[float, float, float, float]
+
+
+@dataclass(frozen=True)
+class _AnchorChoice:
+    item: FurnitureItem
+    footprint: BaseGeometry
+    candidate_id: str | None
+
+
+@dataclass
+class _CandidateGenerationBudget:
+    """候选生成的确定性操作上限与墙钟兜底；耗尽时不允许使用半成品。"""
+
+    room_id: str
+    deadline: float
+    remaining_operations: int
+    operations_since_clock_check: int = 0
+
+    def consume(self, operations: int = 1) -> None:
+        self.remaining_operations -= operations
+        self.operations_since_clock_check += operations
+        if self.remaining_operations < 0:
+            self._raise_timeout()
+        if self.operations_since_clock_check >= 256:
+            self.operations_since_clock_check = 0
+            self.ensure_not_expired()
+
+    def ensure_not_expired(self) -> None:
+        if time.monotonic() >= self.deadline:
+            self._raise_timeout()
+
+    def _raise_timeout(self) -> None:
+        raise LayoutSolverError(
+            "LAYOUT_SOLVER_TIMEOUT",
+            "家具布局候选生成超时，请稍后重试",
+            room_id=self.room_id,
+            retryable=True,
+        )
+
+
+def _new_candidate_generation_budget(
+    room_id: str,
+    deadline_monotonic: float | None = None,
+) -> _CandidateGenerationBudget:
+    deadline = time.monotonic() + _CP_MAX_CANDIDATE_GENERATION_SECONDS
+    if deadline_monotonic is not None:
+        deadline = min(deadline, deadline_monotonic)
+    budget = _CandidateGenerationBudget(
+        room_id=room_id,
+        deadline=deadline,
+        remaining_operations=_CP_MAX_CANDIDATE_OPERATIONS,
+    )
+    budget.ensure_not_expired()
+    return budget
+
+
+def _remaining_cp_sat_seconds(
+    room_id: str,
+    deadline_monotonic: float | None,
+) -> float:
+    if deadline_monotonic is None:
+        return DEFAULT_SOLVE_TIMEOUT_SECONDS
+    remaining = deadline_monotonic - time.monotonic()
+    if remaining <= 0:
+        raise LayoutSolverError(
+            "LAYOUT_SOLVER_TIMEOUT",
+            "整套户型的家具布局计算超时，请稍后重试",
+            room_id=room_id,
+            retryable=True,
+        )
+    return min(DEFAULT_SOLVE_TIMEOUT_SECONDS, remaining)
+
+
+def _solve_room_layout_cp_sat(
+    room: RoomGeometry,
+    structure_hash: str,
+    room_label: str | None = None,
+    layout_revision: int = 0,
+    openings: list | None = None,
+    fixed_items: list[FurnitureItem] | None = None,
+    kitchen_hint: tuple[float, float] | None = None,
+    model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
+    deadline_monotonic: float | None = None,
+) -> FurnitureLayout:
+    """Shapely 生成合法候选，CP-SAT 在全房间候选中选择总体最优组合。"""
+
+    if len(room.polygon) < 3:
+        raise LayoutSolverError(
+            "LAYOUT_GEOMETRY_INVALID",
+            "空间边界不完整，无法生成家具布局",
+            room_id=room.id,
+        )
+
+    label = room_label or room.name
+    origin_x = min(point.x for point in room.polygon)
+    origin_y = min(point.y for point in room.polygon)
+    polygon = [(point.x - origin_x, point.y - origin_y) for point in room.polygon]
+    room_geometry = Polygon(polygon)
+    if not room_geometry.is_valid or room_geometry.area <= _CP_AREA_EPSILON:
+        raise LayoutSolverError(
+            "LAYOUT_GEOMETRY_INVALID",
+            "空间边界存在自交或面积无效，无法生成家具布局",
+            room_id=room.id,
+        )
+
+    room_box = _bbox(polygon)
+    geometry_centroid = room_geometry.centroid
+    if not room_geometry.covers(geometry_centroid):
+        geometry_centroid = room_geometry.representative_point()
+    centroid = (geometry_centroid.x, geometry_centroid.y)
+    room_key = _normalize_room_key(label)
+    reported_area_m2 = max(float(getattr(room, "area", 0.0) or 0.0), 0.0)
+    area_m2 = reported_area_m2 or _polygon_area_m2(polygon)
+    shared_wet_room_circulation = (
+        room_key in _COMPACT_WET_ROOM_MAX_AREA_M2
+        and area_m2 <= _COMPACT_WET_ROOM_MAX_AREA_M2[room_key]
+    )
+    catalog = _catalog_for_room(room_key, area_m2)
+    area_scale = _adaptive_area_scale(room_key, area_m2)
+    slots = _build_layout_slots(
+        room,
+        room_key,
+        area_m2,
+        area_scale,
+        catalog,
+        model_dimensions_by_slot or {},
+    )
+
+    resized_fixed_items = _resize_fixed_items_to_current_catalog(
+        list(fixed_items or []),
+        room_key,
+        area_m2,
+        polygon,
+        model_dimensions_by_slot,
+    )
+    known_slot_ids = {slot.slot_id for slot in slots}
+    fixed_by_slot = {
+        item.slot_id: item for item in resized_fixed_items if item.slot_id in known_slot_ids
+    }
+
+    wall_vertices = _collapse_collinear_wall_vertices(polygon)
+    wall_count = len(wall_vertices)
+    walls = [
+        (wall_vertices[index], wall_vertices[(index + 1) % wall_count])
+        for index in range(wall_count)
+    ]
+    anchor_wall = max(
+        range(wall_count),
+        key=lambda index: (math.dist(walls[index][0], walls[index][1]), -index),
+    )
+    ordered_walls = list(range(anchor_wall, wall_count)) + list(range(anchor_wall))
+    wall_window = [False] * wall_count
+    door_geometries: list[BaseGeometry] = []
+    door_midpoints: list[tuple[float, float]] = []
+    for opening in _localize_openings(openings or [], origin_x, origin_y):
+        wall_index = _nearest_wall(opening["mid"], walls)
+        if wall_index is None:
+            continue
+        if opening["kind"] == "window":
+            wall_window[wall_index] = True
+            continue
+        door_midpoints.append(opening["mid"])
+        door_geometries.append(
+            _door_clearance_geometry(
+                opening,
+                walls[wall_index],
+                centroid,
+                room_geometry,
+            )
+        )
+
+    bedroom_entry_geometries = _bedroom_entry_turn_geometries(
+        room_key,
+        room_geometry,
+        door_geometries,
+    )
+
+    fixed_geometries = {slot_id: _item_polygon(item) for slot_id, item in fixed_by_slot.items()}
+    fixed_use_clearances = [
+        clearance
+        for slot_id, item in fixed_by_slot.items()
+        if (
+            clearance := _item_use_clearance(
+                item,
+                fixed_geometries[slot_id],
+                room_key=room_key,
+                area_m2=area_m2,
+            )
+        )
+        is not None
+    ]
+    base_obstacles = [
+        *door_geometries,
+        *bedroom_entry_geometries,
+        *fixed_geometries.values(),
+        *fixed_use_clearances,
+    ]
+    use_clearance_obstacles = [
+        *([] if shared_wet_room_circulation else door_geometries),
+        *bedroom_entry_geometries,
+        *fixed_geometries.values(),
+    ]
+    shared_circulation_obstacles = door_geometries if shared_wet_room_circulation else []
+    local_kitchen = (
+        (kitchen_hint[0] - origin_x, kitchen_hint[1] - origin_y)
+        if kitchen_hint is not None
+        else None
+    )
+    living_anchor = (
+        _living_zone_anchor(centroid, local_kitchen, room_box)
+        if room_key in {"客厅", "客餐厅"}
+        else None
+    )
+    generation_budget = _new_candidate_generation_budget(
+        room.id,
+        deadline_monotonic,
+    )
+
+    candidates_by_slot: dict[str, list[_PlacementCandidate]] = {}
+    for slot in slots:
+        if slot.slot_id in fixed_by_slot:
+            candidates_by_slot[slot.slot_id] = []
+            continue
+
+        anchors = _dependent_anchor_choices(
+            slot,
+            slots,
+            fixed_by_slot,
+            fixed_geometries,
+            candidates_by_slot,
+        )
+        if slot.name in {"床头柜", "电视柜", "茶几", "餐边柜"} or (
+            slot.name == "座椅" and slot.zone == "living"
+        ):
+            drafts = _dependent_candidate_drafts(
+                slot,
+                anchors,
+                walls,
+                ordered_walls,
+                wall_window,
+                centroid,
+                room_geometry,
+                base_obstacles,
+                generation_budget,
+            )
+        elif slot.role in _WALL_ROLES or slot.name == "餐桌":
+            if slot.name == "沙发":
+                preferred_point = living_anchor or centroid
+            elif slot.name == "餐桌":
+                preferred_point = _central_layout_anchor(
+                    centroid,
+                    local_kitchen,
+                    room_box,
+                )
+            else:
+                preferred_point = centroid
+            drafts = _wall_candidate_drafts(
+                slot,
+                walls,
+                ordered_walls,
+                wall_window,
+                centroid,
+                room_geometry,
+                base_obstacles,
+                generation_budget,
+                preferred_point=preferred_point,
+                entrance_points=door_midpoints,
+            )
+        else:
+            central_anchor = _central_layout_anchor(
+                centroid,
+                local_kitchen if slot.name == "餐桌" else None,
+                room_box,
+            )
+            drafts = _central_candidate_drafts(
+                slot,
+                walls,
+                centroid,
+                central_anchor,
+                room_geometry,
+                base_obstacles,
+                generation_budget,
+            )
+        drafts = _filter_drafts_by_use_clearance(
+            drafts,
+            room_geometry,
+            use_clearance_obstacles,
+            generation_budget,
+            room_key=room_key,
+            area_m2=area_m2,
+            shared_circulation_obstacles=shared_circulation_obstacles,
+        )
+        candidates_by_slot[slot.slot_id] = _finalize_slot_candidates(
+            slot,
+            drafts,
+            room_key=room_key,
+            area_m2=area_m2,
+        )
+
+    all_candidates = [
+        candidate for slot in slots for candidate in candidates_by_slot.get(slot.slot_id, [])
+    ]
+    conflicts = _candidate_conflicts(
+        candidates_by_slot,
+        generation_budget,
+        room_key=room_key,
+        area_m2=area_m2,
+    )
+    generation_budget.ensure_not_expired()
+    required_slot_ids = frozenset(
+        slot.slot_id for slot in slots if slot.required and slot.slot_id not in fixed_by_slot
+    )
+    fixed_area_mm2 = sum(item.width_mm * item.depth_mm for item in fixed_by_slot.values())
+    target_coverage = _resolved_target_coverage(
+        room_key,
+        room_geometry.area,
+        slots,
+        fixed_by_slot,
+    )
+    if not required_slot_ids and not all_candidates:
+        # 极窄设备阳台等空间可能被唯一入口完全覆盖，且其
+        # 目录内家具全部为可选。此时空布局是完整解，不应让一个
+        # 非必需房间中止整套户型的生成。
+        target_coverage = min(
+            target_coverage,
+            fixed_area_mm2 / room_geometry.area,
+        )
+    minimum_selected_area_mm2 = max(
+        0,
+        math.ceil(room_geometry.area * target_coverage) - fixed_area_mm2,
+    )
+    selected_ids = select_layout_candidates(
+        [candidate.option for candidate in all_candidates],
+        conflicts,
+        room_id=room.id,
+        required_slot_ids=required_slot_ids,
+        minimum_selected_area_mm2=minimum_selected_area_mm2,
+        timeout_seconds=_remaining_cp_sat_seconds(room.id, deadline_monotonic),
+    )
+    selected_by_slot = {
+        candidate.item.slot_id: candidate
+        for candidate in all_candidates
+        if candidate.option.candidate_id in selected_ids
+    }
+
+    items: list[FurnitureItem] = []
+    skipped: list[str] = []
+    skipped_reasons: dict[str, str] = {}
+    selected_candidates: list[_PlacementCandidate] = []
+    for slot in slots:
+        fixed = fixed_by_slot.get(slot.slot_id)
+        if fixed is not None:
+            items.append(fixed)
+            continue
+        selected = selected_by_slot.get(slot.slot_id)
+        if selected is None:
+            skipped.append(slot.name)
+            skipped_reasons[slot.slot_id] = (
+                "no_feasible_candidate"
+                if not candidates_by_slot.get(slot.slot_id)
+                else "optional_module_not_selected"
+            )
+            continue
+        items.append(selected.item)
+        selected_candidates.append(selected)
+
+    _validate_cp_sat_solution(
+        room.id,
+        room_geometry,
+        [*door_geometries, *bedroom_entry_geometries],
+        fixed_geometries,
+        selected_candidates,
+        allow_door_use_clearance_overlap=shared_wet_room_circulation,
+    )
+    actual_coverage = sum(item.width_mm * item.depth_mm for item in items) / room_geometry.area
+    if actual_coverage + 1e-9 < target_coverage:
+        raise LayoutSolverError(
+            "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+            "家具实际占地率低于空间功能要求，未生成过度空旷的布局",
+            room_id=room.id,
+        )
+    return FurnitureLayout(
+        room_id=room.id,
+        items=items,
+        structure_hash=structure_hash,
+        origin_world_x=origin_x,
+        origin_world_y=origin_y,
+        layout_revision=layout_revision,
+        skipped=skipped,
+        skipped_reasons=skipped_reasons,
+        actual_coverage=actual_coverage,
+        target_coverage=target_coverage,
+    )
+
+
+def _resolved_target_coverage(
+    room_key: str,
+    room_area_mm2: float,
+    slots: list[_LayoutSlot],
+    fixed_by_slot: dict[str, FurnitureItem],
+) -> float:
+    """把空间目标收敛到当前目录与绑定模型确实可能提供的家具足迹。"""
+
+    desired = _MINIMUM_SELECTED_COVERAGE.get(room_key, 0.0)
+    if desired <= 0 or room_area_mm2 <= 0:
+        return 0.0
+    theoretical_area_mm2 = 0
+    for slot in slots:
+        fixed = fixed_by_slot.get(slot.slot_id)
+        if fixed is not None:
+            theoretical_area_mm2 += fixed.width_mm * fixed.depth_mm
+            continue
+        theoretical_area_mm2 += max(
+            (width * depth for width, depth, _height in slot.dimensions),
+            default=0,
+        )
+    catalog_target = theoretical_area_mm2 / room_area_mm2 * _CATALOG_CAPACITY_TARGET_RATIO
+    return min(desired, catalog_target)
+
+
+def _build_layout_slots(
+    room: RoomGeometry,
+    room_key: str,
+    area_m2: float,
+    area_scale: float,
+    catalog: list[tuple[str, str]],
+    model_dimensions_by_slot: dict[str, FurnitureModelDimensions],
+) -> list[_LayoutSlot]:
+    role_index: dict[str, int] = {}
+    base_count = len(FURNITURE_CATALOG.get(room_key, DEFAULT_FURNITURE))
+    slots: list[_LayoutSlot] = []
+    for order, (name, role) in enumerate(catalog):
+        index = role_index.get(role, 0)
+        role_index[role] = index + 1
+        slot_id = f"{room.id}:{role}:{index}"
+        dimensions = tuple(
+            _dimension_candidates(
+                name,
+                room_key,
+                area_m2,
+                area_scale=area_scale,
+                model_dimensions=model_dimensions_by_slot.get(slot_id),
+            )
+        )
+        supplemental = order >= base_count
+        slots.append(
+            _LayoutSlot(
+                order=order,
+                slot_id=slot_id,
+                name=name,
+                role=role,
+                dimensions=dimensions,
+                supplemental=supplemental,
+                required=(
+                    not supplemental and name in _required_furniture_names(room_key, area_m2)
+                ),
+                zone=_slot_zone(room_key, name),
+            )
+        )
+    return slots
+
+
+def _required_furniture_names(room_key: str, area_m2: float) -> frozenset[str]:
+    required_by_room: dict[str, frozenset[str]] = {
+        "客厅": frozenset({"沙发", "电视柜", "茶几"}),
+        "客餐厅": frozenset({"沙发", "电视柜", "茶几", "餐桌"}),
+        "卧室": frozenset({"床", "衣柜"}),
+        "主卧": frozenset({"床", "衣柜"}),
+        "次卧": frozenset({"床", "衣柜"}),
+        "儿童房": frozenset({"儿童床", "衣柜"}),
+        "书房": frozenset({"书桌"}),
+        "餐厅": frozenset({"餐桌"}),
+        "厨房": frozenset({"橱柜", "灶台", "水槽"}),
+        "卫生间": frozenset({"马桶", "洗手台"}),
+        "玄关": frozenset({"鞋柜"}),
+        "衣帽间": frozenset({"挂衣架", "储物柜"}),
+        "储物间": frozenset({"储物柜"}),
+        "其他": frozenset({"储物柜"}),
+    }
+    required = set(required_by_room.get(room_key, ()))
+    if room_key == "卫生间" and area_m2 >= 3.5:
+        required.add("淋浴")
+    return frozenset(required)
+
+
+def _slot_zone(room_key: str, name: str) -> str:
+    if room_key in {"客厅", "客餐厅"}:
+        if name in {"沙发", "电视柜", "茶几", "座椅"}:
+            return "living"
+        if name in {"餐桌", "餐边柜"}:
+            return "dining"
+    if name in {"床", "儿童床", "床头柜", "衣柜"}:
+        return "sleeping"
+    if room_key == "厨房":
+        return "kitchen"
+    if room_key == "卫生间":
+        return "bath"
+    return "general"
+
+
+def _item_polygon(item: FurnitureItem) -> Polygon:
+    theta = math.radians(item.orientation_deg)
+    nx, ny = math.cos(theta), math.sin(theta)
+    tx, ty = -ny, nx
+    half_width = item.width_mm / 2
+    half_depth = item.depth_mm / 2
+    return Polygon(
+        [
+            (
+                item.x_mm + tx * half_width + nx * half_depth,
+                item.y_mm + ty * half_width + ny * half_depth,
+            ),
+            (
+                item.x_mm - tx * half_width + nx * half_depth,
+                item.y_mm - ty * half_width + ny * half_depth,
+            ),
+            (
+                item.x_mm - tx * half_width - nx * half_depth,
+                item.y_mm - ty * half_width - ny * half_depth,
+            ),
+            (
+                item.x_mm + tx * half_width - nx * half_depth,
+                item.y_mm + ty * half_width - ny * half_depth,
+            ),
+        ]
+    )
+
+
+def _front_clearance_polygon(
+    item: FurnitureItem,
+    distance_mm: float,
+    *,
+    lateral_margin_mm: float = 0.0,
+) -> Polygon:
+    """家具正面向房内延伸的操作净空，不把靠墙一侧错误计入通道。"""
+
+    theta = math.radians(item.orientation_deg)
+    nx, ny = math.cos(theta), math.sin(theta)
+    tx, ty = -ny, nx
+    half_width = item.width_mm / 2 + lateral_margin_mm
+    center_x = item.x_mm + nx * (item.depth_mm / 2 + distance_mm / 2)
+    center_y = item.y_mm + ny * (item.depth_mm / 2 + distance_mm / 2)
+    half_depth = distance_mm / 2
+    return Polygon(
+        [
+            (
+                center_x + tx * half_width + nx * half_depth,
+                center_y + ty * half_width + ny * half_depth,
+            ),
+            (
+                center_x - tx * half_width + nx * half_depth,
+                center_y - ty * half_width + ny * half_depth,
+            ),
+            (
+                center_x - tx * half_width - nx * half_depth,
+                center_y - ty * half_width - ny * half_depth,
+            ),
+            (
+                center_x + tx * half_width - nx * half_depth,
+                center_y + ty * half_width - ny * half_depth,
+            ),
+        ]
+    )
+
+
+def _dining_use_clearance_polygon(item: FurnitureItem) -> Polygon:
+    """餐桌保留前方与两侧拉椅区，靠墙一侧由组合占地本身表达。"""
+
+    theta = math.radians(item.orientation_deg)
+    nx, ny = math.cos(theta), math.sin(theta)
+    tx, ty = -ny, nx
+    half_width = item.width_mm / 2 + _DINING_USE_CLEARANCE_MM
+    half_depth = item.depth_mm / 2 + _DINING_USE_CLEARANCE_MM / 2
+    center_x = item.x_mm + nx * _DINING_USE_CLEARANCE_MM / 2
+    center_y = item.y_mm + ny * _DINING_USE_CLEARANCE_MM / 2
+    return Polygon(
+        [
+            (
+                center_x + tx * half_width + nx * half_depth,
+                center_y + ty * half_width + ny * half_depth,
+            ),
+            (
+                center_x - tx * half_width + nx * half_depth,
+                center_y - ty * half_width + ny * half_depth,
+            ),
+            (
+                center_x - tx * half_width - nx * half_depth,
+                center_y - ty * half_width - ny * half_depth,
+            ),
+            (
+                center_x + tx * half_width - nx * half_depth,
+                center_y + ty * half_width - ny * half_depth,
+            ),
+        ]
+    )
+
+
+def _item_use_clearance(
+    item: FurnitureItem,
+    footprint: BaseGeometry,
+    *,
+    room_key: str | None = None,
+    area_m2: float | None = None,
+) -> BaseGeometry | None:
+    """返回不允许其它家具侵入的使用净空；不同净空之间允许共享通道。"""
+
+    if item.name == "餐桌":
+        return _dining_use_clearance_polygon(item)
+    if item.name == "衣柜":
+        compact_bedroom = (
+            room_key in {"卧室", "主卧", "次卧", "儿童房"}
+            and area_m2 is not None
+            and area_m2 <= _COMPACT_BEDROOM_MAX_AREA_M2
+        )
+        return _front_clearance_polygon(
+            item,
+            (
+                _COMPACT_WARDROBE_FRONT_CLEARANCE_MM
+                if compact_bedroom
+                else _WARDROBE_FRONT_CLEARANCE_MM
+            ),
+        )
+    if item.name in {"橱柜", "灶台", "水槽"}:
+        return _front_clearance_polygon(item, _KITCHEN_FRONT_CLEARANCE_MM)
+    if item.name in {"马桶", "洗手台"}:
+        # 洁具的操作净空沿正面保留 650 mm 即可。此前两侧再各扩 100 mm，
+        # 会让约 2 m × 2 m 的标准小卫生间即使家具本体互不碰撞也直接无解。
+        return _front_clearance_polygon(item, _BATH_FRONT_CLEARANCE_MM)
+    return None
+
+
+def _has_area_overlap(first: BaseGeometry, second: BaseGeometry) -> bool:
+    if not first.bounds or not second.bounds:
+        return False
+    first_bounds = first.bounds
+    second_bounds = second.bounds
+    if (
+        first_bounds[2] <= second_bounds[0]
+        or second_bounds[2] <= first_bounds[0]
+        or first_bounds[3] <= second_bounds[1]
+        or second_bounds[3] <= first_bounds[1]
+    ):
+        return False
+    return first.intersection(second).area > _CP_AREA_EPSILON
+
+
+def _bounds_have_area_overlap(
+    first: tuple[float, float, float, float],
+    second: tuple[float, float, float, float],
+) -> bool:
+    return not (
+        first[2] <= second[0]
+        or second[2] <= first[0]
+        or first[3] <= second[1]
+        or second[3] <= first[1]
+    )
+
+
+def _candidates_violate_functional_relation(
+    first: _PlacementCandidate,
+    second: _PlacementCandidate,
+    *,
+    room_key: str,
+    area_m2: float,
+) -> bool:
+    names = {first.item.name, second.item.name}
+    if room_key == "客餐厅" and names == {"沙发", "餐桌"}:
+        minimum_distance = max(
+            _LIVING_DINING_MIN_ZONE_DISTANCE_MM,
+            first.item.depth_mm / 2 + second.item.depth_mm / 2 + _DINING_CLEARANCE_MM,
+        )
+        return (
+            math.dist(
+                (first.item.x_mm, first.item.y_mm),
+                (second.item.x_mm, second.item.y_mm),
+            )
+            < minimum_distance
+        )
+    if names in ({"床", "衣柜"}, {"儿童床", "衣柜"}):
+        # 约 7.5 ㎡以下的小卧室采用 300 mm 紧凑通道；标准卧室仍由衣柜
+        # 500 mm 正面操作净空约束。这里不允许实体相交，仅降低紧凑房的通道下限。
+        if area_m2 <= _COMPACT_BEDROOM_MAX_AREA_M2:
+            return first.footprint.distance(second.footprint) < _COMPACT_BED_WARDROBE_CLEARANCE_MM
+    if len(names) == 2 and names.issubset({"橱柜", "灶台", "水槽"}):
+        distance = first.footprint.distance(second.footprint)
+        if distance > _KITCHEN_MAX_CLUSTER_DISTANCE_MM:
+            return True
+        if names == {"灶台", "水槽"} and distance < _KITCHEN_MIN_SINK_STOVE_DISTANCE_MM:
+            return True
+    if "淋浴" in names and names.intersection({"马桶", "洗手台"}):
+        return first.footprint.distance(second.footprint) < 200.0
+    return False
+
+
+def _candidate_geometry_is_valid(
+    footprint: BaseGeometry,
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+) -> bool:
+    budget.consume()
+    return room_geometry.covers(footprint) and not any(
+        _has_area_overlap(footprint, obstacle) for obstacle in obstacles
+    )
+
+
+def _filter_drafts_by_use_clearance(
+    drafts: list[_CandidateDraft],
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+    *,
+    room_key: str,
+    area_m2: float,
+    shared_circulation_obstacles: list[BaseGeometry] | None = None,
+) -> list[_CandidateDraft]:
+    """校验使用净空；紧凑厨卫允许操作区与门口通道分时共享。"""
+
+    filtered: list[_CandidateDraft] = []
+    shared_obstacles = shared_circulation_obstacles or []
+    for draft in drafts:
+        clearance = _item_use_clearance(
+            draft.item,
+            draft.footprint,
+            room_key=room_key,
+            area_m2=area_m2,
+        )
+        if clearance is None:
+            filtered.append(draft)
+            continue
+        budget.consume()
+        if not room_geometry.covers(clearance):
+            continue
+        if any(_has_area_overlap(clearance, obstacle) for obstacle in obstacles):
+            continue
+        shared_overlap_count = sum(
+            _has_area_overlap(clearance, obstacle) for obstacle in shared_obstacles
+        )
+        filtered.append(
+            replace(
+                draft,
+                score=(draft.score - shared_overlap_count * _SHARED_CIRCULATION_SCORE_PENALTY),
+            )
+        )
+    return filtered
+
+
+def _slot_presence_score(slot: _LayoutSlot) -> int:
+    if slot.role == "primary":
+        return 8_000_000
+    if slot.order == 0:
+        return 7_000_000
+    if slot.name == "电视柜":
+        return 5_000_000
+    if slot.name in {"茶几", "床头柜"}:
+        return 4_500_000
+    if slot.supplemental:
+        return 2_000_000
+    return 4_000_000
+
+
+def _dimension_score(slot: _LayoutSlot, dimension_rank: int) -> int:
+    # 核心家具的尺寸质量必须高于“多塞一件补充家具”的收益，否则求解器会为了
+    # 第二张小沙发/装饰椅把主沙发、床降到紧凑回退尺寸，形成家具很多但都很小的
+    # 反直觉结果。可选基础件仍优先较大尺寸，补充件则把组合完整度放在尺寸之前。
+    if slot.required:
+        step = 1_500_000
+    elif slot.supplemental:
+        step = 100_000
+    else:
+        step = 350_000
+    return (len(slot.dimensions) - dimension_rank) * step
+
+
+def _new_candidate_item(
+    slot: _LayoutSlot,
+    dimensions: tuple[int, int, int],
+    x_mm: float,
+    y_mm: float,
+    orientation_deg: float,
+) -> FurnitureItem:
+    return FurnitureItem(
+        slot_id=slot.slot_id,
+        name=slot.name,
+        role=slot.role,
+        x_mm=x_mm,
+        y_mm=y_mm,
+        width_mm=dimensions[0],
+        depth_mm=dimensions[1],
+        height_mm=dimensions[2],
+        orientation_deg=orientation_deg,
+    )
+
+
+def _symmetric_along_candidates(
+    segment_length: float,
+    width: float,
+    preferred_along: float,
+) -> list[float]:
+    half_width = width / 2
+    preferred = min(max(preferred_along, half_width), segment_length - half_width)
+    result: list[float] = []
+    seen: set[float] = set()
+    maximum_offset = max(
+        preferred - half_width,
+        segment_length - half_width - preferred,
+    )
+    required_steps = max(1, math.ceil(maximum_offset / _CP_CANDIDATE_STEP_MM))
+    maximum_steps = max(1, (_CP_MAX_WALL_SAMPLE_POSITIONS - 1) // 2)
+    step_count = min(required_steps, maximum_steps)
+    offset_step = (
+        _CP_CANDIDATE_STEP_MM if required_steps <= maximum_steps else maximum_offset / step_count
+    )
+    for offset_index in range(step_count + 1):
+        offset = offset_index * offset_step
+        for signed in (0.0,) if offset == 0 else (offset, -offset):
+            along = min(max(preferred + signed, half_width), segment_length - half_width)
+            rounded = round(along, 6)
+            if rounded not in seen:
+                seen.add(rounded)
+                result.append(along)
+    return result
+
+
+def _central_candidate_radii(maximum_radius: int) -> list[int]:
+    stop = maximum_radius + _CP_CANDIDATE_STEP_MM
+    radius_count = max(1, (stop - 1) // _CP_CANDIDATE_STEP_MM + 1)
+    if radius_count <= _CP_MAX_CENTRAL_RADII:
+        return list(range(0, stop, _CP_CANDIDATE_STEP_MM))
+
+    last_radius = (radius_count - 1) * _CP_CANDIDATE_STEP_MM
+    return [
+        round(index * last_radius / (_CP_MAX_CENTRAL_RADII - 1))
+        for index in range(_CP_MAX_CENTRAL_RADII)
+    ]
+
+
+def _wall_candidate_drafts(
+    slot: _LayoutSlot,
+    walls: list,
+    ordered_walls: list[int],
+    wall_window: list[bool],
+    centroid: tuple[float, float],
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+    *,
+    preferred_point: tuple[float, float],
+    entrance_points: list[tuple[float, float]] | None = None,
+) -> list[_CandidateDraft]:
+    wall_order = _wall_preference(slot.role, ordered_walls, wall_window)
+    if slot.name in {"床", "儿童床"} and entrance_points:
+        # 床头墙先选离入口更远的完整实墙：不仅“床本体不压门”，
+        # 还要避免床沿入口侧长墙横向封住凹房的窄口。
+        rank = {wall_index: index for index, wall_index in enumerate(wall_order)}
+        wall_order = sorted(
+            wall_order,
+            key=lambda wall_index: (
+                wall_window[wall_index],
+                -min(
+                    _point_segment_distance(
+                        entrance,
+                        walls[wall_index][0],
+                        walls[wall_index][1],
+                    )
+                    for entrance in entrance_points
+                ),
+                rank[wall_index],
+            ),
+        )
+    elif slot.name == "沙发":
+        rank = {wall_index: index for index, wall_index in enumerate(wall_order)}
+        wall_order = sorted(
+            wall_order,
+            key=lambda wall_index: (
+                wall_window[wall_index],
+                _point_segment_distance(
+                    preferred_point,
+                    walls[wall_index][0],
+                    walls[wall_index][1],
+                ),
+                rank[wall_index],
+            ),
+        )
+    elif slot.name == "餐桌":
+        rank = {wall_index: index for index, wall_index in enumerate(wall_order)}
+        wall_order = sorted(
+            wall_order,
+            key=lambda wall_index: (
+                _point_segment_distance(
+                    preferred_point,
+                    walls[wall_index][0],
+                    walls[wall_index][1],
+                ),
+                rank[wall_index],
+            ),
+        )
+
+    drafts: list[_CandidateDraft] = []
+    for dimension_rank, dimensions in enumerate(slot.dimensions):
+        width, depth, _height = dimensions
+        if slot.name in {"床", "儿童床"}:
+            wall_gap_mm = _BED_HEADBOARD_GAP_MM
+        elif slot.name == "沙发":
+            wall_gap_mm = _SOFA_BACK_GAP_MM
+        else:
+            wall_gap_mm = _WALL_GAP_MM
+        dimension_drafts: list[_CandidateDraft] = []
+        for wall_rank, wall_index in enumerate(wall_order):
+            a, b = walls[wall_index]
+            segment_length = math.dist(a, b)
+            if segment_length + 1e-6 < width:
+                continue
+            dx = (b[0] - a[0]) / segment_length
+            dy = (b[1] - a[1]) / segment_length
+            nx, ny = _inward_normal(a, b, centroid, room_geometry)
+            orientation = math.degrees(math.atan2(ny, nx))
+            projected = (preferred_point[0] - a[0]) * dx + (preferred_point[1] - a[1]) * dy
+            for along_rank, along in enumerate(
+                _symmetric_along_candidates(segment_length, width, projected)
+            ):
+                wall_point = (a[0] + dx * along, a[1] + dy * along)
+                item = _new_candidate_item(
+                    slot,
+                    dimensions,
+                    wall_point[0] + nx * (depth / 2 + wall_gap_mm),
+                    wall_point[1] + ny * (depth / 2 + wall_gap_mm),
+                    orientation,
+                )
+                footprint = _item_polygon(item)
+                if not _candidate_geometry_is_valid(
+                    footprint,
+                    room_geometry,
+                    obstacles,
+                    budget,
+                ):
+                    continue
+                window_penalty = 0
+                if slot.role == "primary" and wall_window[wall_index]:
+                    window_penalty = 300_000
+                elif slot.role == "desk" and not wall_window[wall_index]:
+                    window_penalty = 220_000
+                score = (
+                    _slot_presence_score(slot)
+                    + _dimension_score(slot, dimension_rank)
+                    - wall_rank * 25_000
+                    - along_rank * 700
+                    - window_penalty
+                )
+                dimension_drafts.append(
+                    _CandidateDraft(item=item, footprint=footprint, score=score)
+                )
+        drafts.extend(
+            _spatially_diverse_drafts(
+                dimension_drafts,
+                _CP_MAX_CANDIDATES_PER_DIMENSION,
+            )
+        )
+    return drafts
+
+
+def _central_layout_anchor(
+    centroid: tuple[float, float],
+    kitchen_local: tuple[float, float] | None,
+    room_box: tuple[float, float, float, float],
+) -> tuple[float, float]:
+    if kitchen_local is None:
+        return centroid
+    dx = kitchen_local[0] - centroid[0]
+    dy = kitchen_local[1] - centroid[1]
+    distance = math.hypot(dx, dy)
+    if distance <= 1e-6:
+        return centroid
+    span = min(room_box[2] - room_box[0], room_box[3] - room_box[1])
+    pull = min(distance, span * 0.3)
+    return centroid[0] + dx / distance * pull, centroid[1] + dy / distance * pull
+
+
+def _central_candidate_drafts(
+    slot: _LayoutSlot,
+    walls: list,
+    centroid: tuple[float, float],
+    anchor: tuple[float, float],
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+) -> list[_CandidateDraft]:
+    longest_wall = max(walls, key=lambda wall: math.dist(wall[0], wall[1]))
+    nx, ny = _inward_normal(
+        longest_wall[0],
+        longest_wall[1],
+        centroid,
+        room_geometry,
+    )
+    base_orientation = math.degrees(math.atan2(ny, nx))
+    orientations = (base_orientation, base_orientation + 90.0)
+    minx, miny, maxx, maxy = room_geometry.bounds
+    maximum_radius = int(math.hypot(maxx - minx, maxy - miny))
+    drafts: list[_CandidateDraft] = []
+    for dimension_rank, dimensions in enumerate(slot.dimensions):
+        dimension_drafts: list[_CandidateDraft] = []
+        position_rank = 0
+        for radius in _central_candidate_radii(maximum_radius):
+            angles = (0,) if radius == 0 else range(0, 360, 45)
+            for angle in angles:
+                x_mm = anchor[0] + radius * math.cos(math.radians(angle))
+                y_mm = anchor[1] + radius * math.sin(math.radians(angle))
+                for orientation_rank, orientation in enumerate(orientations):
+                    item = _new_candidate_item(
+                        slot,
+                        dimensions,
+                        x_mm,
+                        y_mm,
+                        orientation,
+                    )
+                    footprint = _item_polygon(item)
+                    if not _candidate_geometry_is_valid(
+                        footprint,
+                        room_geometry,
+                        obstacles,
+                        budget,
+                    ):
+                        continue
+                    score = (
+                        _slot_presence_score(slot)
+                        + _dimension_score(slot, dimension_rank)
+                        - position_rank * 600
+                        - orientation_rank * 80
+                    )
+                    dimension_drafts.append(
+                        _CandidateDraft(item=item, footprint=footprint, score=score)
+                    )
+                position_rank += 1
+        drafts.extend(
+            _spatially_diverse_drafts(
+                dimension_drafts,
+                _CP_MAX_CANDIDATES_PER_DIMENSION,
+            )
+        )
+    return drafts
+
+
+def _dependent_anchor_choices(
+    slot: _LayoutSlot,
+    slots: list[_LayoutSlot],
+    fixed_by_slot: dict[str, FurnitureItem],
+    fixed_geometries: dict[str, BaseGeometry],
+    candidates_by_slot: dict[str, list[_PlacementCandidate]],
+) -> list[_AnchorChoice]:
+    anchor_names_by_dependent = {
+        "床头柜": {"床", "儿童床"},
+        "电视柜": {"沙发"},
+        "茶几": {"沙发"},
+        "餐边柜": {"餐桌"},
+        "座椅": {"沙发"},
+    }
+    if slot.name == "座椅" and slot.zone != "living":
+        return []
+    anchor_names = anchor_names_by_dependent.get(slot.name)
+    if anchor_names is None:
+        return []
+    anchor_slot = next(
+        (
+            candidate_slot
+            for candidate_slot in slots
+            if candidate_slot.order < slot.order and candidate_slot.name in anchor_names
+        ),
+        None,
+    )
+    if anchor_slot is None:
+        return []
+    fixed = fixed_by_slot.get(anchor_slot.slot_id)
+    if fixed is not None:
+        return [
+            _AnchorChoice(
+                item=fixed,
+                footprint=fixed_geometries[anchor_slot.slot_id],
+                candidate_id=None,
+            )
+        ]
+    return [
+        _AnchorChoice(
+            item=candidate.item,
+            footprint=candidate.footprint,
+            candidate_id=candidate.option.candidate_id,
+        )
+        for candidate in candidates_by_slot.get(anchor_slot.slot_id, [])
+    ]
+
+
+def _dependent_candidate_drafts(
+    slot: _LayoutSlot,
+    anchors: list[_AnchorChoice],
+    walls: list,
+    ordered_walls: list[int],
+    wall_window: list[bool],
+    centroid: tuple[float, float],
+    room_geometry: BaseGeometry,
+    base_obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+) -> list[_CandidateDraft]:
+    if not anchors:
+        return []
+    drafts: list[_CandidateDraft] = []
+    for anchor_rank, anchor in enumerate(anchors):
+        anchor_obstacles = [*base_obstacles]
+        if anchor.candidate_id is not None:
+            anchor_obstacles.append(anchor.footprint)
+        if slot.name == "床头柜":
+            generated = _bedside_candidate_drafts(
+                slot,
+                anchor,
+                anchor_rank,
+                room_geometry,
+                anchor_obstacles,
+                budget,
+            )
+        elif slot.name == "茶几":
+            generated = _coffee_table_candidate_drafts(
+                slot,
+                anchor,
+                anchor_rank,
+                room_geometry,
+                anchor_obstacles,
+                budget,
+            )
+        elif slot.name == "电视柜":
+            generated = _tv_candidate_drafts(
+                slot,
+                anchor,
+                anchor_rank,
+                walls,
+                ordered_walls,
+                wall_window,
+                centroid,
+                room_geometry,
+                anchor_obstacles,
+                budget,
+            )
+        elif slot.name == "座椅":
+            generated = _living_chair_candidate_drafts(
+                slot,
+                anchor,
+                anchor_rank,
+                room_geometry,
+                anchor_obstacles,
+                budget,
+            )
+        else:
+            generated = _sideboard_candidate_drafts(
+                slot,
+                anchor,
+                anchor_rank,
+                walls,
+                ordered_walls,
+                wall_window,
+                centroid,
+                room_geometry,
+                anchor_obstacles,
+                budget,
+            )
+        drafts.extend(generated)
+    return drafts
+
+
+def _living_chair_candidate_drafts(
+    slot: _LayoutSlot,
+    anchor: _AnchorChoice,
+    anchor_rank: int,
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+) -> list[_CandidateDraft]:
+    """休闲椅围绕沙发会客中心成组摆放，不再散落到餐区或通道。"""
+
+    theta = math.radians(anchor.item.orientation_deg)
+    forward = (math.cos(theta), math.sin(theta))
+    tangent = (-forward[1], forward[0])
+    target_distance = anchor.item.depth_mm / 2 + 900.0
+    target = (
+        anchor.item.x_mm + forward[0] * target_distance,
+        anchor.item.y_mm + forward[1] * target_distance,
+    )
+    drafts: list[_CandidateDraft] = []
+    for dimension_rank, dimensions in enumerate(slot.dimensions):
+        width, depth, _height = dimensions
+        side_distance = anchor.item.width_mm / 2 + width / 2 + 350.0
+        for side_rank, side in enumerate((1.0, -1.0)):
+            for forward_rank, forward_adjustment in enumerate((250.0, 550.0, -50.0)):
+                x_mm = (
+                    target[0] + tangent[0] * side_distance * side + forward[0] * forward_adjustment
+                )
+                y_mm = (
+                    target[1] + tangent[1] * side_distance * side + forward[1] * forward_adjustment
+                )
+                orientation = math.degrees(math.atan2(target[1] - y_mm, target[0] - x_mm))
+                item = _new_candidate_item(
+                    slot,
+                    dimensions,
+                    x_mm,
+                    y_mm,
+                    orientation,
+                )
+                footprint = _item_polygon(item)
+                if not _candidate_geometry_is_valid(
+                    footprint,
+                    room_geometry,
+                    obstacles,
+                    budget,
+                ):
+                    continue
+                drafts.append(
+                    _CandidateDraft(
+                        item=item,
+                        footprint=footprint,
+                        score=(
+                            _slot_presence_score(slot)
+                            + _dimension_score(slot, dimension_rank)
+                            - anchor_rank * 50_000
+                            - side_rank * 100
+                            - forward_rank * 50
+                        ),
+                        requires_candidate_id=anchor.candidate_id,
+                    )
+                )
+    return drafts
+
+
+def _bedside_candidate_drafts(
+    slot: _LayoutSlot,
+    anchor: _AnchorChoice,
+    anchor_rank: int,
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+) -> list[_CandidateDraft]:
+    theta = math.radians(anchor.item.orientation_deg)
+    forward = (math.cos(theta), math.sin(theta))
+    tangent = (-forward[1], forward[0])
+    drafts: list[_CandidateDraft] = []
+    for dimension_rank, dimensions in enumerate(slot.dimensions):
+        width, depth, _height = dimensions
+        lateral_offset = anchor.item.width_mm / 2 + width / 2 + _WALL_GAP_MM
+        forward_offset = (depth - anchor.item.depth_mm) / 2
+        for side_rank, side in enumerate((1.0, -1.0)):
+            item = _new_candidate_item(
+                slot,
+                dimensions,
+                anchor.item.x_mm + tangent[0] * lateral_offset * side + forward[0] * forward_offset,
+                anchor.item.y_mm + tangent[1] * lateral_offset * side + forward[1] * forward_offset,
+                anchor.item.orientation_deg,
+            )
+            footprint = _item_polygon(item)
+            if not _candidate_geometry_is_valid(
+                footprint,
+                room_geometry,
+                obstacles,
+                budget,
+            ):
+                continue
+            drafts.append(
+                _CandidateDraft(
+                    item=item,
+                    footprint=footprint,
+                    score=(
+                        _slot_presence_score(slot)
+                        + _dimension_score(slot, dimension_rank)
+                        - anchor_rank * 50_000
+                        - side_rank * 20
+                    ),
+                    requires_candidate_id=anchor.candidate_id,
+                )
+            )
+    return drafts
+
+
+def _coffee_table_candidate_drafts(
+    slot: _LayoutSlot,
+    anchor: _AnchorChoice,
+    anchor_rank: int,
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+) -> list[_CandidateDraft]:
+    theta = math.radians(anchor.item.orientation_deg)
+    forward = (math.cos(theta), math.sin(theta))
+    tangent = (-forward[1], forward[0])
+    drafts: list[_CandidateDraft] = []
+    for dimension_rank, dimensions in enumerate(slot.dimensions):
+        width, depth, _height = dimensions
+        base_distance = anchor.item.depth_mm / 2 + depth / 2 + 300.0
+        for extra_rank, extra in enumerate((0.0, 200.0, 400.0)):
+            for lateral_rank, lateral in enumerate((0.0, 200.0, -200.0)):
+                item = _new_candidate_item(
+                    slot,
+                    dimensions,
+                    anchor.item.x_mm + forward[0] * (base_distance + extra) + tangent[0] * lateral,
+                    anchor.item.y_mm + forward[1] * (base_distance + extra) + tangent[1] * lateral,
+                    anchor.item.orientation_deg,
+                )
+                footprint = _item_polygon(item)
+                if not _candidate_geometry_is_valid(
+                    footprint,
+                    room_geometry,
+                    obstacles,
+                    budget,
+                ):
+                    continue
+                drafts.append(
+                    _CandidateDraft(
+                        item=item,
+                        footprint=footprint,
+                        score=(
+                            _slot_presence_score(slot)
+                            + _dimension_score(slot, dimension_rank)
+                            - anchor_rank * 50_000
+                            - extra_rank * 2_000
+                            - lateral_rank * 500
+                        ),
+                        requires_candidate_id=anchor.candidate_id,
+                    )
+                )
+    return drafts
+
+
+def _tv_candidate_drafts(
+    slot: _LayoutSlot,
+    anchor: _AnchorChoice,
+    anchor_rank: int,
+    walls: list,
+    ordered_walls: list[int],
+    wall_window: list[bool],
+    centroid: tuple[float, float],
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+) -> list[_CandidateDraft]:
+    sofa_theta = math.radians(anchor.item.orientation_deg)
+    sofa_forward = (math.cos(sofa_theta), math.sin(sofa_theta))
+    tv_wall_order = sorted(
+        ordered_walls,
+        key=lambda wall_index: (
+            sofa_forward[0]
+            * _inward_normal(
+                walls[wall_index][0],
+                walls[wall_index][1],
+                centroid,
+                room_geometry,
+            )[0]
+            + sofa_forward[1]
+            * _inward_normal(
+                walls[wall_index][0],
+                walls[wall_index][1],
+                centroid,
+                room_geometry,
+            )[1],
+            _point_segment_distance(
+                (anchor.item.x_mm, anchor.item.y_mm),
+                walls[wall_index][0],
+                walls[wall_index][1],
+            ),
+        ),
+    )
+    raw_drafts = _wall_candidate_drafts(
+        slot,
+        walls,
+        tv_wall_order,
+        wall_window,
+        centroid,
+        room_geometry,
+        obstacles,
+        budget,
+        preferred_point=(anchor.item.x_mm, anchor.item.y_mm),
+    )
+    sofa_tangent = (-sofa_forward[1], sofa_forward[0])
+    drafts: list[_CandidateDraft] = []
+    for draft in raw_drafts:
+        tv_theta = math.radians(draft.item.orientation_deg)
+        tv_forward = (math.cos(tv_theta), math.sin(tv_theta))
+        if sofa_forward[0] * tv_forward[0] + sofa_forward[1] * tv_forward[1] > -0.5:
+            continue
+        delta = (
+            draft.item.x_mm - anchor.item.x_mm,
+            draft.item.y_mm - anchor.item.y_mm,
+        )
+        forward_distance = delta[0] * sofa_forward[0] + delta[1] * sofa_forward[1]
+        lateral_distance = abs(delta[0] * sofa_tangent[0] + delta[1] * sofa_tangent[1])
+        # 用户已固定沙发时不应因为中心点距电视墙只差几十毫米就让整个保存失败；
+        # 自动候选仍坚持 1.8m，固定锚点允许到 1.5m 的紧凑观看距离。
+        minimum_forward_distance = max(
+            1500.0 if anchor.candidate_id is None else _TV_MIN_CENTER_DISTANCE_MM,
+            anchor.item.depth_mm / 2 + draft.item.depth_mm / 2 + 900.0,
+        )
+        if (
+            forward_distance < minimum_forward_distance
+            or forward_distance > _TV_MAX_CENTER_DISTANCE_MM
+            # 凹形客餐厅的可用电视墙可能与沙发中心错开；保留“尽量同轴”的高额
+            # 评分惩罚，但只在偏移超过半个沙发宽后判无效，避免规则本身制造无解。
+            or lateral_distance > max(600.0, anchor.item.width_mm * 0.55)
+        ):
+            continue
+        drafts.append(
+            replace(
+                draft,
+                score=(
+                    draft.score
+                    - anchor_rank * 50_000
+                    - int(lateral_distance * 20)
+                    - int(abs(forward_distance - 3200.0) * 80)
+                ),
+                requires_candidate_id=anchor.candidate_id,
+            )
+        )
+    return drafts
+
+
+def _sideboard_candidate_drafts(
+    slot: _LayoutSlot,
+    anchor: _AnchorChoice,
+    anchor_rank: int,
+    walls: list,
+    ordered_walls: list[int],
+    wall_window: list[bool],
+    centroid: tuple[float, float],
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+) -> list[_CandidateDraft]:
+    near_wall_order = _walls_near_point(
+        ordered_walls,
+        walls,
+        (anchor.item.x_mm, anchor.item.y_mm),
+    )
+    raw_drafts = _wall_candidate_drafts(
+        slot,
+        walls,
+        near_wall_order,
+        wall_window,
+        centroid,
+        room_geometry,
+        obstacles,
+        budget,
+        preferred_point=(anchor.item.x_mm, anchor.item.y_mm),
+    )
+    drafts: list[_CandidateDraft] = []
+    for draft in raw_drafts:
+        distance = math.dist(
+            (draft.item.x_mm, draft.item.y_mm),
+            (anchor.item.x_mm, anchor.item.y_mm),
+        )
+        if distance >= 3000.0:
+            continue
+        drafts.append(
+            replace(
+                draft,
+                score=draft.score - anchor_rank * 50_000 - int(distance / 10),
+                requires_candidate_id=anchor.candidate_id,
+            )
+        )
+    return drafts
+
+
+def _draft_sort_key(draft: _CandidateDraft) -> tuple:
+    item = draft.item
+    return (
+        -draft.score,
+        item.width_mm,
+        item.depth_mm,
+        round(item.orientation_deg, 6),
+        round(item.x_mm, 6),
+        round(item.y_mm, 6),
+        draft.requires_candidate_id or "",
+    )
+
+
+def _spatially_diverse_drafts(
+    drafts: list[_CandidateDraft],
+    limit: int,
+) -> list[_CandidateDraft]:
+    """高分候选与最远点采样结合，避免截断后只剩中心或同一面墙。"""
+
+    ordered = sorted(drafts, key=_draft_sort_key)
+    best_by_cell: dict[tuple[int, int], _CandidateDraft] = {}
+    for draft in ordered:
+        item = draft.item
+        cell = (
+            int(math.floor(item.x_mm / 500.0)),
+            int(math.floor(item.y_mm / 500.0)),
+        )
+        best_by_cell.setdefault(cell, draft)
+
+    cell_drafts = list(best_by_cell.values())
+    if len(cell_drafts) <= limit:
+        return sorted(cell_drafts, key=_draft_sort_key)
+
+    high_score_count = max(1, limit // 4)
+    selected = sorted(cell_drafts, key=_draft_sort_key)[:high_score_count]
+    selected_ids = {id(draft) for draft in selected}
+    remaining = [draft for draft in cell_drafts if id(draft) not in selected_ids]
+    while remaining and len(selected) < limit:
+        next_draft = max(
+            remaining,
+            key=lambda draft: (
+                min(
+                    math.dist(
+                        (draft.item.x_mm, draft.item.y_mm),
+                        (chosen.item.x_mm, chosen.item.y_mm),
+                    )
+                    for chosen in selected
+                ),
+                draft.score,
+                -draft.item.x_mm,
+                -draft.item.y_mm,
+            ),
+        )
+        selected.append(next_draft)
+        remaining = [draft for draft in remaining if draft is not next_draft]
+    return selected
+
+
+def _finalize_slot_candidates(
+    slot: _LayoutSlot,
+    drafts: list[_CandidateDraft],
+    *,
+    room_key: str,
+    area_m2: float,
+) -> list[_PlacementCandidate]:
+    unique: dict[tuple, _CandidateDraft] = {}
+    for draft in drafts:
+        item = draft.item
+        key = (
+            round(item.x_mm, 3),
+            round(item.y_mm, 3),
+            item.width_mm,
+            item.depth_mm,
+            round(item.orientation_deg % 360.0, 3),
+            draft.requires_candidate_id,
+        )
+        existing = unique.get(key)
+        if existing is None or draft.score > existing.score:
+            unique[key] = draft
+    if slot.name in {"沙发", "床", "儿童床", "餐桌"}:
+        limit = _CP_MAX_ANCHOR_CANDIDATES
+    elif slot.name in {"床头柜", "电视柜", "茶几", "餐边柜", "座椅"}:
+        limit = _CP_MAX_DEPENDENT_CANDIDATES
+    else:
+        limit = _CP_MAX_CANDIDATES_PER_SLOT
+    if slot.name in {"床头柜", "电视柜", "茶几", "餐边柜", "座椅"}:
+        ordered = _round_robin_dependent_drafts(list(unique.values()), limit)
+    elif slot.required and len(slot.dimensions) > 1:
+        ordered = _dimension_diverse_drafts(
+            slot,
+            list(unique.values()),
+            limit,
+        )
+    else:
+        ordered = sorted(unique.values(), key=_draft_sort_key)[:limit]
+    return [
+        _placement_candidate_from_draft(
+            slot,
+            draft,
+            index,
+            room_key=room_key,
+            area_m2=area_m2,
+        )
+        for index, draft in enumerate(ordered)
+    ]
+
+
+def _dimension_diverse_drafts(
+    slot: _LayoutSlot,
+    drafts: list[_CandidateDraft],
+    limit: int,
+) -> list[_CandidateDraft]:
+    """给每个等比尺寸档保底，同时把多数名额留给全局高质量候选。"""
+
+    grouped: dict[tuple[int, int, int], list[_CandidateDraft]] = {
+        dimensions: [] for dimensions in slot.dimensions
+    }
+    for draft in drafts:
+        dimensions = (
+            draft.item.width_mm,
+            draft.item.depth_mm,
+            draft.item.height_mm,
+        )
+        grouped.setdefault(dimensions, []).append(draft)
+    groups = [grouped[dimensions] for dimensions in slot.dimensions if grouped.get(dimensions)]
+    reserved_per_group = max(1, min(4, limit // max(1, len(groups))))
+    reserved = [
+        draft
+        for values in groups
+        for draft in _spatially_diverse_drafts(values, reserved_per_group)
+    ]
+    reserved_ids = {id(draft) for draft in reserved}
+    remaining = sorted(
+        (draft for draft in drafts if id(draft) not in reserved_ids),
+        key=_draft_sort_key,
+    )
+    return sorted(
+        [*reserved, *remaining[: max(0, limit - len(reserved))]],
+        key=_draft_sort_key,
+    )
+
+
+def _placement_candidate_from_draft(
+    slot: _LayoutSlot,
+    draft: _CandidateDraft,
+    index: int,
+    *,
+    room_key: str,
+    area_m2: float,
+) -> _PlacementCandidate:
+    use_clearance = _item_use_clearance(
+        draft.item,
+        draft.footprint,
+        room_key=room_key,
+        area_m2=area_m2,
+    )
+    collision_geometry = (
+        draft.footprint.union(use_clearance) if use_clearance is not None else draft.footprint
+    )
+    return _PlacementCandidate(
+        option=CpSatPlacementCandidate(
+            candidate_id=f"{slot.slot_id}@{index}",
+            slot_id=slot.slot_id,
+            score=max(1, draft.score - index),
+            area_mm2=draft.item.width_mm * draft.item.depth_mm,
+            requires_candidate_id=draft.requires_candidate_id,
+        ),
+        item=draft.item,
+        footprint=draft.footprint,
+        use_clearance=use_clearance,
+        bounds=collision_geometry.bounds,
+    )
+
+
+def _round_robin_dependent_drafts(
+    drafts: list[_CandidateDraft],
+    limit: int,
+) -> list[_CandidateDraft]:
+    """每个锚点轮流保留候选，避免全被少数高分锚点占满。"""
+
+    grouped: dict[str, list[_CandidateDraft]] = {}
+    for draft in drafts:
+        grouped.setdefault(draft.requires_candidate_id or "__fixed__", []).append(draft)
+    for values in grouped.values():
+        values.sort(key=_draft_sort_key)
+    group_order = sorted(
+        grouped,
+        key=lambda key: (_draft_sort_key(grouped[key][0]), key),
+    )
+    selected: list[_CandidateDraft] = []
+    rank = 0
+    while len(selected) < limit:
+        added = False
+        for key in group_order:
+            values = grouped[key]
+            if rank >= len(values):
+                continue
+            selected.append(values[rank])
+            added = True
+            if len(selected) >= limit:
+                break
+        if not added:
+            break
+        rank += 1
+    return selected
+
+
+def _candidate_conflicts(
+    candidates_by_slot: dict[str, list[_PlacementCandidate]],
+    budget: _CandidateGenerationBudget,
+    *,
+    room_key: str,
+    area_m2: float,
+) -> set[tuple[str, str]]:
+    conflicts: set[tuple[str, str]] = set()
+    slot_ids = list(candidates_by_slot)
+    for first_index, first_slot_id in enumerate(slot_ids):
+        for second_slot_id in slot_ids[first_index + 1 :]:
+            for first in candidates_by_slot[first_slot_id]:
+                for second in candidates_by_slot[second_slot_id]:
+                    budget.consume()
+                    ids = sorted((first.option.candidate_id, second.option.candidate_id))
+                    if _candidates_violate_functional_relation(
+                        first,
+                        second,
+                        room_key=room_key,
+                        area_m2=area_m2,
+                    ):
+                        conflicts.add((ids[0], ids[1]))
+                        continue
+                    # 候选冲突是热路径；缓存 bbox 先做纯 Python 排除，只有 bbox
+                    # 真正相交时才进入 Shapely 精确面积计算。
+                    if not _bounds_have_area_overlap(first.bounds, second.bounds):
+                        continue
+                    if (
+                        first.use_clearance is not None
+                        and _has_area_overlap(first.use_clearance, second.footprint)
+                    ) or (
+                        second.use_clearance is not None
+                        and _has_area_overlap(second.use_clearance, first.footprint)
+                    ):
+                        conflicts.add((ids[0], ids[1]))
+                        continue
+                    if first.footprint.intersection(second.footprint).area <= _CP_AREA_EPSILON:
+                        continue
+                    conflicts.add((ids[0], ids[1]))
+    return conflicts
+
+
+def _validate_cp_sat_solution(
+    room_id: str,
+    room_geometry: BaseGeometry,
+    door_geometries: list[BaseGeometry],
+    fixed_geometries: dict[str, BaseGeometry],
+    selected: list[_PlacementCandidate],
+    *,
+    allow_door_use_clearance_overlap: bool = False,
+) -> None:
+    for candidate in selected:
+        if not room_geometry.covers(candidate.footprint):
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                "家具布局超出空间边界，未生成不安全结果",
+                room_id=room_id,
+            )
+        if any(_has_area_overlap(candidate.footprint, door) for door in door_geometries):
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                "家具布局占用了门口通道，未生成不安全结果",
+                room_id=room_id,
+            )
+        if any(
+            _has_area_overlap(candidate.footprint, fixed) for fixed in fixed_geometries.values()
+        ):
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                "自动布局与已固定家具冲突，请调整固定家具后重试",
+                room_id=room_id,
+            )
+        if candidate.use_clearance is not None:
+            if not room_geometry.covers(candidate.use_clearance):
+                raise LayoutSolverError(
+                    "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                    "家具使用净空超出空间边界，未生成不可用结果",
+                    room_id=room_id,
+                )
+            overlaps_door = not allow_door_use_clearance_overlap and any(
+                _has_area_overlap(candidate.use_clearance, door) for door in door_geometries
+            )
+            overlaps_fixed = any(
+                _has_area_overlap(candidate.use_clearance, fixed)
+                for fixed in fixed_geometries.values()
+            )
+            if overlaps_door or overlaps_fixed:
+                raise LayoutSolverError(
+                    "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                    "家具使用净空占用了门区或固定家具，未生成不可用结果",
+                    room_id=room_id,
+                )
+    for first_index, first in enumerate(selected):
+        for second in selected[first_index + 1 :]:
+            if _has_area_overlap(first.footprint, second.footprint):
+                raise LayoutSolverError(
+                    "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                    "家具布局存在碰撞，未生成不安全结果",
+                    room_id=room_id,
+                )
+            if (
+                first.use_clearance is not None
+                and _has_area_overlap(first.use_clearance, second.footprint)
+            ) or (
+                second.use_clearance is not None
+                and _has_area_overlap(second.use_clearance, first.footprint)
+            ):
+                raise LayoutSolverError(
+                    "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                    "家具布局侵占了必要使用净空，未生成不可用结果",
+                    room_id=room_id,
+                )
 
 
 def _fits(aabb: tuple[float, ...], polygon: list, room_box: tuple, placed: list) -> bool:
@@ -1231,7 +3320,7 @@ def _walls_near_point(ordered: list[int], walls: list, point: tuple[float, float
 
 
 def _localize_openings(openings: list, ox: float, oy: float) -> list[dict]:
-    """开口端点转房间局部坐标 + 记 kind/中点。duck-type 读 points/kind(OpeningGeometry)。"""
+    """开口转房间局部坐标，并依据窗台高度识别地面通行口。"""
     result: list[dict] = []
     for op in openings:
         pts = getattr(op, "points", None)
@@ -1239,9 +3328,22 @@ def _localize_openings(openings: list, ox: float, oy: float) -> list[dict]:
             continue
         a = (pts[0].x - ox, pts[0].y - oy)
         b = (pts[-1].x - ox, pts[-1].y - oy)
+        sill_mm = getattr(op, "sill_mm", None)
+        kind = getattr(op, "kind", "door")
+        # 部分户型源把落地推拉窗也标成 doorType=4。有明显窗台的
+        # 开口不是人员地面通道：仍标记对应窗墙，但不生成 900 mm
+        # 门扇回转区，避免窄阳台被外窗的“伪门区”全部吞掉。
+        if (
+            kind != "window"
+            and sill_mm is not None
+            and float(sill_mm) >= _NON_PASSAGE_OPENING_SILL_MM
+        ):
+            kind = "window"
         result.append(
             {
-                "kind": getattr(op, "kind", "door"),
+                "kind": kind,
+                "subtype": getattr(op, "subtype", None),
+                "sill_mm": sill_mm,
                 "a": a,
                 "b": b,
                 "mid": ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2),
@@ -1270,19 +3372,61 @@ def _nearest_wall(point: tuple[float, float], walls: list) -> int | None:
     return best_i
 
 
-def _door_passage_aabb(op: dict, wall: tuple, centroid: tuple[float, float]) -> tuple:
-    """门段前 0.8m 通道的 AABB 障碍:门区间沿内法向延伸,家具不得侵入。"""
+def _door_clearance_geometry(
+    op: dict,
+    wall: tuple,
+    centroid: tuple[float, float],
+    room_geometry: BaseGeometry | None = None,
+) -> BaseGeometry:
+    """门洞局部坐标下的精确净空多边形，同时覆盖常见平开门扇范围。"""
+
     a, b = op["a"], op["b"]
-    nx, ny = _inward_normal(wall[0], wall[1], centroid)
-    corners = [
-        a,
-        b,
-        (a[0] + nx * _DOOR_CLEARANCE_MM, a[1] + ny * _DOOR_CLEARANCE_MM),
-        (b[0] + nx * _DOOR_CLEARANCE_MM, b[1] + ny * _DOOR_CLEARANCE_MM),
+    nx, ny = _inward_normal(wall[0], wall[1], centroid, room_geometry)
+    # 门扇回转半径通常不会随双扇门或推拉门洞无限增长。若直接用整个开口宽度
+    # 作为进深，客餐厅的大开口和窄阳台会被整块净空吞掉，继而产生伪无解。
+    # 保留常见平开门的 900~1100 mm 回转范围，并对更宽开口按通行带处理。
+    clearance_depth = max(_DOOR_CLEARANCE_MM, min(math.dist(a, b), 1100.0))
+    clearance = Polygon(
+        [
+            a,
+            b,
+            (b[0] + nx * clearance_depth, b[1] + ny * clearance_depth),
+            (a[0] + nx * clearance_depth, a[1] + ny * clearance_depth),
+        ]
+    )
+    return clearance.buffer(
+        _DOOR_LATERAL_CLEARANCE_MM,
+        cap_style="square",
+        join_style="mitre",
+    )
+
+
+def _bedroom_entry_turn_geometries(
+    room_key: str,
+    room_geometry: BaseGeometry,
+    door_geometries: list[BaseGeometry],
+) -> list[BaseGeometry]:
+    """为凹形卧室入口增加转身区，避免床组在窄口处形成横向封堵。"""
+
+    if room_key not in {"卧室", "主卧", "次卧", "儿童房"} or not door_geometries:
+        return []
+    concave_area = room_geometry.convex_hull.area - room_geometry.area
+    if concave_area < _CONCAVE_ROOM_AREA_THRESHOLD_MM2:
+        return []
+    return [
+        geometry.buffer(
+            _BEDROOM_ENTRY_TURN_CLEARANCE_MM,
+            cap_style="square",
+            join_style="mitre",
+        )
+        for geometry in door_geometries
     ]
-    xs = [c[0] for c in corners]
-    ys = [c[1] for c in corners]
-    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _door_passage_aabb(op: dict, wall: tuple, centroid: tuple[float, float]) -> tuple:
+    """旧启发式对照路径使用的门区 AABB；生产 CP-SAT 使用精确多边形。"""
+
+    return _door_clearance_geometry(op, wall, centroid).bounds
 
 
 def _wall_preference(role: str, ordered: list[int], wall_window: list[bool]) -> list[int]:
@@ -1338,11 +3482,13 @@ def validate_layout(
     origin_x = min(p.x for p in room.polygon)
     origin_y = min(p.y for p in room.polygon)
     polygon = [(p.x - origin_x, p.y - origin_y) for p in room.polygon]
-    room_box = _bbox(polygon)
+    room_geometry = Polygon(polygon)
     violations: list[LayoutViolation] = []
     for it in items:
-        aabb = _item_aabb(it.x_mm, it.y_mm, it.width_mm, it.depth_mm, it.orientation_deg)
-        if not (_within(aabb, room_box) and _polygon_contains_aabb(aabb, polygon)):
+        # 与自动求解器使用同一套 Shapely 旋转占位。旧 AABB + 射线法会把
+        # “边缘恰好落在墙内侧”的合法靠墙家具误判为出界，导致拖动任一家具时
+        # 保存整个房间失败。
+        if not room_geometry.covers(_item_polygon(it)):
             violations.append(
                 LayoutViolation(it.slot_id, "out_of_bounds", f"{it.name}超出房间范围")
             )
@@ -1381,8 +3527,12 @@ def layout_to_prompt_text(layout: FurnitureLayout, room_label: str) -> str:
     """
     if not layout.items:
         return ""
-    wall_names = [item.name for item in layout.items if item.role in _WALL_ROLES]
-    central_names = [item.name for item in layout.items if item.role not in _WALL_ROLES]
+    wall_names = [
+        item.name for item in layout.items if item.role in _WALL_ROLES or item.name == "餐桌"
+    ]
+    central_names = [
+        item.name for item in layout.items if item.role not in _WALL_ROLES and item.name != "餐桌"
+    ]
     clauses: list[str] = []
     if wall_names:
         clauses.append("、".join(_dedup_counts(wall_names)) + "沿墙摆放")

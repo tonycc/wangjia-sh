@@ -10,6 +10,7 @@ structure/rooms/style/StyleKit/resolver_context 解析后，把**完整 slot 集
 边界（slot bindings 公开字段）临时生成。
 """
 
+import time
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -31,7 +32,12 @@ from app.domains.design_assets.binding_token import (
 )
 from app.domains.design_assets.models import DesignAsset
 from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.rendering.cp_sat_layout import (
+    LAYOUT_REQUEST_DEADLINE_SECONDS,
+    LayoutSolverError,
+)
 from app.domains.rendering.furniture_layout import (
+    LAYOUT_SOLVER_VERSION,
     kitchen_hint_from_rooms,
     layout_structure_hash,
 )
@@ -50,29 +56,25 @@ from app.domains.scene_compiler.model_aware_layout import (
 PREPARATION_TTL = timedelta(minutes=30)
 
 
-def _solver_version() -> str:
-    """由 furniture_layout 的真实版本常量构造 solver 身份。
-
-    目录/规则/schema 任一升级 → solver 身份变化 → 旧 token fail-closed。
-    """
-    from app.domains.rendering.furniture_layout import (
-        CATALOG_VERSION,
-        RULESET_VERSION,
-        SCHEMA_VERSION,
-    )
-
-    return f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
-
-
 # prepare 记录，提交时与当前求解器比对，版本变化 → stale。
-SOLVER_VERSION = _solver_version()
+SOLVER_VERSION = LAYOUT_SOLVER_VERSION
 
 
 class BindingPreparationError(Exception):
     """prepare / token 校验失败；code 供路由映射 HTTP 状态。"""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        room_id: str | None = None,
+        retryable: bool = False,
+    ) -> None:
         self.code = code
+        self.message = message
+        self.room_id = room_id
+        self.retryable = retryable
         super().__init__(message)
 
 
@@ -143,18 +145,28 @@ class BindingPreparationService:
         kitchen_hint = kitchen_hint_from_rooms(spatial_model.rooms)
 
         slot_records: list[dict] = []
+        layout_deadline = time.monotonic() + LAYOUT_REQUEST_DEADLINE_SECONDS
         for room in selected:
-            result = solve_model_aware_room_layout(
-                room,
-                structure_hash,
-                room_label=room.name or room.room_type,
-                ready_assets=ready_assets,
-                context=context,
-                layout_revision=layout_revision,
-                openings=spatial_model.openings,
-                fixed_items=fixed_by_room.get(room.id) or None,
-                kitchen_hint=kitchen_hint,
-            )
+            try:
+                result = solve_model_aware_room_layout(
+                    room,
+                    structure_hash,
+                    room_label=room.name or room.room_type,
+                    ready_assets=ready_assets,
+                    context=context,
+                    layout_revision=layout_revision,
+                    openings=spatial_model.openings,
+                    fixed_items=fixed_by_room.get(room.id) or None,
+                    kitchen_hint=kitchen_hint,
+                    deadline_monotonic=layout_deadline,
+                )
+            except LayoutSolverError as exc:
+                raise BindingPreparationError(
+                    exc.code,
+                    str(exc),
+                    room_id=exc.room_id,
+                    retryable=exc.retryable,
+                ) from exc
             for item in result.layout.items:
                 binding = result.bindings_by_slot[item.slot_id]
                 slot_records.append(self._slot_record(room.id, binding, tenant_id))

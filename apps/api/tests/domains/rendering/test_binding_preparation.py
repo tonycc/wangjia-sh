@@ -15,6 +15,7 @@ from app.domains.rendering.binding_preparation import (
     BindingPreparationService,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+from app.domains.rendering.cp_sat_layout import LayoutSolverError
 from tests.domains.design_assets._ready_asset import seed_ready_asset
 
 SECRET = "test-secret"
@@ -174,6 +175,40 @@ def test_prepare_detects_concurrent_context_change_via_recheck(
         assert excinfo.value.code == "binding_prepare_context_changed"
     finally:
         s1.close()
+
+
+def test_prepare_propagates_layout_solver_failure(db_session, monkeypatch) -> None:
+    _seed_structure(db_session)
+    _seed_template(db_session)
+    _mock_model(monkeypatch, _room_model())
+
+    def fail_layout(*_args, **_kwargs):
+        raise LayoutSolverError(
+            "LAYOUT_SOLVER_TIMEOUT",
+            "家具布局计算超时，请稍后重试",
+            room_id="r1",
+            retryable=True,
+        )
+
+    monkeypatch.setattr(
+        "app.domains.rendering.binding_preparation.solve_model_aware_room_layout",
+        fail_layout,
+    )
+
+    with pytest.raises(BindingPreparationError) as exc_info:
+        BindingPreparationService(db_session).prepare(
+            user_id="u1",
+            tenant_id="t1",
+            structure_snapshot_id="snap1",
+            style_template_id="style-a",
+            structure_room_ids=None,
+        )
+
+    assert exc_info.value.code == "LAYOUT_SOLVER_TIMEOUT"
+    assert exc_info.value.room_id == "r1"
+    assert exc_info.value.retryable is True
+    assert str(exc_info.value) == "家具布局计算超时，请稍后重试"
+    assert db_session.query(db_models.RenderBindingPreparationSnapshot).count() == 0
 
 
 def test_prepare_persists_snapshot_and_issues_token(db_session, monkeypatch) -> None:
@@ -642,7 +677,10 @@ def test_prepare_uses_user_layout_override(db_session, monkeypatch) -> None:
     _mock_model(monkeypatch, model)
 
     # 计算 prepare 将使用的 structure_hash，并 seed 匹配的用户覆盖
-    from app.domains.rendering.furniture_layout import layout_structure_hash
+    from app.domains.rendering.furniture_layout import (
+        LAYOUT_SOLVER_VERSION,
+        layout_structure_hash,
+    )
     from app.domains.rendering.structure_validation import structure_snapshot_source
 
     structure = db_session.get(db_models.StructureSnapshot, "snap1")
@@ -655,6 +693,7 @@ def test_prepare_uses_user_layout_override(db_session, monkeypatch) -> None:
             user_id="u1",
             structure_snapshot_id="snap1",
             structure_hash=structure_hash,
+            solver_version=LAYOUT_SOLVER_VERSION,
             layout_revision=7,
             overrides={"r1": []},
         )

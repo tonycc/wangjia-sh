@@ -2,7 +2,7 @@
 # STYLE-COVER-001-P3：独立 contract migration（删列）步骤。
 #
 # 部署顺序约束（P1-1）：R2 应用部署阶段的预切换迁移只允许升到 expand head
-# （260825_prep_cleanup_idx，docker-compose.yml migration-expand 服务，
+# （260827_layout_solver_ver，docker-compose.yml migration-expand 服务，
 # 固定不可覆盖），不删除任何旧实例仍在读取的列。本脚本执行的删列 contract migration
 # （260823_drop_legacy_cover_fk）只允许在以下条件全部满足后单独运行：
 #   1. 不再读取 legacy 列的新应用实例已全部接管流量；

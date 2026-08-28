@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.core.storage import Storage, StorageBackendError, StorageObjectNotFoundError
 from app.db import models as db_models
 from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.rendering.cp_sat_layout import LayoutSolverError
 from app.domains.rendering.furniture_layout import (
     kitchen_hint_from_rooms,
     layout_structure_hash,
@@ -61,8 +62,18 @@ from app.domains.scenes.validation import SceneSpecValidationError
 
 
 class SceneCompilerError(Exception):
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        room_id: str | None = None,
+        retryable: bool = False,
+    ) -> None:
         self.code = code
+        self.message = message
+        self.room_id = room_id
+        self.retryable = retryable
         super().__init__(f"{code}: {message}")
 
 
@@ -294,17 +305,25 @@ class SceneCompilerService:
             tenant_id=tenant_id,
             style_template_id=None,
         )
-        layout_result = solve_model_aware_room_layout(
-            target_room,
-            structure_hash,
-            room_label=target_room.name or target_room.room_type,
-            ready_assets=ready_assets,
-            context=binding_context,
-            layout_revision=layout_revision,
-            openings=spatial_model.openings,
-            fixed_items=fixed_items or None,
-            kitchen_hint=kitchen_hint,
-        )
+        try:
+            layout_result = solve_model_aware_room_layout(
+                target_room,
+                structure_hash,
+                room_label=target_room.name or target_room.room_type,
+                ready_assets=ready_assets,
+                context=binding_context,
+                layout_revision=layout_revision,
+                openings=spatial_model.openings,
+                fixed_items=fixed_items or None,
+                kitchen_hint=kitchen_hint,
+            )
+        except LayoutSolverError as exc:
+            raise SceneCompilerError(
+                exc.code,
+                str(exc),
+                room_id=exc.room_id,
+                retryable=exc.retryable,
+            ) from exc
         layout = layout_result.layout
         known_slots = {item.slot_id for item in layout.items}
         user_override_slot_ids = frozenset(

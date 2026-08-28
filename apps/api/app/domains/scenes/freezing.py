@@ -10,13 +10,17 @@ from sqlalchemy.orm import Session
 from app.db import models as db_models
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.rendering.cp_sat_layout import LayoutSolverError
 from app.domains.rendering.furniture_layout import (
+    LAYOUT_SOLVER_VERSION,
+    align_model_dimensions_to_category,
     kitchen_hint_from_rooms,
     layout_structure_hash,
     rebuild_fixed_items,
     solve_room_layout,
 )
 from app.domains.rendering.furniture_model_dimensions import (
+    oriented_model_dimensions,
     snapshot_model_dimensions_by_slot,
 )
 from app.domains.rendering.perspective import parse_camera_params, validate_user_camera
@@ -61,8 +65,18 @@ CLIENT_SCENE_SPEC_FREEZE_CODES = frozenset(
 
 
 class SceneSpecFreezeError(Exception):
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        room_id: str | None = None,
+        retryable: bool = False,
+    ) -> None:
         self.code = code
+        self.message = message
+        self.room_id = room_id
+        self.retryable = retryable
         super().__init__(f"{code}: {message}")
 
     @property
@@ -90,7 +104,10 @@ def _load_override_fixed_items(
     )
     if override is None:
         return {}, 0
-    if override.structure_hash != structure_hash:
+    if (
+        override.structure_hash != structure_hash
+        or override.solver_version != LAYOUT_SOLVER_VERSION
+    ):
         return {}, 0
     return rebuild_fixed_items(override.overrides), int(override.layout_revision)
 
@@ -239,12 +256,26 @@ def _resolve_scene_slot_bindings_from_snapshot(
                 "asset_binding_stale",
                 f"slot {slot_id}: 生效 artifact hash 集漂移，请重新 prepare",
             )
+        oriented_dimensions = oriented_model_dimensions(
+            width_mm=rec.get("asset_width_mm"),
+            depth_mm=rec.get("asset_depth_mm"),
+            height_mm=rec.get("asset_height_mm"),
+            default_orientation_deg=rec.get("default_orientation_deg"),
+        )
+        orientation_correction = (
+            align_model_dimensions_to_category(item.name, oriented_dimensions)[1]
+            if oriented_dimensions is not None
+            else 0.0
+        )
         resolutions[slot_id] = _snapshot_to_resolution(
             slot_id,
             asset,
             snapshot,
             resolution_source="prepared_snapshot",
-            default_orientation_deg=float(rec.get("default_orientation_deg") or 0.0),
+            default_orientation_deg=(
+                float(rec.get("default_orientation_deg") or 0.0)
+                + orientation_correction
+            ),
         )
     return resolutions
 
@@ -482,6 +513,13 @@ def freeze_job_scenes(
             )
         except SceneSpecFreezeError:
             raise
+        except LayoutSolverError as exc:
+            raise SceneSpecFreezeError(
+                exc.code,
+                str(exc),
+                room_id=exc.room_id,
+                retryable=exc.retryable,
+            ) from exc
         except SceneSpecValidationError as exc:
             raise SceneSpecFreezeError(exc.code, str(exc)) from exc
         except Exception as exc:  # noqa: BLE001 — 冻结失败必须整单回滚

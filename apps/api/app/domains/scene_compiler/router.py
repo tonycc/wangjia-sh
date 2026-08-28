@@ -13,6 +13,11 @@ from app.core.storage import build_design_model_storage, build_storage
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.session import get_db_session
 from app.domains.rendering.perspective import CameraPlacementError
+from app.domains.rendering.schemas import (
+    LayoutSolverErrorDetail,
+    LayoutSolverErrorResponse,
+    StructuredErrorResponse,
+)
 from app.domains.scene_compiler.schemas import (
     CompiledPreviewArtifactResponse,
     RoomPreviewArtifactRequest,
@@ -24,6 +29,26 @@ from app.domains.scene_compiler.service import (
 )
 
 router = APIRouter(tags=["scene-compiler"])
+
+
+def _scene_compiler_http_exception(error: SceneCompilerError) -> HTTPException:
+    is_layout_error = error.code.startswith("LAYOUT_")
+    detail = {"code": error.code, "message": str(error)}
+    if is_layout_error:
+        detail = LayoutSolverErrorDetail(
+            code=error.code,
+            message=error.message,
+            room_id=error.room_id,
+            retryable=error.retryable,
+        ).model_dump()
+    return HTTPException(
+        status_code=(
+            status.HTTP_503_SERVICE_UNAVAILABLE
+            if is_layout_error and error.retryable
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        ),
+        detail=detail,
+    )
 
 
 def get_scene_compiler_service(
@@ -41,6 +66,12 @@ def get_scene_compiler_service(
 @router.put(
     "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/preview-artifact",
     response_model=CompiledPreviewArtifactResponse,
+    responses={
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": StructuredErrorResponse | LayoutSolverErrorResponse,
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"model": LayoutSolverErrorResponse},
+    },
 )
 def put_preview_artifact(
     job_id: str,
@@ -58,15 +89,18 @@ def put_preview_artifact(
     except SceneCompilerNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
     except SceneCompilerError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={"code": exc.code, "message": str(exc)},
-        ) from exc
+        raise _scene_compiler_http_exception(exc) from exc
 
 
 @router.post(
     "/api/v1/structure-snapshots/{structure_snapshot_id}/preview-artifact",
     response_model=CompiledPreviewArtifactResponse,
+    responses={
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": StructuredErrorResponse | LayoutSolverErrorResponse,
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"model": LayoutSolverErrorResponse},
+    },
 )
 def post_room_preview_artifact(
     structure_snapshot_id: str,
@@ -90,7 +124,4 @@ def post_room_preview_artifact(
             detail={"code": "no_safe_preview_camera", "message": str(exc)},
         ) from exc
     except SceneCompilerError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={"code": exc.code, "message": str(exc)},
-        ) from exc
+        raise _scene_compiler_http_exception(exc) from exc

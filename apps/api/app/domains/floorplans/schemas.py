@@ -218,6 +218,12 @@ class FurnitureItemView(BaseModel):
     orientation_deg: float
 
 
+class LayoutSkippedItemView(BaseModel):
+    slot_id: str
+    name: str
+    reason: str
+
+
 class RoomLayoutView(BaseModel):
     room_id: str
     room_label: str
@@ -227,17 +233,39 @@ class RoomLayoutView(BaseModel):
     polygon: list[list[float]] = Field(default_factory=list)
     items: list[FurnitureItemView]
     skipped: list[str] = Field(default_factory=list)
+    skipped_details: list[LayoutSkippedItemView] = Field(default_factory=list)
+    actual_coverage: float
+    target_coverage: float
 
 
 class StructureLayoutResponse(BaseModel):
     structure_snapshot_id: str  # 资源身份=结构快照(契约已绑,避免同 plan 多快照歧义)
     structure_hash: str
     schema_version: int
+    solver_type: str
+    catalog_version: int
+    ruleset_version: int
     rooms: list[RoomLayoutView]
     layout_revision: int = 0     # 用户覆盖版本(乐观锁);无覆盖=0
-    override_stale: bool = False  # 结构快照变更致旧覆盖失效,已回退求解器布局(不静默套用)
+    # 结构或求解规则变更致旧覆盖失效，已重新求解（不静默套用旧尺寸/坐标）。
+    override_stale: bool = False
     # 按 slot 索引的资产绑定(2D 平面图/缩略图用);非最终 3D 编译真源,可能与 manifest 偏差
     asset_bindings: list["LayoutAssetBinding"] = Field(default_factory=list)
+
+
+class LayoutValidationViolationView(BaseModel):
+    slot_id: str
+    kind: str
+    message: str
+
+
+class LayoutValidationErrorDetail(BaseModel):
+    message: str
+    violations: list[LayoutValidationViolationView]
+
+
+class LayoutValidationErrorResponse(BaseModel):
+    detail: LayoutValidationErrorDetail
 
 
 class LayoutAssetLod(BaseModel):
@@ -272,7 +300,8 @@ class LayoutAssetBinding(BaseModel):
 # 布局覆盖保存(LI-2):用户拖拽后的摆位 → 钉住重排 + 乐观锁持久化
 class RoomLayoutOverrideInput(BaseModel):
     room_id: str
-    items: list[FurnitureItemView]  # 用户显式设定的家具(作 solve 的 fixed_items)
+    # 本次显式修改项；服务端与该房当前完整布局合并后统一作为 fixed_items。
+    items: list[FurnitureItemView]
 
 
 class SaveLayoutOverrideRequest(BaseModel):

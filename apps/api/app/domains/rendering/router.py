@@ -24,12 +24,16 @@ from app.domains.rendering.binding_preparation import (
 from app.domains.rendering.config_freeze import RecoveryConfigError
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
+    LayoutSolverErrorDetail,
+    LayoutSolverErrorResponse,
+    MessageErrorResponse,
     PrepareRenderRequest,
     PrepareRenderResponse,
     PrepareSlotBinding,
     RenderJob,
     RenderJobListItem,
     RenderJobStatus,
+    StructuredErrorResponse,
 )
 from app.domains.rendering.service import (
     DefaultAiModelNotConfiguredError,
@@ -87,6 +91,12 @@ def get_render_job_service(
     "/api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare",
     response_model=PrepareRenderResponse,
     status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": StructuredErrorResponse | LayoutSolverErrorResponse,
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"model": LayoutSolverErrorResponse},
+    },
 )
 def prepare_render(
     snapshot_id: str,
@@ -114,12 +124,19 @@ def prepare_render(
             status_code = status.HTTP_404_NOT_FOUND
         elif error.code == "binding_prepare_context_changed":
             status_code = status.HTTP_409_CONFLICT
+        elif error.retryable:
+            status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         else:
             status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
-        raise HTTPException(
-            status_code=status_code,
-            detail={"code": error.code, "message": str(error)},
-        ) from error
+        detail = {"code": error.code, "message": str(error)}
+        if error.code.startswith("LAYOUT_"):
+            detail = LayoutSolverErrorDetail(
+                code=error.code,
+                message=error.message,
+                room_id=error.room_id,
+                retryable=error.retryable,
+            ).model_dump()
+        raise HTTPException(status_code=status_code, detail=detail) from error
     # preview_lod_path 来自 design_asset_artifacts，必须用模型存储桶签名，
     # 否则独立 design_model_storage_bucket 配置下 URL 指向错误桶 → 404
     storage = build_design_model_storage(settings)
@@ -156,6 +173,16 @@ def prepare_render(
     "/api/v1/render-jobs",
     response_model=RenderJob,
     status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": MessageErrorResponse
+            | StructuredErrorResponse
+            | LayoutSolverErrorResponse,
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "model": MessageErrorResponse | LayoutSolverErrorResponse,
+        },
+    },
 )
 def create_render_job(
     request: CreateRenderJobRequest,
@@ -224,11 +251,45 @@ def create_render_job(
             error_code=error.code,
             message=str(error),
         )
+        if error.code.startswith("LAYOUT_"):
+            raise HTTPException(
+                status_code=(
+                    status.HTTP_503_SERVICE_UNAVAILABLE
+                    if error.retryable
+                    else status.HTTP_422_UNPROCESSABLE_CONTENT
+                ),
+                detail=LayoutSolverErrorDetail(
+                    code=error.code,
+                    message=error.message,
+                    room_id=error.room_id,
+                    retryable=error.retryable,
+                ).model_dump(),
+            ) from error
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": error.code, "message": str(error)},
         ) from error
     except SceneSpecFreezeError as error:
+        if error.code.startswith("LAYOUT_"):
+            # 新求解器禁止回退；把稳定错误码和安全提示透传给小程序。
+            log_event(
+                "render.job.layout_solver_failed",
+                error_code=error.code,
+                message=str(error),
+            )
+            raise HTTPException(
+                status_code=(
+                    status.HTTP_503_SERVICE_UNAVAILABLE
+                    if error.retryable
+                    else status.HTTP_422_UNPROCESSABLE_CONTENT
+                ),
+                detail=LayoutSolverErrorDetail(
+                    code=error.code,
+                    message=error.message,
+                    room_id=error.room_id,
+                    retryable=error.retryable,
+                ).model_dump(),
+            ) from error
         if error.is_client_error:
             # 客户端分支透传稳定 code（含 asset_binding_stale），供自动重新 prepare
             raise HTTPException(

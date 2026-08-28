@@ -14,6 +14,7 @@ from app.domains.rendering.furniture_layout import (
     FurnitureItem,
     FurnitureLayout,
     FurnitureModelDimensions,
+    align_model_dimensions_to_category,
     solve_room_layout,
 )
 from app.domains.rendering.furniture_model_dimensions import (
@@ -45,6 +46,8 @@ def binding_model_dimensions(
         height_mm=binding.height_mm,
         default_orientation_deg=binding.default_orientation_deg,
     )
+
+
 def _attach_bound_assets(
     layout: FurnitureLayout,
     bindings_by_slot: dict[str, DesignAssetBinding],
@@ -55,13 +58,20 @@ def _attach_bound_assets(
         if binding is None or binding.status != "resolved":
             items.append(item)
             continue
+        model_dimensions = binding_model_dimensions(binding)
+        orientation_correction = (
+            align_model_dimensions_to_category(item.name, model_dimensions)[1]
+            if model_dimensions is not None
+            else 0.0
+        )
         items.append(
             replace(
                 item,
                 asset_id=binding.design_asset_id,
                 default_orientation_deg=float(
                     binding.default_orientation_deg or 0.0
-                ),
+                )
+                + orientation_correction,
             )
         )
     return replace(layout, items=items)
@@ -78,6 +88,7 @@ def solve_model_aware_room_layout(
     openings: list | None = None,
     fixed_items: list[FurnitureItem] | None = None,
     kitchen_hint: tuple[float, float] | None = None,
+    deadline_monotonic: float | None = None,
 ) -> ModelAwareLayoutResult:
     """解析一次资产身份，并用同一资产的真实比例迭代至 slot 集稳定。"""
 
@@ -87,6 +98,7 @@ def solve_model_aware_room_layout(
         "openings": openings,
         "fixed_items": fixed_items,
         "kitchen_hint": kitchen_hint,
+        "deadline_monotonic": deadline_monotonic,
     }
     layout = solve_room_layout(room, structure_hash, **solve_kwargs)
     bindings_by_slot: dict[str, DesignAssetBinding] = {}

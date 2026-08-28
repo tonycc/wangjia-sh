@@ -2677,14 +2677,24 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/LayoutSolverErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       },
@@ -2744,14 +2754,32 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LayoutValidationErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Save Structure Layout Api V1 Structure Snapshots  Snapshot Id  Layout Put"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -5258,14 +5286,32 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StructuredErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Prepare Render Api V1 Structure Snapshots  Snapshot Id  Render Bindings Prepare Post"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -5334,14 +5380,43 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MessageErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StructuredErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Create Render Job Api V1 Render Jobs Post"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MessageErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                    }
+                  ],
+                  "title": "Response 503 Create Render Job Api V1 Render Jobs Post"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -5655,14 +5730,32 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StructuredErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Put Preview Artifact Api V1 Render Jobs  Job Id  Scenes  Scene Id  Preview Artifact Put"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -5724,14 +5817,32 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StructuredErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Post Room Preview Artifact Api V1 Structure Snapshots  Structure Snapshot Id  Preview Artifact Post"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutSolverErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -16169,6 +16280,135 @@
         "title": "LayoutAssetLod",
         "description": "layout 下发的单个资产产物(签名 URL,出参边界翻译)。"
       },
+      "LayoutSkippedItemView": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "name",
+          "reason"
+        ],
+        "title": "LayoutSkippedItemView"
+      },
+      "LayoutSolverErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "room_id",
+          "retryable"
+        ],
+        "title": "LayoutSolverErrorDetail",
+        "description": "CP-SAT/Shapely 布局失败的统一公开契约。"
+      },
+      "LayoutSolverErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/LayoutSolverErrorDetail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "LayoutSolverErrorResponse"
+      },
+      "LayoutValidationErrorDetail": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "violations": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutValidationViolationView"
+            },
+            "type": "array",
+            "title": "Violations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "violations"
+        ],
+        "title": "LayoutValidationErrorDetail"
+      },
+      "LayoutValidationErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/LayoutValidationErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "LayoutValidationErrorResponse"
+      },
+      "LayoutValidationViolationView": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "kind",
+          "message"
+        ],
+        "title": "LayoutValidationViolationView"
+      },
       "LodBinding": {
         "properties": {
           "lod_id": {
@@ -16765,6 +17005,21 @@
           "members"
         ],
         "title": "MembershipsResponse"
+      },
+      "MessageErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "MessageErrorResponse",
+        "description": "仅含安全提示文字的标准 HTTP 错误响应。"
       },
       "ModuleAccessItem": {
         "properties": {
@@ -20647,6 +20902,21 @@
             },
             "type": "array",
             "title": "Skipped"
+          },
+          "skipped_details": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutSkippedItemView"
+            },
+            "type": "array",
+            "title": "Skipped Details"
+          },
+          "actual_coverage": {
+            "type": "number",
+            "title": "Actual Coverage"
+          },
+          "target_coverage": {
+            "type": "number",
+            "title": "Target Coverage"
           }
         },
         "type": "object",
@@ -20655,7 +20925,9 @@
           "room_label",
           "origin_world_x",
           "origin_world_y",
-          "items"
+          "items",
+          "actual_coverage",
+          "target_coverage"
         ],
         "title": "RoomLayoutView"
       },
@@ -21124,6 +21396,18 @@
             "type": "integer",
             "title": "Schema Version"
           },
+          "solver_type": {
+            "type": "string",
+            "title": "Solver Type"
+          },
+          "catalog_version": {
+            "type": "integer",
+            "title": "Catalog Version"
+          },
+          "ruleset_version": {
+            "type": "integer",
+            "title": "Ruleset Version"
+          },
           "rooms": {
             "items": {
               "$ref": "#/components/schemas/RoomLayoutView"
@@ -21154,6 +21438,9 @@
           "structure_snapshot_id",
           "structure_hash",
           "schema_version",
+          "solver_type",
+          "catalog_version",
+          "ruleset_version",
           "rooms"
         ],
         "title": "StructureLayoutResponse"
@@ -21271,6 +21558,39 @@
           "floor_plan_snapshot_id"
         ],
         "title": "StructureSnapshot"
+      },
+      "StructuredErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "StructuredErrorDetail",
+        "description": "带稳定错误码的通用响应明细。"
+      },
+      "StructuredErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/StructuredErrorDetail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "StructuredErrorResponse"
       },
       "StyleCoverResponse": {
         "properties": {

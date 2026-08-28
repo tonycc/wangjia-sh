@@ -9,8 +9,12 @@ from sqlalchemy.pool import StaticPool
 from app.core.security import create_session_token
 from app.db.base import Base
 from app.db.session import get_db_session
-from app.domains.floorplans.router import get_structure_snapshot_service
+from app.domains.floorplans.router import (
+    get_layout_service,
+    get_structure_snapshot_service,
+)
 from app.domains.floorplans.wall_editing import WallEditConflictError
+from app.domains.rendering.cp_sat_layout import LayoutSolverError
 from app.main import app
 
 
@@ -272,3 +276,39 @@ def test_search_floorplan_communities_route_returns_results(client: TestClient) 
     )
     assert response.status_code == 200
     assert response.json()[0]["community_id"]
+
+
+@pytest.mark.parametrize(
+    ("retryable", "expected_status"),
+    [(False, 422), (True, 503)],
+)
+def test_get_layout_route_exposes_solver_failure(
+    client: TestClient,
+    retryable: bool,
+    expected_status: int,
+) -> None:
+    class FakeService:
+        def get_structure_layout(self, *_args, **_kwargs):
+            raise LayoutSolverError(
+                "LAYOUT_SOLVER_TIMEOUT" if retryable else "LAYOUT_GEOMETRY_INVALID",
+                "家具布局生成失败，请重试",
+                room_id="room-1",
+                retryable=retryable,
+            )
+
+    app.dependency_overrides[get_layout_service] = FakeService
+    try:
+        response = client.get(
+            "/api/v1/structure-snapshots/snapshot-001/layout",
+            headers=consumer_auth_headers(),
+        )
+    finally:
+        app.dependency_overrides.pop(get_layout_service, None)
+
+    assert response.status_code == expected_status
+    assert response.json()["detail"] == {
+        "code": "LAYOUT_SOLVER_TIMEOUT" if retryable else "LAYOUT_GEOMETRY_INVALID",
+        "message": "家具布局生成失败，请重试",
+        "room_id": "room-1",
+        "retryable": retryable,
+    }

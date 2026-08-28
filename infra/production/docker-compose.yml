@@ -100,8 +100,8 @@ services:
   migration-expand:
     image: ${API_IMAGE:?API_IMAGE is required}
     entrypoint: []
-    # 固定升到 expand head（含 prepare 清理索引，不含删列），不可覆盖。
-    command: ["uv", "run", "alembic", "upgrade", "260825_prep_cleanup_idx"]
+    # 固定升到 expand head（含布局求解器版本列，不含删列），不可覆盖。
+    command: ["uv", "run", "alembic", "upgrade", "260827_layout_solver_ver"]
     restart: "no"
     environment: *api-runtime-env
     depends_on:

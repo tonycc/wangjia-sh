@@ -17,6 +17,7 @@ from app.domains.floorplans.schemas import (
     FloorPlanAreaCatalog,
     FloorPlanCommunitySearchResult,
     FloorPlanSearchResponse,
+    LayoutValidationErrorResponse,
     SaveLayoutOverrideRequest,
     StructureLayoutResponse,
     StructureSnapshot,
@@ -35,6 +36,11 @@ from app.domains.floorplans.wall_editing import (
     WallEditConflictError,
     WallEditValidationError,
 )
+from app.domains.rendering.cp_sat_layout import LayoutSolverError
+from app.domains.rendering.schemas import (
+    LayoutSolverErrorDetail,
+    LayoutSolverErrorResponse,
+)
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.factory import (
@@ -43,6 +49,22 @@ from app.integrations.kujiale.factory import (
 )
 
 router = APIRouter(tags=["floorplans"])
+
+
+def _layout_solver_http_exception(error: LayoutSolverError) -> HTTPException:
+    return HTTPException(
+        status_code=(
+            status.HTTP_503_SERVICE_UNAVAILABLE
+            if error.retryable
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        ),
+        detail=LayoutSolverErrorDetail(
+            code=error.code,
+            message=str(error),
+            room_id=error.room_id,
+            retryable=error.retryable,
+        ).model_dump(),
+    )
 
 
 def get_kujiale_adapter(
@@ -253,6 +275,10 @@ def apply_wall_edits(
 @router.get(
     "/api/v1/structure-snapshots/{snapshot_id}/layout",
     response_model=StructureLayoutResponse,
+    responses={
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": LayoutSolverErrorResponse},
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"model": LayoutSolverErrorResponse},
+    },
 )
 def get_structure_layout(
     snapshot_id: str,
@@ -264,11 +290,19 @@ def get_structure_layout(
         return service.get_structure_layout(snapshot_id, user_id=current_user_id or None)
     except FloorPlanNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+    except LayoutSolverError as error:
+        raise _layout_solver_http_exception(error) from error
 
 
 @router.put(
     "/api/v1/structure-snapshots/{snapshot_id}/layout",
     response_model=StructureLayoutResponse,
+    responses={
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": LayoutValidationErrorResponse | LayoutSolverErrorResponse,
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"model": LayoutSolverErrorResponse},
+    },
 )
 def save_structure_layout(
     snapshot_id: str,
@@ -300,3 +334,5 @@ def save_structure_layout(
                 "actual_revision": error.actual,
             },
         ) from error
+    except LayoutSolverError as error:
+        raise _layout_solver_http_exception(error) from error
