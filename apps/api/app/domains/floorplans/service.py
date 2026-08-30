@@ -116,6 +116,22 @@ def _view_to_item(view: FurnitureItemView) -> FurnitureItem:
     )
 
 
+def _item_to_view(item: FurnitureItem) -> FurnitureItemView:
+    """保留求解器几何精度，避免序列化取整后把贴墙家具推到房间外。"""
+
+    return FurnitureItemView(
+        slot_id=item.slot_id,
+        name=item.name,
+        role=item.role,
+        x_mm=item.x_mm,
+        y_mm=item.y_mm,
+        width_mm=item.width_mm,
+        depth_mm=item.depth_mm,
+        height_mm=item.height_mm,
+        orientation_deg=item.orientation_deg,
+    )
+
+
 class FloorPlanService:
     def __init__(
         self,
@@ -714,6 +730,7 @@ class FloorPlanService:
                 context=binding_context,
                 layout_revision=revision,
                 openings=model.openings,
+                walls=model.walls,
                 fixed_items=fixed_by_room.get(room.id),
                 kitchen_hint=kitchen_hint,
                 deadline_monotonic=request_deadline,
@@ -729,7 +746,9 @@ class FloorPlanService:
                     [p.x - layout.origin_world_x, p.y - layout.origin_world_y]
                     for p in room.polygon
                 ],
-                items=[FurnitureItemView(**item.to_dict()) for item in layout.items],
+                # FurnitureItem.to_dict() 为稳定内容哈希保留 0.1 精度，不适合
+                # 可回写的布局 API；斜墙上的角度/中心点一旦取整会产生亚毫米越界。
+                items=[_item_to_view(item) for item in layout.items],
                 skipped=layout.skipped,
                 skipped_details=[
                     LayoutSkippedItemView(
@@ -879,7 +898,7 @@ class FloorPlanService:
                 if item.slot_id not in merged_slot_ids
             )
             items = [_view_to_item(item) for item in merged_views]
-            violations.extend(validate_layout(items, room))
+            violations.extend(validate_layout(items, room, walls=model.walls))
             overrides_payload[room_ov.room_id] = [
                 item.model_dump() for item in merged_views
             ]

@@ -401,6 +401,7 @@ def freeze_job_scenes(
                 room_label=target_room.name or target_room.room_type,
                 layout_revision=layout_revision,
                 openings=spatial_model.openings,
+                walls=spatial_model.walls,
                 fixed_items=fixed_items or None,
                 kitchen_hint=kitchen_hint,
                 model_dimensions_by_slot=model_dimensions,

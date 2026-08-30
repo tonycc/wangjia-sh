@@ -53,6 +53,22 @@ def test_dependent_candidate_requires_its_anchor_candidate() -> None:
     assert selected == {"sofa-a", "coffee-a"}
 
 
+def test_anchor_candidate_requires_matching_dependent_slot_when_group_is_complete() -> None:
+    selected = select_layout_candidates(
+        [
+            _candidate("table-a", "table", 10),
+            _candidate("table-b", "table", 100),
+            _candidate("sideboard-a", "sideboard", 20, requires="table-a"),
+        ],
+        set(),
+        room_id="dining-room",
+        required_slot_ids=frozenset({"table"}),
+        dependent_slot_requirements=frozenset({("table", "sideboard")}),
+    )
+
+    assert selected == {"table-a", "sideboard-a"}
+
+
 def test_required_slot_and_minimum_area_are_hard_constraints() -> None:
     selected = select_layout_candidates(
         [

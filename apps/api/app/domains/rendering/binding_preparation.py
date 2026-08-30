@@ -156,6 +156,7 @@ class BindingPreparationService:
                     context=context,
                     layout_revision=layout_revision,
                     openings=spatial_model.openings,
+                    walls=spatial_model.walls,
                     fixed_items=fixed_by_room.get(room.id) or None,
                     kitchen_hint=kitchen_hint,
                     deadline_monotonic=layout_deadline,

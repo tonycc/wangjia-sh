@@ -6,7 +6,12 @@ from itertools import pairwise
 import pytest
 
 from app.domains.rendering import furniture_layout as furniture_layout_module
-from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry
+from app.domains.rendering.control_maps import (
+    OpeningGeometry,
+    Point2D,
+    RoomGeometry,
+    WallGeometry,
+)
 from app.domains.rendering.cp_sat_layout import LayoutSolverError
 from app.domains.rendering.furniture_layout import (
     _BED_HEADBOARD_GAP_MM,
@@ -50,6 +55,35 @@ def _rect_room(room_id: str, name: str, w: float, d: float) -> RoomGeometry:
     )
 
 
+def _polygon_walls(
+    points: list[Point2D],
+    thickness: float = 240.0,
+) -> list[WallGeometry]:
+    return [
+        WallGeometry(
+            id=f"wall-{index}",
+            curve_type="LS2",
+            points=[first, second],
+            thickness=thickness,
+        )
+        for index, (first, second) in enumerate(
+            pairwise([*points, points[0]])
+        )
+    ]
+
+
+def _rect_walls(width: float, depth: float, thickness: float = 240.0) -> list[WallGeometry]:
+    return _polygon_walls(
+        [
+            Point2D(0, 0),
+            Point2D(width, 0),
+            Point2D(width, depth),
+            Point2D(0, depth),
+        ],
+        thickness,
+    )
+
+
 def _rear_center_distance_to_rect_wall(
     item: FurnitureItem,
     room_width: float,
@@ -66,6 +100,21 @@ def _rear_center_distance_to_rect_wall(
         rear_center[1],
         room_depth - rear_center[1],
     )
+
+
+def _rear_center_distance_to_polygon_wall(
+    item: FurnitureItem,
+    polygon: list[Point2D],
+) -> float:
+    theta = math.radians(item.orientation_deg)
+    rear_center = furniture_layout_module.Point(
+        item.x_mm - math.cos(theta) * item.depth_mm / 2,
+        item.y_mm - math.sin(theta) * item.depth_mm / 2,
+    )
+    room_geometry = furniture_layout_module.Polygon(
+        [(point.x, point.y) for point in polygon]
+    )
+    return rear_center.distance(room_geometry.boundary)
 
 
 def test_layout_returns_items_for_living_room() -> None:
@@ -286,6 +335,43 @@ def test_sofa_and_dining_table_are_aligned_to_walls() -> None:
             room_width,
             room_depth,
         ) == pytest.approx(expected_gap, abs=0.01)
+
+
+def test_wall_furniture_attaches_to_structural_wall_inner_surface() -> None:
+    room_width = 9000.0
+    room_depth = 6400.0
+    layout = solve_room_layout(
+        _rect_room("r1", "客餐厅", room_width, room_depth),
+        "h",
+        walls=_rect_walls(room_width, room_depth),
+        kitchen_hint=(9500.0, 3200.0),
+    )
+
+    by_name = {item.name: item for item in layout.items}
+    for name in ("沙发", "电视柜", "餐桌", "餐边柜"):
+        assert _rear_center_distance_to_rect_wall(
+            by_name[name],
+            room_width,
+            room_depth,
+        ) == pytest.approx(120.0, abs=0.01)
+
+
+def test_bed_headboard_does_not_enter_structural_wall_body() -> None:
+    room_width = 5000.0
+    room_depth = 4200.0
+    layout = solve_room_layout(
+        _rect_room("r1", "主卧", room_width, room_depth),
+        "h",
+        walls=_rect_walls(room_width, room_depth),
+    )
+    bed = next(item for item in layout.items if item.name == "床")
+
+    # 房间轮廓在墙中心线上时，床头后沿应停在 240 mm 墙的内表面。
+    assert _rear_center_distance_to_rect_wall(
+        bed,
+        room_width,
+        room_depth,
+    ) == pytest.approx(120.0, abs=0.01)
 
 
 def test_to_dict_serializable_contract() -> None:
@@ -523,7 +609,13 @@ def test_real_fixture_layout_respects_constraints() -> None:
     fixtures = Path(__file__).resolve().parents[2] / "eval" / "fixtures"
     model = fixture_to_spatial_model(load_fixture(fixtures / "cache-l-8r-02.json"))
     room = next((r for r in model.rooms if str(r.id) == "342"), model.rooms[0])
-    layout = solve_room_layout(room, "h", room_label=room.name, openings=model.openings)
+    layout = solve_room_layout(
+        room,
+        "h",
+        room_label=room.name,
+        openings=model.openings,
+        walls=model.walls,
+    )
     boxes = [
         _item_aabb(i.x_mm, i.y_mm, i.width_mm, i.depth_mm, i.orientation_deg) for i in layout.items
     ]
@@ -599,6 +691,24 @@ def test_validate_flags_out_of_bounds() -> None:
     assert violations[0].slot_id == "r1:primary:0"
 
 
+def test_validate_flags_furniture_inside_structural_wall_body() -> None:
+    room = _rect_room("r1", "客厅", 5000, 4000)
+    through_wall = _item(
+        "r1:primary:0",
+        "沙发",
+        "primary",
+        x=FURNITURE_DIMENSIONS["沙发"][1] / 2,
+        y=2000,
+    )
+    violations = validate_layout(
+        [through_wall],
+        room,
+        walls=_rect_walls(5000, 4000),
+    )
+
+    assert [violation.kind for violation in violations] == ["wall_overlap"]
+
+
 def test_validate_allows_overlap() -> None:
     # 重叠已放开:用户可能主动采用嵌套摆法,不再拦截保存
     room = _rect_room("r1", "客厅", 5000, 4000)
@@ -654,7 +764,7 @@ def test_old_pinned_living_size_is_upgraded_without_moving_item() -> None:
 
     assert (placed.x_mm, placed.y_mm) == (old_sofa.x_mm, old_sofa.y_mm)
     assert placed.orientation_deg == old_sofa.orientation_deg
-    assert (placed.width_mm, placed.depth_mm, placed.height_mm) == (3190, 1305, 1160)
+    assert (placed.width_mm, placed.depth_mm, placed.height_mm) == (2860, 1170, 1040)
 
 
 def test_late_catalog_pinned_item_blocks_earlier_generated_items() -> None:
@@ -794,14 +904,22 @@ def test_dining_table_pulled_toward_kitchen() -> None:
     assert t1.x_mm > 3500.0  # 位于房间质心的厨房一侧(+x)
 
 
+def test_kitchen_hint_supports_room_type_when_name_is_generic() -> None:
+    kitchen = replace(_rect_room("kitchen", "空间1", 4000, 3000), room_type="kitchen")
+
+    assert furniture_layout_module.kitchen_hint_from_rooms([kitchen]) == pytest.approx(
+        (2000.0, 1500.0)
+    )
+
+
 def test_large_living_dining_room_continuously_scales_furniture() -> None:
     room = _rect_room("r1", "客餐厅", 9000, 6400)  # 57.6㎡，对应大客餐厅场景
     layout = solve_room_layout(room, "h", kitchen_hint=(-1500.0, 1000.0))
     by_name = {item.name: item for item in layout.items}
 
-    assert (by_name["沙发"].width_mm, by_name["沙发"].depth_mm) == (3190, 1305)
+    assert (by_name["沙发"].width_mm, by_name["沙发"].depth_mm) == (2860, 1170)
     assert (by_name["茶几"].width_mm, by_name["茶几"].depth_mm) == (1740, 870)
-    assert (by_name["餐桌"].width_mm, by_name["餐桌"].depth_mm) == (1890, 1080)
+    assert (by_name["餐桌"].width_mm, by_name["餐桌"].depth_mm) == (2160, 1620)
     assert (by_name["餐边柜"].width_mm, by_name["餐边柜"].depth_mm) == (1800, 600)
     assert by_name["电视柜"].width_mm == 2790
     assert sum(item.name == "沙发" for item in layout.items) == 1
@@ -817,7 +935,7 @@ def test_large_living_dining_room_continuously_scales_furniture() -> None:
         assert max(axis_scales) - min(axis_scales) <= 0.003
 
 
-def test_living_room_sofa_size_continuously_tracks_room_area() -> None:
+def test_living_room_sofa_size_remains_bounded_as_room_area_grows() -> None:
     rooms = [
         (5000.0, 4000.0),  # 20㎡：连续放大
         (5200.0, 4500.0),  # 23.4㎡：连续放大
@@ -834,17 +952,18 @@ def test_living_room_sofa_size_continuously_tracks_room_area() -> None:
         )
         widths.append(next(item.width_mm for item in layout.items if item.name == "沙发"))
 
-    assert widths == [2840, 3072, 3190, 3190, 3190]
-    assert widths == sorted(widths)
-    assert widths[3] == widths[2]  # 达安全上限后不再把单件家具继续放大
+    # 餐区可在厨房侧脱离远端墙后，中等户型也能保留标准沙发尺寸；不应再出现
+    # 3.2 m 以上的超大沙发，大空间达合理上限后保持稳定。
+    assert widths == [2840, 2860, 2860, 2860, 2860]
+    assert all(2700 <= width <= 2860 for width in widths)
+    assert widths[-3:] == [2860, 2860, 2860]
 
 
 def test_adaptive_size_candidates_keep_semantic_proportions_and_fallback() -> None:
     candidates = _dimension_candidates("沙发", "客厅", 57.6)
 
     assert candidates == [
-        (3190, 1305, 1160),
-        (3073, 1257, 1118),
+        (2860, 1170, 1040),
         (2200, 900, 800),
         (1980, 810, 720),
         (1760, 720, 640),
@@ -865,7 +984,7 @@ def test_bound_model_dimensions_keep_real_aspect_ratio_in_all_fallbacks() -> Non
         model_dimensions=model_dimensions,
     )
 
-    assert candidates[0] == (2328, 1697, 635)
+    assert candidates[0] == (1853, 1350, 506)
     assert candidates[-1] == (988, 720, 270)
     for width, depth, height in candidates:
         axis_scales = (
@@ -941,7 +1060,7 @@ def test_bound_deep_sofa_reflows_group_instead_of_client_side_shrinking() -> Non
     )
     sofa = next(item for item in layout.items if item.slot_id == "r1:primary:0")
 
-    assert (sofa.width_mm, sofa.depth_mm, sofa.height_mm) == (2328, 1697, 635)
+    assert (sofa.width_mm, sofa.depth_mm, sofa.height_mm) == (1853, 1350, 506)
     boxes = [
         _item_aabb(
             item.x_mm,
@@ -1071,6 +1190,74 @@ def test_compact_wet_room_shares_door_circulation_without_body_overlap(
     )
     footprints = [_item_polygon(item) for item in layout.items]
     assert all(footprint.intersection(door_geometry).area <= 1e-6 for footprint in footprints)
+
+
+def test_narrow_kitchen_shares_door_circulation_when_area_is_not_compact() -> None:
+    """狭长厨房不能只因总面积大于 5 ㎡就失去长墙厨具候选。"""
+
+    room = RoomGeometry(
+        id="352214",
+        name="厨房",
+        room_type="厨房",
+        area=7.139999866485596,
+        polygon=[
+            Point2D(-455.0, 5264.0),
+            Point2D(-4463.283203125, 5264.0),
+            Point2D(-4463.283203125, 3483.10888671875),
+            Point2D(-2895.2587890625, 3483.10888671875),
+            Point2D(-1275.2587890625, 3483.10888671875),
+            Point2D(-455.0, 3483.10888671875),
+            Point2D(-455.0, 4103.0),
+        ],
+    )
+    walls = [
+        WallGeometry(
+            id="bottom",
+            curve_type="LS2",
+            points=[
+                Point2D(-4583.283203125, 3363.10888671875),
+                Point2D(-395.0, 3363.10888671875),
+            ],
+            thickness=240.0,
+        ),
+        WallGeometry(
+            id="right",
+            curve_type="LS2",
+            points=[Point2D(-395.0, 3363.10888671875), Point2D(-395.0, 5384.0)],
+            thickness=120.0,
+        ),
+        WallGeometry(
+            id="top",
+            curve_type="LS2",
+            points=[Point2D(-4583.283203125, 5384.0), Point2D(-395.0, 5384.0)],
+            thickness=240.0,
+        ),
+        WallGeometry(
+            id="left",
+            curve_type="LS2",
+            points=[
+                Point2D(-4583.283203125, 3363.10888671875),
+                Point2D(-4583.283203125, 5384.0),
+            ],
+            thickness=240.0,
+        ),
+    ]
+    door = OpeningGeometry(
+        id="kitchen-door",
+        kind="door",
+        points=[
+            Point2D(-2895.2587890625, 3363.10888671875),
+            Point2D(-1275.2587890625, 3363.10888671875),
+        ],
+        host_ids=["bottom"],
+        sill_mm=0.0,
+        head_mm=2150.0,
+    )
+
+    layout = solve_room_layout(room, "h", openings=[door], walls=walls)
+
+    assert {"橱柜", "灶台", "水槽"}.issubset({item.name for item in layout.items})
+    assert layout.actual_coverage >= layout.target_coverage
 
 
 def test_compact_bedroom_keeps_core_furniture_with_three_hundred_mm_passage() -> None:
@@ -1296,10 +1483,20 @@ def test_large_living_dining_room_separates_living_and_dining_zones() -> None:
     table = by_name["餐桌"]
     sideboard = by_name["餐边柜"]
 
-    # 餐区靠厨房、会客区远离厨房，避免所有家具挤在同一墙角。
+    # 餐区靠厨房、会客区远离厨房，避免所有家具挤在同一墙角；餐桌必须位于
+    # 餐边柜正面且保持开柜、拉椅所需净距，不能只满足宽松的中心点距离。
     assert math.dist((table.x_mm, table.y_mm), kitchen) < math.dist((sofa.x_mm, sofa.y_mm), kitchen)
     assert math.dist((sofa.x_mm, sofa.y_mm), (table.x_mm, table.y_mm)) > 2500
-    assert math.dist((table.x_mm, table.y_mm), (sideboard.x_mm, sideboard.y_mm)) < 3000
+    assert furniture_layout_module._dining_sideboard_pair_score(
+        table,
+        _item_polygon(table),
+        sideboard,
+        _item_polygon(sideboard),
+    ) is not None
+    assert _item_polygon(table).distance(_item_polygon(sideboard)) <= (
+        furniture_layout_module._DINING_SIDEBOARD_MAX_GAP_MM
+    )
+    assert "与餐边柜形成完整餐区组合" in layout_to_prompt_text(layout, "客餐厅")
 
     # 沙发、茶几、电视柜保持同一会客轴线。
     tangent = (
@@ -1423,6 +1620,7 @@ def test_fragmented_open_plan_keeps_independent_large_sofa_candidates() -> None:
         room,
         "h",
         openings=openings,
+        walls=_polygon_walls(room.polygon),
         kitchen_hint=(11510.0, 6810.0),
         model_dimensions_by_slot={
             "fragmented-open-plan:primary:0": (3519.65, 2564.91, 960.54),
@@ -1434,7 +1632,25 @@ def test_fragmented_open_plan_keeps_independent_large_sofa_candidates() -> None:
     assert {"沙发", "电视柜", "茶几", "餐桌"}.issubset(names)
     assert layout.actual_coverage >= layout.target_coverage >= 0.15
     sofa = next(item for item in layout.items if item.name == "沙发")
-    assert sofa.width_mm * sofa.depth_mm >= 3_500_000
+    dining_table = next(item for item in layout.items if item.name == "餐桌")
+    tv_cabinet = next(item for item in layout.items if item.name == "电视柜")
+    assert 2_400_000 <= sofa.width_mm * sofa.depth_mm <= 2_600_000
+    assert (dining_table.width_mm, dining_table.depth_mm) == (2160, 1620)
+    assert sofa.width_mm * sofa.depth_mm <= dining_table.width_mm * dining_table.depth_mm
+    kitchen_hint = (11510.0, 6810.0)
+    assert math.dist(
+        (dining_table.x_mm, dining_table.y_mm),
+        kitchen_hint,
+    ) <= 4000.0
+    assert math.dist(
+        (dining_table.x_mm, dining_table.y_mm),
+        kitchen_hint,
+    ) < math.dist((sofa.x_mm, sofa.y_mm), kitchen_hint)
+    assert _rear_center_distance_to_polygon_wall(sofa, room.polygon) == pytest.approx(120.0)
+    assert _rear_center_distance_to_polygon_wall(
+        tv_cabinet,
+        room.polygon,
+    ) == pytest.approx(120.0)
 
 
 def test_collinear_opening_vertices_are_restored_to_one_layout_wall() -> None:

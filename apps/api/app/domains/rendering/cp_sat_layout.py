@@ -53,6 +53,7 @@ def select_layout_candidates(
     *,
     room_id: str,
     required_slot_ids: frozenset[str] = frozenset(),
+    dependent_slot_requirements: frozenset[tuple[str, str]] = frozenset(),
     minimum_selected_area_mm2: int = 0,
     timeout_seconds: float = DEFAULT_SOLVE_TIMEOUT_SECONDS,
     deterministic_time: float = DEFAULT_SOLVE_DETERMINISTIC_TIME,
@@ -125,6 +126,27 @@ def select_layout_candidates(
                 room_id=room_id,
             )
         model.add(variables[candidate.candidate_id] <= required_var)
+
+    # 某些功能组需要双向完整：普通依赖只保证“餐边柜不能脱离餐桌”，这里再保证
+    # “选中餐桌时必须同时选中与该餐桌候选匹配的餐边柜”。按具体候选关联，而不是
+    # 只检查槽位存在，避免餐桌 A 与餐边柜 B 被错误拼成一个组合。
+    for anchor_slot_id, dependent_slot_id in sorted(dependent_slot_requirements):
+        anchor_candidates = candidates_by_slot.get(anchor_slot_id, [])
+        dependent_candidates = candidates_by_slot.get(dependent_slot_id, [])
+        for anchor in anchor_candidates:
+            matching_dependents = [
+                candidate
+                for candidate in dependent_candidates
+                if candidate.requires_candidate_id == anchor.candidate_id
+            ]
+            anchor_var = variables[anchor.candidate_id]
+            if not matching_dependents:
+                model.add(anchor_var == 0)
+                continue
+            model.add(
+                anchor_var
+                <= sum(variables[candidate.candidate_id] for candidate in matching_dependents)
+            )
 
     for first_id, second_id in sorted(conflicts):
         first_var = variables.get(first_id)

@@ -18,9 +18,11 @@ from app.domains.floorplans.service import (
     FloorPlanService,
     LayoutRevisionConflictError,
     LayoutValidationError,
+    _item_to_view,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.cp_sat_layout import LayoutSolverError
+from app.domains.rendering.furniture_layout import FurnitureItem
 
 
 @pytest.fixture
@@ -90,6 +92,28 @@ def test_get_structure_layout_returns_solved_layout(db_session, monkeypatch) -> 
     assert "camera_selection_reason_code" not in dumped
     assert "camera_composition_version" not in dumped
     assert "camera_composition_metrics" not in dumped
+
+
+def test_layout_item_view_preserves_solver_geometry_precision() -> None:
+    item = FurnitureItem(
+        slot_id="r1:primary:0",
+        name="沙发",
+        role="primary",
+        x_mm=4550.4990140625,
+        y_mm=2000.1124999964843,
+        width_mm=2200,
+        depth_mm=900,
+        height_mm=850,
+        orientation_deg=179.98567605542016,
+    )
+
+    view = _item_to_view(item)
+
+    assert view.x_mm == item.x_mm
+    assert view.y_mm == item.y_mm
+    assert view.orientation_deg == item.orientation_deg
+    assert view.x_mm != item.to_dict()["x_mm"]
+    assert view.orientation_deg != item.to_dict()["orientation_deg"]
 
 
 def test_get_structure_layout_deterministic(db_session, monkeypatch) -> None:
@@ -313,7 +337,7 @@ def test_saved_living_override_refreshes_dimensions_from_current_catalog(
     assert (saved_sofa.x_mm, saved_sofa.y_mm) == (old_sofa.x_mm, old_sofa.y_mm)
     assert saved_sofa.orientation_deg == old_sofa.orientation_deg
     assert (saved_sofa.width_mm, saved_sofa.depth_mm, saved_sofa.height_mm) == (
-        3190, 1305, 1160,
+        2860, 1170, 1040,
     )
 
 
@@ -494,7 +518,7 @@ def test_layout_reflows_with_bound_model_real_dimensions(db_session, monkeypatch
 
     # 沿墙客餐布局采用 15% 家具本体下限后，可选择更大的等比档位；三轴仍由
     # 同一模型倍率产生，不能为了贴墙分别拉伸。
-    assert (sofa.width_mm, sofa.depth_mm, sofa.height_mm) == (2073, 1511, 566)
+    assert (sofa.width_mm, sofa.depth_mm, sofa.height_mm) == (1853, 1350, 506)
 
 
 def test_layout_uses_dimensions_after_default_orientation(db_session, monkeypatch) -> None:
