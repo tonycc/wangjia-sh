@@ -20,7 +20,11 @@ from app.domains.scene_compiler.schemas import (
     DesignAssetBinding,
     LodBinding,
 )
-from app.domains.scenes.schemas import FurnitureInstance, ValueSource
+from app.domains.scenes.schemas import (
+    FurnitureInstance,
+    FurnitureResolutionStatus,
+    ValueSource,
+)
 from app.domains.scenes.schemas_v2 import SceneSpecV2
 
 # 版本化语义别名：左为 StyleKit/布局类别，右为 DesignAsset.semantic_category 候选
@@ -362,6 +366,21 @@ def resolve_furniture_bindings(
             ready_assets=ready_assets,
             context=context,
         )
+        if (
+            binding.status == "resolved"
+            and item.resolution_status == FurnitureResolutionStatus.RESOLVED
+            and item.asset_id == binding.design_asset_id
+        ):
+            # SceneSpec 已冻结“资产原始朝向 + 品类宽深轴校正”的有效偏移角。
+            # 编译阶段重新解析资产会得到目录里的原始角度；若直接写入 manifest，
+            # 床、衣柜等需要交换水平轴的模型会丢失 90° 校正，客户端随后按错误
+            # 包围盒等比内接，导致模型明显缩小。preview 绑定是逐 slot 输出，应以
+            # SceneSpec 的有效角度为准，并让该值进入 bindings / compile hash。
+            binding = binding.model_copy(
+                update={
+                    "default_orientation_deg": float(item.default_orientation_deg),
+                }
+            )
         bindings.append(binding)
         if binding.status == "unresolved":
             if binding.reason_code == CompileIssueCode.ASSET_NOT_READY.value:

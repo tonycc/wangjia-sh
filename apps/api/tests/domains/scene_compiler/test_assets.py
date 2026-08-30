@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from app.domains.scene_compiler.assets import (
     NAME_HINTS_V1,
     SEMANTIC_CATEGORY_ALIASES_V1,
     ReadyDesignAsset,
     ReadyLod,
+    resolve_furniture_bindings,
     resolve_slot_binding,
 )
 from app.domains.scene_compiler.binding_context import (
     BindingResolverContextV2,
     compute_resolver_context_hash,
 )
+from app.domains.scenes.schemas import FurnitureResolutionStatus
 
 
 def _no_style_context() -> BindingResolverContextV2:
@@ -168,3 +172,90 @@ def test_size_ranking_uses_oriented_uniform_model_proportions() -> None:
 
     assert binding.status == "resolved"
     assert binding.design_asset_id == "asset-correct"
+
+
+def test_preview_binding_uses_effective_scene_orientation() -> None:
+    """manifest 须保留 SceneSpec 已计算的宽深轴校正，不能退回资产原始角度。"""
+
+    bed = _asset(
+        "asset-bed",
+        "bed-a",
+        "bed",
+        3229.49,
+        2530.52,
+        height=1006.07,
+        default_orientation_deg=0,
+    )
+    item = SimpleNamespace(
+        slot_id="bedroom:primary:0",
+        name="床",
+        role="primary",
+        asset_id=bed.id,
+        resolution_status=FurnitureResolutionStatus.RESOLVED,
+        width_mm=1881,
+        depth_mm=2400,
+        height_mm=748,
+        default_orientation_deg=90,
+    )
+    spec = SimpleNamespace(
+        structure=SimpleNamespace(
+            rooms=[SimpleNamespace(is_target=True, room_type="bedroom", name="主卧")]
+        ),
+        design=SimpleNamespace(furniture_instances=[item]),
+    )
+
+    bindings, issues = resolve_furniture_bindings(
+        spec,
+        ready_assets=[bed],
+        context=_no_style_context(),
+    )
+
+    assert issues == []
+    assert len(bindings) == 1
+    assert bindings[0].status == "resolved"
+    assert bindings[0].design_asset_id == bed.id
+    assert bed.default_orientation_deg == 0
+    assert bindings[0].default_orientation_deg == 90
+
+
+def test_preview_binding_keeps_asset_orientation_for_newly_resolved_item() -> None:
+    """未冻结资产的 SceneSpec 后续命中候选时，应使用新资产原始朝向。"""
+
+    sofa = _asset(
+        "asset-sofa",
+        "sofa-a",
+        "sofa",
+        2200,
+        900,
+        height=800,
+        default_orientation_deg=90,
+    )
+    item = SimpleNamespace(
+        slot_id="living:primary:0",
+        name="沙发",
+        role="primary",
+        asset_id=None,
+        resolution_status=FurnitureResolutionStatus.UNRESOLVED,
+        width_mm=2200,
+        depth_mm=900,
+        height_mm=800,
+        default_orientation_deg=0,
+    )
+    spec = SimpleNamespace(
+        structure=SimpleNamespace(
+            rooms=[SimpleNamespace(is_target=True, room_type="living_room", name="客厅")]
+        ),
+        design=SimpleNamespace(furniture_instances=[item]),
+    )
+
+    bindings, issues = resolve_furniture_bindings(
+        spec,
+        ready_assets=[sofa],
+        context=_no_style_context(),
+    )
+
+    assert issues == []
+    assert len(bindings) == 1
+    assert bindings[0].status == "resolved"
+    assert bindings[0].design_asset_id == sofa.id
+    assert bindings[0].default_orientation_deg == 90
