@@ -108,7 +108,7 @@ def _normalize_room_key(label: str) -> str:
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 16  # 四人桌椅整组足迹 + 异常深沙发的均衡尺度上限
-RULESET_VERSION = 24  # 餐桌必须与正面相邻的餐边柜形成完整餐区组合
+RULESET_VERSION = 28  # 优先完整餐区；无优质餐边柜组合时保留餐桌并安全省略餐边柜
 SOLVER_TYPE = "cp_sat_shapely"
 LAYOUT_SOLVER_VERSION = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
 
@@ -671,9 +671,19 @@ def _dimension_candidates(
             if dimensions not in catalog_candidates:
                 catalog_candidates.append(dimensions)
         # 仅作“核心组合否则无解”的紧凑回退。候选评分始终优先前面的目标大尺寸，
-        # 因此正常空间不会选小；门洞切割严重或净宽不足时，允许等比缩至 90%/80%，
+        # 因此正常空间不会选小；门洞切割严重或净宽不足时，允许等比缩放，
         # 仍保持三轴统一倍率，不会再次出现只拉长某一轴的模型变形。
-        for compact_scale in (0.90, 0.80):
+        compact_scales = (0.90, 0.80)
+        if name == "餐桌":
+            # 餐桌占地表示“一桌四椅”整组。标准及大空间不得回退到单张小桌的
+            # 1280 × 960 mm；20㎡以下保留 90%/80% 回退，避免为了放大餐桌把
+            # 主沙发压缩成双人位。
+            compact_scales = (
+                (0.90, 0.80)
+                if area_m2 < _DINING_TABLE_STANDARD_MIN_AREA_M2
+                else ()
+            )
+        for compact_scale in compact_scales:
             dimensions = _scaled_dimensions(name, room_key, compact_scale)
             if dimensions not in catalog_candidates:
                 catalog_candidates.append(dimensions)
@@ -1118,10 +1128,20 @@ _DINING_WALL_PREFERENCE_SCORE = 700_000
 _DINING_ZONE_SEARCH_RADIUS_MM = 2400
 _DINING_MAX_NEARBY_WALLS = 4
 _DINING_SIDEBOARD_TARGET_GAP_MM = 900.0
-_DINING_SIDEBOARD_MAX_GAP_MM = 1600.0
+_DINING_SIDEBOARD_MAX_GAP_MM = 1200.0
 _DINING_SIDEBOARD_MIN_FACING_COSINE = 0.5
+_DINING_SIDEBOARD_MIN_LATERAL_OVERLAP_RATIO = 0.60
 _DINING_SIDEBOARD_GAP_SCORE_PER_MM = 800
 _DINING_SIDEBOARD_ALIGNMENT_SCORE = 1_000_000
+_DINING_TABLE_STANDARD_MIN_AREA_M2 = 20.0
+# 餐边柜不是沙发边几：即使两者实体不碰撞，也必须留出独立的端部缓冲，避免求解器
+# 把餐边柜塞进沙发扶手与墙角之间的零碎墙段。450 mm 可形成明确的功能分隔，
+# 同时避免紧凑客餐厅为了强行满足更大间距而缩小主沙发。
+_SOFA_SIDEBOARD_MIN_CLEARANCE_MM = 450.0
+# 餐边柜和电视柜即使沿同一面墙均能放下，也不能拼成连续柜组；至少留出一段
+# 清晰的功能分界，避免餐区收纳继续沿电视墙寻找局部最优解。
+_TV_SIDEBOARD_MIN_CLEARANCE_MM = 600.0
+_TV_SIDEBOARD_BOUNDARY_MIN_AREA_M2 = 20.0
 _SIDEBOARD_FRONT_CLEARANCE_MM = 600.0
 _WARDROBE_FRONT_CLEARANCE_MM = 500.0
 _COMPACT_WARDROBE_FRONT_CLEARANCE_MM = 300.0
@@ -1583,6 +1603,13 @@ def _solve_room_layout_cp_sat(
             area_m2=area_m2,
             shared_circulation_obstacles=shared_circulation_obstacles,
         )
+        drafts = _filter_drafts_by_fixed_living_composition(
+            drafts,
+            fixed_by_slot,
+            fixed_geometries,
+            room_key=room_key,
+            area_m2=area_m2,
+        )
         candidates_by_slot[slot.slot_id] = _finalize_slot_candidates(
             slot,
             drafts,
@@ -1604,17 +1631,18 @@ def _solve_room_layout_cp_sat(
         slot.slot_id for slot in slots if slot.required and slot.slot_id not in fixed_by_slot
     }
     dependent_slot_requirements: set[tuple[str, str]] = set()
+    dining_group_requirement: tuple[str, str] | None = None
     dining_table_slot = next((slot for slot in slots if slot.name == "餐桌"), None)
     sideboard_slot = next((slot for slot in slots if slot.name == "餐边柜"), None)
     if dining_table_slot is not None and sideboard_slot is not None:
         table_is_fixed = dining_table_slot.slot_id in fixed_by_slot
         sideboard_is_fixed = sideboard_slot.slot_id in fixed_by_slot
-        if table_is_fixed and not sideboard_is_fixed:
-            required_slot_ids.add(sideboard_slot.slot_id)
-        elif not table_is_fixed and not sideboard_is_fixed:
-            dependent_slot_requirements.add(
-                (dining_table_slot.slot_id, sideboard_slot.slot_id)
+        if not table_is_fixed and not sideboard_is_fixed:
+            dining_group_requirement = (
+                dining_table_slot.slot_id,
+                sideboard_slot.slot_id,
             )
+            dependent_slot_requirements.add(dining_group_requirement)
     fixed_area_mm2 = sum(item.width_mm * item.depth_mm for item in fixed_by_slot.values())
     target_coverage = _resolved_target_coverage(
         room_key,
@@ -1634,15 +1662,36 @@ def _solve_room_layout_cp_sat(
         0,
         math.ceil(room_geometry.area * target_coverage) - fixed_area_mm2,
     )
-    selected_ids = select_layout_candidates(
-        [candidate.option for candidate in all_candidates],
-        conflicts,
-        room_id=room.id,
-        required_slot_ids=frozenset(required_slot_ids),
-        dependent_slot_requirements=frozenset(dependent_slot_requirements),
-        minimum_selected_area_mm2=minimum_selected_area_mm2,
-        timeout_seconds=_remaining_cp_sat_seconds(room.id, deadline_monotonic),
-    )
+    strict_dependent_requirements = frozenset(dependent_slot_requirements)
+
+    def select_candidates(
+        requirements: frozenset[tuple[str, str]],
+    ) -> set[str]:
+        return select_layout_candidates(
+            [candidate.option for candidate in all_candidates],
+            conflicts,
+            room_id=room.id,
+            required_slot_ids=frozenset(required_slot_ids),
+            dependent_slot_requirements=requirements,
+            minimum_selected_area_mm2=minimum_selected_area_mm2,
+            timeout_seconds=_remaining_cp_sat_seconds(room.id, deadline_monotonic),
+        )
+
+    try:
+        selected_ids = select_candidates(strict_dependent_requirements)
+    except LayoutSolverError as error:
+        # 餐边柜是补充家具：优先求完整餐区，但不能因为整屋没有同时满足对齐、
+        # 距离及全局碰撞的餐边柜组合，就丢弃仍然合法的餐桌和会客区。这里只在
+        # 求解器已经证明“无解”时移除餐桌→餐边柜的反向完整约束；餐边柜候选自身
+        # 的 requires_candidate_id 仍保留，因此它绝不会脱离匹配餐桌单独出现。
+        if error.code != "LAYOUT_SOLVER_INFEASIBLE" or dining_group_requirement is None:
+            raise
+        relaxed_requirements = frozenset(
+            requirement
+            for requirement in strict_dependent_requirements
+            if requirement != dining_group_requirement
+        )
+        selected_ids = select_candidates(relaxed_requirements)
     selected_by_slot = {
         candidate.item.slot_id: candidate
         for candidate in all_candidates
@@ -1835,26 +1884,76 @@ def _item_polygon(item: FurnitureItem) -> Polygon:
     )
 
 
+def _dining_sideboard_lateral_overlap_ratio(
+    table: FurnitureItem,
+    sideboard: FurnitureItem,
+) -> float:
+    """返回餐桌与餐边柜在柜体沿墙方向上的有效投影重叠比例。"""
+
+    sideboard_theta = math.radians(sideboard.orientation_deg)
+    sideboard_forward = (math.cos(sideboard_theta), math.sin(sideboard_theta))
+    sideboard_tangent = (-sideboard_forward[1], sideboard_forward[0])
+    delta_x = table.x_mm - sideboard.x_mm
+    delta_y = table.y_mm - sideboard.y_mm
+    lateral_distance = abs(
+        delta_x * sideboard_tangent[0] + delta_y * sideboard_tangent[1]
+    )
+    table_theta = math.radians(table.orientation_deg)
+    table_forward = (math.cos(table_theta), math.sin(table_theta))
+    table_tangent = (-table_forward[1], table_forward[0])
+    table_half_projection = (
+        abs(
+            table_tangent[0] * sideboard_tangent[0]
+            + table_tangent[1] * sideboard_tangent[1]
+        )
+        * table.width_mm
+        / 2
+        + abs(
+            table_forward[0] * sideboard_tangent[0]
+            + table_forward[1] * sideboard_tangent[1]
+        )
+        * table.depth_mm
+        / 2
+    )
+    sideboard_span = sideboard.width_mm
+    table_span = table_half_projection * 2
+    minimum_span = min(sideboard_span, table_span)
+    if minimum_span <= _CP_AREA_EPSILON:
+        return 0.0
+    overlap = max(
+        0.0,
+        min(
+            minimum_span,
+            sideboard.width_mm / 2 + table_half_projection - lateral_distance,
+        ),
+    )
+    return overlap / minimum_span
+
+
 def _dining_sideboard_pair_score(
     table: FurnitureItem,
     table_footprint: BaseGeometry,
     sideboard: FurnitureItem,
     sideboard_footprint: BaseGeometry,
 ) -> int | None:
-    """餐桌位于餐边柜正面且保持可使用间距时，返回组合质量分。"""
+    """餐桌位于餐边柜正面、充分对齐且保持可使用间距时返回组合质量分。"""
 
     delta_x = table.x_mm - sideboard.x_mm
     delta_y = table.y_mm - sideboard.y_mm
     center_distance = math.hypot(delta_x, delta_y)
     if center_distance <= _CP_AREA_EPSILON:
         return None
-    theta = math.radians(sideboard.orientation_deg)
-    forward_distance = delta_x * math.cos(theta) + delta_y * math.sin(theta)
+    sideboard_theta = math.radians(sideboard.orientation_deg)
+    forward_distance = (
+        delta_x * math.cos(sideboard_theta) + delta_y * math.sin(sideboard_theta)
+    )
     facing_cosine = forward_distance / center_distance
+    lateral_overlap_ratio = _dining_sideboard_lateral_overlap_ratio(table, sideboard)
     footprint_gap = table_footprint.distance(sideboard_footprint)
     if (
         facing_cosine < _DINING_SIDEBOARD_MIN_FACING_COSINE
         or footprint_gap > _DINING_SIDEBOARD_MAX_GAP_MM
+        or lateral_overlap_ratio < _DINING_SIDEBOARD_MIN_LATERAL_OVERLAP_RATIO
     ):
         return None
     return (
@@ -1998,6 +2097,105 @@ def _bounds_have_area_overlap(
     )
 
 
+def _sofa_sideboard_pair_is_too_close(
+    first_item: FurnitureItem,
+    first_footprint: BaseGeometry,
+    second_item: FurnitureItem,
+    second_footprint: BaseGeometry,
+    *,
+    room_key: str,
+) -> bool:
+    """餐区收纳不得占用沙发扶手外侧的独立使用缓冲。"""
+
+    if room_key not in {"客厅", "客餐厅"}:
+        return False
+    if {first_item.name, second_item.name} != {"沙发", "餐边柜"}:
+        return False
+    return (
+        first_footprint.distance(second_footprint)
+        < _SOFA_SIDEBOARD_MIN_CLEARANCE_MM
+    )
+
+
+def _tv_sideboard_pair_is_too_close(
+    first_item: FurnitureItem,
+    first_footprint: BaseGeometry,
+    second_item: FurnitureItem,
+    second_footprint: BaseGeometry,
+    *,
+    room_key: str,
+    area_m2: float,
+) -> bool:
+    """餐边柜不得贴着电视柜形成连续的客厅柜组。"""
+
+    if room_key not in {"客厅", "客餐厅"}:
+        return False
+    # 约 16 ㎡的紧凑客餐厅可能只有一段完整柜墙；此时强制分柜会反而缩小主沙发、
+    # 放大餐桌。20 ㎡起才要求明确的电视区/餐区边界。
+    if area_m2 < _TV_SIDEBOARD_BOUNDARY_MIN_AREA_M2:
+        return False
+    if {first_item.name, second_item.name} != {"电视柜", "餐边柜"}:
+        return False
+    return (
+        first_footprint.distance(second_footprint)
+        < _TV_SIDEBOARD_MIN_CLEARANCE_MM
+    )
+
+
+def _living_composition_pair_is_invalid(
+    first_item: FurnitureItem,
+    first_footprint: BaseGeometry,
+    second_item: FurnitureItem,
+    second_footprint: BaseGeometry,
+    *,
+    room_key: str,
+    area_m2: float,
+) -> bool:
+    return _sofa_sideboard_pair_is_too_close(
+        first_item,
+        first_footprint,
+        second_item,
+        second_footprint,
+        room_key=room_key,
+    ) or _tv_sideboard_pair_is_too_close(
+        first_item,
+        first_footprint,
+        second_item,
+        second_footprint,
+        room_key=room_key,
+        area_m2=area_m2,
+    )
+
+
+def _filter_drafts_by_fixed_living_composition(
+    drafts: list[_CandidateDraft],
+    fixed_by_slot: dict[str, FurnitureItem],
+    fixed_geometries: dict[str, BaseGeometry],
+    *,
+    room_key: str,
+    area_m2: float,
+) -> list[_CandidateDraft]:
+    """自动候选避开已固定的会客家具；两件都固定时尊重用户摆位。"""
+
+    if room_key not in {"客厅", "客餐厅"} or not fixed_by_slot:
+        return drafts
+    return [
+        draft
+        for draft in drafts
+        if not any(
+            _living_composition_pair_is_invalid(
+                draft.item,
+                draft.footprint,
+                fixed_item,
+                fixed_geometries[slot_id],
+                room_key=room_key,
+                area_m2=area_m2,
+            )
+            for slot_id, fixed_item in fixed_by_slot.items()
+        )
+    ]
+
+
 def _candidates_violate_functional_relation(
     first: _PlacementCandidate,
     second: _PlacementCandidate,
@@ -2006,6 +2204,15 @@ def _candidates_violate_functional_relation(
     area_m2: float,
 ) -> bool:
     names = {first.item.name, second.item.name}
+    if _living_composition_pair_is_invalid(
+        first.item,
+        first.footprint,
+        second.item,
+        second.footprint,
+        room_key=room_key,
+        area_m2=area_m2,
+    ):
+        return True
     if room_key == "客餐厅" and names == {"沙发", "餐桌"}:
         minimum_distance = max(
             _LIVING_DINING_MIN_ZONE_DISTANCE_MM,

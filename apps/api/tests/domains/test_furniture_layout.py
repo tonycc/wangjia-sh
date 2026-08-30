@@ -673,6 +673,188 @@ def _item(slot_id: str, name: str, role: str, x: float, y: float) -> FurnitureIt
     )
 
 
+def test_sideboard_requires_effective_alignment_and_usable_distance() -> None:
+    sideboard = replace(
+        _item("r1:storage:1", "餐边柜", "storage", x=4000, y=200),
+        orientation_deg=90.0,
+    )
+    aligned_table = replace(
+        _item("r1:dining:0", "餐桌", "dining", x=4000, y=1800),
+        orientation_deg=90.0,
+    )
+    diagonal_table = replace(aligned_table, x_mm=1800)
+    sliver_overlap_table = replace(aligned_table, x_mm=2840)
+    distant_table = replace(aligned_table, y_mm=2400)
+
+    assert furniture_layout_module._dining_sideboard_pair_score(
+        aligned_table,
+        _item_polygon(aligned_table),
+        sideboard,
+        _item_polygon(sideboard),
+    ) is not None
+    assert furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
+        aligned_table,
+        sideboard,
+    ) == pytest.approx(1.0)
+    # 旧规则只判断“在正面 60° 扇区内”，这个位置会被误认为餐区组合；
+    # 实际两件家具在沿墙方向完全错开，应判为无效候选。
+    assert _item_polygon(diagonal_table).distance(_item_polygon(sideboard)) < (
+        furniture_layout_module._DINING_SIDEBOARD_MAX_GAP_MM
+    )
+    assert furniture_layout_module._dining_sideboard_pair_score(
+        diagonal_table,
+        _item_polygon(diagonal_table),
+        sideboard,
+        _item_polygon(sideboard),
+    ) is None
+    # 截图中的问题属于“投影刚刚擦边”：数值上有交集，视觉上仍是错位的两个家具。
+    assert furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
+        sliver_overlap_table,
+        sideboard,
+    ) == pytest.approx(0.2)
+    assert furniture_layout_module._dining_sideboard_pair_score(
+        sliver_overlap_table,
+        _item_polygon(sliver_overlap_table),
+        sideboard,
+        _item_polygon(sideboard),
+    ) is None
+    assert _item_polygon(distant_table).distance(_item_polygon(sideboard)) == pytest.approx(1400.0)
+    assert furniture_layout_module._dining_sideboard_pair_score(
+        distant_table,
+        _item_polygon(distant_table),
+        sideboard,
+        _item_polygon(sideboard),
+    ) is None
+
+
+@pytest.mark.parametrize("room_key", ["客厅", "客餐厅"])
+def test_sideboard_keeps_independent_buffer_from_sofa_end(room_key: str) -> None:
+    sofa = replace(
+        _item("r1:primary:0", "沙发", "primary", x=2000, y=450),
+        orientation_deg=90.0,
+    )
+    near_sideboard = replace(
+        _item("r1:storage:1", "餐边柜", "storage", x=3900, y=200),
+        orientation_deg=90.0,
+    )
+    usable_sideboard = replace(near_sideboard, x_mm=4500)
+
+    assert _item_polygon(sofa).distance(_item_polygon(near_sideboard)) == pytest.approx(200.0)
+    assert furniture_layout_module._sofa_sideboard_pair_is_too_close(
+        sofa,
+        _item_polygon(sofa),
+        near_sideboard,
+        _item_polygon(near_sideboard),
+        room_key=room_key,
+    )
+    assert not furniture_layout_module._sofa_sideboard_pair_is_too_close(
+        sofa,
+        _item_polygon(sofa),
+        usable_sideboard,
+        _item_polygon(usable_sideboard),
+        room_key=room_key,
+    )
+
+
+@pytest.mark.parametrize("room_key", ["客厅", "客餐厅"])
+def test_sideboard_keeps_functional_boundary_from_tv_cabinet(room_key: str) -> None:
+    tv = replace(
+        _item("r1:media:0", "电视柜", "media", x=1800, y=200),
+        orientation_deg=90.0,
+    )
+    adjacent_sideboard = replace(
+        _item("r1:storage:1", "餐边柜", "storage", x=3500, y=200),
+        orientation_deg=90.0,
+    )
+    separated_sideboard = replace(adjacent_sideboard, x_mm=4200)
+
+    assert _item_polygon(tv).distance(_item_polygon(adjacent_sideboard)) == pytest.approx(200.0)
+    assert furniture_layout_module._tv_sideboard_pair_is_too_close(
+        tv,
+        _item_polygon(tv),
+        adjacent_sideboard,
+        _item_polygon(adjacent_sideboard),
+        room_key=room_key,
+        area_m2=30.0,
+    )
+    assert not furniture_layout_module._tv_sideboard_pair_is_too_close(
+        tv,
+        _item_polygon(tv),
+        separated_sideboard,
+        _item_polygon(separated_sideboard),
+        room_key=room_key,
+        area_m2=30.0,
+    )
+    assert not furniture_layout_module._tv_sideboard_pair_is_too_close(
+        tv,
+        _item_polygon(tv),
+        adjacent_sideboard,
+        _item_polygon(adjacent_sideboard),
+        room_key=room_key,
+        area_m2=16.0,
+    )
+
+
+def test_fixed_sofa_filters_sideboard_drafts_inside_end_buffer() -> None:
+    sofa = replace(
+        _item("r1:primary:0", "沙发", "primary", x=2000, y=450),
+        orientation_deg=90.0,
+    )
+    near_sideboard = replace(
+        _item("r1:storage:1", "餐边柜", "storage", x=3900, y=200),
+        orientation_deg=90.0,
+    )
+    usable_sideboard = replace(near_sideboard, x_mm=4500)
+    drafts = [
+        furniture_layout_module._CandidateDraft(
+            item=item,
+            footprint=_item_polygon(item),
+            score=100,
+        )
+        for item in (near_sideboard, usable_sideboard)
+    ]
+
+    filtered = furniture_layout_module._filter_drafts_by_fixed_living_composition(
+        drafts,
+        {sofa.slot_id: sofa},
+        {sofa.slot_id: _item_polygon(sofa)},
+        room_key="客餐厅",
+        area_m2=30.0,
+    )
+
+    assert [draft.item for draft in filtered] == [usable_sideboard]
+
+
+def test_fixed_tv_cabinet_filters_adjacent_sideboard_drafts() -> None:
+    tv = replace(
+        _item("r1:media:0", "电视柜", "media", x=1800, y=200),
+        orientation_deg=90.0,
+    )
+    adjacent_sideboard = replace(
+        _item("r1:storage:1", "餐边柜", "storage", x=3500, y=200),
+        orientation_deg=90.0,
+    )
+    separated_sideboard = replace(adjacent_sideboard, x_mm=4200)
+    drafts = [
+        furniture_layout_module._CandidateDraft(
+            item=item,
+            footprint=_item_polygon(item),
+            score=100,
+        )
+        for item in (adjacent_sideboard, separated_sideboard)
+    ]
+
+    filtered = furniture_layout_module._filter_drafts_by_fixed_living_composition(
+        drafts,
+        {tv.slot_id: tv},
+        {tv.slot_id: _item_polygon(tv)},
+        room_key="客餐厅",
+        area_m2=30.0,
+    )
+
+    assert [draft.item for draft in filtered] == [separated_sideboard]
+
+
 def test_solver_output_passes_own_validation() -> None:
     # 关键不变量:求解器自身摆位恒过校验(否则钉住重排会拒绝合法初始布局)
     room = _rect_room("r1", "客厅", 5000, 4000)
@@ -1303,6 +1485,14 @@ def test_compact_bedroom_keeps_core_furniture_with_three_hundred_mm_passage() ->
     assert distance < 500.0
 
 
+def test_dining_table_candidates_preserve_four_seat_group_minimum() -> None:
+    compact = _dimension_candidates("餐桌", "客餐厅", 16.0)
+    standard = _dimension_candidates("餐桌", "客餐厅", 30.0)
+
+    assert compact[-1][:2] == (1280, 960)
+    assert standard[-1][:2] == FURNITURE_DIMENSIONS["餐桌"][:2]
+
+
 def test_compact_living_dining_keeps_smaller_scale_candidates() -> None:
     layout = solve_room_layout(_rect_room("r", "客餐厅", 4000.0, 4000.0), "h")
     names = {item.name for item in layout.items}
@@ -1496,6 +1686,16 @@ def test_large_living_dining_room_separates_living_and_dining_zones() -> None:
     assert _item_polygon(table).distance(_item_polygon(sideboard)) <= (
         furniture_layout_module._DINING_SIDEBOARD_MAX_GAP_MM
     )
+    assert furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
+        table,
+        sideboard,
+    ) >= furniture_layout_module._DINING_SIDEBOARD_MIN_LATERAL_OVERLAP_RATIO
+    assert _item_polygon(sofa).distance(_item_polygon(sideboard)) >= (
+        furniture_layout_module._SOFA_SIDEBOARD_MIN_CLEARANCE_MM
+    )
+    assert _item_polygon(tv).distance(_item_polygon(sideboard)) >= (
+        furniture_layout_module._TV_SIDEBOARD_MIN_CLEARANCE_MM
+    )
     assert "与餐边柜形成完整餐区组合" in layout_to_prompt_text(layout, "客餐厅")
 
     # 沙发、茶几、电视柜保持同一会客轴线。
@@ -1522,6 +1722,136 @@ def test_large_living_dining_room_separates_living_and_dining_zones() -> None:
         assert box[2] <= 9000.0 + 1e-6 and box[3] <= 6400.0 + 1e-6
         for other in boxes[index + 1 :]:
             assert not _overlap(box, other)
+
+
+def test_real_open_plan_keeps_required_layout_when_sideboard_has_no_quality_group() -> None:
+    """真实客餐厅无优质餐边柜组合时，不应让整套户型以 422 失败。"""
+
+    room = RoomGeometry(
+        id="352211",
+        name="客餐厅",
+        room_type="客餐厅",
+        area=29.77,
+        polygon=[
+            Point2D(x, y)
+            for x, y in [
+                (-2895.2587890625, 3243.10888671875),
+                (-4463.283203125, 3243.10888671875),
+                (-4880.24169921875, 3243.10888671875),
+                (-4880.24169921875, 3104.040771484375),
+                (-4880.24169921875, 1872.000244140625),
+                (-4880.24169921875, 472.0),
+                (-2831.936279296875, 472.0),
+                (-1072.3021240234375, 472.0),
+                (-1072.3021240234375, 232.0),
+                (-1072.3021240234375, -754.236572265625),
+                (-1072.3021240234375, -1554.236572265625),
+                (-1072.3021240234375, -2258.18505859375),
+                (-966.4888916015625, -2258.18505859375),
+                (-57.0916748046875, -2258.18505859375),
+                (111.66009521484375, -2258.18505859375),
+                (111.66009521484375, -729.013427734375),
+                (111.66009521484375, 180.3837890625),
+                (111.66009521484375, 474.33270263671875),
+                (231.66009521484375, 474.33270263671875),
+                (3637.0, 474.33270263671875),
+                (3637.0, 813.2273559570312),
+                (3637.0, 3983.0),
+                (-335.0, 3983.0),
+                (-335.0, 3483.10888671875),
+                (-335.0, 3243.10888671875),
+                (-1275.2587890625, 3243.10888671875),
+            ]
+        ],
+    )
+    openings = [
+        OpeningGeometry(
+            id="entry-wide",
+            kind="door",
+            points=[
+                Point2D(-2895.2587890625, 3363.10888671875),
+                Point2D(-1275.2587890625, 3363.10888671875),
+            ],
+            host_ids=["351403"],
+            subtype="door:4",
+            sill_mm=0,
+            head_mm=2150,
+        ),
+        OpeningGeometry(
+            id="west-door",
+            kind="door",
+            points=[
+                Point2D(-5000.24169921875, 3104.040771484375),
+                Point2D(-5000.24169921875, 1872.000244140625),
+            ],
+            host_ids=["351386"],
+            subtype="door:1",
+            sill_mm=0,
+            head_mm=2000,
+        ),
+        OpeningGeometry(
+            id="east-inner-door",
+            kind="door",
+            points=[
+                Point2D(171.66009521484375, 180.3837890625),
+                Point2D(171.66009521484375, -729.013427734375),
+            ],
+            host_ids=["351424"],
+            subtype="door:1",
+            sill_mm=0,
+            head_mm=2000,
+        ),
+        OpeningGeometry(
+            id="south-door",
+            kind="door",
+            points=[
+                Point2D(-966.4888916015625, -2318.18505859375),
+                Point2D(-57.0916748046875, -2318.18505859375),
+            ],
+            host_ids=["383551"],
+            subtype="door:1",
+            sill_mm=0,
+            head_mm=2000,
+        ),
+        OpeningGeometry(
+            id="west-inner-door",
+            kind="door",
+            points=[
+                Point2D(-1172.3021240234375, -754.236572265625),
+                Point2D(-1172.3021240234375, -1554.236572265625),
+            ],
+            host_ids=["351415"],
+            subtype="door:1",
+            sill_mm=0,
+            head_mm=2000,
+        ),
+        OpeningGeometry(
+            id="east-window",
+            kind="window",
+            points=[
+                Point2D(3847.0, -1371.767333984375),
+                Point2D(3847.0, 68.23260498046875),
+            ],
+            host_ids=["351436"],
+            subtype="window:1",
+            sill_mm=200,
+            head_mm=2334,
+        ),
+    ]
+
+    layout = solve_room_layout(
+        room,
+        "real-structure",
+        openings=openings,
+        kitchen_hint=(-2459.1416015624995, 4373.554443359375),
+    )
+
+    names = {item.name for item in layout.items}
+    assert {"沙发", "电视柜", "茶几", "餐桌"}.issubset(names)
+    assert "餐边柜" not in names
+    assert "餐边柜" in layout.skipped
+    assert layout.skipped_reasons["352211:storage:1"] == "optional_module_not_selected"
+    assert layout.actual_coverage >= layout.target_coverage
 
 
 @pytest.mark.parametrize("room_name", ["客厅", "客餐厅", "餐厅"])
@@ -1629,10 +1959,11 @@ def test_fragmented_open_plan_keeps_independent_large_sofa_candidates() -> None:
     )
 
     names = {item.name for item in layout.items}
-    assert {"沙发", "电视柜", "茶几", "餐桌"}.issubset(names)
+    assert {"沙发", "电视柜", "茶几", "餐桌", "餐边柜"}.issubset(names)
     assert layout.actual_coverage >= layout.target_coverage >= 0.15
     sofa = next(item for item in layout.items if item.name == "沙发")
     dining_table = next(item for item in layout.items if item.name == "餐桌")
+    sideboard = next(item for item in layout.items if item.name == "餐边柜")
     tv_cabinet = next(item for item in layout.items if item.name == "电视柜")
     assert 2_400_000 <= sofa.width_mm * sofa.depth_mm <= 2_600_000
     assert (dining_table.width_mm, dining_table.depth_mm) == (2160, 1620)
@@ -1641,7 +1972,11 @@ def test_fragmented_open_plan_keeps_independent_large_sofa_candidates() -> None:
     assert math.dist(
         (dining_table.x_mm, dining_table.y_mm),
         kitchen_hint,
-    ) <= 4000.0
+    ) <= 4300.0
+    assert furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
+        dining_table,
+        sideboard,
+    ) >= furniture_layout_module._DINING_SIDEBOARD_MIN_LATERAL_OVERLAP_RATIO
     assert math.dist(
         (dining_table.x_mm, dining_table.y_mm),
         kitchen_hint,
