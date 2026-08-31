@@ -113,6 +113,7 @@ def solve_model_aware_room_layout(
         ]
         if not new_items:
             break
+        dimensions_added = False
         for item in new_items:
             binding = resolve_slot_binding(
                 slot_id=item.slot_id,
@@ -130,6 +131,11 @@ def solve_model_aware_room_layout(
             model_dimensions = binding_model_dimensions(binding)
             if model_dimensions is not None:
                 dimensions_by_slot[item.slot_id] = model_dimensions
+                dimensions_added = True
+
+        # 未解析绑定没有任何几何输入变化，原布局已是终态。
+        if not dimensions_added:
+            break
 
         layout = solve_room_layout(
             room,

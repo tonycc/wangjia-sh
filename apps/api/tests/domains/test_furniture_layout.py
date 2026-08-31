@@ -507,6 +507,28 @@ def test_door_passage_kept_clear() -> None:
         assert not _overlap(aabb, passage), f"{item.name} 压门通道"
 
 
+def test_opening_not_attributed_to_room_does_not_change_layout() -> None:
+    """另一房间的长门洞中点即使靠近本房墙面，也不得被误归属。"""
+
+    room = _rect_room("r", "客厅", 5000, 4000)
+    foreign_opening = OpeningGeometry(
+        id="foreign-door",
+        kind="door",
+        points=[Point2D(-1000, 0), Point2D(6000, 0)],
+        host_ids=[],
+    )
+
+    baseline = solve_room_layout(room, "h")
+    with_foreign_opening = solve_room_layout(
+        room,
+        "h",
+        openings=[foreign_opening],
+    )
+
+    assert with_foreign_opening.items == baseline.items
+    assert with_foreign_opening.skipped == baseline.skipped
+
+
 def test_bed_avoids_window_wall_in_layout() -> None:
     # 窗在底墙(最长墙候选);床不应贴窗墙(床中心 y 不应最靠近底墙)
     room = _rect_room("r", "主卧", 4000, 4000)
@@ -969,6 +991,32 @@ def test_pinned_item_stays_put_and_others_avoid_it() -> None:
         assert not _overlap(box, pin_box)  # 其余件绕开钉住件
 
 
+def test_fixed_item_identity_is_restored_from_slot_catalog() -> None:
+    """固定项的 name/role/尺寸不能伪装成另一品类绕过必选家具。"""
+
+    room = _rect_room("r1", "客厅", 6000, 4500)
+    baseline = solve_room_layout(room, "h")
+    sofa = next(item for item in baseline.items if item.name == "沙发")
+    fake_fixture = replace(
+        sofa,
+        name="马桶",
+        role="fixture",
+        width_mm=FURNITURE_DIMENSIONS["马桶"][0],
+        depth_mm=FURNITURE_DIMENSIONS["马桶"][1],
+        height_mm=FURNITURE_DIMENSIONS["马桶"][2],
+    )
+
+    layout = solve_room_layout(room, "h", fixed_items=[fake_fixture])
+    restored = next(item for item in layout.items if item.slot_id == sofa.slot_id)
+
+    assert (restored.name, restored.role) == ("沙发", "primary")
+    assert (restored.width_mm, restored.depth_mm, restored.height_mm) != (
+        fake_fixture.width_mm,
+        fake_fixture.depth_mm,
+        fake_fixture.height_mm,
+    )
+
+
 def test_old_pinned_living_size_is_upgraded_without_moving_item() -> None:
     room = _rect_room("r1", "客餐厅", 9000, 6400)
     base = solve_room_layout(room, "h", kitchen_hint=(-1500.0, 1000.0))
@@ -991,6 +1039,56 @@ def test_old_pinned_living_size_is_upgraded_without_moving_item() -> None:
     assert (placed.x_mm, placed.y_mm) == (old_sofa.x_mm, old_sofa.y_mm)
     assert placed.orientation_deg == old_sofa.orientation_deg
     assert (placed.width_mm, placed.depth_mm, placed.height_mm) == (2860, 1170, 1040)
+
+
+def test_bound_model_resize_of_fixed_sofa_stays_outside_wall_body() -> None:
+    """真实模型变深后必须回退到不穿墙的等比档位。"""
+
+    room = _rect_room("r1", "客餐厅", 9000, 6400)
+    walls = _rect_walls(9000, 6400)
+    baseline = solve_room_layout(
+        room,
+        "h",
+        walls=walls,
+        kitchen_hint=(-1500.0, 1000.0),
+    )
+    sofa = next(item for item in baseline.items if item.name == "沙发")
+
+    layout = solve_room_layout(
+        room,
+        "h",
+        walls=walls,
+        fixed_items=[sofa],
+        kitchen_hint=(-1500.0, 1000.0),
+        model_dimensions_by_slot={
+            sofa.slot_id: (3519.6501, 2564.9101, 960.5402),
+        },
+    )
+    placed = next(item for item in layout.items if item.slot_id == sofa.slot_id)
+
+    assert placed.depth_mm < 1350
+    assert validate_layout([placed], room, walls=walls) == []
+
+
+def test_invalid_fixed_item_inside_wall_is_rejected_by_terminal_validation() -> None:
+    room = _rect_room("r1", "客厅", 6000, 4500)
+    invalid_sofa = _item(
+        "r1:primary:0",
+        "沙发",
+        "primary",
+        x=FURNITURE_DIMENSIONS["沙发"][1] / 2,
+        y=2250,
+    )
+
+    with pytest.raises(LayoutSolverError) as captured:
+        solve_room_layout(
+            room,
+            "h",
+            walls=_rect_walls(6000, 4500),
+            fixed_items=[invalid_sofa],
+        )
+
+    assert captured.value.code == "LAYOUT_GEOMETRY_VALIDATION_FAILED"
 
 
 def test_late_catalog_pinned_item_blocks_earlier_generated_items() -> None:
@@ -1329,6 +1427,25 @@ def test_selected_furniture_does_not_enter_other_items_use_clearance(
             if other.slot_id == item.slot_id:
                 continue
             assert clearance.intersection(footprints[other.slot_id]).area <= 1e-6
+
+
+def test_use_clearance_tolerance_accepts_two_mm_but_rejects_more() -> None:
+    room_geometry = furniture_layout_module.Polygon(
+        [(0, 0), (100, 0), (100, 100), (0, 100)]
+    )
+    within_tolerance = furniture_layout_module.Polygon(
+        [(-2, 10), (50, 10), (50, 90), (-2, 90)]
+    )
+    beyond_tolerance = furniture_layout_module.Polygon(
+        [(-2.1, 10), (50, 10), (50, 90), (-2.1, 90)]
+    )
+
+    assert room_geometry.covers(
+        furniture_layout_module._use_clearance_for_validation(within_tolerance)
+    )
+    assert not room_geometry.covers(
+        furniture_layout_module._use_clearance_for_validation(beyond_tolerance)
+    )
 
 
 @pytest.mark.parametrize(
@@ -1898,6 +2015,81 @@ def test_real_open_plan_keeps_required_layout_when_sideboard_has_no_quality_grou
     assert layout.actual_coverage >= layout.target_coverage
 
 
+def test_real_narrow_open_plan_tolerates_mm_clearance_rounding() -> None:
+    """三处门洞切分的真实客餐厅不应因约 1 mm 的净空取整误差返回 422。"""
+
+    room = RoomGeometry(
+        id="701381",
+        name="客餐厅",
+        room_type="客餐厅",
+        area=21.49,
+        polygon=[
+            Point2D(0.0, 0.0),
+            Point2D(3385.0, 0.0),
+            Point2D(3385.0, 6350.0),
+            Point2D(0.0, 6350.0),
+        ],
+    )
+    walls = [
+        WallGeometry(
+            id="south-wall",
+            curve_type="LS2",
+            points=[Point2D(-100.0, -182.5), Point2D(3485.0, -182.5)],
+            thickness=365.0,
+        ),
+        WallGeometry(
+            id="east-wall",
+            curve_type="LS2",
+            points=[Point2D(3485.0, -182.5), Point2D(3485.0, 6532.5)],
+            thickness=200.0,
+        ),
+        WallGeometry(
+            id="north-wall",
+            curve_type="LS2",
+            points=[Point2D(3485.0, 6532.5), Point2D(-100.0, 6532.5)],
+            thickness=365.0,
+        ),
+        WallGeometry(
+            id="west-wall",
+            curve_type="LS2",
+            points=[Point2D(-100.0, 6532.5), Point2D(-100.0, -182.5)],
+            thickness=200.0,
+        ),
+    ]
+    openings = [
+        OpeningGeometry(
+            id="north-door",
+            kind="door",
+            points=[Point2D(530.0, 6532.5), Point2D(2830.0, 6532.5)],
+            host_ids=["north-wall"],
+        ),
+        OpeningGeometry(
+            id="east-door",
+            kind="door",
+            points=[Point2D(3485.0, 2335.5), Point2D(3485.0, 3397.0)],
+            host_ids=["east-wall"],
+        ),
+        OpeningGeometry(
+            id="west-door",
+            kind="door",
+            points=[Point2D(-100.0, 2398.0), Point2D(-100.0, 3397.0)],
+            host_ids=["west-wall"],
+        ),
+    ]
+
+    layout = solve_room_layout(
+        room,
+        "real-narrow-open-plan",
+        openings=openings,
+        walls=walls,
+        kitchen_hint=(4691.25, 4973.75),
+    )
+
+    names = {item.name for item in layout.items}
+    assert {"沙发", "电视柜", "茶几", "餐桌"}.issubset(names)
+    assert layout.actual_coverage >= layout.target_coverage
+
+
 @pytest.mark.parametrize("room_name", ["客厅", "客餐厅", "餐厅"])
 def test_future_layouts_never_include_standalone_dining_chair(room_name: str) -> None:
     layout = solve_room_layout(
@@ -2117,5 +2309,68 @@ def test_optional_tiny_balcony_can_return_complete_empty_layout() -> None:
     layout = solve_room_layout(room, "h", openings=openings)
 
     assert layout.items == []
-    assert layout.target_coverage == 0.0
+    assert layout.actual_coverage == 0.0
+    assert layout.target_coverage == pytest.approx(0.13)
     assert layout.skipped == ["休闲椅", "洗衣机"]
+
+
+def test_fixed_required_slot_does_not_turn_normal_room_coverage_into_soft_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    room = _rect_room("r", "其他", 3000.0, 2000.0)
+    fixed_storage = _item(
+        "r:storage:0",
+        "储物柜",
+        "storage",
+        x=1500.0,
+        y=1000.0,
+    )
+    monkeypatch.setattr(
+        furniture_layout_module,
+        "_resolved_target_coverage",
+        lambda *_args, **_kwargs: 0.10,
+    )
+
+    with pytest.raises(LayoutSolverError) as captured:
+        solve_room_layout(room, "h", fixed_items=[fixed_storage])
+
+    assert captured.value.code == "LAYOUT_SOLVER_INFEASIBLE"
+
+
+def test_optional_narrow_balcony_keeps_best_reachable_layout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """仅洗衣机可放时保留原目标，但不让可选休闲椅中止全户型。"""
+
+    original_select = furniture_layout_module.select_layout_candidates
+    selected_area_floors: list[int] = []
+
+    def select_without_hard_coverage_floor(*args, **kwargs):
+        minimum_area_mm2 = kwargs["minimum_selected_area_mm2"]
+        selected_area_floors.append(minimum_area_mm2)
+        assert minimum_area_mm2 == 0
+        return original_select(*args, **kwargs)
+
+    monkeypatch.setattr(
+        furniture_layout_module,
+        "select_layout_candidates",
+        select_without_hard_coverage_floor,
+    )
+
+    room = _rect_room("narrow-balcony", "阳台", 3550.0, 1000.0)
+    opening = OpeningGeometry(
+        id="entry",
+        kind="door",
+        subtype="door:4",
+        sill_mm=0.0,
+        host_ids=[],
+        points=[Point2D(530.0, -182.5), Point2D(2830.0, -182.5)],
+    )
+
+    layout = solve_room_layout(room, "h", openings=[opening])
+
+    assert {item.name for item in layout.items} == {"洗衣机"}
+    assert layout.skipped == ["休闲椅"]
+    assert layout.target_coverage == pytest.approx(0.13)
+    assert layout.actual_coverage < layout.target_coverage
+    assert selected_area_floors == [0]

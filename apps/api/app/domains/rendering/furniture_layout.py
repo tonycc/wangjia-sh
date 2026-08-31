@@ -25,6 +25,7 @@ from app.domains.rendering.cp_sat_layout import (
     LayoutSolverError,
     select_layout_candidates,
 )
+from app.domains.rendering.room_openings import openings_for_room
 
 # role-based catalog:规范化房间键 → [(家具, role)]。目录属于几何求解器的生产输入，
 # 与已退役的文字版 furniture_plan 解耦后在本模块单一维护。
@@ -108,7 +109,7 @@ def _normalize_room_key(label: str) -> str:
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 16  # 四人桌椅整组足迹 + 异常深沙发的均衡尺度上限
-RULESET_VERSION = 28  # 优先完整餐区；无优质餐边柜组合时保留餐桌并安全省略餐边柜
+RULESET_VERSION = 30  # 固定家具身份/墙体闭环；开口归属与可选空间覆盖率语义
 SOLVER_TYPE = "cp_sat_shapely"
 LAYOUT_SOLVER_VERSION = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
 
@@ -387,7 +388,7 @@ class FurnitureLayout:
 @dataclass(frozen=True)
 class LayoutViolation:
     slot_id: str
-    kind: str  # out_of_bounds / wall_overlap
+    kind: str  # out_of_bounds / wall_overlap / unknown_slot / duplicate_slot
     message: str
 
     def to_dict(self) -> dict:
@@ -745,6 +746,7 @@ def _resize_fixed_item_to_current_catalog(
     *,
     area_scale: float | None = None,
     model_dimensions: FurnitureModelDimensions | None = None,
+    forbidden_geometries: list[BaseGeometry] | None = None,
 ) -> FurnitureItem:
     """保留用户摆位与朝向，但把不可编辑的模型尺寸升级到当前目录规则。"""
     if model_dimensions is None and (
@@ -767,7 +769,11 @@ def _resize_fixed_item_to_current_catalog(
             depth_mm=depth,
             height_mm=height,
         )
-        if room_geometry.covers(_item_polygon(resized)):
+        footprint = _item_polygon(resized)
+        if room_geometry.covers(footprint) and not any(
+            _has_area_overlap(footprint, obstacle)
+            for obstacle in forbidden_geometries or []
+        ):
             return resized
     # 理论上旧覆盖已通过边界校验；若当前目标尺寸都放不下，保留原尺寸与位置。
     return item
@@ -779,6 +785,8 @@ def _resize_fixed_items_to_current_catalog(
     area_m2: float,
     polygon: list[tuple[float, float]],
     model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
+    *,
+    forbidden_geometries: list[BaseGeometry] | None = None,
 ) -> list[FurnitureItem]:
     """迁移旧保存布局：位置/朝向是用户意图，尺寸由当前空间规则统一决定。"""
     area_scale = _adaptive_area_scale(room_key, area_m2)
@@ -790,6 +798,7 @@ def _resize_fixed_items_to_current_catalog(
             polygon,
             area_scale=area_scale,
             model_dimensions=(model_dimensions_by_slot or {}).get(item.slot_id),
+            forbidden_geometries=forbidden_geometries,
         )
         for item in fixed_items
     ]
@@ -1121,6 +1130,10 @@ _TV_MAX_CENTER_DISTANCE_MM = 7000.0
 _DINING_CLEARANCE_MM = 700.0
 _COMPACT_BED_WARDROBE_CLEARANCE_MM = 300.0
 _DINING_USE_CLEARANCE_MM = 450.0
+# 候选点与门区/房间边界来自不同的离散采样和供应商浮点坐标。使用净空理论上
+# 恰好贴边时，旋转误差或约 1 mm 的采样差会把合法方案误判为越界/占门。这里只
+# 收缩“使用净空”2 mm；家具实体、墙体和家具间碰撞仍按原始几何严格校验。
+_USE_CLEARANCE_LINEAR_TOLERANCE_MM = 2.0
 # 厨房邻近是餐区的主功能目标；靠墙只作为次级偏好。餐桌每靠近厨房 1 m
 # 获得 100 万分，足以避免求解器为了多放一件补充家具把餐区交换到会客区远端。
 _DINING_KITCHEN_PROXIMITY_SCORE_PER_MM = 1000
@@ -1374,18 +1387,16 @@ def _solve_room_layout_cp_sat(
         catalog,
         model_dimensions_by_slot or {},
     )
-
-    resized_fixed_items = _resize_fixed_items_to_current_catalog(
-        list(fixed_items or []),
-        room_key,
-        area_m2,
-        polygon,
-        model_dimensions_by_slot,
-    )
-    known_slot_ids = {slot.slot_id for slot in slots}
-    fixed_by_slot = {
-        item.slot_id: item for item in resized_fixed_items if item.slot_id in known_slot_ids
-    }
+    slots_by_id = {slot.slot_id: slot for slot in slots}
+    canonical_fixed_items = [
+        replace(
+            item,
+            name=slots_by_id[item.slot_id].name,
+            role=slots_by_id[item.slot_id].role,
+        )
+        for item in fixed_items or []
+        if item.slot_id in slots_by_id
+    ]
 
     source_wall_segments = _localize_wall_segments(
         structural_walls or [],
@@ -1415,10 +1426,20 @@ def _solve_room_layout_cp_sat(
         centroid,
         room_geometry,
     )
+    resized_fixed_items = _resize_fixed_items_to_current_catalog(
+        canonical_fixed_items,
+        room_key,
+        area_m2,
+        polygon,
+        model_dimensions_by_slot,
+        forbidden_geometries=wall_body_geometries,
+    )
+    fixed_by_slot = {item.slot_id: item for item in resized_fixed_items}
     wall_window = [False] * wall_count
     door_geometries: list[BaseGeometry] = []
     door_midpoints: list[tuple[float, float]] = []
-    for opening in _localize_openings(openings or [], origin_x, origin_y):
+    room_openings = openings_for_room(room, openings or [])
+    for opening in _localize_openings(room_openings, origin_x, origin_y):
         wall_index = _nearest_wall(opening["mid"], walls)
         if wall_index is None:
             continue
@@ -1441,7 +1462,16 @@ def _solve_room_layout_cp_sat(
         door_geometries,
     )
 
-    fixed_geometries = {slot_id: _item_polygon(item) for slot_id, item in fixed_by_slot.items()}
+    fixed_geometries = {
+        slot_id: _item_polygon(item) for slot_id, item in fixed_by_slot.items()
+    }
+    _validate_fixed_item_geometry(
+        room.id,
+        room_geometry,
+        fixed_by_slot,
+        fixed_geometries,
+        wall_body_geometries,
+    )
     fixed_sideboard = next(
         (item for item in fixed_by_slot.values() if item.name == "餐边柜"),
         None,
@@ -1654,14 +1684,6 @@ def _solve_room_layout_cp_sat(
         slots,
         fixed_by_slot,
     )
-    if not required_slot_ids and not all_candidates:
-        # 极窄设备阳台等空间可能被唯一入口完全覆盖，且其
-        # 目录内家具全部为可选。此时空布局是完整解，不应让一个
-        # 非必需房间中止整套户型的生成。
-        target_coverage = min(
-            target_coverage,
-            fixed_area_mm2 / room_geometry.area,
-        )
     minimum_selected_area_mm2 = max(
         0,
         math.ceil(room_geometry.area * target_coverage) - fixed_area_mm2,
@@ -1670,6 +1692,8 @@ def _solve_room_layout_cp_sat(
 
     def select_candidates(
         requirements: frozenset[tuple[str, str]],
+        *,
+        minimum_area_mm2: int = minimum_selected_area_mm2,
     ) -> set[str]:
         return select_layout_candidates(
             [candidate.option for candidate in all_candidates],
@@ -1677,25 +1701,39 @@ def _solve_room_layout_cp_sat(
             room_id=room.id,
             required_slot_ids=frozenset(required_slot_ids),
             dependent_slot_requirements=requirements,
-            minimum_selected_area_mm2=minimum_selected_area_mm2,
+            minimum_selected_area_mm2=minimum_area_mm2,
             timeout_seconds=_remaining_cp_sat_seconds(room.id, deadline_monotonic),
         )
 
-    try:
-        selected_ids = select_candidates(strict_dependent_requirements)
-    except LayoutSolverError as error:
-        # 餐边柜是补充家具：优先求完整餐区，但不能因为整屋没有同时满足对齐、
-        # 距离及全局碰撞的餐边柜组合，就丢弃仍然合法的餐桌和会客区。这里只在
-        # 求解器已经证明“无解”时移除餐桌→餐边柜的反向完整约束；餐边柜候选自身
-        # 的 requires_candidate_id 仍保留，因此它绝不会脱离匹配餐桌单独出现。
-        if error.code != "LAYOUT_SOLVER_INFEASIBLE" or dining_group_requirement is None:
-            raise
-        relaxed_requirements = frozenset(
-            requirement
-            for requirement in strict_dependent_requirements
-            if requirement != dining_group_requirement
-        )
-        selected_ids = select_candidates(relaxed_requirements)
+    def select_with_dining_fallback(minimum_area_mm2: int) -> set[str]:
+        try:
+            return select_candidates(
+                strict_dependent_requirements,
+                minimum_area_mm2=minimum_area_mm2,
+            )
+        except LayoutSolverError as error:
+            # 餐边柜是补充家具：优先求完整餐区，但不能因为整屋没有同时满足对齐、
+            # 距离及全局碰撞的餐边柜组合，就丢弃仍然合法的餐桌和会客区。这里只在
+            # 求解器已经证明“无解”时移除餐桌→餐边柜的反向完整约束；餐边柜候选自身
+            # 的 requires_candidate_id 仍保留，因此它绝不会脱离匹配餐桌单独出现。
+            if error.code != "LAYOUT_SOLVER_INFEASIBLE" or dining_group_requirement is None:
+                raise
+            relaxed_requirements = frozenset(
+                requirement
+                for requirement in strict_dependent_requirements
+                if requirement != dining_group_requirement
+            )
+            return select_candidates(
+                relaxed_requirements,
+                minimum_area_mm2=minimum_area_mm2,
+            )
+
+    # 只有目录天生全可选的空间（如阳台）才把覆盖率视为软目标。
+    # 普通房间即使必选家具已被固定，仍须保留原定密度要求。
+    coverage_floor_relaxed = not any(slot.required for slot in slots)
+    selected_ids = select_with_dining_fallback(
+        0 if coverage_floor_relaxed else minimum_selected_area_mm2
+    )
     selected_by_slot = {
         candidate.item.slot_id: candidate
         for candidate in all_candidates
@@ -1735,7 +1773,7 @@ def _solve_room_layout_cp_sat(
         allow_door_use_clearance_overlap=shared_wet_room_circulation,
     )
     actual_coverage = sum(item.width_mm * item.depth_mm for item in items) / room_geometry.area
-    if actual_coverage + 1e-9 < target_coverage:
+    if not coverage_floor_relaxed and actual_coverage + 1e-9 < target_coverage:
         raise LayoutSolverError(
             "LAYOUT_GEOMETRY_VALIDATION_FAILED",
             "家具实际占地率低于空间功能要求，未生成过度空旷的布局",
@@ -2074,6 +2112,16 @@ def _item_use_clearance(
     return None
 
 
+def _use_clearance_for_validation(clearance: BaseGeometry) -> BaseGeometry:
+    """返回仅用于边界/固定障碍校验的毫米级容差净空。"""
+
+    contracted = clearance.buffer(
+        -_USE_CLEARANCE_LINEAR_TOLERANCE_MM,
+        join_style="mitre",
+    )
+    return contracted if not contracted.is_empty else clearance
+
+
 def _has_area_overlap(first: BaseGeometry, second: BaseGeometry) -> bool:
     if not first.bounds or not second.bounds:
         return False
@@ -2282,12 +2330,17 @@ def _filter_drafts_by_use_clearance(
             filtered.append(draft)
             continue
         budget.consume()
-        if not room_geometry.covers(clearance):
+        validation_clearance = _use_clearance_for_validation(clearance)
+        if not room_geometry.covers(validation_clearance):
             continue
-        if any(_has_area_overlap(clearance, obstacle) for obstacle in obstacles):
+        if any(
+            _has_area_overlap(validation_clearance, obstacle)
+            for obstacle in obstacles
+        ):
             continue
         shared_overlap_count = sum(
-            _has_area_overlap(clearance, obstacle) for obstacle in shared_obstacles
+            _has_area_overlap(validation_clearance, obstacle)
+            for obstacle in shared_obstacles
         )
         filtered.append(
             replace(
@@ -3433,6 +3486,37 @@ def _item_is_attached_to_wall_surface(
     return False
 
 
+def _validate_fixed_item_geometry(
+    room_id: str,
+    room_geometry: BaseGeometry,
+    fixed_items: dict[str, FurnitureItem],
+    fixed_geometries: dict[str, BaseGeometry],
+    wall_body_geometries: list[BaseGeometry],
+) -> None:
+    """固定家具也必须经过终态几何校验。
+
+    固定项允许用户保留门区和家具之间的重叠意图，但不能越界或穿墙。
+    """
+
+    for slot_id, footprint in fixed_geometries.items():
+        item = fixed_items[slot_id]
+        if not room_geometry.covers(footprint):
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                f"{item.name}固定摆位超出空间边界，请调整后重试",
+                room_id=room_id,
+            )
+        if any(
+            _has_area_overlap(footprint, wall_body)
+            for wall_body in wall_body_geometries
+        ):
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                f"{item.name}固定摆位进入墙体范围，请调整后重试",
+                room_id=room_id,
+            )
+
+
 def _validate_cp_sat_solution(
     room_id: str,
     room_geometry: BaseGeometry,
@@ -3476,17 +3560,21 @@ def _validate_cp_sat_solution(
                 room_id=room_id,
             )
         if candidate.use_clearance is not None:
-            if not room_geometry.covers(candidate.use_clearance):
+            validation_clearance = _use_clearance_for_validation(
+                candidate.use_clearance,
+            )
+            if not room_geometry.covers(validation_clearance):
                 raise LayoutSolverError(
                     "LAYOUT_GEOMETRY_VALIDATION_FAILED",
                     "家具使用净空超出空间边界，未生成不可用结果",
                     room_id=room_id,
                 )
             overlaps_door = not allow_door_use_clearance_overlap and any(
-                _has_area_overlap(candidate.use_clearance, door) for door in door_geometries
+                _has_area_overlap(validation_clearance, door)
+                for door in door_geometries
             )
             overlaps_fixed = any(
-                _has_area_overlap(candidate.use_clearance, fixed)
+                _has_area_overlap(validation_clearance, fixed)
                 for fixed in fixed_geometries.values()
             )
             if overlaps_door or overlaps_fixed:

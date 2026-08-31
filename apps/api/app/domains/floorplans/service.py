@@ -884,19 +884,47 @@ class FloorPlanService:
             room = rooms_by_id.get(room_ov.room_id)
             if room is None or len(room.polygon) < 3:
                 continue  # 忽略未知/退化房
-            requested_by_slot = {item.slot_id: item for item in room_ov.items}
-            merged_views: list[FurnitureItemView] = []
-            merged_slot_ids: set[str] = set()
-            for current_item in current_items_by_room.get(room_ov.room_id, []):
-                merged_views.append(
-                    requested_by_slot.get(current_item.slot_id, current_item)
+            requested_by_slot: dict[str, FurnitureItemView] = {}
+            for requested_item in room_ov.items:
+                if requested_item.slot_id in requested_by_slot:
+                    violations.append(
+                        LayoutViolation(
+                            slot_id=requested_item.slot_id,
+                            kind="duplicate_slot",
+                            message="同一家具位置不能重复提交",
+                        )
+                    )
+                    continue
+                requested_by_slot[requested_item.slot_id] = requested_item
+
+            current_items = current_items_by_room.get(room_ov.room_id, [])
+            known_slot_ids = {item.slot_id for item in current_items}
+            for unknown_slot_id in sorted(requested_by_slot.keys() - known_slot_ids):
+                violations.append(
+                    LayoutViolation(
+                        slot_id=unknown_slot_id,
+                        kind="unknown_slot",
+                        message="家具位不属于当前房间或已过期，请刷新后重试",
+                    )
                 )
-                merged_slot_ids.add(current_item.slot_id)
-            merged_views.extend(
-                item
-                for item in room_ov.items
-                if item.slot_id not in merged_slot_ids
-            )
+
+            merged_views: list[FurnitureItemView] = []
+            for current_item in current_items:
+                requested_item = requested_by_slot.get(current_item.slot_id)
+                if requested_item is None:
+                    merged_views.append(current_item)
+                    continue
+                # 覆盖接口只接受用户的摆位意图。家具身份和尺寸由当前
+                # 目录/模型绑定决定，不信任客户端回传值。
+                merged_views.append(
+                    current_item.model_copy(
+                        update={
+                            "x_mm": requested_item.x_mm,
+                            "y_mm": requested_item.y_mm,
+                            "orientation_deg": requested_item.orientation_deg,
+                        }
+                    )
+                )
             items = [_view_to_item(item) for item in merged_views]
             violations.extend(validate_layout(items, room, walls=model.walls))
             overrides_payload[room_ov.room_id] = [

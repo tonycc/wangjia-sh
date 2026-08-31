@@ -199,6 +199,76 @@ def test_save_layout_override_then_get_applies_it(db_session, monkeypatch) -> No
     assert anon.layout_revision == 0 and anon.override_stale is False
 
 
+def test_save_layout_override_ignores_spoofed_furniture_identity_and_dimensions(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    baseline = service.get_structure_layout("snap1")
+    sofa = next(item for item in baseline.rooms[0].items if item.name == "沙发")
+    spoofed = sofa.model_copy(
+        update={
+            "name": "马桶",
+            "role": "fixture",
+            "x_mm": 2500.0,
+            "y_mm": 2000.0,
+            "width_mm": 700,
+            "depth_mm": 1000,
+            "height_mm": 800,
+        }
+    )
+
+    saved = service.save_layout_override(
+        "snap1",
+        "user1",
+        SaveLayoutOverrideRequest(
+            rooms=[RoomLayoutOverrideInput(room_id="r1", items=[spoofed])],
+        ),
+    )
+    saved_sofa = next(
+        item for item in saved.rooms[0].items if item.slot_id == sofa.slot_id
+    )
+
+    assert (saved_sofa.name, saved_sofa.role) == (sofa.name, sofa.role)
+    assert (
+        saved_sofa.width_mm,
+        saved_sofa.depth_mm,
+        saved_sofa.height_mm,
+    ) == (sofa.width_mm, sofa.depth_mm, sofa.height_mm)
+    assert (saved_sofa.x_mm, saved_sofa.y_mm) == (2500.0, 2000.0)
+
+
+def test_save_layout_override_rejects_unknown_and_duplicate_slots(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    baseline = service.get_structure_layout("snap1")
+    sofa = next(item for item in baseline.rooms[0].items if item.name == "沙发")
+    unknown = sofa.model_copy(update={"slot_id": "r1:primary:999"})
+    request = SaveLayoutOverrideRequest(
+        rooms=[
+            RoomLayoutOverrideInput(
+                room_id="r1",
+                items=[unknown, unknown.model_copy()],
+            )
+        ],
+    )
+
+    with pytest.raises(LayoutValidationError) as captured:
+        service.save_layout_override("snap1", "user1", request)
+
+    assert {violation.kind for violation in captured.value.violations} == {
+        "duplicate_slot",
+        "unknown_slot",
+    }
+    assert db_session.query(db_models.FurnitureLayoutOverride).count() == 0
+
+
 def test_dragging_sofa_preserves_other_furniture_positions(
     db_session,
     monkeypatch,
