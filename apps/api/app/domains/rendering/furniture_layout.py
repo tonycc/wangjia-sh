@@ -1252,11 +1252,12 @@ def _shares_wet_room_circulation(
 
 @dataclass
 class _CandidateGenerationBudget:
-    """候选生成的确定性操作上限与墙钟兜底；耗尽时不允许使用半成品。"""
+    """候选生成的确定性操作上限、线程 CPU 兜底与请求墙钟截止。"""
 
     room_id: str
-    deadline: float
+    cpu_deadline: float
     remaining_operations: int
+    wall_deadline: float | None = None
     operations_since_clock_check: int = 0
 
     def consume(self, operations: int = 1) -> None:
@@ -1269,7 +1270,12 @@ class _CandidateGenerationBudget:
             self.ensure_not_expired()
 
     def ensure_not_expired(self) -> None:
-        if time.monotonic() >= self.deadline:
+        # thread_time 只计算当前求解线程真正占用的 CPU，CI worker 或生产线程被
+        # 调度器暂停时不会误耗尽候选生成预算。生产入口另传 wall_deadline，继续
+        # 保证整次请求不会越过反向代理的墙钟时限。
+        if time.thread_time() >= self.cpu_deadline:
+            self._raise_timeout()
+        if self.wall_deadline is not None and time.monotonic() >= self.wall_deadline:
             self._raise_timeout()
 
     def _raise_timeout(self) -> None:
@@ -1285,13 +1291,11 @@ def _new_candidate_generation_budget(
     room_id: str,
     deadline_monotonic: float | None = None,
 ) -> _CandidateGenerationBudget:
-    deadline = time.monotonic() + _CP_MAX_CANDIDATE_GENERATION_SECONDS
-    if deadline_monotonic is not None:
-        deadline = min(deadline, deadline_monotonic)
     budget = _CandidateGenerationBudget(
         room_id=room_id,
-        deadline=deadline,
+        cpu_deadline=time.thread_time() + _CP_MAX_CANDIDATE_GENERATION_SECONDS,
         remaining_operations=_CP_MAX_CANDIDATE_OPERATIONS,
+        wall_deadline=deadline_monotonic,
     )
     budget.ensure_not_expired()
     return budget

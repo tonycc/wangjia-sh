@@ -5,12 +5,17 @@
 
 from __future__ import annotations
 
+import time
+
 from sqlalchemy.orm import Session
 
 from app.db import models as db_models
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_maps import SpatialModelBuilder
-from app.domains.rendering.cp_sat_layout import LayoutSolverError
+from app.domains.rendering.cp_sat_layout import (
+    LAYOUT_REQUEST_DEADLINE_SECONDS,
+    LayoutSolverError,
+)
 from app.domains.rendering.furniture_layout import (
     LAYOUT_SOLVER_VERSION,
     align_model_dimensions_to_category,
@@ -336,6 +341,7 @@ def freeze_job_scenes(
     # _resolve_scene_slot_bindings_from_snapshot 中 fail-closed 执行，此处不再构建
     # 旧 shared resolver context / ready assets。
 
+    layout_deadline = time.monotonic() + LAYOUT_REQUEST_DEADLINE_SECONDS
     for scene in scenes:
         if not scene.structure_room_id:
             raise SceneSpecFreezeError(
@@ -405,6 +411,7 @@ def freeze_job_scenes(
                 fixed_items=fixed_items or None,
                 kitchen_hint=kitchen_hint,
                 model_dimensions_by_slot=model_dimensions,
+                deadline_monotonic=layout_deadline,
             )
             # 布局接口可能保留已退出 catalog 的旧 slot；求解器会丢弃它们。
             # 冻结时只把实际仍出现在布局中的覆盖槽位标为 user_override。

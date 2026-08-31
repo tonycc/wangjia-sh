@@ -147,7 +147,7 @@ def _job_with_scene(
                 db_session,
                 job,
                 scene,
-                camera_xy=((500.0, 3000.0), (2000.0, 2000.0)),
+                camera_xy=None,
                 render_mode="edit",
                 model_snapshot=_model_snapshot("ali_multimodal"),
             )

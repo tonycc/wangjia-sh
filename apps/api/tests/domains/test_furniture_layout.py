@@ -209,7 +209,7 @@ def test_extreme_room_candidate_sampling_is_bounded_and_covers_edges() -> None:
 def test_candidate_generation_budget_never_returns_partial_candidates() -> None:
     budget = _CandidateGenerationBudget(
         room_id="room-budget",
-        deadline=math.inf,
+        cpu_deadline=math.inf,
         remaining_operations=0,
     )
 
@@ -219,6 +219,50 @@ def test_candidate_generation_budget_never_returns_partial_candidates() -> None:
     assert exc_info.value.code == "LAYOUT_SOLVER_TIMEOUT"
     assert exc_info.value.retryable is True
     assert exc_info.value.room_id == "room-budget"
+
+
+def test_candidate_generation_budget_ignores_scheduler_wall_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cpu_now = 10.0
+    wall_now = 100.0
+    monkeypatch.setattr(
+        furniture_layout_module.time,
+        "thread_time",
+        lambda: cpu_now,
+    )
+    monkeypatch.setattr(
+        furniture_layout_module.time,
+        "monotonic",
+        lambda: wall_now,
+    )
+
+    budget = furniture_layout_module._new_candidate_generation_budget("room-scheduled")
+    wall_now = 10_000.0
+
+    budget.ensure_not_expired()
+    assert budget.cpu_deadline == pytest.approx(
+        cpu_now + furniture_layout_module._CP_MAX_CANDIDATE_GENERATION_SECONDS
+    )
+
+
+def test_candidate_generation_budget_honors_explicit_wall_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(furniture_layout_module.time, "thread_time", lambda: 10.0)
+    monkeypatch.setattr(furniture_layout_module.time, "monotonic", lambda: 101.0)
+    budget = _CandidateGenerationBudget(
+        room_id="room-request-deadline",
+        cpu_deadline=math.inf,
+        remaining_operations=1,
+        wall_deadline=100.0,
+    )
+
+    with pytest.raises(LayoutSolverError) as exc_info:
+        budget.ensure_not_expired()
+
+    assert exc_info.value.code == "LAYOUT_SOLVER_TIMEOUT"
+    assert exc_info.value.room_id == "room-request-deadline"
 
 
 def test_expired_whole_layout_deadline_fails_before_room_search() -> None:

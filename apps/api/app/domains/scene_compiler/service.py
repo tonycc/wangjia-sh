@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -13,7 +14,10 @@ from app.core.config import Settings
 from app.core.storage import Storage, StorageBackendError, StorageObjectNotFoundError
 from app.db import models as db_models
 from app.domains.rendering.control_maps import SpatialModelBuilder
-from app.domains.rendering.cp_sat_layout import LayoutSolverError
+from app.domains.rendering.cp_sat_layout import (
+    LAYOUT_REQUEST_DEADLINE_SECONDS,
+    LayoutSolverError,
+)
 from app.domains.rendering.furniture_layout import (
     kitchen_hint_from_rooms,
     layout_structure_hash,
@@ -305,6 +309,7 @@ class SceneCompilerService:
             tenant_id=tenant_id,
             style_template_id=None,
         )
+        layout_deadline = time.monotonic() + LAYOUT_REQUEST_DEADLINE_SECONDS
         try:
             layout_result = solve_model_aware_room_layout(
                 target_room,
@@ -317,6 +322,7 @@ class SceneCompilerService:
                 walls=spatial_model.walls,
                 fixed_items=fixed_items or None,
                 kitchen_hint=kitchen_hint,
+                deadline_monotonic=layout_deadline,
             )
         except LayoutSolverError as exc:
             raise SceneCompilerError(

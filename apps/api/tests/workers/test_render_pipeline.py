@@ -1499,10 +1499,7 @@ def _direct_job_and_scene(
     render_mode: str = "edit",
     model_snapshot: dict | None = None,
     openings: list[dict] | None = None,
-    camera_xy: tuple[tuple[float, float], tuple[float, float]] = (
-        (500.0, 3000.0),
-        (2000.0, 2000.0),
-    ),
+    camera_xy: tuple[tuple[float, float], tuple[float, float]] | None = None,
 ) -> tuple[str, str]:
     floorplan = db_models.FloorPlanSnapshot(
         id="fp-direct",
@@ -1699,11 +1696,11 @@ def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) ->
                 ],
             },
         ],
-        camera_xy=((300.0, 2000.0), (2000.0, 3000.0)),
+        camera_xy=((800.0, 2000.0), (2000.0, 3000.0)),
     )
     _, Point2D = _square_room_model()
     square = [Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 4000), Point2D(0, 4000)]
-    # 相机落左下角:门在左墙(近,不可见)、窗在顶墙(远,可见)
+    # 相机落左侧空区:门在左墙(近,不可见)、窗在顶墙(远,可见)
     door = OpeningGeometry(
         id="d", kind="door", points=[Point2D(0, 1000), Point2D(0, 2200)], host_ids=[]
     )
