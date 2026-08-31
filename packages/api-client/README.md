@@ -96,6 +96,17 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
 
 ## 变更记录
 
+### 0.11.0（2026-09-01）
+
+- `GET /api/v1/structure-snapshots/{snapshot_id}/layout` 新增可选查询参数
+  `allow_partial`（默认 `false`）和成功响应字段 `failed_rooms`。只有调用方
+  显式传入 `allow_partial=true` 时，单个空间已证明无解才返回其它成功空间
+  及结构化失败诊断。
+- 求解器模型/终态校验错误、所有空间均无解或可重试超时仍沿用原错误响应；
+  `PUT .../layout` 始终要求整户求解成功后才提交。
+- 旧客户端不传 `allow_partial` 时保持原有状态码与完整布局语义；新客户端
+  开启后必须显式消费 `failed_rooms`，不得把 `rooms` 子集当作完整布局。
+
 ### 0.10.1（2026-08-27）
 
 - 明确 `actual_coverage` 与 `target_coverage` 是每个房间成功响应必带的质量指标，

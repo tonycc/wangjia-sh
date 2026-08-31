@@ -287,8 +287,11 @@ def test_get_layout_route_exposes_solver_failure(
     retryable: bool,
     expected_status: int,
 ) -> None:
+    captured: dict[str, object] = {}
+
     class FakeService:
-        def get_structure_layout(self, *_args, **_kwargs):
+        def get_structure_layout(self, *_args, **kwargs):
+            captured.update(kwargs)
             raise LayoutSolverError(
                 "LAYOUT_SOLVER_TIMEOUT" if retryable else "LAYOUT_GEOMETRY_INVALID",
                 "家具布局生成失败，请重试",
@@ -306,9 +309,36 @@ def test_get_layout_route_exposes_solver_failure(
         app.dependency_overrides.pop(get_layout_service, None)
 
     assert response.status_code == expected_status
+    assert captured["allow_partial"] is False
     assert response.json()["detail"] == {
         "code": "LAYOUT_SOLVER_TIMEOUT" if retryable else "LAYOUT_GEOMETRY_INVALID",
         "message": "家具布局生成失败，请重试",
         "room_id": "room-1",
         "retryable": retryable,
     }
+
+
+def test_get_layout_route_forwards_partial_success_opt_in(client: TestClient) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeService:
+        def get_structure_layout(self, *_args, **kwargs):
+            captured.update(kwargs)
+            raise LayoutSolverError(
+                "LAYOUT_SOLVER_INFEASIBLE",
+                "当前空间无法生成布局",
+                room_id="room-1",
+            )
+
+    app.dependency_overrides[get_layout_service] = FakeService
+    try:
+        response = client.get(
+            "/api/v1/structure-snapshots/snapshot-001/layout",
+            params={"allow_partial": "true"},
+            headers=consumer_auth_headers(),
+        )
+    finally:
+        app.dependency_overrides.pop(get_layout_service, None)
+
+    assert response.status_code == 422
+    assert captured["allow_partial"] is True

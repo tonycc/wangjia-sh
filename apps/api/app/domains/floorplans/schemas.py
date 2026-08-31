@@ -238,6 +238,16 @@ class RoomLayoutView(BaseModel):
     target_coverage: float
 
 
+class RoomLayoutFailureView(BaseModel):
+    """显式部分成功模式下，单个空间已证明无解时的非阻断诊断。"""
+
+    room_id: str
+    room_label: str
+    code: str
+    message: str
+    retryable: bool = False
+
+
 class StructureLayoutResponse(BaseModel):
     structure_snapshot_id: str  # 资源身份=结构快照(契约已绑,避免同 plan 多快照歧义)
     structure_hash: str
@@ -246,6 +256,8 @@ class StructureLayoutResponse(BaseModel):
     catalog_version: int
     ruleset_version: int
     rooms: list[RoomLayoutView]
+    # 仅 GET 显式 allow_partial=true 时可能非空；默认及 PUT 仍要求整户成功。
+    failed_rooms: list[RoomLayoutFailureView] = Field(default_factory=list)
     layout_revision: int = 0     # 用户覆盖版本(乐观锁);无覆盖=0
     # 结构或求解规则变更致旧覆盖失效，已重新求解（不静默套用旧尺寸/坐标）。
     override_stale: bool = False

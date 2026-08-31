@@ -718,7 +718,7 @@ export interface paths {
         };
         /**
          * Get Structure Layout
-         * @description LI-1/LI-2:读取结构快照的家具布局(叠加当前用户覆盖,供结构图页家具图层 + 拖拽)。
+         * @description LI-1/LI-2:读取结构快照的家具布局；部分成功必须显式 opt-in。
          */
         get: operations["get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get"];
         /**
@@ -5511,6 +5511,25 @@ export interface components {
             /** Fov Horizontal Deg */
             fov_horizontal_deg: number;
         };
+        /**
+         * RoomLayoutFailureView
+         * @description 显式部分成功模式下，单个空间已证明无解时的非阻断诊断。
+         */
+        RoomLayoutFailureView: {
+            /** Room Id */
+            room_id: string;
+            /** Room Label */
+            room_label: string;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
+        };
         /** RoomLayoutOverrideInput */
         RoomLayoutOverrideInput: {
             /** Room Id */
@@ -5709,6 +5728,8 @@ export interface components {
             ruleset_version: number;
             /** Rooms */
             rooms: components["schemas"]["RoomLayoutView"][];
+            /** Failed Rooms */
+            failed_rooms?: components["schemas"]["RoomLayoutFailureView"][];
             /**
              * Layout Revision
              * @default 0
@@ -7904,7 +7925,10 @@ export interface operations {
     };
     get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 是否在单个房间已证明无解时返回其余成功房间；默认 false 以保持整户失败语义 */
+                allow_partial?: boolean;
+            };
             header?: {
                 Authorization?: string | null;
             };

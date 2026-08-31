@@ -24,6 +24,7 @@ from app.domains.floorplans.schemas import (
     LayoutAssetBinding,
     LayoutAssetLod,
     LayoutSkippedItemView,
+    RoomLayoutFailureView,
     RoomLayoutView,
     SaveLayoutOverrideRequest,
     StructureLayoutResponse,
@@ -38,7 +39,10 @@ from app.domains.floorplans.wall_editing import (
     build_wall_edit_capabilities,
 )
 from app.domains.rendering.control_maps import SpatialModelBuilder
-from app.domains.rendering.cp_sat_layout import LAYOUT_REQUEST_DEADLINE_SECONDS
+from app.domains.rendering.cp_sat_layout import (
+    LAYOUT_REQUEST_DEADLINE_SECONDS,
+    LayoutSolverError,
+)
 from app.domains.rendering.furniture_layout import (
     CATALOG_VERSION,
     LAYOUT_SOLVER_VERSION,
@@ -83,6 +87,7 @@ class StructureResolutionError(Exception):
 
 
 _SNAPSHOT_AREA_QUANTUM = Decimal("0.01")
+_PARTIAL_LAYOUT_FAILURE_CODES = frozenset({"LAYOUT_SOLVER_INFEASIBLE"})
 
 
 def _snapshot_area(value: float) -> Decimal:
@@ -666,13 +671,15 @@ class FloorPlanService:
         user_id: str | None = None,
         tenant_id: str = DEFAULT_TENANT_ID,
         *,
+        allow_partial: bool = False,
         deadline_monotonic: float | None = None,
     ) -> StructureLayoutResponse:
         """LI-1/LI-2 布局读取:结构快照 → 求解器几何布局,叠加用户覆盖(钉住重排)。
 
         资源身份用结构快照。无覆盖时求解器确定性(同快照恒同布局);有覆盖且结构指纹
         匹配则用户钉住件不动、其余绕开重排;快照结构变更致覆盖失效则回退求解器布局并
-        标记 override_stale(不静默套用旧摆位)。
+        标记 override_stale(不静默套用旧摆位)。只有 allow_partial=True 时才隔离
+        单房间已证明无解；默认与布局保存均保持整户失败语义。
         """
         request_deadline = (
             deadline_monotonic
@@ -717,29 +724,61 @@ class FloorPlanService:
         )
 
         rooms: list[RoomLayoutView] = []
+        failed_rooms: list[RoomLayoutFailureView] = []
+        failed_room_errors: list[LayoutSolverError] = []
         selected_bindings: dict[str, DesignAssetBinding] = {}
         kitchen_hint = kitchen_hint_from_rooms(model.rooms)  # 客餐一体空间的餐区靠厨房
         for room in model.rooms:
             if len(room.polygon) < 3:
                 continue
-            result = solve_model_aware_room_layout(
-                room,
-                structure_hash,
-                room_label=room.name or room.room_type,
-                ready_assets=ready_assets,
-                context=binding_context,
-                layout_revision=revision,
-                openings=model.openings,
-                walls=model.walls,
-                fixed_items=fixed_by_room.get(room.id),
-                kitchen_hint=kitchen_hint,
-                deadline_monotonic=request_deadline,
-            )
+            room_label = room.name or room.room_type
+            try:
+                result = solve_model_aware_room_layout(
+                    room,
+                    structure_hash,
+                    room_label=room_label,
+                    ready_assets=ready_assets,
+                    context=binding_context,
+                    layout_revision=revision,
+                    openings=model.openings,
+                    walls=model.walls,
+                    fixed_items=fixed_by_room.get(room.id),
+                    kitchen_hint=kitchen_hint,
+                    deadline_monotonic=request_deadline,
+                )
+            except LayoutSolverError as error:
+                # 超时通常意味着整次请求的共享预算已不足，继续求解其它房间只会
+                # 制造更多超时；模型无效/终态校验失败也不得降级为部分成功。
+                # 只在调用方显式 opt-in 后隔离已证明无解的当前房间。
+                if (
+                    not allow_partial
+                    or error.retryable
+                    or error.code not in _PARTIAL_LAYOUT_FAILURE_CODES
+                ):
+                    raise
+                failed_room_errors.append(error)
+                failed_rooms.append(
+                    RoomLayoutFailureView(
+                        room_id=error.room_id or room.id,
+                        room_label=room_label,
+                        code=error.code,
+                        message=str(error),
+                        retryable=False,
+                    )
+                )
+                log_event(
+                    "floorplan.layout.room_skipped",
+                    snapshot_id=snapshot_id,
+                    room_id=error.room_id or room.id,
+                    room_label=room_label,
+                    failure_code=error.code,
+                )
+                continue
             layout = result.layout
             selected_bindings.update(result.bindings_by_slot)
             rooms.append(RoomLayoutView(
                 room_id=room.id,
-                room_label=room.name or room.room_type,
+                room_label=room_label,
                 origin_world_x=layout.origin_world_x,
                 origin_world_y=layout.origin_world_y,
                 polygon=[
@@ -766,6 +805,10 @@ class FloorPlanService:
                 target_coverage=layout.target_coverage,
             ))
 
+        # 如果所有有效空间都无解，仍按原错误契约返回 422；部分成功才返回 200。
+        if not rooms and failed_room_errors:
+            raise failed_room_errors[0]
+
         asset_bindings = self._resolve_layout_asset_bindings(
             rooms,
             selected_bindings=selected_bindings,
@@ -777,6 +820,7 @@ class FloorPlanService:
             catalog_version=CATALOG_VERSION,
             ruleset_version=RULESET_VERSION,
             rooms=rooms,
+            failed_rooms=failed_rooms,
             layout_revision=revision, override_stale=override_stale,
             asset_bindings=asset_bindings,
         )
@@ -869,6 +913,7 @@ class FloorPlanService:
             snapshot_id,
             user_id=user_id,
             tenant_id=tenant_id,
+            allow_partial=False,
             deadline_monotonic=request_deadline,
         )
         current_items_by_room = {
@@ -958,6 +1003,7 @@ class FloorPlanService:
                 snapshot_id,
                 user_id=user_id,
                 tenant_id=tenant_id,
+                allow_partial=False,
                 deadline_monotonic=request_deadline,
             )
         except Exception:

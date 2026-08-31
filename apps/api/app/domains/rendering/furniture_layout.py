@@ -109,7 +109,7 @@ def _normalize_room_key(label: str) -> str:
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 16  # 四人桌椅整组足迹 + 异常深沙发的均衡尺度上限
-RULESET_VERSION = 30  # 固定家具身份/墙体闭环；开口归属与可选空间覆盖率语义
+RULESET_VERSION = 31  # 紧凑凹形卧室采用分级入口转身区，保留核心床柜与门洞净空
 SOLVER_TYPE = "cp_sat_shapely"
 LAYOUT_SOLVER_VERSION = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
 
@@ -281,9 +281,12 @@ _DOOR_LATERAL_CLEARANCE_MM = 100.0
 _NON_PASSAGE_OPENING_SILL_MM = 150.0  # 高门槛推拉扇不作为地面通行口计算
 _OPENING_WALL_THRESHOLD_MM = 300.0  # 开口归属墙的中点距离阈值
 # 凹形卧室的入口常位于窄走廊/转角处。只保留门扇回转矩形会允许床组
-# 紧贴门框，数值上不碰撞却把进入主空间的通道完全堵住。只对明显凹房扩大
-# 650 mm 转身区，标准矩形小卧室仍使用原门区，避免过度约束。
+# 紧贴门框，数值上不碰撞却把进入主空间的通道完全堵住。普通/大卧室扩大
+# 650 mm；紧凑卧室已有 900~1100 mm 门洞净空，只追加 400 mm，避免转身区
+# 吞掉整个主空间并误报无解。标准矩形卧室仍只使用原门区。
 _BEDROOM_ENTRY_TURN_CLEARANCE_MM = 650.0
+_COMPACT_BEDROOM_ENTRY_TURN_CLEARANCE_MM = 400.0
+_COMPACT_BEDROOM_MAX_AREA_MM2 = 9_000_000.0
 _CONCAVE_ROOM_AREA_THRESHOLD_MM2 = 500_000.0
 
 # 实际选中家具的最低占地率。该约束在 CP-SAT 内计算，不再相信“目录全部能放下”的
@@ -1745,12 +1748,29 @@ def _solve_room_layout_cp_sat(
                 minimum_area_mm2=minimum_area_mm2,
             )
 
-    # 只有目录天生全可选的空间（如阳台）才把覆盖率视为软目标。
-    # 普通房间即使必选家具已被固定，仍须保留原定密度要求。
+    # 只有目录天生全可选的空间（如阳台）才默认把覆盖率视为软目标。
+    # 普通房间即使必选家具已被固定，仍须优先保留原定密度要求。
     coverage_floor_relaxed = not any(slot.required for slot in slots)
-    selected_ids = select_with_dining_fallback(
-        0 if coverage_floor_relaxed else minimum_selected_area_mm2
-    )
+    try:
+        selected_ids = select_with_dining_fallback(
+            0 if coverage_floor_relaxed else minimum_selected_area_mm2
+        )
+    except LayoutSolverError as error:
+        # 异形厨卫的总面积包含多个狭长连接带，面积比例不等于连续可布置面积。
+        # 先以完整密度严格求解；只有求解器已证明无解，且房间确实明显凹陷时，
+        # 才把密度降为软目标再求一次。第二次仍强制核心家具、门区、使用净空与
+        # 全局碰撞，因而不会把“核心家具放不下”伪装成成功。
+        concave_area = room_geometry.convex_hull.area - room_geometry.area
+        if (
+            error.code != "LAYOUT_SOLVER_INFEASIBLE"
+            or coverage_floor_relaxed
+            or minimum_selected_area_mm2 <= 0
+            or room_key not in {"厨房", "卫生间"}
+            or concave_area < _CONCAVE_ROOM_AREA_THRESHOLD_MM2
+        ):
+            raise
+        selected_ids = select_with_dining_fallback(0)
+        coverage_floor_relaxed = True
     selected_by_slot = {
         candidate.item.slot_id: candidate
         for candidate in all_candidates
@@ -4267,9 +4287,14 @@ def _bedroom_entry_turn_geometries(
     concave_area = room_geometry.convex_hull.area - room_geometry.area
     if concave_area < _CONCAVE_ROOM_AREA_THRESHOLD_MM2:
         return []
+    turn_clearance_mm = (
+        _COMPACT_BEDROOM_ENTRY_TURN_CLEARANCE_MM
+        if room_geometry.area <= _COMPACT_BEDROOM_MAX_AREA_MM2
+        else _BEDROOM_ENTRY_TURN_CLEARANCE_MM
+    )
     return [
         geometry.buffer(
-            _BEDROOM_ENTRY_TURN_CLEARANCE_MM,
+            turn_clearance_mm,
             cap_style="square",
             join_style="mitre",
         )

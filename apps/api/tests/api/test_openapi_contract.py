@@ -145,7 +145,8 @@ def test_openapi_exposes_layout_solver_error_contract_on_all_entrypoints() -> No
 
 
 def test_openapi_exposes_layout_solver_identity_and_quality_diagnostics() -> None:
-    components = app.openapi()["components"]["schemas"]
+    schema = app.openapi()
+    components = schema["components"]["schemas"]
     response = components["StructureLayoutResponse"]
     room = components["RoomLayoutView"]
 
@@ -155,6 +156,21 @@ def test_openapi_exposes_layout_solver_identity_and_quality_diagnostics() -> Non
         "ruleset_version",
     }.issubset(response["required"])
     assert {"actual_coverage", "target_coverage"}.issubset(room["required"])
+    assert response["properties"]["failed_rooms"]["items"]["$ref"] == (
+        "#/components/schemas/RoomLayoutFailureView"
+    )
     assert room["properties"]["skipped_details"]["items"]["$ref"] == (
         "#/components/schemas/LayoutSkippedItemView"
+    )
+    layout_path = schema["paths"]["/api/v1/structure-snapshots/{snapshot_id}/layout"]
+    allow_partial = next(
+        parameter
+        for parameter in layout_path["get"]["parameters"]
+        if parameter["name"] == "allow_partial"
+    )
+    assert allow_partial["required"] is False
+    assert allow_partial["schema"]["default"] is False
+    assert all(
+        parameter["name"] != "allow_partial"
+        for parameter in layout_path["put"]["parameters"]
     )

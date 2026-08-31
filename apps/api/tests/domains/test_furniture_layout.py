@@ -644,6 +644,64 @@ def test_concave_master_bedroom_keeps_bed_group_away_from_entry_turn() -> None:
     assert all(item.orientation_deg == pytest.approx(bed.orientation_deg) for item in nightstands)
 
 
+def test_compact_concave_bedroom_keeps_core_furniture_and_door_clearance() -> None:
+    """紧凑 L 形次卧不能被大房间的固定转身区误判为无解。"""
+
+    room = RoomGeometry(
+        id="compact-l-bedroom",
+        name="次卧",
+        room_type="bedroom",
+        area=6.42,
+        polygon=[
+            Point2D(x, y)
+            for x, y in [
+                (1800.0, 730.0),
+                (1800.0, 0.0),
+                (2890.0, 0.0),
+                (2890.0, 884.151),
+                (2890.0, 2770.0),
+                (0.0, 2770.0),
+                (0.0, 880.0),
+                (1800.0, 880.0),
+            ]
+        ],
+    )
+    door = OpeningGeometry(
+        id="bedroom-door",
+        kind="door",
+        points=[Point2D(2965.0, 884.151), Point2D(2965.0, 41.392)],
+        host_ids=[],
+    )
+    window = OpeningGeometry(
+        id="bedroom-window",
+        kind="window",
+        points=[Point2D(651.13, 2890.0), Point2D(2176.82, 2890.0)],
+        host_ids=[],
+    )
+
+    layout = solve_room_layout(room, "h", openings=[door, window])
+
+    assert {"床", "衣柜"}.issubset({item.name for item in layout.items})
+    polygon = [(point.x, point.y) for point in room.polygon]
+    room_geometry = furniture_layout_module.Polygon(polygon)
+    walls = furniture_layout_module._collapse_collinear_wall_vertices(polygon)
+    wall_segments = list(zip(walls, [*walls[1:], walls[0]], strict=True))
+    opening = furniture_layout_module._localize_openings([door], 0.0, 0.0)[0]
+    wall_index = furniture_layout_module._nearest_wall(opening["mid"], wall_segments)
+    assert wall_index is not None
+    centroid = (room_geometry.centroid.x, room_geometry.centroid.y)
+    door_geometry = furniture_layout_module._door_clearance_geometry(
+        opening,
+        wall_segments[wall_index],
+        centroid,
+        room_geometry,
+    )
+    assert all(
+        _item_polygon(item).intersection(door_geometry).area <= 1e-6
+        for item in layout.items
+    )
+
+
 def test_furniture_center_inside_concave_polygon() -> None:
     # L 形房:家具中心必须在多边形内(凹角外的"缺口"不能放家具)
     l_room = RoomGeometry(
@@ -1644,6 +1702,74 @@ def test_compact_bedroom_keeps_core_furniture_with_three_hundred_mm_passage() ->
 
     assert distance >= 300.0
     assert distance < 500.0
+
+
+def test_irregular_kitchen_relaxes_density_only_after_strict_layout_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """异形厨房保留安全核心厨具，不因不可达的占地率中止整户布局。"""
+
+    room = RoomGeometry(
+        id="irregular-kitchen",
+        name="厨房",
+        room_type="kitchen",
+        area=12.61,
+        polygon=[
+            Point2D(x, y)
+            for x, y in [
+                (3220.0, 0.0),
+                (3220.0, 600.0),
+                (3620.0, 600.0),
+                (3620.0, 2190.0),
+                (3280.0, 2190.0),
+                (3280.0, 2840.0),
+                (2590.0, 2840.0),
+                (2590.0, 3140.0),
+                (3620.0, 3140.0),
+                (3620.0, 4580.0),
+                (1720.0, 4580.0),
+                (1720.0, 3140.0),
+                (1720.0, 2840.0),
+                (230.0, 2840.0),
+                (230.0, 1922.3),
+                (0.0, 1922.3),
+                (0.0, 0.0),
+            ]
+        ],
+    )
+    door = OpeningGeometry(
+        id="kitchen-door",
+        kind="door",
+        subtype="door:4",
+        sill_mm=0.5,
+        points=[Point2D(-120.0, 1905.5), Point2D(-120.0, 650.5)],
+        host_ids=[],
+    )
+    window = OpeningGeometry(
+        id="kitchen-window",
+        kind="window",
+        points=[Point2D(1795.9, 4700.0), Point2D(3569.6, 4700.0)],
+        host_ids=[],
+    )
+    original_select = furniture_layout_module.select_layout_candidates
+    attempted_area_floors: list[int] = []
+
+    def record_area_floor(*args, **kwargs):
+        attempted_area_floors.append(kwargs["minimum_selected_area_mm2"])
+        return original_select(*args, **kwargs)
+
+    monkeypatch.setattr(
+        furniture_layout_module,
+        "select_layout_candidates",
+        record_area_floor,
+    )
+
+    layout = solve_room_layout(room, "h", openings=[door, window])
+
+    assert {"橱柜", "灶台", "水槽"}.issubset({item.name for item in layout.items})
+    assert layout.actual_coverage < layout.target_coverage
+    assert attempted_area_floors[0] > 0
+    assert attempted_area_floors[-1] == 0
 
 
 def test_dining_table_candidates_preserve_four_seat_group_minimum() -> None:

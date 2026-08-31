@@ -2636,7 +2636,7 @@
           "floorplans"
         ],
         "summary": "Get Structure Layout",
-        "description": "LI-1/LI-2:读取结构快照的家具布局(叠加当前用户覆盖,供结构图页家具图层 + 拖拽)。",
+        "description": "LI-1/LI-2:读取结构快照的家具布局；部分成功必须显式 opt-in。",
         "operationId": "get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get",
         "parameters": [
           {
@@ -2647,6 +2647,18 @@
               "type": "string",
               "title": "Snapshot Id"
             }
+          },
+          {
+            "name": "allow_partial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "是否在单个房间已证明无解时返回其余成功房间；默认 false 以保持整户失败语义",
+              "default": false,
+              "title": "Allow Partial"
+            },
+            "description": "是否在单个房间已证明无解时返回其余成功房间；默认 false 以保持整户失败语义"
           },
           {
             "name": "Authorization",
@@ -20840,6 +20852,40 @@
         "title": "RoomCameraOverride",
         "description": "用户逐房选择的完整相机；平面坐标为世界毫米。"
       },
+      "RoomLayoutFailureView": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "room_label": {
+            "type": "string",
+            "title": "Room Label"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "room_label",
+          "code",
+          "message"
+        ],
+        "title": "RoomLayoutFailureView",
+        "description": "显式部分成功模式下，单个空间已证明无解时的非阻断诊断。"
+      },
       "RoomLayoutOverrideInput": {
         "properties": {
           "room_id": {
@@ -21414,6 +21460,13 @@
             },
             "type": "array",
             "title": "Rooms"
+          },
+          "failed_rooms": {
+            "items": {
+              "$ref": "#/components/schemas/RoomLayoutFailureView"
+            },
+            "type": "array",
+            "title": "Failed Rooms"
           },
           "layout_revision": {
             "type": "integer",

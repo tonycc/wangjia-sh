@@ -250,6 +250,17 @@ Authorization: Bearer <session_token>
 
 `GET` 返回当前布局（含家具摆放覆盖），`PUT` 保存用户在布局确认页的调整。渲染时若绑定 `structure_snapshot_id`，出图严格使用该快照，不会静默取最新值。
 
+部分布局为显式 opt-in 能力：
+
+- 默认 `GET` 不传 `allow_partial`（等价于 `false`）。任一有效房间求解失败时仍返回
+  422/503，与旧小程序语义一致。
+- 只有已实现部分布局提示和阻断逻辑的新客户端，才可请求
+  `GET .../layout?allow_partial=true`。响应中 `rooms` 仅含成功房间，必须同时消费
+  `failed_rooms`，不得将子集当作完整布局。
+- 部分成功只隔离 `LAYOUT_SOLVER_INFEASIBLE`；模型无效、终态校验失败、超时
+  或所有房间无解仍返回错误。`PUT .../layout` 不支持部分成功，只有整户
+  求解成功才会提交覆盖。
+
 **layout 内容绑定（只读展示，不能当渲染凭证）**：layout 响应可能携带每个 `slot_id` 的内容绑定（资产身份 / 预览 LOD）。当前小程序户型布局页 **2D 彩平不消费 `plan_2d`**，改为使用仓库内固定品类俯视 PNG；内容绑定仅供布局/预览展示。
 
 口径说明：

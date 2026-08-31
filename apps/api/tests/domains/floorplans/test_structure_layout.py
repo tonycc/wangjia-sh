@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import models as db_models
 from app.db.base import Base
+from app.domains.floorplans import service as floorplan_service_module
 from app.domains.floorplans.schemas import (
     RoomLayoutOverrideInput,
     SaveLayoutOverrideRequest,
@@ -78,6 +79,7 @@ def test_get_structure_layout_returns_solved_layout(db_session, monkeypatch) -> 
     assert resp.catalog_version >= 13
     assert resp.ruleset_version >= 11
     assert len(resp.rooms) == 1
+    assert resp.failed_rooms == []
     room = resp.rooms[0]
     assert room.room_id == "r1" and room.room_label == "客厅"
     assert any(item.name == "沙发" for item in room.items)  # 客厅求解出沙发
@@ -147,6 +149,159 @@ def test_get_structure_layout_skips_degenerate_rooms(db_session, monkeypatch) ->
     _mock_model(monkeypatch, model)
     resp = _service(db_session).get_structure_layout("snap1")
     assert [r.room_id for r in resp.rooms] == ["ok"]  # 退化房跳过
+
+
+def test_get_structure_layout_requires_opt_in_for_partial_success(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    model = SpatialModel(
+        rooms=[
+            RoomGeometry(
+                id="ok",
+                name="客厅",
+                room_type="living_room",
+                area=20.0,
+                polygon=[
+                    Point2D(0, 0),
+                    Point2D(5000, 0),
+                    Point2D(5000, 4000),
+                    Point2D(0, 4000),
+                ],
+            ),
+            RoomGeometry(
+                id="infeasible",
+                name="次卧",
+                room_type="bedroom",
+                area=0.64,
+                polygon=[
+                    Point2D(6000, 0),
+                    Point2D(6800, 0),
+                    Point2D(6800, 800),
+                    Point2D(6000, 800),
+                ],
+            ),
+        ],
+        walls=[],
+        openings=[],
+        structural_elements=[],
+    )
+    _mock_model(monkeypatch, model)
+    service = _service(db_session)
+
+    with pytest.raises(LayoutSolverError) as captured:
+        service.get_structure_layout("snap1")
+
+    assert captured.value.code == "LAYOUT_SOLVER_INFEASIBLE"
+    assert captured.value.room_id == "infeasible"
+
+    response = service.get_structure_layout("snap1", allow_partial=True)
+
+    assert [room.room_id for room in response.rooms] == ["ok"]
+    assert len(response.failed_rooms) == 1
+    failure = response.failed_rooms[0]
+    assert failure.room_id == "infeasible"
+    assert failure.room_label == "次卧"
+    assert failure.code == "LAYOUT_SOLVER_INFEASIBLE"
+    assert failure.retryable is False
+
+
+def test_get_structure_layout_does_not_isolate_model_errors(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    model = SpatialModel(
+        rooms=[
+            RoomGeometry(
+                id="ok",
+                name="客厅",
+                room_type="living_room",
+                area=20.0,
+                polygon=[
+                    Point2D(0, 0),
+                    Point2D(5000, 0),
+                    Point2D(5000, 4000),
+                    Point2D(0, 4000),
+                ],
+            ),
+            RoomGeometry(
+                id="model-invalid",
+                name="次卧",
+                room_type="bedroom",
+                area=12.0,
+                polygon=[
+                    Point2D(6000, 0),
+                    Point2D(10000, 0),
+                    Point2D(10000, 3000),
+                    Point2D(6000, 3000),
+                ],
+            ),
+        ],
+        walls=[],
+        openings=[],
+        structural_elements=[],
+    )
+    _mock_model(monkeypatch, model)
+    real_solve = floorplan_service_module.solve_model_aware_room_layout
+    solved_room_ids: list[str] = []
+
+    def fail_model_invalid_room(room, *args, **kwargs):
+        solved_room_ids.append(room.id)
+        if room.id == "model-invalid":
+            raise LayoutSolverError(
+                "LAYOUT_SOLVER_MODEL_INVALID",
+                "家具布局约束无效，暂时无法生成布局",
+                room_id=room.id,
+            )
+        return real_solve(room, *args, **kwargs)
+
+    monkeypatch.setattr(
+        floorplan_service_module,
+        "solve_model_aware_room_layout",
+        fail_model_invalid_room,
+    )
+
+    with pytest.raises(LayoutSolverError) as captured:
+        _service(db_session).get_structure_layout("snap1", allow_partial=True)
+
+    assert solved_room_ids == ["ok", "model-invalid"]
+    assert captured.value.code == "LAYOUT_SOLVER_MODEL_INVALID"
+    assert captured.value.room_id == "model-invalid"
+
+
+def test_get_structure_layout_still_fails_when_every_room_is_infeasible(
+    db_session,
+    monkeypatch,
+) -> None:
+    _seed_snapshot(db_session)
+    model = SpatialModel(
+        rooms=[
+            RoomGeometry(
+                id="infeasible",
+                name="次卧",
+                room_type="bedroom",
+                area=0.64,
+                polygon=[
+                    Point2D(0, 0),
+                    Point2D(800, 0),
+                    Point2D(800, 800),
+                    Point2D(0, 800),
+                ],
+            )
+        ],
+        walls=[],
+        openings=[],
+        structural_elements=[],
+    )
+    _mock_model(monkeypatch, model)
+
+    with pytest.raises(LayoutSolverError) as captured:
+        _service(db_session).get_structure_layout("snap1", allow_partial=True)
+
+    assert captured.value.code == "LAYOUT_SOLVER_INFEASIBLE"
+    assert captured.value.room_id == "infeasible"
 
 
 def test_get_structure_layout_missing_snapshot_raises(db_session) -> None:
@@ -325,10 +480,12 @@ def test_save_layout_override_rolls_back_when_solver_fails(
     request = _sofa_override(service)
     real_get_layout = service.get_structure_layout
     call_count = 0
+    allow_partial_values: list[bool] = []
 
     def fail_after_flush(*args, **kwargs):
         nonlocal call_count
         call_count += 1
+        allow_partial_values.append(kwargs["allow_partial"])
         if call_count == 1:
             return real_get_layout(*args, **kwargs)
         raise LayoutSolverError(
@@ -344,6 +501,7 @@ def test_save_layout_override_rolls_back_when_solver_fails(
         service.save_layout_override("snap1", "user1", request)
 
     assert call_count == 2
+    assert allow_partial_values == [False, False]
     assert db_session.query(db_models.FurnitureLayoutOverride).count() == 0
 
 

@@ -283,11 +283,24 @@ def apply_wall_edits(
 def get_structure_layout(
     snapshot_id: str,
     service: Annotated[FloorPlanService, Depends(get_layout_service)],
+    allow_partial: Annotated[
+        bool,
+        Query(
+            description=(
+                "是否在单个房间已证明无解时返回其余成功房间；"
+                "默认 false 以保持整户失败语义"
+            )
+        ),
+    ] = False,
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> StructureLayoutResponse:
-    """LI-1/LI-2:读取结构快照的家具布局(叠加当前用户覆盖,供结构图页家具图层 + 拖拽)。"""
+    """LI-1/LI-2:读取结构快照的家具布局；部分成功必须显式 opt-in。"""
     try:
-        return service.get_structure_layout(snapshot_id, user_id=current_user_id or None)
+        return service.get_structure_layout(
+            snapshot_id,
+            user_id=current_user_id or None,
+            allow_partial=allow_partial,
+        )
     except FloorPlanNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
     except LayoutSolverError as error:
