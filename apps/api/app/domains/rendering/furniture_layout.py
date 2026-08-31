@@ -1272,6 +1272,10 @@ class _CandidateGenerationBudget:
     remaining_operations: int
     wall_deadline: float | None = None
     operations_since_clock_check: int = 0
+    obstacle_bounds_cache: dict[
+        int,
+        tuple[BaseGeometry, tuple[float, float, float, float]],
+    ] = field(default_factory=dict, repr=False)
 
     def consume(self, operations: int = 1) -> None:
         self.remaining_operations -= operations
@@ -1290,6 +1294,19 @@ class _CandidateGenerationBudget:
             self._raise_timeout()
         if self.wall_deadline is not None and time.monotonic() >= self.wall_deadline:
             self._raise_timeout()
+
+    def obstacle_bounds(
+        self,
+        obstacle: BaseGeometry,
+    ) -> tuple[float, float, float, float]:
+        """缓存求解期间不可变障碍物的包围盒，避免每个候选重复跨 C 边界读取。"""
+
+        cache_key = id(obstacle)
+        cached = self.obstacle_bounds_cache.get(cache_key)
+        if cached is None or cached[0] is not obstacle:
+            cached = (obstacle, obstacle.bounds)
+            self.obstacle_bounds_cache[cache_key] = cached
+        return cached[1]
 
     def _raise_timeout(self) -> None:
         raise LayoutSolverError(
@@ -2122,19 +2139,26 @@ def _use_clearance_for_validation(clearance: BaseGeometry) -> BaseGeometry:
     return contracted if not contracted.is_empty else clearance
 
 
-def _has_area_overlap(first: BaseGeometry, second: BaseGeometry) -> bool:
-    if not first.bounds or not second.bounds:
+def _has_area_overlap_with_bounds(
+    first: BaseGeometry,
+    first_bounds: tuple[float, float, float, float],
+    second: BaseGeometry,
+    second_bounds: tuple[float, float, float, float],
+) -> bool:
+    if not first_bounds or not second_bounds:
         return False
-    first_bounds = first.bounds
-    second_bounds = second.bounds
-    if (
-        first_bounds[2] <= second_bounds[0]
-        or second_bounds[2] <= first_bounds[0]
-        or first_bounds[3] <= second_bounds[1]
-        or second_bounds[3] <= first_bounds[1]
-    ):
+    if not _bounds_have_area_overlap(first_bounds, second_bounds):
         return False
     return first.intersection(second).area > _CP_AREA_EPSILON
+
+
+def _has_area_overlap(first: BaseGeometry, second: BaseGeometry) -> bool:
+    return _has_area_overlap_with_bounds(
+        first,
+        first.bounds,
+        second,
+        second.bounds,
+    )
 
 
 def _bounds_have_area_overlap(
@@ -2300,8 +2324,17 @@ def _candidate_geometry_is_valid(
     budget: _CandidateGenerationBudget,
 ) -> bool:
     budget.consume()
-    return room_geometry.covers(footprint) and not any(
-        _has_area_overlap(footprint, obstacle) for obstacle in obstacles
+    if not room_geometry.covers(footprint):
+        return False
+    footprint_bounds = footprint.bounds
+    return not any(
+        _has_area_overlap_with_bounds(
+            footprint,
+            footprint_bounds,
+            obstacle,
+            budget.obstacle_bounds(obstacle),
+        )
+        for obstacle in obstacles
     )
 
 
