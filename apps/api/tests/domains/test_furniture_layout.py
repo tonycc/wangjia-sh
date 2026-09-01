@@ -326,13 +326,14 @@ def test_local_coordinates_offset_from_world_origin() -> None:
         assert 0 <= item.x_mm <= 5000 and 0 <= item.y_mm <= 4000  # 局部系
 
 
-def test_tiny_room_fails_when_required_furniture_cannot_fit() -> None:
-    # 核心家具放不下时必须明确失败，不能返回缺沙发的“成功”半成品。
-    with pytest.raises(LayoutSolverError) as exc_info:
-        solve_room_layout(_rect_room("r1", "客厅", 800, 800), "h")
+def test_tiny_room_returns_safe_empty_degraded_layout() -> None:
+    # 极小空间没有任何合法候选时返回空布局，不再让单房间拖垮整户型。
+    layout = solve_room_layout(_rect_room("r1", "客厅", 800, 800), "h")
 
-    assert exc_info.value.code == "LAYOUT_SOLVER_INFEASIBLE"
-    assert exc_info.value.room_id == "r1"
+    assert layout.items == []
+    assert "沙发" in layout.skipped
+    assert layout.actual_coverage == 0.0
+    assert layout.target_coverage > 0.0
 
 
 def test_wall_furniture_faces_inward() -> None:
@@ -751,6 +752,47 @@ def test_real_fixture_layout_respects_constraints() -> None:
     polygon = [(p.x - ox, p.y - oy) for p in room.polygon]
     for item in layout.items:
         assert _point_in_polygon(item.x_mm, item.y_mm, polygon)  # 中心在房内
+
+
+@pytest.mark.parametrize(
+    ("fixture_name", "room_id"),
+    [
+        ("cache-l-8r-02.json", "342"),
+        ("cache-l-8r-02.json", "334"),
+        ("cache-u-7r-03.json", "252"),
+        ("cache-u-7r-03.json", "412"),
+        ("cache-u-7r-03.json", "708"),
+        ("cache-u-7r-03.json", "614"),
+        ("cache-u-9r-04.json", "450"),
+        ("cache-x-11r-05.json", "418"),
+    ],
+)
+def test_real_fixture_previously_infeasible_room_returns_safe_subset(
+    fixture_name: str,
+    room_id: str,
+) -> None:
+    """真实紧凑/异形空间可降级家具完整度，但不能放松结构安全约束。"""
+
+    from pathlib import Path
+
+    from scripts.eval_lib import fixture_to_spatial_model, load_fixture
+
+    fixtures = Path(__file__).resolve().parents[2] / "eval" / "fixtures"
+    model = fixture_to_spatial_model(load_fixture(fixtures / fixture_name))
+    room = next(room for room in model.rooms if str(room.id) == room_id)
+
+    layout = solve_room_layout(
+        room,
+        "h",
+        room_label=room.name,
+        openings=model.openings,
+        walls=model.walls,
+        kitchen_hint=furniture_layout_module.kitchen_hint_from_rooms(model.rooms),
+    )
+
+    assert layout.room_id == room.id
+    assert layout.skipped or layout.actual_coverage < layout.target_coverage
+    assert validate_layout(layout.items, room, walls=model.walls) == []
 
 
 # ---- B: 布局 → prompt 文字(图文一致) ----
@@ -1178,14 +1220,16 @@ def test_late_catalog_pinned_item_blocks_earlier_generated_items() -> None:
         assert not _overlap(box, pin_box)
 
 
-def test_pinned_bed_that_eliminates_wardrobe_clearance_fails_explicitly() -> None:
+def test_pinned_bed_that_eliminates_wardrobe_clearance_keeps_safe_subset() -> None:
     room = _rect_room("r1", "卧室", 4000, 3600)
     base = solve_room_layout(room, "h", room_label="卧室")
     bed = next(i for i in base.items if i.name == "床")
     pinned = replace(bed, x_mm=2000.0, y_mm=1800.0)
-    with pytest.raises(LayoutSolverError) as captured:
-        solve_room_layout(room, "h", room_label="卧室", fixed_items=[pinned])
-    assert captured.value.code == "LAYOUT_SOLVER_INFEASIBLE"
+    layout = solve_room_layout(room, "h", room_label="卧室", fixed_items=[pinned])
+
+    assert next(item for item in layout.items if item.slot_id == pinned.slot_id) == pinned
+    assert "衣柜" in layout.skipped
+    assert validate_layout(layout.items, room) == []
 
 
 def test_layout_violation_serializes() -> None:
@@ -2440,7 +2484,7 @@ def test_optional_tiny_balcony_can_return_complete_empty_layout() -> None:
     assert layout.skipped == ["休闲椅", "洗衣机"]
 
 
-def test_fixed_required_slot_does_not_turn_normal_room_coverage_into_soft_target(
+def test_fixed_required_slot_relaxes_density_only_after_strict_attempt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     room = _rect_room("r", "其他", 3000.0, 2000.0)
@@ -2456,11 +2500,26 @@ def test_fixed_required_slot_does_not_turn_normal_room_coverage_into_soft_target
         "_resolved_target_coverage",
         lambda *_args, **_kwargs: 0.10,
     )
+    original_select = furniture_layout_module.select_layout_candidates
+    selected_area_floors: list[int] = []
 
-    with pytest.raises(LayoutSolverError) as captured:
-        solve_room_layout(room, "h", fixed_items=[fixed_storage])
+    def record_coverage_attempts(*args, **kwargs):
+        selected_area_floors.append(kwargs["minimum_selected_area_mm2"])
+        return original_select(*args, **kwargs)
 
-    assert captured.value.code == "LAYOUT_SOLVER_INFEASIBLE"
+    monkeypatch.setattr(
+        furniture_layout_module,
+        "select_layout_candidates",
+        record_coverage_attempts,
+    )
+
+    layout = solve_room_layout(room, "h", fixed_items=[fixed_storage])
+
+    assert len(selected_area_floors) == 2
+    assert selected_area_floors[0] > 0
+    assert selected_area_floors[1] == 0
+    assert [item.slot_id for item in layout.items] == [fixed_storage.slot_id]
+    assert layout.actual_coverage < layout.target_coverage
 
 
 def test_optional_narrow_balcony_keeps_best_reachable_layout(

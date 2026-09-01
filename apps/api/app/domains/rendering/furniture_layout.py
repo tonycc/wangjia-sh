@@ -109,7 +109,7 @@ def _normalize_room_key(label: str) -> str:
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 16  # 四人桌椅整组足迹 + 异常深沙发的均衡尺度上限
-RULESET_VERSION = 31  # 紧凑凹形卧室采用分级入口转身区，保留核心床柜与门洞净空
+RULESET_VERSION = 32  # 完整度约束分级降级，保留几何安全前提下返回可用家具子集
 SOLVER_TYPE = "cp_sat_shapely"
 LAYOUT_SOLVER_VERSION = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
 
@@ -289,8 +289,8 @@ _COMPACT_BEDROOM_ENTRY_TURN_CLEARANCE_MM = 400.0
 _COMPACT_BEDROOM_MAX_AREA_MM2 = 9_000_000.0
 _CONCAVE_ROOM_AREA_THRESHOLD_MM2 = 500_000.0
 
-# 实际选中家具的最低占地率。该约束在 CP-SAT 内计算，不再相信“目录全部能放下”的
-# 求解前预测；不满足时明确失败，禁止输出过度空旷的半成品。
+# 实际选中家具的优先占地率。首轮在 CP-SAT 内作为硬约束计算，不再相信“目录全部
+# 能放下”的求解前预测；若几何上无解，后续完整度降级允许低于该目标的安全布局。
 _MINIMUM_SELECTED_COVERAGE: dict[str, float] = {
     "客厅": 0.16,
     # 沙发、餐桌都沿墙后，客餐分区与门洞会保留更大连续动线；15% 是家具本体
@@ -1713,22 +1713,28 @@ def _solve_room_layout_cp_sat(
     def select_candidates(
         requirements: frozenset[tuple[str, str]],
         *,
+        required_ids: frozenset[str],
         minimum_area_mm2: int = minimum_selected_area_mm2,
     ) -> set[str]:
         return select_layout_candidates(
             [candidate.option for candidate in all_candidates],
             conflicts,
             room_id=room.id,
-            required_slot_ids=frozenset(required_slot_ids),
+            required_slot_ids=required_ids,
             dependent_slot_requirements=requirements,
             minimum_selected_area_mm2=minimum_area_mm2,
             timeout_seconds=_remaining_cp_sat_seconds(room.id, deadline_monotonic),
         )
 
-    def select_with_dining_fallback(minimum_area_mm2: int) -> set[str]:
+    def select_with_dining_fallback(
+        minimum_area_mm2: int,
+        *,
+        required_ids: frozenset[str],
+    ) -> set[str]:
         try:
             return select_candidates(
                 strict_dependent_requirements,
+                required_ids=required_ids,
                 minimum_area_mm2=minimum_area_mm2,
             )
         except LayoutSolverError as error:
@@ -1745,32 +1751,43 @@ def _solve_room_layout_cp_sat(
             )
             return select_candidates(
                 relaxed_requirements,
+                required_ids=required_ids,
                 minimum_area_mm2=minimum_area_mm2,
             )
 
-    # 只有目录天生全可选的空间（如阳台）才默认把覆盖率视为软目标。
-    # 普通房间即使必选家具已被固定，仍须优先保留原定密度要求。
+    strict_required_ids = frozenset(required_slot_ids)
+    # 先求完整功能与目标密度；无解时只降低“完整度”，不放宽家具出界、墙体、
+    # 门区、使用净空及家具碰撞等安全约束。这样紧凑或异形空间仍能返回可用子集，
+    # 不会因少一件核心家具或未达到统一占地率而让整户型进入部分失败状态。
     coverage_floor_relaxed = not any(slot.required for slot in slots)
+    strict_minimum_area_mm2 = 0 if coverage_floor_relaxed else minimum_selected_area_mm2
     try:
         selected_ids = select_with_dining_fallback(
-            0 if coverage_floor_relaxed else minimum_selected_area_mm2
+            strict_minimum_area_mm2,
+            required_ids=strict_required_ids,
         )
     except LayoutSolverError as error:
-        # 异形厨卫的总面积包含多个狭长连接带，面积比例不等于连续可布置面积。
-        # 先以完整密度严格求解；只有求解器已证明无解，且房间确实明显凹陷时，
-        # 才把密度降为软目标再求一次。第二次仍强制核心家具、门区、使用净空与
-        # 全局碰撞，因而不会把“核心家具放不下”伪装成成功。
-        concave_area = room_geometry.convex_hull.area - room_geometry.area
-        if (
-            error.code != "LAYOUT_SOLVER_INFEASIBLE"
-            or coverage_floor_relaxed
-            or minimum_selected_area_mm2 <= 0
-            or room_key not in {"厨房", "卫生间"}
-            or concave_area < _CONCAVE_ROOM_AREA_THRESHOLD_MM2
-        ):
+        if error.code != "LAYOUT_SOLVER_INFEASIBLE":
             raise
-        selected_ids = select_with_dining_fallback(0)
         coverage_floor_relaxed = True
+        required_layout_infeasible = strict_minimum_area_mm2 <= 0
+        if strict_minimum_area_mm2 > 0:
+            try:
+                selected_ids = select_with_dining_fallback(
+                    0,
+                    required_ids=strict_required_ids,
+                )
+            except LayoutSolverError as density_error:
+                if density_error.code != "LAYOUT_SOLVER_INFEASIBLE":
+                    raise
+                required_layout_infeasible = True
+            else:
+                required_layout_infeasible = False
+        if required_layout_infeasible:
+            selected_ids = select_with_dining_fallback(
+                0,
+                required_ids=frozenset(),
+            )
     selected_by_slot = {
         candidate.item.slot_id: candidate
         for candidate in all_candidates

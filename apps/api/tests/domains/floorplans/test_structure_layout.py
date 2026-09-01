@@ -188,6 +188,22 @@ def test_get_structure_layout_requires_opt_in_for_partial_success(
         structural_elements=[],
     )
     _mock_model(monkeypatch, model)
+    real_solve = floorplan_service_module.solve_model_aware_room_layout
+
+    def fail_selected_room(room, *args, **kwargs):
+        if room.id == "infeasible":
+            raise LayoutSolverError(
+                "LAYOUT_SOLVER_INFEASIBLE",
+                "家具布局无可行解",
+                room_id=room.id,
+            )
+        return real_solve(room, *args, **kwargs)
+
+    monkeypatch.setattr(
+        floorplan_service_module,
+        "solve_model_aware_room_layout",
+        fail_selected_room,
+    )
     service = _service(db_session)
 
     with pytest.raises(LayoutSolverError) as captured:
@@ -296,6 +312,19 @@ def test_get_structure_layout_still_fails_when_every_room_is_infeasible(
         structural_elements=[],
     )
     _mock_model(monkeypatch, model)
+
+    def fail_room(room, *_args, **_kwargs):
+        raise LayoutSolverError(
+            "LAYOUT_SOLVER_INFEASIBLE",
+            "家具布局无可行解",
+            room_id=room.id,
+        )
+
+    monkeypatch.setattr(
+        floorplan_service_module,
+        "solve_model_aware_room_layout",
+        fail_room,
+    )
 
     with pytest.raises(LayoutSolverError) as captured:
         _service(db_session).get_structure_layout("snap1", allow_partial=True)
