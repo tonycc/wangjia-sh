@@ -81,7 +81,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.logging import log_event, trace_context
-from app.core.storage import Storage, StorageBackendError, build_storage
+from app.core.storage import (
+    Storage,
+    StorageBackendError,
+    build_design_model_storage,
+    build_storage,
+)
 from app.db import models as db_models
 from app.db.session import SessionLocal
 from app.domains.outbox import dispatcher as outbox_dispatcher
@@ -215,11 +220,13 @@ def run_quality_evaluation(
     *,
     db_session: Session,
     storage: Storage | None = None,
+    design_model_storage: Storage | None = None,
 ) -> db_models.RenderQualityReport | None:
     """按冻结门禁执行 Q0/Q1、可选 Q2/Q3 评测。
 
-    返回落库报告行;死信(父链缺失)/无报告路径返回 None。``storage`` 缺省
-    按 settings 构建;日志只落 hash/id/时延,绝不落签名 URL 与字节内容。
+    返回落库报告行;死信(父链缺失)/无报告路径返回 None。``storage`` 与
+    ``design_model_storage`` 缺省按 settings 构建；未配置独立模型桶时二者
+    复用。日志只落 hash/id/时延,绝不落签名 URL 与字节内容。
     """
     started = perf_counter()
     tenant_id = str(payload["tenant_id"])
@@ -267,7 +274,19 @@ def run_quality_evaluation(
     # 评测起点指纹:报告与 provenance 都以"评测开始时的资产"为准(§10:
     # 资产 content hash 改变时旧任务不得写 provenance)。
     expected_content_hash = asset.content_hash
-    effective_storage = storage if storage is not None else build_storage(get_settings())
+    if storage is None:
+        settings = get_settings()
+        effective_storage = build_storage(settings)
+    else:
+        settings = None
+        effective_storage = storage
+    effective_design_model_storage = design_model_storage
+    if effective_design_model_storage is None:
+        effective_design_model_storage = (
+            build_design_model_storage(settings)
+            if settings is not None and settings.design_model_storage_bucket
+            else effective_storage
+        )
 
     # --- 读取/物化阶段(只读;不写任何主链状态) --------------------------
     image_bytes = _fetch_asset_bytes(asset, effective_storage)
@@ -278,6 +297,7 @@ def run_quality_evaluation(
             scene=scene,
             tenant_id=tenant_id,
             storage=effective_storage,
+            design_model_storage=effective_design_model_storage,
         )
     )
     generation_attempt = _resolve_generation_attempt(
@@ -411,6 +431,7 @@ def evaluate_candidate_quality(
     render_asset_id: str,
     db_session: Session,
     storage: Storage | None = None,
+    design_model_storage: Storage | None = None,
 ) -> db_models.RenderQualityReport | None:
     """评测指定候选资产；不选择资产、不修改场景状态或配额。"""
 
@@ -422,6 +443,7 @@ def evaluate_candidate_quality(
         },
         db_session=db_session,
         storage=storage,
+        design_model_storage=design_model_storage,
     )
 
 
@@ -1282,6 +1304,7 @@ def _materialize_replay_context(
     scene: db_models.RenderScene,
     tenant_id: str,
     storage: Storage,
+    design_model_storage: Storage,
 ):
     """物化 Q0 回放上下文;快照缺失/损坏 → 四项皆 None(Q0 记缺失,不回退)。
 
@@ -1324,10 +1347,12 @@ def _materialize_replay_context(
         # 口径漂移，误报 quality_input_bundle_mismatch（production 与 replay 共用
         # pipeline_module 的模块级装载函数保证同规则）。
         furniture_meshes = pipeline_module._load_furniture_meshes_from_storage(
-            storage, frozen_spec
+            design_model_storage, frozen_spec
         )
         appearance_primary, appearance_sheet = (
-            pipeline_module._load_appearance_refs_from_storage(storage, frozen_spec, layout)
+            pipeline_module._load_appearance_refs_from_storage(
+                design_model_storage, frozen_spec, layout
+            )
         )
         real_geo_slots, footprint_slots = pipeline_module._geometry_source_slots(
             layout, furniture_meshes

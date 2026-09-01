@@ -804,7 +804,8 @@ def test_load_furniture_meshes_returns_parsed_mesh() -> None:
     )
 
     pipeline = object.__new__(RenderPipeline)
-    pipeline.storage = storage
+    pipeline.storage = _AiControlStorage({})
+    pipeline.design_model_storage = storage
     meshes = pipeline._load_furniture_meshes(spec)
     mesh = meshes["room-living:sofa:0"]
     # 顶点原样（未被缩放）

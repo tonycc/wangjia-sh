@@ -237,10 +237,12 @@ class RecordingPipeline:
 @pytest.fixture
 def worker_harness(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> dict:
     """stub 装配边界:Pipeline 捕获 kwargs、renderer 构建记录、锁/存储/通知全隔离。"""
+    render_storage = StubStorage()
     harness: dict = {
         "pipeline_kwargs": {},
         "built_renderer_entity_ids": [],
         "renderer": StubRenderer(),
+        "render_storage": render_storage,
     }
     monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
     monkeypatch.setattr(worker_tasks, "get_settings", lambda: Settings())
@@ -259,7 +261,7 @@ def worker_harness(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> dict
 
     install_build(default_build)
     harness["install_build"] = install_build
-    monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: StubStorage())
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: render_storage)
     monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda cfg: None)
     monkeypatch.setattr(worker_tasks, "record_worker_job", lambda status: None)
     monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
@@ -407,6 +409,8 @@ class TestFrozenSnapshotAssembly:
         assert captured["control_map_style"] == "solid"
         assert captured["furniture_control_style"] == "semantic_footprint_v1"
         assert captured["render_mode"] == "edit"
+        assert captured["storage"] is worker_harness["render_storage"]
+        assert captured["design_model_storage"] is worker_harness["render_storage"]
         # 主 renderer 按冻结 config_id 从 DB 实体重建(密钥仍走实体密文)
         assert worker_harness["built_renderer_entity_ids"] == ["model-at-create"]
         model_snapshot = captured["model_snapshot"]
@@ -423,6 +427,38 @@ class TestFrozenSnapshotAssembly:
         size_contract = job.renderer_config_snapshot_json["size_contract"]
         assert captured["control_image_size"] == tuple(size_contract["provider_input"])
         assert size_contract["provider_input"] == [960, 1280]
+
+    def test_dedicated_design_model_storage_is_injected_into_pipeline(
+        self,
+        db_session: Session,
+        worker_harness: dict,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        seed_model(
+            db_session,
+            entity_id="model-at-create",
+            name="Create-time Model",
+            remote_model_id="gpt-image-frozen",
+            parameters={"render_mode": "edit", "image_size": "2048*1024"},
+            is_default=True,
+        )
+        job_id = create_render_job(db_session)
+        design_model_storage = StubStorage()
+        monkeypatch.setattr(
+            worker_tasks,
+            "build_design_model_storage",
+            lambda settings: design_model_storage,
+        )
+
+        worker_tasks._run_render_job_pipeline(
+            job_id,
+            Settings(design_model_storage_bucket="design-models"),
+        )
+
+        captured = worker_harness["pipeline_kwargs"]
+        assert captured["storage"] is worker_harness["render_storage"]
+        assert captured["design_model_storage"] is design_model_storage
+        assert captured["ran_job_id"] == job_id
 
     def test_default_model_switch_keeps_frozen_model_for_inflight_job(
         self,

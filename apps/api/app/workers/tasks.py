@@ -9,7 +9,7 @@ from app.core.config import get_settings
 from app.core.logging import log_event, trace_context
 from app.core.metrics import record_worker_job
 from app.core.runtime_config import get_effective_config
-from app.core.storage import build_storage
+from app.core.storage import build_design_model_storage, build_storage
 from app.db import models as db_models
 from app.db.session import SessionLocal
 from app.domains.ai_models.errors import AiModelNotFoundError
@@ -659,10 +659,17 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
             backup_renderer, backup_snapshot = build_recovery_adapter_from_frozen_snapshot(
                 db_session, tenant_id, frozen_snapshot.get("backup_model"), role="backup"
             )
+            render_storage = build_storage(settings)
+            design_model_storage = (
+                build_design_model_storage(settings)
+                if settings.design_model_storage_bucket
+                else render_storage
+            )
             RenderPipeline(
                 db_session=db_session,
                 renderer=renderer,
-                storage=build_storage(settings),
+                storage=render_storage,
+                design_model_storage=design_model_storage,
                 quality_checker=quality_checker,
                 control_image_size=control_image_size,
                 scene_lease_seconds=settings.render_scene_lease_seconds,

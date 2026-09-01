@@ -678,6 +678,7 @@ class RenderPipeline:
         db_session: Session,
         renderer: AiRenderAdapter,
         storage: Storage | None = None,
+        design_model_storage: Storage | None = None,
         quality_checker: QualityChecker | None = None,
         control_image_size: tuple[int, int] | None = None,
         scene_lease_seconds: int = 420,
@@ -696,6 +697,10 @@ class RenderPipeline:
         self.db_session = db_session
         self.renderer = renderer
         self.storage = storage
+        # 渲染控制图/结果图继续落通用存储；ai_control、appearance_ref 等
+        # 设计模型派生产物必须从独立模型存储读取。未配置独立桶时兼容复用
+        # 通用存储，保持本地环境与历史调用方行为不变。
+        self.design_model_storage = design_model_storage or storage
         self.quality_checker = quality_checker
         # 控制图画布尺寸(纵横比跟随输出 image_size, 问题 #4);None 沿用方图默认
         self.control_image_size = control_image_size
@@ -1536,6 +1541,7 @@ class RenderPipeline:
             render_asset_id=candidate_id,
             db_session=self.db_session,
             storage=self.storage,
+            design_model_storage=self.design_model_storage,
         )
         # 持久化实例对象定位：execute 局部修复区域构造（_build_candidate_repair_region）
         # 依赖 candidate provenance 的 instance_bboxes；与 Q3 同源的实例图对象定位
@@ -2903,7 +2909,8 @@ class RenderPipeline:
 
     def _load_furniture_meshes(self, spec: SceneSpecV2) -> dict[str, GlbMesh]:
         """薄包装：委托模块级 `_load_furniture_meshes_from_storage`（生产/Q0 回放同口径）。"""
-        return _load_furniture_meshes_from_storage(self.storage, spec)
+        storage = getattr(self, "design_model_storage", self.storage)
+        return _load_furniture_meshes_from_storage(storage, spec)
 
     def _load_appearance_refs(
         self,
@@ -2911,7 +2918,8 @@ class RenderPipeline:
         layout: FurnitureLayout | None,
     ) -> tuple[list, list]:
         """薄包装：委托模块级 `_load_appearance_refs_from_storage`（生产/Q0 回放同口径）。"""
-        return _load_appearance_refs_from_storage(self.storage, spec, layout)
+        storage = getattr(self, "design_model_storage", self.storage)
+        return _load_appearance_refs_from_storage(storage, spec, layout)
 
     @staticmethod
     def _geometry_source_slots(

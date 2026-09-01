@@ -642,6 +642,34 @@ def test_plan_driven_loads_in_plan_order_not_storage_order() -> None:
     assert storage.requested == ["assets/slot-a.webp", "assets/slot-b.webp"]
 
 
+def test_pipeline_loads_appearance_refs_from_design_model_storage() -> None:
+    """独立模型桶启用时，appearance_ref 不得误读通用渲染存储。"""
+    from types import SimpleNamespace
+
+    from app.domains.rendering.pipeline import RenderPipeline
+
+    data = _webp_bytes((10, 20, 30))
+    artifacts = {"slot-a": [_appearance_snapshot("slot-a", data)]}
+    plan = [
+        _plan_item("appearance_ref:primary:slot-a", "primary", ["slot-a"], ["甲"])
+    ]
+    spec = _spec_with_plan(plan, artifacts)
+    render_storage = _MemStorage({})
+    design_model_storage = _MemStorage({"assets/slot-a.webp": data})
+    pipeline = object.__new__(RenderPipeline)
+    pipeline.storage = render_storage
+    pipeline.design_model_storage = design_model_storage
+
+    primary, sheet = pipeline._load_appearance_refs(
+        spec, SimpleNamespace(items=[])
+    )
+
+    assert [item.slot_id for item in primary] == ["slot-a"]
+    assert sheet == []
+    assert render_storage.requested == []
+    assert design_model_storage.requested == ["assets/slot-a.webp"]
+
+
 def test_plan_empty_returns_empty() -> None:
     """P1-6：plan 为空（冻结时本无 appearance_ref）→ 空，prompt 不声明外观图。"""
     spec = _spec_with_plan([], {})

@@ -38,6 +38,8 @@ def test_production_compose_requires_immutable_images_and_migration_gate() -> No
     assert "pids_limit:" in source
     assert "no-new-privileges:true" in source
     assert "AI_INTERIOR_DESIGN_MODEL_STORAGE_ADDRESSING_STYLE" in source
+    celery_worker = source.split("celery-worker:", 1)[1].split("celery-beat:", 1)[0]
+    assert "<<: [*api-runtime-env, *design-model-storage-env]" in celery_worker
 
 
 def test_migration_targets_are_fixed_and_not_overridable() -> None:

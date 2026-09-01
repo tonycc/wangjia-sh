@@ -487,6 +487,40 @@ def test_worker_produces_merged_report_and_attaches_provenance(
     assert provenance.get("control_maps_sent")
 
 
+def test_quality_replay_receives_dedicated_design_model_storage(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Q0 回放读取模型派生产物时使用独立模型存储，结果图仍读通用存储。"""
+    graph = _render_one_asset(db_session, user, storage)
+    design_model_storage = _MemStorage()
+    real_materialize = quality_tasks._materialize_replay_context
+    captured: dict[str, object] = {}
+
+    def capture_materialize(*args, **kwargs):
+        captured["storage"] = kwargs["storage"]
+        captured["design_model_storage"] = kwargs["design_model_storage"]
+        return real_materialize(*args, **kwargs)
+
+    monkeypatch.setattr(
+        quality_tasks,
+        "_materialize_replay_context",
+        capture_materialize,
+    )
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph),
+        db_session=db_session,
+        storage=storage,
+        design_model_storage=design_model_storage,
+    )
+
+    assert captured["storage"] is storage
+    assert captured["design_model_storage"] is design_model_storage
+
+
 # ---------------------------------------------------------------------------
 # B2.5: Q3 write-ahead attempt, idempotency and shadow isolation
 # ---------------------------------------------------------------------------

@@ -180,7 +180,8 @@ services:
     image: ${API_IMAGE:?API_IMAGE is required}
     entrypoint: []
     command: ["uv", "run", "celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=info", "-Q", "default,kujiale,render,ai,quality"]
-    environment: *api-runtime-env
+    environment:
+      <<: [*api-runtime-env, *design-model-storage-env]
     depends_on:
       postgres:
         condition: service_healthy
