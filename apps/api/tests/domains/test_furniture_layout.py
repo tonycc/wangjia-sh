@@ -10,6 +10,7 @@ from app.domains.rendering.control_maps import (
     OpeningGeometry,
     Point2D,
     RoomGeometry,
+    StructuralElementGeometry,
     WallGeometry,
 )
 from app.domains.rendering.cp_sat_layout import LayoutSolverError
@@ -417,6 +418,138 @@ def test_bed_headboard_does_not_enter_structural_wall_body() -> None:
         room_width,
         room_depth,
     ) == pytest.approx(120.0, abs=0.01)
+
+
+def test_internal_partition_blocks_automatic_fixed_and_saved_furniture() -> None:
+    room = _rect_room("r", "卧室", 5000, 4000)
+    original = solve_room_layout(room, "h")
+    bed = next(item for item in original.items if item.name == "床")
+    partition = WallGeometry(
+        id="partition", curve_type="LS2",
+        points=[Point2D(2500, 0), Point2D(2500, 2500)], thickness=240,
+    )
+    wall_body = furniture_layout_module.Polygon([
+        (2380, 0), (2620, 0), (2620, 2500), (2380, 2500),
+    ])
+    assert _item_polygon(bed).intersection(wall_body).area > 0
+
+    layout = solve_room_layout(room, "h", walls=[partition])
+
+    assert any(item.name == "床" for item in layout.items)
+    assert all(_item_polygon(item).intersection(wall_body).area < 0.01 for item in layout.items)
+    assert validate_layout(layout.items, room, walls=[partition]) == []
+    assert [error.kind for error in validate_layout([bed], room, walls=[partition])] == [
+        "wall_overlap",
+    ]
+    with pytest.raises(LayoutSolverError, match="固定摆位进入墙体"):
+        solve_room_layout(room, "h", walls=[partition], fixed_items=[bed])
+
+
+def test_inner_surface_room_boundary_does_not_apply_wall_thickness_twice() -> None:
+    room = RoomGeometry(
+        id="r", name="卧室", room_type="bedroom", area=0,
+        polygon=[Point2D(120, 120), Point2D(4880, 120),
+                 Point2D(4880, 3880), Point2D(120, 3880)],
+    )
+    walls = _rect_walls(5000, 4000)
+
+    layout = solve_room_layout(room, "h", walls=walls)
+
+    bed = next(item for item in layout.items if item.name == "床")
+    assert _rear_center_distance_to_rect_wall(bed, 4760, 3760) == pytest.approx(0, abs=0.01)
+    assert validate_layout(layout.items, room, walls=walls) == []
+
+
+@pytest.mark.parametrize("kind", ["pillar", "floorHole", "floor_hole"])
+def test_structural_floor_obstacle_blocks_generated_fixed_and_saved_furniture(kind: str) -> None:
+    # 世界坐标偏移不能改变局部碰撞结果，邻室构件也不能污染本房间。
+    room = replace(
+        _rect_room("r", "卧室", 5000, 4000),
+        polygon=[Point2D(10000, 20000), Point2D(15000, 20000),
+                 Point2D(15000, 24000), Point2D(10000, 24000)],
+    )
+    baseline = solve_room_layout(room, "h")
+    bed = next(item for item in baseline.items if item.name == "床")
+    obstacle = StructuralElementGeometry(
+        id="obstacle", kind=kind,
+        polygon=[Point2D(12400, 21000), Point2D(12600, 21000),
+                 Point2D(12600, 21400), Point2D(12400, 21400)],
+    )
+    outside = replace(obstacle, id="outside", polygon=[
+        Point2D(16000, 20000), Point2D(16500, 20000),
+        Point2D(16500, 20500), Point2D(16000, 20500),
+    ])
+    body = furniture_layout_module.Polygon([(2400, 1000), (2600, 1000),
+                                            (2600, 1400), (2400, 1400)])
+    assert _item_polygon(bed).intersection(body).area > 0
+
+    layout = solve_room_layout(room, "h", structural_elements=[obstacle, outside])
+
+    assert any(item.name == "床" for item in layout.items)
+    assert all(_item_polygon(item).intersection(body).area < 0.01 for item in layout.items)
+    assert validate_layout(layout.items, room, structural_elements=[obstacle, outside]) == []
+    assert [error.kind for error in validate_layout(
+        [bed], room, structural_elements=[obstacle],
+    )] == ["structural_overlap"]
+    with pytest.raises(LayoutSolverError, match="固定摆位进入柱子或楼板洞"):
+        solve_room_layout(room, "h", structural_elements=[obstacle], fixed_items=[bed])
+
+
+def test_beam_without_elevation_is_not_a_floor_obstacle() -> None:
+    room = _rect_room("r", "卧室", 5000, 4000)
+    beam = StructuralElementGeometry(id="beam", kind="beam", polygon=room.polygon)
+    baseline = solve_room_layout(room, "h")
+
+    layout = solve_room_layout(room, "h", structural_elements=[beam])
+
+    assert layout.items == baseline.items
+    assert validate_layout(layout.items, room, structural_elements=[beam]) == []
+
+
+def test_automatic_wardrobe_keeps_window_clear_but_fixed_position_is_preserved() -> None:
+    room = _rect_room("r", "卧室", 5000, 4000)
+    window = OpeningGeometry(
+        id="window", kind="window", points=[Point2D(5000, 800), Point2D(5000, 3200)],
+        host_ids=[], sill_mm=900, head_mm=2200,
+    )
+    window_front = furniture_layout_module.Polygon([
+        (4700, 800), (5000, 800), (5000, 3200), (4700, 3200),
+    ])
+    baseline = solve_room_layout(room, "h")
+    fixed_wardrobe = next(item for item in baseline.items if item.name == "衣柜")
+    assert _item_polygon(fixed_wardrobe).intersection(window_front).area > 0
+
+    layout = solve_room_layout(room, "h", openings=[window])
+
+    assert any(item.name == "衣柜" for item in layout.items)
+    assert all(
+        item.height_mm <= 900 or _item_polygon(item).intersection(window_front).area < 0.01
+        for item in layout.items
+    )
+    fixed_layout = solve_room_layout(room, "h", openings=[window], fixed_items=[fixed_wardrobe])
+    retained = next(item for item in fixed_layout.items if item.slot_id == fixed_wardrobe.slot_id)
+    assert retained == fixed_wardrobe
+
+
+def test_low_desk_can_still_use_window_wall() -> None:
+    room = _rect_room("r", "书房", 3000, 2500)
+    window = OpeningGeometry(
+        id="window", kind="window", points=[Point2D(3000, 0), Point2D(3000, 2500)],
+        host_ids=[], sill_mm=1200, head_mm=2200,
+    )
+    window_front = furniture_layout_module.Polygon([
+        (2700, 0), (3000, 0), (3000, 2500), (2700, 2500),
+    ])
+
+    layout = solve_room_layout(room, "h", openings=[window])
+
+    desk = next(item for item in layout.items if item.name == "书桌")
+    assert desk.height_mm < 1200
+    assert _item_polygon(desk).intersection(window_front).area > 0
+    assert all(
+        item.height_mm <= 1200 or _item_polygon(item).intersection(window_front).area < 0.01
+        for item in layout.items
+    )
 
 
 def test_to_dict_serializable_contract() -> None:

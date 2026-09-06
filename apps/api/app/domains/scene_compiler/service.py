@@ -320,6 +320,7 @@ class SceneCompilerService:
                 layout_revision=layout_revision,
                 openings=spatial_model.openings,
                 walls=spatial_model.walls,
+                structural_elements=spatial_model.structural_elements,
                 fixed_items=fixed_items or None,
                 kitchen_hint=kitchen_hint,
                 deadline_monotonic=layout_deadline,

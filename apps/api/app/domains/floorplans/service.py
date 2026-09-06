@@ -742,6 +742,7 @@ class FloorPlanService:
                     layout_revision=revision,
                     openings=model.openings,
                     walls=model.walls,
+                    structural_elements=model.structural_elements,
                     fixed_items=fixed_by_room.get(room.id),
                     kitchen_hint=kitchen_hint,
                     deadline_monotonic=request_deadline,
@@ -971,7 +972,12 @@ class FloorPlanService:
                     )
                 )
             items = [_view_to_item(item) for item in merged_views]
-            violations.extend(validate_layout(items, room, walls=model.walls))
+            violations.extend(validate_layout(
+                items,
+                room,
+                walls=model.walls,
+                structural_elements=model.structural_elements,
+            ))
             overrides_payload[room_ov.room_id] = [
                 item.model_dump() for item in merged_views
             ]

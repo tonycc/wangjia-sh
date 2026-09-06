@@ -245,6 +245,77 @@ def test_prepare_persists_snapshot_and_issues_token(db_session, monkeypatch) -> 
     assert all(isinstance(v, (str, type(None))) for v in rec["artifact_hashes"].values())
 
 
+def test_prepare_freeze_keeps_dimensions_of_skipped_model_slots(db_session, monkeypatch) -> None:
+    """真实求解回归：最终跳过的餐区尺寸仍须冻结，否则重放会凭目录尺寸加回餐区。"""
+    from app.domains.rendering.furniture_layout import solve_room_layout
+    from app.domains.rendering.furniture_model_dimensions import snapshot_model_dimensions_by_slot
+    from app.domains.scenes.freezing import _resolve_scene_slot_bindings_from_snapshot
+
+    _seed_structure(db_session)
+    _seed_template(db_session)
+    room = RoomGeometry(
+        id="r1",
+        name="客厅",
+        room_type="living_room",
+        area=10.5,
+        polygon=[Point2D(0, 0), Point2D(3000, 0), Point2D(3000, 3500), Point2D(0, 3500)],
+    )
+    _mock_model(
+        monkeypatch,
+        SpatialModel(rooms=[room], walls=[], openings=[], structural_elements=[]),
+    )
+    for asset_id, category, width, depth, height in [
+        ("sofa", "sofa", 2100, 1350, 800),
+        ("tv", "tv_stand", 1800, 600, 500),
+        ("ct", "coffee_table", 1200, 1000, 450),
+        ("dt", "dining", 1800, 1600, 750),
+        ("sb", "sideboard", 1200, 700, 800),
+    ]:
+        seed_ready_asset(
+            db_session, tenant_id="t1", asset_id=asset_id, code=asset_id,
+            semantic_category=category, width_mm=width, depth_mm=depth, height_mm=height,
+        )
+    service = BindingPreparationService(db_session)
+    request = dict(
+        user_id="u1", tenant_id="t1", structure_snapshot_id="snap1",
+        style_template_id="style-a", structure_room_ids=None,
+    )
+    snapshot, token = service.prepare(**request)
+    db_session.commit()
+    assert service.load_for_submit(token=token, **request).id == snapshot.id
+
+    records = snapshot.slot_bindings_json
+    selected = {record["slot_id"] for record in records if record["selected_in_layout"]}
+    skipped = {record["slot_id"] for record in records if not record["selected_in_layout"]}
+    assert selected == {"r1:primary:0", "r1:storage:0", "r1:central:0"}
+    assert skipped == {"r1:central:1", "r1:storage:1"}
+    dimensions = snapshot_model_dimensions_by_slot(records, room_id=room.id)
+    assert set(dimensions) == selected | skipped
+    replay = solve_room_layout(
+        room, snapshot.structure_hash, room_label=room.name,
+        model_dimensions_by_slot=dimensions,
+    )
+    assert {item.slot_id for item in replay.items} == selected
+    bindings = _resolve_scene_slot_bindings_from_snapshot(
+        db_session, tenant_id="t1", layout=replay, room_id=room.id,
+        snapshot_records=records,
+    )
+    assert set(bindings) == selected
+    assert all(binding.resolved for binding in bindings.values())
+
+    # 尺寸和选中标记都必须进入整包 hash；跳过的 slot 也不允许绕过 token 完整性校验。
+    for field, value in [("asset_width_mm", 1.0), ("selected_in_layout", True)]:
+        tampered = [dict(record) for record in records]
+        next(record for record in tampered if record["slot_id"] in skipped)[field] = value
+        snapshot.slot_bindings_json = tampered
+        db_session.commit()
+        with pytest.raises(BindingPreparationError) as exc_info:
+            service.load_for_submit(token=token, **request)
+        assert exc_info.value.code == "binding_preparation_snapshot_corrupt"
+    snapshot.slot_bindings_json = records
+    db_session.commit()
+
+
 def test_load_for_submit_roundtrip(db_session, monkeypatch) -> None:
     _seed_structure(db_session)
     _seed_template(db_session)

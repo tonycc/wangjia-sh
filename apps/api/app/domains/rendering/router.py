@@ -165,6 +165,7 @@ def prepare_render(
                 ),
             )
             for rec in snapshot.slot_bindings_json
+            if rec.get("selected_in_layout", True)
         ],
     )
 

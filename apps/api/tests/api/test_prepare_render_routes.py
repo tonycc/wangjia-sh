@@ -215,6 +215,50 @@ def test_prepare_route_404_unknown_structure(ctx, monkeypatch) -> None:
     assert resp.status_code == 404, resp.text
 
 
+def test_prepare_route_excludes_skipped_solver_inputs(ctx, monkeypatch) -> None:
+    """内部未选中 slot 仅供冻结重放，不下发为家具，也不为其签名模型 URL。"""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    session = _login(ctx["client"])
+    record = {
+        "slot_id": "r1:primary:0", "room_id": "r1", "status": "resolved",
+        "reason_code": None, "design_asset_id": "sofa", "design_asset_code": "sofa",
+        "preview_lod_path": "assets/selected.glb", "selected_in_layout": True,
+    }
+    snapshot = SimpleNamespace(
+        expires_at=datetime.now(UTC), structure_snapshot_id="struct-1", layout_revision=0,
+        style_template_id="style-1",
+        slot_bindings_json=[record, {
+            **record, "slot_id": "r1:central:1", "selected_in_layout": False,
+            "preview_lod_path": "assets/skipped.glb",
+        }],
+    )
+    monkeypatch.setattr(
+        "app.domains.rendering.router.BindingPreparationService.prepare",
+        lambda self, **kwargs: (snapshot, "bnd2.test.token"),
+    )
+    signed_paths = []
+
+    def sign_url(path, ttl):
+        signed_paths.append(path)
+        return "https://example.com/selected.glb"
+
+    monkeypatch.setattr(
+        "app.domains.rendering.router.build_design_model_storage",
+        lambda settings: SimpleNamespace(signed_url=sign_url),
+    )
+    response = ctx["client"].post(
+        "/api/v1/structure-snapshots/struct-1/render-bindings/prepare",
+        headers=_headers(session), json={"style_template_id": "style-1"},
+    )
+    assert response.status_code == 201, response.text
+    bindings = response.json()["slot_bindings"]
+    assert [binding["slot_id"] for binding in bindings] == ["r1:primary:0"]
+    assert signed_paths == ["assets/selected.glb"]
+    assert "selected_in_layout" not in bindings[0]
+
+
 def test_prepare_route_requires_auth(ctx) -> None:
     resp = ctx["client"].post(
         "/api/v1/structure-snapshots/struct-1/render-bindings/prepare",

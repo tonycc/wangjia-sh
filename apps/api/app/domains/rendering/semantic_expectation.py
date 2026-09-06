@@ -21,6 +21,7 @@ from app.domains.rendering.control_maps import (
 from app.domains.rendering.furniture_layout import FurnitureLayout
 from app.domains.rendering.instance_map import InstanceMapResult
 from app.domains.rendering.perspective import (
+    Camera,
     CameraXY,
     camera_for_room,
     project_point,
@@ -293,6 +294,7 @@ def build_semantic_expectation(
     control_bundle: ControlBundle,
     instance_map: InstanceMapResult,
     camera_xy: CameraXY | None,
+    camera: Camera | None = None,
 ) -> SemanticExpectationV1:
     """Build a current-view Q3 expectation from frozen same-origin artifacts.
 
@@ -317,6 +319,14 @@ def build_semantic_expectation(
         raise SemanticExpectationBuildError(
             "instance map dimensions do not match the frozen control bundle"
         )
+    has_explicit_camera = camera is not None
+    if camera is None:
+        # 非冻结工具保留既有调用；生产 Q3 必须传入完整冻结相机。
+        camera = camera_for_room(room, width, height, override_xy=camera_xy)
+    if (camera.width, camera.height) != (width, height):
+        raise SemanticExpectationBuildError(
+            "camera dimensions do not match the frozen control bundle"
+        )
 
     openings = _visible_opening_expectations(
         spatial_model=spatial_model,
@@ -324,28 +334,34 @@ def build_semantic_expectation(
         width=width,
         height=height,
         camera_xy=camera_xy,
+        camera=camera,
     )
     furniture = _visible_core_furniture_expectations(
         room_type=room_type,
         furniture_layout=furniture_layout,
         instance_map=instance_map,
     )
-    camera = _camera_expectation(room, width, height, camera_xy)
+    camera_expectation = _camera_expectation(camera)
     # B1 的派生相机没有写入显式 camera_hash，Q3 的冻结输入却要求每项
     # 都可审计。此处把同源派生参数规范化哈希，避免以空串伪装成一个输入。
     scene_spec_hash = _frozen_hash_or(
         control_bundle.scene_spec_hash,
         {"room_id": room.id, "control_bundle_hash": control_bundle.bundle_hash},
     )
-    camera_hash = _frozen_hash_or(
-        control_bundle.camera_hash,
-        {
-            "camera_xy": camera_xy,
-            "room_id": room.id,
-            "output_size": [width, height],
-            "projection": "perspective-v1",
-        },
-    )
+    camera_document = {
+        "camera_xy": camera_xy,
+        "room_id": room.id,
+        "output_size": [width, height],
+        "projection": "perspective-v1",
+    }
+    if has_explicit_camera:
+        camera_document.update({
+            "eye_m": camera.eye,
+            "target_m": camera.target,
+            "up": camera.up,
+            "fov_horizontal_rad": camera.fov_horizontal_rad,
+        })
+    camera_hash = _frozen_hash_or(control_bundle.camera_hash, camera_document)
     layout_hash = _frozen_hash_or(
         control_bundle.layout_hash, furniture_layout.to_dict()
     )
@@ -353,7 +369,7 @@ def build_semantic_expectation(
         room_type=room_type,
         visible_openings=openings,
         visible_core_furniture=furniture,
-        camera=camera,
+        camera=camera_expectation,
         input_hashes={
             "scene_spec_hash": scene_spec_hash,
             "camera_hash": camera_hash,
@@ -381,6 +397,7 @@ def _visible_opening_expectations(
     width: int,
     height: int,
     camera_xy: CameraXY | None,
+    camera: Camera,
 ) -> tuple[VisibleOpeningExpectationV1, ...]:
     projected = visible_openings(
         spatial_model,
@@ -388,6 +405,7 @@ def _visible_opening_expectations(
         width,
         height,
         camera_xy=camera_xy,
+        camera=camera,
     )
     expectations: list[VisibleOpeningExpectationV1] = []
     for opening in projected:
@@ -447,10 +465,7 @@ def _visible_core_furniture_expectations(
     return tuple(sorted(expectations, key=lambda item: item.instance_id))
 
 
-def _camera_expectation(
-    room: RoomGeometry, width: int, height: int, camera_xy: CameraXY | None
-) -> CameraExpectationV1:
-    camera = camera_for_room(room, width, height, override_xy=camera_xy)
+def _camera_expectation(camera: Camera) -> CameraExpectationV1:
     eye_x, eye_y, eye_z = camera.eye
     target_x, _target_y, target_z = camera.target
     horizontal_distance = math.hypot(target_x - eye_x, target_z - eye_z)
@@ -464,8 +479,8 @@ def _camera_expectation(
     projected = project_point(horizon_point, camera)
     if projected is None:
         raise SemanticExpectationBuildError("camera horizon cannot be projected")
-    horizon = min(1.0, max(0.0, projected[1] / height))
-    direction = _orientation_from_norm_x(projected[0] / width)
+    horizon = min(1.0, max(0.0, projected[1] / camera.height))
+    direction = _orientation_from_norm_x(projected[0] / camera.width)
     return CameraExpectationV1(
         horizon=horizon,
         primary_vanishing_direction=direction,

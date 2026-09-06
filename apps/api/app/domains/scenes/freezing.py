@@ -186,7 +186,12 @@ def _resolve_scene_slot_bindings_from_snapshot(
             "asset_binding_stale",
             f"room {room_id}: prepare 快照存在重复 slot，请重新 prepare",
         )
-    by_slot = {rec["slot_id"]: rec for rec in room_records}
+    # 未选中的记录仅用于恢复完整求解尺寸，不属于待渲染家具绑定集。
+    by_slot = {
+        rec["slot_id"]: rec
+        for rec in room_records
+        if rec.get("selected_in_layout", True)
+    }
     # slot 集漂移（P1-5）：快照中该房间的 slot 集必须与当前 layout 产出的 slot 集
     # 完全一致；缺失/多余一律拒绝，不静默降级为 unresolved。
     layout_slot_ids = [item.slot_id for item in layout.items]
@@ -408,6 +413,7 @@ def freeze_job_scenes(
                 layout_revision=layout_revision,
                 openings=spatial_model.openings,
                 walls=spatial_model.walls,
+                structural_elements=spatial_model.structural_elements,
                 fixed_items=fixed_items or None,
                 kitchen_hint=kitchen_hint,
                 model_dimensions_by_slot=model_dimensions,

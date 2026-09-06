@@ -8,6 +8,7 @@ from app.domains.rendering.perspective import (
     visible_openings,
 )
 from app.domains.rendering.prompt import RenderPromptBuilder
+from app.domains.rendering.semantic_map import control_camera_for_room
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.canonical import CanonicalError, with_content_hash
 from app.domains.scenes.schemas import ValueSource
@@ -87,12 +88,22 @@ def build_scene_spec_v2(
         room for room in inp.spatial_model.rooms if room.id == inp.target_room_id
     )
     camera_xy = viewport.camera_xy
+    render_camera = control_camera_for_room(
+        target_room,
+        width,
+        height,
+        camera_xy=camera_xy,
+        eye_height_m=viewport.eye_mm.y / 1000,
+        target_height_m=viewport.target_mm.y / 1000,
+        fov_horizontal_deg=viewport.fov_horizontal_deg,
+    )
     openings_in_view = visible_openings(
         inp.spatial_model,
         target_room,
         width,
         height,
         camera_xy=camera_xy,
+        camera=render_camera,
     )
     furniture_spots = furniture_screen_spots(
         target_room,

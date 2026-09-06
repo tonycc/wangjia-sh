@@ -15,7 +15,7 @@ import math
 import time
 from dataclasses import dataclass, field, replace
 
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
 from app.domains.rendering.control_maps import RoomGeometry
@@ -109,7 +109,7 @@ def _normalize_room_key(label: str) -> str:
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 16  # 四人桌椅整组足迹 + 异常深沙发的均衡尺度上限
-RULESET_VERSION = 32  # 完整度约束分级降级，保留几何安全前提下返回可用家具子集
+RULESET_VERSION = 33  # 真实结构障碍、弧形轮廓与窗下高度约束统一更新
 SOLVER_TYPE = "cp_sat_shapely"
 LAYOUT_SOLVER_VERSION = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
 
@@ -391,7 +391,7 @@ class FurnitureLayout:
 @dataclass(frozen=True)
 class LayoutViolation:
     slot_id: str
-    kind: str  # out_of_bounds / wall_overlap / unknown_slot / duplicate_slot
+    kind: str  # out_of_bounds / wall_overlap / structural_overlap / unknown_slot / duplicate_slot
     message: str
 
     def to_dict(self) -> dict:
@@ -864,6 +864,7 @@ def solve_room_layout(
     model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
     deadline_monotonic: float | None = None,
     walls: list | None = None,
+    structural_elements: list | None = None,
 ) -> FurnitureLayout:
     """使用 CP-SAT 主求解器生成布局；失败直接抛错，不回退旧启发式算法。"""
 
@@ -874,6 +875,7 @@ def solve_room_layout(
         layout_revision=layout_revision,
         openings=openings,
         structural_walls=walls,
+        structural_elements=structural_elements,
         fixed_items=fixed_items,
         kitchen_hint=kitchen_hint,
         model_dimensions_by_slot=model_dimensions_by_slot,
@@ -1164,6 +1166,8 @@ _COMPACT_WARDROBE_FRONT_CLEARANCE_MM = 300.0
 _COMPACT_BEDROOM_MAX_AREA_M2 = 7.5
 _KITCHEN_FRONT_CLEARANCE_MM = 400.0
 _BATH_FRONT_CLEARANCE_MM = 650.0
+# 只为高于窗台的家具保留窗前近墙带；窗下低柜、桌面仍可使用这段墙面。
+_WINDOW_FRONT_CLEARANCE_MM = 300.0
 _COMPACT_WET_ROOM_MAX_AREA_M2 = {
     "厨房": 5.0,
     "卫生间": 4.5,
@@ -1358,6 +1362,7 @@ def _solve_room_layout_cp_sat(
     layout_revision: int = 0,
     openings: list | None = None,
     structural_walls: list | None = None,
+    structural_elements: list | None = None,
     fixed_items: list[FurnitureItem] | None = None,
     kitchen_hint: tuple[float, float] | None = None,
     model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
@@ -1445,6 +1450,10 @@ def _solve_room_layout_cp_sat(
         wall_surface_insets,
         centroid,
         room_geometry,
+        source_wall_segments,
+    )
+    structural_geometries = _structural_floor_obstacle_geometries(
+        structural_elements or [], origin_x, origin_y, room_geometry, room.id,
     )
     resized_fixed_items = _resize_fixed_items_to_current_catalog(
         canonical_fixed_items,
@@ -1452,12 +1461,13 @@ def _solve_room_layout_cp_sat(
         area_m2,
         polygon,
         model_dimensions_by_slot,
-        forbidden_geometries=wall_body_geometries,
+        forbidden_geometries=[*wall_body_geometries, *structural_geometries],
     )
     fixed_by_slot = {item.slot_id: item for item in resized_fixed_items}
     wall_window = [False] * wall_count
     door_geometries: list[BaseGeometry] = []
     door_midpoints: list[tuple[float, float]] = []
+    window_obstacles: list[tuple[BaseGeometry, float]] = []
     room_openings = openings_for_room(room, openings or [])
     for opening in _localize_openings(room_openings, origin_x, origin_y):
         wall_index = _nearest_wall(opening["mid"], walls)
@@ -1465,6 +1475,12 @@ def _solve_room_layout_cp_sat(
             continue
         if opening["kind"] == "window":
             wall_window[wall_index] = True
+            window_obstacles.append(
+                _window_obstacle_geometry(
+                    opening, walls[wall_index], wall_surface_insets[wall_index],
+                    centroid, room_geometry,
+                )
+            )
             continue
         door_midpoints.append(opening["mid"])
         door_geometries.append(
@@ -1491,6 +1507,7 @@ def _solve_room_layout_cp_sat(
         fixed_by_slot,
         fixed_geometries,
         wall_body_geometries,
+        structural_geometries,
     )
     fixed_sideboard = next(
         (item for item in fixed_by_slot.values() if item.name == "餐边柜"),
@@ -1511,6 +1528,7 @@ def _solve_room_layout_cp_sat(
     ]
     base_obstacles = [
         *wall_body_geometries,
+        *structural_geometries,
         *door_geometries,
         *bedroom_entry_geometries,
         *fixed_geometries.values(),
@@ -1518,6 +1536,7 @@ def _solve_room_layout_cp_sat(
     ]
     use_clearance_obstacles = [
         *wall_body_geometries,
+        *structural_geometries,
         *([] if shared_wet_room_circulation else door_geometries),
         *bedroom_entry_geometries,
         *fixed_geometries.values(),
@@ -1648,6 +1667,10 @@ def _solve_room_layout_cp_sat(
                 base_obstacles,
                 generation_budget,
             )
+        drafts = [
+            draft for draft in drafts
+            if not _item_blocks_window(draft.item, draft.footprint, window_obstacles)
+        ]
         drafts = _filter_drafts_by_use_clearance(
             drafts,
             room_geometry,
@@ -1824,6 +1847,8 @@ def _solve_room_layout_cp_sat(
         walls,
         wall_surface_insets,
         wall_body_geometries,
+        structural_geometries=structural_geometries,
+        window_obstacles=window_obstacles,
         allow_door_use_clearance_overlap=shared_wet_room_circulation,
     )
     actual_coverage = sum(item.width_mm * item.depth_mm for item in items) / room_geometry.area
@@ -3562,6 +3587,7 @@ def _validate_fixed_item_geometry(
     fixed_items: dict[str, FurnitureItem],
     fixed_geometries: dict[str, BaseGeometry],
     wall_body_geometries: list[BaseGeometry],
+    structural_geometries: list[BaseGeometry] | None = None,
 ) -> None:
     """固定家具也必须经过终态几何校验。
 
@@ -3585,6 +3611,15 @@ def _validate_fixed_item_geometry(
                 f"{item.name}固定摆位进入墙体范围，请调整后重试",
                 room_id=room_id,
             )
+        if any(
+            _has_area_overlap(footprint, obstacle)
+            for obstacle in structural_geometries or []
+        ):
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                f"{item.name}固定摆位进入柱子或楼板洞范围，请调整后重试",
+                room_id=room_id,
+            )
 
 
 def _validate_cp_sat_solution(
@@ -3597,9 +3632,26 @@ def _validate_cp_sat_solution(
     wall_surface_insets: list[float | None],
     wall_body_geometries: list[BaseGeometry],
     *,
+    structural_geometries: list[BaseGeometry] | None = None,
+    window_obstacles: list[tuple[BaseGeometry, float]] | None = None,
     allow_door_use_clearance_overlap: bool = False,
 ) -> None:
     for candidate in selected:
+        if any(
+            _has_area_overlap(candidate.footprint, obstacle)
+            for obstacle in structural_geometries or []
+        ):
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                f"{candidate.item.name}进入柱子或楼板洞范围，未生成不安全结果",
+                room_id=room_id,
+            )
+        if _item_blocks_window(candidate.item, candidate.footprint, window_obstacles or []):
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+                f"{candidate.item.name}遮挡窗户，未生成不可用结果",
+                room_id=room_id,
+            )
         if not room_geometry.covers(candidate.footprint):
             raise LayoutSolverError(
                 "LAYOUT_GEOMETRY_VALIDATION_FAILED",
@@ -3647,10 +3699,14 @@ def _validate_cp_sat_solution(
                 _has_area_overlap(validation_clearance, fixed)
                 for fixed in fixed_geometries.values()
             )
-            if overlaps_door or overlaps_fixed:
+            overlaps_structure = any(
+                _has_area_overlap(validation_clearance, obstacle)
+                for obstacle in [*wall_body_geometries, *(structural_geometries or [])]
+            )
+            if overlaps_door or overlaps_fixed or overlaps_structure:
                 raise LayoutSolverError(
                     "LAYOUT_GEOMETRY_VALIDATION_FAILED",
-                    "家具使用净空占用了门区或固定家具，未生成不可用结果",
+                    "家具使用净空占用了门区、结构或固定家具，未生成不可用结果",
                     room_id=room_id,
                 )
         if (
@@ -4188,8 +4244,9 @@ def _interior_wall_body_geometries(
     wall_surface_insets: list[float | None],
     centroid: tuple[float, float],
     room_geometry: BaseGeometry,
+    source_walls: list[tuple[tuple[float, float], tuple[float, float], float]] | None = None,
 ) -> list[BaseGeometry]:
-    """构造房间轮廓中心线至墙内表面的墙体占用带。"""
+    """保留边界墙内侧判断，并加入真实结构墙在房间内的占用。"""
 
     geometries: list[BaseGeometry] = []
     for wall_index, (first, second) in enumerate(room_walls):
@@ -4207,7 +4264,84 @@ def _interior_wall_body_geometries(
         ).intersection(room_geometry)
         if wall_body.area > _CP_AREA_EPSILON:
             geometries.append(wall_body)
+    # 房间轮廓不一定包含未闭合的内隔墙。真实中心线按半墙厚向两侧扩展，
+    # 再裁剪进房间；轮廓已经在墙内表面时，墙外部分自然被剔除，不再累加 inset。
+    for first, second, thickness in source_walls or []:
+        wall_body = LineString([first, second]).buffer(
+            thickness / 2, cap_style="flat", join_style="mitre",
+        ).intersection(room_geometry)
+        if wall_body.area > _CP_AREA_EPSILON and not any(
+            existing.covers(wall_body) for existing in geometries
+        ):
+            geometries.append(wall_body)
     return geometries
+
+
+def _structural_floor_obstacle_geometries(
+    elements: list,
+    origin_x: float,
+    origin_y: float,
+    room_geometry: BaseGeometry,
+    room_id: str,
+) -> list[BaseGeometry]:
+    """柱子和楼板洞占用地面；梁缺少标高信息，不能直接按地面障碍处理。"""
+
+    obstacles: list[BaseGeometry] = []
+    for element in elements:
+        if str(element.kind).casefold() not in {"pillar", "floorhole", "floor_hole"}:
+            continue
+        points = [(point.x - origin_x, point.y - origin_y) for point in element.polygon]
+        geometry = Polygon(points) if len(points) >= 3 else Polygon()
+        if not geometry.is_valid or geometry.area <= _CP_AREA_EPSILON:
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_INVALID",
+                "柱子或楼板洞边界无效，无法安全生成家具布局",
+                room_id=room_id,
+            )
+        clipped = geometry.intersection(room_geometry)
+        if clipped.area > _CP_AREA_EPSILON:
+            obstacles.append(clipped)
+    return obstacles
+
+
+def _window_obstacle_geometry(
+    opening: dict,
+    wall: tuple,
+    surface_inset: float | None,
+    centroid: tuple[float, float],
+    room_geometry: BaseGeometry,
+) -> tuple[BaseGeometry, float]:
+    """按实际窗宽在墙内侧保留近墙带，记录可放置窗下家具的高度上限。"""
+
+    first, second = wall
+    length = math.dist(first, second)
+    tangent = ((second[0] - first[0]) / length, (second[1] - first[1]) / length)
+    inward = _inward_normal(first, second, centroid, room_geometry)
+    projected = [
+        (point[0] - first[0]) * tangent[0] + (point[1] - first[1]) * tangent[1]
+        for point in (opening["a"], opening["b"])
+    ]
+    start, end = max(0.0, min(projected)), min(length, max(projected))
+    depth = (surface_inset or 0.0) + _WINDOW_FRONT_CLEARANCE_MM
+    geometry = Polygon([
+        (first[0] + tangent[0] * along + inward[0] * offset,
+         first[1] + tangent[1] * along + inward[1] * offset)
+        for along, offset in ((start, 0), (end, 0), (end, depth), (start, depth))
+    ]).intersection(room_geometry)
+    sill = opening["sill_mm"]
+    # 与结构渲染的未知窗台默认值一致，避免缺失标高让高柜挡住整扇窗。
+    return geometry, max(0.0, float(sill)) if sill is not None else 900.0
+
+
+def _item_blocks_window(
+    item: FurnitureItem,
+    footprint: BaseGeometry,
+    window_obstacles: list[tuple[BaseGeometry, float]],
+) -> bool:
+    return any(
+        item.height_mm > sill_mm and _has_area_overlap(footprint, geometry)
+        for geometry, sill_mm in window_obstacles
+    )
 
 
 def _localize_openings(openings: list, ox: float, oy: float) -> list[dict]:
@@ -4368,8 +4502,9 @@ def validate_layout(
     items: list[FurnitureItem],
     room: RoomGeometry,
     walls: list | None = None,
+    structural_elements: list | None = None,
 ) -> list[LayoutViolation]:
-    """校验用户布局：家具不得出房间，也不得进入墙体厚度范围。
+    """校验用户布局：家具不得出房间，也不得进入墙体、柱子或楼板洞范围。
 
     items 坐标为房间局部(与 solve/LI-1 输出一致)。压门/重叠不拦截——
     用户自由摆放优先；出界或进入墙体会破坏结构保真，必须拦截。
@@ -4388,17 +4523,22 @@ def validate_layout(
         (wall_vertices[index], wall_vertices[(index + 1) % len(wall_vertices)])
         for index in range(len(wall_vertices))
     ]
+    source_wall_segments = _localize_wall_segments(walls or [], origin_x, origin_y)
     wall_surface_insets = _wall_surface_insets(
         room_walls,
-        _localize_wall_segments(walls or [], origin_x, origin_y),
+        source_wall_segments,
         centroid,
         room_geometry,
+    )
+    structural_geometries = _structural_floor_obstacle_geometries(
+        structural_elements or [], origin_x, origin_y, room_geometry, room.id,
     )
     wall_body_geometries = _interior_wall_body_geometries(
         room_walls,
         wall_surface_insets,
         centroid,
         room_geometry,
+        source_wall_segments,
     )
     violations: list[LayoutViolation] = []
     for it in items:
@@ -4416,6 +4556,12 @@ def validate_layout(
         ):
             violations.append(
                 LayoutViolation(it.slot_id, "wall_overlap", f"{it.name}进入墙体范围")
+            )
+        elif any(
+            _has_area_overlap(footprint, obstacle) for obstacle in structural_geometries
+        ):
+            violations.append(
+                LayoutViolation(it.slot_id, "structural_overlap", f"{it.name}进入柱子或楼板洞范围")
             )
     return violations
 

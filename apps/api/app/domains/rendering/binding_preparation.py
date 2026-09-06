@@ -157,6 +157,7 @@ class BindingPreparationService:
                     layout_revision=layout_revision,
                     openings=spatial_model.openings,
                     walls=spatial_model.walls,
+                    structural_elements=spatial_model.structural_elements,
                     fixed_items=fixed_by_room.get(room.id) or None,
                     kitchen_hint=kitchen_hint,
                     deadline_monotonic=layout_deadline,
@@ -168,9 +169,13 @@ class BindingPreparationService:
                     room_id=exc.room_id,
                     retryable=exc.retryable,
                 ) from exc
-            for item in result.layout.items:
-                binding = result.bindings_by_slot[item.slot_id]
-                slot_records.append(self._slot_record(room.id, binding, tenant_id))
+            selected_slot_ids = {item.slot_id for item in result.layout.items}
+            # 模型尺寸会使初轮可放置的 slot 在最终布局中被跳过。这些尺寸仍是
+            # 最终求解的输入，必须一并冻结，否则建单重放会改用目录尺寸把它们加回。
+            for slot_id, binding in result.bindings_by_slot.items():
+                record = self._slot_record(room.id, binding, tenant_id)
+                record["selected_in_layout"] = slot_id in selected_slot_ids
+                slot_records.append(record)
 
         binding_set_hash = self._compute_binding_set_hash(
             slot_records, [room.id for room in selected]

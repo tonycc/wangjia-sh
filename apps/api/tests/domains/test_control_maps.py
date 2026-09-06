@@ -1,7 +1,11 @@
 import json
+import math
 import struct
 import zlib
 from pathlib import Path
+
+import pytest
+from shapely.geometry import Point, Polygon
 
 from app.core.storage import StorageObject
 from app.domains.rendering.control_maps import (
@@ -72,6 +76,89 @@ def test_spatial_model_builder_parses_structure_infos_sample() -> None:
         "floorHole",
         "pillar",
     }
+
+
+@pytest.mark.parametrize("element_type", ["room", "pillar"])
+def test_spatial_model_builder_preserves_quarter_circle_contour(element_type: str) -> None:
+    radius = 4000.0
+    contour = {
+        "curves": [
+            {"tp": "LS2", "p0": {"x": 0, "y": 0}, "p1": {"x": radius, "y": 0}},
+            {
+                "tp": "ARC2",
+                "circle": {"c": {"x": 0, "y": 0}, "r": radius},
+                "s": 0,
+                "e": math.pi / 2,
+            },
+            {"tp": "LS2", "p0": {"x": 0, "y": radius}, "p1": {"x": 0, "y": 0}},
+        ],
+    }
+    source = {
+        "structureInfos": [
+            {
+                "tp": element_type,
+                "id": "quarter-circle",
+                "roomContour" if element_type == "room" else "geomLoop2d": contour,
+            }
+        ],
+    }
+
+    model = SpatialModelBuilder().build(source)
+
+    element = model.rooms[0] if element_type == "room" else model.structural_elements[0]
+    polygon = Polygon([(point.x, point.y) for point in element.polygon])
+    assert polygon.is_valid
+    assert polygon.area == pytest.approx(math.pi * radius**2 / 4, rel=0.002)
+    # 弧与弦之间仍属于真实扇形，不能在解析时被截掉。
+    assert polygon.covers(Point(radius * 0.6, radius * 0.6))
+    assert not polygon.covers(Point(radius * 0.9, radius * 0.9))
+
+
+def test_spatial_model_builder_joins_consecutive_arcs_and_line_without_duplicate_vertices() -> None:
+    radius = 4000.0
+    source = {
+        "structureInfos": [
+            {
+                "tp": "room",
+                "id": "semicircle",
+                "roomContour": {
+                    "curves": [
+                        {
+                            "tp": "ARC2",
+                            "circle": {"c": {"x": 0, "y": 0}, "r": radius},
+                            "s": 0,
+                            "e": math.pi / 2,
+                        },
+                        {
+                            "tp": "ARC2",
+                            "circle": {"c": {"x": 0, "y": 0}, "r": radius},
+                            "s": math.pi / 2,
+                            "e": math.pi,
+                        },
+                        {
+                            "tp": "LS2",
+                            "p0": {"x": -radius, "y": 0},
+                            "p1": {"x": radius, "y": 0},
+                        },
+                    ],
+                },
+            },
+        ],
+    }
+
+    model = SpatialModelBuilder().build(source)
+
+    coordinates = [(point.x, point.y) for point in model.rooms[0].polygon]
+    polygon = Polygon(coordinates)
+    assert polygon.is_valid
+    assert polygon.area == pytest.approx(math.pi * radius**2 / 2, rel=0.002)
+    # 两段弧的共同端点、弧线接缝与末尾闭合点均只保留一次。
+    assert len({(round(x, 6), round(y, 6)) for x, y in coordinates}) == len(coordinates)
+    assert any(abs(x) < 1e-6 and abs(y - radius) < 1e-6 for x, y in coordinates)
+    assert all(
+        math.dist(first, second) > 1e-6
+        for first, second in zip(coordinates, [*coordinates[1:], coordinates[0]], strict=True)
+    )
 
 
 def test_spatial_model_builder_keeps_mock_mesh_element_summary() -> None:

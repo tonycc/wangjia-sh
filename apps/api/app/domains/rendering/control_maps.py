@@ -420,9 +420,11 @@ class SpatialModelBuilder:
             curve_points = self._location_points(curve)
             if len(curve_points) < 2:
                 continue
-            if not points:
-                points.append(curve_points[0])
-            points.append(curve_points[-1])
+            # ARC2 的中间采样点参与真实轮廓，不能只保留端点并把弧替换成弦。
+            # 相邻曲线端点允许浮点误差；只去重连续接缝，不改变轮廓点的顺序。
+            for point in curve_points:
+                if not points or not self._same_point(points[-1], point):
+                    points.append(point)
 
         if len(points) > 1 and self._same_point(points[0], points[-1]):
             points.pop()

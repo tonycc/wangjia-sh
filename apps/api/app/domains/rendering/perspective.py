@@ -126,11 +126,93 @@ def camera_obstacles_for_layout(layout: FurnitureLayout) -> list[CameraObstacle]
     return obstacles
 
 
+def _wall_camera_obstacles(model: SpatialModel, room: RoomGeometry) -> list[CameraObstacle]:
+    """将真实墙厚和门窗切洞转为障碍；采样曲线按相邻点逐段处理。"""
+    if len(room.polygon) < 3:
+        return []
+    min_x = min(point.x for point in room.polygon) - _EYE_OBSTACLE_CLEARANCE_MM
+    max_x = max(point.x for point in room.polygon) + _EYE_OBSTACLE_CLEARANCE_MM
+    min_y = min(point.y for point in room.polygon) - _EYE_OBSTACLE_CLEARANCE_MM
+    max_y = max(point.y for point in room.polygon) + _EYE_OBSTACLE_CLEARANCE_MM
+    wall_height = 2800.0
+    obstacles: list[CameraObstacle] = []
+    for wall in model.walls:
+        thickness = wall.thickness if wall.thickness and wall.thickness > 0 else 240.0
+        half = thickness / 2
+        for start, end in zip(wall.points, wall.points[1:], strict=False):
+            length = math.hypot(end.x - start.x, end.y - start.y)
+            if length < 1e-3 or (
+                max(start.x, end.x) + thickness < min_x
+                or min(start.x, end.x) - thickness > max_x
+                or max(start.y, end.y) + thickness < min_y
+                or min(start.y, end.y) - thickness > max_y
+            ):
+                continue
+            ux, uy = (end.x - start.x) / length, (end.y - start.y) / length
+            holes: list[tuple[float, float, float, float]] = []
+            for opening in model.openings:
+                if len(opening.points) < 2 or (
+                    opening.host_ids and wall.id not in opening.host_ids
+                ):
+                    continue
+                midpoint = Point2D(
+                    (opening.points[0].x + opening.points[-1].x) / 2,
+                    (opening.points[0].y + opening.points[-1].y) / 2,
+                )
+                if abs(
+                    -(midpoint.x - start.x) * uy + (midpoint.y - start.y) * ux
+                ) > max(thickness, 200.0):
+                    continue
+                along = [
+                    (point.x - start.x) * ux + (point.y - start.y) * uy
+                    for point in opening.points
+                ]
+                left, right = max(0.0, min(along)), min(length, max(along))
+                if right - left < 1.0:
+                    continue
+                # 开口跨采样段时也切掉端头搭接，不能在门洞中补回一道短墙。
+                if left <= 1e-3:
+                    left = -half
+                if right >= length - 1e-3:
+                    right = length + half
+                low, high = opening_height_range_m(opening, wall_height / 1000)
+                holes.append((left, right, low * 1000, high * 1000))
+            # 与小程序实体墙一致，端头延伸半厚以覆盖转角接缝。
+            cuts = sorted({-half, length + half,
+                           *(value for hole in holes for value in hole[:2])})
+            for left, right in zip(cuts, cuts[1:], strict=False):
+                if right - left < 1.0:
+                    continue
+                middle = (left + right) / 2
+                # 竖向开口取并集后求实体补集，保留窗下墙和门窗上方的墙。
+                bands: list[tuple[float, float]] = []
+                cursor = 0.0
+                for low, high in sorted(
+                    (low, high) for a, b, low, high in holes if a <= middle <= b
+                ):
+                    if low > cursor:
+                        bands.append((cursor, low))
+                    cursor = max(cursor, high)
+                if cursor < wall_height:
+                    bands.append((cursor, wall_height))
+                polygon = [
+                    Point2D(start.x + ux * along - uy * side,
+                            start.y + uy * along + ux * side)
+                    for along, side in ((left, -half), (right, -half),
+                                        (right, half), (left, half))
+                ]
+                obstacles.extend(
+                    CameraObstacle(polygon=polygon, bottom_mm=low, top_mm=high)
+                    for low, high in bands if high - low >= 1.0
+                )
+    return obstacles
+
+
 def structural_camera_obstacles(
     model: SpatialModel,
     room: RoomGeometry,
 ) -> list[CameraObstacle]:
-    obstacles: list[CameraObstacle] = []
+    obstacles = _wall_camera_obstacles(model, room)
     for element in model.structural_elements:
         if not element.polygon:
             continue
@@ -268,6 +350,13 @@ def validate_user_camera(
         for ratio, point in _sample_segment(eye, target)[1:]:
             if ratio > 0.95:
                 break
+            ray_height = eye_height_mm + (target_height_mm - eye_height_mm) * ratio
+            # 墙的开口实体带按实际穿越高度判断；家具保留原有保守构图规则。
+            if (
+                not obstacle.allow_target_inside
+                and not obstacle.bottom_mm <= ray_height <= obstacle.top_mm
+            ):
+                continue
             if (
                 _point_polygon_clearance(point, obstacle.polygon)
                 < _SIGHTLINE_OBSTACLE_CLEARANCE_MM
@@ -834,6 +923,7 @@ def visible_openings(
     min_width_frac: float = MIN_OPENING_WIDTH_FRAC,
     ceiling_height: float = 2.8,
     camera_xy: CameraXY | None = None,
+    camera: Camera | None = None,
 ) -> list[VisibleOpening]:
     """控制图中机位可见的开口(评测匹配集 + prompt 可见过滤同一口径)。
 
@@ -841,9 +931,12 @@ def visible_openings(
     端点角均可投影、投影矩形与画幅相交且可见宽度 ≥ 阈值 → 计入，记裁剪后
     归一化位置与屏幕方位。不能用原投影中点过滤：开口中心在画外但边缘进入画幅时，
     Semantic 仍会光栅化可见部分，Prompt 也必须承认该开口。
-    camera_xy 必须与控制图渲染用同一值,否则可见开口过滤与图内容不一致。
+    主链传入控制图使用的完整 camera；camera_xy 仅保留给既有非冻结调用。
     """
-    camera = camera_for_room(room, width, height, override_xy=camera_xy)
+    if camera is None:
+        camera = camera_for_room(room, width, height, override_xy=camera_xy)
+    if (camera.width, camera.height) != (width, height):
+        raise ValueError("可见开口画幅与冻结相机不一致")
     basis = camera_basis(camera)
     long_edge = max(width, height)
     result: list[VisibleOpening] = []

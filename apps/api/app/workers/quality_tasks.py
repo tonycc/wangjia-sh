@@ -135,6 +135,7 @@ from app.domains.rendering.semantic_expectation import (
     build_semantic_expectation,
     compute_semantic_expectation_hash,
 )
+from app.domains.rendering.semantic_map import control_camera_for_room
 from app.domains.rendering.semantic_quality import (
     SemanticQualityReportV1,
     normalize_semantic_quality_report,
@@ -498,6 +499,19 @@ def _run_q3_shadow(
         )
         if instance_map is None:
             raise SemanticExpectationBuildError("instance map cannot be materialized")
+        room = select_target_room(
+            replay_context.spatial_model.rooms, scene.structure_room_id, scene.room_type,
+        )
+        if room is None:
+            raise SemanticExpectationBuildError("target room is unavailable")
+        camera = control_camera_for_room(
+            room,
+            *replay_context.bundle.output_size,
+            camera_xy=replay_context.camera_xy,
+            eye_height_m=replay_context.camera_eye_height_m,
+            target_height_m=replay_context.camera_target_height_m,
+            fov_horizontal_deg=replay_context.camera_fov_horizontal_deg,
+        )
         expectation = build_semantic_expectation(
             spatial_model=replay_context.spatial_model,
             room_type=scene.room_type,
@@ -506,6 +520,7 @@ def _run_q3_shadow(
             control_bundle=replay_context.bundle,
             instance_map=instance_map,
             camera_xy=replay_context.camera_xy,
+            camera=camera,
         )
         request = _quality_vlm_request(
             asset=asset,

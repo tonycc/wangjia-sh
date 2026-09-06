@@ -3,6 +3,7 @@
 import types
 
 import pytest
+from shapely.geometry import Polygon
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -23,7 +24,7 @@ from app.domains.floorplans.service import (
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.cp_sat_layout import LayoutSolverError
-from app.domains.rendering.furniture_layout import FurnitureItem
+from app.domains.rendering.furniture_layout import FurnitureItem, _item_polygon
 
 
 @pytest.fixture
@@ -116,6 +117,75 @@ def test_layout_item_view_preserves_solver_geometry_precision() -> None:
     assert view.orientation_deg == item.orientation_deg
     assert view.x_mm != item.to_dict()["x_mm"]
     assert view.orientation_deg != item.to_dict()["orientation_deg"]
+
+
+def test_layout_and_save_respect_snapshot_pillar_with_world_offset(db_session) -> None:
+    """真实快照中的柱子应同时约束自动布局和拖拽保存，含非零世界坐标。"""
+    _seed_snapshot(db_session)
+    snapshot = db_session.get(db_models.StructureSnapshot, "snap1")
+    points = [(12000, -8000), (17000, -8000), (17000, -4000), (12000, -4000)]
+    snapshot.rooms = [{
+        "roomId": "r1",
+        "name": "客厅",
+        "roomType": "living_room",
+        "area": 20,
+        "roomContour": {
+            "curves": [
+                {
+                    "tp": "LS2",
+                    "p0": {"x": first[0], "y": first[1]},
+                    "p1": {"x": second[0], "y": second[1]},
+                }
+                for first, second in zip(points, points[1:] + points[:1], strict=True)
+            ],
+        },
+    }]
+    db_session.commit()
+    service = _service(db_session)
+    baseline = service.get_structure_layout("snap1").rooms[0]
+    original_sofa = next(item for item in baseline.items if item.name == "沙发")
+    local_column = Polygon([
+        (original_sofa.x_mm - 200, original_sofa.y_mm - 200),
+        (original_sofa.x_mm + 200, original_sofa.y_mm - 200),
+        (original_sofa.x_mm + 200, original_sofa.y_mm + 200),
+        (original_sofa.x_mm - 200, original_sofa.y_mm + 200),
+    ])
+    snapshot.element_mesh_summary = [{
+        "id": "pillar-1",
+        "type": "pillar",
+        "polygon": [
+            [x + baseline.origin_world_x, y + baseline.origin_world_y]
+            for x, y in list(local_column.exterior.coords)[:-1]
+        ],
+    }]
+    db_session.commit()
+
+    updated = service.get_structure_layout("snap1").rooms[0]
+
+    assert updated.items
+    for view in updated.items:
+        assert _item_polygon(FurnitureItem(**view.model_dump())).intersection(
+            local_column,
+        ).area < 1.0
+    sofa = next(item for item in updated.items if item.name == "沙发")
+    moved = sofa.model_copy(update={
+        "x_mm": original_sofa.x_mm,
+        "y_mm": original_sofa.y_mm,
+        "orientation_deg": original_sofa.orientation_deg,
+    })
+    with pytest.raises(LayoutValidationError) as captured:
+        service.save_layout_override(
+            "snap1",
+            "user1",
+            SaveLayoutOverrideRequest(
+                rooms=[RoomLayoutOverrideInput(room_id="r1", items=[moved])],
+            ),
+        )
+    assert any(
+        violation.slot_id == sofa.slot_id and violation.kind == "structural_overlap"
+        for violation in captured.value.violations
+    )
+    assert db_session.query(db_models.FurnitureLayoutOverride).count() == 0
 
 
 def test_get_structure_layout_deterministic(db_session, monkeypatch) -> None:

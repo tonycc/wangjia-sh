@@ -28,6 +28,7 @@
 import hashlib
 import io
 import json
+import math
 import random
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -542,6 +543,26 @@ def test_q3_write_ahead_attempt_is_idempotent_and_preserves_delivery_state(
     assert job is not None
     delivery_state = (scene.status, scene.selected_asset_id, job.status)
     calls: list[str] = []
+    original_build_expectation = quality_tasks.build_semantic_expectation
+
+    def build_with_frozen_camera(**kwargs):
+        camera = kwargs["camera"]
+        params = scene.camera_params
+        assert camera.eye == pytest.approx((
+            params["eye"][0] / 1000, params["eye_height_mm"] / 1000,
+            params["eye"][1] / 1000,
+        ))
+        assert camera.target == pytest.approx((
+            params["target"][0] / 1000, params["target_height_mm"] / 1000,
+            params["target"][1] / 1000,
+        ))
+        assert camera.fov_horizontal_rad == pytest.approx(math.radians(
+            params["fov_horizontal_deg"],
+        ))
+        assert (camera.width, camera.height) == kwargs["control_bundle"].output_size
+        return original_build_expectation(**kwargs)
+
+    monkeypatch.setattr(quality_tasks, "build_semantic_expectation", build_with_frozen_camera)
 
     class RecordingAdapter:
         def evaluate(self, request: object) -> QualityVlmResult:

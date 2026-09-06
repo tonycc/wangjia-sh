@@ -45,7 +45,7 @@ def snapshot_model_dimensions_by_slot(
     *,
     room_id: str,
 ) -> dict[str, FurnitureModelDimensions]:
-    """从 prepare 快照恢复模型比例，冻结时不重新解析资产。"""
+    """恢复全部求解输入，含最终未选中的 slot；冻结时不重新解析资产。"""
 
     dimensions: dict[str, FurnitureModelDimensions] = {}
     for record in records:
