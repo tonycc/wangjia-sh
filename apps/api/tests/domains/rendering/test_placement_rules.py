@@ -175,6 +175,13 @@ def test_tabletop_support_is_explicit_and_vertical_collision_allows_only_contact
     assert not allows_support_contact(floating, support)
     assert not support_contact_is_valid(floating, {support.slot_id: support})
 
+    partially_supported = replace(lamp, x_mm=1250)
+    assert not allows_support_contact(partially_supported, support)
+    assert not support_contact_is_valid(
+        partially_supported,
+        {support.slot_id: support},
+    )
+
 
 def test_context_priority_is_soft_and_category_driven() -> None:
     assert context_priority(

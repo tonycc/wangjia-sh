@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from app.domains.rendering.control_maps import RoomGeometry
@@ -20,6 +21,7 @@ from app.domains.rendering.furniture_layout import (
 from app.domains.rendering.furniture_model_dimensions import (
     oriented_model_dimensions,
 )
+from app.domains.rendering.placement_rules import PlacementEvidence
 from app.domains.scene_compiler.assets import ReadyDesignAsset, resolve_slot_binding
 from app.domains.scene_compiler.binding_context import BindingResolverContextV2
 from app.domains.scene_compiler.schemas import DesignAssetBinding
@@ -90,6 +92,7 @@ def solve_model_aware_room_layout(
     fixed_items: list[FurnitureItem] | None = None,
     kitchen_hint: tuple[float, float] | None = None,
     deadline_monotonic: float | None = None,
+    placement_evidence_by_slot: Mapping[str, PlacementEvidence] | None = None,
 ) -> ModelAwareLayoutResult:
     """解析一次资产身份，并用同一资产的真实比例迭代至 slot 集稳定。"""
 
@@ -103,6 +106,8 @@ def solve_model_aware_room_layout(
         "kitchen_hint": kitchen_hint,
         "deadline_monotonic": deadline_monotonic,
     }
+    if placement_evidence_by_slot is not None:
+        solve_kwargs["placement_evidence_by_slot"] = placement_evidence_by_slot
     layout = solve_room_layout(room, structure_hash, **solve_kwargs)
     room_context = normalize_spatial_context(
         room_id=room.id,

@@ -13,6 +13,7 @@ from app.domains.rendering.control_maps import (
     opening_height_range_m,
     select_target_room,
 )
+from app.domains.rendering.placement_rules import vertical_interval_mm
 from app.domains.rendering.room_openings import (
     distance_to_boundary,
     openings_for_room,
@@ -115,11 +116,12 @@ def camera_obstacles_for_layout(layout: FurnitureLayout) -> list[CameraObstacle]
             )
             for depth_sign, width_sign in ((-1, -1), (1, -1), (1, 1), (-1, 1))
         ]
+        bottom_mm, top_mm = vertical_interval_mm(item)
         obstacles.append(
             CameraObstacle(
                 polygon=polygon,
-                bottom_mm=0.0,
-                top_mm=float(item.height_mm),
+                bottom_mm=bottom_mm,
+                top_mm=top_mm,
                 allow_target_inside=True,
             )
         )

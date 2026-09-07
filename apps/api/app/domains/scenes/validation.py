@@ -12,8 +12,8 @@ from pydantic import BaseModel
 from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
 from app.domains.rendering.placement_rules import (
-    VERTICAL_CONTACT_TOLERANCE_MM,
     PlacementResolutionError,
+    allows_support_contact,
     validate_resolved_placement,
 )
 from app.domains.rendering.viewport_contract import (
@@ -489,13 +489,10 @@ def validate_scene_spec(spec: SceneSpec) -> None:
                 "invalid_placement_support",
                 f"furniture[{item.slot_id}] 台面支撑 slot 不存在或指向自身",
             )
-        item_base = float(item.base_elevation_mm or 0.0)
-        support_base = float(support.base_elevation_mm or 0.0)
-        support_top = support_base + float(support.height_mm)
-        if abs(item_base - support_top) > VERTICAL_CONTACT_TOLERANCE_MM:
+        if not allows_support_contact(item, support):
             raise SceneSpecValidationError(
                 "invalid_placement_support",
-                f"furniture[{item.slot_id}] 与支撑家具高度不接触",
+                f"furniture[{item.slot_id}] 与支撑家具未形成有效水平/竖向接触",
             )
 
     camera = spec.presentation.camera

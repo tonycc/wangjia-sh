@@ -44,6 +44,7 @@ from app.domains.rendering.furniture_layout import (
     solve_room_layout,
     validate_layout,
 )
+from app.domains.rendering.placement_rules import PlacementEvidence
 
 
 def _rect_room(room_id: str, name: str, w: float, d: float) -> RoomGeometry:
@@ -124,6 +125,115 @@ def test_layout_returns_items_for_living_room() -> None:
     assert sofa.required_category == "sofa"
     assert sofa.room_type_code == "living"
     assert sofa.spatial_context_hash
+
+
+@pytest.mark.parametrize("evidence_by_slot", [None, {}, {"another-slot": PlacementEvidence()}])
+@pytest.mark.parametrize("room_name,category", [("客厅", "sofa"), ("卫生间", "toilet")])
+def test_layout_solver_does_not_confirm_category_requirements(
+    room_name,
+    category,
+    evidence_by_slot,
+) -> None:
+    layout = solve_room_layout(
+        _rect_room("r1", room_name, 5000, 4000),
+        "hash1",
+        placement_evidence_by_slot=evidence_by_slot,
+    )
+    item = next(item for item in layout.items if item.required_category == category)
+
+    assert item.mounting_mode is None
+    assert item.base_elevation_mm is None
+    assert item.support_slot_id is None
+    assert item.placement_profile is None
+    assert item.placement_rule_version is None
+
+
+@pytest.mark.parametrize(
+    "room_name,slot_id,category,profile",
+    [
+        ("客厅", "r1:primary:0", "sofa", "seating_basic"),
+        ("卫生间", "r1:fixture:0", "toilet", "floor_fixture"),
+    ],
+)
+def test_layout_solver_consumes_explicit_placement_evidence(
+    room_name,
+    slot_id,
+    category,
+    profile,
+) -> None:
+    layout = solve_room_layout(
+        _rect_room("r1", room_name, 5000, 4000),
+        "hash1",
+        placement_evidence_by_slot={
+            slot_id: PlacementEvidence(
+                mounting_mode="floor",
+                installation_confirmed=True,
+                confirmed_conditions=frozenset({"passage_clearance"}),
+            ),
+        },
+    )
+    item = next(item for item in layout.items if item.required_category == category)
+
+    assert item.mounting_mode == "floor"
+    assert item.base_elevation_mm == 0
+    assert item.placement_profile == profile
+    assert item.placement_rule_version
+
+
+@pytest.mark.parametrize(
+    "room_name,slot_id,evidence,diagnostic",
+    [
+        ("客厅", "r1:primary:0", PlacementEvidence(), "passage_clearance"),
+        (
+            "卫生间",
+            "r1:fixture:0",
+            PlacementEvidence(confirmed_conditions=frozenset({"passage_clearance"})),
+            "安装形态或安装条件未由模型/场景证据确认",
+        ),
+    ],
+)
+def test_layout_solver_rejects_incomplete_placement_evidence(
+    room_name,
+    slot_id,
+    evidence,
+    diagnostic,
+) -> None:
+    with pytest.raises(LayoutSolverError, match=diagnostic) as error:
+        solve_room_layout(
+            _rect_room("r1", room_name, 5000, 4000),
+            "hash1",
+            placement_evidence_by_slot={slot_id: evidence},
+        )
+
+    assert error.value.code == "LAYOUT_PLACEMENT_UNRESOLVED"
+
+
+@pytest.mark.parametrize("evidence_by_slot", [None, {}])
+def test_missing_placement_evidence_preserves_frozen_contract(evidence_by_slot) -> None:
+    frozen = FurnitureItem(
+        slot_id="frozen",
+        name="储物柜",
+        required_category="storage_cabinet",
+        role="storage",
+        x_mm=1000,
+        y_mm=1000,
+        width_mm=500,
+        depth_mm=500,
+        height_mm=800,
+        orientation_deg=0,
+        mounting_mode="floor",
+        base_elevation_mm=0,
+        placement_profile="historical-profile",
+        placement_rule_version="historical-v0",
+    )
+
+    resolved = furniture_layout_module._resolve_layout_item_placement(
+        frozen,
+        room_id="r1",
+        placement_evidence_by_slot=evidence_by_slot,
+    )
+
+    assert resolved is frozen
 
 
 def test_public_solver_never_calls_legacy_heuristic(monkeypatch) -> None:

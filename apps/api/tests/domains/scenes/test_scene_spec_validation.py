@@ -8,6 +8,7 @@ import pytest
 
 from app.domains.rendering.control_maps import Point2D, StructuralElementGeometry
 from app.domains.rendering.furniture_layout import FurnitureItem
+from app.domains.rendering.placement_rules import PlacementEvidence, resolve_item_placement
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.schemas import ValueSource
 from app.domains.scenes.validation import SceneSpecValidationError, validate_scene_spec
@@ -31,6 +32,60 @@ def _valid_spec(**kwargs):
 def test_validate_accepts_builder_output() -> None:
     spec = _valid_spec()
     validate_scene_spec(spec)  # 不应抛
+
+
+def test_scene_spec_rejects_tabletop_item_without_horizontal_support() -> None:
+    room = rect_room()
+    support = resolve_item_placement(
+        FurnitureItem(
+            slot_id=f"{room.id}:fixture:0",
+            name="书桌",
+            role="fixture",
+            x_mm=1000,
+            y_mm=1000,
+            width_mm=500,
+            depth_mm=500,
+            height_mm=750,
+            orientation_deg=0,
+            required_category="desk",
+        ),
+        PlacementEvidence(
+            mounting_mode="floor",
+            confirmed_conditions=frozenset({"user_clearance", "passage_clearance"}),
+        ),
+    )
+    lamp = resolve_item_placement(
+        FurnitureItem(
+            slot_id=f"{room.id}:fixture:1",
+            name="台灯",
+            role="fixture",
+            x_mm=1250,
+            y_mm=1000,
+            width_mm=500,
+            depth_mm=500,
+            height_mm=300,
+            orientation_deg=0,
+            required_category="table_lamp",
+        ),
+        PlacementEvidence(
+            installation_confirmed=True,
+            support_slot_id=support.slot_id,
+            support_top_elevation_mm=750,
+        ),
+    )
+
+    with pytest.raises(SceneSpecValidationError) as exc:
+        build_scene_spec(
+            SceneSpecBuildInput(
+                structure_snapshot_id="snap-1",
+                structure_hash="struct-hash-1",
+                spatial_model=rect_spatial_model(room=room),
+                target_room_id=room.id,
+                furniture_layout=sample_layout(room, items=[support, lamp]),
+            )
+        )
+
+    assert exc.value.code == "invalid_placement_support"
 
 
 def test_non_finite_furniture_coordinate_rejected() -> None:

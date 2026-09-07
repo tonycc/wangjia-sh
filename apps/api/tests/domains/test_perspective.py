@@ -1,13 +1,14 @@
 import math
 
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.furniture_layout import FurnitureItem
+from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import (
     Camera,
     CameraObstacle,
     CameraPlacementError,
     build_room_edges,
     camera_for_room,
+    camera_obstacles_for_layout,
     furniture_screen_spots,
     preview_placeholder_camera_xy,
     project_point,
@@ -417,6 +418,33 @@ def test_camera_override_rejects_high_furniture_in_sightline() -> None:
     )
 
     assert reason == "机位视线被高家具或结构件遮挡"
+
+
+def test_layout_camera_obstacle_uses_resolved_base_elevation() -> None:
+    item = FurnitureItem(
+        slot_id="room:fixture:0",
+        name="wall shelf",
+        role="storage",
+        x_mm=1000,
+        y_mm=1000,
+        width_mm=800,
+        depth_mm=300,
+        height_mm=500,
+        orientation_deg=0,
+        base_elevation_mm=900,
+    )
+    layout = FurnitureLayout(
+        room_id="room",
+        items=[item],
+        structure_hash="structure",
+        origin_world_x=0,
+        origin_world_y=0,
+    )
+
+    obstacle = camera_obstacles_for_layout(layout)[0]
+
+    assert obstacle.bottom_mm == 900
+    assert obstacle.top_mm == 1400
 
 
 def test_render_wireframe_l_shaped_room_has_black_lines() -> None:

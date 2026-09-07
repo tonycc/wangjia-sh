@@ -12,6 +12,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from shapely.geometry import Polygon
+
 from app.domains.design_assets.category_registry import (
     MountingMode,
     registry_category,
@@ -345,12 +347,45 @@ def allows_support_contact(first: FurnitureItem, second: FurnitureItem) -> bool:
     if first.mounting_mode == "tabletop" and first.support_slot_id == second.slot_id:
         first_base, _ = vertical_interval_mm(first)
         _, second_top = vertical_interval_mm(second)
-        return abs(first_base - second_top) <= VERTICAL_CONTACT_TOLERANCE_MM
+        return (
+            abs(first_base - second_top) <= VERTICAL_CONTACT_TOLERANCE_MM
+            and _support_footprint_covers(second, first)
+        )
     if second.mounting_mode == "tabletop" and second.support_slot_id == first.slot_id:
         second_base, _ = vertical_interval_mm(second)
         _, first_top = vertical_interval_mm(first)
-        return abs(second_base - first_top) <= VERTICAL_CONTACT_TOLERANCE_MM
+        return (
+            abs(second_base - first_top) <= VERTICAL_CONTACT_TOLERANCE_MM
+            and _support_footprint_covers(first, second)
+        )
     return False
+
+
+def _support_footprint_covers(support: FurnitureItem, item: FurnitureItem) -> bool:
+    """台面必须覆盖被支撑物的完整水平足迹，不能只靠一条边相交。"""
+
+    support_polygon = _horizontal_footprint(support)
+    item_polygon = _horizontal_footprint(item)
+    return support_polygon.buffer(VERTICAL_CONTACT_TOLERANCE_MM).covers(item_polygon)
+
+
+def _horizontal_footprint(item: FurnitureItem) -> Polygon:
+    theta = math.radians(item.orientation_deg)
+    normal_x, normal_y = math.cos(theta), math.sin(theta)
+    tangent_x, tangent_y = -normal_y, normal_x
+    half_width = item.width_mm / 2
+    half_depth = item.depth_mm / 2
+    return Polygon(
+        [
+            (
+                item.x_mm + normal_x * depth_sign * half_depth
+                + tangent_x * width_sign * half_width,
+                item.y_mm + normal_y * depth_sign * half_depth
+                + tangent_y * width_sign * half_width,
+            )
+            for depth_sign, width_sign in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+        ]
+    )
 
 
 def support_contact_is_valid(

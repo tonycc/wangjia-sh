@@ -13,6 +13,7 @@
 import hashlib
 import math
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
 from shapely.geometry import LineString, Point, Polygon
@@ -30,8 +31,10 @@ from app.domains.rendering.cp_sat_layout import (
     select_layout_candidates,
 )
 from app.domains.rendering.placement_rules import (
+    PlacementEvidence,
     PlacementResolutionError,
     allows_support_contact,
+    resolve_item_placement,
     support_contact_is_valid,
     validate_resolved_placement,
     vertical_interval_mm,
@@ -95,6 +98,32 @@ def _category_code_for_item(item: "FurnitureItem") -> str | None:
 
 def _category_is(item: "FurnitureItem", *category_codes: str) -> bool:
     return _category_code_for_item(item) in category_codes
+
+
+def _resolve_layout_item_placement(
+    item: "FurnitureItem",
+    *,
+    room_id: str,
+    placement_evidence_by_slot: Mapping[str, PlacementEvidence] | None,
+) -> "FurnitureItem":
+    """仅用显式证据解析安装合同，不把类别要求当成已确认事实。"""
+
+    evidence = (
+        placement_evidence_by_slot.get(item.slot_id)
+        if placement_evidence_by_slot is not None
+        else None
+    )
+    if evidence is None:
+        # 兼容旧布局的可选字段；既不补造安装结论，也不重解释历史冻结合同。
+        return item
+    try:
+        return resolve_item_placement(item, evidence)
+    except PlacementResolutionError as exc:
+        raise LayoutSolverError(
+            "LAYOUT_PLACEMENT_UNRESOLVED",
+            f"{item.name}({item.slot_id})安装合同无效: {exc.message}",
+            room_id=room_id,
+        ) from exc
 
 
 def _dimension_name_for_item(item: "FurnitureItem") -> str:
@@ -954,6 +983,7 @@ def solve_room_layout(
     deadline_monotonic: float | None = None,
     walls: list | None = None,
     structural_elements: list | None = None,
+    placement_evidence_by_slot: Mapping[str, PlacementEvidence] | None = None,
 ) -> FurnitureLayout:
     """使用 CP-SAT 主求解器生成布局；失败直接抛错，不回退旧启发式算法。"""
 
@@ -969,6 +999,7 @@ def solve_room_layout(
         kitchen_hint=kitchen_hint,
         model_dimensions_by_slot=model_dimensions_by_slot,
         deadline_monotonic=deadline_monotonic,
+        placement_evidence_by_slot=placement_evidence_by_slot,
     )
 
 
@@ -981,6 +1012,7 @@ def _solve_room_layout_heuristic(
     fixed_items: list[FurnitureItem] | None = None,
     kitchen_hint: tuple[float, float] | None = None,
     model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
+    placement_evidence_by_slot: Mapping[str, PlacementEvidence] | None = None,
 ) -> FurnitureLayout:
     """求解单房间家具布局。确定性:同输入同输出(catalog 顺序 + 最长锚墙 + 固定扫描)。
 
@@ -1012,6 +1044,14 @@ def _solve_room_layout_heuristic(
         polygon,
         model_dimensions_by_slot,
     )
+    current_fixed_items = [
+        _resolve_layout_item_placement(
+            item,
+            room_id=room.id,
+            placement_evidence_by_slot=placement_evidence_by_slot,
+        )
+        for item in current_fixed_items
+    ]
     fixed_by_slot = {item.slot_id: item for item in current_fixed_items}
 
     # 墙段从最长(锚墙)起顺序排列——确定性布局的基准
@@ -1185,6 +1225,11 @@ def _solve_room_layout_heuristic(
             depth_mm=item_depth,
             height_mm=item_height,
             orientation_deg=orientation,
+        )
+        item = _resolve_layout_item_placement(
+            item,
+            room_id=room.id,
+            placement_evidence_by_slot=placement_evidence_by_slot,
         )
         items.append(item)
         if category_code == "sofa":
@@ -1457,6 +1502,7 @@ def _solve_room_layout_cp_sat(
     kitchen_hint: tuple[float, float] | None = None,
     model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
     deadline_monotonic: float | None = None,
+    placement_evidence_by_slot: Mapping[str, PlacementEvidence] | None = None,
 ) -> FurnitureLayout:
     """Shapely 生成合法候选，CP-SAT 在全房间候选中选择总体最优组合。"""
 
@@ -1557,6 +1603,14 @@ def _solve_room_layout_cp_sat(
         model_dimensions_by_slot,
         forbidden_geometries=[*wall_body_geometries, *structural_geometries],
     )
+    resized_fixed_items = [
+        _resolve_layout_item_placement(
+            item,
+            room_id=room.id,
+            placement_evidence_by_slot=placement_evidence_by_slot,
+        )
+        for item in resized_fixed_items
+    ]
     fixed_by_slot = {item.slot_id: item for item in resized_fixed_items}
     wall_window = [False] * wall_count
     door_geometries: list[BaseGeometry] = []
@@ -1788,6 +1842,8 @@ def _solve_room_layout_cp_sat(
             drafts,
             room_key=room_key,
             area_m2=area_m2,
+            room_id=room.id,
+            placement_evidence_by_slot=placement_evidence_by_slot,
         )
 
     all_candidates = [
@@ -3488,6 +3544,8 @@ def _finalize_slot_candidates(
     *,
     room_key: str,
     area_m2: float,
+    room_id: str,
+    placement_evidence_by_slot: Mapping[str, PlacementEvidence] | None,
 ) -> list[_PlacementCandidate]:
     unique: dict[tuple, _CandidateDraft] = {}
     for draft in drafts:
@@ -3526,6 +3584,8 @@ def _finalize_slot_candidates(
             index,
             room_key=room_key,
             area_m2=area_m2,
+            room_id=room_id,
+            placement_evidence_by_slot=placement_evidence_by_slot,
         )
         for index, draft in enumerate(ordered)
     ]
@@ -3573,9 +3633,16 @@ def _placement_candidate_from_draft(
     *,
     room_key: str,
     area_m2: float,
+    room_id: str,
+    placement_evidence_by_slot: Mapping[str, PlacementEvidence] | None,
 ) -> _PlacementCandidate:
-    use_clearance = _item_use_clearance(
+    item = _resolve_layout_item_placement(
         draft.item,
+        room_id=room_id,
+        placement_evidence_by_slot=placement_evidence_by_slot,
+    )
+    use_clearance = _item_use_clearance(
+        item,
         draft.footprint,
         room_key=room_key,
         area_m2=area_m2,
@@ -3588,10 +3655,10 @@ def _placement_candidate_from_draft(
             candidate_id=f"{slot.slot_id}@{index}",
             slot_id=slot.slot_id,
             score=max(1, draft.score - index),
-            area_mm2=draft.item.width_mm * draft.item.depth_mm,
+            area_mm2=item.width_mm * item.depth_mm,
             requires_candidate_id=draft.requires_candidate_id,
         ),
-        item=draft.item,
+        item=item,
         footprint=draft.footprint,
         use_clearance=use_clearance,
         bounds=collision_geometry.bounds,
