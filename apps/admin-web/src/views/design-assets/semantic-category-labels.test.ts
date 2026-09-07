@@ -113,18 +113,54 @@ describe("filterSemanticCategories", () => {
         },
       ],
     },
+    {
+      code: "multi-context",
+      label: "多空间类别",
+      layout_category: null,
+      aliases: [],
+      enabled: true,
+      custom: false,
+      recommended_contexts: [
+        {
+          room_type_code: "study",
+          room_type_label: "书房",
+          zone_type_code: "office",
+          zone_type_label: "办公区",
+          priority: 10,
+        },
+        {
+          room_type_code: "living",
+          room_type_label: "客厅",
+          zone_type_code: "meeting",
+          zone_type_label: "会客区",
+          priority: 20,
+        },
+      ],
+    },
   ];
 
   it("filters by recommended room and zone while retaining the selected item", () => {
-    expect(filterSemanticCategories(categories, { roomTypeCode: "study" })).toHaveLength(1);
+    expect(
+      filterSemanticCategories(categories, { roomTypeCode: "study" }).map((item) => item.code),
+    ).toEqual(["desk", "multi-context"]);
     expect(filterSemanticCategories(categories, { zoneTypeCode: "office" })[0].code).toBe("desk");
     expect(
       filterSemanticCategories(categories, { roomTypeCode: "study", selectedCode: "sofa" })
         .map((item) => item.code),
-    ).toEqual(["sofa", "desk"]);
+    ).toEqual(["sofa", "desk", "multi-context"]);
   });
 
   it("searches aliases without changing the selected business value", () => {
     expect(filterSemanticCategories(categories, { keyword: "study-table" })[0].code).toBe("desk");
+  });
+
+  it("requires room and zone filters to match one recommendation pair", () => {
+    expect(
+      filterSemanticCategories(categories, { roomTypeCode: "study", zoneTypeCode: "meeting" }),
+    ).toEqual([]);
+    expect(
+      filterSemanticCategories(categories, { roomTypeCode: "study", zoneTypeCode: "office" })
+        .map((item) => item.code),
+    ).toEqual(["desk", "multi-context"]);
   });
 });

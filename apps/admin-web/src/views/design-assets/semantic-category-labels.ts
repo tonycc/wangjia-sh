@@ -46,11 +46,12 @@ export function filterSemanticCategories(
       || item.code.toLowerCase().includes(needle)
       || item.label.toLowerCase().includes(needle)
       || item.aliases.some((alias) => alias.toLowerCase().includes(needle));
-    const matchesRoom = !lookup.roomTypeCode
-      || contexts.some((context) => context.room_type_code === lookup.roomTypeCode);
-    const matchesZone = !lookup.zoneTypeCode
-      || contexts.some((context) => context.zone_type_code === lookup.zoneTypeCode);
-    return matchesKeyword && matchesRoom && matchesZone;
+    const matchesContext = !lookup.roomTypeCode && !lookup.zoneTypeCode
+      || contexts.some((context) => (
+        (!lookup.roomTypeCode || context.room_type_code === lookup.roomTypeCode)
+        && (!lookup.zoneTypeCode || context.zone_type_code === lookup.zoneTypeCode)
+      ));
+    return matchesKeyword && matchesContext;
   });
   const selected = categories.find((item) => item.code === lookup.selectedCode);
   if (selected && !filtered.some((item) => item.code === selected.code)) {

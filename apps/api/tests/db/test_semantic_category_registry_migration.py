@@ -8,8 +8,6 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from app.domains.design_assets.category_registry import registry_codes
-
 
 def _create_previous_schema(connection: sa.Connection) -> sa.Table:
     metadata = sa.MetaData()
@@ -86,15 +84,15 @@ def test_registry_migration_expands_and_repairs_global_snapshot(monkeypatch) -> 
         categories = _create_previous_schema(connection)
         _insert_snapshot(connection, categories)
 
-        _run_migration(connection, monkeypatch)
+        migration = _run_migration(connection, monkeypatch)
 
         rows = connection.execute(
             sa.select(categories.c.code, categories.c.label, categories.c.layout_category)
             .where(categories.c.tenant_id == "*")
             .order_by(categories.c.sort_order)
         ).all()
-        assert [row.code for row in rows] == list(registry_codes())
-        assert len(rows) == 40
+        assert [row.code for row in rows] == [row[0] for row in migration.FROZEN_SEED_ROWS]
+        assert len(rows) == len(migration.FROZEN_SEED_ROWS)
         assert next(row.label for row in rows if row.code == "dining") == "餐桌椅（历史）"
         assert (
             connection.scalar(
@@ -104,6 +102,54 @@ def test_registry_migration_expands_and_repairs_global_snapshot(monkeypatch) -> 
             )
             == 0
         )
+
+
+def test_registry_migration_uses_frozen_seed_snapshot(monkeypatch) -> None:
+    engine = sa.create_engine("sqlite:///:memory:")
+    with engine.begin() as connection:
+        categories = _create_previous_schema(connection)
+        _insert_snapshot(connection, categories)
+        runtime_registry = import_module("app.domains.design_assets.category_registry")
+        monkeypatch.setattr(
+            runtime_registry,
+            "registry_seed_rows",
+            lambda: (("runtime-only", "运行时变更", "runtime-only", [], 10),),
+        )
+
+        _run_migration(connection, monkeypatch)
+
+        codes = {
+            row.code
+            for row in connection.execute(
+                sa.select(categories.c.code).where(categories.c.tenant_id == "*")
+            ).all()
+        }
+        assert "runtime-only" not in codes
+        assert "bookshelf" in codes
+        assert len(codes) == 40
+
+
+def test_registry_migration_preserves_existing_global_status(monkeypatch) -> None:
+    engine = sa.create_engine("sqlite:///:memory:")
+    with engine.begin() as connection:
+        categories = _create_previous_schema(connection)
+        _insert_snapshot(connection, categories)
+        deleted_at = datetime.now(UTC)
+        connection.execute(
+            categories.update()
+            .where(sa.and_(categories.c.tenant_id == "*", categories.c.code == "sofa"))
+            .values(enabled=False, deleted_at=deleted_at)
+        )
+
+        _run_migration(connection, monkeypatch)
+
+        row = connection.execute(
+            sa.select(categories.c.enabled, categories.c.deleted_at).where(
+                sa.and_(categories.c.tenant_id == "*", categories.c.code == "sofa")
+            )
+        ).one()
+        assert row.enabled is False
+        assert row.deleted_at == deleted_at.replace(tzinfo=None)
 
 
 def test_registry_revision_fits_alembic_version_column() -> None:

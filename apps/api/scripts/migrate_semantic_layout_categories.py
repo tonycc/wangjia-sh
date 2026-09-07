@@ -63,6 +63,19 @@ def _category_target(raw_value: str) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _category_values(row: Any) -> set[str]:
+    values = {str(row.code).strip().lower()}
+    aliases = getattr(row, "aliases_json", []) or []
+    if isinstance(aliases, str):
+        try:
+            aliases = json.loads(aliases)
+        except json.JSONDecodeError:
+            aliases = []
+    if isinstance(aliases, list):
+        values.update(str(alias).strip().lower() for alias in aliases if str(alias).strip())
+    return values
+
+
 def build_tenant_migration_plan(
     category_rows: list[Any],
     assets: list[Any],
@@ -78,11 +91,19 @@ def build_tenant_migration_plan(
         for row in category_rows
         if row.tenant_id in {GLOBAL_TENANT_ID, tenant_id} and row.deleted_at is None
     }
+    tenant_owned_values = {
+        value
+        for row in category_rows
+        if row.tenant_id == tenant_id and row.deleted_at is None
+        for value in _category_values(row)
+    }
     asset_counts = Counter(str(asset.semantic_category).strip().lower() for asset in assets)
-    updates: list[dict[str, str]] = []
+    updates: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
     for asset in assets:
         raw = str(asset.semantic_category).strip().lower()
+        if raw in tenant_owned_values:
+            continue
         target, reason = _category_target(raw)
         if target is not None and target in visible_codes and target != raw:
             updates.append(
@@ -90,6 +111,8 @@ def build_tenant_migration_plan(
                     "asset_id": asset.id,
                     "old_semantic_category": raw,
                     "new_semantic_category": target,
+                    "old_version": int(asset.version),
+                    "new_version": int(asset.version) + 1,
                     "reason": reason or "explicit_mapping",
                 }
             )
@@ -159,19 +182,46 @@ def _apply_plan(db: Session, plan: dict[str, Any], *, actor_id: str) -> int:
     asset_ids = {item["asset_id"] for item in plan["planned_updates"]}
     if not asset_ids:
         return 0
-    assets = list(db.scalars(select(DesignAsset).where(DesignAsset.id.in_(asset_ids))).all())
+    assets = list(
+        db.scalars(
+            select(DesignAsset)
+            .where(
+                DesignAsset.tenant_id == plan["tenant_id"],
+                DesignAsset.id.in_(asset_ids),
+            )
+            .with_for_update()
+        ).all()
+    )
     by_id = {asset.id: asset for asset in assets}
+    validated: list[tuple[DesignAsset, dict[str, Any], int]] = []
     for item in plan["planned_updates"]:
         asset = by_id.get(item["asset_id"])
-        if asset is None or asset.semantic_category != item["old_semantic_category"]:
+        old_version = _required_manifest_version(item, "old_version")
+        new_version = _required_manifest_version(item, "new_version")
+        if new_version != old_version + 1:
+            raise RuntimeError(f"asset {item['asset_id']} has an invalid version transition")
+        if (
+            asset is None
+            or asset.semantic_category != item["old_semantic_category"]
+            or asset.version != old_version
+        ):
             raise RuntimeError(
                 f"asset {item['asset_id']} changed since dry-run; rerun the report before apply"
             )
+        validated.append((asset, item, new_version))
+    for asset, item, new_version in validated:
         asset.semantic_category = item["new_semantic_category"]
         asset.updated_at = now
         asset.updated_by = actor_id
-        asset.version += 1
+        asset.version = new_version
     return 0
+
+
+def _required_manifest_version(item: dict[str, Any], field: str) -> int:
+    value = item.get(field)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise RuntimeError(f"asset {item.get('asset_id')} recovery manifest lacks {field}")
+    return value
 
 
 def _restore_manifest(
@@ -184,27 +234,34 @@ def _restore_manifest(
     asset_ids = {str(item.get("asset_id")) for item in manifest}
     assets = list(
         db.scalars(
-            select(DesignAsset).where(
+            select(DesignAsset)
+            .where(
                 DesignAsset.tenant_id == tenant_id,
                 DesignAsset.id.in_(asset_ids),
             )
+            .with_for_update()
         ).all()
     )
     by_id = {asset.id: asset for asset in assets}
+    validated: list[tuple[DesignAsset, dict[str, Any], int]] = []
     for item in manifest:
         asset = by_id.get(str(item.get("asset_id")))
         expected = str(item.get("new_semantic_category") or "")
-        if asset is None or asset.semantic_category != expected:
+        old_version = _required_manifest_version(item, "old_version")
+        new_version = _required_manifest_version(item, "new_version")
+        if new_version != old_version + 1:
+            raise RuntimeError(f"asset {item.get('asset_id')} has an invalid version transition")
+        if asset is None or asset.semantic_category != expected or asset.version != new_version:
             raise RuntimeError(
                 f"asset {item.get('asset_id')} no longer matches the recovery precondition"
             )
+        validated.append((asset, item, new_version))
     now = datetime.now(UTC)
-    for item in manifest:
-        asset = by_id[str(item["asset_id"])]
+    for asset, item, new_version in validated:
         asset.semantic_category = str(item["old_semantic_category"])
         asset.updated_at = now
         asset.updated_by = actor_id
-        asset.version += 1
+        asset.version = new_version + 1
     return len(manifest)
 
 
