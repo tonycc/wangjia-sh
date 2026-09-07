@@ -1,6 +1,6 @@
 """Expand the semantic category catalog from the frozen registry.
 
-Revision ID: 260907_semantic_category_registry
+Revision ID: 260907_semcat_registry
 Revises: 260827_merge_layout_solver
 
 The previous semantic-category migration is intentionally kept as a historical
@@ -19,7 +19,7 @@ from alembic import op
 
 from app.domains.design_assets.category_registry import registry_seed_rows
 
-revision: str = "260907_semantic_category_registry"
+revision: str = "260907_semcat_registry"
 down_revision: str | None = "260827_merge_layout_solver"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

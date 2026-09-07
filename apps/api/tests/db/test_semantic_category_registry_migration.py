@@ -106,6 +106,12 @@ def test_registry_migration_expands_and_repairs_global_snapshot(monkeypatch) -> 
         )
 
 
+def test_registry_revision_fits_alembic_version_column() -> None:
+    migration = import_module("app.db.migrations.versions.260907_semantic_category_registry")
+
+    assert len(migration.revision) <= 32
+
+
 def test_registry_migration_rejects_tenant_alias_before_writing(monkeypatch) -> None:
     engine = sa.create_engine("sqlite:///:memory:")
     with engine.begin() as connection:

@@ -3,7 +3,7 @@
 
 默认只读输出单租户报告；``--apply`` 只允许执行已经明确的类别别名回填，
 不会播种全局目录、删除类别、修改空间信息或把未知模型标记为全空间适用。
-全局目录应先通过 Alembic 迁移 ``260907_semantic_category_registry`` 播种。
+全局目录应先通过 Alembic 迁移 ``260907_semcat_registry`` 播种。
 
 ```sh
 uv run python scripts/migrate_semantic_layout_categories.py --tenant-id <tenant-id>
