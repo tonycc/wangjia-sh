@@ -26,11 +26,35 @@ export function semanticCategoryDisplayLabel(item: DesignAssetSemanticCategory):
   const layoutNote = item.layout_category
     ? layoutCategoryDisplayLabel(item.layout_category)
     : null;
-  if (layoutNote && layoutNote !== item.label) {
+  if (layoutNote && layoutNote !== item.label && item.layout_category !== item.code) {
     return `${item.label} · ${layoutNote}`;
   }
   if (item.aliases.length > 0) {
     return `${item.label}（${item.aliases.join("/")}）`;
   }
   return item.label;
+}
+
+export function filterSemanticCategories(
+  categories: DesignAssetSemanticCategory[],
+  lookup: { keyword?: string; roomTypeCode?: string; zoneTypeCode?: string; selectedCode?: string },
+): DesignAssetSemanticCategory[] {
+  const needle = (lookup.keyword || "").trim().toLowerCase();
+  const filtered = categories.filter((item) => {
+    const contexts = item.recommended_contexts ?? [];
+    const matchesKeyword = !needle
+      || item.code.toLowerCase().includes(needle)
+      || item.label.toLowerCase().includes(needle)
+      || item.aliases.some((alias) => alias.toLowerCase().includes(needle));
+    const matchesRoom = !lookup.roomTypeCode
+      || contexts.some((context) => context.room_type_code === lookup.roomTypeCode);
+    const matchesZone = !lookup.zoneTypeCode
+      || contexts.some((context) => context.zone_type_code === lookup.zoneTypeCode);
+    return matchesKeyword && matchesRoom && matchesZone;
+  });
+  const selected = categories.find((item) => item.code === lookup.selectedCode);
+  if (selected && !filtered.some((item) => item.code === selected.code)) {
+    return [selected, ...filtered];
+  }
+  return filtered;
 }

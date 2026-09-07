@@ -19,74 +19,81 @@ from app.domains.design_assets.category_registry import (
     ZONE_TYPE_BY_CODE,
     normalize_registry_category,
     registry_category,
+    registry_codes,
+    registry_seed_rows,
 )
 from app.domains.design_assets.models import DesignAssetSemanticCategory
 
 SEMANTIC_CATEGORY_CATALOG_VERSION = "design-asset-semantic-categories-v2"
 
 # 受控布局词汇（StyleKit/场景编译的空间语义），不开放自定义。
-LAYOUT_CATEGORIES: tuple[str, ...] = (
-    "sofa",
-    "chair",
-    "coffee_table",
-    "table",
-    "tv_stand",
-    "bed",
-    "nightstand",
-    "wardrobe",
-    "dining",
-    "sideboard",
-    "vanity",
-    "lighting",
-    "toilet",
-)
+LAYOUT_CATEGORIES: tuple[str, ...] = registry_codes()
 LAYOUT_CATEGORY_CODES = frozenset(LAYOUT_CATEGORIES)
 
 GLOBAL_TENANT_ID = DesignAssetSemanticCategory.GLOBAL_TENANT_ID
 
 # (code, label, layout_category, aliases, sort_order)
-GLOBAL_CATEGORY_SEED: tuple[tuple[str, str, str, list[str], int], ...] = (
-    ("sofa", "沙发", "sofa", [], 10),
-    ("chair", "椅子", "chair", [], 20),
-    ("coffee_table", "茶几", "coffee_table", [], 30),
-    ("table", "桌类（通用）", "table", [], 40),
-    ("tv_stand", "电视柜", "tv_stand", [], 50),
-    ("bed", "床", "bed", [], 60),
-    ("nightstand", "床头柜", "nightstand", [], 70),
-    ("wardrobe", "衣柜", "wardrobe", ["closet"], 80),
-    ("dining", "餐桌椅", "dining", [], 90),
-    ("sideboard", "餐边柜", "sideboard", [], 100),
-    ("vanity", "浴室柜", "vanity", [], 110),
-    ("lighting", "灯具", "lighting", ["lamp"], 120),
-    ("toilet", "马桶", "toilet", ["bathroom"], 130),
-)
+GLOBAL_CATEGORY_SEED = registry_seed_rows()
+
+
+def pending_global_seed_conflicts(db: Session) -> dict[str, dict[str, list[str]]]:
+    """返回会被新增全局 code/alias 遮蔽的租户值，供迁移与报告共用。"""
+
+    tenant_owners: dict[str, set[str]] = {}
+    for row in db.scalars(
+        select(DesignAssetSemanticCategory).where(
+            DesignAssetSemanticCategory.tenant_id != GLOBAL_TENANT_ID
+        )
+    ).all():
+        for value in (row.code, *(row.aliases_json or [])):
+            normalized = str(value).strip().lower()
+            if normalized:
+                tenant_owners.setdefault(normalized, set()).add(row.code)
+
+    registry_owners: dict[str, set[str]] = {}
+    for code, _label, _layout, aliases, _sort_order in GLOBAL_CATEGORY_SEED:
+        for value in (code, *aliases):
+            normalized = str(value).strip().lower()
+            if normalized:
+                registry_owners.setdefault(normalized, set()).add(code)
+
+    return {
+        value: {
+            "registry_codes": sorted(registry_owners[value]),
+            "existing_tenant_codes": sorted(tenant_owners[value]),
+        }
+        for value in sorted(tenant_owners.keys() & registry_owners.keys())
+    }
 
 
 def seed_global_categories(db: Session) -> None:
-    """播种全局类别（migration 与测试建库共用，幂等）。"""
+    """播种并校正全局类别（migration 与测试建库共用，幂等）。"""
+    conflicts = pending_global_seed_conflicts(db)
+    if conflicts:
+        raise ValueError(f"global semantic category seed conflicts: {conflicts}")
+
     existing = {
-        row.code
+        row.code: row
         for row in db.scalars(
-            select(DesignAssetSemanticCategory.code).where(
+            select(DesignAssetSemanticCategory).where(
                 DesignAssetSemanticCategory.tenant_id == GLOBAL_TENANT_ID
             )
         ).all()
     }
     for code, label, layout_category, aliases, sort_order in GLOBAL_CATEGORY_SEED:
-        if code in existing:
-            continue
-        db.add(
-            DesignAssetSemanticCategory(
+        row = existing.get(code)
+        if row is None:
+            row = DesignAssetSemanticCategory(
                 id=f"semantic-category-{code}",
                 tenant_id=GLOBAL_TENANT_ID,
                 code=code,
-                label=label,
-                layout_category=layout_category,
-                aliases_json=aliases,
-                enabled=True,
-                sort_order=sort_order,
             )
-        )
+            db.add(row)
+        row.label = label
+        row.layout_category = layout_category
+        row.aliases_json = aliases
+        row.enabled = True
+        row.sort_order = sort_order
     db.flush()
 
 

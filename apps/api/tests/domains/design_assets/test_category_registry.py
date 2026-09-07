@@ -8,6 +8,7 @@ from app.domains.design_assets.category_registry import (
     LEGACY_CONTROLLED_CATEGORY_CODES,
     LEGACY_FURNITURE_NAME_TO_CATEGORY,
     registry_codes,
+    registry_seed_rows,
     validate_category_registry,
     validate_compatibility_projection,
 )
@@ -24,6 +25,8 @@ def test_registry_has_frozen_baseline_shape() -> None:
     assert not validate_category_registry()
     assert tuple(CATEGORY_BY_CODE) == registry_codes()
     assert CATEGORY_BY_CODE["wall_lamp"].placement_profile == "wall_mount"
+    assert len(registry_seed_rows()) == len(CATEGORY_REGISTRY)
+    assert all(row[2] == row[0] for row in registry_seed_rows())
 
 
 def test_existing_furniture_catalog_is_fully_mapped_for_audit() -> None:

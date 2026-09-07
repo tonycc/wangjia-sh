@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { DesignAssetSemanticCategory } from "../../api/client";
 import {
+  filterSemanticCategories,
   layoutCategoryDisplayLabel,
   semanticCategoryDisplayLabel,
 } from "./semantic-category-labels";
@@ -56,10 +57,74 @@ describe("semanticCategoryDisplayLabel", () => {
     };
     expect(semanticCategoryDisplayLabel(item)).toBe("书架（置物架/bookcase）");
   });
+
+  it("uses the category label for a built-in same-code projection", () => {
+    const item: DesignAssetSemanticCategory = {
+      code: "desk",
+      label: "书桌",
+      layout_category: "desk",
+      aliases: [],
+      enabled: true,
+      custom: false,
+    };
+    expect(semanticCategoryDisplayLabel(item)).toBe("书桌");
+  });
 });
 
 describe("layoutCategoryDisplayLabel", () => {
   it("returns known layout labels", () => {
     expect(layoutCategoryDisplayLabel("tv_stand")).toBe("矮柜（电视柜/斗柜/地柜）");
+  });
+});
+
+describe("filterSemanticCategories", () => {
+  const categories: DesignAssetSemanticCategory[] = [
+    {
+      code: "desk",
+      label: "书桌",
+      layout_category: "desk",
+      aliases: ["study-table"],
+      enabled: true,
+      custom: false,
+      recommended_contexts: [
+        {
+          room_type_code: "study",
+          room_type_label: "书房",
+          zone_type_code: "office",
+          zone_type_label: "办公区",
+          priority: 10,
+        },
+      ],
+    },
+    {
+      code: "sofa",
+      label: "沙发",
+      layout_category: "sofa",
+      aliases: [],
+      enabled: true,
+      custom: false,
+      recommended_contexts: [
+        {
+          room_type_code: "living",
+          room_type_label: "客厅",
+          zone_type_code: "meeting",
+          zone_type_label: "会客区",
+          priority: 10,
+        },
+      ],
+    },
+  ];
+
+  it("filters by recommended room and zone while retaining the selected item", () => {
+    expect(filterSemanticCategories(categories, { roomTypeCode: "study" })).toHaveLength(1);
+    expect(filterSemanticCategories(categories, { zoneTypeCode: "office" })[0].code).toBe("desk");
+    expect(
+      filterSemanticCategories(categories, { roomTypeCode: "study", selectedCode: "sofa" })
+        .map((item) => item.code),
+    ).toEqual(["sofa", "desk"]);
+  });
+
+  it("searches aliases without changing the selected business value", () => {
+    expect(filterSemanticCategories(categories, { keyword: "study-table" })[0].code).toBe("desk");
   });
 });

@@ -198,14 +198,10 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
             "appearance_ref",
         ]
 
-        category_response = client.get(
-            "/api/v1/admin/design-assets/semantic-categories"
-        )
+        category_response = client.get("/api/v1/admin/design-assets/semantic-categories")
         assert category_response.status_code == 200
         category_catalog = category_response.json()
-        assert category_catalog["schema_version"] == (
-            "design-asset-semantic-categories-v2"
-        )
+        assert category_catalog["schema_version"] == ("design-asset-semantic-categories-v2")
         assert {item["code"] for item in category_catalog["categories"]} >= {
             "chair",
             "coffee_table",
@@ -609,7 +605,7 @@ def test_semantic_category_crud_routes() -> None:
         created = client.post(
             "/api/v1/admin/design-assets/semantic-categories",
             json={
-                "code": "bookshelf",
+                "code": "custom_bookshelf",
                 "label": "书架",
                 "layout_category": "sideboard",
                 "aliases": ["bookcase", "置物架"],
@@ -629,7 +625,7 @@ def test_semantic_category_crud_routes() -> None:
 
         duplicate = client.post(
             "/api/v1/admin/design-assets/semantic-categories",
-            json={"code": "bookshelf", "label": "书架"},
+            json={"code": "custom_bookshelf", "label": "书架"},
         )
         assert duplicate.status_code == 409
 
@@ -646,7 +642,7 @@ def test_semantic_category_crud_routes() -> None:
         assert bad_layout.status_code == 422
 
         catalog = client.get("/api/v1/admin/design-assets/semantic-categories").json()
-        custom = next(item for item in catalog["categories"] if item["code"] == "bookshelf")
+        custom = next(item for item in catalog["categories"] if item["code"] == "custom_bookshelf")
         assert custom["aliases"] == ["bookcase", "置物架"]
 
         # 自定义类别可用于创建资产；别名同样可用
@@ -655,10 +651,10 @@ def test_semantic_category_crud_routes() -> None:
             json={"name": "三层书架", "semantic_category": "bookcase"},
         )
         assert asset.status_code == 201
-        assert asset.json()["semantic_category"] == "bookshelf"
+        assert asset.json()["semantic_category"] == "custom_bookshelf"
 
         updated = client.patch(
-            "/api/v1/admin/design-assets/semantic-categories/bookshelf",
+            "/api/v1/admin/design-assets/semantic-categories/custom_bookshelf",
             json={"label": "组合书架", "aliases": ["bookcase"]},
         )
         assert updated.status_code == 200
@@ -674,7 +670,7 @@ def test_semantic_category_crud_routes() -> None:
 
         # 使用中的类别不可删除
         in_use_delete = client.delete(
-            "/api/v1/admin/design-assets/semantic-categories/bookshelf"
+            "/api/v1/admin/design-assets/semantic-categories/custom_bookshelf"
         )
         assert in_use_delete.status_code == 409
 

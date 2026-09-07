@@ -1082,6 +1082,18 @@ export interface DesignAssetSemanticCategory {
   aliases: string[];
   enabled: boolean;
   custom: boolean;
+  recommended_contexts?: DesignAssetRecommendedContext[];
+  recommendation_source?: "system_registry" | "layout_category_mapping" | "none";
+  recommendation_status?: "provided" | "unmapped";
+  recommendation_version?: string | null;
+}
+
+export interface DesignAssetRecommendedContext {
+  room_type_code: string;
+  room_type_label: string;
+  zone_type_code: string | null;
+  zone_type_label: string | null;
+  priority: number;
 }
 
 export interface DesignAssetSemanticCategoryCatalog {

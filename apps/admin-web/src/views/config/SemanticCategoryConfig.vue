@@ -2,9 +2,9 @@
   <div class="category-panel content-panel">
     <div class="panel-heading">
       <div>
-        <div class="panel-title">语义类别</div>
+        <div class="panel-title">物品类别</div>
         <div class="status-note">
-          设计资产的分类目录。全局类别内置不可改；可新增自定义类别并绑定布局类别以参与场景匹配。
+          设计资产的唯一分类目录。系统内置类别不可改；租户自定义类别可在高级设置中关联标准类别。
         </div>
       </div>
     </div>
@@ -26,7 +26,7 @@
         style="width: 240px"
       />
       <el-button v-if="canWrite" type="primary" @click="openCreate">
-        新建语义类别
+        新建物品类别
       </el-button>
     </div>
 
@@ -46,12 +46,28 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="布局类别">
+      <el-table-column label="标准类别">
         <template #default="{ row }">
           <el-tag v-if="row.layout_category" size="small" effect="plain" disable-transitions>
             {{ layoutCategoryLabel(row.layout_category) }}
           </el-tag>
           <span v-else class="muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="推荐空间" min-width="220">
+        <template #default="{ row }">
+          <div v-if="row.recommended_contexts?.length" class="recommendation-cell">
+            <el-tag
+              v-for="context in row.recommended_contexts"
+              :key="`${context.room_type_code}-${context.zone_type_code || 'room'}`"
+              size="small"
+              effect="plain"
+              disable-transitions
+            >
+              {{ context.room_type_label }}<span v-if="context.zone_type_label"> · {{ context.zone_type_label }}</span>
+            </el-tag>
+          </div>
+          <span v-else class="muted">{{ recommendationStatusLabel(row) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="来源">
@@ -62,7 +78,7 @@
             :type="row.custom ? 'warning' : 'info'"
             disable-transitions
           >
-            {{ row.custom ? "自定义" : "全局" }}
+            {{ row.custom ? "租户自定义" : "系统内置" }}
           </el-tag>
         </template>
       </el-table-column>
@@ -96,12 +112,12 @@
       </el-table-column>
     </el-table>
     <div class="table-footer">
-      <span class="footer-total">共 {{ categories.length }} 个类别 · 全局类别不可编辑</span>
+      <span class="footer-total">共 {{ categories.length }} 个类别 · 系统内置类别不可编辑</span>
     </div>
 
     <el-dialog
       v-model="dialogVisible"
-      :title="editingCode ? '编辑语义类别' : '新建语义类别'"
+      :title="editingCode ? '编辑物品类别' : '新建物品类别'"
       width="520px"
       destroy-on-close
     >
@@ -117,22 +133,29 @@
         <el-form-item label="显示名称" required>
           <el-input v-model="form.label" placeholder="如 书架" />
         </el-form-item>
-        <el-form-item label="布局类别">
-          <el-select v-model="form.layout_category" clearable placeholder="选择布局类别（用于场景匹配）">
-            <el-option
-              v-for="item in layoutCategoryOptions"
-              :key="item.code"
-              :label="item.label"
-              :value="item.code"
-            />
-          </el-select>
-          <div class="field-hint">
-            决定该类别在场景中按哪种家具匹配；不选则只能按名称精确匹配。
-          </div>
-        </el-form-item>
+        <el-collapse v-model="advancedOpen" class="advanced-settings">
+          <el-collapse-item title="高级设置" name="category-advanced">
+            <el-form-item label="标准类别关联">
+              <el-select v-model="form.layout_category" clearable placeholder="可选：选择标准类别">
+                <el-option
+                  v-for="item in layoutCategoryOptions"
+                  :key="item.code"
+                  :label="item.label"
+                  :value="item.code"
+                />
+              </el-select>
+              <div class="field-hint">
+                可选关联用于场景匹配；清空会显式取消关联，不影响自定义类别的人工维护。
+              </div>
+            </el-form-item>
+          </el-collapse-item>
+        </el-collapse>
+        <div v-if="!form.layout_category" class="field-hint unmapped-note">
+          尚未关联标准类别；类别仍可用于人工资产维护，但不会获得标准类别推荐。
+        </div>
         <el-form-item label="别名">
           <el-input v-model="form.aliasesText" placeholder="多个别名用逗号分隔，如 bookcase,置物架" />
-          <div class="field-hint">资产创建或名称匹配时，别名等价于类别编码。</div>
+          <div class="field-hint">资产创建或查找时，别名可作为类别输入；系统推荐空间仅供只读参考。</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -175,6 +198,7 @@ const layoutCategoryOptions = ref<{ code: string; label: string }[]>([]);
 const dialogVisible = ref(false);
 const editingCode = ref("");
 const formError = ref("");
+const advancedOpen = ref<string[]>([]);
 const form = reactive({
   code: "",
   label: "",
@@ -199,15 +223,22 @@ function layoutCategoryLabel(code: string) {
   return layoutCategoryDisplayLabel(code);
 }
 
+function recommendationStatusLabel(row: DesignAssetSemanticCategory) {
+  if (row.recommendation_status === "unmapped") return "未关联标准类别，暂无推荐";
+  if (row.recommendation_source === "layout_category_mapping") return "沿用标准类别推荐";
+  return "暂无空间推荐";
+}
+
 async function load() {
   loading.value = true;
   errorMessage.value = "";
   try {
     const catalog = await getDesignAssetSemanticCategories();
     categories.value = catalog.categories;
+    const categoryLabels = new Map(catalog.categories.map((item) => [item.code, item.label]));
     layoutCategoryOptions.value = catalog.layout_categories.map((code) => ({
       code,
-      label: LAYOUT_LABELS[code] || code,
+      label: categoryLabels.get(code) || LAYOUT_LABELS[code] || code,
     }));
   } catch (error) {
     errorMessage.value = getErrorMessage(error, "加载语义类别失败");
@@ -223,6 +254,7 @@ function openCreate() {
   form.layout_category = null;
   form.aliasesText = "";
   formError.value = "";
+  advancedOpen.value = [];
   dialogVisible.value = true;
 }
 
@@ -233,6 +265,7 @@ function openEdit(row: DesignAssetSemanticCategory) {
   form.layout_category = row.layout_category;
   form.aliasesText = row.aliases.join(",");
   formError.value = "";
+  advancedOpen.value = row.layout_category ? ["category-advanced"] : [];
   dialogVisible.value = true;
 }
 
@@ -337,6 +370,22 @@ defineExpose({ load });
   font-size: var(--font-size-caption);
   line-height: 1.5;
   color: var(--color-text-muted);
+}
+
+.recommendation-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.advanced-settings {
+  margin: 4px 0 12px;
+  border-top: 1px solid var(--color-border-light);
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.unmapped-note {
+  margin: -4px 0 12px;
 }
 
 .action-buttons {

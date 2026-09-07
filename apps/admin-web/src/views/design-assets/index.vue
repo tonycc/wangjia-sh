@@ -33,7 +33,7 @@
         <el-select
           v-model="category"
           clearable
-          placeholder="语义类别"
+          placeholder="物品类别"
           size="small"
           style="width: 150px"
           @change="applyFilters"
@@ -78,7 +78,7 @@
           class="create-button"
           type="primary"
           size="small"
-          @click="createVisible = true"
+          @click="openCreateDialog"
         >
           新建设计资产
         </el-button>
@@ -250,16 +250,53 @@
         <el-form-item label="名称" required>
           <el-input v-model="form.name" placeholder="请输入资产名称" />
         </el-form-item>
-        <el-form-item label="语义类别" required>
+        <el-form-item label="物品类别" required>
+          <div class="category-lookup">
+            <el-input
+              v-model="categoryLookupKeyword"
+              clearable
+              placeholder="搜索名称、编码或别名"
+              size="small"
+            />
+            <el-select v-model="roomLookup" clearable placeholder="全部空间" size="small">
+              <el-option
+                v-for="item in recommendedRoomOptions"
+                :key="item.code"
+                :label="item.label"
+                :value="item.code"
+              />
+            </el-select>
+            <el-select v-model="zoneLookup" clearable placeholder="全部功能区" size="small">
+              <el-option
+                v-for="item in recommendedZoneOptions"
+                :key="item.code"
+                :label="item.label"
+                :value="item.code"
+              />
+            </el-select>
+            <el-button link type="primary" size="small" @click="viewAllCategories">
+              查看全部
+            </el-button>
+          </div>
+          <div v-if="selectedCategoryOutsideLookup" class="field-hint lookup-warning">
+            已选类别不符合当前查找条件，仍保留选择；清除条件或点击“查看全部”可恢复。
+          </div>
+          <el-alert
+            v-if="!filteredEnabledCategories.length"
+            class="lookup-empty"
+            title="当前查找没有结果，可点击“查看全部”恢复完整目录"
+            type="info"
+            :closable="false"
+          />
           <el-select
             v-model="form.semantic_category"
             data-field="semantic-category"
             filterable
-            placeholder="请选择语义类别"
+            placeholder="请选择物品类别"
             style="width: 100%"
           >
             <el-option
-              v-for="item in enabledCategories"
+              v-for="item in filteredEnabledCategories"
               :key="item.code"
               :label="semanticCategoryDisplayLabel(item)"
               :value="item.code"
@@ -302,7 +339,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";
 import {
@@ -323,7 +360,10 @@ import {
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
 import { preflightDesignAssetSourceFile } from "./source-file-preflight";
-import { semanticCategoryDisplayLabel } from "./semantic-category-labels";
+import {
+  filterSemanticCategories,
+  semanticCategoryDisplayLabel,
+} from "./semantic-category-labels";
 import {
   assetStatusClass,
   assetStatusLabel,
@@ -347,6 +387,9 @@ const errorMessage = ref("");
 const formError = ref("");
 const formNotice = ref("");
 const uploadStage = ref("");
+const categoryLookupKeyword = ref("");
+const roomLookup = ref("");
+const zoneLookup = ref("");
 const keyword = ref("");
 const category = ref("");
 const derivationFilter = ref("");
@@ -388,6 +431,47 @@ const canPublish = computed(() => identity.hasPermission("design_asset:publish")
 const enabledCategories = computed(() =>
   semanticCategories.value.filter((item) => item.enabled),
 );
+const recommendedRoomOptions = computed(() => {
+  const options = new Map<string, string>();
+  for (const category of enabledCategories.value) {
+    for (const context of category.recommended_contexts ?? []) {
+      options.set(context.room_type_code, context.room_type_label);
+    }
+  }
+  return [...options.entries()]
+    .map(([code, label]) => ({ code, label }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+});
+const recommendedZoneOptions = computed(() => {
+  const options = new Map<string, string>();
+  for (const category of enabledCategories.value) {
+    for (const context of category.recommended_contexts ?? []) {
+      if ((!roomLookup.value || context.room_type_code === roomLookup.value) && context.zone_type_code) {
+        options.set(context.zone_type_code, context.zone_type_label || context.zone_type_code);
+      }
+    }
+  }
+  return [...options.entries()]
+    .map(([code, label]) => ({ code, label }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+});
+const filteredEnabledCategories = computed(() => {
+  return filterSemanticCategories(enabledCategories.value, {
+    keyword: categoryLookupKeyword.value,
+    roomTypeCode: roomLookup.value,
+    zoneTypeCode: zoneLookup.value,
+    selectedCode: form.value.semantic_category,
+  });
+});
+const selectedCategoryOutsideLookup = computed(() => {
+  const selected = form.value.semantic_category;
+  if (!selected) return false;
+  return !filterSemanticCategories(enabledCategories.value, {
+    keyword: categoryLookupKeyword.value,
+    roomTypeCode: roomLookup.value,
+    zoneTypeCode: zoneLookup.value,
+  }).some((item) => item.code === selected);
+});
 const categoryOptions = computed(() => {
   const options = new Map(
     semanticCategories.value
@@ -477,6 +561,17 @@ function resetFilters() {
   styleFilter.value = "";
 }
 
+function viewAllCategories() {
+  categoryLookupKeyword.value = "";
+  roomLookup.value = "";
+  zoneLookup.value = "";
+}
+
+function openCreateDialog() {
+  viewAllCategories();
+  createVisible.value = true;
+}
+
 function countFor(status: string) {
   return status ? assets.value.filter((item) => item.status === status).length : assets.value.length;
 }
@@ -520,7 +615,18 @@ function resetCreateForm() {
   formError.value = "";
   formNotice.value = "";
   uploadStage.value = "";
+  viewAllCategories();
 }
+
+watch(roomLookup, (roomCode) => {
+  if (
+    zoneLookup.value
+    && !recommendedZoneOptions.value.some((item) => item.code === zoneLookup.value)
+  ) {
+    zoneLookup.value = "";
+  }
+  if (!roomCode) zoneLookup.value = "";
+});
 
 function validateCreateForm(): File | null {
   if (!form.value.name.trim() || !form.value.semantic_category) {
@@ -753,6 +859,23 @@ onMounted(load);
   line-height: 1.5;
 }
 
+.category-lookup {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 132px 132px auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.lookup-warning {
+  margin-bottom: 8px;
+  color: var(--color-warning);
+}
+
+.lookup-empty {
+  margin-bottom: 8px;
+}
+
 .derived-field-hint {
   margin: 0 0 var(--spacing-card);
   color: var(--color-text-secondary);
@@ -763,5 +886,11 @@ onMounted(load);
 .design-asset-create-dialog :deep(.el-dialog__body) {
   padding-top: 4px;
   padding-bottom: 8px;
+}
+
+@media (max-width: 720px) {
+  .category-lookup {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }
 </style>

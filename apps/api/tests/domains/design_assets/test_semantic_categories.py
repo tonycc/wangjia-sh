@@ -7,10 +7,13 @@ from sqlalchemy.orm import sessionmaker
 from app.db.base import Base
 from app.domains.design_assets.models import DesignAssetSemanticCategory
 from app.domains.design_assets.semantic_categories import (
+    GLOBAL_CATEGORY_SEED,
     GLOBAL_TENANT_ID,
     LAYOUT_CATEGORY_CODES,
     normalize_semantic_category,
+    pending_global_seed_conflicts,
     resolve_category,
+    seed_global_categories,
     semantic_category_catalog_document,
 )
 
@@ -66,6 +69,43 @@ def test_catalog_projects_registry_recommendations_from_one_source(tmp_path) -> 
     assert sofa["recommendation_status"] == "provided"
     assert {item["room_type_code"] for item in sofa["recommended_contexts"]} >= {"living"}
     assert sofa["recommendation_version"]
+    db.close()
+
+
+def test_global_seed_uses_all_registry_categories_and_repairs_snapshot(tmp_path) -> None:
+    db = _session(tmp_path)
+
+    seed_global_categories(db)
+
+    rows = db.query(DesignAssetSemanticCategory).filter_by(tenant_id=GLOBAL_TENANT_ID).all()
+    assert {row.code for row in rows} == {row[0] for row in GLOBAL_CATEGORY_SEED}
+    dining = next(row for row in rows if row.code == "dining")
+    assert dining.label == "餐桌椅（历史）"
+    assert dining.layout_category == "dining"
+    assert not pending_global_seed_conflicts(db)
+    db.close()
+
+
+def test_global_seed_rejects_tenant_code_or_alias_conflict(tmp_path) -> None:
+    db = _session(tmp_path)
+    db.add(
+        DesignAssetSemanticCategory(
+            id="custom-desk",
+            tenant_id="tenant",
+            code="custom-desk",
+            label="自定义桌",
+            layout_category=None,
+            aliases_json=["desk"],
+            enabled=True,
+            sort_order=1000,
+        )
+    )
+    db.commit()
+
+    with pytest.raises(ValueError, match="global semantic category seed conflicts"):
+        seed_global_categories(db)
+    db.rollback()
+    assert pending_global_seed_conflicts(db)["desk"]["existing_tenant_codes"] == ["custom-desk"]
     db.close()
 
 

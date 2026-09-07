@@ -655,6 +655,15 @@ def registry_codes() -> tuple[str, ...]:
     return tuple(item.code for item in CATEGORY_REGISTRY)
 
 
+def registry_seed_rows() -> tuple[tuple[str, str, str, list[str], int], ...]:
+    """返回数据库全局类别种子投影；layout_category 与标准 code 同码。"""
+
+    return tuple(
+        (item.code, item.label, item.code, list(item.aliases), (index + 1) * 10)
+        for index, item in enumerate(CATEGORY_REGISTRY)
+    )
+
+
 def validate_compatibility_projection(codes: Iterable[str]) -> tuple[str, ...]:
     """校验旧 ``layout_categories`` 投影中的编码是否来自唯一注册表。"""
 
