@@ -389,6 +389,8 @@ def placement_matrix(
     orientation_deg: float,
     world_x_m: float,
     world_z_m: float,
+    world_y_m: float = 0.0,
+    model_min_y_m: float = 0.0,
     scale_xyz: tuple[float, float, float] = (1.0, 1.0, 1.0),
     default_orientation_deg: float = 0.0,
 ) -> np.ndarray:
@@ -401,7 +403,8 @@ def placement_matrix(
     1) ``R_default``：资产 ``default_orientation_deg``（绕 +Y），先校正模型正面
     2) ``S``：分轴缩放（贴合布局 width/depth/height_mm；包围盒须在 R_default 之后量）
     3) ``R_layout``：``rotY(90° - orientation_deg)``，布局朝向
-    4) ``T``：平移到 ``(world_x_m, 0, world_z_m)``
+    4) ``T``：平移到 ``(world_x_m, world_y_m, world_z_m)``，并用
+       ``model_min_y_m`` 把非底面原点的模型底部对齐到 ``world_y_m``
 
     世界系 (x东, 高度, y北)。不再乘 source_to_canonical——源→canonical 归一在
     派生阶段一次性完成，渲染侧重复应用会把缩放/位移/轴转换执行两次。
@@ -432,7 +435,7 @@ def placement_matrix(
     translation = np.array(
         [
             [1.0, 0.0, 0.0, world_x_m],
-            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, world_y_m - sy * model_min_y_m],
             [0.0, 0.0, 1.0, world_z_m],
             [0.0, 0.0, 0.0, 1.0],
         ],

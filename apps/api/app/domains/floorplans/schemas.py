@@ -216,6 +216,16 @@ class FurnitureItemView(BaseModel):
     depth_mm: int
     height_mm: int
     orientation_deg: float
+    required_category: str | None = None
+    room_type_code: str | None = None
+    zone_id: str | None = None
+    zone_type_code: str | None = None
+    spatial_context_hash: str | None = None
+    mounting_mode: str | None = None
+    base_elevation_mm: float | None = None
+    support_slot_id: str | None = None
+    placement_profile: str | None = None
+    placement_rule_version: str | None = None
 
 
 class LayoutSkippedItemView(BaseModel):

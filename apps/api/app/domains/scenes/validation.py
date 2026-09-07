@@ -11,6 +11,11 @@ from pydantic import BaseModel
 
 from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
+from app.domains.rendering.placement_rules import (
+    VERTICAL_CONTACT_TOLERANCE_MM,
+    PlacementResolutionError,
+    validate_resolved_placement,
+)
 from app.domains.rendering.viewport_contract import (
     CAMERA_VIEWPORT_CONTRACT_VERSION,
     validate_camera_viewport_contract,
@@ -436,6 +441,31 @@ def validate_scene_spec(spec: SceneSpec) -> None:
         _positive(f"furniture[{item.slot_id}].width_mm", item.width_mm)
         _positive(f"furniture[{item.slot_id}].depth_mm", item.depth_mm)
         _positive(f"furniture[{item.slot_id}].height_mm", item.height_mm)
+        if any(
+            value is not None
+            for value in (
+                item.mounting_mode,
+                item.base_elevation_mm,
+                item.support_slot_id,
+                item.placement_profile,
+                item.placement_rule_version,
+            )
+        ):
+            try:
+                validate_resolved_placement(
+                    item.required_category,
+                    mounting_mode=item.mounting_mode,
+                    base_elevation_mm=item.base_elevation_mm,
+                    height_mm=item.height_mm,
+                    support_slot_id=item.support_slot_id,
+                    placement_profile=item.placement_profile,
+                    placement_rule_version=item.placement_rule_version,
+                )
+            except PlacementResolutionError as exc:
+                raise SceneSpecValidationError(
+                    "invalid_placement_contract",
+                    f"furniture[{item.slot_id}]: {exc.message}",
+                ) from exc
         expected_world_x = origin_x + item.x_mm
         expected_world_z = origin_y + item.y_mm
         if not _approx_eq(item.world_x_mm, expected_world_x) or not _approx_eq(
@@ -447,6 +477,25 @@ def validate_scene_spec(spec: SceneSpec) -> None:
                     f"furniture[{item.slot_id}] world=({item.world_x_mm}, {item.world_z_mm}) "
                     f"!= local+origin=({expected_world_x}, {expected_world_z})"
                 ),
+            )
+
+    furniture_by_slot = {item.slot_id: item for item in spec.design.furniture_instances}
+    for item in spec.design.furniture_instances:
+        if item.mounting_mode != "tabletop":
+            continue
+        support = furniture_by_slot.get(item.support_slot_id or "")
+        if support is None or support.slot_id == item.slot_id:
+            raise SceneSpecValidationError(
+                "invalid_placement_support",
+                f"furniture[{item.slot_id}] 台面支撑 slot 不存在或指向自身",
+            )
+        item_base = float(item.base_elevation_mm or 0.0)
+        support_base = float(support.base_elevation_mm or 0.0)
+        support_top = support_base + float(support.height_mm)
+        if abs(item_base - support_top) > VERTICAL_CONTACT_TOLERANCE_MM:
+            raise SceneSpecValidationError(
+                "invalid_placement_support",
+                f"furniture[{item.slot_id}] 与支撑家具高度不接触",
             )
 
     camera = spec.presentation.camera

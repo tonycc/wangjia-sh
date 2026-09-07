@@ -19,6 +19,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
 from app.domains.design_assets.category_registry import (
+    registry_category,
     registry_category_for_furniture_name,
 )
 from app.domains.rendering.control_maps import RoomGeometry
@@ -27,6 +28,13 @@ from app.domains.rendering.cp_sat_layout import (
     CpSatPlacementCandidate,
     LayoutSolverError,
     select_layout_candidates,
+)
+from app.domains.rendering.placement_rules import (
+    PlacementResolutionError,
+    allows_support_contact,
+    support_contact_is_valid,
+    validate_resolved_placement,
+    vertical_interval_mm,
 )
 from app.domains.rendering.room_openings import openings_for_room
 from app.domains.scene_compiler.spatial_context import (
@@ -71,6 +79,33 @@ FURNITURE_CATALOG: dict[str, list[tuple[str, str]]] = {
     "其他": [("储物柜", "storage")],
 }
 DEFAULT_FURNITURE: list[tuple[str, str]] = [("储物柜", "storage")]
+
+
+def _category_code_for_name(name: str) -> str | None:
+    """只在旧目录边界把展示名称转换成标准类别。"""
+
+    return registry_category_for_furniture_name(name)
+
+
+def _category_code_for_item(item: "FurnitureItem") -> str | None:
+    """运行时优先消费冻结类别；旧布局才回退到一次性名称兼容映射。"""
+
+    return item.required_category or _category_code_for_name(item.name)
+
+
+def _category_is(item: "FurnitureItem", *category_codes: str) -> bool:
+    return _category_code_for_item(item) in category_codes
+
+
+def _dimension_name_for_item(item: "FurnitureItem") -> str:
+    """用类别的历史尺寸键读取目录参数，不让显示名改变几何。"""
+
+    category = registry_category(_category_code_for_item(item) or "")
+    return (
+        category.legacy_furniture_name
+        if category and category.legacy_furniture_name
+        else item.name
+    )
 
 
 def _normalize_room_key(label: str) -> str:
@@ -366,6 +401,13 @@ class FurnitureItem:
     zone_id: str | None = None
     zone_type_code: str | None = None
     spatial_context_hash: str | None = None
+    # 安装合同为可选字段：旧布局没有这些值时仍按落地、base=0 读取；新安装项
+    # 必须由 placement_rules 解析后再写入，不能靠房间名称推断。
+    mounting_mode: str | None = None
+    base_elevation_mm: float | None = None
+    support_slot_id: str | None = None
+    placement_profile: str | None = None
+    placement_rule_version: str | None = None
 
     def to_dict(self) -> dict:
         payload = {
@@ -386,6 +428,11 @@ class FurnitureItem:
             "zone_id",
             "zone_type_code",
             "spatial_context_hash",
+            "mounting_mode",
+            "base_elevation_mm",
+            "support_slot_id",
+            "placement_profile",
+            "placement_rule_version",
         ):
             value = getattr(self, key)
             if value is not None:
@@ -724,7 +771,7 @@ def _dimension_candidates(
         # 因此正常空间不会选小；门洞切割严重或净宽不足时，允许等比缩放，
         # 仍保持三轴统一倍率，不会再次出现只拉长某一轴的模型变形。
         compact_scales = (0.90, 0.80)
-        if name == "餐桌":
+        if _category_code_for_name(name) == "dining_table":
             # 餐桌占地表示“一桌四椅”整组。标准及大空间不得回退到单张小桌的
             # 1280 × 960 mm；20㎡以下保留 90%/80% 回退，避免为了放大餐桌把
             # 主沙发压缩成双人位。
@@ -794,13 +841,14 @@ def _resize_fixed_item_to_current_catalog(
     forbidden_geometries: list[BaseGeometry] | None = None,
 ) -> FurnitureItem:
     """保留用户摆位与朝向，但把不可编辑的模型尺寸升级到当前目录规则。"""
+    dimension_name = _dimension_name_for_item(item)
     if model_dimensions is None and (
-        room_key not in _ADAPTIVE_ROOM_PROFILES or item.name not in FURNITURE_DIMENSIONS
+        room_key not in _ADAPTIVE_ROOM_PROFILES or dimension_name not in FURNITURE_DIMENSIONS
     ):
         return item
 
     candidates = _dimension_candidates(
-        item.name,
+        dimension_name,
         room_key,
         area_m2,
         area_scale=area_scale,
@@ -1014,6 +1062,7 @@ def _solve_room_layout_heuristic(
     )
 
     for name, role in catalog:
+        category_code = _category_code_for_name(name)
         idx = role_index.get(role, 0)
         role_index[role] = idx + 1
         slot_id = f"{room.id}:{role}:{idx}"
@@ -1022,11 +1071,11 @@ def _solve_room_layout_heuristic(
         pinned = fixed_by_slot.get(slot_id)
         if pinned is not None:
             items.append(pinned)
-            if name == "沙发":
+            if category_code == "sofa":
                 sofa_ref = pinned
-            elif name == "餐桌":
+            elif category_code == "dining_table":
                 table_ref = pinned
-            elif name in {"床", "儿童床"}:
+            elif category_code in {"bed", "children_bed"}:
                 bed_ref = pinned
             continue
 
@@ -1041,7 +1090,7 @@ def _solve_room_layout_heuristic(
             model_dimensions=(model_dimensions_by_slot or {}).get(slot_id),
         ):
             item_width, item_depth, item_height = width, depth, height
-            if name == "床头柜":
+            if category_code == "nightstand":
                 # 床头柜不是独立墙柜：床不存在或两侧均无合法位置时继续尝试更小候选，
                 # 最终记为 skipped，不能退化到房间另一端的任意墙边。
                 if bed_ref is None:
@@ -1056,20 +1105,20 @@ def _solve_room_layout_heuristic(
                 )
                 if placement is None:
                     continue
-            elif name == "电视柜" and sofa_ref is not None:
+            elif category_code == "tv_stand" and sofa_ref is not None:
                 aligned = _place_tv_cabinet_aligned(
                     width, depth, sofa_ref, walls, centroid, polygon, room_box, placed
                 )
                 if aligned is not None:
                     cx, cy, orientation, aabb, item_width = aligned
                     placement = (cx, cy, orientation, aabb)
-            elif name == "茶几" and sofa_ref is not None:
+            elif category_code == "coffee_table" and sofa_ref is not None:
                 placement = _place_front_of_sofa(width, depth, sofa_ref, polygon, room_box, placed)
-            elif name == "餐桌" and local_kitchen is not None:
+            elif category_code == "dining_table" and local_kitchen is not None:
                 placement = _place_biased_central(
                     width, depth, centroid, local_kitchen, polygon, room_box, placed
                 )
-            elif name == "餐边柜" and table_ref is not None:
+            elif category_code == "sideboard" and table_ref is not None:
                 near_order = _walls_near_point(ordered, walls, (table_ref.x_mm, table_ref.y_mm))
                 placement = _place_wall(
                     width,
@@ -1087,7 +1136,7 @@ def _solve_room_layout_heuristic(
                 if role in _WALL_ROLES:
                     wall_order = _wall_preference(role, ordered, wall_window)
                     preferred_point = None
-                    if name == "沙发" and living_anchor is not None:
+                    if category_code == "sofa" and living_anchor is not None:
                         wall_rank = {wi: pos for pos, wi in enumerate(wall_order)}
                         wall_order = sorted(
                             wall_order,
@@ -1098,7 +1147,7 @@ def _solve_room_layout_heuristic(
                             ),
                         )
                         preferred_point = living_anchor
-                    elif name in {"床", "儿童床"}:
+                    elif category_code in {"bed", "children_bed"}:
                         # 床优先沿床头墙居中，为两侧床头柜保留连续位置；门洞或其它
                         # 障碍存在时 _place_wall 仍会从中心向两侧确定性扫描。
                         preferred_point = centroid
@@ -1129,6 +1178,7 @@ def _solve_room_layout_heuristic(
             slot_id=slot_id,
             name=name,
             role=role,
+            required_category=category_code,
             x_mm=cx,
             y_mm=cy,
             width_mm=item_width,
@@ -1137,11 +1187,11 @@ def _solve_room_layout_heuristic(
             orientation_deg=orientation,
         )
         items.append(item)
-        if name == "沙发":
+        if category_code == "sofa":
             sofa_ref = item
-        elif name == "餐桌":
+        elif category_code == "dining_table":
             table_ref = item
-        elif name in {"床", "儿童床"}:
+        elif category_code in {"bed", "children_bed"}:
             bed_ref = item
 
     items = _annotate_layout_items(items, room)
@@ -1232,6 +1282,7 @@ class _LayoutSlot:
     order: int
     slot_id: str
     name: str
+    required_category: str | None
     role: str
     dimensions: tuple[tuple[int, int, int], ...]
     supplemental: bool
@@ -1554,7 +1605,7 @@ def _solve_room_layout_cp_sat(
         structural_geometries,
     )
     fixed_sideboard = next(
-        (item for item in fixed_by_slot.values() if item.name == "餐边柜"),
+        (item for item in fixed_by_slot.values() if _category_is(item, "sideboard")),
         None,
     )
     fixed_use_clearances = [
@@ -1614,8 +1665,8 @@ def _solve_room_layout_cp_sat(
             fixed_geometries,
             candidates_by_slot,
         )
-        if slot.name in {"床头柜", "电视柜", "茶几", "餐边柜"} or (
-            slot.name == "座椅" and slot.zone == "living"
+        if slot.required_category in {"nightstand", "tv_stand", "coffee_table", "sideboard"} or (
+            slot.required_category == "chair" and slot.zone == "living"
         ):
             drafts = _dependent_candidate_drafts(
                 slot,
@@ -1629,7 +1680,7 @@ def _solve_room_layout_cp_sat(
                 base_obstacles,
                 generation_budget,
             )
-        elif slot.name == "餐桌":
+        elif slot.required_category == "dining_table":
             preferred_point = _central_layout_anchor(
                 centroid,
                 local_kitchen,
@@ -1679,7 +1730,7 @@ def _solve_room_layout_cp_sat(
                 fixed_sideboard=fixed_sideboard,
             )
         elif slot.role in _WALL_ROLES:
-            if slot.name == "沙发":
+            if slot.required_category == "sofa":
                 preferred_point = living_anchor or centroid
             else:
                 preferred_point = centroid
@@ -1754,8 +1805,12 @@ def _solve_room_layout_cp_sat(
     }
     dependent_slot_requirements: set[tuple[str, str]] = set()
     dining_group_requirement: tuple[str, str] | None = None
-    dining_table_slot = next((slot for slot in slots if slot.name == "餐桌"), None)
-    sideboard_slot = next((slot for slot in slots if slot.name == "餐边柜"), None)
+    dining_table_slot = next(
+        (slot for slot in slots if slot.required_category == "dining_table"), None
+    )
+    sideboard_slot = next(
+        (slot for slot in slots if slot.required_category == "sideboard"), None
+    )
     if dining_table_slot is not None and sideboard_slot is not None:
         table_is_fixed = dining_table_slot.slot_id in fixed_by_slot
         sideboard_is_fixed = sideboard_slot.slot_id in fixed_by_slot
@@ -1892,6 +1947,7 @@ def _solve_room_layout_cp_sat(
         walls,
         wall_surface_insets,
         wall_body_geometries,
+        fixed_items=fixed_by_slot,
         structural_geometries=structural_geometries,
         window_obstacles=window_obstacles,
         allow_door_use_clearance_overlap=shared_wet_room_circulation,
@@ -1973,48 +2029,53 @@ def _build_layout_slots(
                 order=order,
                 slot_id=slot_id,
                 name=name,
+                required_category=_category_code_for_name(name),
                 role=role,
                 dimensions=dimensions,
                 supplemental=supplemental,
                 required=(
-                    not supplemental and name in _required_furniture_names(room_key, area_m2)
+                    not supplemental
+                    and _category_code_for_name(name) in _required_furniture_categories(
+                        room_key, area_m2
+                    )
                 ),
-                zone=_slot_zone(room_key, name),
+                zone=_slot_zone(room_key, name, _category_code_for_name(name)),
             )
         )
     return slots
 
 
-def _required_furniture_names(room_key: str, area_m2: float) -> frozenset[str]:
+def _required_furniture_categories(room_key: str, area_m2: float) -> frozenset[str]:
     required_by_room: dict[str, frozenset[str]] = {
-        "客厅": frozenset({"沙发", "电视柜", "茶几"}),
-        "客餐厅": frozenset({"沙发", "电视柜", "茶几", "餐桌"}),
-        "卧室": frozenset({"床", "衣柜"}),
-        "主卧": frozenset({"床", "衣柜"}),
-        "次卧": frozenset({"床", "衣柜"}),
-        "儿童房": frozenset({"儿童床", "衣柜"}),
-        "书房": frozenset({"书桌"}),
-        "餐厅": frozenset({"餐桌"}),
-        "厨房": frozenset({"橱柜", "灶台", "水槽"}),
-        "卫生间": frozenset({"马桶", "洗手台"}),
-        "玄关": frozenset({"鞋柜"}),
-        "衣帽间": frozenset({"挂衣架", "储物柜"}),
-        "储物间": frozenset({"储物柜"}),
-        "其他": frozenset({"储物柜"}),
+        "客厅": frozenset({"sofa", "tv_stand", "coffee_table"}),
+        "客餐厅": frozenset({"sofa", "tv_stand", "coffee_table", "dining_table"}),
+        "卧室": frozenset({"bed", "wardrobe"}),
+        "主卧": frozenset({"bed", "wardrobe"}),
+        "次卧": frozenset({"bed", "wardrobe"}),
+        "儿童房": frozenset({"children_bed", "wardrobe"}),
+        "书房": frozenset({"desk"}),
+        "餐厅": frozenset({"dining_table"}),
+        "厨房": frozenset({"kitchen_cabinet", "cooktop", "kitchen_sink"}),
+        "卫生间": frozenset({"toilet", "washbasin"}),
+        "玄关": frozenset({"shoe_cabinet"}),
+        "衣帽间": frozenset({"clothes_rack", "storage_cabinet"}),
+        "储物间": frozenset({"storage_cabinet"}),
+        "其他": frozenset({"storage_cabinet"}),
     }
     required = set(required_by_room.get(room_key, ()))
     if room_key == "卫生间" and area_m2 >= 3.5:
-        required.add("淋浴")
+        required.add("shower")
     return frozenset(required)
 
 
-def _slot_zone(room_key: str, name: str) -> str:
+def _slot_zone(room_key: str, name: str, category_code: str | None = None) -> str:
+    category = category_code or _category_code_for_name(name)
     if room_key in {"客厅", "客餐厅"}:
-        if name in {"沙发", "电视柜", "茶几", "座椅"}:
+        if category in {"sofa", "tv_stand", "coffee_table", "chair"}:
             return "living"
-        if name in {"餐桌", "餐边柜"}:
+        if category in {"dining_table", "sideboard"}:
             return "dining"
-    if name in {"床", "儿童床", "床头柜", "衣柜"}:
+    if category in {"bed", "children_bed", "nightstand", "wardrobe"}:
         return "sleeping"
     if room_key == "厨房":
         return "kitchen"
@@ -2034,7 +2095,8 @@ def _annotate_layout_items(items: list[FurnitureItem], room: RoomGeometry) -> li
     room_key = _normalize_room_key(room_label)
     result: list[FurnitureItem] = []
     for item in items:
-        zone_type = _slot_zone(room_key, item.name)
+        category_code = _category_code_for_item(item)
+        zone_type = _slot_zone(room_key, item.name, category_code)
         context = normalize_spatial_context(
             room_id=room.id,
             room_type=room_label,
@@ -2046,7 +2108,7 @@ def _annotate_layout_items(items: list[FurnitureItem], room: RoomGeometry) -> li
             replace(
                 item,
                 required_category=(
-                    item.required_category or registry_category_for_furniture_name(item.name)
+                    category_code
                 ),
                 room_type_code=item.room_type_code or context.room_type_code,
                 zone_id=item.zone_id or context.zone_id,
@@ -2230,11 +2292,12 @@ def _item_use_clearance(
 ) -> BaseGeometry | None:
     """返回不允许其它家具侵入的使用净空；不同净空之间允许共享通道。"""
 
-    if item.name == "餐桌":
+    category_code = _category_code_for_item(item)
+    if category_code == "dining_table":
         return _dining_use_clearance_polygon(item)
-    if item.name == "餐边柜":
+    if category_code == "sideboard":
         return _front_clearance_polygon(item, _SIDEBOARD_FRONT_CLEARANCE_MM)
-    if item.name == "衣柜":
+    if category_code == "wardrobe":
         compact_bedroom = (
             room_key in {"卧室", "主卧", "次卧", "儿童房"}
             and area_m2 is not None
@@ -2248,9 +2311,9 @@ def _item_use_clearance(
                 else _WARDROBE_FRONT_CLEARANCE_MM
             ),
         )
-    if item.name in {"橱柜", "灶台", "水槽"}:
+    if category_code in {"kitchen_cabinet", "cooktop", "kitchen_sink"}:
         return _front_clearance_polygon(item, _KITCHEN_FRONT_CLEARANCE_MM)
-    if item.name in {"马桶", "洗手台"}:
+    if category_code in {"toilet", "washbasin"}:
         # 洁具的操作净空沿正面保留 650 mm 即可。此前两侧再各扩 100 mm，
         # 会让约 2 m × 2 m 的标准小卫生间即使家具本体互不碰撞也直接无解。
         return _front_clearance_polygon(item, _BATH_FRONT_CLEARANCE_MM)
@@ -2289,6 +2352,18 @@ def _has_area_overlap(first: BaseGeometry, second: BaseGeometry) -> bool:
     )
 
 
+def _has_vertical_collision(first: FurnitureItem, second: FurnitureItem) -> bool:
+    first_bottom, first_top = vertical_interval_mm(first)
+    second_bottom, second_top = vertical_interval_mm(second)
+    return min(first_top, second_top) - max(first_bottom, second_bottom) > 1.0
+
+
+def _items_have_forbidden_collision(first: FurnitureItem, second: FurnitureItem) -> bool:
+    """水平足迹与竖直区间共同判断；明确台面支撑接触时允许相交。"""
+
+    return _has_vertical_collision(first, second) and not allows_support_contact(first, second)
+
+
 def _bounds_have_area_overlap(
     first: tuple[float, float, float, float],
     second: tuple[float, float, float, float],
@@ -2313,7 +2388,10 @@ def _sofa_sideboard_pair_is_too_close(
 
     if room_key not in {"客厅", "客餐厅"}:
         return False
-    if {first_item.name, second_item.name} != {"沙发", "餐边柜"}:
+    if {_category_code_for_item(first_item), _category_code_for_item(second_item)} != {
+        "sofa",
+        "sideboard",
+    }:
         return False
     return first_footprint.distance(second_footprint) < _SOFA_SIDEBOARD_MIN_CLEARANCE_MM
 
@@ -2335,7 +2413,10 @@ def _tv_sideboard_pair_is_too_close(
     # 放大餐桌。20 ㎡起才要求明确的电视区/餐区边界。
     if area_m2 < _TV_SIDEBOARD_BOUNDARY_MIN_AREA_M2:
         return False
-    if {first_item.name, second_item.name} != {"电视柜", "餐边柜"}:
+    if {_category_code_for_item(first_item), _category_code_for_item(second_item)} != {
+        "tv_stand",
+        "sideboard",
+    }:
         return False
     return first_footprint.distance(second_footprint) < _TV_SIDEBOARD_MIN_CLEARANCE_MM
 
@@ -2401,7 +2482,10 @@ def _candidates_violate_functional_relation(
     room_key: str,
     area_m2: float,
 ) -> bool:
-    names = {first.item.name, second.item.name}
+    categories = {
+        _category_code_for_item(first.item),
+        _category_code_for_item(second.item),
+    }
     if _living_composition_pair_is_invalid(
         first.item,
         first.footprint,
@@ -2411,7 +2495,7 @@ def _candidates_violate_functional_relation(
         area_m2=area_m2,
     ):
         return True
-    if room_key == "客餐厅" and names == {"沙发", "餐桌"}:
+    if room_key == "客餐厅" and categories == {"sofa", "dining_table"}:
         minimum_distance = max(
             _LIVING_DINING_MIN_ZONE_DISTANCE_MM,
             first.item.depth_mm / 2 + second.item.depth_mm / 2 + _DINING_CLEARANCE_MM,
@@ -2423,18 +2507,23 @@ def _candidates_violate_functional_relation(
             )
             < minimum_distance
         )
-    if names in ({"床", "衣柜"}, {"儿童床", "衣柜"}):
+    if categories in ({"bed", "wardrobe"}, {"children_bed", "wardrobe"}):
         # 约 7.5 ㎡以下的小卧室采用 300 mm 紧凑通道；标准卧室仍由衣柜
         # 500 mm 正面操作净空约束。这里不允许实体相交，仅降低紧凑房的通道下限。
         if area_m2 <= _COMPACT_BEDROOM_MAX_AREA_M2:
             return first.footprint.distance(second.footprint) < _COMPACT_BED_WARDROBE_CLEARANCE_MM
-    if len(names) == 2 and names.issubset({"橱柜", "灶台", "水槽"}):
+    if len(categories) == 2 and categories.issubset(
+        {"kitchen_cabinet", "cooktop", "kitchen_sink"}
+    ):
         distance = first.footprint.distance(second.footprint)
         if distance > _KITCHEN_MAX_CLUSTER_DISTANCE_MM:
             return True
-        if names == {"灶台", "水槽"} and distance < _KITCHEN_MIN_SINK_STOVE_DISTANCE_MM:
+        if (
+            categories == {"cooktop", "kitchen_sink"}
+            and distance < _KITCHEN_MIN_SINK_STOVE_DISTANCE_MM
+        ):
             return True
-    if "淋浴" in names and names.intersection({"马桶", "洗手台"}):
+    if "shower" in categories and categories.intersection({"toilet", "washbasin"}):
         return first.footprint.distance(second.footprint) < 200.0
     return False
 
@@ -2507,9 +2596,9 @@ def _slot_presence_score(slot: _LayoutSlot) -> int:
         return 8_000_000
     if slot.order == 0:
         return 7_000_000
-    if slot.name == "电视柜":
+    if slot.required_category == "tv_stand":
         return 5_000_000
-    if slot.name in {"茶几", "床头柜"}:
+    if slot.required_category in {"coffee_table", "nightstand"}:
         return 4_500_000
     if slot.supplemental:
         return 2_000_000
@@ -2540,6 +2629,7 @@ def _new_candidate_item(
         slot_id=slot.slot_id,
         name=slot.name,
         role=slot.role,
+        required_category=slot.required_category,
         x_mm=x_mm,
         y_mm=y_mm,
         width_mm=dimensions[0],
@@ -2599,14 +2689,14 @@ def _central_candidate_radii(maximum_radius: int) -> list[int]:
 
 
 def _resolved_wall_surface_inset(
-    furniture_name: str,
+    category_code: str | None,
     measured_inset: float | None,
 ) -> float:
     if measured_inset is not None:
         return measured_inset
-    if furniture_name in {"床", "儿童床"}:
+    if category_code in {"bed", "children_bed"}:
         return _BED_HEADBOARD_GAP_MM
-    if furniture_name == "沙发":
+    if category_code == "sofa":
         return _SOFA_BACK_GAP_MM
     return _WALL_GAP_MM
 
@@ -2627,7 +2717,7 @@ def _wall_candidate_drafts(
     proximity_point: tuple[float, float] | None = None,
 ) -> list[_CandidateDraft]:
     wall_order = _wall_preference(slot.role, ordered_walls, wall_window)
-    if slot.name in {"床", "儿童床"} and entrance_points:
+    if slot.required_category in {"bed", "children_bed"} and entrance_points:
         # 床头墙先选离入口更远的完整实墙：不仅“床本体不压门”，
         # 还要避免床沿入口侧长墙横向封住凹房的窄口。
         rank = {wall_index: index for index, wall_index in enumerate(wall_order)}
@@ -2646,7 +2736,7 @@ def _wall_candidate_drafts(
                 rank[wall_index],
             ),
         )
-    elif slot.name == "沙发":
+    elif slot.required_category == "sofa":
         rank = {wall_index: index for index, wall_index in enumerate(wall_order)}
         wall_order = sorted(
             wall_order,
@@ -2660,7 +2750,7 @@ def _wall_candidate_drafts(
                 rank[wall_index],
             ),
         )
-    elif slot.name == "餐桌":
+    elif slot.required_category == "dining_table":
         rank = {wall_index: index for index, wall_index in enumerate(wall_order)}
         wall_order = sorted(
             wall_order,
@@ -2689,7 +2779,7 @@ def _wall_candidate_drafts(
             surface_inset = (
                 wall_surface_insets[wall_index] if wall_surface_insets is not None else None
             )
-            wall_gap_mm = _resolved_wall_surface_inset(slot.name, surface_inset)
+            wall_gap_mm = _resolved_wall_surface_inset(slot.required_category, surface_inset)
             orientation = math.degrees(math.atan2(ny, nx))
             projected = (preferred_point[0] - a[0]) * dx + (preferred_point[1] - a[1]) * dy
             for along_rank, along in enumerate(
@@ -2911,23 +3001,24 @@ def _dependent_anchor_choices(
     fixed_geometries: dict[str, BaseGeometry],
     candidates_by_slot: dict[str, list[_PlacementCandidate]],
 ) -> list[_AnchorChoice]:
-    anchor_names_by_dependent = {
-        "床头柜": {"床", "儿童床"},
-        "电视柜": {"沙发"},
-        "茶几": {"沙发"},
-        "餐边柜": {"餐桌"},
-        "座椅": {"沙发"},
+    anchor_categories_by_dependent = {
+        "nightstand": {"bed", "children_bed"},
+        "tv_stand": {"sofa"},
+        "coffee_table": {"sofa"},
+        "sideboard": {"dining_table"},
+        "chair": {"sofa"},
     }
-    if slot.name == "座椅" and slot.zone != "living":
+    if slot.required_category == "chair" and slot.zone != "living":
         return []
-    anchor_names = anchor_names_by_dependent.get(slot.name)
-    if anchor_names is None:
+    anchor_categories = anchor_categories_by_dependent.get(slot.required_category or "")
+    if anchor_categories is None:
         return []
     anchor_slot = next(
         (
             candidate_slot
             for candidate_slot in slots
-            if candidate_slot.order < slot.order and candidate_slot.name in anchor_names
+            if candidate_slot.order < slot.order
+            and candidate_slot.required_category in anchor_categories
         ),
         None,
     )
@@ -2971,7 +3062,7 @@ def _dependent_candidate_drafts(
         anchor_obstacles = [*base_obstacles]
         if anchor.candidate_id is not None:
             anchor_obstacles.append(anchor.footprint)
-        if slot.name == "床头柜":
+        if slot.required_category == "nightstand":
             generated = _bedside_candidate_drafts(
                 slot,
                 anchor,
@@ -2980,7 +3071,7 @@ def _dependent_candidate_drafts(
                 anchor_obstacles,
                 budget,
             )
-        elif slot.name == "茶几":
+        elif slot.required_category == "coffee_table":
             generated = _coffee_table_candidate_drafts(
                 slot,
                 anchor,
@@ -2989,7 +3080,7 @@ def _dependent_candidate_drafts(
                 anchor_obstacles,
                 budget,
             )
-        elif slot.name == "电视柜":
+        elif slot.required_category == "tv_stand":
             generated = _tv_candidate_drafts(
                 slot,
                 anchor,
@@ -3003,7 +3094,7 @@ def _dependent_candidate_drafts(
                 anchor_obstacles,
                 budget,
             )
-        elif slot.name == "座椅":
+        elif slot.required_category == "chair":
             generated = _living_chair_candidate_drafts(
                 slot,
                 anchor,
@@ -3412,13 +3503,13 @@ def _finalize_slot_candidates(
         existing = unique.get(key)
         if existing is None or draft.score > existing.score:
             unique[key] = draft
-    if slot.name in {"沙发", "床", "儿童床", "餐桌"}:
+    if slot.required_category in {"sofa", "bed", "children_bed", "dining_table"}:
         limit = _CP_MAX_ANCHOR_CANDIDATES
-    elif slot.name in {"床头柜", "电视柜", "茶几", "餐边柜", "座椅"}:
+    elif slot.required_category in {"nightstand", "tv_stand", "coffee_table", "sideboard", "chair"}:
         limit = _CP_MAX_DEPENDENT_CANDIDATES
     else:
         limit = _CP_MAX_CANDIDATES_PER_SLOT
-    if slot.name in {"床头柜", "电视柜", "茶几", "餐边柜", "座椅"}:
+    if slot.required_category in {"nightstand", "tv_stand", "coffee_table", "sideboard", "chair"}:
         ordered = _round_robin_dependent_drafts(list(unique.values()), limit)
     elif slot.required and len(slot.dimensions) > 1:
         ordered = _dimension_diverse_drafts(
@@ -3578,6 +3669,8 @@ def _candidate_conflicts(
                         continue
                     if first.footprint.intersection(second.footprint).area <= _CP_AREA_EPSILON:
                         continue
+                    if not _items_have_forbidden_collision(first.item, second.item):
+                        continue
                     conflicts.add((ids[0], ids[1]))
     return conflicts
 
@@ -3618,7 +3711,7 @@ def _item_is_attached_to_wall_surface(
             rear_center[1] - first[1]
         ) * inward[1]
         expected_inset = _resolved_wall_surface_inset(
-            item.name,
+            _category_code_for_item(item),
             wall_surface_insets[wall_index],
         )
         if abs(actual_inset - expected_inset) <= 0.1:
@@ -3671,10 +3764,19 @@ def _validate_cp_sat_solution(
     wall_surface_insets: list[float | None],
     wall_body_geometries: list[BaseGeometry],
     *,
+    fixed_items: dict[str, FurnitureItem] | None = None,
     structural_geometries: list[BaseGeometry] | None = None,
     window_obstacles: list[tuple[BaseGeometry, float]] | None = None,
     allow_door_use_clearance_overlap: bool = False,
 ) -> None:
+    resolved_items = [*(fixed_items or {}).values(), *(candidate.item for candidate in selected)]
+    items_by_slot = {item.slot_id: item for item in resolved_items}
+    if any(not support_contact_is_valid(item, items_by_slot) for item in resolved_items):
+        raise LayoutSolverError(
+            "LAYOUT_GEOMETRY_VALIDATION_FAILED",
+            "台面依附家具缺少有效支撑或处于悬空状态，未生成不安全结果",
+            room_id=room_id,
+        )
     for candidate in selected:
         if any(
             _has_area_overlap(candidate.footprint, obstacle)
@@ -3712,7 +3814,12 @@ def _validate_cp_sat_solution(
                 room_id=room_id,
             )
         if any(
-            _has_area_overlap(candidate.footprint, fixed) for fixed in fixed_geometries.values()
+            _has_area_overlap(candidate.footprint, fixed)
+            and _items_have_forbidden_collision(
+                candidate.item,
+                (fixed_items or {}).get(slot_id, candidate.item),
+            )
+            for slot_id, fixed in fixed_geometries.items()
         ):
             raise LayoutSolverError(
                 "LAYOUT_GEOMETRY_VALIDATION_FAILED",
@@ -3748,7 +3855,7 @@ def _validate_cp_sat_solution(
                 )
         if (
             candidate.item.role in _WALL_ROLES
-            and candidate.item.name != "床头柜"
+            and not _category_is(candidate.item, "nightstand")
             and not _item_is_attached_to_wall_surface(
                 candidate.item,
                 walls,
@@ -3763,7 +3870,8 @@ def _validate_cp_sat_solution(
             )
     for first_index, first in enumerate(selected):
         for second in selected[first_index + 1 :]:
-            if _has_area_overlap(first.footprint, second.footprint):
+            has_footprint_overlap = _has_area_overlap(first.footprint, second.footprint)
+            if has_footprint_overlap and _items_have_forbidden_collision(first.item, second.item):
                 raise LayoutSolverError(
                     "LAYOUT_GEOMETRY_VALIDATION_FAILED",
                     "家具布局存在碰撞，未生成不安全结果",
@@ -4589,7 +4697,42 @@ def validate_layout(
         source_wall_segments,
     )
     violations: list[LayoutViolation] = []
+    items_by_slot = {item.slot_id: item for item in items}
     for it in items:
+        if any(
+            value is not None
+            for value in (
+                it.mounting_mode,
+                it.base_elevation_mm,
+                it.support_slot_id,
+                it.placement_profile,
+                it.placement_rule_version,
+            )
+        ):
+            try:
+                validate_resolved_placement(
+                    _category_code_for_item(it),
+                    mounting_mode=it.mounting_mode,
+                    base_elevation_mm=it.base_elevation_mm,
+                    height_mm=it.height_mm,
+                    support_slot_id=it.support_slot_id,
+                    placement_profile=it.placement_profile,
+                    placement_rule_version=it.placement_rule_version,
+                )
+            except PlacementResolutionError as exc:
+                violations.append(
+                    LayoutViolation(it.slot_id, "invalid_placement_contract", exc.message)
+                )
+                continue
+        if not support_contact_is_valid(it, items_by_slot):
+            violations.append(
+                LayoutViolation(
+                    it.slot_id,
+                    "unsupported_mount",
+                    f"{it.name}缺少有效支撑或处于悬空状态",
+                )
+            )
+            continue
         # 与自动求解器使用同一套 Shapely 旋转占位。旧 AABB + 射线法会把
         # “边缘恰好落在墙内侧”的合法靠墙家具误判为出界，导致拖动任一家具时
         # 保存整个房间失败。
@@ -4623,6 +4766,11 @@ def rebuild_fixed_items(overrides: dict | None) -> dict[str, list[FurnitureItem]
                 zone_id=it.get("zone_id"),
                 zone_type_code=it.get("zone_type_code"),
                 spatial_context_hash=it.get("spatial_context_hash"),
+                mounting_mode=it.get("mounting_mode"),
+                base_elevation_mm=it.get("base_elevation_mm"),
+                support_slot_id=it.get("support_slot_id"),
+                placement_profile=it.get("placement_profile"),
+                placement_rule_version=it.get("placement_rule_version"),
                 x_mm=it["x_mm"],
                 y_mm=it["y_mm"],
                 width_mm=it["width_mm"],

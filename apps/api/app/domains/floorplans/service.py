@@ -118,6 +118,16 @@ def _view_to_item(view: FurnitureItemView) -> FurnitureItem:
         x_mm=view.x_mm, y_mm=view.y_mm, width_mm=view.width_mm,
         depth_mm=view.depth_mm, height_mm=view.height_mm,
         orientation_deg=view.orientation_deg,
+        required_category=view.required_category,
+        room_type_code=view.room_type_code,
+        zone_id=view.zone_id,
+        zone_type_code=view.zone_type_code,
+        spatial_context_hash=view.spatial_context_hash,
+        mounting_mode=view.mounting_mode,
+        base_elevation_mm=view.base_elevation_mm,
+        support_slot_id=view.support_slot_id,
+        placement_profile=view.placement_profile,
+        placement_rule_version=view.placement_rule_version,
     )
 
 
@@ -134,6 +144,16 @@ def _item_to_view(item: FurnitureItem) -> FurnitureItemView:
         depth_mm=item.depth_mm,
         height_mm=item.height_mm,
         orientation_deg=item.orientation_deg,
+        required_category=item.required_category,
+        room_type_code=item.room_type_code,
+        zone_id=item.zone_id,
+        zone_type_code=item.zone_type_code,
+        spatial_context_hash=item.spatial_context_hash,
+        mounting_mode=item.mounting_mode,
+        base_elevation_mm=item.base_elevation_mm,
+        support_slot_id=item.support_slot_id,
+        placement_profile=item.placement_profile,
+        placement_rule_version=item.placement_rule_version,
     )
 
 

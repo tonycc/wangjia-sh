@@ -194,8 +194,9 @@ def _raster_furniture(
     内部写死灰色,故在此重组 base/top 后逐面调用 _raster_triangle。
     """
     foot = _furniture_footprint(item, origin_x, origin_y)
-    base = [_to_world(p, 0.0) for p in foot]
-    top = [_to_world(p, item.height_mm / 1000) for p in foot]
+    base_elevation_m = float(item.base_elevation_mm or 0.0) / 1000.0
+    base = [_to_world(p, base_elevation_m) for p in foot]
+    top = [_to_world(p, base_elevation_m + item.height_mm / 1000) for p in foot]
     faces = [(top[0], top[1], top[2]), (top[0], top[2], top[3])]
     for i in range(4):
         j = (i + 1) % 4

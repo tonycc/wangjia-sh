@@ -596,6 +596,10 @@ def _draw_furniture(
                 orientation_deg=item.orientation_deg,
                 world_x_m=world_x_m,
                 world_z_m=world_z_m,
+                world_y_m=float(item.base_elevation_mm or 0.0) / 1000.0,
+                model_min_y_m=float(mesh.vertices[:, 1].min())
+                if len(mesh.vertices)
+                else 0.0,
                 scale_xyz=scale_xyz,
                 default_orientation_deg=default_orientation_deg,
             )

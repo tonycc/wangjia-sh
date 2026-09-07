@@ -3941,6 +3941,26 @@ export interface components {
             height_mm: number;
             /** Orientation Deg */
             orientation_deg: number;
+            /** Required Category */
+            required_category?: string | null;
+            /** Room Type Code */
+            room_type_code?: string | null;
+            /** Zone Id */
+            zone_id?: string | null;
+            /** Zone Type Code */
+            zone_type_code?: string | null;
+            /** Spatial Context Hash */
+            spatial_context_hash?: string | null;
+            /** Mounting Mode */
+            mounting_mode?: string | null;
+            /** Base Elevation Mm */
+            base_elevation_mm?: number | null;
+            /** Support Slot Id */
+            support_slot_id?: string | null;
+            /** Placement Profile */
+            placement_profile?: string | null;
+            /** Placement Rule Version */
+            placement_rule_version?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {

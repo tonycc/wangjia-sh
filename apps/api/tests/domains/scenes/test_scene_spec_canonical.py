@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 
 from app.domains.rendering.furniture_layout import FurnitureItem
+from app.domains.rendering.placement_rules import PlacementEvidence, resolve_item_placement
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.canonical import canonical_json, content_hash, hash_payload
 from app.domains.scenes.schemas import SceneSpecV1
@@ -36,6 +37,45 @@ def test_same_input_same_canonical_and_hash() -> None:
     assert canonical_json(a) == canonical_json(b)
     assert a.metadata.content_hash == b.metadata.content_hash
     assert content_hash(a) == a.metadata.content_hash
+
+
+def test_placement_contract_is_frozen_into_scene_spec() -> None:
+    room = rect_room()
+    model = rect_spatial_model(room=room)
+    wall_lamp = resolve_item_placement(
+        FurnitureItem(
+            slot_id=f"{room.id}:fixture:0",
+            name="壁灯",
+            role="fixture",
+            x_mm=2500.0,
+            y_mm=2000.0,
+            width_mm=300,
+            depth_mm=180,
+            height_mm=180,
+            orientation_deg=0.0,
+            required_category="wall_lamp",
+        ),
+        PlacementEvidence(
+            installation_confirmed=True,
+            wall_support_available=True,
+            wall_mount_elevation_mm=1500,
+        ),
+    )
+    spec = build_scene_spec(
+        SceneSpecBuildInput(
+            structure_snapshot_id="snap-1",
+            structure_hash="struct-hash-1",
+            spatial_model=model,
+            target_room_id=room.id,
+            furniture_layout=sample_layout(room, items=[wall_lamp]),
+        )
+    )
+
+    instance = spec.design.furniture_instances[0]
+    assert instance.mounting_mode == "wall"
+    assert instance.base_elevation_mm == 1500
+    assert instance.placement_profile == "wall_mount"
+    assert '"base_elevation_mm":1500.0' in canonical_json(spec)
 
 
 def test_content_hash_excluded_from_payload() -> None:

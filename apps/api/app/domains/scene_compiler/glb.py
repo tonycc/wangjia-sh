@@ -687,7 +687,7 @@ def build_preview_glb(
             name=name,
             mesh_index=furniture_mesh_index,
             cx=item.world_x_mm,
-            cy=item.height_mm * 0.5,
+            cy=(float(item.base_elevation_mm or 0.0) + item.height_mm * 0.5),
             cz=item.world_z_mm,
             sx=item.width_mm,
             sy=item.height_mm,

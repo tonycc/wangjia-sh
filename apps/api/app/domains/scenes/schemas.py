@@ -174,6 +174,13 @@ class FurnitureInstance(BaseModel):
     zone_id: str | None = None
     zone_type_code: str | None = None
     spatial_context_hash: str | None = None
+    # 004 安装合同：旧 SceneSpec 缺省时按落地/base=0 兼容读取；新安装项在
+    # 解析证据充分后冻结这些字段，避免预览与渲染各自猜测高度。
+    mounting_mode: str | None = None
+    base_elevation_mm: float | None = None
+    support_slot_id: str | None = None
+    placement_profile: str | None = None
+    placement_rule_version: str | None = None
     asset_id: str | None = None
     resolution_status: FurnitureResolutionStatus = FurnitureResolutionStatus.UNRESOLVED
     # 房间局部平面坐标（相对 layout origin），字段名对齐 FurnitureLayout

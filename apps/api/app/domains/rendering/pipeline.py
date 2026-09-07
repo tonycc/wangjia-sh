@@ -213,6 +213,16 @@ def _layout_from_spec(spec: SceneSpecV2) -> FurnitureLayout | None:
             default_orientation_deg=float(
                 getattr(instance, "default_orientation_deg", 0.0) or 0.0
             ),
+            required_category=getattr(instance, "required_category", None),
+            room_type_code=getattr(instance, "room_type_code", None),
+            zone_id=getattr(instance, "zone_id", None),
+            zone_type_code=getattr(instance, "zone_type_code", None),
+            spatial_context_hash=getattr(instance, "spatial_context_hash", None),
+            mounting_mode=getattr(instance, "mounting_mode", None),
+            base_elevation_mm=getattr(instance, "base_elevation_mm", None),
+            support_slot_id=getattr(instance, "support_slot_id", None),
+            placement_profile=getattr(instance, "placement_profile", None),
+            placement_rule_version=getattr(instance, "placement_rule_version", None),
         )
         for instance in design.furniture_instances
     ]

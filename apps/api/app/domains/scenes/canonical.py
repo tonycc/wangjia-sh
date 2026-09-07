@@ -141,6 +141,11 @@ def _omit_new_optional_nones(data: dict[str, Any]) -> dict[str, Any]:
             "zone_id",
             "zone_type_code",
             "spatial_context_hash",
+            "mounting_mode",
+            "base_elevation_mm",
+            "support_slot_id",
+            "placement_profile",
+            "placement_rule_version",
         ):
             if normalized_item.get(key) is None:
                 normalized_item.pop(key, None)

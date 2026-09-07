@@ -339,6 +339,11 @@ def _build_design(
             zone_id=item.zone_id,
             zone_type_code=item.zone_type_code,
             spatial_context_hash=item.spatial_context_hash,
+            mounting_mode=item.mounting_mode,
+            base_elevation_mm=item.base_elevation_mm,
+            support_slot_id=item.support_slot_id,
+            placement_profile=item.placement_profile,
+            placement_rule_version=item.placement_rule_version,
             asset_id=(
                 bindings[item.slot_id].asset_id if item.slot_id in bindings else item.asset_id
             ),
