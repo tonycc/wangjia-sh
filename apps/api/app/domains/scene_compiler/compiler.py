@@ -26,6 +26,7 @@ from app.domains.scene_compiler.schemas import (
     CompileIssue,
     PreviewManifestV1,
 )
+from app.domains.scene_compiler.spatial_context import normalize_spatial_context
 from app.domains.scenes.schemas_v2 import SceneSpecV2
 
 
@@ -42,6 +43,34 @@ class CompileResult:
     manifest: PreviewManifestV1
     manifest_canonical_json: str
     manifest_content_hash: str
+
+
+def _effective_resolver_context_hash(
+    spec: SceneSpecV2,
+    context: BindingResolverContextV2,
+) -> str:
+    target = next(room for room in spec.structure.rooms if room.is_target)
+    contexts = [
+        normalize_spatial_context(
+            room_id=target.id,
+            room_type=getattr(item, "room_type_code", None) or target.room_type,
+            zone_id=getattr(item, "zone_id", None),
+            zone_type=getattr(item, "zone_type_code", None),
+            condition_source="scene_spec",
+            condition_version=getattr(item, "spatial_context_hash", None) or "unknown",
+        )
+        for item in spec.design.furniture_instances
+    ]
+    if not contexts:
+        contexts = [
+            normalize_spatial_context(
+                room_id=target.id,
+                room_type=target.room_type,
+                condition_source="scene_spec",
+                condition_version="unknown",
+            )
+        ]
+    return context.with_spatial_contexts(contexts).resolver_context_hash
 
 
 def compute_compile_input_hash_for_drift(
@@ -69,7 +98,7 @@ def compute_compile_input_hash_for_drift(
         asset_match_rules_version=ASSET_MATCH_RULES_VERSION,
         glb_writer_version=GLB_WRITER_VERSION,
         bindings_hash=bindings_hash,
-        resolver_context_hash=context.resolver_context_hash,
+        resolver_context_hash=_effective_resolver_context_hash(spec, context),
     )
 
 
@@ -135,7 +164,7 @@ def compile_preview_scene(
         asset_match_rules_version=ASSET_MATCH_RULES_VERSION,
         glb_writer_version=GLB_WRITER_VERSION,
         bindings_hash=bindings_hash,
-        resolver_context_hash=context.resolver_context_hash,
+        resolver_context_hash=_effective_resolver_context_hash(spec, context),
     )
     camera = spec.presentation.camera
     manifest = PreviewManifestV1(

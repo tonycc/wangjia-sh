@@ -29,6 +29,9 @@ class CompileIssueCode(StrEnum):
     ASSET_NOT_FOUND = "asset_not_found"
     ASSET_NOT_READY = "asset_not_ready"
     ASSET_NO_CANDIDATE = "asset_no_candidate"
+    ASSET_CATEGORY_MISMATCH = "asset_category_mismatch"
+    REQUIRED_CATEGORY_MISSING = "required_category_missing"
+    REQUIRED_CATEGORY_UNKNOWN = "required_category_unknown"
     ASSET_CROSS_TENANT = "asset_cross_tenant"
     FURNITURE_UNRESOLVED = "furniture_unresolved"
     REQUIRED_ASSET_UNRESOLVED = "required_asset_unresolved"
@@ -68,6 +71,7 @@ class DesignAssetBinding(BaseModel):
     design_asset_id: str | None = None
     design_asset_code: str | None = None
     content_version: str | None = None
+    required_category: str | None = None
     semantic_category: str | None = None
     width_mm: float | None = None
     depth_mm: float | None = None

@@ -57,6 +57,18 @@ def test_semantic_category_catalog_is_versioned_and_unique(tmp_path) -> None:
     db.close()
 
 
+def test_catalog_projects_registry_recommendations_from_one_source(tmp_path) -> None:
+    db = _session(tmp_path)
+    document = semantic_category_catalog_document(db, "tenant")
+
+    sofa = next(item for item in document["categories"] if item["code"] == "sofa")
+    assert sofa["recommendation_source"] == "system_registry"
+    assert sofa["recommendation_status"] == "provided"
+    assert {item["room_type_code"] for item in sofa["recommended_contexts"]} >= {"living"}
+    assert sofa["recommendation_version"]
+    db.close()
+
+
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
@@ -108,4 +120,7 @@ def test_tenant_custom_category_resolves_and_shadows_nothing(tmp_path) -> None:
     custom = next(item for item in document["categories"] if item["code"] == "bookshelf")
     assert custom["custom"] is True
     assert custom["layout_category"] == "sideboard"
+    assert custom["recommendation_source"] == "layout_category_mapping"
+    assert custom["recommendation_status"] == "provided"
+    assert {item["room_type_code"] for item in custom["recommended_contexts"]} >= {"dining"}
     db.close()

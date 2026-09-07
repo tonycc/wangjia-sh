@@ -36,9 +36,7 @@ _HASH_EXCLUDED_METADATA_KEYS = frozenset({"content_hash"})
 # STYLE-001 新增可选字段：值为 None 时从 canonical 省略，避免改变历史 hash。
 # 不得省略既有可空字段（如 style_prompt_config），其 null 已写入 golden。
 _OMIT_WHEN_NONE_DESIGN_KEYS = frozenset({"style_kit"})
-_OMIT_WHEN_NONE_METADATA_KEYS = frozenset(
-    {"style_kit_revision", "style_kit_content_hash"}
-)
+_OMIT_WHEN_NONE_METADATA_KEYS = frozenset({"style_kit_revision", "style_kit_content_hash"})
 
 # 集合语义数组：按稳定 ID 排序
 _ID_SORTED_PATHS = frozenset(
@@ -104,8 +102,7 @@ def quantize_floats(value: Any, *, path: str = "") -> Any:
         }
     if isinstance(value, list):
         return [
-            quantize_floats(child, path=f"{path}[{index}]")
-            for index, child in enumerate(value)
+            quantize_floats(child, path=f"{path}[{index}]") for index, child in enumerate(value)
         ]
     return value
 
@@ -131,6 +128,25 @@ def _omit_new_optional_nones(data: dict[str, Any]) -> dict[str, Any]:
     for key in _OMIT_WHEN_NONE_DESIGN_KEYS:
         if design.get(key) is None:
             design.pop(key, None)
+    data["design"] = design
+
+    # 新类别/空间上下文字段在历史 SceneSpec 中不存在。读取旧快照时保持其原有
+    # canonical/hash；新布局只要字段有值就会自然进入身份。
+    furniture_instances = []
+    for item in design.get("furniture_instances") or []:
+        normalized_item = dict(item)
+        for key in (
+            "required_category",
+            "room_type_code",
+            "zone_id",
+            "zone_type_code",
+            "spatial_context_hash",
+        ):
+            if normalized_item.get(key) is None:
+                normalized_item.pop(key, None)
+        furniture_instances.append(normalized_item)
+    if "furniture_instances" in design:
+        design["furniture_instances"] = furniture_instances
     data["design"] = design
 
     metadata = dict(data.get("metadata") or {})

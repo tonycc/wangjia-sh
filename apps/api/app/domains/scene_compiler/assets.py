@@ -8,6 +8,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from app.domains.design_assets.category_registry import (
+    legacy_raw_category_codes,
+    normalize_registry_category,
+    registry_category_codes,
+)
 from app.domains.rendering.furniture_model_dimensions import (
     oriented_model_dimensions,
 )
@@ -19,6 +24,10 @@ from app.domains.scene_compiler.schemas import (
     CompileIssueSeverity,
     DesignAssetBinding,
     LodBinding,
+)
+from app.domains.scene_compiler.spatial_context import (
+    normalize_room_type,
+    normalize_spatial_context,
 )
 from app.domains.scenes.schemas import (
     FurnitureInstance,
@@ -138,11 +147,14 @@ def _optional_lod_binding(lod: ReadyLod | None) -> LodBinding | None:
 def _unresolved_furniture(
     slot_id: str,
     reason: CompileIssueCode,
+    *,
+    required_category: str | None = None,
 ) -> DesignAssetBinding:
     return DesignAssetBinding(
         status="unresolved",
         slot_id=slot_id,
         reason_code=reason.value,
+        required_category=required_category,
         match_rule_version=ASSET_MATCH_RULES_VERSION,
     )
 
@@ -201,10 +213,18 @@ def _categories_for_instance(
     categories: list[str] = []
     if style_kit:
         sets = style_kit.get("furniture_sets_by_room") or {}
-        # living_room / bedroom 等
-        room_key = "living_room" if "living" in room_type or "厅" in room_type else None
-        if room_key is None and ("bed" in room_type or "卧" in room_type):
-            room_key = "bedroom"
+        # StyleKit 只消费精确空间词；复合空间不偷偷套用客厅规则。
+        normalized_room_type = normalize_room_type(room_type) or ""
+        room_key = {
+            "living": "living_room",
+            "living_room": "living_room",
+            "bedroom": "bedroom",
+            "master_bedroom": "bedroom",
+            "guest_bedroom": "bedroom",
+            "children_room": "bedroom",
+            "dining_room": "dining_room",
+            "dining": "dining_room",
+        }.get(normalized_room_type)
         rules = sets.get(room_key) if room_key else None
         if isinstance(rules, list):
             for rule in rules:
@@ -244,13 +264,19 @@ def _categories_for_instance(
     return ordered
 
 
-def _resolved_binding(asset: ReadyDesignAsset, slot_id: str) -> DesignAssetBinding:
+def _resolved_binding(
+    asset: ReadyDesignAsset,
+    slot_id: str,
+    *,
+    required_category: str | None = None,
+) -> DesignAssetBinding:
     return DesignAssetBinding(
         status="resolved",
         slot_id=slot_id,
         design_asset_id=asset.id,
         design_asset_code=asset.code,
         content_version=asset.content_version,
+        required_category=required_category,
         semantic_category=asset.semantic_category,
         width_mm=asset.width_mm,
         depth_mm=asset.depth_mm,
@@ -271,6 +297,7 @@ def resolve_slot_binding(
     name: str,
     role: str,
     asset_id: str | None,
+    required_category: str | None = None,
     width_mm: float,
     depth_mm: float,
     height_mm: float,
@@ -280,7 +307,9 @@ def resolve_slot_binding(
 ) -> DesignAssetBinding:
     """单 slot 资产匹配（编译器与 layout 共用同一事实源）。
 
-    asset_id 命中则精确绑定（不允许重绑）；否则按 名称/StyleKit/role 类别 +
+    新布局优先按 ``required_category`` 做严格类别门禁，再用风格和尺寸排序；
+    ``asset_id`` 只在类别兼容时精确绑定，不因软偏好重绑。历史输入缺少
+    ``required_category`` 时保留一次性名称转换兼容路径，正常新输出不依赖它。
     默认朝向校正后的等比内接误差排序选首个 ready 资产。layout 时点
     context.style_kit_config 可为 None（用户未选风格），仅用于 2D 展示，不代表
     最终编译结果。
@@ -289,17 +318,44 @@ def resolve_slot_binding(
     category_map = context.category_map
     name_hints = context.name_hints
     style_template_id = context.style_template_id
+    normalized_required_category = normalize_registry_category(required_category)
+    if required_category and normalized_required_category is None:
+        return _unresolved_furniture(
+            slot_id,
+            CompileIssueCode.REQUIRED_CATEGORY_UNKNOWN,
+            required_category=required_category,
+        )
     by_id = {asset.id: asset for asset in ready_assets}
     if asset_id:
         asset = by_id.get(asset_id)
         if asset is None:
-            return _unresolved_furniture(slot_id, CompileIssueCode.ASSET_NOT_READY)
-        return _resolved_binding(asset, slot_id)
+            return _unresolved_furniture(
+                slot_id,
+                CompileIssueCode.ASSET_NOT_READY,
+                required_category=normalized_required_category,
+            )
+        if normalized_required_category is not None:
+            candidates = _strict_category_candidates(
+                normalized_required_category,
+                category_map,
+            )
+            if asset.semantic_category not in candidates:
+                return _unresolved_furniture(
+                    slot_id,
+                    CompileIssueCode.ASSET_CATEGORY_MISMATCH,
+                    required_category=normalized_required_category,
+                )
+        return _resolved_binding(
+            asset,
+            slot_id,
+            required_category=normalized_required_category,
+        )
 
     probe = FurnitureInstance(
         slot_id=slot_id,
         name=name,
         role=role,
+        required_category=normalized_required_category,
         x_mm=0.0,
         y_mm=0.0,
         world_x_mm=0.0,
@@ -310,16 +366,29 @@ def resolve_slot_binding(
         orientation_deg=0.0,
         source=ValueSource.LAYOUT_SOLVER,
     )
-    categories = _categories_for_instance(
-        probe,
-        style_kit=style_kit,
-        room_type=room_type,
-        category_map=category_map,
-        name_hints=name_hints,
-    )
+    if normalized_required_category is not None:
+        categories = list(_strict_category_candidates(normalized_required_category, category_map))
+    else:
+        categories = _categories_for_instance(
+            probe,
+            style_kit=style_kit,
+            room_type=room_type,
+            category_map=category_map,
+            name_hints=name_hints,
+        )
+    if normalized_required_category is not None and not categories:
+        return _unresolved_furniture(
+            slot_id,
+            CompileIssueCode.ASSET_NO_CANDIDATE,
+            required_category=normalized_required_category,
+        )
     candidates = [a for a in ready_assets if a.semantic_category in categories]
     if not candidates:
-        return _unresolved_furniture(slot_id, CompileIssueCode.ASSET_NO_CANDIDATE)
+        return _unresolved_furniture(
+            slot_id,
+            CompileIssueCode.ASSET_NO_CANDIDATE,
+            required_category=normalized_required_category,
+        )
     category_rank = {category: index for index, category in enumerate(categories)}
 
     def _style_rank(asset: ReadyDesignAsset) -> int:
@@ -339,7 +408,38 @@ def resolve_slot_binding(
             asset.id,
         )
     )
-    return _resolved_binding(candidates[0], slot_id)
+    return _resolved_binding(
+        candidates[0],
+        slot_id,
+        required_category=normalized_required_category,
+    )
+
+
+def _strict_category_candidates(
+    required_category: str,
+    category_map: dict[str, tuple[str, ...]],
+) -> tuple[str, ...]:
+    """保留同标准类别及一步映射的自定义 raw code，过滤跨类/别名回退。"""
+
+    standard_codes = registry_category_codes()
+    raw_candidates = category_map.get(required_category, (required_category,))
+    result: list[str] = []
+    for candidate in raw_candidates:
+        normalized_candidate = normalize_registry_category(candidate)
+        if candidate in legacy_raw_category_codes(required_category):
+            if candidate not in result:
+                result.append(candidate)
+            continue
+        if normalized_candidate is not None:
+            if candidate != required_category:
+                continue
+        elif candidate in standard_codes:
+            continue
+        if candidate not in result:
+            result.append(candidate)
+    if required_category not in result:
+        result.insert(0, required_category)
+    return tuple(result)
 
 
 def resolve_furniture_bindings(
@@ -354,17 +454,26 @@ def resolve_furniture_bindings(
     room_type = target.room_type or target.name or ""
 
     for item in sorted(spec.design.furniture_instances, key=lambda x: x.slot_id):
+        item_context = normalize_spatial_context(
+            room_id=getattr(target, "id", None),
+            room_type=getattr(item, "room_type_code", None) or room_type,
+            zone_id=getattr(item, "zone_id", None),
+            zone_type=getattr(item, "zone_type_code", None),
+            condition_source="scene_spec",
+            condition_version=getattr(item, "spatial_context_hash", None) or "unknown",
+        )
         binding = resolve_slot_binding(
             slot_id=item.slot_id,
             name=item.name,
             role=item.role,
             asset_id=item.asset_id,
+            required_category=getattr(item, "required_category", None),
             width_mm=item.width_mm,
             depth_mm=item.depth_mm,
             height_mm=item.height_mm,
             room_type=room_type,
             ready_assets=ready_assets,
-            context=context,
+            context=context.with_spatial_context(item_context),
         )
         if (
             binding.status == "resolved"

@@ -23,6 +23,7 @@ from app.domains.rendering.furniture_model_dimensions import (
 from app.domains.scene_compiler.assets import ReadyDesignAsset, resolve_slot_binding
 from app.domains.scene_compiler.binding_context import BindingResolverContextV2
 from app.domains.scene_compiler.schemas import DesignAssetBinding
+from app.domains.scene_compiler.spatial_context import normalize_spatial_context
 
 
 @dataclass(frozen=True)
@@ -68,9 +69,7 @@ def _attach_bound_assets(
             replace(
                 item,
                 asset_id=binding.design_asset_id,
-                default_orientation_deg=float(
-                    binding.default_orientation_deg or 0.0
-                )
+                default_orientation_deg=float(binding.default_orientation_deg or 0.0)
                 + orientation_correction,
             )
         )
@@ -105,14 +104,19 @@ def solve_model_aware_room_layout(
         "deadline_monotonic": deadline_monotonic,
     }
     layout = solve_room_layout(room, structure_hash, **solve_kwargs)
+    room_context = normalize_spatial_context(
+        room_id=room.id,
+        room_type=room.room_type or room_label,
+        condition_source="structure_snapshot",
+        condition_version="unknown",
+    )
+    effective_context = context.with_spatial_context(room_context)
     bindings_by_slot: dict[str, DesignAssetBinding] = {}
     dimensions_by_slot: dict[str, FurnitureModelDimensions] = {}
 
     # slot 目录有限且固定；映射只增不减，因此循环必然在所有出现过的 slot 解析后结束。
     while True:
-        new_items = [
-            item for item in layout.items if item.slot_id not in bindings_by_slot
-        ]
+        new_items = [item for item in layout.items if item.slot_id not in bindings_by_slot]
         if not new_items:
             break
         dimensions_added = False
@@ -122,12 +126,13 @@ def solve_model_aware_room_layout(
                 name=item.name,
                 role=item.role,
                 asset_id=item.asset_id,
+                required_category=item.required_category,
                 width_mm=float(item.width_mm),
                 depth_mm=float(item.depth_mm),
                 height_mm=float(item.height_mm),
                 room_type=room_label or room.room_type or "",
                 ready_assets=ready_assets,
-                context=context,
+                context=effective_context,
             )
             bindings_by_slot[item.slot_id] = binding
             model_dimensions = binding_model_dimensions(binding)

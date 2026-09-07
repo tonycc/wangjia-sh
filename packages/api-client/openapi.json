@@ -13877,6 +13877,17 @@
             ],
             "title": "Content Version"
           },
+          "required_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Category"
+          },
           "semantic_category": {
             "anyOf": [
               {
@@ -14568,6 +14579,52 @@
         ],
         "title": "DesignAssetOperationsView"
       },
+      "DesignAssetRecommendedContextView": {
+        "properties": {
+          "room_type_code": {
+            "type": "string",
+            "title": "Room Type Code"
+          },
+          "room_type_label": {
+            "type": "string",
+            "title": "Room Type Label"
+          },
+          "zone_type_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone Type Code"
+          },
+          "zone_type_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone Type Label"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "room_type_code",
+          "room_type_label"
+        ],
+        "title": "DesignAssetRecommendedContextView"
+      },
       "DesignAssetReviewRequest": {
         "properties": {
           "decision": {
@@ -14777,6 +14834,34 @@
             "type": "boolean",
             "title": "Custom",
             "default": false
+          },
+          "recommended_contexts": {
+            "items": {
+              "$ref": "#/components/schemas/DesignAssetRecommendedContextView"
+            },
+            "type": "array",
+            "title": "Recommended Contexts"
+          },
+          "recommendation_source": {
+            "type": "string",
+            "title": "Recommendation Source",
+            "default": "none"
+          },
+          "recommendation_status": {
+            "type": "string",
+            "title": "Recommendation Status",
+            "default": "unmapped"
+          },
+          "recommendation_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Version"
           }
         },
         "additionalProperties": false,

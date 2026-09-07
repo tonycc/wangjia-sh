@@ -247,6 +247,16 @@ class DesignAssetOperationsDetail(DesignAssetOperationsView):
     version: DesignAssetVersionView | None = None
 
 
+class DesignAssetRecommendedContextView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    room_type_code: str
+    room_type_label: str
+    zone_type_code: str | None = None
+    zone_type_label: str | None = None
+    priority: int = 0
+
+
 class DesignAssetSemanticCategoryView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -256,6 +266,10 @@ class DesignAssetSemanticCategoryView(BaseModel):
     aliases: list[str] = Field(default_factory=list)
     enabled: bool = True
     custom: bool = False
+    recommended_contexts: list[DesignAssetRecommendedContextView] = Field(default_factory=list)
+    recommendation_source: str = "none"
+    recommendation_status: str = "unmapped"
+    recommendation_version: str | None = None
 
 
 class DesignAssetSemanticCategoryCatalogView(BaseModel):

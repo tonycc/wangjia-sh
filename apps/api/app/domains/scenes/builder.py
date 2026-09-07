@@ -334,16 +334,18 @@ def _build_design(
             slot_id=item.slot_id,
             name=item.name,
             role=item.role,
+            required_category=item.required_category,
+            room_type_code=item.room_type_code,
+            zone_id=item.zone_id,
+            zone_type_code=item.zone_type_code,
+            spatial_context_hash=item.spatial_context_hash,
             asset_id=(
-                bindings[item.slot_id].asset_id
-                if item.slot_id in bindings
-                else item.asset_id
+                bindings[item.slot_id].asset_id if item.slot_id in bindings else item.asset_id
             ),
             resolution_status=(
                 FurnitureResolutionStatus.RESOLVED
-                if (
-                    item.slot_id in bindings and bindings[item.slot_id].resolved
-                ) or (item.slot_id not in bindings and item.asset_id is not None)
+                if (item.slot_id in bindings and bindings[item.slot_id].resolved)
+                or (item.slot_id not in bindings and item.asset_id is not None)
                 else FurnitureResolutionStatus.UNRESOLVED
             ),
             x_mm=item.x_mm,
@@ -363,9 +365,7 @@ def _build_design(
         )
         for item in layout.items
     ]
-    style_source = (
-        ValueSource.STYLE_TEMPLATE if style_template_id or style_prompt_config else None
-    )
+    style_source = ValueSource.STYLE_TEMPLATE if style_template_id or style_prompt_config else None
     return DesignLayer(
         furniture_instances=instances,
         layout_schema_version=layout.schema_version,
@@ -422,6 +422,7 @@ def _build_presentation(
             )
             if reason is not None:
                 raise SceneSpecValidationError("input_camera_invalid", reason)
+
         def user_value(value: float) -> AssumedValue:
             return _assumed(
                 value,
@@ -430,6 +431,7 @@ def _build_presentation(
                 rule_version=viewport_contract.version,
                 user_confirmed=True,
             )
+
         return PresentationLayer(
             camera=CameraSpec(
                 eye_mm=Vec3Mm(
@@ -444,9 +446,7 @@ def _build_presentation(
                 ),
                 eye_height_mm=user_value(viewport_contract.eye_mm.y),
                 target_height_mm=user_value(viewport_contract.target_mm.y),
-                fov_horizontal_deg=user_value(
-                    viewport_contract.fov_horizontal_deg
-                ),
+                fov_horizontal_deg=user_value(viewport_contract.fov_horizontal_deg),
                 near_mm=near,
                 far_mm=far,
                 plan_eye=PlanPointMm(
@@ -496,9 +496,7 @@ def _build_presentation(
         z=camera.target[2] * 1000,
     )
     # 用户覆盖只确认平面 eye/target；高度/FOV 仍为系统默认或几何派生，不得标 user_confirmed
-    plan_source = (
-        ValueSource.USER_OVERRIDE if used_override else ValueSource.SYSTEM_DEFAULT
-    )
+    plan_source = ValueSource.USER_OVERRIDE if used_override else ValueSource.SYSTEM_DEFAULT
     actual_fov_deg = math.degrees(camera.fov_horizontal_rad)
     if abs(actual_fov_deg - float(fov.value)) < 1e-6:
         cam_fov = fov
@@ -558,9 +556,7 @@ def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
             f"user_override_slot_ids not in layout: {unknown_overrides}",
         )
 
-    room = select_target_room(
-        inp.spatial_model.rooms, inp.target_room_id, room_type=""
-    )
+    room = select_target_room(inp.spatial_model.rooms, inp.target_room_id, room_type="")
     if room is None:
         raise SceneSpecValidationError(
             "target_room_missing",
@@ -610,20 +606,28 @@ def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
         rule_version=DEFAULTS_RULE_VERSION,
     )
     door_sill = _assumed(
-        DOOR_SILL_MM, ValueSource.SYSTEM_DEFAULT,
-        confidence=0.6, rule_version=OPENING_HEIGHTS_RULE_VERSION,
+        DOOR_SILL_MM,
+        ValueSource.SYSTEM_DEFAULT,
+        confidence=0.6,
+        rule_version=OPENING_HEIGHTS_RULE_VERSION,
     )
     door_head = _assumed(
-        DOOR_HEAD_MM, ValueSource.SYSTEM_DEFAULT,
-        confidence=0.6, rule_version=OPENING_HEIGHTS_RULE_VERSION,
+        DOOR_HEAD_MM,
+        ValueSource.SYSTEM_DEFAULT,
+        confidence=0.6,
+        rule_version=OPENING_HEIGHTS_RULE_VERSION,
     )
     window_sill = _assumed(
-        WINDOW_SILL_MM, ValueSource.SYSTEM_DEFAULT,
-        confidence=0.55, rule_version=OPENING_HEIGHTS_RULE_VERSION,
+        WINDOW_SILL_MM,
+        ValueSource.SYSTEM_DEFAULT,
+        confidence=0.55,
+        rule_version=OPENING_HEIGHTS_RULE_VERSION,
     )
     window_head = _assumed(
-        WINDOW_HEAD_MM, ValueSource.SYSTEM_DEFAULT,
-        confidence=0.55, rule_version=OPENING_HEIGHTS_RULE_VERSION,
+        WINDOW_HEAD_MM,
+        ValueSource.SYSTEM_DEFAULT,
+        confidence=0.55,
+        rule_version=OPENING_HEIGHTS_RULE_VERSION,
     )
 
     structure = _build_structure(inp.spatial_model, inp.target_room_id, ceiling, wall_h)

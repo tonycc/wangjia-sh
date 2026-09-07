@@ -132,6 +132,46 @@ def test_bed_still_matches_bed_asset() -> None:
     assert binding.semantic_category == "bed"
 
 
+def test_required_category_does_not_use_cross_category_fallback() -> None:
+    coffee_table = _asset("asset-coffee", "coffee-a", "coffee_table", 1200, 600)
+    generic_table = _asset("asset-table", "table-a", "table", 1200, 600)
+    binding = resolve_slot_binding(
+        slot_id="living:central:0",
+        name="茶几",
+        role="central",
+        asset_id=None,
+        required_category="coffee_table",
+        width_mm=1200,
+        depth_mm=600,
+        height_mm=450,
+        room_type="living",
+        ready_assets=[generic_table, coffee_table],
+        context=_no_style_context(),
+    )
+    assert binding.status == "resolved"
+    assert binding.design_asset_id == coffee_table.id
+    assert binding.required_category == "coffee_table"
+
+
+def test_explicit_asset_id_is_rejected_when_category_is_incompatible() -> None:
+    generic_table = _asset("asset-table", "table-a", "table", 1200, 600)
+    binding = resolve_slot_binding(
+        slot_id="living:central:0",
+        name="茶几",
+        role="central",
+        asset_id=generic_table.id,
+        required_category="coffee_table",
+        width_mm=1200,
+        depth_mm=600,
+        height_mm=450,
+        room_type="living",
+        ready_assets=[generic_table],
+        context=_no_style_context(),
+    )
+    assert binding.status == "unresolved"
+    assert binding.reason_code == "asset_category_mismatch"
+
+
 def test_size_ranking_uses_oriented_uniform_model_proportions() -> None:
     """候选排序应选择旋转后比例匹配者，而不是原始尺寸看似接近者。"""
 

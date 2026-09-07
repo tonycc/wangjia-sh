@@ -2,14 +2,14 @@
 
 设计（#5 规格 §4.1）：编译、冻结兼容重解析、缓存漂移校验和未来的 prepare/token
 校验都必须通过同一工厂构造本上下文，禁止各入口自行加载部分参数。
-`resolver_context_hash` 只覆盖身份字段（tenant/style/StyleKit/类别映射/名称提示），
+`resolver_context_hash` 覆盖共享身份字段以及 prepare/SceneSpec 使用的空间上下文投影，
 不含签名 URL、token 或 ready asset 全目录；ready 目录变化只在重新解析结果变化时
 通过 `binding_result_hash` 反映。
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy.orm import Session
 
@@ -19,14 +19,18 @@ from app.domains.scene_compiler.schemas import (
     DesignAssetBinding,
     binding_fingerprint_payload,
 )
+from app.domains.scene_compiler.spatial_context import (
+    SpatialContext,
+    spatial_context_set_document,
+)
 from app.domains.styles.style_kit import (
     StyleKitError,
     validate_style_kit_integrity,
 )
 
-BINDING_RESOLVER_CONTEXT_SCHEMA_VERSION = "binding-resolver-context-v2"
+BINDING_RESOLVER_CONTEXT_SCHEMA_VERSION = "binding-resolver-context-v3"
 # 解析规则版本：resolver 选择逻辑或上下文口径变化时递增，纳入摘要。
-BINDING_RECIPE_VERSION = "binding-recipe-v3"
+BINDING_RECIPE_VERSION = "binding-recipe-v4"
 
 
 class BindingContextError(ValueError):
@@ -49,6 +53,37 @@ class BindingResolverContextV2:
     category_map: dict[str, tuple[str, ...]]
     name_hints: tuple[tuple[str, str], ...]
     resolver_context_hash: str
+    spatial_context: SpatialContext | None = None
+
+    def with_spatial_context(self, spatial_context: SpatialContext) -> BindingResolverContextV2:
+        context_hash = compute_resolver_context_hash(
+            tenant_id=self.tenant_id,
+            style_template_id=self.style_template_id,
+            style_kit_revision=self.style_kit_revision,
+            style_kit_content_hash=self.style_kit_content_hash,
+            category_map=self.category_map,
+            name_hints=self.name_hints,
+            spatial_contexts=(spatial_context,),
+        )
+        return replace(
+            self,
+            spatial_context=spatial_context,
+            resolver_context_hash=context_hash,
+        )
+
+    def with_spatial_contexts(
+        self, spatial_contexts: list[SpatialContext]
+    ) -> BindingResolverContextV2:
+        context_hash = compute_resolver_context_hash(
+            tenant_id=self.tenant_id,
+            style_template_id=self.style_template_id,
+            style_kit_revision=self.style_kit_revision,
+            style_kit_content_hash=self.style_kit_content_hash,
+            category_map=self.category_map,
+            name_hints=self.name_hints,
+            spatial_contexts=tuple(spatial_contexts),
+        )
+        return replace(self, resolver_context_hash=context_hash)
 
 
 def _category_map_payload(
@@ -76,6 +111,7 @@ def compute_resolver_context_hash(
     style_kit_content_hash: str | None,
     category_map: dict[str, tuple[str, ...]],
     name_hints: tuple[tuple[str, str], ...],
+    spatial_contexts: tuple[SpatialContext, ...] = (),
 ) -> str:
     """身份字段规范化 JSON 的 SHA-256；无风格场景用显式 null，不省略字段。"""
     payload = {
@@ -87,6 +123,7 @@ def compute_resolver_context_hash(
         "style_kit_content_hash": style_kit_content_hash,
         "category_map": _category_map_payload(category_map),
         "name_hints": _name_hints_payload(name_hints),
+        "spatial_contexts": spatial_context_set_document(list(spatial_contexts)),
     }
     return sha256_hex(canonical_json_bytes(payload))
 
@@ -157,6 +194,7 @@ def build_binding_resolver_context(
         style_kit_content_hash=style_kit_content_hash,
         category_map=category_map,
         name_hints=name_hints,
+        spatial_contexts=(),
     )
     return BindingResolverContextV2(
         tenant_id=tenant_id,
@@ -166,6 +204,7 @@ def build_binding_resolver_context(
         style_kit_content_hash=style_kit_content_hash,
         category_map=category_map,
         name_hints=name_hints,
+        spatial_context=None,
         resolver_context_hash=context_hash,
     )
 

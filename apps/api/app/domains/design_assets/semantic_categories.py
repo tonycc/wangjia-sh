@@ -12,6 +12,14 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domains.design_assets.category_registry import (
+    CATEGORY_REGISTRY_VERSION,
+    ROOM_TYPE_BY_CODE,
+    SPATIAL_VOCABULARY_VERSION,
+    ZONE_TYPE_BY_CODE,
+    normalize_registry_category,
+    registry_category,
+)
 from app.domains.design_assets.models import DesignAssetSemanticCategory
 
 SEMANTIC_CATEGORY_CATALOG_VERSION = "design-asset-semantic-categories-v2"
@@ -126,6 +134,40 @@ def normalize_semantic_category(db: Session, tenant_id: str, value: str) -> str:
 
 
 def semantic_category_catalog_document(db: Session, tenant_id: str) -> dict[str, Any]:
+    def recommendation_projection(row: DesignAssetSemanticCategory) -> dict[str, Any]:
+        target = normalize_registry_category(row.layout_category or row.code)
+        definition = registry_category(target) if target else None
+        contexts: list[dict[str, Any]] = []
+        if definition is not None:
+            for context in definition.recommended_contexts:
+                room = ROOM_TYPE_BY_CODE[context.room_type_code]
+                zone = ZONE_TYPE_BY_CODE.get(context.zone_type_code or "")
+                contexts.append(
+                    {
+                        "room_type_code": room.code,
+                        "room_type_label": room.label,
+                        "zone_type_code": zone.code if zone else None,
+                        "zone_type_label": zone.label if zone else None,
+                        "priority": context.priority,
+                    }
+                )
+        return {
+            "recommended_contexts": contexts,
+            "recommendation_source": (
+                "system_registry"
+                if target == row.code
+                else "layout_category_mapping"
+                if target
+                else "none"
+            ),
+            "recommendation_status": "provided" if definition else "unmapped",
+            "recommendation_version": (
+                f"{CATEGORY_REGISTRY_VERSION}+{SPATIAL_VOCABULARY_VERSION}"
+                if definition
+                else CATEGORY_REGISTRY_VERSION
+            ),
+        }
+
     categories = [
         {
             "code": row.code,
@@ -134,6 +176,7 @@ def semantic_category_catalog_document(db: Session, tenant_id: str) -> dict[str,
             "aliases": list(row.aliases_json or []),
             "enabled": row.enabled,
             "custom": row.tenant_id != GLOBAL_TENANT_ID,
+            **recommendation_projection(row),
         }
         for row in _rows(db, tenant_id, enabled_only=False)
     ]

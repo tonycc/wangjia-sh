@@ -67,9 +67,7 @@ def _polygon_walls(
             points=[first, second],
             thickness=thickness,
         )
-        for index, (first, second) in enumerate(
-            pairwise([*points, points[0]])
-        )
+        for index, (first, second) in enumerate(pairwise([*points, points[0]]))
     ]
 
 
@@ -112,9 +110,7 @@ def _rear_center_distance_to_polygon_wall(
         item.x_mm - math.cos(theta) * item.depth_mm / 2,
         item.y_mm - math.sin(theta) * item.depth_mm / 2,
     )
-    room_geometry = furniture_layout_module.Polygon(
-        [(point.x, point.y) for point in polygon]
-    )
+    room_geometry = furniture_layout_module.Polygon([(point.x, point.y) for point in polygon])
     return rear_center.distance(room_geometry.boundary)
 
 
@@ -124,6 +120,10 @@ def test_layout_returns_items_for_living_room() -> None:
     assert "沙发" in names  # catalog 客厅含沙发/茶几/电视柜
     assert layout.schema_version == SCHEMA_VERSION
     assert layout.structure_hash == "hash1"
+    sofa = next(item for item in layout.items if item.name == "沙发")
+    assert sofa.required_category == "sofa"
+    assert sofa.room_type_code == "living"
+    assert sofa.spatial_context_hash
 
 
 def test_public_solver_never_calls_legacy_heuristic(monkeypatch) -> None:
@@ -425,12 +425,19 @@ def test_internal_partition_blocks_automatic_fixed_and_saved_furniture() -> None
     original = solve_room_layout(room, "h")
     bed = next(item for item in original.items if item.name == "床")
     partition = WallGeometry(
-        id="partition", curve_type="LS2",
-        points=[Point2D(2500, 0), Point2D(2500, 2500)], thickness=240,
+        id="partition",
+        curve_type="LS2",
+        points=[Point2D(2500, 0), Point2D(2500, 2500)],
+        thickness=240,
     )
-    wall_body = furniture_layout_module.Polygon([
-        (2380, 0), (2620, 0), (2620, 2500), (2380, 2500),
-    ])
+    wall_body = furniture_layout_module.Polygon(
+        [
+            (2380, 0),
+            (2620, 0),
+            (2620, 2500),
+            (2380, 2500),
+        ]
+    )
     assert _item_polygon(bed).intersection(wall_body).area > 0
 
     layout = solve_room_layout(room, "h", walls=[partition])
@@ -447,9 +454,11 @@ def test_internal_partition_blocks_automatic_fixed_and_saved_furniture() -> None
 
 def test_inner_surface_room_boundary_does_not_apply_wall_thickness_twice() -> None:
     room = RoomGeometry(
-        id="r", name="卧室", room_type="bedroom", area=0,
-        polygon=[Point2D(120, 120), Point2D(4880, 120),
-                 Point2D(4880, 3880), Point2D(120, 3880)],
+        id="r",
+        name="卧室",
+        room_type="bedroom",
+        area=0,
+        polygon=[Point2D(120, 120), Point2D(4880, 120), Point2D(4880, 3880), Point2D(120, 3880)],
     )
     walls = _rect_walls(5000, 4000)
 
@@ -465,22 +474,36 @@ def test_structural_floor_obstacle_blocks_generated_fixed_and_saved_furniture(ki
     # 世界坐标偏移不能改变局部碰撞结果，邻室构件也不能污染本房间。
     room = replace(
         _rect_room("r", "卧室", 5000, 4000),
-        polygon=[Point2D(10000, 20000), Point2D(15000, 20000),
-                 Point2D(15000, 24000), Point2D(10000, 24000)],
+        polygon=[
+            Point2D(10000, 20000),
+            Point2D(15000, 20000),
+            Point2D(15000, 24000),
+            Point2D(10000, 24000),
+        ],
     )
     baseline = solve_room_layout(room, "h")
     bed = next(item for item in baseline.items if item.name == "床")
     obstacle = StructuralElementGeometry(
-        id="obstacle", kind=kind,
-        polygon=[Point2D(12400, 21000), Point2D(12600, 21000),
-                 Point2D(12600, 21400), Point2D(12400, 21400)],
+        id="obstacle",
+        kind=kind,
+        polygon=[
+            Point2D(12400, 21000),
+            Point2D(12600, 21000),
+            Point2D(12600, 21400),
+            Point2D(12400, 21400),
+        ],
     )
-    outside = replace(obstacle, id="outside", polygon=[
-        Point2D(16000, 20000), Point2D(16500, 20000),
-        Point2D(16500, 20500), Point2D(16000, 20500),
-    ])
-    body = furniture_layout_module.Polygon([(2400, 1000), (2600, 1000),
-                                            (2600, 1400), (2400, 1400)])
+    outside = replace(
+        obstacle,
+        id="outside",
+        polygon=[
+            Point2D(16000, 20000),
+            Point2D(16500, 20000),
+            Point2D(16500, 20500),
+            Point2D(16000, 20500),
+        ],
+    )
+    body = furniture_layout_module.Polygon([(2400, 1000), (2600, 1000), (2600, 1400), (2400, 1400)])
     assert _item_polygon(bed).intersection(body).area > 0
 
     layout = solve_room_layout(room, "h", structural_elements=[obstacle, outside])
@@ -488,9 +511,14 @@ def test_structural_floor_obstacle_blocks_generated_fixed_and_saved_furniture(ki
     assert any(item.name == "床" for item in layout.items)
     assert all(_item_polygon(item).intersection(body).area < 0.01 for item in layout.items)
     assert validate_layout(layout.items, room, structural_elements=[obstacle, outside]) == []
-    assert [error.kind for error in validate_layout(
-        [bed], room, structural_elements=[obstacle],
-    )] == ["structural_overlap"]
+    assert [
+        error.kind
+        for error in validate_layout(
+            [bed],
+            room,
+            structural_elements=[obstacle],
+        )
+    ] == ["structural_overlap"]
     with pytest.raises(LayoutSolverError, match="固定摆位进入柱子或楼板洞"):
         solve_room_layout(room, "h", structural_elements=[obstacle], fixed_items=[bed])
 
@@ -509,12 +537,21 @@ def test_beam_without_elevation_is_not_a_floor_obstacle() -> None:
 def test_automatic_wardrobe_keeps_window_clear_but_fixed_position_is_preserved() -> None:
     room = _rect_room("r", "卧室", 5000, 4000)
     window = OpeningGeometry(
-        id="window", kind="window", points=[Point2D(5000, 800), Point2D(5000, 3200)],
-        host_ids=[], sill_mm=900, head_mm=2200,
+        id="window",
+        kind="window",
+        points=[Point2D(5000, 800), Point2D(5000, 3200)],
+        host_ids=[],
+        sill_mm=900,
+        head_mm=2200,
     )
-    window_front = furniture_layout_module.Polygon([
-        (4700, 800), (5000, 800), (5000, 3200), (4700, 3200),
-    ])
+    window_front = furniture_layout_module.Polygon(
+        [
+            (4700, 800),
+            (5000, 800),
+            (5000, 3200),
+            (4700, 3200),
+        ]
+    )
     baseline = solve_room_layout(room, "h")
     fixed_wardrobe = next(item for item in baseline.items if item.name == "衣柜")
     assert _item_polygon(fixed_wardrobe).intersection(window_front).area > 0
@@ -534,12 +571,21 @@ def test_automatic_wardrobe_keeps_window_clear_but_fixed_position_is_preserved()
 def test_low_desk_can_still_use_window_wall() -> None:
     room = _rect_room("r", "书房", 3000, 2500)
     window = OpeningGeometry(
-        id="window", kind="window", points=[Point2D(3000, 0), Point2D(3000, 2500)],
-        host_ids=[], sill_mm=1200, head_mm=2200,
+        id="window",
+        kind="window",
+        points=[Point2D(3000, 0), Point2D(3000, 2500)],
+        host_ids=[],
+        sill_mm=1200,
+        head_mm=2200,
     )
-    window_front = furniture_layout_module.Polygon([
-        (2700, 0), (3000, 0), (3000, 2500), (2700, 2500),
-    ])
+    window_front = furniture_layout_module.Polygon(
+        [
+            (2700, 0),
+            (3000, 0),
+            (3000, 2500),
+            (2700, 2500),
+        ]
+    )
 
     layout = solve_room_layout(room, "h", openings=[window])
 
@@ -831,8 +877,7 @@ def test_compact_concave_bedroom_keeps_core_furniture_and_door_clearance() -> No
         room_geometry,
     )
     assert all(
-        _item_polygon(item).intersection(door_geometry).area <= 1e-6
-        for item in layout.items
+        _item_polygon(item).intersection(door_geometry).area <= 1e-6 for item in layout.items
     )
 
 
@@ -985,12 +1030,15 @@ def test_sideboard_requires_effective_alignment_and_usable_distance() -> None:
     sliver_overlap_table = replace(aligned_table, x_mm=2840)
     distant_table = replace(aligned_table, y_mm=2400)
 
-    assert furniture_layout_module._dining_sideboard_pair_score(
-        aligned_table,
-        _item_polygon(aligned_table),
-        sideboard,
-        _item_polygon(sideboard),
-    ) is not None
+    assert (
+        furniture_layout_module._dining_sideboard_pair_score(
+            aligned_table,
+            _item_polygon(aligned_table),
+            sideboard,
+            _item_polygon(sideboard),
+        )
+        is not None
+    )
     assert furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
         aligned_table,
         sideboard,
@@ -1000,30 +1048,39 @@ def test_sideboard_requires_effective_alignment_and_usable_distance() -> None:
     assert _item_polygon(diagonal_table).distance(_item_polygon(sideboard)) < (
         furniture_layout_module._DINING_SIDEBOARD_MAX_GAP_MM
     )
-    assert furniture_layout_module._dining_sideboard_pair_score(
-        diagonal_table,
-        _item_polygon(diagonal_table),
-        sideboard,
-        _item_polygon(sideboard),
-    ) is None
+    assert (
+        furniture_layout_module._dining_sideboard_pair_score(
+            diagonal_table,
+            _item_polygon(diagonal_table),
+            sideboard,
+            _item_polygon(sideboard),
+        )
+        is None
+    )
     # 截图中的问题属于“投影刚刚擦边”：数值上有交集，视觉上仍是错位的两个家具。
     assert furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
         sliver_overlap_table,
         sideboard,
     ) == pytest.approx(0.2)
-    assert furniture_layout_module._dining_sideboard_pair_score(
-        sliver_overlap_table,
-        _item_polygon(sliver_overlap_table),
-        sideboard,
-        _item_polygon(sideboard),
-    ) is None
+    assert (
+        furniture_layout_module._dining_sideboard_pair_score(
+            sliver_overlap_table,
+            _item_polygon(sliver_overlap_table),
+            sideboard,
+            _item_polygon(sideboard),
+        )
+        is None
+    )
     assert _item_polygon(distant_table).distance(_item_polygon(sideboard)) == pytest.approx(1400.0)
-    assert furniture_layout_module._dining_sideboard_pair_score(
-        distant_table,
-        _item_polygon(distant_table),
-        sideboard,
-        _item_polygon(sideboard),
-    ) is None
+    assert (
+        furniture_layout_module._dining_sideboard_pair_score(
+            distant_table,
+            _item_polygon(distant_table),
+            sideboard,
+            _item_polygon(sideboard),
+        )
+        is None
+    )
 
 
 @pytest.mark.parametrize("room_key", ["客厅", "客餐厅"])
@@ -1665,15 +1722,9 @@ def test_selected_furniture_does_not_enter_other_items_use_clearance(
 
 
 def test_use_clearance_tolerance_accepts_two_mm_but_rejects_more() -> None:
-    room_geometry = furniture_layout_module.Polygon(
-        [(0, 0), (100, 0), (100, 100), (0, 100)]
-    )
-    within_tolerance = furniture_layout_module.Polygon(
-        [(-2, 10), (50, 10), (50, 90), (-2, 90)]
-    )
-    beyond_tolerance = furniture_layout_module.Polygon(
-        [(-2.1, 10), (50, 10), (50, 90), (-2.1, 90)]
-    )
+    room_geometry = furniture_layout_module.Polygon([(0, 0), (100, 0), (100, 100), (0, 100)])
+    within_tolerance = furniture_layout_module.Polygon([(-2, 10), (50, 10), (50, 90), (-2, 90)])
+    beyond_tolerance = furniture_layout_module.Polygon([(-2.1, 10), (50, 10), (50, 90), (-2.1, 90)])
 
     assert room_geometry.covers(
         furniture_layout_module._use_clearance_for_validation(within_tolerance)
@@ -2141,19 +2192,25 @@ def test_large_living_dining_room_separates_living_and_dining_zones() -> None:
     # 餐边柜正面且保持开柜、拉椅所需净距，不能只满足宽松的中心点距离。
     assert math.dist((table.x_mm, table.y_mm), kitchen) < math.dist((sofa.x_mm, sofa.y_mm), kitchen)
     assert math.dist((sofa.x_mm, sofa.y_mm), (table.x_mm, table.y_mm)) > 2500
-    assert furniture_layout_module._dining_sideboard_pair_score(
-        table,
-        _item_polygon(table),
-        sideboard,
-        _item_polygon(sideboard),
-    ) is not None
+    assert (
+        furniture_layout_module._dining_sideboard_pair_score(
+            table,
+            _item_polygon(table),
+            sideboard,
+            _item_polygon(sideboard),
+        )
+        is not None
+    )
     assert _item_polygon(table).distance(_item_polygon(sideboard)) <= (
         furniture_layout_module._DINING_SIDEBOARD_MAX_GAP_MM
     )
-    assert furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
-        table,
-        sideboard,
-    ) >= furniture_layout_module._DINING_SIDEBOARD_MIN_LATERAL_OVERLAP_RATIO
+    assert (
+        furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
+            table,
+            sideboard,
+        )
+        >= furniture_layout_module._DINING_SIDEBOARD_MIN_LATERAL_OVERLAP_RATIO
+    )
     assert _item_polygon(sofa).distance(_item_polygon(sideboard)) >= (
         furniture_layout_module._SOFA_SIDEBOARD_MIN_CLEARANCE_MM
     )
@@ -2508,14 +2565,20 @@ def test_fragmented_open_plan_keeps_independent_large_sofa_candidates() -> None:
     assert (dining_table.width_mm, dining_table.depth_mm) == (2160, 1620)
     assert sofa.width_mm * sofa.depth_mm <= dining_table.width_mm * dining_table.depth_mm
     kitchen_hint = (11510.0, 6810.0)
-    assert math.dist(
-        (dining_table.x_mm, dining_table.y_mm),
-        kitchen_hint,
-    ) <= 4300.0
-    assert furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
-        dining_table,
-        sideboard,
-    ) >= furniture_layout_module._DINING_SIDEBOARD_MIN_LATERAL_OVERLAP_RATIO
+    assert (
+        math.dist(
+            (dining_table.x_mm, dining_table.y_mm),
+            kitchen_hint,
+        )
+        <= 4300.0
+    )
+    assert (
+        furniture_layout_module._dining_sideboard_lateral_overlap_ratio(
+            dining_table,
+            sideboard,
+        )
+        >= furniture_layout_module._DINING_SIDEBOARD_MIN_LATERAL_OVERLAP_RATIO
+    )
     assert math.dist(
         (dining_table.x_mm, dining_table.y_mm),
         kitchen_hint,

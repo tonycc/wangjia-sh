@@ -16,12 +16,16 @@ from app.domains.design_assets.active_artifacts import (
     PURPOSE_PREVIEW_LOD2,
     resolve_active_artifacts,
 )
+from app.domains.design_assets.category_registry import (
+    CATEGORY_CODES,
+    LEGACY_RAW_CATEGORY_COMPATIBILITY,
+    normalize_registry_category,
+)
 from app.domains.design_assets.models import DesignAssetArtifact, DesignAssetStyleBinding
 from app.domains.design_assets.semantic_categories import _rows
 from app.domains.design_assets.service import DesignAssetCatalogService
 from app.domains.scene_compiler.assets import (
     NAME_HINTS_V1,
-    SEMANTIC_CATEGORY_ALIASES_V1,
     ReadyDesignAsset,
     ReadyLod,
 )
@@ -30,25 +34,36 @@ from app.domains.scene_compiler.assets import (
 def load_semantic_category_map(
     db_session: Session, *, tenant_id: str
 ) -> dict[str, tuple[str, ...]]:
-    """布局类别 → 可匹配的资产类别候选（含租户自定义类别）。
+    """标准类别 → 可匹配的资产 raw category（含一步自定义映射）。
 
-    自定义类别通过 ``layout_category`` 桥接回受控布局词汇；无 layout_category 的
-    类别仅能以自身 code 参与匹配（例如名称提示直接命中）。
+    标准类别只匹配自身；自定义类别通过 ``layout_category`` 一步桥接。别名只作为
+    输入 key，不扩展候选集合，因此不会让餐桌、茶几等跨类别回退。
     """
-    # 以静态跨类别回退映射为基底：仅存在通用资产（如 table）时，
-    # coffee_table/dining 等 slot 仍能回退命中，不丢静态兜底候选
-    mapping: dict[str, list[str]] = {
-        key: list(codes) for key, codes in SEMANTIC_CATEGORY_ALIASES_V1.items()
-    }
+    mapping: dict[str, list[str]] = {code: [code] for code in CATEGORY_CODES}
+    for target, legacy_codes in LEGACY_RAW_CATEGORY_COMPATIBILITY.items():
+        mapping[target].extend(code for code in legacy_codes if code not in mapping[target])
+    for code in CATEGORY_CODES:
+        # aliases are normalization keys only; the candidate remains canonical code
+        from app.domains.design_assets.category_registry import registry_category
+
+        definition = registry_category(code)
+        for alias in definition.aliases if definition else ():
+            mapping[alias] = [code]
     for row in _rows(db_session, tenant_id, enabled_only=True):
-        codes = [row.code, *[str(a).lower() for a in (row.aliases_json or [])]]
-        # 别名也作为 key：历史 StyleKit 值（closet/lamp/bathroom）与自定义别名都能命中
-        keys = {row.code, row.layout_category or row.code, *codes[1:]}
-        for key in keys:
-            bucket = mapping.setdefault(key, [])
-            for code in codes:
-                if code not in bucket:
-                    bucket.append(code)
+        row_code = row.code.strip().lower()
+        target = normalize_registry_category(row.layout_category or row_code)
+        if target is None or row_code in CATEGORY_CODES:
+            target = row_code if row_code in CATEGORY_CODES else None
+        if target is not None:
+            bucket = mapping.setdefault(target, [])
+            if row_code not in bucket:
+                bucket.append(row_code)
+        # 旧 StyleKit/录入输入的别名仍可归一化，但不把别名当作候选 raw code。
+        for alias in row.aliases_json or []:
+            normalized_alias = str(alias).strip().lower()
+            alias_target = normalize_registry_category(normalized_alias) or target
+            if alias_target is not None:
+                mapping[normalized_alias] = [alias_target]
     return {key: tuple(value) for key, value in mapping.items()}
 
 
@@ -91,9 +106,7 @@ def _load_style_bindings(
     return {key: tuple(value) for key, value in mapping.items()}
 
 
-def load_ready_design_assets(
-    db_session: Session, *, tenant_id: str
-) -> list[ReadyDesignAsset]:
+def load_ready_design_assets(db_session: Session, *, tenant_id: str) -> list[ReadyDesignAsset]:
     catalog = DesignAssetCatalogService(db_session)
     assets = catalog.list_active_design_assets(tenant_id=tenant_id)
     style_bindings = _load_style_bindings(

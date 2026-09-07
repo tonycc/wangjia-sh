@@ -50,14 +50,12 @@ def test_name_hints_include_text_aliases(db_session: Session) -> None:
     assert hints["lamp"] == "lighting"
 
 
-def test_static_fallback_preserved_for_generic_assets(db_session: Session) -> None:
-    """仅存在通用 table 资产时，coffee_table/dining slot 应回退到 table（审查 P1）。"""
+def test_standard_categories_do_not_cross_match_generic_assets(db_session: Session) -> None:
+    """标准类别只匹配自身，通用 table 不再替代茶几或餐桌。"""
     seed_global_categories(db_session)
     db_session.commit()
     mapping = load_semantic_category_map(db_session, tenant_id=DEFAULT_TENANT_ID)
 
-    # 静态跨类别回退应保留：coffee_table/dining 候选包含 table
-    assert "table" in mapping["coffee_table"]
-    assert "table" in mapping["dining"]
-    # table 自身也可命中 coffee_table
-    assert "coffee_table" in mapping["table"]
+    assert mapping["coffee_table"] == ("coffee_table",)
+    assert mapping["dining_table"] == ("dining_table", "dining")
+    assert mapping["table"] == ("table",)

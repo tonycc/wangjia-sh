@@ -51,6 +51,7 @@ from app.domains.scene_compiler.catalog import load_ready_design_assets
 from app.domains.scene_compiler.model_aware_layout import (
     solve_model_aware_room_layout,
 )
+from app.domains.scene_compiler.spatial_context import normalize_spatial_context
 
 # prepare 快照有效期（提交窗口）：过期 token fail-closed，提示重新 prepare。
 PREPARATION_TTL = timedelta(minutes=30)
@@ -138,9 +139,19 @@ class BindingPreparationService:
         )
 
         selected = self._select_rooms(spatial_model, structure_room_ids)
-        context = build_binding_resolver_context(
+        base_context = build_binding_resolver_context(
             self.db_session, tenant_id=tenant_id, style_template_id=style_template.id
         )
+        spatial_contexts = [
+            normalize_spatial_context(
+                room_id=room.id,
+                room_type=room.room_type or room.name,
+                condition_source="structure_snapshot",
+                condition_version="unknown",
+            )
+            for room in selected
+        ]
+        effective_context = base_context.with_spatial_contexts(spatial_contexts)
         ready_assets = load_ready_design_assets(self.db_session, tenant_id=tenant_id)
         kitchen_hint = kitchen_hint_from_rooms(spatial_model.rooms)
 
@@ -153,7 +164,7 @@ class BindingPreparationService:
                     structure_hash,
                     room_label=room.name or room.room_type,
                     ready_assets=ready_assets,
-                    context=context,
+                    context=base_context,
                     layout_revision=layout_revision,
                     openings=spatial_model.openings,
                     walls=spatial_model.walls,
@@ -173,7 +184,20 @@ class BindingPreparationService:
             # 模型尺寸会使初轮可放置的 slot 在最终布局中被跳过。这些尺寸仍是
             # 最终求解的输入，必须一并冻结，否则建单重放会改用目录尺寸把它们加回。
             for slot_id, binding in result.bindings_by_slot.items():
-                record = self._slot_record(room.id, binding, tenant_id)
+                item = next(
+                    (
+                        candidate
+                        for candidate in result.layout.items
+                        if candidate.slot_id == slot_id
+                    ),
+                    None,
+                )
+                record = self._slot_record(
+                    room.id,
+                    binding,
+                    tenant_id,
+                    spatial_context_hash=getattr(item, "spatial_context_hash", None),
+                )
                 record["selected_in_layout"] = slot_id in selected_slot_ids
                 slot_records.append(record)
 
@@ -207,10 +231,24 @@ class BindingPreparationService:
             raise BindingPreparationError(
                 "binding_prepare_context_changed", "布局在 prepare 期间已变化，请重试"
             )
-        recheck_context = build_binding_resolver_context(
+        recheck_base_context = build_binding_resolver_context(
             self.db_session, tenant_id=tenant_id, style_template_id=style_template.id
         )
-        if recheck_context.resolver_context_hash != context.resolver_context_hash:
+        recheck_effective_context = recheck_base_context.with_spatial_contexts(
+            [
+                normalize_spatial_context(
+                    room_id=room.id,
+                    room_type=room.room_type or room.name,
+                    condition_source="structure_snapshot",
+                    condition_version="unknown",
+                )
+                for room in selected
+            ]
+        )
+        if (
+            recheck_effective_context.resolver_context_hash
+            != effective_context.resolver_context_hash
+        ):
             raise BindingPreparationError(
                 "binding_prepare_context_changed", "解析上下文在 prepare 期间已变化，请重试"
             )
@@ -225,7 +263,7 @@ class BindingPreparationService:
             solver_version=SOLVER_VERSION,
             style_template_id=style_template.id,
             style_kit_content_hash=style_template.style_kit_content_hash,
-            resolver_context_hash=context.resolver_context_hash,
+            resolver_context_hash=effective_context.resolver_context_hash,
             slot_bindings_json=slot_records,
             # selected 的精确房间列表（含无家具 slot 的房间），不从 slot 记录反推
             structure_room_ids=[room.id for room in selected],
@@ -331,10 +369,21 @@ class BindingPreparationService:
                 "binding_preparation_scope_mismatch", "渲染房间范围与 prepare 快照不符"
             )
         # 4. resolver context 漂移
-        context = build_binding_resolver_context(
+        base_context = build_binding_resolver_context(
             self.db_session, tenant_id=tenant_id, style_template_id=snapshot.style_template_id
         )
-        if context.resolver_context_hash != snapshot.resolver_context_hash:
+        effective_context = base_context.with_spatial_contexts(
+            [
+                normalize_spatial_context(
+                    room_id=room.id,
+                    room_type=room.room_type or room.name,
+                    condition_source="structure_snapshot",
+                    condition_version="unknown",
+                )
+                for room in requested
+            ]
+        )
+        if effective_context.resolver_context_hash != snapshot.resolver_context_hash:
             raise BindingPreparationError(
                 "binding_preparation_stale", "风格/目录上下文已变化，请重新 prepare"
             )
@@ -378,7 +427,14 @@ class BindingPreparationService:
     # ------------------------------------------------------------------
     # 内部：slot 记录 / hash / token
     # ------------------------------------------------------------------
-    def _slot_record(self, room_id: str, binding, tenant_id: str) -> dict:  # noqa: ANN001
+    def _slot_record(
+        self,
+        room_id: str,
+        binding,
+        tenant_id: str,
+        *,
+        spatial_context_hash: str | None = None,
+    ) -> dict:  # noqa: ANN001
         resolved = binding.status == "resolved" and binding.design_asset_id is not None
         record: dict = {
             "slot_id": binding.slot_id,
@@ -391,6 +447,7 @@ class BindingPreparationService:
             "derivation_job_id": None,
             "profile_hash": None,
             "binding_result_hash": compute_binding_result_hash(binding),
+            "spatial_context_hash": spatial_context_hash,
             "artifact_hashes": {},
             "preview_lod_path": None,
             "default_orientation_deg": 0.0,

@@ -168,6 +168,12 @@ class FurnitureInstance(BaseModel):
     slot_id: str
     name: str
     role: str
+    # 新布局显式提供标准类别；历史 SceneSpec 读取允许为空并保持旧 hash。
+    required_category: str | None = None
+    room_type_code: str | None = None
+    zone_id: str | None = None
+    zone_type_code: str | None = None
+    spatial_context_hash: str | None = None
     asset_id: str | None = None
     resolution_status: FurnitureResolutionStatus = FurnitureResolutionStatus.UNRESOLVED
     # 房间局部平面坐标（相对 layout origin），字段名对齐 FurnitureLayout

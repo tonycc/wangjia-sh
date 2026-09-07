@@ -22,6 +22,7 @@ from app.domains.scene_compiler.binding_context import (
     compute_binding_result_hash,
     compute_resolver_context_hash,
 )
+from app.domains.scene_compiler.spatial_context import normalize_spatial_context
 from app.domains.styles.style_kit import style_kit_content_hash
 
 SECRET = "test-secret"
@@ -51,9 +52,7 @@ def _seed_template(
             default_style_kit_for_code,
         )
 
-        kit = default_style_kit_for_code(
-            "modern_minimal", prompt_config={}
-        )
+        kit = default_style_kit_for_code("modern_minimal", prompt_config={})
         style_kit_config = kit.model_dump(mode="python")
         revision = 1
         content_hash = style_kit_content_hash(kit)
@@ -77,12 +76,8 @@ def _seed_template(
 
 def test_context_hash_deterministic_and_style_aware(db_session: Session) -> None:
     _seed_template(db_session, template_id="style-a")
-    ctx1 = build_binding_resolver_context(
-        db_session, tenant_id="t1", style_template_id="style-a"
-    )
-    ctx2 = build_binding_resolver_context(
-        db_session, tenant_id="t1", style_template_id="style-a"
-    )
+    ctx1 = build_binding_resolver_context(db_session, tenant_id="t1", style_template_id="style-a")
+    ctx2 = build_binding_resolver_context(db_session, tenant_id="t1", style_template_id="style-a")
     assert ctx1.resolver_context_hash == ctx2.resolver_context_hash
     assert ctx1.style_kit_content_hash is not None
 
@@ -102,19 +97,11 @@ def test_context_hash_changes_with_identity_fields() -> None:
     # style 变化
     assert compute_resolver_context_hash(**{**base, "style_template_id": "s2"}) != h
     # StyleKit hash 变化
-    assert (
-        compute_resolver_context_hash(**{**base, "style_kit_content_hash": "b" * 64})
-        != h
-    )
+    assert compute_resolver_context_hash(**{**base, "style_kit_content_hash": "b" * 64}) != h
     # 类别映射变化
-    assert (
-        compute_resolver_context_hash(**{**base, "category_map": {"sofa": ("sofa", "c")}})
-        != h
-    )
+    assert compute_resolver_context_hash(**{**base, "category_map": {"sofa": ("sofa", "c")}}) != h
     # 名称提示变化
-    assert (
-        compute_resolver_context_hash(**{**base, "name_hints": (("沙发", "c"),)}) != h
-    )
+    assert compute_resolver_context_hash(**{**base, "name_hints": (("沙发", "c"),)}) != h
 
 
 def test_context_hash_category_key_order_insensitive() -> None:
@@ -138,19 +125,29 @@ def test_context_hash_category_key_order_insensitive() -> None:
     assert h1 == h2
 
 
-def test_no_style_context_uses_explicit_null(db_session: Session) -> None:
-    ctx = build_binding_resolver_context(
-        db_session, tenant_id="t1", style_template_id=None
+def test_spatial_context_is_derived_without_mutating_shared_context(db_session: Session) -> None:
+    base = build_binding_resolver_context(db_session, tenant_id="t1", style_template_id=None)
+    living = base.with_spatial_context(
+        normalize_spatial_context(room_id="living-1", room_type="客厅")
     )
+    dining = base.with_spatial_context(
+        normalize_spatial_context(room_id="dining-1", room_type="餐厅")
+    )
+    assert base.spatial_context is None
+    assert living.spatial_context is not None
+    assert living.resolver_context_hash != dining.resolver_context_hash
+    assert living.resolver_context_hash != base.resolver_context_hash
+
+
+def test_no_style_context_uses_explicit_null(db_session: Session) -> None:
+    ctx = build_binding_resolver_context(db_session, tenant_id="t1", style_template_id=None)
     assert ctx.style_template_id is None
     assert ctx.style_kit_config is None
     assert ctx.style_kit_revision is None
     assert ctx.style_kit_content_hash is None
     # 与有风格 context hash 不同（显式 null 而非省略字段）
     _seed_template(db_session, template_id="style-b")
-    styled = build_binding_resolver_context(
-        db_session, tenant_id="t1", style_template_id="style-b"
-    )
+    styled = build_binding_resolver_context(db_session, tenant_id="t1", style_template_id="style-b")
     assert styled.resolver_context_hash != ctx.resolver_context_hash
 
 
@@ -159,16 +156,12 @@ def test_context_fail_closed_on_style_kit_hash_mismatch(db_session: Session) -> 
     template.style_kit_content_hash = "0" * 64  # 破坏 hash
     db_session.commit()
     with pytest.raises(BindingContextError):
-        build_binding_resolver_context(
-            db_session, tenant_id="t1", style_template_id="style-bad"
-        )
+        build_binding_resolver_context(db_session, tenant_id="t1", style_template_id="style-bad")
 
 
 def test_context_missing_template_fail_closed(db_session: Session) -> None:
     with pytest.raises(BindingContextError):
-        build_binding_resolver_context(
-            db_session, tenant_id="t1", style_template_id="missing"
-        )
+        build_binding_resolver_context(db_session, tenant_id="t1", style_template_id="missing")
 
 
 def test_legacy_template_without_kit_treated_as_no_style(db_session: Session) -> None:
@@ -232,9 +225,7 @@ def test_bnd2_set_drifts_fail_closed() -> None:
     token = compute_binding_set_token(doc, SECRET)
     # 任一身份字段漂移 → 校验失败
     assert not verify_binding_set_token(token, _set_doc(style_template_id="style-b"), SECRET)
-    assert not verify_binding_set_token(
-        token, _set_doc(resolver_context_hash="9" * 64), SECRET
-    )
+    assert not verify_binding_set_token(token, _set_doc(resolver_context_hash="9" * 64), SECRET)
     assert not verify_binding_set_token(token, _set_doc(binding_set_hash="9" * 64), SECRET)
     # preparation_id 不匹配
     assert not verify_binding_set_token(token, _set_doc(preparation_id="prep-2"), SECRET)
@@ -248,7 +239,7 @@ def test_binding_set_token_parse() -> None:
 
 
 def test_binding_recipe_version_bumped() -> None:
-    assert BINDING_RECIPE_VERSION == "binding-recipe-v3"
+    assert BINDING_RECIPE_VERSION == "binding-recipe-v4"
 
 
 def test_compile_input_hash_context_only_drift() -> None:
@@ -299,9 +290,7 @@ def test_binding_result_hash_stable_across_signed_urls() -> None:
     b_signed2 = DesignAssetBinding(
         **base, preview_lod=_lod("https://cdn.example.com/x.glb?sig=2&exp=200")
     )
-    assert compute_binding_result_hash(b_signed1) == compute_binding_result_hash(
-        b_signed2
-    )
+    assert compute_binding_result_hash(b_signed1) == compute_binding_result_hash(b_signed2)
     # 签名 URL 被剔除（None）≠ storage handle，二者内容身份不同
     assert compute_binding_result_hash(b_handle) != compute_binding_result_hash(b_signed1)
     # 内容 hash 变化 → result hash 变化
@@ -368,8 +357,11 @@ def test_custom_category_and_name_hint_via_context(db_session: Session) -> None:
         layout_category="coffee_table",
     )
     seed_ready_asset(
-        db_session, tenant_id=tenant_id, asset_id="a-tea",
-        code="t1", semantic_category="tea_table",
+        db_session,
+        tenant_id=tenant_id,
+        asset_id="a-tea",
+        code="t1",
+        semantic_category="tea_table",
     )
 
     ctx = build_binding_resolver_context(
@@ -408,17 +400,28 @@ def test_style_ranking_specific_over_generic_over_other() -> None:
 
     def _lod() -> ReadyLod:
         return ReadyLod(
-            id="l1", purpose="preview_lod1", uri="storage://a.glb",
-            content_hash="h", content_version="1", format="glb",
+            id="l1",
+            purpose="preview_lod1",
+            uri="storage://a.glb",
+            content_hash="h",
+            content_version="1",
+            format="glb",
         )
 
     def _asset(asset_id: str, style_ids: tuple[str, ...]) -> ReadyDesignAsset:
         lod = _lod()
         return ReadyDesignAsset(
-            id=asset_id, code=asset_id, content_version="1",
-            semantic_category="sofa", width_mm=2000.0, depth_mm=900.0,
-            height_mm=800.0, default_orientation_deg=0,
-            preview_lod=lod, render_lod=lod, style_template_ids=style_ids,
+            id=asset_id,
+            code=asset_id,
+            content_version="1",
+            semantic_category="sofa",
+            width_mm=2000.0,
+            depth_mm=900.0,
+            height_mm=800.0,
+            default_orientation_deg=0,
+            preview_lod=lod,
+            render_lod=lod,
+            style_template_ids=style_ids,
         )
 
     specific = _asset("a-own", ("style-a",))
@@ -426,22 +429,36 @@ def test_style_ranking_specific_over_generic_over_other() -> None:
     other = _asset("a-other", ("style-b",))
 
     ctx_hash = compute_resolver_context_hash(
-        tenant_id="t", style_template_id="style-a", style_kit_revision=1,
+        tenant_id="t",
+        style_template_id="style-a",
+        style_kit_revision=1,
         style_kit_content_hash="c" * 64,
-        category_map=SEMANTIC_CATEGORY_ALIASES_V1, name_hints=NAME_HINTS_V1,
+        category_map=SEMANTIC_CATEGORY_ALIASES_V1,
+        name_hints=NAME_HINTS_V1,
     )
     ctx = BindingResolverContextV2(
-        tenant_id="t", style_template_id="style-a", style_kit_config=None,
-        style_kit_revision=1, style_kit_content_hash="c" * 64,
-        category_map=SEMANTIC_CATEGORY_ALIASES_V1, name_hints=NAME_HINTS_V1,
+        tenant_id="t",
+        style_template_id="style-a",
+        style_kit_config=None,
+        style_kit_revision=1,
+        style_kit_content_hash="c" * 64,
+        category_map=SEMANTIC_CATEGORY_ALIASES_V1,
+        name_hints=NAME_HINTS_V1,
         resolver_context_hash=ctx_hash,
     )
 
     def _pick(assets):
         return resolve_slot_binding(
-            slot_id="s1", name="沙发", role="sofa", asset_id=None,
-            width_mm=2000.0, depth_mm=900.0, height_mm=800.0,
-            room_type="客厅", ready_assets=assets, context=ctx,
+            slot_id="s1",
+            name="沙发",
+            role="sofa",
+            asset_id=None,
+            width_mm=2000.0,
+            depth_mm=900.0,
+            height_mm=800.0,
+            room_type="客厅",
+            ready_assets=assets,
+            context=ctx,
         ).design_asset_id
 
     # 专属 > 通用 > 其它

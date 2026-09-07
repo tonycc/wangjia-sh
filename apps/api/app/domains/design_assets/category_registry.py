@@ -570,6 +570,16 @@ ROOM_TYPE_BY_CODE = {item.code: item for item in ROOM_TYPES}
 ZONE_TYPE_BY_CODE = {item.code: item for item in ZONE_TYPES}
 CATEGORY_BY_CODE = {item.code: item for item in CATEGORY_REGISTRY}
 CATEGORY_CODES = frozenset(CATEGORY_BY_CODE)
+_CATEGORY_CODE_BY_ALIAS = {
+    alias.strip().lower(): item.code for item in CATEGORY_REGISTRY for alias in item.aliases
+}
+
+# 历史资产 raw semantic_category 的一次性兼容投影。它们不是新的类别定义，
+# 只在 typed slot 已确定标准类别后帮助旧资产完成读取迁移；新录入仍应使用标准 code。
+LEGACY_RAW_CATEGORY_COMPATIBILITY: dict[str, tuple[str, ...]] = {
+    "storage_cabinet": ("storage",),
+    "dining_table": ("dining",),
+}
 
 # 当前 FURNITURE_CATALOG 的中文名称只在盘点和复现报告中使用；001 不把它接入运行时
 # matcher。餐桌/座椅的独立组合语义由 005 冻结，当前名称映射不能视为生产切换。
@@ -609,6 +619,34 @@ def registry_category(code: str) -> CategoryDefinition | None:
     """返回标准类别定义；不会解析数据库中的租户自定义类别。"""
 
     return CATEGORY_BY_CODE.get(code.strip().lower())
+
+
+def normalize_registry_category(value: str | None) -> str | None:
+    """将标准类别 code/别名归一化为唯一注册表 code。"""
+
+    normalized = str(value or "").strip().lower()
+    if not normalized:
+        return None
+    if normalized in CATEGORY_BY_CODE:
+        return normalized
+    return _CATEGORY_CODE_BY_ALIAS.get(normalized)
+
+
+def registry_category_for_furniture_name(name: str | None) -> str | None:
+    """仅用于旧布局输入边界的中文名称转换，不作为运行时猜测。"""
+
+    normalized = str(name or "").strip()
+    return LEGACY_FURNITURE_NAME_TO_CATEGORY.get(normalized)
+
+
+def registry_category_codes() -> frozenset[str]:
+    """返回标准类别编码集合，供候选过滤区分自定义 raw code。"""
+
+    return CATEGORY_CODES
+
+
+def legacy_raw_category_codes(required_category: str) -> tuple[str, ...]:
+    return LEGACY_RAW_CATEGORY_COMPATIBILITY.get(required_category, ())
 
 
 def registry_codes() -> tuple[str, ...]:

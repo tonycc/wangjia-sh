@@ -3242,6 +3242,8 @@ export interface components {
             design_asset_code?: string | null;
             /** Content Version */
             content_version?: string | null;
+            /** Required Category */
+            required_category?: string | null;
             /** Semantic Category */
             semantic_category?: string | null;
             /** Width Mm */
@@ -3453,6 +3455,22 @@ export interface components {
              */
             updated_at: string;
         };
+        /** DesignAssetRecommendedContextView */
+        DesignAssetRecommendedContextView: {
+            /** Room Type Code */
+            room_type_code: string;
+            /** Room Type Label */
+            room_type_label: string;
+            /** Zone Type Code */
+            zone_type_code?: string | null;
+            /** Zone Type Label */
+            zone_type_label?: string | null;
+            /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+        };
         /** DesignAssetReviewRequest */
         DesignAssetReviewRequest: {
             /**
@@ -3519,6 +3537,20 @@ export interface components {
              * @default false
              */
             custom: boolean;
+            /** Recommended Contexts */
+            recommended_contexts?: components["schemas"]["DesignAssetRecommendedContextView"][];
+            /**
+             * Recommendation Source
+             * @default none
+             */
+            recommendation_source: string;
+            /**
+             * Recommendation Status
+             * @default unmapped
+             */
+            recommendation_status: string;
+            /** Recommendation Version */
+            recommendation_version?: string | null;
         };
         /** DesignAssetSourceProfileView */
         DesignAssetSourceProfileView: {

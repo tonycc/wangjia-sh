@@ -187,11 +187,7 @@ def _resolve_scene_slot_bindings_from_snapshot(
             f"room {room_id}: prepare 快照存在重复 slot，请重新 prepare",
         )
     # 未选中的记录仅用于恢复完整求解尺寸，不属于待渲染家具绑定集。
-    by_slot = {
-        rec["slot_id"]: rec
-        for rec in room_records
-        if rec.get("selected_in_layout", True)
-    }
+    by_slot = {rec["slot_id"]: rec for rec in room_records if rec.get("selected_in_layout", True)}
     # slot 集漂移（P1-5）：快照中该房间的 slot 集必须与当前 layout 产出的 slot 集
     # 完全一致；缺失/多余一律拒绝，不静默降级为 unresolved。
     layout_slot_ids = [item.slot_id for item in layout.items]
@@ -211,7 +207,19 @@ def _resolve_scene_slot_bindings_from_snapshot(
     for item in layout.items:
         slot_id = item.slot_id
         rec = by_slot.get(slot_id)
-        if rec is None or rec["status"] != "resolved":
+        if rec is None:
+            raise SceneSpecFreezeError(
+                "asset_binding_stale",
+                f"slot {slot_id}: prepare 快照缺少空间上下文记录，请重新 prepare",
+            )
+        if "spatial_context_hash" in rec and rec.get("spatial_context_hash") != getattr(
+            item, "spatial_context_hash", None
+        ):
+            raise SceneSpecFreezeError(
+                "asset_binding_stale",
+                f"slot {slot_id}: 空间上下文已变化，请重新 prepare",
+            )
+        if rec["status"] != "resolved":
             # 仅快照明确记录为 unresolved 的 slot 才允许保持 unresolved
             resolutions[slot_id] = SlotAssetResolution(
                 asset_id=None,
@@ -258,9 +266,7 @@ def _resolve_scene_slot_bindings_from_snapshot(
                 "asset_binding_stale",
                 f"slot {slot_id}: 生效 profile_hash 漂移，请重新 prepare",
             )
-        current_hashes = {
-            f"{p}/{v}": h for (p, v), h in snapshot.artifact_hashes().items()
-        }
+        current_hashes = {f"{p}/{v}": h for (p, v), h in snapshot.artifact_hashes().items()}
         if current_hashes != (rec.get("artifact_hashes") or {}):
             raise SceneSpecFreezeError(
                 "asset_binding_stale",
@@ -283,8 +289,7 @@ def _resolve_scene_slot_bindings_from_snapshot(
             snapshot,
             resolution_source="prepared_snapshot",
             default_orientation_deg=(
-                float(rec.get("default_orientation_deg") or 0.0)
-                + orientation_correction
+                float(rec.get("default_orientation_deg") or 0.0) + orientation_correction
             ),
         )
     return resolutions
@@ -323,9 +328,7 @@ def freeze_job_scenes(
     style_reference_repository = StyleReferenceAssetRepository(db_session)
     renderer_snapshot = job.renderer_config_snapshot_json
     raw_input_contract = (
-        renderer_snapshot.get("input_contract")
-        if isinstance(renderer_snapshot, dict)
-        else None
+        renderer_snapshot.get("input_contract") if isinstance(renderer_snapshot, dict) else None
     )
     if raw_input_contract is None:
         raise SceneSpecFreezeError(
@@ -445,9 +448,7 @@ def freeze_job_scenes(
                 layout=layout,
                 structure_hash=structure_hash,
                 layout_revision=layout_revision,
-                camera_preset_id=(
-                    f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}"
-                ),
+                camera_preset_id=(f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}"),
                 camera_xy=user_camera_xy,
                 eye_height_mm=eye_height_mm,
                 target_height_mm=target_height_mm,
@@ -492,10 +493,7 @@ def freeze_job_scenes(
                     room_family=room_family,
                 )
                 selected = candidates[0] if candidates else None
-                if (
-                    selected is None
-                    and input_contract.style_reference_mode == "required"
-                ):
+                if selected is None and input_contract.style_reference_mode == "required":
                     raise SceneSpecFreezeError(
                         error_codes.INPUT_STYLE_REFERENCE_MISSING,
                         "style template "
