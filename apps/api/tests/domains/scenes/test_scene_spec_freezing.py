@@ -139,6 +139,278 @@ def test_create_job_freezes_model_aware_dimensions_from_prepare(
     assert furniture.default_orientation_deg == 180.0
 
 
+def test_create_job_replays_prepare_installation_evidence(
+    db_session: Session, user: db_models.User, monkeypatch,
+) -> None:
+    from app.domains.rendering import binding_preparation as bp
+    from app.domains.rendering.placement_rules import PlacementEvidence
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    seed_ready_asset(
+        db_session, tenant_id=DEFAULT_TENANT_ID, asset_id="storage-with-evidence",
+        code="storage-with-evidence", name="储物柜", semantic_category="storage",
+        width_mm=1600, depth_mm=600, height_mm=800,
+    )
+    real_solve = bp.solve_model_aware_room_layout
+    evidence = PlacementEvidence(
+        mounting_mode="floor",
+        confirmed_conditions=frozenset({"wall_clearance", "passage_clearance"}),
+    )
+
+    def with_evidence(room, *args, **kwargs):
+        return real_solve(
+            room, *args, **kwargs,
+            placement_evidence_by_slot={f"{room.id}:storage:0": evidence},
+        )
+
+    # 只替换证据输入；真实 prepare、建单重放、SceneSpec 持久化和读取全部执行。
+    monkeypatch.setattr(bp, "solve_model_aware_room_layout", with_evidence)
+    service, _queue = build_service(db_session)
+    request = prepared_create_request(db_session, service, user.id)
+    job = service.create_render_job(user.id, request, tenant_id=DEFAULT_TENANT_ID)
+    scene = _orm_scenes(db_session, job.id)[0]
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=DEFAULT_TENANT_ID, snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    item = next(i for i in spec.design.furniture_instances if i.asset_id == "storage-with-evidence")
+    assert item.mounting_mode == "floor"
+    assert item.base_elevation_mm == 0
+    assert item.placement_profile == "wall_cabinet"
+    assert item.placement_rule_version
+
+
+@pytest.mark.parametrize("change", [
+    None, "model_revision", "scene_revision", "freeze_geometry",
+    "freeze_site_revision", "freeze_model_revision", "camera_occluded",
+])
+@pytest.mark.parametrize("generated_device", [False, True])
+def test_create_job_consumes_version_and_site_sources_without_injecting_evidence(
+    db_session: Session, user: db_models.User, monkeypatch, change, generated_device,
+) -> None:
+    from copy import deepcopy
+
+    from app.domains.design_assets.models import DesignAssetVersion
+    from app.domains.rendering.binding_preparation import (
+        BindingPreparationError,
+        BindingPreparationService,
+    )
+    from app.domains.rendering.control_maps import SpatialModelBuilder
+    from app.domains.rendering.furniture_layout import layout_structure_hash
+    from app.domains.rendering.structure_validation import structure_snapshot_source
+    from app.domains.scene_compiler.binding_context import build_binding_resolver_context
+    from app.domains.scene_compiler.catalog import load_ready_design_assets
+    from app.domains.scene_compiler.model_aware_layout import solve_model_aware_room_layout
+    from app.domains.scene_compiler.placement_runtime import installation_geometry_hash
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    asset = seed_ready_asset(
+        db_session, tenant_id=DEFAULT_TENANT_ID, asset_id="source-storage",
+        code="source-storage", name="落地灯" if generated_device else "储物柜",
+        semantic_category="floor_lamp" if generated_device else "storage",
+        width_mm=300 if generated_device else 1600, depth_mm=200 if generated_device else 600,
+        height_mm=1500 if generated_device else 800,
+    )
+    service, _queue = build_service(db_session)
+    request = prepared_create_request(db_session, service, user.id)
+    structure = db_session.get(db_models.StructureSnapshot, request.structure_snapshot_id)
+    source = structure_snapshot_source(structure)
+    spatial = SpatialModelBuilder().build(source)
+    room_id = request.structure_room_ids[0]
+    room = next(room for room in spatial.rooms if room.id == room_id)
+    result = solve_model_aware_room_layout(
+        room, layout_structure_hash(source), room_label=room.name or room.room_type,
+        ready_assets=load_ready_design_assets(db_session, tenant_id=DEFAULT_TENANT_ID),
+        context=build_binding_resolver_context(
+            db_session, tenant_id=DEFAULT_TENANT_ID, style_template_id=request.style_template_id,
+        ),
+        walls=spatial.walls, openings=spatial.openings,
+        structural_elements=spatial.structural_elements,
+    )
+    slot = (f"{room_id}:device:floor_lamp:0" if generated_device else
+            next(item.slot_id for item in result.layout.items if item.asset_id == asset.id))
+    digest = installation_geometry_hash(
+        room, result.layout, result.installation_sources_by_slot,
+        walls=spatial.walls, openings=spatial.openings,
+        structural_elements=spatial.structural_elements,
+    )
+    version = db_session.get(DesignAssetVersion, asset.active_version_id)
+    version.anchor_json = {"installation_v1": {
+        "schema_version": 1, "source_ref": "fixture:model-review", "revision": "1",
+        "confirmed": True, "mounting_mode": "floor",
+    }}
+    rooms = deepcopy(structure.rooms)
+    raw_room = next(raw for raw in rooms if str(raw["roomId"]) == room_id)
+    raw_room["installation_context"] = {
+        "schema_version": 1, "source_ref": "fixture:site-review", "revision": "1",
+        "confirmed": True, "room_id": room_id, "layout_geometry_hash": digest,
+        "slots": [{
+            "slot_id": slot, "design_asset_version_id": version.id,
+            "floor_support_available": True,
+            "confirmed_conditions": ["wall_clearance", "passage_clearance"],
+            "ceiling_height_mm": 2800,
+        }],
+    }
+    if generated_device:
+        # 脱敏审核夹具：先用实际生成输入求候选，再记录其审核摘要。
+        # prepare/create_job 不注入证据，也不替换求解器或来源读取。
+        from dataclasses import replace
+
+        from app.domains.rendering.furniture_layout import solve_room_layout
+        from app.domains.rendering.placement_sources import read_scene_installation_source
+        from app.domains.scene_compiler.model_aware_layout import binding_model_dimensions
+        from app.domains.scene_compiler.placement_runtime import (
+            installation_source_document,
+            prepare_device_generation,
+        )
+
+        db_session.flush()
+        ready = load_ready_design_assets(db_session, tenant_id=DEFAULT_TENANT_ID)
+        proposal_room = replace(room, installation_source=read_scene_installation_source(
+            raw_room["installation_context"], room_id=room_id,
+        ))
+        devices, _bindings, facts = prepare_device_generation(
+            proposal_room, ready, build_binding_resolver_context(
+                db_session, tenant_id=DEFAULT_TENANT_ID,
+                style_template_id=request.style_template_id,
+            ),
+        )
+        proposal = solve_room_layout(
+            proposal_room, layout_structure_hash(source), room_label=room.name or room.room_type,
+            walls=spatial.walls, openings=spatial.openings,
+            structural_elements=spatial.structural_elements,
+            device_generation_by_slot=devices, placement_evidence_by_slot=facts,
+            model_dimensions_by_slot={
+                key: dimensions for key, binding in result.bindings_by_slot.items()
+                if (dimensions := binding_model_dimensions(binding)) is not None
+            },
+        )
+        device_asset = next(value for value in ready if value.id == asset.id)
+        digest = installation_geometry_hash(
+            proposal_room, proposal,
+            {**result.installation_sources_by_slot,
+             slot: installation_source_document(device_asset, proposal_room)},
+            walls=spatial.walls, openings=spatial.openings,
+            structural_elements=spatial.structural_elements,
+        )
+        raw_room["installation_context"]["layout_geometry_hash"] = digest
+    structure.rooms = rooms
+    db_session.commit()
+    snapshot, token = BindingPreparationService(db_session).prepare(
+        user_id=user.id, tenant_id=DEFAULT_TENANT_ID,
+        structure_snapshot_id=structure.id, style_template_id=request.style_template_id,
+        structure_room_ids=request.structure_room_ids,
+    )
+    record = next(record for record in snapshot.slot_bindings_json if record["slot_id"] == slot)
+    assert record["installation_sources"]["version_id"] == version.id
+    assert record["placement_geometry_hash"] == digest
+    assert record["placement_evidence"]["installation_confirmed"] is True
+    if generated_device:
+        assert record["device_generation"] == {
+            "category_code": "floor_lamp", "width_mm": 300, "depth_mm": 200, "height_mm": 1500,
+            "source_slot_id": None,
+        }
+    db_session.commit()
+    if change in {"model_revision", "scene_revision"}:
+        if change == "model_revision":
+            anchor = deepcopy(version.anchor_json)
+            anchor["installation_v1"]["revision"] = "2"
+            version.anchor_json = anchor
+        else:
+            changed_rooms = deepcopy(structure.rooms)
+            changed_room = next(raw for raw in changed_rooms if str(raw["roomId"]) == room_id)
+            changed_room["installation_context"]["revision"] = "2"
+            structure.rooms = changed_rooms
+        db_session.commit()
+        with pytest.raises(BindingPreparationError) as error:
+            BindingPreparationService(db_session).load_for_submit(
+                token=token, user_id=user.id, tenant_id=DEFAULT_TENANT_ID,
+                structure_snapshot_id=structure.id, style_template_id=request.style_template_id,
+                structure_room_ids=request.structure_room_ids,
+            )
+        assert error.value.code == "binding_preparation_stale"
+        return
+    if change in {"freeze_site_revision", "freeze_model_revision"}:
+        from sqlalchemy import update
+
+        from app.domains.rendering import service as service_module
+
+        original_freeze = service_module.freeze_job_scenes
+
+        def changed_after_submit_check(*args, **kwargs):
+            if change == "freeze_site_revision":
+                changed_rooms = deepcopy(structure.rooms)
+                changed_room = next(raw for raw in changed_rooms if str(raw["roomId"]) == room_id)
+                changed_room["installation_context"]["revision"] = "2"
+                statement = update(db_models.StructureSnapshot).where(
+                    db_models.StructureSnapshot.id == structure.id,
+                ).values(rooms=changed_rooms)
+            else:
+                anchor = deepcopy(version.anchor_json)
+                anchor["installation_v1"]["revision"] = "2"
+                statement = update(DesignAssetVersion).where(
+                    DesignAssetVersion.id == version.id,
+                ).values(anchor_json=anchor)
+            # 模拟数据库已更新、当前身份缓存未同步；冻结必须主动重读来源。
+            db_session.execute(statement.execution_options(synchronize_session=False))
+            return original_freeze(*args, **kwargs)
+
+        monkeypatch.setattr(service_module, "freeze_job_scenes", changed_after_submit_check)
+        with pytest.raises(SceneSpecFreezeError) as error:
+            service.create_render_job(
+                user.id, request.model_copy(update={"binding_preparation_token": token}),
+                tenant_id=DEFAULT_TENANT_ID,
+            )
+        assert error.value.code == "asset_binding_stale"
+        return
+    if change == "freeze_geometry":
+        from dataclasses import replace
+
+        from app.domains.scenes import freezing
+
+        original_solve = freezing.solve_room_layout
+
+        def moved(*args, **kwargs):
+            layout = original_solve(*args, **kwargs)
+            return replace(
+                layout, items=[replace(item, x_mm=item.x_mm + 1) for item in layout.items],
+            )
+
+        monkeypatch.setattr(freezing, "solve_room_layout", moved)
+        with pytest.raises(SceneSpecFreezeError, match="安装审核几何") as error:
+            service.create_render_job(
+                user.id, request.model_copy(update={"binding_preparation_token": token}),
+                tenant_id=DEFAULT_TENANT_ID,
+            )
+        assert error.value.code == "asset_binding_stale"
+        return
+    if generated_device:
+        if change == "camera_occluded":
+            with pytest.raises(SceneSpecFreezeError, match="机位视线"):
+                service.create_render_job(
+                    user.id, request.model_copy(update={"binding_preparation_token": token}),
+                    tenant_id=DEFAULT_TENANT_ID,
+                )
+            return
+        request = request.model_copy(update={"room_cameras": [
+            camera.model_copy(update={"eye_height_mm": 1800, "target_height_mm": 1800})
+            for camera in request.room_cameras
+        ]})
+    job = service.create_render_job(
+        user.id, request.model_copy(update={"binding_preparation_token": token}),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    scene = _orm_scenes(db_session, job.id)[0]
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=DEFAULT_TENANT_ID, snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    item = next(item for item in spec.design.furniture_instances if item.asset_id == asset.id)
+    assert item.mounting_mode == "floor"
+    assert item.base_elevation_mm == 0
+    assert item.placement_profile == ("floor_fixture" if generated_device else "wall_cabinet")
+    if generated_device:
+        assert item.required_category == "floor_lamp"
+
+
 def test_create_job_freezes_style_kit_and_ignores_later_template_edits(
     db_session: Session,
     user: db_models.User,

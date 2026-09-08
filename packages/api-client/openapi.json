@@ -16057,6 +16057,54 @@
       },
       "FurnitureItemView": {
         "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "parent_slot_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Slot Id"
+          },
+          "seat_index": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Index"
+          },
+          "dining_rule_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dining Rule Version"
+          },
           "slot_id": {
             "type": "string",
             "title": "Slot Id"
@@ -16739,6 +16787,54 @@
       },
       "ManifestNodeRef": {
         "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "parent_slot_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Slot Id"
+          },
+          "seat_index": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Index"
+          },
+          "dining_rule_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dining Rule Version"
+          },
           "semantic_id": {
             "type": "string",
             "title": "Semantic Id"
@@ -17609,6 +17705,54 @@
       },
       "PrepareSlotBinding": {
         "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "parent_slot_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Slot Id"
+          },
+          "seat_index": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Index"
+          },
+          "dining_rule_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dining Rule Version"
+          },
           "slot_id": {
             "type": "string",
             "title": "Slot Id"
@@ -21192,6 +21336,28 @@
             "type": "integer",
             "title": "Expected Revision",
             "default": 0
+          },
+          "expected_ruleset_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Ruleset Version"
+          },
+          "expected_structure_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Structure Hash"
           },
           "rooms": {
             "items": {

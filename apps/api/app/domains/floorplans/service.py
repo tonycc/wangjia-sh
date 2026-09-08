@@ -1,3 +1,4 @@
+import math
 import time
 from copy import deepcopy
 from decimal import ROUND_HALF_UP, Decimal
@@ -114,9 +115,14 @@ class LayoutRevisionConflictError(Exception):
 
 def _view_to_item(view: FurnitureItemView) -> FurnitureItem:
     return FurnitureItem(
-        slot_id=view.slot_id, name=view.name, role=view.role,
-        x_mm=view.x_mm, y_mm=view.y_mm, width_mm=view.width_mm,
-        depth_mm=view.depth_mm, height_mm=view.height_mm,
+        slot_id=view.slot_id,
+        name=view.name,
+        role=view.role,
+        x_mm=view.x_mm,
+        y_mm=view.y_mm,
+        width_mm=view.width_mm,
+        depth_mm=view.depth_mm,
+        height_mm=view.height_mm,
         orientation_deg=view.orientation_deg,
         required_category=view.required_category,
         room_type_code=view.room_type_code,
@@ -128,6 +134,10 @@ def _view_to_item(view: FurnitureItemView) -> FurnitureItem:
         support_slot_id=view.support_slot_id,
         placement_profile=view.placement_profile,
         placement_rule_version=view.placement_rule_version,
+        group_id=view.group_id,
+        parent_slot_id=view.parent_slot_id,
+        seat_index=view.seat_index,
+        dining_rule_version=view.dining_rule_version,
     )
 
 
@@ -154,7 +164,106 @@ def _item_to_view(item: FurnitureItem) -> FurnitureItemView:
         support_slot_id=item.support_slot_id,
         placement_profile=item.placement_profile,
         placement_rule_version=item.placement_rule_version,
+        group_id=item.group_id,
+        parent_slot_id=item.parent_slot_id,
+        seat_index=item.seat_index,
+        dining_rule_version=item.dining_rule_version,
     )
+
+
+def _same_layout_pose(left: FurnitureItemView, right: FurnitureItemView) -> bool:
+    return (
+        math.isclose(left.x_mm, right.x_mm, rel_tol=0, abs_tol=1e-6)
+        and math.isclose(left.y_mm, right.y_mm, rel_tol=0, abs_tol=1e-6)
+        and abs((left.orientation_deg - right.orientation_deg + 180) % 360 - 180) <= 1e-6
+    )
+
+
+def _expand_dining_overrides(
+    current_items: list[FurnitureItemView],
+    requested: dict[str, FurnitureItemView],
+    violations: list[LayoutViolation],
+) -> dict[str, FurnitureItemView]:
+    """只从当前布局取组关系；请求只能指定根姿态，不能独立改变餐椅。"""
+    expanded = dict(requested)
+    groups: dict[str, list[FurnitureItemView]] = {}
+    for item in current_items:
+        if item.group_id is not None:
+            groups.setdefault(item.group_id, []).append(item)
+    for members in groups.values():
+        if not any(member.slot_id in requested for member in members):
+            continue
+        roots = [item for item in members if item.parent_slot_id is None]
+        if len(roots) != 1:
+            violations.append(
+                LayoutViolation(
+                    members[0].slot_id,
+                    "invalid_dining_group",
+                    "餐组缺少唯一根成员，请刷新布局",
+                )
+            )
+            continue
+        root = roots[0]
+        target = requested.get(root.slot_id, root)
+        if not all(
+            math.isfinite(value)
+            for value in (
+                target.x_mm,
+                target.y_mm,
+                target.orientation_deg,
+            )
+        ):
+            violations.append(
+                LayoutViolation(
+                    root.slot_id,
+                    "invalid_dining_pose",
+                    "餐组位置和朝向必须为有限数值",
+                )
+            )
+            continue
+        delta = math.radians(target.orientation_deg % 360 - root.orientation_deg % 360)
+        cosine, sine = math.cos(delta), math.sin(delta)
+        for member in members:
+            dx, dy = member.x_mm - root.x_mm, member.y_mm - root.y_mm
+            pose = member.model_copy(
+                update={
+                    "x_mm": target.x_mm + dx * cosine - dy * sine,
+                    "y_mm": target.y_mm + dx * sine + dy * cosine,
+                    "orientation_deg": (member.orientation_deg + math.degrees(delta)) % 360,
+                }
+            )
+            if not all(
+                math.isfinite(value)
+                for value in (
+                    pose.x_mm,
+                    pose.y_mm,
+                    pose.orientation_deg,
+                )
+            ):
+                violations.append(
+                    LayoutViolation(
+                        member.slot_id,
+                        "invalid_dining_pose",
+                        "餐组变换超出有效坐标范围",
+                    )
+                )
+                continue
+            explicit = requested.get(member.slot_id)
+            # 允许整房原样回传，或回传与根变换完全一致的椅姿态。
+            if (
+                member is not root
+                and explicit is not None
+                and not (_same_layout_pose(explicit, member) or _same_layout_pose(explicit, pose))
+            ):
+                violations.append(
+                    LayoutViolation(
+                        member.slot_id,
+                        "dining_chair_pose_locked",
+                        "餐椅不能独立移动或旋转，请移动餐桌",
+                    )
+                )
+            expanded[member.slot_id] = pose
+    return expanded
 
 
 class FloorPlanService:
@@ -224,9 +333,7 @@ class FloorPlanService:
         if search_area_id is None and city:
             search_area_id = self._resolve_area_id_from_city(city)
         if search_keyword and search_area_id is None and scope_community_id is None:
-            raise FloorPlanSearchValidationError(
-                "按关键词搜索户型时必须提供 area_id（城市区域）"
-            )
+            raise FloorPlanSearchValidationError("按关键词搜索户型时必须提供 area_id（城市区域）")
 
         page = self.adapter.search_floorplans(
             city=None if search_area_id is not None else city,
@@ -693,6 +800,7 @@ class FloorPlanService:
         *,
         allow_partial: bool = False,
         deadline_monotonic: float | None = None,
+        _resolved_bindings: dict[str, DesignAssetBinding] | None = None,
     ) -> StructureLayoutResponse:
         """LI-1/LI-2 布局读取:结构快照 → 求解器几何布局,叠加用户覆盖(钉住重排)。
 
@@ -718,10 +826,7 @@ class FloorPlanService:
                 override.structure_hash != structure_hash
                 or override.solver_version != LAYOUT_SOLVER_VERSION
             )
-        ) or (
-            override is None
-            and self._has_ancestor_layout_override(row, user_id, tenant_id)
-        )
+        ) or (override is None and self._has_ancestor_layout_override(row, user_id, tenant_id))
         revision = 0
         fixed_by_room: dict[str, list[FurnitureItem]] = {}
         if override is not None:
@@ -797,34 +902,36 @@ class FloorPlanService:
                 continue
             layout = result.layout
             selected_bindings.update(result.bindings_by_slot)
-            rooms.append(RoomLayoutView(
-                room_id=room.id,
-                room_label=room_label,
-                origin_world_x=layout.origin_world_x,
-                origin_world_y=layout.origin_world_y,
-                polygon=[
-                    [p.x - layout.origin_world_x, p.y - layout.origin_world_y]
-                    for p in room.polygon
-                ],
-                # FurnitureItem.to_dict() 为稳定内容哈希保留 0.1 精度，不适合
-                # 可回写的布局 API；斜墙上的角度/中心点一旦取整会产生亚毫米越界。
-                items=[_item_to_view(item) for item in layout.items],
-                skipped=layout.skipped,
-                skipped_details=[
-                    LayoutSkippedItemView(
-                        slot_id=slot_id,
-                        name=name,
-                        reason=reason,
-                    )
-                    for name, (slot_id, reason) in zip(
-                        layout.skipped,
-                        layout.skipped_reasons.items(),
-                        strict=True,
-                    )
-                ],
-                actual_coverage=layout.actual_coverage,
-                target_coverage=layout.target_coverage,
-            ))
+            rooms.append(
+                RoomLayoutView(
+                    room_id=room.id,
+                    room_label=room_label,
+                    origin_world_x=layout.origin_world_x,
+                    origin_world_y=layout.origin_world_y,
+                    polygon=[
+                        [p.x - layout.origin_world_x, p.y - layout.origin_world_y]
+                        for p in room.polygon
+                    ],
+                    # FurnitureItem.to_dict() 为稳定内容哈希保留 0.1 精度，不适合
+                    # 可回写的布局 API；斜墙上的角度/中心点一旦取整会产生亚毫米越界。
+                    items=[_item_to_view(item) for item in layout.items],
+                    skipped=layout.skipped,
+                    skipped_details=[
+                        LayoutSkippedItemView(
+                            slot_id=slot_id,
+                            name=name,
+                            reason=reason,
+                        )
+                        for name, (slot_id, reason) in zip(
+                            layout.skipped,
+                            layout.skipped_reasons.items(),
+                            strict=True,
+                        )
+                    ],
+                    actual_coverage=layout.actual_coverage,
+                    target_coverage=layout.target_coverage,
+                )
+            )
 
         # 如果所有有效空间都无解，仍按原错误契约返回 422；部分成功才返回 200。
         if not rooms and failed_room_errors:
@@ -834,15 +941,21 @@ class FloorPlanService:
             rooms,
             selected_bindings=selected_bindings,
         )
+        # 内部保存路径消费本次求解的权威身份，不依赖 API 的签名/展示投影。
+        # 使用调用方局部容器，避免服务实例缓存串用不同请求的绑定。
+        if _resolved_bindings is not None:
+            _resolved_bindings.update(selected_bindings)
         return StructureLayoutResponse(
-            structure_snapshot_id=snapshot_id, structure_hash=structure_hash,
+            structure_snapshot_id=snapshot_id,
+            structure_hash=structure_hash,
             schema_version=SCHEMA_VERSION,
             solver_type=SOLVER_TYPE,
             catalog_version=CATALOG_VERSION,
             ruleset_version=RULESET_VERSION,
             rooms=rooms,
             failed_rooms=failed_rooms,
-            layout_revision=revision, override_stale=override_stale,
+            layout_revision=revision,
+            override_stale=override_stale,
             asset_bindings=asset_bindings,
         )
 
@@ -892,7 +1005,7 @@ class FloorPlanService:
         # 出参边界把 storage:// 句柄换成限时签名 URL;非 storage 句柄原样返回
         if uri.startswith("storage://") and self.design_model_storage is not None:
             return self.design_model_storage.signed_url(
-                uri[len("storage://"):],
+                uri[len("storage://") :],
                 expires_seconds=self.storage_url_expire_seconds,
             )
         return uri
@@ -921,25 +1034,43 @@ class FloorPlanService:
             existing.structure_hash != structure_hash
             or existing.solver_version != LAYOUT_SOLVER_VERSION
         )
-        actual_revision = (
-            0 if existing is None or existing_stale else existing.layout_revision
-        )
+        actual_revision = 0 if existing is None or existing_stale else existing.layout_revision
         if request.expected_revision != actual_revision:
             raise LayoutRevisionConflictError(
                 request.expected_revision,
                 actual_revision,
             )
 
+        resolved_bindings: dict[str, DesignAssetBinding] = {}
         current_layout = self.get_structure_layout(
             snapshot_id,
             user_id=user_id,
             tenant_id=tenant_id,
             allow_partial=False,
             deadline_monotonic=request_deadline,
+            _resolved_bindings=resolved_bindings,
         )
-        current_items_by_room = {
-            room.room_id: room.items for room in current_layout.rooms
-        }
+        current_items_by_room = {room.room_id: room.items for room in current_layout.rooms}
+        # revision=0 也可能来自规则切换后的旧覆盖，不能据此接受旧页面意图。
+        grouped_items = [
+            item
+            for room in current_layout.rooms
+            for item in room.items
+            if item.group_id is not None
+        ]
+        if grouped_items and (
+            getattr(request, "expected_ruleset_version", None) != current_layout.ruleset_version
+            or getattr(request, "expected_structure_hash", None) != current_layout.structure_hash
+        ):
+            raise LayoutValidationError(
+                [
+                    LayoutViolation(
+                        grouped_items[0].slot_id,
+                        "layout_context_stale",
+                        "餐组布局规则或结构已变化，请刷新并重新确认布局",
+                    )
+                ]
+            )
         violations: list[LayoutViolation] = []
         overrides_payload: dict[str, list[dict]] = (
             deepcopy(existing.overrides or {})
@@ -974,6 +1105,11 @@ class FloorPlanService:
                     )
                 )
 
+            requested_by_slot = _expand_dining_overrides(
+                current_items,
+                requested_by_slot,
+                violations,
+            )
             merged_views: list[FurnitureItemView] = []
             for current_item in current_items:
                 requested_item = requested_by_slot.get(current_item.slot_id)
@@ -992,25 +1128,43 @@ class FloorPlanService:
                     )
                 )
             items = [_view_to_item(item) for item in merged_views]
-            violations.extend(validate_layout(
-                items,
-                room,
-                walls=model.walls,
-                structural_elements=model.structural_elements,
-            ))
-            overrides_payload[room_ov.room_id] = [
-                item.model_dump() for item in merged_views
-            ]
+            violations.extend(
+                validate_layout(
+                    items,
+                    room,
+                    walls=model.walls,
+                    structural_elements=model.structural_elements,
+                )
+            )
+            overrides_payload[room_ov.room_id] = [item.model_dump() for item in merged_views]
+            # 保存固定服务端实际资产与版本，不能因目录新增候选而静默换模。
+            # 资产身份只写内部覆盖 JSON，不从客户端回传字段读取。
+            bound_ids = {
+                binding.slot_id: binding
+                for binding in resolved_bindings.values()
+                if binding.status == "resolved"
+            }
+            for member in overrides_payload[room_ov.room_id]:
+                if member["slot_id"] in bound_ids:
+                    binding = bound_ids[member["slot_id"]]
+                    member["asset_id"] = binding.design_asset_id
+                    member["asset_content_version"] = binding.content_version
         if violations:
             raise LayoutValidationError(violations)
 
         if existing is None:
-            self.db_session.add(db_models.FurnitureLayoutOverride(
-                id=str(uuid4()), tenant_id=tenant_id, user_id=user_id,
-                structure_snapshot_id=snapshot_id, structure_hash=structure_hash,
-                solver_version=LAYOUT_SOLVER_VERSION,
-                layout_revision=1, overrides=overrides_payload,
-            ))
+            self.db_session.add(
+                db_models.FurnitureLayoutOverride(
+                    id=str(uuid4()),
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    structure_snapshot_id=snapshot_id,
+                    structure_hash=structure_hash,
+                    solver_version=LAYOUT_SOLVER_VERSION,
+                    layout_revision=1,
+                    overrides=overrides_payload,
+                )
+            )
         elif existing_stale:
             existing.overrides = overrides_payload
             existing.structure_hash = structure_hash
@@ -1038,7 +1192,9 @@ class FloorPlanService:
         self.db_session.commit()
         log_event(
             "floorplan.layout_override.saved",
-            snapshot_id=snapshot_id, user_id=user_id, rooms=len(overrides_payload),
+            snapshot_id=snapshot_id,
+            user_id=user_id,
+            rooms=len(overrides_payload),
         )
         return response
 
@@ -1050,7 +1206,8 @@ class FloorPlanService:
         return (
             self.db_session.query(db_models.FurnitureLayoutOverride)
             .filter_by(
-                tenant_id=tenant_id, user_id=user_id,
+                tenant_id=tenant_id,
+                user_id=user_id,
                 structure_snapshot_id=snapshot_id,
             )
             .one_or_none()

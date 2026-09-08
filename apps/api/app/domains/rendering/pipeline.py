@@ -223,6 +223,10 @@ def _layout_from_spec(spec: SceneSpecV2) -> FurnitureLayout | None:
             support_slot_id=getattr(instance, "support_slot_id", None),
             placement_profile=getattr(instance, "placement_profile", None),
             placement_rule_version=getattr(instance, "placement_rule_version", None),
+            group_id=getattr(instance, "group_id", None),
+            parent_slot_id=getattr(instance, "parent_slot_id", None),
+            seat_index=getattr(instance, "seat_index", None),
+            dining_rule_version=getattr(instance, "dining_rule_version", None),
         )
         for instance in design.furniture_instances
     ]

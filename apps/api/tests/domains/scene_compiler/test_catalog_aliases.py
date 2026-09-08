@@ -57,5 +57,19 @@ def test_standard_categories_do_not_cross_match_generic_assets(db_session: Sessi
     mapping = load_semantic_category_map(db_session, tenant_id=DEFAULT_TENANT_ID)
 
     assert mapping["coffee_table"] == ("coffee_table",)
-    assert mapping["dining_table"] == ("dining_table", "dining")
+    assert mapping["dining_table"] == ("dining_table",)
     assert mapping["table"] == ("table",)
+
+
+@pytest.mark.parametrize("required_category", ["dining_table", "dining_chair", "dining_set"])
+def test_dining_categories_exclude_legacy_and_other_members(
+    db_session: Session, required_category: str,
+) -> None:
+    """真实目录加载后各餐区类别仅匹配自身，历史 dining 不推断成单桌或整组。"""
+    seed_global_categories(db_session)
+    db_session.commit()
+    mapping = load_semantic_category_map(db_session, tenant_id=DEFAULT_TENANT_ID)
+
+    assert mapping[required_category] == (required_category,)
+    assert "dining" not in mapping[required_category]
+    assert "餐桌椅" not in mapping[required_category]

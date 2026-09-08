@@ -8,7 +8,9 @@ X=平面东、Y=高度向上、Z=平面北（与 perspective 嵌入 (x, height, 
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.domains.floorplans.schemas import DiningIdentityFields, validate_dining_members
 
 SCHEMA_VERSION: Literal[1] = 1
 CANONICAL_RULES_VERSION = "scene-canonical-v1"
@@ -162,7 +164,7 @@ class FurnitureResolutionStatus(StrEnum):
     UNRESOLVED = "unresolved"
 
 
-class FurnitureInstance(BaseModel):
+class FurnitureInstance(DiningIdentityFields):
     model_config = ConfigDict(extra="forbid")
 
     slot_id: str
@@ -214,6 +216,11 @@ class DesignLayer(BaseModel):
     style_source: ValueSource | None = None
     # STYLE-001：可选冻结 StyleKit；缺失时 canonical 省略该键
     style_kit: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def validate_groups(self):
+        validate_dining_members(self.furniture_instances)
+        return self
 
 
 class CameraSpec(BaseModel):

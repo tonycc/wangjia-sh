@@ -16,6 +16,9 @@ from app.domains.rendering.cp_sat_layout import (
     LAYOUT_REQUEST_DEADLINE_SECONDS,
     LayoutSolverError,
 )
+from app.domains.rendering.device_generation import snapshot_device_generation
+from app.domains.rendering.dining_generation import snapshot_dining_generation
+from app.domains.rendering.dining_groups import dining_member_snapshot
 from app.domains.rendering.furniture_layout import (
     LAYOUT_SOLVER_VERSION,
     align_model_dimensions_to_category,
@@ -29,10 +32,21 @@ from app.domains.rendering.furniture_model_dimensions import (
     snapshot_model_dimensions_by_slot,
 )
 from app.domains.rendering.perspective import parse_camera_params, validate_user_camera
+from app.domains.rendering.placement_rules import PlacementResolutionError
+from app.domains.rendering.placement_snapshot import (
+    placement_contract_document,
+    snapshot_placement_evidence_by_slot,
+)
 from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.domains.rendering.supplemental_generation import snapshot_supplemental_generation
 from app.domains.rendering.viewport_contract import (
     USER_SELECTED_CAMERA_PRESET_VERSION,
     build_camera_viewport_contract,
+)
+from app.domains.scene_compiler.dining_runtime import validate_dining_source_records
+from app.domains.scene_compiler.placement_runtime import (
+    installation_geometry_hash,
+    validate_installation_source_records,
 )
 from app.domains.scenes.builder import (
     SceneSpecBuildInput,
@@ -219,6 +233,18 @@ def _resolve_scene_slot_bindings_from_snapshot(
                 "asset_binding_stale",
                 f"slot {slot_id}: 空间上下文已变化，请重新 prepare",
             )
+        if "placement_contract" in rec and rec["placement_contract"] != (
+            placement_contract_document(item)
+        ):
+            raise SceneSpecFreezeError(
+                "asset_binding_stale",
+                f"slot {slot_id}: 安装合同与 prepare 不一致，请重新 prepare",
+            )
+        if "dining_member" in rec and rec["dining_member"] != dining_member_snapshot(item):
+            raise SceneSpecFreezeError(
+                "asset_binding_stale",
+                f"slot {slot_id}: 餐组关系或成员姿态已变化，请重新 prepare",
+            )
         if rec["status"] != "resolved":
             # 仅快照明确记录为 unresolved 的 slot 才允许保持 unresolved
             resolutions[slot_id] = SlotAssetResolution(
@@ -313,8 +339,39 @@ def freeze_job_scenes(
     if not scenes:
         raise SceneSpecFreezeError("no_scenes", f"job {job.id} has no scenes to freeze")
 
+    has_installation_sources = any(
+        record.get("installation_sources") is not None
+        for record in preparation_snapshot.slot_bindings_json
+    )
+    if has_installation_sources:
+        db_session.refresh(
+            structure_snapshot,
+            attribute_names=["rooms", "walls", "openings", "element_mesh_summary"],
+        )
     source = structure_snapshot_source(structure_snapshot)
+    if (
+        has_installation_sources
+        and layout_structure_hash(source) != preparation_snapshot.structure_hash
+    ):
+        raise SceneSpecFreezeError(
+            "asset_binding_stale",
+            "现场结构或安装来源已变化，请重新 prepare",
+        )
     spatial_model = SpatialModelBuilder().build(source)
+    try:
+        validate_dining_source_records(
+            db_session,
+            tenant_id=job.tenant_id,
+            records=preparation_snapshot.slot_bindings_json,
+        )
+        validate_installation_source_records(
+            db_session,
+            tenant_id=job.tenant_id,
+            records=preparation_snapshot.slot_bindings_json,
+            rooms=spatial_model.rooms,
+        )
+    except PlacementResolutionError as exc:
+        raise SceneSpecFreezeError("asset_binding_stale", exc.message) from exc
     structure_hash = layout_structure_hash(source)
     fixed_by_room, layout_revision = _load_override_fixed_items(
         db_session,
@@ -406,6 +463,10 @@ def freeze_job_scenes(
                 preparation_snapshot.slot_bindings_json,
                 room_id=target_room.id,
             )
+            placement_evidence = snapshot_placement_evidence_by_slot(
+                preparation_snapshot.slot_bindings_json,
+                room_id=target_room.id,
+            )
             layout = solve_room_layout(
                 target_room,
                 structure_hash=structure_hash,
@@ -420,8 +481,47 @@ def freeze_job_scenes(
                 fixed_items=fixed_items or None,
                 kitchen_hint=kitchen_hint,
                 model_dimensions_by_slot=model_dimensions,
+                placement_evidence_by_slot=placement_evidence,
+                device_generation_by_slot=snapshot_device_generation(
+                    preparation_snapshot.slot_bindings_json,
+                    room_id=target_room.id,
+                ),
+                dining_generation_by_slot=snapshot_dining_generation(
+                    preparation_snapshot.slot_bindings_json,
+                    room_id=target_room.id,
+                ),
+                supplemental_generation_by_slot=snapshot_supplemental_generation(
+                    preparation_snapshot.slot_bindings_json,
+                    room_id=target_room.id,
+                ),
                 deadline_monotonic=layout_deadline,
             )
+            # 仅安装字段相同不足以证明审核仍适用，必须复核整个房间的摆位身份。
+            room_records = [
+                record
+                for record in preparation_snapshot.slot_bindings_json
+                if record.get("room_id") == target_room.id
+            ]
+            expected_hashes = {record.get("placement_geometry_hash") for record in room_records}
+            if expected_hashes - {None}:
+                sources = {
+                    record["slot_id"]: record["installation_sources"]
+                    for record in room_records
+                    if record.get("installation_sources") is not None
+                }
+                actual_hash = installation_geometry_hash(
+                    target_room,
+                    layout,
+                    sources,
+                    walls=spatial_model.walls,
+                    openings=spatial_model.openings,
+                    structural_elements=spatial_model.structural_elements,
+                )
+                if expected_hashes != {actual_hash}:
+                    raise SceneSpecFreezeError(
+                        "asset_binding_stale",
+                        "安装审核几何与冻结重放不一致，请重新 prepare",
+                    )
             # 布局接口可能保留已退出 catalog 的旧 slot；求解器会丢弃它们。
             # 冻结时只把实际仍出现在布局中的覆盖槽位标为 user_override。
             known_slots = {item.slot_id for item in layout.items}

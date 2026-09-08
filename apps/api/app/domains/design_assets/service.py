@@ -80,14 +80,19 @@ class DesignAssetCatalogService:
             return None
         return asset
 
-    def list_active_design_assets(self, *, tenant_id: str) -> list[DesignAsset]:
-        rows = self.db_session.scalars(
-            select(DesignAsset).where(
-                DesignAsset.tenant_id == tenant_id,
-                DesignAsset.deleted_at.is_(None),
-                DesignAsset.status == C.ASSET_STATUS_ACTIVE,
-            )
-        ).all()
+    def list_active_design_assets(
+        self, *, tenant_id: str, asset_ids: set[str] | None = None,
+    ) -> list[DesignAsset]:
+        if asset_ids is not None and not asset_ids:
+            return []
+        query = select(DesignAsset).where(
+            DesignAsset.tenant_id == tenant_id,
+            DesignAsset.deleted_at.is_(None),
+            DesignAsset.status == C.ASSET_STATUS_ACTIVE,
+        )
+        if asset_ids is not None:
+            query = query.where(DesignAsset.id.in_(sorted(asset_ids)))
+        rows = self.db_session.scalars(query).all()
         return [row for row in rows if self._is_resolver_ready_design(row)]
 
     # ---------------------------------------------------------------- writes

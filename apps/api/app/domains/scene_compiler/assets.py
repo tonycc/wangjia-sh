@@ -16,6 +16,7 @@ from app.domains.design_assets.category_registry import (
 from app.domains.rendering.furniture_model_dimensions import (
     oriented_model_dimensions,
 )
+from app.domains.rendering.placement_sources import InstallationSource, ModelInstallationFacts
 from app.domains.scene_compiler.binding_context import BindingResolverContextV2
 from app.domains.scene_compiler.schemas import (
     ASSET_MATCH_RULES_VERSION,
@@ -107,6 +108,9 @@ class ReadyDesignAsset:
     derivation_job_id: str | None = None
     # 适用风格绑定（ASSET 风格元数据）：空 = 通用资产，所有风格兜底。
     style_template_ids: tuple[str, ...] = ()
+    installation_source: InstallationSource[ModelInstallationFacts] | None = None
+    dining_metadata: dict | None = None
+    dining_version_id: str | None = None
 
 
 # StyleKit role ↔ 布局 role：secondary 覆盖 central

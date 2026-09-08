@@ -6,6 +6,8 @@ ASSET-ROOT-001 单表根治：直读 `design_asset_artifacts`（经
 
 from __future__ import annotations
 
+from copy import deepcopy
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,9 +23,17 @@ from app.domains.design_assets.category_registry import (
     LEGACY_RAW_CATEGORY_COMPATIBILITY,
     normalize_registry_category,
 )
-from app.domains.design_assets.models import DesignAssetArtifact, DesignAssetStyleBinding
+from app.domains.design_assets.models import (
+    DesignAssetArtifact,
+    DesignAssetStyleBinding,
+    DesignAssetVersion,
+)
 from app.domains.design_assets.semantic_categories import _rows
 from app.domains.design_assets.service import DesignAssetCatalogService
+from app.domains.rendering.placement_sources import (
+    InstallationSource,
+    read_model_installation_source,
+)
 from app.domains.scene_compiler.assets import (
     NAME_HINTS_V1,
     ReadyDesignAsset,
@@ -106,9 +116,11 @@ def _load_style_bindings(
     return {key: tuple(value) for key, value in mapping.items()}
 
 
-def load_ready_design_assets(db_session: Session, *, tenant_id: str) -> list[ReadyDesignAsset]:
+def load_ready_design_assets(
+    db_session: Session, *, tenant_id: str, asset_ids: set[str] | None = None,
+) -> list[ReadyDesignAsset]:
     catalog = DesignAssetCatalogService(db_session)
-    assets = catalog.list_active_design_assets(tenant_id=tenant_id)
+    assets = catalog.list_active_design_assets(tenant_id=tenant_id, asset_ids=asset_ids)
     style_bindings = _load_style_bindings(
         db_session, tenant_id=tenant_id, asset_ids=[a.id for a in assets]
     )
@@ -124,6 +136,23 @@ def load_ready_design_assets(db_session: Session, *, tenant_id: str) -> list[Rea
         # 可选下发产物：缺失不剔除资产（初期存量兼容）
         preview2 = artifacts.get(PURPOSE_PREVIEW_LOD2)
         plan_2d = artifacts.get(PURPOSE_PLAN_2D)
+        version_id = canonical.design_asset_version_id
+        version = db_session.get(DesignAssetVersion, version_id)
+        version_matches = (
+            version is not None
+            and version.tenant_id == tenant_id
+            and version.design_asset_id == asset.id
+            and version.deleted_at is None
+            and preview1.design_asset_version_id == version_id
+            and (asset.active_version_id is None or asset.active_version_id == version_id)
+        )
+        installation_source = (
+            read_model_installation_source(version.anchor_json, version_id=version_id)
+            if version_matches
+            else InstallationSource(
+                "invalid", None, None, version_id, "installation_version_mismatch",
+            )
+        )
 
         def _ready_lod(artifact: DesignAssetArtifact, _asset=asset) -> ReadyLod:  # noqa: B008
             return ReadyLod(
@@ -167,6 +196,14 @@ def load_ready_design_assets(db_session: Session, *, tenant_id: str) -> list[Rea
                 plan_2d=_ready_lod(plan_2d) if plan_2d else None,
                 derivation_job_id=canonical.derivation_job_id,
                 style_template_ids=style_bindings.get(asset.id, ()),
+                installation_source=installation_source,
+                dining_metadata=(
+                    deepcopy(version.anchor_json.get("dining_v1"))
+                    if version_matches and isinstance(version.anchor_json, dict)
+                    and isinstance(version.anchor_json.get("dining_v1"), dict)
+                    else None
+                ),
+                dining_version_id=version_id if version_matches else None,
             )
         )
     ready.sort(key=lambda a: (a.code, a.id))

@@ -344,6 +344,10 @@ def _build_design(
             support_slot_id=item.support_slot_id,
             placement_profile=item.placement_profile,
             placement_rule_version=item.placement_rule_version,
+            group_id=item.group_id,
+            parent_slot_id=item.parent_slot_id,
+            seat_index=item.seat_index,
+            dining_rule_version=item.dining_rule_version,
             asset_id=(
                 bindings[item.slot_id].asset_id if item.slot_id in bindings else item.asset_id
             ),

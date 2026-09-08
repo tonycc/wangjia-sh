@@ -131,6 +131,67 @@ def test_multi_mounting_fixture_rejects_unknown_shape() -> None:
     assert error.value.code == "installation_evidence_unknown"
 
 
+@pytest.mark.parametrize("category", ["vanity", "washbasin", "cooktop", "kitchen_sink"])
+def test_self_supported_floor_fixture_does_not_require_a_tabletop(category):
+    contract = resolve_placement_contract(
+        category,
+        height_mm=800,
+        evidence=PlacementEvidence(
+            mounting_mode="floor",
+            installation_confirmed=True,
+            floor_support_available=True,
+            confirmed_conditions=frozenset({"passage_clearance"}),
+        ),
+    )
+    assert contract.support_slot_id is None
+    assert contract.base_elevation_mm == 0
+
+
+@pytest.mark.parametrize(
+    "changes,code",
+    [
+        ({"ceiling_drop_mm": None}, "ceiling_drop_unknown"),
+        ({"minimum_bottom_clearance_mm": None}, "head_clearance_unknown"),
+        ({"ceiling_drop_mm": 1000}, "head_clearance_insufficient"),
+        ({"ceiling_drop_mm": -1}, "ceiling_drop_invalid"),
+        ({"ceiling_support_available": False}, "ceiling_support_missing"),
+    ],
+)
+def test_pendant_requires_explicit_drop_and_clearance(changes, code):
+    facts = PlacementEvidence(
+        mounting_mode="ceiling",
+        installation_confirmed=True,
+        ceiling_support_available=True,
+        ceiling_height_mm=2800,
+        ceiling_drop_mm=200,
+        minimum_bottom_clearance_mm=2100,
+    )
+    assert (
+        resolve_placement_contract("pendant_lamp", height_mm=300, evidence=facts).base_elevation_mm
+        == 2300
+    )
+    with pytest.raises(PlacementResolutionError) as error:
+        resolve_placement_contract(
+            "pendant_lamp", height_mm=300, evidence=replace(facts, **changes)
+        )
+    assert error.value.code == code
+
+
+def test_wall_vanity_cannot_use_height_without_wall_support():
+    with pytest.raises(PlacementResolutionError) as error:
+        resolve_placement_contract(
+            "vanity",
+            height_mm=300,
+            evidence=PlacementEvidence(
+                mounting_mode="wall",
+                installation_confirmed=True,
+                wall_mount_elevation_mm=900,
+                confirmed_conditions=frozenset({"passage_clearance"}),
+            ),
+        )
+    assert error.value.code == "wall_support_missing"
+
+
 def test_unconfirmed_clearance_condition_is_fail_closed() -> None:
     with pytest.raises(PlacementResolutionError) as error:
         resolve_placement_contract(
@@ -184,16 +245,22 @@ def test_tabletop_support_is_explicit_and_vertical_collision_allows_only_contact
 
 
 def test_context_priority_is_soft_and_category_driven() -> None:
-    assert context_priority(
-        "desk",
-        room_type_code="study",
-        zone_type_code="study",
-    ) == 10
-    assert context_priority(
-        "desk",
-        room_type_code="study",
-        zone_type_code="meeting",
-    ) is None
+    assert (
+        context_priority(
+            "desk",
+            room_type_code="study",
+            zone_type_code="study",
+        )
+        == 10
+    )
+    assert (
+        context_priority(
+            "desk",
+            room_type_code="study",
+            zone_type_code="meeting",
+        )
+        is None
+    )
 
 
 def test_display_name_does_not_change_category_rule_or_dimension_key() -> None:

@@ -15,9 +15,11 @@ import math
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
 
 from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
 
 from app.domains.design_assets.category_registry import (
     registry_category,
@@ -30,6 +32,8 @@ from app.domains.rendering.cp_sat_layout import (
     LayoutSolverError,
     select_layout_candidates,
 )
+from app.domains.rendering.device_generation import DeviceGenerationInput
+from app.domains.rendering.dining_groups import dining_group_id
 from app.domains.rendering.placement_rules import (
     PlacementEvidence,
     PlacementResolutionError,
@@ -40,10 +44,17 @@ from app.domains.rendering.placement_rules import (
     vertical_interval_mm,
 )
 from app.domains.rendering.room_openings import openings_for_room
+from app.domains.rendering.supplemental_generation import (
+    SUPPLEMENTAL_ROLES,
+    SupplementalFurnitureInput,
+)
 from app.domains.scene_compiler.spatial_context import (
     normalize_room_type,
     normalize_spatial_context,
 )
+
+if TYPE_CHECKING:
+    from app.domains.rendering.dining_generation import DiningGenerationInput
 
 # role-based catalog:规范化房间键 → [(家具, role)]。目录属于几何求解器的生产输入，
 # 与已退役的文字版 furniture_plan 解耦后在本模块单一维护。
@@ -131,9 +142,7 @@ def _dimension_name_for_item(item: "FurnitureItem") -> str:
 
     category = registry_category(_category_code_for_item(item) or "")
     return (
-        category.legacy_furniture_name
-        if category and category.legacy_furniture_name
-        else item.name
+        category.legacy_furniture_name if category and category.legacy_furniture_name else item.name
     )
 
 
@@ -202,7 +211,7 @@ def _normalize_room_key(label: str) -> str:
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 16  # 四人桌椅整组足迹 + 异常深沙发的均衡尺度上限
-RULESET_VERSION = 33  # 真实结构障碍、弧形轮廓与窗下高度约束统一更新
+RULESET_VERSION = 40  # 安装几何摘要与纯保存修订分离；旧 prepare/覆盖必须重新确认
 SOLVER_TYPE = "cp_sat_shapely"
 LAYOUT_SOLVER_VERSION = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
 
@@ -437,6 +446,11 @@ class FurnitureItem:
     support_slot_id: str | None = None
     placement_profile: str | None = None
     placement_rule_version: str | None = None
+    group_id: str | None = None
+    parent_slot_id: str | None = None
+    seat_index: int | None = None
+    dining_rule_version: str | None = None
+    asset_content_version: str | None = None  # 内部覆盖锁定版本，不进入公开摆位 DTO
 
     def to_dict(self) -> dict:
         payload = {
@@ -462,6 +476,10 @@ class FurnitureItem:
             "support_slot_id",
             "placement_profile",
             "placement_rule_version",
+            "group_id",
+            "parent_slot_id",
+            "seat_index",
+            "dining_rule_version",
         ):
             value = getattr(self, key)
             if value is not None:
@@ -984,6 +1002,9 @@ def solve_room_layout(
     walls: list | None = None,
     structural_elements: list | None = None,
     placement_evidence_by_slot: Mapping[str, PlacementEvidence] | None = None,
+    device_generation_by_slot: Mapping[str, DeviceGenerationInput] | None = None,
+    dining_generation_by_slot: "Mapping[str, DiningGenerationInput] | None" = None,
+    supplemental_generation_by_slot: Mapping[str, SupplementalFurnitureInput] | None = None,
 ) -> FurnitureLayout:
     """使用 CP-SAT 主求解器生成布局；失败直接抛错，不回退旧启发式算法。"""
 
@@ -1000,6 +1021,9 @@ def solve_room_layout(
         model_dimensions_by_slot=model_dimensions_by_slot,
         deadline_monotonic=deadline_monotonic,
         placement_evidence_by_slot=placement_evidence_by_slot,
+        device_generation_by_slot=device_generation_by_slot,
+        dining_generation_by_slot=dining_generation_by_slot,
+        supplemental_generation_by_slot=supplemental_generation_by_slot,
     )
 
 
@@ -1342,6 +1366,9 @@ class _CandidateDraft:
     score: int
     requires_candidate_id: str | None = None
     wall_aligned: bool = False
+    placement_evidence: PlacementEvidence | None = None
+    dining_members: tuple[FurnitureItem, ...] = ()
+    dining_clearance: BaseGeometry | None = None
 
 
 @dataclass(frozen=True)
@@ -1351,6 +1378,7 @@ class _PlacementCandidate:
     footprint: BaseGeometry
     use_clearance: BaseGeometry | None
     bounds: tuple[float, float, float, float]
+    dining_members: tuple[FurnitureItem, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1503,6 +1531,9 @@ def _solve_room_layout_cp_sat(
     model_dimensions_by_slot: dict[str, FurnitureModelDimensions] | None = None,
     deadline_monotonic: float | None = None,
     placement_evidence_by_slot: Mapping[str, PlacementEvidence] | None = None,
+    device_generation_by_slot: Mapping[str, DeviceGenerationInput] | None = None,
+    dining_generation_by_slot: "Mapping[str, DiningGenerationInput] | None" = None,
+    supplemental_generation_by_slot: Mapping[str, SupplementalFurnitureInput] | None = None,
 ) -> FurnitureLayout:
     """Shapely 生成合法候选，CP-SAT 在全房间候选中选择总体最优组合。"""
 
@@ -1548,6 +1579,139 @@ def _solve_room_layout_cp_sat(
         catalog,
         model_dimensions_by_slot or {},
     )
+    supplemental = dict(supplemental_generation_by_slot or {})
+    for slot_id, value in sorted(supplemental.items()):
+        if slot_id != value.slot_id(room.id) or any(s.slot_id == slot_id for s in slots):
+            raise LayoutSolverError(
+                "LAYOUT_SUPPLEMENTAL_INVALID", "可选物品槽位无效", room_id=room.id
+            )
+        slots.append(
+            _LayoutSlot(
+                order=len(slots),
+                slot_id=slot_id,
+                name=registry_category(value.category_code).label,
+                required_category=value.category_code,
+                role=SUPPLEMENTAL_ROLES[value.category_code],
+                dimensions=((value.width_mm, value.depth_mm, value.height_mm),),
+                supplemental=True,
+                required=False,
+                zone=_slot_zone(room_key, "", value.category_code),
+            )
+        )
+    if any(
+        i.slot_id.startswith(f"{room.id}:optional:") and i.slot_id not in supplemental
+        for i in fixed_items or []
+    ):
+        raise LayoutSolverError(
+            "LAYOUT_SUPPLEMENTAL_UNRESOLVED", "固定可选物品缺少生成输入", room_id=room.id
+        )
+    dining = dict(dining_generation_by_slot or {})
+    original_slots = {slot.slot_id: slot for slot in slots}
+    for slot_id, descriptor in dining.items():
+        original = original_slots.get(slot_id)
+        if original is None or original.required_category != "dining_table":
+            raise LayoutSolverError(
+                "LAYOUT_DINING_UNRESOLVED",
+                "餐组输入引用未知餐桌槽位",
+                room_id=room.id,
+            )
+        slots = [slot for slot in slots if slot.slot_id != slot_id]
+        if descriptor.mode == "unavailable":
+            if any(item.slot_id == slot_id for item in fixed_items or []):
+                raise LayoutSolverError(
+                    "LAYOUT_DINING_UNRESOLVED",
+                    "固定餐组的模型或审核资料已不可用",
+                    room_id=room.id,
+                )
+            continue
+        slots.append(
+            replace(
+                original,
+                dimensions=(descriptor.table_dimensions,),
+                required_category="dining_set"
+                if descriptor.mode == "complete_set"
+                else "dining_table",
+                name="餐桌椅组合" if descriptor.mode == "complete_set" else "餐桌",
+                zone="dining",
+            )
+        )
+    slots.sort(key=lambda slot: slot.order)
+    devices = dict(device_generation_by_slot or {})
+    for slot_id, device in sorted(devices.items()):
+        evidence = (placement_evidence_by_slot or {}).get(slot_id)
+        if (
+            slot_id != device.slot_id(room.id)
+            or evidence is None
+            or not evidence.installation_confirmed
+        ):
+            raise LayoutSolverError(
+                "LAYOUT_PLACEMENT_UNRESOLVED",
+                "设备槽位缺少明确安装输入",
+                room_id=room.id,
+            )
+        original = next((slot for slot in slots if slot.slot_id == slot_id), None)
+        if device.source_slot_id is None and any(
+            slot.required_category == device.category_code for slot in slots
+        ):
+            raise LayoutSolverError(
+                "LAYOUT_PLACEMENT_UNRESOLVED",
+                "device_duplicate_request: 应复用既有类别槽位",
+                room_id=room.id,
+            )
+        if device.source_slot_id is not None and (
+            original is None or original.required_category != device.category_code
+        ):
+            raise LayoutSolverError(
+                "LAYOUT_PLACEMENT_UNRESOLVED",
+                "设备输入与既有目录槽位不匹配",
+                room_id=room.id,
+            )
+        role = (
+            "fixture"
+            if evidence.mounting_mode == "wall"
+            else "central"
+            if evidence.mounting_mode in {"tabletop", "ceiling"}
+            else original.role
+            if original
+            else "central"
+            if device.category_code == "floor_lamp"
+            else "fixture"
+        )
+        slots = [slot for slot in slots if slot.slot_id != slot_id]
+        slots.append(
+            _LayoutSlot(
+                order=original.order if original else len(slots),
+                slot_id=slot_id,
+                name=registry_category(device.category_code).label,
+                required_category=device.category_code,
+                role=role,
+                dimensions=((device.width_mm, device.depth_mm, device.height_mm),),
+                supplemental=True,
+                required=True,
+                zone="general",
+            )
+        )
+    if devices:
+        ordered, pending = [], {slot.slot_id: slot for slot in sorted(slots, key=lambda s: s.order)}
+        while pending:
+            eligible = [
+                slot
+                for slot in pending.values()
+                if (
+                    (placement_evidence_by_slot or {}).get(slot.slot_id) is None
+                    or (placement_evidence_by_slot[slot.slot_id].support_slot_id not in pending)
+                )
+            ]
+            if not eligible:
+                raise LayoutSolverError(
+                    "LAYOUT_PLACEMENT_UNRESOLVED",
+                    "support_dependency_cycle: 安装支撑存在循环",
+                    room_id=room.id,
+                )
+            for slot in eligible:
+                ordered.append(slot)
+                del pending[slot.slot_id]
+        slots = ordered
     slots_by_id = {slot.slot_id: slot for slot in slots}
     canonical_fixed_items = [
         replace(
@@ -1596,21 +1760,76 @@ def _solve_room_layout_cp_sat(
         room.id,
     )
     resized_fixed_items = _resize_fixed_items_to_current_catalog(
-        canonical_fixed_items,
+        [
+            item
+            for item in canonical_fixed_items
+            if item.slot_id not in devices
+            and item.slot_id not in dining
+            and item.slot_id not in supplemental
+        ],
         room_key,
         area_m2,
         polygon,
         model_dimensions_by_slot,
         forbidden_geometries=[*wall_body_geometries, *structural_geometries],
     )
-    resized_fixed_items = [
-        _resolve_layout_item_placement(
+    resized_fixed_items.extend(
+        replace(
+            item,
+            width_mm=supplemental[item.slot_id].width_mm,
+            depth_mm=supplemental[item.slot_id].depth_mm,
+            height_mm=supplemental[item.slot_id].height_mm,
+        )
+        for item in canonical_fixed_items
+        if item.slot_id in supplemental
+    )
+    resized_fixed_items.extend(
+        replace(
+            item,
+            width_mm=devices[item.slot_id].width_mm,
+            depth_mm=devices[item.slot_id].depth_mm,
+            height_mm=devices[item.slot_id].height_mm,
+        )
+        for item in canonical_fixed_items
+        if item.slot_id in devices
+    )
+    resized_fixed_items.extend(
+        replace(
+            item,
+            width_mm=dining[item.slot_id].table_dimensions[0],
+            depth_mm=dining[item.slot_id].table_dimensions[1],
+            height_mm=dining[item.slot_id].table_dimensions[2],
+            required_category=slots_by_id[item.slot_id].required_category,
+            group_id=dining_group_id(room.id, item.slot_id),
+            parent_slot_id=None,
+            seat_index=None,
+            dining_rule_version="dining-group-v1",
+        )
+        for item in canonical_fixed_items
+        if item.slot_id in dining
+    )
+    fixed_input = {item.slot_id: item for item in resized_fixed_items}
+    resolved_fixed = {}
+    for slot in slots:
+        if slot.slot_id not in fixed_input:
+            continue
+        item = fixed_input[slot.slot_id]
+        facts = (placement_evidence_by_slot or {}).get(slot.slot_id)
+        if facts and facts.mounting_mode == "tabletop":
+            support = resolved_fixed.get(facts.support_slot_id)
+            if support is None:
+                raise LayoutSolverError(
+                    "LAYOUT_PLACEMENT_UNRESOLVED",
+                    "固定台面设备必须同时固定已审核支撑",
+                    room_id=room.id,
+                )
+            facts = replace(facts, support_top_elevation_mm=vertical_interval_mm(support)[1])
+        resolved_fixed[slot.slot_id] = _resolve_layout_item_placement(
             item,
             room_id=room.id,
-            placement_evidence_by_slot=placement_evidence_by_slot,
+            placement_evidence_by_slot={slot.slot_id: facts} if facts else None,
         )
-        for item in resized_fixed_items
-    ]
+    resized_fixed_items = list(resolved_fixed.values())
     fixed_by_slot = {item.slot_id: item for item in resized_fixed_items}
     wall_window = [False] * wall_count
     door_geometries: list[BaseGeometry] = []
@@ -1649,7 +1868,84 @@ def _solve_room_layout_cp_sat(
         door_geometries,
     )
 
+    generation_budget = _new_candidate_generation_budget(room.id, deadline_monotonic)
     fixed_geometries = {slot_id: _item_polygon(item) for slot_id, item in fixed_by_slot.items()}
+    fixed_dining_members: dict[str, tuple[FurnitureItem, ...]] = {}
+    fixed_dining_clearances: list[BaseGeometry] = []
+    for slot_id, descriptor in dining.items():
+        table = fixed_by_slot.get(slot_id)
+        if table is None:
+            continue
+        obstacles = [
+            *wall_body_geometries,
+            *structural_geometries,
+            *door_geometries,
+            *bedroom_entry_geometries,
+            *(geometry for key, geometry in fixed_geometries.items() if key != slot_id),
+        ]
+        drafts = _dining_candidate_drafts(
+            [_CandidateDraft(table, _item_polygon(table), 1)],
+            descriptor,
+            room.id,
+            room_geometry,
+            obstacles,
+            window_obstacles,
+            generation_budget,
+        )
+        expected = {
+            item.slot_id: item for item in fixed_items or [] if item.parent_slot_id == slot_id
+        }
+        if expected:
+            drafts = [
+                draft
+                for draft in drafts
+                if (
+                    {member.slot_id for member in draft.dining_members} == expected.keys()
+                    and all(
+                        math.dist(
+                            (member.x_mm, member.y_mm),
+                            (expected[member.slot_id].x_mm, expected[member.slot_id].y_mm),
+                        )
+                        <= 0.15
+                        and abs(
+                            (
+                                member.orientation_deg
+                                - expected[member.slot_id].orientation_deg
+                                + 180
+                            )
+                            % 360
+                            - 180
+                        )
+                        <= 0.15
+                        and member.group_id == expected[member.slot_id].group_id
+                        and member.seat_index == expected[member.slot_id].seat_index
+                        for member in draft.dining_members
+                    )
+                )
+            ]
+        if not drafts:
+            raise LayoutSolverError(
+                "LAYOUT_DINING_UNRESOLVED",
+                "固定餐组不满足座位、拉椅净空或成员关系，请重新确认",
+                room_id=room.id,
+            )
+        chosen = drafts[0]
+        fixed_dining_members[slot_id] = chosen.dining_members
+        fixed_geometries[slot_id] = chosen.footprint
+        if chosen.dining_clearance is not None:
+            fixed_dining_clearances.append(chosen.dining_clearance)
+    known_fixed_chairs = {
+        member.slot_id for members in fixed_dining_members.values() for member in members
+    }
+    if any(
+        item.parent_slot_id is not None and item.slot_id not in known_fixed_chairs
+        for item in fixed_items or []
+    ):
+        raise LayoutSolverError(
+            "LAYOUT_DINING_UNRESOLVED",
+            "固定餐椅缺少匹配餐组",
+            room_id=room.id,
+        )
     _validate_fixed_item_geometry(
         room.id,
         room_geometry,
@@ -1675,6 +1971,24 @@ def _solve_room_layout_cp_sat(
         )
         is not None
     ]
+    fixed_use_clearances.extend(fixed_dining_clearances)
+    for slot_id, item in fixed_by_slot.items():
+        if not _category_is(item, "desk"):
+            continue
+        clearance = _item_use_clearance(item, fixed_geometries[slot_id])
+        validation_clearance = _use_clearance_for_validation(clearance)
+        if not room_geometry.covers(validation_clearance) or any(
+            _has_area_overlap(validation_clearance, other)
+            for other in [
+                *wall_body_geometries,
+                *structural_geometries,
+                *door_geometries,
+                *(g for key, g in fixed_geometries.items() if key != slot_id),
+            ]
+        ):
+            raise LayoutSolverError(
+                "LAYOUT_GEOMETRY_VALIDATION_FAILED", "书桌固定摆位缺少必要使用净空", room_id=room.id
+            )
     base_obstacles = [
         *wall_body_geometries,
         *structural_geometries,
@@ -1701,15 +2015,49 @@ def _solve_room_layout_cp_sat(
         if room_key in {"客厅", "客餐厅"}
         else None
     )
-    generation_budget = _new_candidate_generation_budget(
-        room.id,
-        deadline_monotonic,
-    )
-
     candidates_by_slot: dict[str, list[_PlacementCandidate]] = {}
     for slot in slots:
         if slot.slot_id in fixed_by_slot:
             candidates_by_slot[slot.slot_id] = []
+            continue
+
+        facts = (placement_evidence_by_slot or {}).get(slot.slot_id)
+        if slot.slot_id in devices and facts and facts.mounting_mode == "tabletop":
+            drafts = _tabletop_device_drafts(
+                slot,
+                facts,
+                fixed_by_slot,
+                candidates_by_slot,
+                room_geometry,
+                base_obstacles,
+                generation_budget,
+                room.id,
+            )
+            drafts = [
+                draft
+                for draft in drafts
+                if not _item_blocks_window(draft.item, draft.footprint, window_obstacles)
+            ]
+            drafts = _filter_drafts_by_use_clearance(
+                drafts,
+                room_geometry,
+                [
+                    obstacle
+                    for obstacle in use_clearance_obstacles
+                    if obstacle is not fixed_geometries.get(facts.support_slot_id)
+                ],
+                generation_budget,
+                room_key=room_key,
+                area_m2=area_m2,
+            )
+            candidates_by_slot[slot.slot_id] = _finalize_slot_candidates(
+                slot,
+                drafts,
+                room_key=room_key,
+                area_m2=area_m2,
+                room_id=room.id,
+                placement_evidence_by_slot=placement_evidence_by_slot,
+            )
             continue
 
         anchors = _dependent_anchor_choices(
@@ -1775,7 +2123,7 @@ def _solve_room_layout_cp_sat(
                     proximity_point=local_kitchen,
                     maximum_radius_mm=_DINING_ZONE_SEARCH_RADIUS_MM,
                 )
-                if local_kitchen is not None
+                if local_kitchen is not None or slot.slot_id in dining
                 else []
             )
             drafts = _score_dining_zone_drafts(
@@ -1816,6 +2164,18 @@ def _solve_room_layout_cp_sat(
                 base_obstacles,
                 generation_budget,
             )
+        if slot.slot_id in dining:
+            drafts = [
+                replace(
+                    draft,
+                    item=replace(
+                        draft.item,
+                        group_id=dining_group_id(room.id, slot.slot_id),
+                        dining_rule_version="dining-group-v1",
+                    ),
+                )
+                for draft in drafts
+            ]
         drafts = [
             draft
             for draft in drafts
@@ -1837,6 +2197,16 @@ def _solve_room_layout_cp_sat(
             room_key=room_key,
             area_m2=area_m2,
         )
+        if slot.slot_id in dining:
+            drafts = _dining_candidate_drafts(
+                drafts,
+                dining[slot.slot_id],
+                room.id,
+                room_geometry,
+                base_obstacles,
+                window_obstacles,
+                generation_budget,
+            )
         candidates_by_slot[slot.slot_id] = _finalize_slot_candidates(
             slot,
             drafts,
@@ -1864,9 +2234,7 @@ def _solve_room_layout_cp_sat(
     dining_table_slot = next(
         (slot for slot in slots if slot.required_category == "dining_table"), None
     )
-    sideboard_slot = next(
-        (slot for slot in slots if slot.required_category == "sideboard"), None
-    )
+    sideboard_slot = next((slot for slot in slots if slot.required_category == "sideboard"), None)
     if dining_table_slot is not None and sideboard_slot is not None:
         table_is_fixed = dining_table_slot.slot_id in fixed_by_slot
         sideboard_is_fixed = sideboard_slot.slot_id in fixed_by_slot
@@ -1981,6 +2349,7 @@ def _solve_room_layout_cp_sat(
         fixed = fixed_by_slot.get(slot.slot_id)
         if fixed is not None:
             items.append(fixed)
+            items.extend(fixed_dining_members.get(slot.slot_id, ()))
             continue
         selected = selected_by_slot.get(slot.slot_id)
         if selected is None:
@@ -1992,7 +2361,13 @@ def _solve_room_layout_cp_sat(
             )
             continue
         items.append(selected.item)
+        items.extend(selected.dining_members)
         selected_candidates.append(selected)
+
+    for slot_id, descriptor in dining.items():
+        if descriptor.mode == "unavailable":
+            skipped.append("餐桌椅组合")
+            skipped_reasons[slot_id] = descriptor.reason_code or "dining_evidence_missing"
 
     _validate_cp_sat_solution(
         room.id,
@@ -2091,14 +2466,31 @@ def _build_layout_slots(
                 supplemental=supplemental,
                 required=(
                     not supplemental
-                    and _category_code_for_name(name) in _required_furniture_categories(
-                        room_key, area_m2
-                    )
+                    and _category_code_for_name(name)
+                    in _required_furniture_categories(room_key, area_m2)
                 ),
                 zone=_slot_zone(room_key, name, _category_code_for_name(name)),
             )
         )
     return slots
+
+
+def layout_generation_catalog(
+    room: RoomGeometry,
+    room_label: str | None = None,
+) -> dict[str, _LayoutSlot]:
+    """读取完整稳定槽位目录，包含几何暂未选中的槽位；不额外运行求解器。"""
+    room_key = _normalize_room_key(room_label or room.name)
+    area = max(float(room.area or 0), 0) or _polygon_area_m2([(p.x, p.y) for p in room.polygon])
+    slots = _build_layout_slots(
+        room,
+        room_key,
+        area,
+        _adaptive_area_scale(room_key, area),
+        _catalog_for_room(room_key, area),
+        {},
+    )
+    return {slot.slot_id: slot for slot in slots}
 
 
 def _required_furniture_categories(room_key: str, area_m2: float) -> frozenset[str]:
@@ -2129,8 +2521,10 @@ def _slot_zone(room_key: str, name: str, category_code: str | None = None) -> st
     if room_key in {"客厅", "客餐厅"}:
         if category in {"sofa", "tv_stand", "coffee_table", "chair"}:
             return "living"
-        if category in {"dining_table", "sideboard"}:
+        if category in {"dining_table", "dining_chair", "dining_set", "sideboard"}:
             return "dining"
+    if category in {"dining_table", "dining_chair", "dining_set"}:
+        return "dining"
     if category in {"bed", "children_bed", "nightstand", "wardrobe"}:
         return "sleeping"
     if room_key == "厨房":
@@ -2163,9 +2557,7 @@ def _annotate_layout_items(items: list[FurnitureItem], room: RoomGeometry) -> li
         result.append(
             replace(
                 item,
-                required_category=(
-                    category_code
-                ),
+                required_category=(category_code),
                 room_type_code=item.room_type_code or context.room_type_code,
                 zone_id=item.zone_id or context.zone_id,
                 zone_type_code=item.zone_type_code or context.zone_type_code,
@@ -2349,6 +2741,12 @@ def _item_use_clearance(
     """返回不允许其它家具侵入的使用净空；不同净空之间允许共享通道。"""
 
     category_code = _category_code_for_item(item)
+    if category_code == "desk":
+        # 复用既有通行深度作为保守软件基线，不宣称实模人体工学验收。
+        return _front_clearance_polygon(item, _DOOR_CLEARANCE_MM)
+    if item.group_id and category_code in {"dining_table", "dining_chair", "dining_set"}:
+        # 独立成员的净空由已审核座位几何产生，不沿用旧整组占地的固定净空。
+        return None
     if category_code == "dining_table":
         return _dining_use_clearance_polygon(item)
     if category_code == "sideboard":
@@ -2369,7 +2767,7 @@ def _item_use_clearance(
         )
     if category_code in {"kitchen_cabinet", "cooktop", "kitchen_sink"}:
         return _front_clearance_polygon(item, _KITCHEN_FRONT_CLEARANCE_MM)
-    if category_code in {"toilet", "washbasin"}:
+    if category_code in {"toilet", "washbasin", "vanity"}:
         # 洁具的操作净空沿正面保留 650 mm 即可。此前两侧再各扩 100 mm，
         # 会让约 2 m × 2 m 的标准小卫生间即使家具本体互不碰撞也直接无解。
         return _front_clearance_polygon(item, _BATH_FRONT_CLEARANCE_MM)
@@ -2568,9 +2966,7 @@ def _candidates_violate_functional_relation(
         # 500 mm 正面操作净空约束。这里不允许实体相交，仅降低紧凑房的通道下限。
         if area_m2 <= _COMPACT_BEDROOM_MAX_AREA_M2:
             return first.footprint.distance(second.footprint) < _COMPACT_BED_WARDROBE_CLEARANCE_MM
-    if len(categories) == 2 and categories.issubset(
-        {"kitchen_cabinet", "cooktop", "kitchen_sink"}
-    ):
+    if len(categories) == 2 and categories.issubset({"kitchen_cabinet", "cooktop", "kitchen_sink"}):
         distance = first.footprint.distance(second.footprint)
         if distance > _KITCHEN_MAX_CLUSTER_DISTANCE_MM:
             return True
@@ -3538,6 +3934,98 @@ def _spatially_diverse_drafts(
     return selected
 
 
+def _tabletop_device_drafts(
+    slot,
+    facts,
+    fixed,
+    candidates,
+    room_geometry,
+    obstacles,
+    budget,
+    room_id,
+):
+    """每个真实支撑候选生成有限台面位置，并携带该候选的依赖和支撑高度。"""
+    parent_id = facts.support_slot_id
+    anchors = [
+        (candidate.item, candidate.option.candidate_id)
+        for candidate in candidates.get(parent_id, [])
+    ]
+    if parent_id in fixed:
+        anchors.append((fixed[parent_id], None))
+    drafts = []
+    for support, candidate_id in anchors:
+        try:
+            validate_resolved_placement(
+                support.required_category,
+                mounting_mode=support.mounting_mode,
+                base_elevation_mm=support.base_elevation_mm,
+                height_mm=support.height_mm,
+                support_slot_id=support.support_slot_id,
+                placement_profile=support.placement_profile,
+                placement_rule_version=support.placement_rule_version,
+            )
+        except PlacementResolutionError as exc:
+            raise LayoutSolverError(
+                "LAYOUT_PLACEMENT_UNRESOLVED",
+                f"支撑未确认: {exc.message}",
+                room_id=room_id,
+            ) from exc
+        evidence = replace(facts, support_top_elevation_mm=vertical_interval_mm(support)[1])
+        support_footprint = _item_polygon(support)
+        # 仅排除明确的支撑自身，墙、门、结构和其他固定家具继续参与检查。
+        effective_obstacles = [
+            o for o in obstacles if not (parent_id in fixed and o.equals(support_footprint))
+        ]
+        width, depth, height = slot.dimensions[0]
+        for yaw in (support.orientation_deg, support.orientation_deg + 90):
+            sideways = yaw != support.orientation_deg
+            span_w, span_d = (depth, width) if sideways else (width, depth)
+            if span_w > support.width_mm or span_d > support.depth_mm:
+                continue
+            edge_w = (support.width_mm - span_w) / 2
+            edge_d = (support.depth_mm - span_d) / 2
+            theta = math.radians(support.orientation_deg)
+            nx, ny = math.cos(theta), math.sin(theta)
+            for u, v in (
+                (0, 0),
+                (-edge_w, -edge_d),
+                (-edge_w, edge_d),
+                (edge_w, -edge_d),
+                (edge_w, edge_d),
+            ):
+                item = _new_candidate_item(
+                    slot,
+                    (width, depth, height),
+                    support.x_mm - ny * u + nx * v,
+                    support.y_mm + nx * u + ny * v,
+                    yaw,
+                )
+                try:
+                    item = resolve_item_placement(item, evidence)
+                except PlacementResolutionError as exc:
+                    if exc.code == "ceiling_clearance_exceeded":
+                        continue  # 其他较低的真实支撑候选仍可能可行。
+                    raise LayoutSolverError(
+                        "LAYOUT_PLACEMENT_UNRESOLVED",
+                        f"{exc.code}: {exc.message}",
+                        room_id=room_id,
+                    ) from exc
+                footprint = _item_polygon(item)
+                if _candidate_geometry_is_valid(
+                    footprint, room_geometry, effective_obstacles, budget
+                ) and support_contact_is_valid(item, {parent_id: support}):
+                    drafts.append(
+                        _CandidateDraft(
+                            item,
+                            footprint,
+                            _slot_presence_score(slot),
+                            candidate_id,
+                            placement_evidence=evidence,
+                        )
+                    )
+    return drafts
+
+
 def _finalize_slot_candidates(
     slot: _LayoutSlot,
     drafts: list[_CandidateDraft],
@@ -3557,6 +4045,7 @@ def _finalize_slot_candidates(
             item.depth_mm,
             round(item.orientation_deg % 360.0, 3),
             draft.requires_candidate_id,
+            tuple(member.slot_id for member in draft.dining_members),
         )
         existing = unique.get(key)
         if existing is None or draft.score > existing.score:
@@ -3567,7 +4056,24 @@ def _finalize_slot_candidates(
         limit = _CP_MAX_DEPENDENT_CANDIDATES
     else:
         limit = _CP_MAX_CANDIDATES_PER_SLOT
-    if slot.required_category in {"nightstand", "tv_stand", "coffee_table", "sideboard", "chair"}:
+    if any(draft.dining_members for draft in unique.values()):
+        # 为每个座位数保留空间候选，不能让满座高分候选挤掉紧凑组的全部预算。
+        seat_counts = sorted({len(d.dining_members) for d in unique.values()}, reverse=True)
+        quota = max(1, limit // len(seat_counts))
+        ordered = sorted(
+            [
+                draft
+                for count in seat_counts
+                for draft in _spatially_diverse_drafts(
+                    [d for d in unique.values() if len(d.dining_members) == count],
+                    quota,
+                )
+            ],
+            key=_draft_sort_key,
+        )[:limit]
+    elif any(draft.placement_evidence is not None for draft in unique.values()):
+        ordered = _round_robin_dependent_drafts(list(unique.values()), limit)
+    elif slot.required_category in {"nightstand", "tv_stand", "coffee_table", "sideboard", "chair"}:
         ordered = _round_robin_dependent_drafts(list(unique.values()), limit)
     elif slot.required and len(slot.dimensions) > 1:
         ordered = _dimension_diverse_drafts(
@@ -3589,6 +4095,79 @@ def _finalize_slot_candidates(
         )
         for index, draft in enumerate(ordered)
     ]
+
+
+def _dining_candidate_drafts(
+    drafts: list[_CandidateDraft],
+    descriptor: "DiningGenerationInput",
+    room_id: str,
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    window_obstacles: list[tuple[BaseGeometry, float]],
+    budget: _CandidateGenerationBudget,
+) -> list[_CandidateDraft]:
+    """一个候选即完整餐组；净空与组外物体碰撞，绝不留下孤立椅子。"""
+    from app.domains.rendering.dining_seating import seating_variants
+
+    if descriptor.mode == "complete_set":
+        return [
+            draft
+            for draft in drafts
+            if (
+                _candidate_geometry_is_valid(draft.footprint, room_geometry, obstacles, budget)
+                and not _item_blocks_window(draft.item, draft.footprint, window_obstacles)
+            )
+        ]
+    if descriptor.mode == "unavailable":
+        return []
+    result = []
+    # 与现有锚点上限同源，不在每个模型/座位数量上无限放大候选池。
+    for draft in _spatially_diverse_drafts(drafts, _CP_MAX_ANCHOR_CANDIDATES):
+        budget.consume()
+        try:
+            variants = seating_variants(
+                draft.item,
+                descriptor.chair_dimensions,
+                descriptor.geometry,
+                room_id=room_id,
+            )
+        except ValueError as exc:
+            raise LayoutSolverError("LAYOUT_DINING_UNRESOLVED", str(exc), room_id=room_id) from exc
+        for variant in variants:
+            budget.consume(len(variant.chairs) + 1)
+            members = tuple(
+                replace(
+                    member,
+                    group_id=draft.item.group_id,
+                    parent_slot_id=draft.item.slot_id,
+                    seat_index=index,
+                    dining_rule_version="dining-group-v1",
+                )
+                for member, index in zip(variant.chairs, variant.seat_indices, strict=True)
+            )
+            body = unary_union([draft.footprint, *(_item_polygon(m) for m in members)])
+            clearance = unary_union(variant.pullback_footprints)
+            if not _candidate_geometry_is_valid(body, room_geometry, obstacles, budget):
+                continue
+            if not clearance.is_empty and not _candidate_geometry_is_valid(
+                clearance,
+                room_geometry,
+                obstacles,
+                budget,
+            ):
+                continue
+            if any(_item_blocks_window(m, _item_polygon(m), window_obstacles) for m in members):
+                continue
+            result.append(
+                replace(
+                    draft,
+                    footprint=body,
+                    dining_members=members,
+                    dining_clearance=clearance,
+                    score=draft.score + len(members) * 100_000,
+                )
+            )
+    return result
 
 
 def _dimension_diverse_drafts(
@@ -3639,13 +4218,21 @@ def _placement_candidate_from_draft(
     item = _resolve_layout_item_placement(
         draft.item,
         room_id=room_id,
-        placement_evidence_by_slot=placement_evidence_by_slot,
+        placement_evidence_by_slot=(
+            {slot.slot_id: draft.placement_evidence}
+            if draft.placement_evidence is not None
+            else placement_evidence_by_slot
+        ),
     )
-    use_clearance = _item_use_clearance(
-        item,
-        draft.footprint,
-        room_key=room_key,
-        area_m2=area_m2,
+    use_clearance = (
+        draft.dining_clearance
+        if draft.dining_clearance is not None
+        else _item_use_clearance(
+            item,
+            draft.footprint,
+            room_key=room_key,
+            area_m2=area_m2,
+        )
     )
     collision_geometry = (
         draft.footprint.union(use_clearance) if use_clearance is not None else draft.footprint
@@ -3655,13 +4242,14 @@ def _placement_candidate_from_draft(
             candidate_id=f"{slot.slot_id}@{index}",
             slot_id=slot.slot_id,
             score=max(1, draft.score - index),
-            area_mm2=item.width_mm * item.depth_mm,
+            area_mm2=round(draft.footprint.area),
             requires_candidate_id=draft.requires_candidate_id,
         ),
         item=item,
         footprint=draft.footprint,
         use_clearance=use_clearance,
         bounds=collision_geometry.bounds,
+        dining_members=draft.dining_members,
     )
 
 
@@ -3736,10 +4324,21 @@ def _candidate_conflicts(
                         continue
                     if first.footprint.intersection(second.footprint).area <= _CP_AREA_EPSILON:
                         continue
-                    if not _items_have_forbidden_collision(first.item, second.item):
+                    if not _candidate_bodies_collide(first, second):
                         continue
                     conflicts.add((ids[0], ids[1]))
     return conflicts
+
+
+def _candidate_bodies_collide(first: _PlacementCandidate, second: _PlacementCandidate) -> bool:
+    if not first.dining_members and not second.dining_members:
+        return _items_have_forbidden_collision(first.item, second.item)
+    return any(
+        _items_have_forbidden_collision(a, b)
+        and _has_area_overlap(_item_polygon(a), _item_polygon(b))
+        for a in (first.item, *first.dining_members)
+        for b in (second.item, *second.dining_members)
+    )
 
 
 def _item_is_attached_to_wall_surface(
@@ -3938,7 +4537,7 @@ def _validate_cp_sat_solution(
     for first_index, first in enumerate(selected):
         for second in selected[first_index + 1 :]:
             has_footprint_overlap = _has_area_overlap(first.footprint, second.footprint)
-            if has_footprint_overlap and _items_have_forbidden_collision(first.item, second.item):
+            if has_footprint_overlap and _candidate_bodies_collide(first, second):
                 raise LayoutSolverError(
                     "LAYOUT_GEOMETRY_VALIDATION_FAILED",
                     "家具布局存在碰撞，未生成不安全结果",
@@ -4828,6 +5427,8 @@ def rebuild_fixed_items(overrides: dict | None) -> dict[str, list[FurnitureItem]
                 slot_id=it["slot_id"],
                 name=it["name"],
                 role=it["role"],
+                asset_id=it.get("asset_id"),
+                asset_content_version=it.get("asset_content_version"),
                 required_category=it.get("required_category"),
                 room_type_code=it.get("room_type_code"),
                 zone_id=it.get("zone_id"),
@@ -4838,6 +5439,10 @@ def rebuild_fixed_items(overrides: dict | None) -> dict[str, list[FurnitureItem]
                 support_slot_id=it.get("support_slot_id"),
                 placement_profile=it.get("placement_profile"),
                 placement_rule_version=it.get("placement_rule_version"),
+                group_id=it.get("group_id"),
+                parent_slot_id=it.get("parent_slot_id"),
+                seat_index=it.get("seat_index"),
+                dining_rule_version=it.get("dining_rule_version"),
                 x_mm=it["x_mm"],
                 y_mm=it["y_mm"],
                 width_mm=it["width_mm"],

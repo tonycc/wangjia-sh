@@ -6,6 +6,7 @@ from app.domains.rendering.control_maps import (
     RoomGeometry,
     SpatialModel,
 )
+from app.domains.rendering.furniture_layout import FurnitureItem
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.prompt import (
     _GEOMETRY_CONTROL_FIGURE_SIGNATURE,
@@ -219,6 +220,67 @@ def test_semantic_footprint_prompt_keeps_complete_living_and_dining_zones() -> N
     assert "桌椅重叠" in result.negative_prompt
     assert "餐椅穿过桌面" in result.negative_prompt
     assert "家具变矮台" in result.negative_prompt
+
+
+def _dining_member(category: str, index: int = 0) -> FurnitureItem:
+    return FurnitureItem(
+        slot_id=f"{category}:{index}", name="餐椅" if category == "dining_chair" else "餐桌",
+        role="central", x_mm=0, y_mm=0, width_mm=800, depth_mm=600,
+        height_mm=750, orientation_deg=0, required_category=category,
+        group_id="group-1", parent_slot_id="dining_table:0" if category == "dining_chair" else None,
+        seat_index=index if category == "dining_chair" else None,
+        dining_rule_version="dining-group-v1",
+    )
+
+
+@pytest.mark.parametrize("chair_count", [0, 2, 4, 6])
+@pytest.mark.parametrize("mixed_geometry", [False, True])
+def test_grouped_prompt_counts_only_displayed_members(
+    chair_count: int, mixed_geometry: bool,
+) -> None:
+    items = [_dining_member("dining_table")] + [
+        _dining_member("dining_chair", i) for i in range(chair_count)
+    ]
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客餐厅", style_name="现代", style_prompt_config=None,
+        has_control_image=True, furniture_names=list({item.name for item in items}),
+        furniture_items=items,
+        real_geometry_names=["沙发"] if mixed_geometry else None,
+        footprint_names=[item.name for item in items] if mixed_geometry else None,
+    )
+    assert "1张独立餐桌" in result.prompt
+    if chair_count:
+        assert f"{chair_count}把独立餐椅" in result.prompt
+    else:
+        assert "把独立餐椅" not in result.prompt
+    assert "不得额外补画餐桌或餐椅" in result.prompt
+    assert "完整餐桌椅组合" not in result.prompt
+    assert "配套餐椅" not in result.prompt
+    assert "餐椅缺失" not in result.negative_prompt
+
+
+@pytest.mark.parametrize("has_control", [False, True])
+def test_grouped_set_prompt_does_not_invent_internal_seats(has_control: bool) -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="餐厅", style_name="现代", style_prompt_config=None,
+        has_control_image=has_control, furniture_names=["餐桌"],
+        furniture_items=[_dining_member("dining_set")],
+    )
+    assert "1套完整桌椅模型" in result.prompt
+    assert "不推断内部椅数" in result.prompt
+    assert "把独立餐椅" not in result.prompt
+    assert "配套餐椅" not in result.prompt
+    assert "餐椅缺失" not in result.negative_prompt
+
+
+def test_explicit_empty_display_list_does_not_restore_legacy_dining() -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="餐厅", style_name="现代", style_prompt_config=None,
+        has_control_image=True, furniture_names=["餐桌"], furniture_items=[],
+    )
+    assert "完整餐桌椅组合" not in result.prompt
+    assert "配套餐椅" not in result.prompt
+    assert "餐椅缺失" not in result.negative_prompt
 
 
 def test_prompt_anchors_furniture_with_exact_screen_centers_and_spacing() -> None:
@@ -1034,8 +1096,8 @@ def test_v6_sent_prompt_does_not_overlay_appearance_regions() -> None:
     assert "图3是沙发的外观参考图，该家具约在画面区域 (12,34)-(210,400)" in overlaid
 
 
-def test_prompt_template_v11_includes_geometry_figure_signature() -> None:
-    assert RENDER_PROMPT_TEMPLATE_VERSION == "render-prompt-v11"
+def test_prompt_template_v12_includes_geometry_figure_signature() -> None:
+    assert RENDER_PROMPT_TEMPLATE_VERSION == "render-prompt-v12"
     assert len(RENDER_PROMPT_TEMPLATE_HASH) == 64
     assert _GEOMETRY_CONTROL_FIGURE_SIGNATURE == (
         "深度控制图",

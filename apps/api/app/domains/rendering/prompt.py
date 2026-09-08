@@ -7,6 +7,7 @@ from typing import Any
 
 from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
+from app.domains.rendering.furniture_layout import FurnitureItem
 from app.domains.rendering.materialized_input import source_from_parameters
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.room_openings import openings_for_room
@@ -490,6 +491,24 @@ def _living_dining_furniture_sentence(
     return "；".join(clauses) + "。"
 
 
+def _grouped_dining_sentence(furniture_items: list[FurnitureItem] | None) -> str:
+    """仅描述调用方提供的实际展示成员；完整模型不推断内部椅数。"""
+    counts = Counter(
+        item.required_category for item in furniture_items or [] if item.group_id
+    )
+    labels = (("dining_table", "张独立餐桌"), ("dining_chair", "把独立餐椅"),
+              ("dining_set", "套完整桌椅模型"))
+    members = [f"{counts[code]}{label}" for code, label in labels if counts[code]]
+    if not members:
+        return ""
+    return (
+        "新餐区组的实际展示成员：" + "、".join(members) + "。"
+        "严格保持这些成员的数量、位置与朝向，不得额外补画餐桌或餐椅；"
+        "完整桌椅模型保持其已有内部几何，不拆分、不推断内部椅数，"
+        "也不在模型周围另加独立餐椅。"
+    )
+
+
 @dataclass(frozen=True)
 class RenderPrompt:
     prompt: str
@@ -551,7 +570,7 @@ _FURNITURE_MIXED_CONSTRAINT = (
     "或其他代理几何。图1只约束墙地顶和门窗结构。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v11"
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v12"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
@@ -636,7 +655,13 @@ class RenderPromptBuilder:
         include_geometry_maps: bool = False,
         real_geometry_names: list[str] | None = None,
         footprint_names: list[str] | None = None,
+        furniture_items: list[FurnitureItem] | None = None,
     ) -> RenderPrompt:
+        # None 是旧名称输入；显式列表为实际展示成员，不能从名称反推组合。
+        legacy_furniture_names = (
+            furniture_names if furniture_items is None
+            else [item.name for item in furniture_items if not item.group_id]
+        )
         if control_map_style != "solid":
             raise ValueError("当前渲染链仅支持 control_map_style=solid")
         config = style_prompt_config or {}
@@ -668,6 +693,10 @@ class RenderPromptBuilder:
         if geometry:
             sentences.append(geometry)
 
+        grouped_dining = _grouped_dining_sentence(furniture_items)
+        if grouped_dining:
+            sentences.append(grouped_dining)
+
         if has_control_image:
             figures = planned_control_figures(
                 has_style_reference=has_style_reference,
@@ -693,6 +722,7 @@ class RenderPromptBuilder:
                         version=semantic_palette_version,
                         real_geometry_names=list(real_geometry_names or []),
                         footprint_names=list(footprint_names or []),
+                        furniture_items=furniture_items,
                     )
                 )
             else:
@@ -701,6 +731,7 @@ class RenderPromptBuilder:
                         furniture_names,
                         version=semantic_palette_version,
                         furniture_marker_style="footprint",
+                        furniture_items=furniture_items,
                     )
                 )
             sentences.append(_CAMERA_LOCK)
@@ -758,10 +789,13 @@ class RenderPromptBuilder:
                 sentences.append(shower_installation)
             living_dining_furniture = _living_dining_furniture_sentence(
                 room_type,
-                furniture_names,
+                legacy_furniture_names,
             )
             if living_dining_furniture:
-                sentences.append(living_dining_furniture)
+                sentences.append(
+                    ("以下仅适用于无组合信息的历史餐桌：" if grouped_dining else "")
+                    + living_dining_furniture
+                )
             anchor_furniture = _furniture_anchor_sentence(furniture_spots)
             if anchor_furniture:
                 sentences.append(anchor_furniture)
@@ -826,7 +860,7 @@ class RenderPromptBuilder:
                     "地面玻璃框",
                 ]
             )
-        if _living_dining_furniture_sentence(room_type, furniture_names):
+        if _living_dining_furniture_sentence(room_type, legacy_furniture_names):
             negatives.extend(
                 [
                     "餐桌缺失",

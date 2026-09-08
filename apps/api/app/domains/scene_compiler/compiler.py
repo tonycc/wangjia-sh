@@ -167,6 +167,18 @@ def compile_preview_scene(
         resolver_context_hash=_effective_resolver_context_hash(spec, context),
     )
     camera = spec.presentation.camera
+    instances_by_slot = {item.slot_id: item for item in spec.design.furniture_instances}
+    manifest_nodes = []
+    for node in glb.nodes:
+        item = instances_by_slot.get(node.semantic_id)
+        if node.kind == "furniture_proxy" and item is not None:
+            node = node.model_copy(update={
+                "group_id": item.group_id,
+                "parent_slot_id": item.parent_slot_id,
+                "seat_index": item.seat_index,
+                "dining_rule_version": item.dining_rule_version,
+            })
+        manifest_nodes.append(node)
     manifest = PreviewManifestV1(
         compiler_version=COMPILER_VERSION,
         scene_spec_content_hash=spec.metadata.content_hash,
@@ -175,7 +187,7 @@ def compile_preview_scene(
         glb_byte_size=len(glb.glb_bytes),
         asset_bindings_hash=bindings_hash,
         furniture_bindings=sorted(furniture_bindings, key=lambda binding: binding.slot_id),
-        nodes=glb.nodes,
+        nodes=manifest_nodes,
         issues=sorted(
             issues,
             key=lambda issue: (issue.code, issue.subject_id or "", issue.message),

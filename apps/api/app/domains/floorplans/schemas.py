@@ -4,6 +4,77 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+class DiningIdentityFields(BaseModel):
+    """可缺省的组合身份；旧单体不按名称或槽位字符串推断组合。"""
+
+    group_id: str | None = Field(default=None, min_length=1)
+    parent_slot_id: str | None = Field(default=None, min_length=1)
+    seat_index: int | None = Field(default=None, ge=0, strict=True)
+    dining_rule_version: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_dining_identity(self):
+        values = (self.group_id, self.parent_slot_id, self.dining_rule_version)
+        if any(value is not None and not value.strip() for value in values):
+            raise ValueError("组合身份不得为空白")
+        if self.group_id is None:
+            if any(value is not None for value in (
+                self.parent_slot_id, self.seat_index, self.dining_rule_version,
+            )):
+                raise ValueError("组合字段必须同时提供 group_id 和 dining_rule_version")
+            return self
+        if self.dining_rule_version is None:
+            raise ValueError("组合缺少 dining_rule_version")
+        if (self.parent_slot_id is None) != (self.seat_index is None):
+            raise ValueError("父槽位与座位索引必须同时提供，根成员均为空")
+        slot_id = getattr(self, "slot_id", getattr(self, "semantic_id", None))
+        if self.parent_slot_id == slot_id and self.parent_slot_id:
+            raise ValueError("成员不得引用自身")
+        category = getattr(self, "required_category", None)
+        if hasattr(self, "required_category"):
+            expected = (
+                ("dining_table", "dining_set")
+                if self.parent_slot_id is None else ("dining_chair",)
+            )
+            if category not in expected:
+                raise ValueError("组合成员类别与根/座位身份不匹配")
+        return self
+
+
+def validate_dining_members(items) -> None:
+    """完整布局中拒绝孤立、跨组、重复座位和不一致空间引用。"""
+    groups = {}
+    for item in items:
+        if item.group_id is not None:
+            groups.setdefault(item.group_id, []).append(item)
+    for members in groups.values():
+        roots = [item for item in members if item.parent_slot_id is None]
+        if len(roots) != 1:
+            raise ValueError("组合必须有唯一根成员")
+        root = roots[0]
+        if getattr(root, "required_category", None) == "dining_set" and len(members) != 1:
+            raise ValueError("完整套组不得另带餐椅")
+        seats = set()
+        slots = set()
+        for item in members:
+            slot_id = getattr(item, "slot_id", getattr(item, "semantic_id", None))
+            if slot_id in slots:
+                raise ValueError("组合成员槽位重复")
+            slots.add(slot_id)
+            for key in (
+                "dining_rule_version", "room_type_code", "zone_id",
+                "zone_type_code", "spatial_context_hash",
+            ):
+                if getattr(item, key, None) != getattr(root, key, None):
+                    raise ValueError("组合成员版本或空间上下文不一致")
+            if item is root:
+                continue
+            root_slot = getattr(root, "slot_id", getattr(root, "semantic_id", None))
+            if item.parent_slot_id != root_slot or item.seat_index in seats:
+                raise ValueError("组合父槽位错误或座位索引重复")
+            seats.add(item.seat_index)
+
+
 class FloorPlanSearchResult(BaseModel):
     plan_id: str
     city: str
@@ -206,7 +277,7 @@ class FloorPlanCommunitySearchResult(BaseModel):
 
 
 # 布局读取(LI-1):求解器几何布局的对外投影,供结构图页家具图层 + 拖拽(LI-3)
-class FurnitureItemView(BaseModel):
+class FurnitureItemView(DiningIdentityFields):
     slot_id: str          # 稳定 ID(LI 覆盖用)
     name: str
     role: str
@@ -246,6 +317,11 @@ class RoomLayoutView(BaseModel):
     skipped_details: list[LayoutSkippedItemView] = Field(default_factory=list)
     actual_coverage: float
     target_coverage: float
+
+    @model_validator(mode="after")
+    def validate_groups(self):
+        validate_dining_members(self.items)
+        return self
 
 
 class RoomLayoutFailureView(BaseModel):
@@ -328,4 +404,6 @@ class RoomLayoutOverrideInput(BaseModel):
 
 class SaveLayoutOverrideRequest(BaseModel):
     expected_revision: int = 0  # 乐观锁:客户端持有的版本,首次保存传 0
+    expected_ruleset_version: int | None = None
+    expected_structure_hash: str | None = None
     rooms: list[RoomLayoutOverrideInput] = Field(default_factory=list)

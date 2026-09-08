@@ -5,9 +5,11 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-COMPILER_VERSION = "scene-compiler-v12"
+from app.domains.floorplans.schemas import DiningIdentityFields, validate_dining_members
+
+COMPILER_VERSION = "scene-compiler-v14"
 GEOMETRY_RULES_VERSION = "scene-geometry-v3"
 ASSET_MATCH_RULES_VERSION = "scene-asset-match-v7"
 GLB_WRITER_VERSION = "scene-glb-writer-v2"
@@ -97,7 +99,7 @@ def binding_fingerprint_payload(binding: DesignAssetBinding) -> dict:
     return binding.model_dump(mode="python")
 
 
-class ManifestNodeRef(BaseModel):
+class ManifestNodeRef(DiningIdentityFields):
     model_config = ConfigDict(extra="forbid")
 
     semantic_id: str
@@ -135,6 +137,13 @@ class PreviewManifestV1(BaseModel):
     issues: list[CompileIssue] = Field(default_factory=list)
     camera: dict[str, Any]
     target_room_id: str
+
+    @model_validator(mode="after")
+    def validate_groups(self):
+        if any(node.group_id is not None and node.kind != "furniture_proxy" for node in self.nodes):
+            raise ValueError("组合身份只能属于家具节点")
+        validate_dining_members(self.nodes)
+        return self
 
 
 class CompiledPreviewArtifactResponse(BaseModel):

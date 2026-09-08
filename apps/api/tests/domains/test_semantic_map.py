@@ -1,3 +1,7 @@
+from dataclasses import replace
+
+import pytest
+
 from app.domains.rendering.control_maps import (
     OpeningGeometry,
     Point2D,
@@ -12,9 +16,11 @@ from app.domains.rendering.semantic_map import (
     _clip_near_polygon,
     _clip_near_segment,
     _fill_triangle,
+    _furniture_footprint,
     _semantic_footprints,
     _semantic_furniture_color,
     _triangulate,
+    semantic_palette_legend,
 )
 from app.domains.rendering.semantic_map import (
     build_semantic_canvas as _build_semantic_canvas,
@@ -206,6 +212,37 @@ def test_semantic_dining_footprint_separates_table_and_four_chairs() -> None:
             or chair[3] < table[1]
             or chair[1] > table[3]
         )
+
+
+@pytest.mark.parametrize("category", ["dining_table", "dining_chair", "dining_set"])
+def test_grouped_dining_never_synthesizes_chairs(category: str) -> None:
+    # 故意保留旧名称，证明新行为由组身份决定，不依赖改名。
+    item = FurnitureItem(
+        slot_id="dining:0", name="餐桌", role="central",
+        x_mm=2000, y_mm=1500, width_mm=1400, depth_mm=800,
+        height_mm=750, orientation_deg=37, required_category=category,
+        group_id="group-1", dining_rule_version="dining-group-v1",
+    )
+    assert _semantic_footprints(item, 100, 200) == (
+        _furniture_footprint(item, 100, 200),
+    )
+    assert len(_semantic_footprints(replace(item, group_id=None), 100, 200)) == 5
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_grouped_dining_legend_has_no_synthetic_chair_boundaries(mixed: bool) -> None:
+    item = FurnitureItem(
+        slot_id="table", name="餐桌", role="central", x_mm=0, y_mm=0,
+        width_mm=1400, depth_mm=800, height_mm=750, orientation_deg=0,
+        group_id="group-1", required_category="dining_table",
+    )
+    kwargs = {"real_geometry_names": ["沙发"], "footprint_names": ["餐桌"]} if mixed else {}
+    legend = semantic_palette_legend(
+        ["餐桌"], furniture_marker_style="footprint", furniture_items=[item], **kwargs,
+    )
+    assert "配套餐椅" not in legend
+    legacy = semantic_palette_legend(["餐桌"], furniture_marker_style="footprint", **kwargs)
+    assert "配套餐椅" in legacy
 
 
 def test_semantic_palette_coverage() -> None:

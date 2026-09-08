@@ -123,10 +123,17 @@ def _palette_assignments(names: list[str]) -> list[str]:
     return [f"{_furniture_style_v2(name)[1]}={name}" for name in names]
 
 
-def _dining_table_boundary_note(names: list[str]) -> str:
+def _dining_table_boundary_note(
+    names: list[str], furniture_items: list[FurnitureItem] | None = None,
+) -> str:
     if "餐桌" not in names:
         return ""
-    return (
+    if furniture_items is not None and not any(
+        item.name == "餐桌" and not item.group_id for item in furniture_items
+    ):
+        return ""
+    scope = "仅对无组合信息的历史餐桌：" if furniture_items is not None else ""
+    return scope + (
         "餐桌类别中的中央大轮廓表示桌体，周围小轮廓分别表示配套餐椅；"
         "桌体和每把餐椅都必须保持独立边界，不得合并或重叠。"
     )
@@ -139,6 +146,7 @@ def semantic_palette_legend(
     furniture_marker_style: str = "filled",
     real_geometry_names: list[str] | None = None,
     footprint_names: list[str] | None = None,
+    furniture_items: list[FurnitureItem] | None = None,
 ) -> str:
     """返回与冻结 semantic palette 版本一致的 Prompt 图例。
 
@@ -166,7 +174,7 @@ def semantic_palette_legend(
                 + "；每个轮廓的位置、占地尺寸和旋转方向就是对应家具的落位约束，"
                 "不得互换或移动；轮廓不是家具外观。"
             )
-            parts.append(_dining_table_boundary_note(footprint))
+            parts.append(_dining_table_boundary_note(footprint, furniture_items))
         furniture_legend = "".join(part for part in parts if part)
         if not furniture_legend:
             furniture_legend = "家具使用按类别区分的彩色平面落位轮廓。"
@@ -181,7 +189,7 @@ def semantic_palette_legend(
             + "；每个轮廓的位置、占地尺寸和旋转方向就是对应家具的落位约束，"
             "不得互换或移动；轮廓不是家具外观。"
         )
-        furniture_legend += _dining_table_boundary_note(names)
+        furniture_legend += _dining_table_boundary_note(names, furniture_items)
     elif assignments:
         furniture_legend = (
             "家具使用按类别区分的实体色块，当前场景颜色对应关系："
@@ -471,8 +479,8 @@ def _semantic_footprints(
     origin_x: float,
     origin_y: float,
 ) -> tuple[list[Point2D], ...]:
-    """单跳语义落位轮廓；餐桌组在原占地内部拆成桌体和四把独立餐椅。"""
-    if item.name != "餐桌":
+    """新餐组逐成员绘制；只有无组的历史餐桌仍拆成桌体和四椅。"""
+    if item.name != "餐桌" or item.group_id:
         return (_furniture_footprint(item, origin_x, origin_y),)
 
     theta = math.radians(item.orientation_deg)

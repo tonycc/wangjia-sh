@@ -47,7 +47,7 @@ INPUT_HASH_FIELDS = (
     "control_bundle_hash",
     "instance_map_hash",
 )
-CORE_FURNITURE_RULESET_VERSION = "core-furniture-v2"
+CORE_FURNITURE_RULESET_VERSION = "core-furniture-v3"
 COMPOSITION_SAFE_AREAS_V1 = ((0.05, 0.05, 0.95, 0.95),)
 
 # 类别取 FurnitureItem.name，与冻结布局和 prompt 使用同一受控词表。未知房型
@@ -441,7 +441,13 @@ def _visible_core_furniture_expectations(
             raise SemanticExpectationBuildError(
                 f"instance map references unknown furniture slot {record.slot_id!r}"
             )
-        if item.name not in categories or record.bbox is None or record.visible_pixels == 0:
+        grouped_dining = bool(item.group_id) and item.required_category in {
+            "dining_table", "dining_chair", "dining_set",
+        }
+        if (
+            (item.name not in categories and not grouped_dining)
+            or record.bbox is None or record.visible_pixels == 0
+        ):
             continue
         if record.ideal_visible_pixels <= 0:
             raise SemanticExpectationBuildError(
@@ -451,7 +457,11 @@ def _visible_core_furniture_expectations(
         expectations.append(
             VisibleFurnitureExpectationV1(
                 instance_id=record.slot_id,
-                category=item.name,
+                category=(
+                    {"dining_table": "餐桌", "dining_chair": "餐椅",
+                     "dining_set": "餐桌椅组合"}[item.required_category]
+                    if grouped_dining else item.name
+                ),
                 bbox=(
                     x1 / instance_map.width,
                     y1 / instance_map.height,

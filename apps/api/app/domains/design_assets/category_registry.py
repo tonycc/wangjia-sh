@@ -578,7 +578,6 @@ _CATEGORY_CODE_BY_ALIAS = {
 # 只在 typed slot 已确定标准类别后帮助旧资产完成读取迁移；新录入仍应使用标准 code。
 LEGACY_RAW_CATEGORY_COMPATIBILITY: dict[str, tuple[str, ...]] = {
     "storage_cabinet": ("storage",),
-    "dining_table": ("dining",),
 }
 
 # 当前 FURNITURE_CATALOG 的中文名称只在盘点和复现报告中使用；001 不把它接入运行时

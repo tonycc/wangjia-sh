@@ -1,0 +1,553 @@
+<div id="wj-category-review" aria-label="统一类别运营端设计稿">
+  <style>
+    #wj-category-review {
+      --wj-base: light-dark(#ffffff, #20242c);
+      --wj-page: light-dark(#f9fafb, #171b22);
+      --wj-subtle: light-dark(#f3f4f6, #292e38);
+      --wj-line: light-dark(#e5e7eb, #3c4452);
+      --wj-text: light-dark(#374151, #e3e7ef);
+      --wj-heading: light-dark(#111827, #f5f7fc);
+      --wj-muted: light-dark(#6b7280, #adb7c7);
+      --wj-blue: light-dark(#2563eb, #8bb6ff);
+      --wj-blue-fill: light-dark(#eff6ff, #25364e);
+      --wj-green: light-dark(#047857, #80dabc);
+      --wj-green-fill: light-dark(#ecfdf5, #213d34);
+      --wj-orange: light-dark(#92400e, #f5c28f);
+      --wj-orange-fill: light-dark(#fffbeb, #403524);
+      --wj-red: light-dark(#b91c1c, #ffb0b0);
+      --wj-red-fill: light-dark(#fef2f2, #472c30);
+      --wj-overlay: light-dark(#11182766, #00000099);
+      --wj-radius: 10px;
+      --wj-button-radius: 8px;
+      --wj-space: 16px;
+      --wj-gap: 20px;
+      --wj-body: 13px;
+      --wj-small: 12px;
+      --wj-title: 20px;
+      color: var(--wj-text);
+      font: var(--wj-body)/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      width: 100%;
+    }
+    #wj-category-review * { box-sizing: border-box; }
+    #wj-category-review [hidden] { display: none !important; }
+    #wj-category-review button, #wj-category-review input, #wj-category-review select { font: inherit; }
+    #wj-category-review button { cursor: pointer; }
+    #wj-category-review button:disabled { cursor: default; opacity: .55; }
+    #wj-category-review button:focus-visible, #wj-category-review input:focus-visible, #wj-category-review select:focus-visible { outline: 2px solid var(--wj-blue); outline-offset: 3px; }
+    #wj-category-review h1, #wj-category-review h2, #wj-category-review h3, #wj-category-review p { margin: 0; }
+    #wj-category-review h1 { font-size: var(--wj-title); font-weight: 600; color: var(--wj-heading); }
+    #wj-category-review h2, #wj-category-review h3 { font-size: 14px; font-weight: 600; color: var(--wj-heading); }
+    #wj-category-review .wj-review-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; }
+    #wj-category-review .wj-review-note { margin-left: auto; color: var(--wj-muted); font-size: var(--wj-small); }
+    #wj-category-review .wj-review-tab { padding: 6px 10px; border: 1px solid var(--wj-line); border-radius: var(--wj-button-radius); color: var(--wj-text); background: var(--wj-base); }
+    #wj-category-review .wj-review-tab[aria-pressed="true"] { color: var(--wj-blue); background: var(--wj-blue-fill); border-color: var(--wj-blue); }
+    #wj-category-review .wj-app { display: grid; grid-template-columns: 152px minmax(0, 1fr); background: var(--wj-page); border: 1px solid var(--wj-line); min-height: 690px; }
+    #wj-category-review .wj-sidebar { background: var(--wj-base); border-right: 1px solid var(--wj-line); }
+    #wj-category-review .wj-brand { display: flex; align-items: center; gap: 8px; height: 58px; padding: 12px; color: var(--wj-heading); border-bottom: 1px solid var(--wj-line); font-weight: 600; }
+    #wj-category-review .wj-logo { background: var(--wj-heading); color: var(--wj-base); border-radius: 8px; padding: 4px 6px; }
+    #wj-category-review .wj-nav-label { color: var(--wj-muted); padding: 18px 14px 5px; font-size: var(--wj-small); }
+    #wj-category-review .wj-nav-item { display: flex; align-items: center; gap: 8px; margin: 2px 8px; padding: 8px; color: var(--wj-muted); width: calc(100% - 16px); border: 0; border-radius: 6px; text-align: left; background: transparent; }
+    #wj-category-review .wj-nav-item.active { background: var(--wj-blue-fill); color: var(--wj-blue); }
+    #wj-category-review .wj-nav-item i { width: 16px; height: 16px; }
+    #wj-category-review .wj-workspace { min-width: 0; position: relative; }
+    #wj-category-review .wj-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: var(--wj-base); border-bottom: 1px solid var(--wj-line); min-height: 58px; padding: 12px var(--wj-gap); }
+    #wj-category-review .wj-user { color: var(--wj-muted); font-size: var(--wj-small); }
+    #wj-category-review .wj-content { padding: var(--wj-gap); display: grid; gap: var(--wj-gap); }
+    #wj-category-review .wj-config { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--wj-space); }
+    #wj-category-review .wj-subnav { display: flex; flex-direction: column; gap: 3px; }
+    #wj-category-review .wj-subnav span { padding: 9px; color: var(--wj-muted); border-radius: 6px; }
+    #wj-category-review .wj-subnav .active { background: var(--wj-blue-fill); color: var(--wj-blue); }
+    #wj-category-review .wj-panel { padding: var(--wj-space); border: 1px solid var(--wj-line); border-radius: var(--wj-radius); background: var(--wj-base); min-width: 0; }
+    #wj-category-review .wj-description, #wj-category-review .wj-muted { color: var(--wj-muted); font-size: var(--wj-small); }
+    #wj-category-review .wj-description { margin-top: 5px; }
+    #wj-category-review .wj-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
+    #wj-category-review .wj-toolbar .wj-primary { margin-left: auto; }
+    #wj-category-review .wj-input { min-width: 0; width: 100%; background: var(--wj-base); color: var(--wj-text); border: 1px solid var(--wj-line); padding: 7px 10px; border-radius: var(--wj-button-radius); }
+    #wj-category-review .wj-search { width: 218px; max-width: 100%; }
+    #wj-category-review .wj-filter { width: 132px; max-width: 100%; }
+    #wj-category-review .wj-button { border: 1px solid var(--wj-line); border-radius: var(--wj-button-radius); padding: 7px 12px; background: var(--wj-base); color: var(--wj-text); white-space: nowrap; }
+    #wj-category-review .wj-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+    #wj-category-review .wj-link { padding: 3px 0; background: transparent; border: 0; color: var(--wj-blue); }
+    #wj-category-review .wj-danger { color: var(--wj-red); }
+    #wj-category-review .wj-warning { color: var(--wj-orange); }
+    #wj-category-review .wj-data { width: 100%; }
+    #wj-category-review .wj-row { display: grid; grid-template-columns: minmax(140px, 1.1fr) minmax(155px, 1.3fr) 72px 52px 123px; gap: 9px; border-bottom: 1px solid var(--wj-line); align-items: center; padding: 12px 4px; }
+    #wj-category-review .wj-row > * { min-width: 0; overflow-wrap: anywhere; }
+    #wj-category-review .wj-row.wj-th { color: var(--wj-muted); font-size: var(--wj-small); padding: 9px 4px; background: var(--wj-page); }
+    #wj-category-review .wj-code { font: var(--wj-small)/1.6 ui-monospace, SFMono-Regular, monospace; color: var(--wj-muted); }
+    #wj-category-review .wj-cell-sub { display: block; color: var(--wj-muted); font-size: var(--wj-small); margin-top: 3px; }
+    #wj-category-review .wj-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+    #wj-category-review .wj-tag { display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: var(--wj-small); color: var(--wj-muted); background: var(--wj-subtle); }
+    #wj-category-review .wj-tag.green { color: var(--wj-green); background: var(--wj-green-fill); }
+    #wj-category-review .wj-tag.orange { color: var(--wj-orange); background: var(--wj-orange-fill); }
+    #wj-category-review .wj-tag.blue { color: var(--wj-blue); background: var(--wj-blue-fill); }
+    #wj-category-review .wj-footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; padding-top: 12px; color: var(--wj-muted); font-size: var(--wj-small); }
+    #wj-category-review .wj-alert { padding: 10px 12px; color: var(--wj-blue); border-radius: 6px; background: var(--wj-blue-fill); font-size: var(--wj-small); }
+    #wj-category-review .wj-alert.warn { color: var(--wj-orange); background: var(--wj-orange-fill); }
+    #wj-category-review .wj-alert.error { color: var(--wj-red); background: var(--wj-red-fill); }
+    #wj-category-review .wj-alert.success { color: var(--wj-green); background: var(--wj-green-fill); }
+    #wj-category-review .wj-state { padding: 72px 16px; text-align: center; color: var(--wj-muted); }
+    #wj-category-review .wj-state strong { display: block; margin-bottom: 8px; color: var(--wj-heading); }
+    #wj-category-review .wj-asset-row { grid-template-columns: minmax(160px, 1.6fr) 65px 68px minmax(90px, 1fr) 52px 65px 74px 92px; }
+    #wj-category-review .wj-scroll { overflow-x: auto; }
+    #wj-category-review .wj-asset-data { min-width: 745px; }
+    #wj-category-review .wj-status-tabs { display: flex; flex-wrap: wrap; gap: 22px; border-bottom: 1px solid var(--wj-line); }
+    #wj-category-review .wj-status-tabs button { background: transparent; color: var(--wj-muted); border: 0; border-bottom: 2px solid transparent; padding: 0 0 12px; }
+    #wj-category-review .wj-status-tabs button.active { color: var(--wj-blue); border-color: var(--wj-blue); }
+    #wj-category-review .wj-back { margin-right: 12px; }
+    #wj-category-review .wj-summary-head { display: flex; justify-content: space-between; gap: 12px; }
+    #wj-category-review .wj-summary-title { margin-top: 5px; font-size: var(--wj-title); color: var(--wj-heading); }
+    #wj-category-review .wj-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--wj-space); margin-top: 20px; }
+    #wj-category-review .wj-summary-grid dt { color: var(--wj-muted); font-size: var(--wj-small); }
+    #wj-category-review .wj-summary-grid dd { margin: 6px 0 0; }
+    #wj-category-review .wj-detail-line { display: grid; grid-template-columns: 112px 1fr; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--wj-line); }
+    #wj-category-review .wj-detail-line:last-of-type { margin-bottom: 12px; }
+    #wj-category-review .wj-swatch { width: 100%; min-height: 120px; background: var(--wj-subtle); display: grid; place-items: center; color: var(--wj-muted); border-radius: 6px; margin-top: 12px; }
+    #wj-category-review .wj-overlay { position: absolute; z-index: 4; inset: 0; padding: 32px 16px; background: var(--wj-overlay); display: flex; align-items: flex-start; justify-content: center; }
+    #wj-category-review .wj-dialog { width: 520px; max-width: 100%; background: var(--wj-base); border-radius: var(--wj-radius); box-shadow: 0 18px 60px #0003; padding: 22px; }
+    #wj-category-review .wj-dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    #wj-category-review .wj-dialog-head h2 { font-size: 18px; }
+    #wj-category-review .wj-field { display: block; margin-bottom: 18px; }
+    #wj-category-review .wj-field > span:first-child { display: block; margin-bottom: 7px; }
+    #wj-category-review .wj-required { color: var(--wj-red); margin-right: 4px; }
+    #wj-category-review .wj-hint { display: block; margin-top: 6px; color: var(--wj-muted); font-size: var(--wj-small); }
+    #wj-category-review .wj-dialog-footer { display: flex; justify-content: flex-end; gap: 9px; margin-top: 22px; }
+    #wj-category-review .wj-select-note { margin-bottom: 18px; }
+    #wj-category-review .wj-file { margin-top: 4px; padding: 12px; border: 1px dashed var(--wj-line); border-radius: 6px; }
+    #wj-category-review .wj-space-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+    #wj-category-review .wj-space-preview { padding: 12px; border: 1px solid var(--wj-line); border-radius: var(--wj-button-radius); margin: 0 0 16px; background: var(--wj-page); }
+    #wj-category-review .wj-space-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+    #wj-category-review .wj-space-footer { display: block; margin-top: 8px; color: var(--wj-muted); font-size: var(--wj-small); }
+    #wj-category-review .wj-advanced { margin: 16px 0; border-top: 1px solid var(--wj-line); border-bottom: 1px solid var(--wj-line); }
+    #wj-category-review .wj-advanced summary { padding: 12px 0; cursor: pointer; color: var(--wj-blue); }
+    #wj-category-review .wj-advanced summary .wj-muted { margin-left: 8px; }
+    #wj-category-review .wj-advanced summary:focus-visible { outline: 2px solid var(--wj-blue); outline-offset: 2px; }
+    #wj-category-review .wj-advanced .wj-field { margin-top: 6px; margin-bottom: 12px; }
+    #wj-category-review .wj-lookup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    #wj-category-review .wj-lookup-grid .wj-field { margin-bottom: 8px; }
+    #wj-category-review .wj-lookup-caption { margin-bottom: 14px; color: var(--wj-muted); font-size: var(--wj-small); }
+    #wj-category-review .wj-lookup-result { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 12px; }
+    #wj-category-review .wj-dialog:has(#wj-asset-form) { width: 680px; }
+    #wj-category-review .wj-workspace:has(.wj-overlay:not([hidden])) { min-height: var(--wj-dialog-height, 690px); }
+    @media (max-width: 900px) {
+      #wj-category-review .wj-app { grid-template-columns: 126px minmax(0, 1fr); }
+      #wj-category-review .wj-config { grid-template-columns: minmax(0, 1fr); }
+      #wj-category-review .wj-subnav { flex-direction: row; flex-wrap: wrap; font-size: var(--wj-small); }
+      #wj-category-review .wj-content { padding: 14px; }
+      #wj-category-review .wj-category-data { min-width: 590px; }
+    }
+    @media (max-width: 560px) {
+      #wj-category-review .wj-app { grid-template-columns: minmax(0, 1fr); }
+      #wj-category-review .wj-sidebar { display: none; }
+      #wj-category-review .wj-content { padding: 10px; }
+      #wj-category-review .wj-panel { padding: 12px; }
+      #wj-category-review .wj-overlay { padding: 12px 8px; }
+      #wj-category-review .wj-dialog { padding: 16px; }
+      #wj-category-review .wj-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #wj-category-review .wj-search, #wj-category-review .wj-filter { flex: 1 1 135px; }
+      #wj-category-review .wj-review-note { margin-left: 0; width: 100%; }
+      #wj-category-review .wj-detail-line { grid-template-columns: 90px 1fr; gap: 8px; }
+      #wj-category-review .wj-header { padding: 12px; }
+      #wj-category-review .wj-lookup-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    }
+  </style>
+  <div class="wj-review-bar" aria-label="设计稿画面切换">
+    <button class="wj-review-tab" data-view="categories" aria-pressed="true">01 类别列表</button>
+    <button class="wj-review-tab" data-view="category-create" aria-pressed="false">02 新建 / 编辑类别</button>
+    <button class="wj-review-tab" data-view="assets" aria-pressed="false">03 资产列表</button>
+    <button class="wj-review-tab" data-view="asset-create" aria-pressed="false">04 新建资产</button>
+    <button class="wj-review-tab" data-view="detail" aria-pressed="false">05 详情 · 可选</button>
+    <span class="wj-review-note">修订 3 · 按已确认设计归档 · 示例数据</span>
+  </div>
+  <div class="wj-app">
+    <aside class="wj-sidebar" aria-label="应用导航">
+      <div class="wj-brand"><span class="wj-logo">WJ</span><span>AI 装修平台</span></div>
+      <div class="wj-nav-label">概览</div>
+      <span class="wj-nav-item"><i data-lucide="chart-no-axes-combined" aria-hidden="true"></i>运营概览</span>
+      <div class="wj-nav-label">业务管理</div>
+      <span class="wj-nav-item"><i data-lucide="image" aria-hidden="true"></i>渲染任务</span>
+      <button class="wj-nav-item" data-nav="assets"><i data-lucide="box" aria-hidden="true"></i>设计资产</button>
+      <span class="wj-nav-item"><i data-lucide="palette" aria-hidden="true"></i>设计风格</span>
+      <span class="wj-nav-item"><i data-lucide="file-text" aria-hidden="true"></i>线索管理</span>
+      <span class="wj-nav-item"><i data-lucide="users" aria-hidden="true"></i>用户管理</span>
+      <div class="wj-nav-label">系统设置</div>
+      <button class="wj-nav-item active" data-nav="categories"><i data-lucide="settings" aria-hidden="true"></i>运营配置</button>
+    </aside>
+    <div class="wj-workspace">
+      <header class="wj-header"><h1 id="wj-page-title">运营配置</h1><span class="wj-user" id="wj-user">默认租户 · 运营管理员</span></header>
+      <main class="wj-content" id="wj-main"></main>
+      <div class="wj-overlay" id="wj-overlay" hidden></div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const root = document.getElementById('wj-category-review');
+      const main = root.querySelector('#wj-main');
+      const overlay = root.querySelector('#wj-overlay');
+      const controls = { view: 'asset-create', state: '正常', detail: true, showZones: true };
+      const categories = [
+        { code: 'desk', label: '书桌', map: 'desk', aliases: ['书写桌'], enabled: true },
+        { code: 'bookshelf', label: '书架', map: 'bookshelf', aliases: ['书柜'], enabled: true },
+        { code: 'sideboard', label: '餐边柜', map: 'sideboard', aliases: [], enabled: true },
+        { code: 'dining_table', label: '餐桌', map: 'dining_table', aliases: [], enabled: true },
+        { code: 'dining_chair', label: '餐椅', map: 'dining_chair', aliases: [], enabled: true },
+        { code: 'pendant_lamp', label: '吊灯', map: 'pendant_lamp', aliases: [], enabled: true },
+        { code: 'floor_lamp', label: '落地灯', map: 'floor_lamp', aliases: [], enabled: true },
+        { code: 'washing_machine', label: '洗衣机', map: 'washing_machine', aliases: [], enabled: true },
+        { code: 'custom_office_desk', label: '办公书桌', map: 'desk', aliases: ['办公桌'], custom: true, enabled: true },
+        { code: 'custom_display_object', label: '艺术陈设', map: '', aliases: [], custom: true, enabled: true },
+        { code: 'custom_old_cabinet', label: '旧款展示柜', map: 'display_cabinet', aliases: [], custom: true, enabled: false }
+      ];
+      const standard = [['sofa','沙发'],['chair','椅子'],['armchair','单人沙发椅'],['lounge_chair','休闲椅'],['dining_chair','餐椅'],['stool','凳子'],['coffee_table','茶几'],['table','桌类（通用）'],['dining_table','餐桌'],['desk','书桌'],['side_table','边几'],['console_table','玄关台'],['tv_stand','电视柜'],['sideboard','餐边柜'],['bookshelf','书架'],['storage_cabinet','储物柜'],['shoe_cabinet','鞋柜'],['display_cabinet','展示柜'],['dresser','斗柜'],['wardrobe','衣柜'],['clothes_rack','挂衣架'],['bed','床'],['children_bed','儿童床'],['nightstand','床头柜'],['kitchen_cabinet','橱柜'],['cooktop','灶台'],['kitchen_sink','水槽'],['vanity','浴室柜'],['washbasin','洗手台'],['toilet','马桶'],['shower','淋浴'],['washing_machine','洗衣机'],['lighting','灯具（通用）'],['ceiling_lamp','吸顶灯'],['pendant_lamp','吊灯'],['floor_lamp','落地灯'],['table_lamp','台灯'],['wall_lamp','壁灯'],['dining_set','餐桌椅组合'],['dining','餐桌椅（历史）']];
+      const assets = [
+        { code: 'DA-DEMO-001', name: '原木书桌 1200', category: 'desk', status: '已发布', derived: '派生完成', style: '原木北欧', source: true },
+        { code: 'DA-DEMO-002', name: '藤编餐椅', category: 'dining_chair', status: '已发布', derived: '派生完成', style: '原木北欧', source: true },
+        { code: 'DA-DEMO-003', name: '玻璃吊灯', category: 'pendant_lamp', status: '草稿', derived: '派生完成', style: '通用', source: true },
+        { code: 'DA-DEMO-004', name: '金属落地灯', category: 'floor_lamp', status: '草稿', derived: '处理中', style: '通用', source: true },
+        { code: 'DA-DEMO-005', name: '办公书桌 A', category: 'custom_office_desk', status: '草稿', derived: '待派生', style: '通用', source: false },
+        { code: 'DA-DEMO-006', name: '餐区模型 · 待核对', category: 'dining', status: '已下线', derived: '派生完成', style: '通用', source: true }
+      ];
+      let search = '', assetSearch = '', filter = '', status = '全部', derivation = '', style = '', notice = '';
+      let lastFocus = null, pendingTimer = null, dialogObserver = null;
+      let assetLookup = { room: '', zone: '', keyword: '', category: '' };
+      const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const label = code => standard.find(item => item[0] === code)?.[1] || categories.find(item => item.code === code)?.label || code;
+      const tag = (text, color = '') => `<span class="wj-tag ${color}">${escape(text)}</span>`;
+      const writable = () => controls.state !== '只读权限' && controls.state !== '无读取权限';
+      const option = (code, name, selected) => `<option value="${escape(code)}" ${selected === code ? 'selected' : ''}>${escape(name)}</option>`;
+      const standardOptions = selected => standard.map(([code, name]) => option(code, `${name} · ${code}`, selected)).join('');
+      const categoryOptions = selected => standardOptions(selected) + categories.filter(c => c.custom && c.enabled).map(c => option(c.code, `${c.label}（自定义）`, selected)).join('');
+      // 仅供页面评审的推荐关系；不是已经冻结或发布的生产策略。
+      const spaceDefaults = {};
+      const spaceGroups = [
+        [['sofa','coffee_table','tv_stand'], ['客厅','客餐厅'], '会客区'],
+        [['chair','armchair','lounge_chair','stool'], ['客厅','书房','卧室'], '会客区 / 阅读区；按具体用途选择'],
+        [['desk','bookshelf'], ['书房','卧室'], '学习区 / 办公区'],
+        [['dining_table','dining_chair','dining_set','sideboard'], ['餐厅','客餐厅'], '就餐区'],
+        [['table'], ['书房','客厅'], '按通用桌实际用途确认'],
+        [['side_table','floor_lamp'], ['客厅','卧室','书房'], '会客区 / 阅读区'],
+        [['console_table','shoe_cabinet'], ['玄关'], '入户区'],
+        [['storage_cabinet','display_cabinet'], ['客厅','书房'], '储物区 / 展示区'],
+        [['dresser','wardrobe','clothes_rack'], ['卧室','衣帽间'], '更衣区 / 储物区'],
+        [['bed','nightstand'], ['卧室'], '睡眠区'],
+        [['children_bed'], ['儿童房'], '睡眠区'],
+        [['kitchen_cabinet','cooktop','kitchen_sink'], ['厨房'], '备餐区 / 烹饪区；依设备用途区分'],
+        [['vanity','washbasin'], ['卫生间'], '洗漱区'],
+        [['toilet'], ['卫生间'], '如厕区'],
+        [['shower'], ['卫生间'], '淋浴区'],
+        [['washing_machine'], ['阳台','卫生间','洗衣房'], '洗衣区；仍需校验给排水等条件'],
+        [['ceiling_lamp'], ['客厅','卧室','书房'], '基础照明区'],
+        [['pendant_lamp'], ['餐厅','客厅','客餐厅'], '就餐区 / 会客区；需校验净高'],
+        [['table_lamp'], ['书房','卧室'], '学习区 / 床侧阅读区；需可用支撑面'],
+        [['wall_lamp'], ['卧室','走廊','客厅'], '床侧 / 通行 / 辅助照明区']
+      ];
+      spaceGroups.forEach(([codes, rooms, zone]) => codes.forEach(code => { spaceDefaults[code] = { rooms, zone }; }));
+      const roomTypes = [['living','客厅'],['living_dining','客餐厅'],['bedroom','卧室'],['study','书房'],['dining','餐厅'],['kitchen','厨房'],['bathroom','卫生间'],['balcony','阳台'],['laundry','洗衣房'],['entrance','玄关'],['cloakroom','衣帽间'],['children','儿童房'],['corridor','走廊']];
+      const zoneTypes = [['study','学习区'],['office','办公区'],['meeting','会客区'],['reading','阅读区'],['dining','就餐区'],['storage','储物区'],['display','展示区'],['dressing','更衣区'],['sleep','睡眠区'],['cooking','烹饪区'],['preparation','备餐区'],['washing','洗漱区'],['toilet','如厕区'],['shower','淋浴区'],['laundry','洗衣区'],['entrance','入户区'],['lighting','照明区']];
+      // 结构化功能区关系与展示说明分开，筛选不解析自然语言说明。
+      const groupZoneCodes = [['meeting'],['meeting','reading','study','office'],['study','office'],['dining'],['office'],['meeting','reading'],['entrance'],['storage','display'],['dressing','storage'],['sleep'],['sleep'],['preparation','cooking'],['washing'],['toilet'],['shower'],['laundry'],['lighting'],['dining','meeting'],['study','reading'],['sleep','lighting']];
+      spaceGroups.forEach(([codes], index) => codes.forEach(code => { spaceDefaults[code].zones = groupZoneCodes[index]; }));
+      function resolvedPolicy(code) {
+        const custom = categories.find(c => c.code === code && c.custom);
+        return spaceDefaults[custom ? custom.map : code];
+      }
+      function matchesLookup(code) {
+        const policy = resolvedPolicy(code);
+        const roomLabel = roomTypes.find(([code]) => code === assetLookup.room)?.[1];
+        return (!assetLookup.room || !!policy?.rooms.includes(roomLabel)) && (!assetLookup.zone || !!policy?.zones.includes(assetLookup.zone));
+      }
+      function availableLookupZones() {
+        const roomLabel = roomTypes.find(([code]) => code === assetLookup.room)?.[1];
+        const codes = new Set(Object.values(spaceDefaults).filter(p => !assetLookup.room || p.rooms.includes(roomLabel)).flatMap(p => p.zones));
+        return zoneTypes.filter(([code]) => codes.has(code));
+      }
+      function refreshAssetLookup() {
+        const form = overlay.querySelector('#wj-asset-form');
+        if (!form) return;
+        const zoneSelect = form.querySelector('#wj-lookup-zone');
+        const zones = availableLookupZones();
+        if (assetLookup.zone && !zones.some(([code]) => code === assetLookup.zone)) assetLookup.zone = '';
+        zoneSelect.innerHTML = option('', '全部功能区', assetLookup.zone) + zones.map(([code, name]) => option(code, name, assetLookup.zone)).join('');
+        const all = [...standard.map(([code, name]) => ({code, name, aliases: categories.find(c => c.code === code)?.aliases || []})), ...categories.filter(c => c.custom && c.enabled).map(c => ({code:c.code, name:`${c.label}（自定义）`, aliases:c.aliases}))];
+        const needle = assetLookup.keyword.trim().toLowerCase();
+        const found = all.filter(c => matchesLookup(c.code) && `${c.name} ${c.code} ${c.aliases.join(' ')}`.toLowerCase().includes(needle));
+        const pinned = all.find(c => c.code === assetLookup.category && !found.some(f => f.code === c.code));
+        form.querySelector('[name="category"]').innerHTML = option('', '请选择物品类别', assetLookup.category)
+          + (pinned ? `<optgroup label="已选类别（保留）">${option(pinned.code,pinned.name,assetLookup.category)}</optgroup>` : '')
+          + found.map(c => option(c.code,`${c.name} · ${c.code}`,assetLookup.category)).join('');
+        form.querySelector('#wj-lookup-count').textContent = found.length ? `${assetLookup.room || assetLookup.zone ? '当前推荐' : '当前可选'} ${found.length} 个类别` : '暂无匹配类别，可查看全部或修改搜索词。';
+        const selectionNotice = form.querySelector('#wj-lookup-selection');
+        const outside = assetLookup.category && !matchesLookup(assetLookup.category);
+        selectionNotice.hidden = !pinned;
+        selectionNotice.textContent = outside ? '已选类别不在当前推荐范围，可保留或重新选择；不会自动清空。' : '已选类别不匹配当前搜索词，已保留，不影响提交。';
+        refreshAssetSelection();
+      }
+      function refreshAssetSelection() {
+        const code = assetLookup.category;
+        const c = categories.find(c => c.code === code), hint = overlay.querySelector('#wj-asset-hint');
+        const unmapped = c?.custom && !c.map;
+        overlay.querySelector('#wj-asset-spaces').innerHTML = code ? spacePreview(code) : '';
+        hint.hidden = !unmapped && code !== 'dining';
+        hint.classList.toggle('warn', unmapped || code === 'dining');
+        hint.textContent = unmapped ? '该自定义类别尚未关联：资产可归类，但不参与内置类别的自动候选匹配。' : code === 'dining' ? '历史类别不启用新的自动摆放。请核对模型是单桌、单椅还是完整组合。' : '';
+      }
+      function spaceInfo(code) {
+        const custom = categories.find(c => c.code === code && c.custom);
+        const resolved = custom ? custom.map : code;
+        const policy = spaceDefaults[resolved];
+        return { rooms: policy?.rooms || [], zone: policy?.zone || '', source: custom && resolved ? `沿用“${label(resolved)}” · 示例` : '系统默认 · 示例', unresolved: !!custom && !resolved, legacy: resolved === 'dining' };
+      }
+      function spaceContent(code) {
+        const info = spaceInfo(code);
+        if (!info.rooms.length) return `<span class="wj-muted">${info.legacy ? '历史类别，待核对' : '暂无系统推荐'}</span><span class="wj-cell-sub">${info.unresolved ? '未关联，仅用于归类' : '不代表所有空间均适用'}</span>`;
+        return `<div class="wj-space-tags">${info.rooms.map(room => tag(room,'blue')).join('')}</div>${controls.showZones ? `<span class="wj-cell-sub">${escape(info.zone)}</span>` : ''}<span class="wj-cell-sub">${escape(info.source)}</span>`;
+      }
+      function spacePreview(code) {
+        return `<div class="wj-space-preview"><div class="wj-space-heading"><strong>推荐空间 / 功能区</strong><span class="wj-muted">系统维护 · 只读</span></div>${spaceContent(code)}<span class="wj-space-footer">可关联多个空间；推荐不等于只能用于这些空间。最终还需校验实际尺寸、安装与几何条件。</span></div>`;
+      }
+      function stateBody() {
+        if (controls.state === '加载中') return '<div class="wj-state" role="status" aria-busy="true"><strong>正在加载…</strong>正在读取类别与资产数据</div>';
+        if (controls.state === '加载失败') return '<div class="wj-alert error" role="alert">数据加载失败，请检查网络后重试。 <button class="wj-link" data-action="retry">重新加载</button></div>';
+        if (controls.state === '空数据') return '<div class="wj-state"><strong>暂无数据</strong>当前没有可展示的记录</div>';
+        if (controls.state === '无读取权限') return '<div class="wj-state"><strong>暂无访问权限</strong>请联系管理员开通设计资产读取权限。</div>';
+        return '';
+      }
+      function categoryRows() {
+        const rows = categories.filter(c => `${c.label} ${c.code} ${c.aliases.join(' ')}`.toLowerCase().includes(search.toLowerCase()));
+        return rows.map(c => `<div class="wj-row" role="row">
+          <div role="cell">${escape(c.label)}<span class="wj-code wj-cell-sub">${escape(c.code)}</span>${c.aliases.length ? `<span class="wj-cell-sub">别名：${escape(c.aliases.join('、'))}</span>` : ''}</div>
+          <div role="cell">${spaceContent(c.code)}</div>
+          <div role="cell">${tag(c.custom ? '租户自定义' : '系统内置', c.custom ? 'orange' : '')}</div>
+          <div role="cell">${tag(c.enabled ? '启用' : '停用', c.enabled ? 'green' : '')}</div>
+          <div role="cell">${c.custom && writable() ? `<div class="wj-actions"><button class="wj-link" data-edit="${c.code}">编辑</button><button class="wj-link wj-warning" data-toggle="${c.code}">${c.enabled ? '停用' : '启用'}</button><button class="wj-link wj-danger" data-delete="${c.code}">删除</button></div>` : '<span class="wj-muted">—</span>'}</div>
+        </div>`).join('') || '<div class="wj-state">没有找到匹配的物品类别</div>';
+      }
+      function categoryPage() {
+        return `<div class="wj-config"><nav class="wj-subnav" aria-label="运营配置分组"><span>用量配额</span><span>AI 模型</span><span class="active">物品类别</span><span>渲染参数</span><span>运营开关</span><span>酷家乐接入</span><span>微信接入</span></nav>
+          <section class="wj-panel"><h2>物品类别</h2><p class="wj-description">统一管理资产的物品类别；推荐空间及摆放规则由系统维护，优先使用内置类别。</p>
+          <div class="wj-toolbar"><input class="wj-input wj-search" id="wj-category-search" aria-label="搜索类别名称、编码或别名" placeholder="搜索名称或编码" value="${escape(search)}">${writable() ? '<button class="wj-button wj-primary" data-action="new-category">新建物品类别</button>' : ''}</div>
+          <div class="wj-alert">一个类别可推荐用于多个空间；同一空间可容纳多种物品。推荐不是限制，具体可用性仍需结合实际空间条件。</div>
+          ${stateBody() || `<div class="wj-scroll"><div class="wj-data wj-category-data" role="table" aria-label="物品类别示例列表"><div class="wj-row wj-th" role="row">${['物品类别', '推荐空间 / 功能区', '来源', '状态', '操作'].map(t => `<span role="columnheader">${t}</span>`).join('')}</div><div id="wj-category-rows">${categoryRows()}</div></div></div>`}
+          <div class="wj-footer"><span>示例 ${categories.length} 个类别 · 非完整目录</span><span>系统内置类别不可编辑</span></div></section></div>`;
+      }
+      function assetRows() {
+        return assets.filter(a => `${a.name} ${a.code}`.includes(assetSearch) && (!filter || a.category === filter) && (status === '全部' || a.status === status) && (!derivation || a.derived === derivation) && (!style || a.style === style)).map(a => `<div class="wj-row wj-asset-row" role="row">
+          <div role="cell"><button class="wj-link" data-asset="${a.code}">${escape(a.name)}</button><span class="wj-cell-sub">${escape(label(a.category))}</span><span class="wj-code">${a.code}</span>${a.category === 'dining' ? '<span class="wj-cell-sub wj-warning">历史类别，不新增自动摆放</span>' : ''}</div>
+          <div role="cell">${tag(a.source ? '已入库' : '待上传', a.source ? 'green' : '')}</div><div role="cell">${tag(a.derived, a.derived === '派生完成' ? 'green' : '')}</div>
+          <div role="cell">${a.derived === '派生完成' ? `${tag('解析完成','green')} ${tag('小程序就绪','green')} ${tag('AI 就绪','green')}` : tag('待派生')}</div>
+          <div role="cell">${tag(a.status, a.status === '已发布' ? 'green' : '')}</div><div role="cell">${escape(a.style)}</div><div role="cell" class="wj-muted">2026-09-07<br>10:30</div>
+          <div role="cell" class="wj-actions"><button class="wj-link" data-asset="${a.code}">查看详情</button>${writable() ? `${a.status === '已发布' ? `<button class="wj-link wj-warning" data-retire="${a.code}">下线</button>` : ''}${!a.source ? `<button class="wj-link" data-asset="${a.code}">上传源模型</button>` : ''}<button class="wj-link wj-danger" data-delete-asset="${a.code}">删除</button>` : ''}</div>
+        </div>`).join('') || '<div class="wj-state">没有找到匹配当前筛选条件的设计资产</div>';
+      }
+      function assetsPage() {
+        return `<section class="wj-panel"><div class="wj-status-tabs">${['全部','草稿','已发布','已下线'].map(s => `<button class="${status === s ? 'active' : ''}" data-status="${s}">${s} <span class="wj-muted">${assets.filter(a => s === '全部' || a.status === s).length}</span></button>`).join('')}</div>
+          <div class="wj-toolbar"><input class="wj-input wj-search" id="wj-asset-search" aria-label="搜索资产名称或编码" placeholder="搜索名称或编码，回车查询" value="${escape(assetSearch)}"><select class="wj-input wj-filter" id="wj-asset-filter" aria-label="按物品类别筛选">${option('','全部物品类别',filter)}${categoryOptions(filter)}</select><select class="wj-input wj-filter" id="wj-derivation-filter" aria-label="按派生状态筛选">${option('','派生状态',derivation)}${['派生完成','处理中','待派生'].map(s=>option(s,s,derivation)).join('')}</select><select class="wj-input wj-filter" id="wj-style-filter" aria-label="按适用风格筛选">${option('','适用风格',style)}${['原木北欧','通用'].map(s=>option(s,s,style)).join('')}</select>${writable() ? '<button class="wj-button wj-primary" data-action="new-asset">新建设计资产</button>' : ''}</div></section>
+          <section class="wj-panel">${stateBody() || `<div class="wj-scroll"><div class="wj-data wj-asset-data" role="table" aria-label="设计资产示例列表"><div class="wj-row wj-asset-row wj-th" role="row">${['资产','源模型','自动派生','交付就绪','状态','适用风格','更新时间','操作'].map(t=>`<span role="columnheader">${t}</span>`).join('')}</div><div id="wj-asset-rows">${assetRows()}</div></div></div>`}<div class="wj-footer"><span>共 ${assets.length} 条示例资产 · 非实际业务数据</span><button class="wj-link" data-action="reset-filters">重置筛选</button></div></section>`;
+      }
+      let selectedAsset = assets[0];
+      function detailPage() {
+        const a = selectedAsset;
+        const mapping = categories.find(c => c.code === a.category)?.map || (standard.some(c => c[0] === a.category) ? a.category : '');
+        const desk = mapping === 'desk';
+        return `<div><button class="wj-link wj-back" data-action="back-assets">← 返回设计资产</button>${tag('详情增强 · 待单独确认','orange')}</div>
+          <section class="wj-panel"><div class="wj-summary-head"><div><p class="wj-code">${a.code} · ${escape(label(a.category))} / ${a.category}</p><div class="wj-summary-title">${escape(a.name)}</div><p class="wj-description">工作版本 1 · 示例数据</p></div><div>${tag(a.status, a.status === '已发布' ? 'green' : '')}</div></div>
+          <dl class="wj-summary-grid"><div><dt>源模型</dt><dd>${a.source ? '已入库' : '待上传'}</dd></div><div><dt>自动派生</dt><dd>${a.derived}</dd></div><div><dt>识别尺寸</dt><dd>${desk ? '1200 × 600 × 750 mm' : '—'}</dd></div><div><dt>适用风格</dt><dd>${a.style}</dd></div></dl></section>
+          ${controls.detail ? `<section class="wj-panel"><h2>空间与适用说明 <span class="wj-tag">只读 · 可选设计</span></h2><div class="wj-detail-line"><span class="wj-muted">推荐空间 / 功能区</span><div>${spaceContent(a.category)}</div></div><div class="wj-detail-line"><span class="wj-muted">模型安装资料</span><div>未提供 <span class="wj-cell-sub">尚无模型级安装形态证据；不根据类别名称自动补全。</span></div></div><div class="wj-detail-line"><span class="wj-muted">模型用途偏好</span><div>未提供 <span class="wj-cell-sub">模型自身无额外偏好；不解释为全部空间均适用。</span></div></div><div class="wj-alert">此处展示类别默认推荐，不代表资产已被放入具体房间。实际房间与功能区由布局场景提供，仍需校验安装、尺寸和几何条件。</div></section>` : ''}
+          <section class="wj-panel"><h2>模型预览与审核</h2><div class="wj-swatch">现有预览 / 审核区域保持不变 · 本稿不加载模型</div></section>`;
+      }
+      function render() {
+        const isCategory = controls.view.startsWith('categor');
+        root.querySelector('#wj-page-title').textContent = isCategory ? '运营配置' : controls.view === 'detail' ? '设计资产详情' : '设计资产';
+        root.querySelector('#wj-user').textContent = controls.state === '只读权限' ? '默认租户 · 只读角色' : '默认租户 · 运营管理员';
+        root.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === controls.view)));
+        root.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === (isCategory ? 'categories' : 'assets')));
+        const feedback = notice ? `<div class="wj-alert success" role="status">${escape(notice)}</div>` : '';
+        main.innerHTML = feedback + (controls.state === '无读取权限' ? stateBody() : isCategory ? categoryPage() : controls.view === 'detail' ? detailPage() : assetsPage());
+      }
+      function closeDialog() {
+        dialogObserver?.disconnect();
+        dialogObserver = null;
+        root.style.removeProperty('--wj-dialog-height');
+        if (pendingTimer) clearTimeout(pendingTimer);
+        pendingTimer = null;
+        overlay.hidden = true;
+        overlay.innerHTML = '';
+        main.inert = false;
+        if (controls.view === 'category-create') controls.view = 'categories';
+        if (controls.view === 'asset-create') controls.view = 'assets';
+        render();
+        const fallback = root.querySelector(`[data-view="${controls.view}"]`);
+        (lastFocus?.isConnected ? lastFocus : fallback)?.focus();
+      }
+      function mountDialog(html) {
+        dialogObserver?.disconnect();
+        lastFocus = document.activeElement;
+        overlay.innerHTML = `<section class="wj-dialog" role="dialog" aria-modal="true" aria-labelledby="wj-dialog-title">${html}</section>`;
+        overlay.hidden = false;
+        main.inert = true;
+        dialogObserver = new ResizeObserver(() => {
+          const dialog = overlay.querySelector('.wj-dialog');
+          if (dialog) root.style.setProperty('--wj-dialog-height', `${Math.ceil(dialog.getBoundingClientRect().height) + 64}px`);
+        });
+        dialogObserver.observe(overlay.querySelector('.wj-dialog'));
+        overlay.querySelector('input, select, button')?.focus();
+      }
+      function dialogHeader(title) { return `<div class="wj-dialog-head"><h2 id="wj-dialog-title">${title}</h2><button class="wj-link" data-action="close-dialog" aria-label="关闭弹窗">关闭</button></div>`; }
+      function categoryDialog(code = '') {
+        if (!writable()) return;
+        const current = categories.find(c=>c.code === code);
+        mountDialog(`${dialogHeader(current ? '编辑物品类别' : '新建物品类别')}
+          <form id="wj-category-form" data-code="${escape(code)}">
+            <div class="wj-alert error" id="wj-form-error" role="alert" hidden></div>
+            <label class="wj-field"><span><b class="wj-required">*</b>类别名称</span><input class="wj-input" name="label" required value="${escape(current?.label || '')}" placeholder="例如：办公书桌"><span class="wj-hint">如果只是已有类别的另一种叫法，优先使用别名，不重复建类。</span></label>
+            <label class="wj-field"><span>别名 <span class="wj-muted">（可选）</span></span><input class="wj-input" name="aliases" value="${escape(current?.aliases.join('，') || '')}" placeholder="多个别名用逗号分隔"><span class="wj-hint">仅用于类别输入识别；修改名称或别名不会改变选模和摆放规则。</span></label>
+            <div id="wj-category-spaces" aria-live="polite"></div>
+            <details class="wj-advanced" id="wj-advanced"><summary>高级设置<span class="wj-muted" id="wj-advanced-state"></span></summary>
+              <label class="wj-field"><span>关联内置类别 <span class="wj-muted">（可选）</span></span><select class="wj-input" name="mapping">${option('','不关联，仅用于资产归类',current?.map || '')}${standardOptions(current?.map || '')}</select><span class="wj-hint">沿用所选类别的候选匹配入口、默认推荐空间与规则；仍须满足实际安装和尺寸条件。此关联不改变资产原始类别。</span></label>
+            </details>
+            <div class="wj-alert wj-select-note" id="wj-mapping-hint" role="status"></div>
+            <div class="wj-dialog-footer"><button class="wj-button" type="button" data-action="close-dialog">取消</button><button class="wj-button wj-primary" type="submit">${current ? '保存' : '创建'}</button></div>
+          </form>`);
+        mappingHint();
+      }
+      function mappingHint() {
+        const select = overlay.querySelector('[name="mapping"]');
+        const hint = overlay.querySelector('#wj-mapping-hint');
+        if (!select || !hint) return;
+        const mapped = select.value;
+        overlay.querySelector('#wj-category-spaces').innerHTML = spacePreview(mapped);
+        overlay.querySelector('#wj-advanced-state').textContent = mapped ? `已关联：${label(mapped)}` : '未关联内置类别';
+        hint.classList.toggle('warn', !mapped || mapped === 'dining');
+        hint.textContent = !mapped ? '可以保存。该类别仅用于资产归类，不参与内置类别的自动候选匹配。' : mapped === 'dining' ? '历史类别保留识别，不启用新的自动摆放。请核对资产是单桌、单椅还是完整组合。' : `按“${label(mapped)}”参与候选匹配；是否最终可用仍需通过安装形态、尺寸和质量检查。`;
+      }
+      function assetDialog() {
+        if (!writable()) return;
+        assetLookup = { room: '', zone: '', keyword: '', category: '' };
+        mountDialog(`${dialogHeader('新建设计资产')}
+          <form id="wj-asset-form">
+            <div class="wj-alert error" id="wj-form-error" role="alert" hidden></div>
+            <label class="wj-field"><span><b class="wj-required">*</b>名称</span><input class="wj-input" name="assetName" required placeholder="请输入资产名称"></label>
+            <div class="wj-lookup-grid">
+              <label class="wj-field"><span>空间 <span class="wj-muted">（可选筛选）</span></span><select id="wj-lookup-room" class="wj-input">${option('','全部空间','')}${roomTypes.map(([code,name])=>option(code,name,'')).join('')}</select></label>
+              <label class="wj-field"><span>功能区 <span class="wj-muted">（可选筛选）</span></span><select id="wj-lookup-zone" class="wj-input"></select></label>
+            </div>
+            <p class="wj-lookup-caption">仅帮助查找类别，不保存为空间归属，不改变布局或渲染规则。</p>
+            <label class="wj-field"><span><b class="wj-required">*</b>物品类别</span><input id="wj-lookup-keyword" class="wj-input" aria-label="搜索物品类别" placeholder="搜索类别名称、编码或别名"><span class="wj-hint">也可跳过空间筛选，直接搜索。</span></label>
+            <select name="category" class="wj-input" aria-label="选择物品类别" required></select>
+            <div class="wj-lookup-result"><span id="wj-lookup-count" class="wj-muted" role="status"></span><button type="button" class="wj-link" data-action="all-categories">查看全部类别</button></div>
+            <div id="wj-lookup-selection" class="wj-alert warn wj-select-note" role="status" hidden></div>
+            <div id="wj-asset-spaces" aria-live="polite"></div><div class="wj-alert wj-select-note" id="wj-asset-hint" hidden></div>
+            <p class="wj-muted">资产编码自动生成；长、宽、高将在源模型转换后自动识别。</p>
+            <label class="wj-field wj-file"><span><b class="wj-required">*</b>源模型（FBX / OBJ / ZIP）</span><input name="file" type="file" accept=".fbx,.obj,.zip" required class="wj-input"><span class="wj-hint">最大 200 MiB。ZIP 中仅包含一个 FBX / OBJ 及其材质贴图。本稿只演示选择，不上传文件。</span></label>
+            <div class="wj-dialog-footer"><button class="wj-button" type="button" data-action="close-dialog">取消</button><button class="wj-button wj-primary" type="submit">创建并上传</button></div>
+          </form>`);
+        refreshAssetLookup();
+      }
+      function setView(view) {
+        if (!overlay.hidden) closeDialog();
+        controls.view = view;
+        notice = '';
+        render();
+        if (view === 'category-create') categoryDialog();
+        if (view === 'asset-create') assetDialog();
+      }
+      function confirmAction(title, message, action) {
+        mountDialog(`${dialogHeader(title)}<p>${escape(message)}</p><div class="wj-dialog-footer"><button class="wj-button" data-action="close-dialog">取消</button><button class="wj-button wj-danger" id="wj-confirm">确认</button></div>`);
+        overlay.querySelector('#wj-confirm').onclick = action;
+      }
+      root.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || button.disabled) return;
+        if (button.dataset.view) { setView(button.dataset.view); return; }
+        if (button.dataset.nav) { setView(button.dataset.nav); return; }
+        if (button.dataset.edit) { categoryDialog(button.dataset.edit); return; }
+        if (button.dataset.asset) { selectedAsset = assets.find(a=>a.code === button.dataset.asset); setView('detail'); return; }
+        if (button.dataset.status) { status = button.dataset.status; render(); return; }
+        if (button.dataset.toggle) {
+          const c = categories.find(c=>c.code === button.dataset.toggle);
+          confirmAction(`${c.enabled ? '停用' : '启用'}物品类别`, `确认${c.enabled ? '停用' : '启用'}“${c.label}”？停用后不能在新资产录入时选择，已有资产引用保留。`, ()=>{ c.enabled = !c.enabled; notice = '示例状态已更新，未写入业务系统。'; closeDialog(); }); return;
+        }
+        if (button.dataset.delete) {
+          const c = categories.find(c=>c.code === button.dataset.delete);
+          confirmAction('删除物品类别', `确认删除“${c.label}”？已有资产引用时不能删除，可改为停用。`, ()=>{
+            if (assets.some(a=>a.category === c.code)) { overlay.querySelector('.wj-dialog').innerHTML = `${dialogHeader('暂不能删除')}<div class="wj-alert error" role="alert">“${escape(c.label)}”仍被资产引用。请先处理引用，或停用该类别。</div><div class="wj-dialog-footer"><button class="wj-button" data-action="close-dialog">返回</button></div>`; overlay.querySelector('button')?.focus(); return; }
+            categories.splice(categories.indexOf(c),1); notice = '示例类别已删除，未写入业务系统。'; closeDialog();
+          }); return;
+        }
+        if (button.dataset.retire || button.dataset.deleteAsset) {
+          const a = assets.find(a=>a.code === (button.dataset.retire || button.dataset.deleteAsset));
+          confirmAction(button.dataset.retire ? '下线设计资产' : '删除设计资产', `“${a.name}”的操作沿用现有权限、引用校验及确认流程。本稿不会修改真实资产。`, ()=>{ notice = '已演示确认流程，未修改业务资产。'; closeDialog(); }); return;
+        }
+        const action = button.dataset.action;
+        if (action === 'new-category') categoryDialog();
+        if (action === 'new-asset') assetDialog();
+        if (action === 'all-categories') {
+          assetLookup.room = assetLookup.zone = assetLookup.keyword = '';
+          overlay.querySelector('#wj-lookup-room').value = '';
+          overlay.querySelector('#wj-lookup-keyword').value = '';
+          refreshAssetLookup();
+        }
+        if (action === 'close-dialog') closeDialog();
+        if (action === 'retry') { controls.state = '正常'; render(); }
+        if (action === 'back-assets') setView('assets');
+        if (action === 'reset-filters') { assetSearch = filter = derivation = style = ''; status = '全部'; render(); }
+      });
+      root.addEventListener('input', event => {
+        if (event.target.id === 'wj-lookup-keyword') { assetLookup.keyword = event.target.value; refreshAssetLookup(); }
+        if (event.target.id === 'wj-category-search') { search = event.target.value; const rows = main.querySelector('#wj-category-rows'); if (rows) rows.innerHTML = categoryRows(); }
+      });
+      root.addEventListener('change', event => {
+        const t = event.target;
+        if (t.id === 'wj-lookup-room') { assetLookup.room = t.value; refreshAssetLookup(); }
+        if (t.id === 'wj-lookup-zone') { assetLookup.zone = t.value; refreshAssetLookup(); }
+        if (t.name === 'mapping') mappingHint();
+        if (t.id === 'wj-asset-filter') { filter = t.value; render(); }
+        if (t.id === 'wj-derivation-filter') { derivation = t.value; render(); }
+        if (t.id === 'wj-style-filter') { style = t.value; render(); }
+        if (t.name === 'category') {
+          assetLookup.category = t.value;
+          refreshAssetLookup();
+        }
+      });
+      root.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && event.target.id === 'wj-asset-search') { assetSearch = event.target.value; render(); }
+        if (overlay.hidden) return;
+        if (event.key === 'Escape') { event.preventDefault(); closeDialog(); }
+        if (event.key === 'Tab') {
+          const focusable = [...overlay.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), summary')].filter(e=>e.getClientRects().length > 0);
+          const first = focusable[0], last = focusable[focusable.length-1];
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+        }
+      });
+      root.addEventListener('submit', event => {
+        event.preventDefault();
+        const form = event.target;
+        if (!form.reportValidity()) return;
+        const data = new FormData(form), error = form.querySelector('#wj-form-error');
+        if (form.id === 'wj-category-form') {
+          const name = String(data.get('label')).trim();
+          if (!name || categories.some(c=>c.label === name && c.code !== form.dataset.code)) { error.hidden = false; error.textContent = !name ? '请填写显示名称。' : '该名称已存在，请修改后再保存。'; return; }
+          const save = form.querySelector('[type="submit"]');
+          save.disabled = true; save.textContent = '保存中…';
+          pendingTimer = setTimeout(()=>{
+            const existing = categories.find(c=>c.code === form.dataset.code);
+            const value = { label: name, map: String(data.get('mapping')), aliases: String(data.get('aliases')).split(/[,，]/).map(a=>a.trim()).filter(Boolean) };
+            if (existing) Object.assign(existing,value); else categories.push({ ...value, code: `custom_demo_${categories.length+1}`, custom: true, enabled: true });
+            notice = '示例类别已保存；未关联也可保存。未写入业务系统。'; closeDialog();
+          },650);
+        } else if (form.id === 'wj-asset-form') {
+          notice = '已演示资产提交；设计稿未上传文件、未创建业务资产。'; closeDialog();
+        }
+      });
+      render();
+      if (controls.view === 'asset-create') assetDialog();
+      if (globalThis.Tweak) {
+        const tweak = new Tweak({ container: root, onChange: ()=>{ if (!overlay.hidden) closeDialog(); render(); } });
+        tweak.addSelect(controls, 'state', { label: '页面状态', options: ['正常','加载中','加载失败','空数据','只读权限','无读取权限'] });
+        tweak.addToggle(controls, 'showZones', { label: '推荐空间同时显示功能区' });
+        tweak.addToggle(controls, 'detail', { label: '详情显示只读适用说明' });
+      }
+    })();
+  </script>
+</div>

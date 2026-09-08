@@ -4,7 +4,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
+from app.domains.floorplans.schemas import (
+    DiningIdentityFields,
+    FloorPlanSnapshot,
+    StructureSnapshot,
+)
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
 from app.domains.styles.schemas import StyleTemplate
 
@@ -110,7 +114,7 @@ class PrepareRenderRequest(BaseModel):
         return self
 
 
-class PrepareSlotBinding(BaseModel):
+class PrepareSlotBinding(DiningIdentityFields):
     """prepare 返回的公开 slot 绑定（只含展示字段与签名预览 URL；不含内部 hash）。"""
 
     slot_id: str

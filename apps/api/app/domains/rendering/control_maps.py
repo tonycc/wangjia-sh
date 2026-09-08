@@ -17,6 +17,11 @@ from app.domains.floorplans.openings import (
     opening_subtype,
     opening_vertical_range_mm,
 )
+from app.domains.rendering.placement_sources import (
+    InstallationSource,
+    SceneInstallationFacts,
+    read_scene_installation_source,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +39,7 @@ class RoomGeometry:
     room_type: str
     area: float | None
     polygon: list[Point2D]
+    installation_source: InstallationSource[SceneInstallationFacts] | None = None
 
 
 @dataclass(frozen=True)
@@ -154,6 +160,9 @@ class SpatialModelBuilder:
                             room_type=str(item.get("roomType") or ""),
                             area=self._optional_float(item.get("area")),
                             polygon=polygon,
+                            installation_source=read_scene_installation_source(
+                                item.get("installation_context"), room_id=item_id,
+                            ),
                         )
                     )
             elif normalized_type == "wall":
@@ -267,13 +276,17 @@ class SpatialModelBuilder:
                 polygon = self._curve_loop_points(room_info.get("geomLoop2d"))
             if not polygon:
                 continue
+            room_id = str(room_info.get("roomId") or room_info.get("id") or f"room-{index}")
             rooms.append(
                 RoomGeometry(
-                    id=str(room_info.get("roomId") or room_info.get("id") or f"room-{index}"),
+                    id=room_id,
                     name=str(room_info.get("name") or room_info.get("roomName") or ""),
                     room_type=str(room_info.get("roomType") or ""),
                     area=self._optional_float(room_info.get("area")),
                     polygon=polygon,
+                    installation_source=read_scene_installation_source(
+                        room_info.get("installation_context"), room_id=room_id,
+                    ),
                 )
             )
         return rooms

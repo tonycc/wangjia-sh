@@ -36,10 +36,16 @@ from app.domains.rendering.cp_sat_layout import (
     LAYOUT_REQUEST_DEADLINE_SECONDS,
     LayoutSolverError,
 )
+from app.domains.rendering.dining_groups import dining_member_snapshot
 from app.domains.rendering.furniture_layout import (
     LAYOUT_SOLVER_VERSION,
     kitchen_hint_from_rooms,
     layout_structure_hash,
+)
+from app.domains.rendering.placement_rules import PlacementResolutionError
+from app.domains.rendering.placement_snapshot import (
+    placement_contract_document,
+    placement_evidence_document,
 )
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scene_compiler.binding_context import (
@@ -48,9 +54,12 @@ from app.domains.scene_compiler.binding_context import (
 )
 from app.domains.scene_compiler.canonical import canonical_json_bytes, sha256_hex
 from app.domains.scene_compiler.catalog import load_ready_design_assets
+from app.domains.scene_compiler.dining_runtime import validate_dining_source_records
 from app.domains.scene_compiler.model_aware_layout import (
     solve_model_aware_room_layout,
 )
+from app.domains.scene_compiler.placement_runtime import validate_installation_source_records
+from app.domains.scene_compiler.schemas import DesignAssetBinding
 from app.domains.scene_compiler.spatial_context import normalize_spatial_context
 
 # prepare 快照有效期（提交窗口）：过期 token fail-closed，提示重新 prepare。
@@ -183,7 +192,22 @@ class BindingPreparationService:
             selected_slot_ids = {item.slot_id for item in result.layout.items}
             # 模型尺寸会使初轮可放置的 slot 在最终布局中被跳过。这些尺寸仍是
             # 最终求解的输入，必须一并冻结，否则建单重放会改用目录尺寸把它们加回。
-            for slot_id, binding in result.bindings_by_slot.items():
+            input_slot_ids = [
+                *result.bindings_by_slot,
+                *sorted(set(result.placement_evidence_by_slot) - set(result.bindings_by_slot)),
+            ]
+            input_slot_ids = list(
+                dict.fromkeys([*input_slot_ids, *result.dining_generation_by_slot])
+            )
+            for slot_id in input_slot_ids:
+                binding = result.bindings_by_slot.get(slot_id)
+                if binding is None:
+                    # 未选入过布局的输入槽位只用于重放，不伪造已匹配资产或公开家具。
+                    binding = DesignAssetBinding(
+                        status="unresolved",
+                        slot_id=slot_id,
+                        reason_code="slot_not_selected",
+                    )
                 item = next(
                     (
                         candidate
@@ -199,6 +223,25 @@ class BindingPreparationService:
                     spatial_context_hash=getattr(item, "spatial_context_hash", None),
                 )
                 record["selected_in_layout"] = slot_id in selected_slot_ids
+                record["placement_evidence"] = placement_evidence_document(
+                    result.placement_evidence_by_slot.get(slot_id)
+                )
+                record["placement_contract"] = (
+                    placement_contract_document(item) if item is not None else None
+                )
+                record["installation_sources"] = result.installation_sources_by_slot.get(slot_id)
+                record["placement_geometry_hash"] = result.placement_geometry_hash
+                device = result.device_generation_by_slot.get(slot_id)
+                record["device_generation"] = device.model_dump() if device is not None else None
+                optional = result.supplemental_generation_by_slot.get(slot_id)
+                record["supplemental_generation"] = optional.model_dump() if optional else None
+                dining = result.dining_generation_by_slot.get(slot_id)
+                record["dining_generation"] = dining.model_dump(mode="json") if dining else None
+                record["dining_attempts"] = list(result.dining_attempts) if dining else []
+                record["dining_sources"] = result.dining_sources_by_slot.get(slot_id)
+                record["dining_member"] = dining_member_snapshot(item)
+                for key in ("group_id", "parent_slot_id", "seat_index", "dining_rule_version"):
+                    record[key] = getattr(item, key, None)
                 slot_records.append(record)
 
         binding_set_hash = self._compute_binding_set_hash(
@@ -252,6 +295,19 @@ class BindingPreparationService:
             raise BindingPreparationError(
                 "binding_prepare_context_changed", "解析上下文在 prepare 期间已变化，请重试"
             )
+
+        try:
+            validate_dining_source_records(
+                self.db_session, tenant_id=tenant_id, records=slot_records
+            )
+            validate_installation_source_records(
+                self.db_session,
+                tenant_id=tenant_id,
+                records=slot_records,
+                rooms=SpatialModelBuilder().build(recheck_source).rooms,
+            )
+        except PlacementResolutionError as exc:
+            raise BindingPreparationError("binding_prepare_context_changed", exc.message) from exc
 
         snapshot = db_models.RenderBindingPreparationSnapshot(
             id=str(uuid4()),
@@ -342,6 +398,7 @@ class BindingPreparationService:
                 "binding_preparation_structure_mismatch", "prepare 快照与结构快照不符"
             )
         # 3. structure / layout / solver / 房间范围
+        self.db_session.expire_all()
         structure_snapshot = self._get_structure_snapshot(structure_snapshot_id, user_id)
         source = structure_snapshot_source(structure_snapshot)
         spatial_model = SpatialModelBuilder().build(source)
@@ -363,6 +420,20 @@ class BindingPreparationService:
                 "binding_preparation_stale", "布局求解器版本已变化，请重新 prepare"
             )
         requested = self._select_rooms(spatial_model, structure_room_ids)
+        try:
+            validate_dining_source_records(
+                self.db_session,
+                tenant_id=tenant_id,
+                records=list(snapshot.slot_bindings_json or []),
+            )
+            validate_installation_source_records(
+                self.db_session,
+                tenant_id=tenant_id,
+                records=list(snapshot.slot_bindings_json or []),
+                rooms=spatial_model.rooms,
+            )
+        except PlacementResolutionError as exc:
+            raise BindingPreparationError("binding_preparation_stale", exc.message) from exc
         # 与快照持久化的 selected 精确房间列表比对（不从 slot 记录反推）
         if {room.id for room in requested} != set(snapshot.structure_room_ids or []):
             raise BindingPreparationError(

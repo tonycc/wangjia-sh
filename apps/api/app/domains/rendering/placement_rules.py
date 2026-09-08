@@ -41,6 +41,8 @@ class PlacementEvidence:
     support_top_elevation_mm: float | None = None
     wall_mount_elevation_mm: float | None = None
     ceiling_height_mm: float | None = None
+    ceiling_drop_mm: float | None = None
+    minimum_bottom_clearance_mm: float | None = None
     confirmed_conditions: frozenset[str] = frozenset()
 
 
@@ -163,15 +165,16 @@ def resolve_placement_contract(
         )
 
     for condition in category.required_conditions:
+        if condition == "support_slot" and mode != "tabletop":
+            continue
         _require_condition(condition, evidence)
+
+    if mode in {"floor", "wall", "ceiling"}:
+        _require_condition(f"{mode}_support", evidence)
 
     if mode == "floor":
         base_elevation = 0.0
-        support_slot_id = (
-            evidence.support_slot_id.strip()
-            if "support_slot" in category.required_conditions and evidence.support_slot_id
-            else None
-        )
+        support_slot_id = None
     elif mode == "wall":
         base_elevation = _finite_non_negative(
             _finite_positive(
@@ -189,13 +192,29 @@ def resolve_placement_contract(
             code="ceiling_height_unknown",
             message="天花安装缺少已确认的房间高度",
         )
-        base_elevation = ceiling_height - height
+        drop = evidence.ceiling_drop_mm
+        if category.code == "pendant_lamp" and drop is None:
+            raise PlacementResolutionError("ceiling_drop_unknown", "吊灯缺少明确的悬挂距离")
+        drop = _finite_non_negative(
+            drop if drop is not None else 0.0,
+            code="ceiling_drop_invalid", message="悬挂距离必须为非负有限数",
+        )
+        if category.code == "ceiling_lamp" and drop != 0:
+            raise PlacementResolutionError("ceiling_drop_invalid", "吸顶灯不允许额外悬挂距离")
+        base_elevation = ceiling_height - height - drop
         if base_elevation < 0:
             raise PlacementResolutionError(
                 "ceiling_clearance_exceeded",
                 "模型高度超过房间天花高度，不能生成天花摆放",
             )
         support_slot_id = None
+        if "head_clearance" in category.required_conditions:
+            minimum = _finite_positive(
+                evidence.minimum_bottom_clearance_mm, code="head_clearance_unknown",
+                message="吊灯缺少已确认的底部净空要求",
+            )
+            if base_elevation < minimum:
+                raise PlacementResolutionError("head_clearance_insufficient", "吊灯底部净空不足")
     elif mode == "tabletop":
         support_slot_id = (evidence.support_slot_id or "").strip()
         if not support_slot_id:
@@ -217,6 +236,13 @@ def resolve_placement_contract(
             "mounting_mode_unsupported",
             f"安装形态 {mode!r} 尚无通用摆放合同",
         )
+
+    if evidence.ceiling_height_mm is not None:
+        ceiling_height = _finite_positive(
+            evidence.ceiling_height_mm, code="ceiling_height_unknown", message="天花高度无效",
+        )
+        if base_elevation + height > ceiling_height:
+            raise PlacementResolutionError("ceiling_clearance_exceeded", "安装后的设备超出天花高度")
 
     return PlacementContract(
         category_code=category.code,
@@ -302,11 +328,6 @@ def validate_resolved_placement(
         raise PlacementResolutionError(
             "floor_base_elevation_invalid",
             "落地家具的 base_elevation_mm 必须为 0",
-        )
-    if "support_slot" in category.required_conditions and not (support_slot_id or "").strip():
-        raise PlacementResolutionError(
-            "support_slot_required",
-            "设备依附关系必须冻结支撑家具 slot_id",
         )
     if mounting_mode == "tabletop" and not (support_slot_id or "").strip():
         raise PlacementResolutionError(

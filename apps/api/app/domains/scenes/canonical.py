@@ -146,6 +146,10 @@ def _omit_new_optional_nones(data: dict[str, Any]) -> dict[str, Any]:
             "support_slot_id",
             "placement_profile",
             "placement_rule_version",
+            "group_id",
+            "parent_slot_id",
+            "seat_index",
+            "dining_rule_version",
         ):
             if normalized_item.get(key) is None:
                 normalized_item.pop(key, None)

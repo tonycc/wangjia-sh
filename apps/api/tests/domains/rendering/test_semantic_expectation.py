@@ -14,7 +14,11 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
 )
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
-from app.domains.rendering.instance_map import render_instance_map
+from app.domains.rendering.instance_map import (
+    InstanceMapResult,
+    InstanceRecord,
+    render_instance_map,
+)
 from app.domains.rendering.perspective import CameraXY, visible_openings
 from app.domains.rendering.semantic_expectation import (
     ALLOWED_CHANGES_V1,
@@ -25,6 +29,7 @@ from app.domains.rendering.semantic_expectation import (
     SemanticExpectationValidationError,
     VisibleFurnitureExpectationV1,
     VisibleOpeningExpectationV1,
+    _visible_core_furniture_expectations,
     build_semantic_expectation,
     canonical_semantic_expectation_document,
     compute_semantic_expectation_hash,
@@ -218,6 +223,50 @@ def _layout() -> FurnitureLayout:
         origin_world_x=0.0,
         origin_world_y=0.0,
     )
+
+
+@pytest.mark.parametrize("category,label", [
+    ("dining_table", "餐桌"), ("dining_chair", "餐椅"), ("dining_set", "餐桌椅组合"),
+])
+@pytest.mark.parametrize("grouped", [False, True])
+@pytest.mark.parametrize("visibility", ["visible", "occluded", "no_bbox", "invalid_ideal"])
+def test_dining_expectations_use_group_category_and_existing_visibility_gate(
+    category: str, label: str, grouped: bool, visibility: str,
+) -> None:
+    layout = _layout()
+    member = replace(
+        layout.items[0], name="餐椅" if category == "dining_chair" else "餐桌",
+        required_category=category, group_id="group-1" if grouped else None,
+    )
+    layout = replace(layout, items=[member])
+    record = InstanceRecord(
+        slot_id=member.slot_id, name=member.name, role=member.role, color=(1, 2, 3),
+        bbox=None if visibility == "no_bbox" else (10, 20, 19, 29),
+        visible_pixels=0 if visibility == "occluded" else 50,
+        ideal_visible_pixels=0 if visibility == "invalid_ideal" else 100,
+        occlusion_ratio=1.0 if visibility == "occluded" else 0.5,
+    )
+    instance_map = InstanceMapResult(
+        png_bytes=b"", width=100, height=100, instances=(record,), color_to_slot={},
+    )
+    included = grouped or category != "dining_chair"
+    if included and visibility == "invalid_ideal":
+        with pytest.raises(SemanticExpectationBuildError, match="ideal visible-pixel"):
+            _visible_core_furniture_expectations(
+                room_type="dining_room", furniture_layout=layout, instance_map=instance_map,
+            )
+        return
+    result = _visible_core_furniture_expectations(
+        room_type="dining_room", furniture_layout=layout, instance_map=instance_map,
+    )
+    if included and visibility == "visible":
+        assert len(result) == 1
+        assert result[0].category == (label if grouped else member.name)
+        assert result[0].instance_id == member.slot_id
+        assert result[0].visible_ratio == 0.5
+        assert result[0].bbox == (0.1, 0.2, 0.2, 0.3)
+    else:
+        assert result == ()
 
 
 def _built_expectation(

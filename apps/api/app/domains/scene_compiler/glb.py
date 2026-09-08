@@ -692,7 +692,8 @@ def build_preview_glb(
             sx=item.width_mm,
             sy=item.height_mm,
             sz=item.depth_mm,
-            yaw_deg=item.orientation_deg,
+            # 与控制图 canonical +Z 正面 → 布局朝向的换算一致。
+            yaw_deg=90.0 - item.orientation_deg,
             extras={
                 "semantic_id": item.slot_id,
                 "kind": "furniture_proxy",

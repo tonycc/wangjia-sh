@@ -154,6 +154,10 @@ def prepare_render(
                 reason_code=rec["reason_code"],
                 design_asset_id=rec["design_asset_id"],
                 design_asset_code=rec.get("design_asset_code"),
+                group_id=rec.get("group_id"),
+                parent_slot_id=rec.get("parent_slot_id"),
+                seat_index=rec.get("seat_index"),
+                dining_rule_version=rec.get("dining_rule_version"),
                 default_orientation_deg=float(
                     rec.get("default_orientation_deg") or 0.0
                 ),

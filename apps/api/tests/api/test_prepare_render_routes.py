@@ -215,7 +215,14 @@ def test_prepare_route_404_unknown_structure(ctx, monkeypatch) -> None:
     assert resp.status_code == 404, resp.text
 
 
-def test_prepare_route_excludes_skipped_solver_inputs(ctx, monkeypatch) -> None:
+@pytest.mark.parametrize("group_fields", [
+    {},
+    {"group_id": "group", "parent_slot_id": None, "seat_index": None,
+     "dining_rule_version": "dining-group-v1"},
+    {"group_id": "group", "parent_slot_id": "table", "seat_index": 3,
+     "dining_rule_version": "dining-group-v1"},
+])
+def test_prepare_route_excludes_skipped_solver_inputs(ctx, monkeypatch, group_fields) -> None:
     """内部未选中 slot 仅供冻结重放，不下发为家具，也不为其签名模型 URL。"""
     from datetime import UTC, datetime
     from types import SimpleNamespace
@@ -225,6 +232,7 @@ def test_prepare_route_excludes_skipped_solver_inputs(ctx, monkeypatch) -> None:
         "slot_id": "r1:primary:0", "room_id": "r1", "status": "resolved",
         "reason_code": None, "design_asset_id": "sofa", "design_asset_code": "sofa",
         "preview_lod_path": "assets/selected.glb", "selected_in_layout": True,
+        **group_fields,
     }
     snapshot = SimpleNamespace(
         expires_at=datetime.now(UTC), structure_snapshot_id="struct-1", layout_revision=0,
@@ -257,6 +265,8 @@ def test_prepare_route_excludes_skipped_solver_inputs(ctx, monkeypatch) -> None:
     assert [binding["slot_id"] for binding in bindings] == ["r1:primary:0"]
     assert signed_paths == ["assets/selected.glb"]
     assert "selected_in_layout" not in bindings[0]
+    for key in ("group_id", "parent_slot_id", "seat_index", "dining_rule_version"):
+        assert bindings[0][key] == group_fields.get(key)
 
 
 def test_prepare_route_requires_auth(ctx) -> None:

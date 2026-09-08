@@ -16,6 +16,7 @@ from app.domains.rendering.binding_preparation import (
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.cp_sat_layout import LayoutSolverError
+from app.domains.rendering.dining_generation import snapshot_dining_generation
 from tests.domains.design_assets._ready_asset import seed_ready_asset
 
 SECRET = "test-secret"
@@ -177,6 +178,67 @@ def test_prepare_detects_concurrent_context_change_via_recheck(
         s1.close()
 
 
+@pytest.mark.parametrize("timing", ["during_prepare", "before_submit"])
+def test_installation_source_change_rejects_cached_prepare(
+    shared_session_factory,
+    monkeypatch,
+    timing,
+) -> None:
+    from app.domains.design_assets.models import DesignAssetVersion
+    from app.domains.rendering import binding_preparation as bp
+
+    with shared_session_factory() as session:
+        _seed_structure(session)
+        _seed_template(session)
+        seed_ready_asset(session, tenant_id="t1", asset_id="a1")
+        _mock_model(monkeypatch, _room_model())
+        version = session.get(DesignAssetVersion, "version-a1")
+        original = bp.solve_model_aware_room_layout
+
+        def concurrent_change():
+            with shared_session_factory() as other:
+                current = other.get(DesignAssetVersion, version.id)
+                current.anchor_json = {
+                    "installation_v1": {
+                        "schema_version": 1,
+                        "source_ref": "fixture:model-review",
+                        "revision": "2",
+                        "confirmed": True,
+                        "mounting_mode": "floor",
+                    }
+                }
+                other.commit()
+            assert version.anchor_json is None  # 当前 Session 仍持有旧版本缓存。
+
+        def changed_after_solve(*args, **kwargs):
+            result = original(*args, **kwargs)
+            concurrent_change()
+            return result
+
+        if timing == "during_prepare":
+            monkeypatch.setattr(bp, "solve_model_aware_room_layout", changed_after_solve)
+        request = dict(
+            user_id="u1",
+            tenant_id="t1",
+            structure_snapshot_id="snap1",
+            style_template_id="style-a",
+            structure_room_ids=None,
+        )
+        service = BindingPreparationService(session)
+        if timing == "during_prepare":
+            with pytest.raises(BindingPreparationError) as error:
+                service.prepare(**request)
+            assert error.value.code == "binding_prepare_context_changed"
+        else:
+            snapshot, token = service.prepare(**request)
+            session.commit()
+            version = session.get(DesignAssetVersion, "version-a1")
+            concurrent_change()
+            with pytest.raises(BindingPreparationError) as error:
+                service.load_for_submit(token=token, **request)
+            assert error.value.code == "binding_preparation_stale"
+
+
 def test_prepare_propagates_layout_solver_failure(db_session, monkeypatch) -> None:
     _seed_structure(db_session)
     _seed_template(db_session)
@@ -245,8 +307,94 @@ def test_prepare_persists_snapshot_and_issues_token(db_session, monkeypatch) -> 
     assert all(isinstance(v, (str, type(None))) for v in rec["artifact_hashes"].values())
 
 
+def test_prepare_replays_explicit_installation_and_rejects_contract_drift(
+    db_session,
+    monkeypatch,
+) -> None:
+    from dataclasses import replace
+
+    from app.domains.rendering import binding_preparation as bp
+    from app.domains.rendering.furniture_layout import solve_room_layout
+    from app.domains.rendering.furniture_model_dimensions import snapshot_model_dimensions_by_slot
+    from app.domains.rendering.placement_rules import PlacementEvidence
+    from app.domains.rendering.placement_snapshot import (
+        placement_contract_document,
+        snapshot_placement_evidence_by_slot,
+    )
+    from app.domains.scenes.freezing import (
+        SceneSpecFreezeError,
+        _resolve_scene_slot_bindings_from_snapshot,
+    )
+
+    _seed_structure(db_session)
+    _seed_template(db_session)
+    seed_ready_asset(db_session, tenant_id="t1", asset_id="a1")
+    model = _room_model()
+    _mock_model(monkeypatch, model)
+    # 注入明确的测试证据，绝不声称此夹具证明生产模型或现场净空。
+    evidence = PlacementEvidence(confirmed_conditions=frozenset({"passage_clearance"}))
+    real_solve = bp.solve_model_aware_room_layout
+    inputs = {"r1:primary:0": evidence, "r1:unused-input": PlacementEvidence()}
+
+    def with_evidence(*args, **kwargs):
+        return real_solve(*args, **kwargs, placement_evidence_by_slot=inputs)
+
+    monkeypatch.setattr(bp, "solve_model_aware_room_layout", with_evidence)
+    service = BindingPreparationService(db_session)
+    request = dict(
+        user_id="u1",
+        tenant_id="t1",
+        structure_snapshot_id="snap1",
+        style_template_id="style-a",
+        structure_room_ids=None,
+    )
+    snapshot, token = service.prepare(**request)
+    records = snapshot.slot_bindings_json
+    restored = snapshot_placement_evidence_by_slot(records, room_id="r1")
+    assert restored == inputs
+    unused = next(rec for rec in records if rec["slot_id"] == "r1:unused-input")
+    assert unused["selected_in_layout"] is False
+    assert unused["placement_contract"] is None
+    layout = solve_room_layout(
+        model.rooms[0],
+        snapshot.structure_hash,
+        model_dimensions_by_slot=snapshot_model_dimensions_by_slot(records, room_id="r1"),
+        placement_evidence_by_slot=restored,
+        dining_generation_by_slot=snapshot_dining_generation(records, room_id="r1"),
+    )
+    sofa = next(item for item in layout.items if item.slot_id == "r1:primary:0")
+    record = next(rec for rec in records if rec["slot_id"] == sofa.slot_id)
+    assert record["placement_contract"] == placement_contract_document(sofa)
+    assert sofa.mounting_mode == "floor"
+    _resolve_scene_slot_bindings_from_snapshot(
+        db_session,
+        tenant_id="t1",
+        layout=layout,
+        room_id="r1",
+        snapshot_records=records,
+    )
+    changed = replace(sofa, base_elevation_mm=100)
+    drifted = replace(
+        layout,
+        items=[changed if i.slot_id == sofa.slot_id else i for i in layout.items],
+    )
+    with pytest.raises(SceneSpecFreezeError, match="安装合同"):
+        _resolve_scene_slot_bindings_from_snapshot(
+            db_session,
+            tenant_id="t1",
+            layout=drifted,
+            room_id="r1",
+            snapshot_records=records,
+        )
+    record["placement_evidence"]["installation_confirmed"] = True
+    with pytest.raises(BindingPreparationError) as error:
+        service.load_for_submit(token=token, **request)
+    assert error.value.code == "binding_preparation_snapshot_corrupt"
+
+
 def test_prepare_freeze_keeps_dimensions_of_skipped_model_slots(db_session, monkeypatch) -> None:
     """真实求解回归：最终跳过的餐区尺寸仍须冻结，否则重放会凭目录尺寸加回餐区。"""
+    from app.domains.design_assets.models import DesignAssetVersion
     from app.domains.rendering.furniture_layout import solve_room_layout
     from app.domains.rendering.furniture_model_dimensions import snapshot_model_dimensions_by_slot
     from app.domains.scenes.freezing import _resolve_scene_slot_bindings_from_snapshot
@@ -268,17 +416,56 @@ def test_prepare_freeze_keeps_dimensions_of_skipped_model_slots(db_session, monk
         ("sofa", "sofa", 2100, 1350, 800),
         ("tv", "tv_stand", 1800, 600, 500),
         ("ct", "coffee_table", 1200, 1000, 450),
-        ("dt", "dining", 1800, 1600, 750),
+        ("dt", "dining_table", 1800, 1600, 750),
+        ("dc", "dining_chair", 450, 500, 900),
         ("sb", "sideboard", 1200, 700, 800),
     ]:
         seed_ready_asset(
-            db_session, tenant_id="t1", asset_id=asset_id, code=asset_id,
-            semantic_category=category, width_mm=width, depth_mm=depth, height_mm=height,
+            db_session,
+            tenant_id="t1",
+            asset_id=asset_id,
+            code=asset_id,
+            semantic_category=category,
+            width_mm=width,
+            depth_mm=depth,
+            height_mm=height,
         )
+        if category in {"dining_table", "dining_chair"}:
+            metadata = {
+                "version": "dining-metadata-v1",
+                "source_ref": "fixture:review",
+                "revision": "1",
+                "confirmed": True,
+                "kind": category,
+                "coordinate_frame": "layout-aligned-mm",
+                "alignment_version": "dining-alignment-v1",
+                "model_dimensions_mm": [width, depth, height],
+                "default_orientation_deg": 0.0,
+            }
+            if category == "dining_table":
+                metadata["geometry"] = {
+                    "version": "dining-geometry-v1",
+                    "reviewed": True,
+                    "shape": "rectangle",
+                    "tabletop_underside_mm": 700.0,
+                    "legs": [],
+                    "pullback_mm": 500.0,
+                    "tuck_mm": 0.0,
+                    "min_seats": 2,
+                    "max_seats": 4,
+                }
+            else:
+                metadata["seat_height_mm"] = 450.0
+            db_session.get(DesignAssetVersion, f"version-{asset_id}").anchor_json = {
+                "dining_v1": metadata,
+            }
     service = BindingPreparationService(db_session)
     request = dict(
-        user_id="u1", tenant_id="t1", structure_snapshot_id="snap1",
-        style_template_id="style-a", structure_room_ids=None,
+        user_id="u1",
+        tenant_id="t1",
+        structure_snapshot_id="snap1",
+        style_template_id="style-a",
+        structure_room_ids=None,
     )
     snapshot, token = service.prepare(**request)
     db_session.commit()
@@ -288,16 +475,23 @@ def test_prepare_freeze_keeps_dimensions_of_skipped_model_slots(db_session, monk
     selected = {record["slot_id"] for record in records if record["selected_in_layout"]}
     skipped = {record["slot_id"] for record in records if not record["selected_in_layout"]}
     assert selected == {"r1:primary:0", "r1:storage:0", "r1:central:0"}
-    assert skipped == {"r1:central:1", "r1:storage:1"}
+    assert "r1:central:1" in skipped
+    assert len(skipped) == 5  # 未选中的真实单桌及全部四个座位仍保存模型输入。
     dimensions = snapshot_model_dimensions_by_slot(records, room_id=room.id)
     assert set(dimensions) == selected | skipped
     replay = solve_room_layout(
-        room, snapshot.structure_hash, room_label=room.name,
+        room,
+        snapshot.structure_hash,
+        room_label=room.name,
         model_dimensions_by_slot=dimensions,
+        dining_generation_by_slot=snapshot_dining_generation(records, room_id=room.id),
     )
     assert {item.slot_id for item in replay.items} == selected
     bindings = _resolve_scene_slot_bindings_from_snapshot(
-        db_session, tenant_id="t1", layout=replay, room_id=room.id,
+        db_session,
+        tenant_id="t1",
+        layout=replay,
+        room_id=room.id,
         snapshot_records=records,
     )
     assert set(bindings) == selected

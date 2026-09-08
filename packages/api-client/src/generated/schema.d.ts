@@ -3923,6 +3923,14 @@ export interface components {
         };
         /** FurnitureItemView */
         FurnitureItemView: {
+            /** Group Id */
+            group_id?: string | null;
+            /** Parent Slot Id */
+            parent_slot_id?: string | null;
+            /** Seat Index */
+            seat_index?: number | null;
+            /** Dining Rule Version */
+            dining_rule_version?: string | null;
             /** Slot Id */
             slot_id: string;
             /** Name */
@@ -4134,6 +4142,14 @@ export interface components {
         };
         /** ManifestNodeRef */
         ManifestNodeRef: {
+            /** Group Id */
+            group_id?: string | null;
+            /** Parent Slot Id */
+            parent_slot_id?: string | null;
+            /** Seat Index */
+            seat_index?: number | null;
+            /** Dining Rule Version */
+            dining_rule_version?: string | null;
             /** Semantic Id */
             semantic_id: string;
             /** Kind */
@@ -4426,6 +4442,14 @@ export interface components {
          * @description prepare 返回的公开 slot 绑定（只含展示字段与签名预览 URL；不含内部 hash）。
          */
         PrepareSlotBinding: {
+            /** Group Id */
+            group_id?: string | null;
+            /** Parent Slot Id */
+            parent_slot_id?: string | null;
+            /** Seat Index */
+            seat_index?: number | null;
+            /** Dining Rule Version */
+            dining_rule_version?: string | null;
             /** Slot Id */
             slot_id: string;
             /** Room Id */
@@ -5624,6 +5648,10 @@ export interface components {
              * @default 0
              */
             expected_revision: number;
+            /** Expected Ruleset Version */
+            expected_ruleset_version?: number | null;
+            /** Expected Structure Hash */
+            expected_structure_hash?: string | null;
             /** Rooms */
             rooms?: components["schemas"]["RoomLayoutOverrideInput"][];
         };

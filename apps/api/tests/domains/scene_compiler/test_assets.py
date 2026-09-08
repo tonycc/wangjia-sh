@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
+
+import pytest
 
 from app.domains.scene_compiler.assets import (
     NAME_HINTS_V1,
@@ -170,6 +173,39 @@ def test_explicit_asset_id_is_rejected_when_category_is_incompatible() -> None:
     )
     assert binding.status == "unresolved"
     assert binding.reason_code == "asset_category_mismatch"
+
+
+@pytest.mark.parametrize("required", ["dining_table", "dining_chair", "dining_set"])
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        "dining", "dining_table", "dining_chair", "dining_set",
+        "table", "chair", "coffee_table", "餐桌椅",
+    ],
+)
+@pytest.mark.parametrize("explicit", [False, True])
+def test_dining_typed_matching_requires_exact_member_category(required, candidate, explicit):
+    asset = _asset("dining-candidate", "candidate", candidate, 1200, 600)
+    context = replace(
+        _no_style_context(),
+        category_map={required: (required, candidate)},
+    )
+    binding = resolve_slot_binding(
+        slot_id="dining:primary:0",
+        name="餐桌",
+        role="primary",
+        asset_id=asset.id if explicit else None,
+        required_category=required,
+        width_mm=1200,
+        depth_mm=600,
+        height_mm=500,
+        room_type="dining",
+        ready_assets=[asset],
+        context=context,
+    )
+    assert binding.status == ("resolved" if candidate == required else "unresolved")
+    if explicit and candidate != required:
+        assert binding.reason_code == "asset_category_mismatch"
 
 
 def test_size_ranking_uses_oriented_uniform_model_proportions() -> None:
