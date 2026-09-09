@@ -209,3 +209,59 @@ def test_instance_sofa_faces_preserve_notch(monkeypatch, side, yaw):
         for tri in top_faces
     ])
     assert top.symmetric_difference(f._item_polygon(item)).area < 0.001
+
+
+def test_complete_layout_save_checks_hidden_collision_but_allows_rug():
+    room, _, _ = setup_case("sofa", "客厅")
+    sofa = f.FurnitureItem("s", "沙发", "primary", 2500, 2000, 1400, 800, 900, 0,
+                           required_category="sofa")
+    lamp = replace(sofa, slot_id="lamp", name="落地灯", required_category="floor_lamp",
+                   width_mm=300, depth_mm=300, height_mm=1600)
+    assert any(v.kind == "furniture_overlap" for v in f.validate_layout(
+        [sofa, lamp], room, check_furniture_conflicts=True,
+    ))
+    rug = replace(lamp, required_category="rug", height_mm=10)
+    assert not f.validate_layout([sofa, rug], room, check_furniture_conflicts=True)
+    overhead = replace(lamp, required_category="pendant_lamp", base_elevation_mm=2200)
+    assert not any(v.kind == "furniture_overlap" for v in f.validate_layout(
+        [sofa, overhead], room, check_furniture_conflicts=True,
+    ))
+
+
+def test_complete_layout_save_checks_hidden_clearance():
+    room, _, _ = setup_case("desk", "书房")
+    desk = f.FurnitureItem("d", "书桌", "desk", 2000, 2000, 1200, 600, 750, 0,
+                           required_category="desk")
+    lamp = replace(desk, slot_id="lamp", name="落地灯", required_category="floor_lamp",
+                   x_mm=2500, width_mm=200, depth_mm=200, height_mm=1600)
+    assert not f._item_polygon(desk).intersects(f._item_polygon(lamp))
+    assert any(v.kind == "furniture_clearance" for v in f.validate_layout(
+        [desk, lamp], room, check_furniture_conflicts=True,
+    ))
+
+
+@pytest.mark.parametrize("name,reported,blocked", [
+    ("主卧", 7, False), ("", 7, False), ("主卧", 8, True), ("", 0, True),
+])
+def test_save_clearance_uses_solver_room_context(name, reported, blocked):
+    room, _, _ = setup_case("wardrobe", "主卧")
+    room = replace(room, name=name, room_type="master_bedroom", area=reported)
+    wardrobe = f.FurnitureItem("w", "衣柜", "storage", 2000, 2000, 1000, 600, 1800, 0,
+                               required_category="wardrobe")
+    lamp = replace(wardrobe, slot_id="l", required_category="floor_lamp", x_mm=2800,
+                   width_mm=200, depth_mm=200, height_mm=1000)
+    assert any(v.kind == "furniture_clearance" for v in f.validate_layout(
+        [wardrobe, lamp], room, check_furniture_conflicts=True,
+    )) == blocked
+    assert f._layout_room_context(room) == f._layout_room_context(room, name or room.room_type)
+
+
+def test_group_id_alone_does_not_exempt_collision():
+    room, _, _ = setup_case("dining_table", "餐厅")
+    table = f.FurnitureItem("t", "餐桌", "primary", 2500, 2000, 1400, 800, 750, 0,
+                            required_category="dining_table", group_id="untrusted")
+    chair = replace(table, slot_id="c", required_category="dining_chair",
+                    parent_slot_id="t", seat_index=0, width_mm=400, depth_mm=400)
+    assert any(v.kind == "furniture_overlap" for v in f.validate_layout(
+        [table, chair], room, check_furniture_conflicts=True,
+    ))

@@ -1136,6 +1136,20 @@ class FloorPlanService:
                     room,
                     walls=model.walls,
                     structural_elements=model.structural_elements,
+                    check_furniture_conflicts=True,
+                    deferred_dining_pairs=frozenset(
+                        frozenset((table.slot_id, chair.slot_id))
+                        for table in current_items
+                        for chair in current_items
+                        if table.required_category == "dining_table"
+                        and chair.required_category == "dining_chair"
+                        and table.group_id is not None
+                        and table.group_id == chair.group_id
+                        and chair.parent_slot_id == table.slot_id
+                        and chair.seat_index is not None
+                        and table.dining_rule_version == "dining-group-v1"
+                        and chair.dining_rule_version == "dining-group-v1"
+                    ),
                 )
             )
             overrides_payload[room_ov.room_id] = [item.model_dump() for item in merged_views]

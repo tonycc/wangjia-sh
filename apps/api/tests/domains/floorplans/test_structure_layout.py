@@ -21,10 +21,11 @@ from app.domains.floorplans.service import (
     LayoutRevisionConflictError,
     LayoutValidationError,
     _item_to_view,
+    _view_to_item,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.cp_sat_layout import LayoutSolverError
-from app.domains.rendering.furniture_layout import FurnitureItem, _item_polygon
+from app.domains.rendering.furniture_layout import FurnitureItem, _item_polygon, validate_layout
 
 
 @pytest.fixture
@@ -421,11 +422,22 @@ def _living_room_model() -> SpatialModel:
     )
 
 
-def _sofa_override(service, room_id="r1", x=2500.0, y=2000.0) -> SaveLayoutOverrideRequest:
-    """取 baseline 的沙发,拖到房间中央(合法),构造覆盖请求。"""
+def _sofa_override(service, room_id="r1", x=None, y=None) -> SaveLayoutOverrideRequest:
+    """小幅移动且避开完整布局；房间中央可能已被茶几占用。"""
     base = service.get_structure_layout("snap1")
     sofa = next(i for r in base.rooms for i in r.items if i.name == "沙发")
-    moved = sofa.model_copy(update={"x_mm": x, "y_mm": y})
+    if x is None and y is None:
+        for dx, dy in [(10, 0), (-10, 0), (0, 10), (0, -10)]:
+            moved = sofa.model_copy(update={"x_mm": sofa.x_mm + dx, "y_mm": sofa.y_mm + dy})
+            items = [_view_to_item(moved if i.slot_id == sofa.slot_id else i)
+                     for i in base.rooms[0].items]
+            if not validate_layout(items, _living_room_model().rooms[0],
+                                   check_furniture_conflicts=True):
+                break
+        else:
+            raise AssertionError("测试布局没有可用的微调位置")
+    else:
+        moved = sofa.model_copy(update={"x_mm": x, "y_mm": y})
     return SaveLayoutOverrideRequest(
         expected_revision=0,
         rooms=[RoomLayoutOverrideInput(room_id=room_id, items=[moved])],
@@ -437,20 +449,32 @@ def test_save_layout_override_then_get_applies_it(db_session, monkeypatch) -> No
     _mock_model(monkeypatch, _living_room_model())
     service = _service(db_session)
 
-    saved = service.save_layout_override("snap1", "user1", _sofa_override(service))
+    request = _sofa_override(service)
+    expected = (request.rooms[0].items[0].x_mm, request.rooms[0].items[0].y_mm)
+    saved = service.save_layout_override("snap1", "user1", request)
 
     assert saved.layout_revision == 1
     saved_sofa = next(i for r in saved.rooms for i in r.items if i.name == "沙发")
-    assert (saved_sofa.x_mm, saved_sofa.y_mm) == (2500.0, 2000.0)  # 覆盖位生效
+    assert (saved_sofa.x_mm, saved_sofa.y_mm) == expected  # 覆盖位生效
     # 重读(带 user)→ 覆盖持久化
     again = service.get_structure_layout("snap1", user_id="user1")
     again_sofa = next(i for r in again.rooms for i in r.items if i.name == "沙发")
     assert again.layout_revision == 1
-    assert (again_sofa.x_mm, again_sofa.y_mm) == (2500.0, 2000.0)
+    assert (again_sofa.x_mm, again_sofa.y_mm) == expected
     assert "camera_viewport" not in again.rooms[0].model_dump()
     # 匿名读(无 user)→ baseline,不泄漏他人覆盖
     anon = service.get_structure_layout("snap1")
     assert anon.layout_revision == 0 and anon.override_stale is False
+
+
+def test_save_rejects_collision_with_complete_layout(db_session, monkeypatch) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    with pytest.raises(LayoutValidationError) as captured:
+        service.save_layout_override("snap1", "user1", _sofa_override(service, x=2500, y=2000))
+    assert any(v.kind == "furniture_overlap" for v in captured.value.violations)
+    assert db_session.query(db_models.FurnitureLayoutOverride).count() == 0
 
 
 def test_save_layout_override_ignores_spoofed_furniture_identity_and_dimensions(
@@ -462,12 +486,13 @@ def test_save_layout_override_ignores_spoofed_furniture_identity_and_dimensions(
     service = _service(db_session)
     baseline = service.get_structure_layout("snap1")
     sofa = next(item for item in baseline.rooms[0].items if item.name == "沙发")
+    moved = _sofa_override(service).rooms[0].items[0]
     spoofed = sofa.model_copy(
         update={
             "name": "马桶",
             "role": "fixture",
-            "x_mm": 2500.0,
-            "y_mm": 2000.0,
+            "x_mm": moved.x_mm,
+            "y_mm": moved.y_mm,
             "width_mm": 700,
             "depth_mm": 1000,
             "height_mm": 800,
@@ -491,7 +516,7 @@ def test_save_layout_override_ignores_spoofed_furniture_identity_and_dimensions(
         saved_sofa.depth_mm,
         saved_sofa.height_mm,
     ) == (sofa.width_mm, sofa.depth_mm, sofa.height_mm)
-    assert (saved_sofa.x_mm, saved_sofa.y_mm) == (2500.0, 2000.0)
+    assert (saved_sofa.x_mm, saved_sofa.y_mm) == (moved.x_mm, moved.y_mm)
 
 
 def test_save_layout_override_rejects_unknown_and_duplicate_slots(

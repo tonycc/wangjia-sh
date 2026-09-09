@@ -19,12 +19,16 @@ from tests.domains.scene_compiler.test_dining_runtime import asset, inputs
 
 @pytest.mark.parametrize("storage_enabled", [False, True])
 @pytest.mark.parametrize("original_available", [False, True])
+@pytest.mark.parametrize("tuck", [0, 50])
 def test_actual_service_save_rebuild_and_reread_preserves_group_assets(
     monkeypatch,
     storage_enabled,
     original_available,
+    tuck,
 ):
     room, models, context = inputs()
+    if tuck:
+        models[1].dining_metadata.update(max_tuck_mm=tuck, tuck_clearance_height_mm=500.0)
     models = [
         replace(m, preview_lod2=replace(m.preview_lod, purpose="preview_lod2")) for m in models
     ]
@@ -67,6 +71,15 @@ def test_actual_service_save_rebuild_and_reread_preserves_group_assets(
             i.slot_id: i for i in observed[-1].layout.items if i.group_id is not None
         }
         assert len(initial_members) >= 3
+        if tuck:
+            from app.domains.rendering.furniture_layout import _item_polygon
+            table = next(
+                i for i in initial_members.values() if i.required_category == "dining_table"
+            )
+            assert any(
+                _item_polygon(table).intersection(_item_polygon(i)).area > 1
+                for i in initial_members.values() if i.required_category == "dining_chair"
+            )
         root = next(i for i in initial.rooms[0].items if i.required_category == "dining_table")
         request = SaveLayoutOverrideRequest(
             expected_revision=0,
@@ -93,6 +106,20 @@ def test_actual_service_save_rebuild_and_reread_preserves_group_assets(
             assert bool(response.asset_bindings) == storage_enabled
             assert all("asset_id" not in i.model_dump() for r in response.rooms for i in r.items)
         assert bool(signed) == storage_enabled
+
+        if tuck:
+            chair = next(i for i in saved_response.rooms[0].items
+                         if i.required_category == "dining_chair")
+            invalid = chair.model_copy(update={"x_mm": root.x_mm, "y_mm": root.y_mm})
+            with pytest.raises((module.LayoutValidationError, LayoutSolverError)):
+                service.save_layout_override("snapshot", "user", SaveLayoutOverrideRequest(
+                    expected_revision=1,
+                    expected_ruleset_version=saved_response.ruleset_version,
+                    expected_structure_hash=saved_response.structure_hash,
+                    rooms=[RoomLayoutOverrideInput(room_id=room.id, items=[invalid])],
+                ))
+            db.expire_all()
+            assert db.query(db_models.FurnitureLayoutOverride).one().layout_revision == 1
 
         new_table = replace(asset("dining_table", "-new"), code="000-table")
         new_chair = replace(asset("dining_chair", "-new"), code="000-chair")

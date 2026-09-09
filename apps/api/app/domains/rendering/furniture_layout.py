@@ -1059,15 +1059,12 @@ def _solve_room_layout_heuristic(
     仅保留为迁移期对照实现，生产入口不会调用本函数。
     按名称特判而非扩 role:slot_id 含 role,保持稳定以兼容已保存的用户覆盖。
     """
-    label = room_label or room.name
     origin_x = min(p.x for p in room.polygon)
     origin_y = min(p.y for p in room.polygon)
     polygon = [(p.x - origin_x, p.y - origin_y) for p in room.polygon]
     room_box = _bbox(polygon)
     centroid = _centroid(polygon)
-    room_key = _normalize_room_key(label)
-    reported_area_m2 = max(float(getattr(room, "area", 0.0) or 0.0), 0.0)
-    area_m2 = reported_area_m2 or _polygon_area_m2(polygon)
+    room_key, area_m2 = _layout_room_context(room, room_label)
     catalog = _catalog_for_room(room_key, area_m2)
     area_scale = _adaptive_area_scale(room_key, area_m2)
     current_fixed_items = _resize_fixed_items_to_current_catalog(
@@ -1555,7 +1552,6 @@ def _solve_room_layout_cp_sat(
             room_id=room.id,
         )
 
-    label = room_label or room.name
     origin_x = min(point.x for point in room.polygon)
     origin_y = min(point.y for point in room.polygon)
     polygon = [(point.x - origin_x, point.y - origin_y) for point in room.polygon]
@@ -1572,9 +1568,7 @@ def _solve_room_layout_cp_sat(
     if not room_geometry.covers(geometry_centroid):
         geometry_centroid = room_geometry.representative_point()
     centroid = (geometry_centroid.x, geometry_centroid.y)
-    room_key = _normalize_room_key(label)
-    reported_area_m2 = max(float(getattr(room, "area", 0.0) or 0.0), 0.0)
-    area_m2 = reported_area_m2 or _polygon_area_m2(polygon)
+    room_key, area_m2 = _layout_room_context(room, room_label)
     shared_wet_room_circulation = _shares_wet_room_circulation(
         room_key,
         area_m2,
@@ -5413,17 +5407,33 @@ def _dedup_counts(names: list[str]) -> list[str]:
     return [f"{name}×{c}" if c > 1 else name for name, c in counts.items()]
 
 
+def _layout_room_context(room: RoomGeometry, room_label: str | None = None) -> tuple[str, float]:
+    """求解与保存共用用途回退及面积优先级，避免紧凑空间阈值漂移。"""
+    label = room_label or room.name or room.room_type
+    reported_area = max(float(getattr(room, "area", 0.0) or 0.0), 0.0)
+    origin_x = min(p.x for p in room.polygon)
+    origin_y = min(p.y for p in room.polygon)
+    area = reported_area or _polygon_area_m2([
+        (p.x - origin_x, p.y - origin_y) for p in room.polygon
+    ])
+    return _normalize_room_key(label), area
+
+
 def validate_layout(
     items: list[FurnitureItem],
     room: RoomGeometry,
     walls: list | None = None,
     structural_elements: list | None = None,
+    *,
+    check_furniture_conflicts: bool = False,
+    deferred_dining_pairs: frozenset[frozenset[str]] = frozenset(),
 ) -> list[LayoutViolation]:
     """校验用户布局：家具不得出房间，也不得进入墙体、柱子或楼板洞范围。
 
     items 坐标为房间局部(与 solve/LI-1 输出一致)。压门/重叠不拦截——
     用户自由摆放优先；出界或进入墙体会破坏结构保真，必须拦截。
     门前通道/避重叠仍由求解器在自动摆位时遵守。
+    完整布局保存开启 check_furniture_conflicts，避免二维未显示的补充物品被穿透。
     """
     origin_x = min(p.x for p in room.polygon)
     origin_y = min(p.y for p in room.polygon)
@@ -5510,6 +5520,42 @@ def validate_layout(
             violations.append(
                 LayoutViolation(it.slot_id, "structural_overlap", f"{it.name}进入柱子或楼板洞范围")
             )
+    if check_furniture_conflicts:
+        footprints = {item.slot_id: _item_polygon(item) for item in items}
+        for index, first in enumerate(items):
+            for second in items[index + 1:]:
+                if (
+                    _items_have_forbidden_collision(first, second)
+                    # 仅 service 从当前可信餐组传入；提交前固定餐组求解再次核验
+                    # 收纳深度、桌腿、座位及净空，不是按客户端 group_id 放行。
+                    and frozenset((first.slot_id, second.slot_id)) not in deferred_dining_pairs
+                    and _has_area_overlap(footprints[first.slot_id], footprints[second.slot_id])
+                ):
+                    violations.append(LayoutViolation(
+                        first.slot_id, "furniture_overlap",
+                        "家具与完整三维布局中的物品重叠，请切换3D检查并调整",
+                    ))
+        room_key, area_m2 = _layout_room_context(room)
+        for owner in items:
+            clearance = _item_use_clearance(
+                owner, footprints[owner.slot_id], room_key=room_key,
+                area_m2=area_m2,
+            )
+            if clearance is None:
+                continue
+            clearance = _use_clearance_for_validation(clearance)
+            if any(
+                other.slot_id != owner.slot_id
+                and _clearance_can_block(owner, other)
+                and _has_vertical_collision(owner, other)
+                and not allows_support_contact(owner, other)
+                and _has_area_overlap(clearance, footprints[other.slot_id])
+                for other in items
+            ):
+                violations.append(LayoutViolation(
+                    owner.slot_id, "furniture_clearance",
+                    "家具使用净空被占用，请切换3D检查并调整",
+                ))
     return violations
 
 
