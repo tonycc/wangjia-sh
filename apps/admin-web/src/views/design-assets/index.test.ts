@@ -1,4 +1,4 @@
-import ElementPlus, { ElSelect } from "element-plus";
+import ElementPlus, { ElButton, ElDialog, ElSelect } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,8 @@ const clientMocks = vi.hoisted(() => ({
   getDesignAssetSemanticCategories: vi.fn(),
   listDesignAssets: vi.fn(),
   uploadDesignAssetSourceFile: vi.fn(),
+  hasPermission: vi.fn(),
+  listStyleTemplateOptions: vi.fn(),
 }));
 
 vi.mock("vue-router", () => ({
@@ -20,7 +22,7 @@ vi.mock("vue-router", () => ({
 }));
 
 vi.mock("../../stores/identity", () => ({
-  useIdentityStore: () => ({ hasPermission: () => true }),
+  useIdentityStore: () => ({ hasPermission: clientMocks.hasPermission }),
 }));
 
 vi.mock("../../api/client", async () => {
@@ -62,6 +64,7 @@ function mountPage() {
     global: {
       plugins: [ElementPlus],
       stubs: {
+        RouterLink: { template: "<a><slot /></a>" },
         teleport: true,
         ElDialog: {
           template: "<div><slot /><slot name=\"footer\" /></div>",
@@ -75,6 +78,8 @@ describe("DesignAssetList", () => {
   beforeEach(() => {
     routerPush.mockReset();
     for (const mock of Object.values(clientMocks)) mock.mockReset();
+    clientMocks.hasPermission.mockReturnValue(true);
+    clientMocks.listStyleTemplateOptions.mockResolvedValue([]);
     clientMocks.listDesignAssets.mockResolvedValue([]);
     clientMocks.getDesignAssetSemanticCategories.mockResolvedValue({
       schema_version: "design-asset-semantic-categories-v2",
@@ -164,6 +169,115 @@ describe("DesignAssetList", () => {
       }),
     );
     expect(routerPush).toHaveBeenCalledWith("/admin/design-assets/asset-1");
+  });
+
+  it.each([false, true])("A24 查找路径不改变创建请求：使用筛选=%s", async (lookup) => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('input[placeholder="请输入资产名称"]').setValue("休闲椅");
+    const select = wrapper.findAllComponents(ElSelect)
+      .find((s) => s.attributes("data-field") === "semantic-category")!;
+    select.vm.$emit("update:modelValue", "chair");
+    const source = wrapper.get('input[type="file"]');
+    Object.defineProperty(source.element, "files", { value: [new File([
+      "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+    ], "chair.obj", { type: "model/obj" })] });
+    await source.trigger("change");
+    await flushPromises();
+    if (lookup) {
+      await wrapper.get('input[placeholder="搜索名称、编码或别名"]').setValue("无匹配类别");
+      expect(wrapper.text()).toContain("仍保留选择");
+      expect(select.props("modelValue")).toBe("chair");
+      expect(wrapper.text()).toContain("chair.obj");
+    }
+    await vi.waitFor(() => expect(wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")).toBeDefined());
+    await wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")!.trigger("click");
+    await flushPromises();
+    await vi.waitFor(() => expect(clientMocks.createDesignAsset).toHaveBeenCalledWith({ name: "休闲椅", semantic_category: "chair" }));
+    await flushPromises();
+    wrapper.unmount();
+  });
+
+  it("A23 查看全部保留选择和名称，关闭后重新打开清除查找状态", async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('input[placeholder="请输入资产名称"]').setValue("保留名称");
+    const select = wrapper.findAllComponents(ElSelect)
+      .find((s) => s.attributes("data-field") === "semantic-category")!;
+    select.vm.$emit("update:modelValue", "chair");
+    const search = wrapper.get('input[placeholder="搜索名称、编码或别名"]');
+    await search.setValue("不存在");
+    expect(wrapper.text()).toContain("仍保留选择");
+    await wrapper.findAll("button").find((b) => b.text().trim() === "查看全部")!.trigger("click");
+    expect((search.element as HTMLInputElement).value).toBe("");
+    expect(select.props("modelValue")).toBe("chair");
+    expect((wrapper.get('input[placeholder="请输入资产名称"]').element as HTMLInputElement).value).toBe("保留名称");
+    await search.setValue("再次查找");
+    wrapper.findComponent(ElDialog).vm.$emit("closed");
+    await flushPromises();
+    await wrapper.get(".create-button").trigger("click");
+    expect((search.element as HTMLInputElement).value).toBe("");
+    expect(select.props("modelValue")).toBe("");
+    wrapper.unmount();
+  });
+
+  it("A25 缺少推荐投影仍能使用完整目录，包括未关联自定义类别", async () => {
+    clientMocks.getDesignAssetSemanticCategories.mockResolvedValue({ categories: [
+      { code: "custom", label: "自定义物品", layout_category: null, aliases: [], enabled: true, custom: true },
+    ] });
+    const wrapper = mountPage();
+    await flushPromises();
+    const select = wrapper.findAllComponents(ElSelect)
+      .find((s) => s.attributes("data-field") === "semantic-category")!;
+    await select.get(".el-select__wrapper").trigger("click");
+    await flushPromises();
+    select.vm.$emit("update:modelValue", "custom");
+    await wrapper.get('input[placeholder="请输入资产名称"]').setValue("自定义资产");
+    const source = wrapper.get('input[type="file"]');
+    Object.defineProperty(source.element, "files", { value: [new File([
+      "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+    ], "custom.obj", { type: "model/obj" })] });
+    await source.trigger("change");
+    await vi.waitFor(() => expect(wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")).toBeDefined());
+    await wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")!.trigger("click");
+    await vi.waitFor(() => expect(clientMocks.createDesignAsset).toHaveBeenCalledWith({ name: "自定义资产", semantic_category: "custom" }));
+    await flushPromises();
+    wrapper.unmount();
+  });
+
+  it.each([true, false])("A25 目录失败或失效选择均不能创建资产：目录失败=%s", async (failed) => {
+    if (failed) clientMocks.getDesignAssetSemanticCategories.mockRejectedValue(new Error("目录不可用"));
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('input[placeholder="请输入资产名称"]').setValue("残留输入");
+    wrapper.findAllComponents(ElSelect).find((s) => s.attributes("data-field") === "semantic-category")!
+      .vm.$emit("update:modelValue", "removed-category");
+    const source = wrapper.get('input[type="file"]');
+    Object.defineProperty(source.element, "files", { value: [new File([
+      "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+    ], "chair.obj", { type: "model/obj" })] });
+    await source.trigger("change");
+    await flushPromises();
+    await vi.waitFor(() => expect(wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")).toBeDefined());
+    const submit = wrapper.findAllComponents(ElButton).find((b) => b.text().trim() === "创建并上传")!;
+    expect(submit.props("disabled")).toBe(failed);
+    // 即使残留回调越过 disabled，处理函数仍须拒绝。
+    submit.vm.$emit("click");
+    await flushPromises();
+    await vi.waitFor(() => expect(wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")).toBeDefined());
+    expect(clientMocks.createDesignAsset).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain(failed ? "目录尚未加载成功" : "请选择当前目录中可用的物品类别");
+    wrapper.unmount();
+  });
+
+  it("A25 只读用户没有新建或删除入口", async () => {
+    clientMocks.hasPermission.mockReturnValue(false);
+    clientMocks.listDesignAssets.mockResolvedValue([createdAsset]);
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find(".create-button").exists()).toBe(false);
+    expect(wrapper.findAll("button").some((b) => b.text().trim() === "删除")).toBe(false);
+    wrapper.unmount();
   });
 
   it("shows a damaged ZIP error before creating a draft or uploading", async () => {

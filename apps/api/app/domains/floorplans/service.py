@@ -4,7 +4,7 @@ from copy import deepcopy
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -1165,19 +1165,44 @@ class FloorPlanService:
                     overrides=overrides_payload,
                 )
             )
-        elif existing_stale:
-            existing.overrides = overrides_payload
-            existing.structure_hash = structure_hash
-            existing.solver_version = LAYOUT_SOLVER_VERSION
-            existing.layout_revision = 1
         else:
-            existing.overrides = overrides_payload
-            existing.structure_hash = structure_hash
-            existing.solver_version = LAYOUT_SOLVER_VERSION
-            existing.layout_revision += 1
+            # 检查与写入必须原子执行，不能让两个同版本请求都通过后覆盖彼此。
+            changed = self.db_session.execute(
+                update(db_models.FurnitureLayoutOverride)
+                .where(
+                    db_models.FurnitureLayoutOverride.id == existing.id,
+                    db_models.FurnitureLayoutOverride.layout_revision == existing.layout_revision,
+                    db_models.FurnitureLayoutOverride.structure_hash == existing.structure_hash,
+                    db_models.FurnitureLayoutOverride.solver_version == existing.solver_version,
+                    db_models.FurnitureLayoutOverride.updated_at == existing.updated_at,
+                )
+                .values(
+                    overrides=overrides_payload,
+                    structure_hash=structure_hash,
+                    solver_version=LAYOUT_SOLVER_VERSION,
+                    layout_revision=actual_revision + 1,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if changed.rowcount != 1:
+                self.db_session.rollback()
+                latest = self._load_override(snapshot_id, user_id, tenant_id)
+                raise LayoutRevisionConflictError(
+                    request.expected_revision, latest.layout_revision if latest else 0,
+                )
+            self.db_session.expire(existing)
         # 求解器失败时不能把“保存成功但响应失败”的半完成状态留在数据库。
         # 先 flush 让同一会话读取到覆盖，再生成完整布局；仅在求解成功后提交。
-        self.db_session.flush()
+        try:
+            self.db_session.flush()
+        except IntegrityError:
+            self.db_session.rollback()
+            latest = self._load_override(snapshot_id, user_id, tenant_id)
+            if existing is None and latest is not None:
+                raise LayoutRevisionConflictError(
+                    request.expected_revision, latest.layout_revision,
+                ) from None
+            raise
         try:
             response = self.get_structure_layout(
                 snapshot_id,

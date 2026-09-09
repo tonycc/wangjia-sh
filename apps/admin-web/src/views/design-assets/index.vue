@@ -326,9 +326,10 @@
       <template #footer>
         <el-button :disabled="creating" @click="createVisible = false">取消</el-button>
         <el-button
+          v-if="canWrite"
           type="primary"
           :loading="creating || sourceFileChecking"
-          :disabled="sourceFileChecking"
+          :disabled="sourceFileChecking || !categoryCatalogReady"
           @click="createAsset"
         >
           {{ sourceFileChecking ? "检查文件" : uploadStage || "创建并上传" }}
@@ -379,6 +380,7 @@ const router = useRouter();
 const identity = useIdentityStore();
 const assets = ref<DesignAsset[]>([]);
 const semanticCategories = ref<DesignAssetSemanticCategory[]>([]);
+const categoryCatalogReady = ref(false);
 const styleTemplates = ref<StyleTemplateOption[]>([]);
 const loading = ref(false);
 const creating = ref(false);
@@ -629,8 +631,20 @@ watch(roomLookup, (roomCode) => {
 });
 
 function validateCreateForm(): File | null {
+  if (!canWrite.value) {
+    formError.value = "没有创建设计资产的权限";
+    return null;
+  }
+  if (!categoryCatalogReady.value) {
+    formError.value = "物品类别目录尚未加载成功，请刷新页面后重试";
+    return null;
+  }
+  if (!enabledCategories.value.some((item) => item.code === form.value.semantic_category)) {
+    formError.value = "请选择当前目录中可用的物品类别";
+    return null;
+  }
   if (!form.value.name.trim() || !form.value.semantic_category) {
-    formError.value = "请填写名称并选择语义类别";
+    formError.value = "请填写名称并选择物品类别";
     return null;
   }
   const file = sourceFile.value;
@@ -644,6 +658,7 @@ function validateCreateForm(): File | null {
 
 async function load() {
   loading.value = true;
+  categoryCatalogReady.value = false;
   try {
     const [assetRows, categoryCatalog, styles] = await Promise.all([
       listDesignAssets(),
@@ -652,10 +667,12 @@ async function load() {
     ]);
     assets.value = assetRows;
     semanticCategories.value = categoryCatalog.categories;
+    categoryCatalogReady.value = true;
     styleTemplates.value = styles;
     errorMessage.value = "";
   } catch (error) {
     errorMessage.value = getErrorMessage(error, "设计资产加载失败");
+    semanticCategories.value = [];
   } finally {
     loading.value = false;
   }
@@ -720,6 +737,7 @@ async function createAsset() {
   try {
     uploadStage.value = "检查文件";
     const preflightResult = await preflightDesignAssetSourceFile(file);
+    if (!validateCreateForm()) return;
     formNotice.value = preflightResult.ignoredArchiveMetadataCount > 0
       ? `文件预检通过；已识别并会忽略 ${preflightResult.ignoredArchiveMetadataCount} 个 macOS 隐藏文件。`
       : "";

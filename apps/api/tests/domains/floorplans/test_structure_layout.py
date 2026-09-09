@@ -693,6 +693,38 @@ def test_save_optimistic_lock_conflict(db_session, monkeypatch) -> None:
     assert exc.value.expected == 0 and exc.value.actual == 1
 
 
+@pytest.mark.parametrize("already_saved", [False, True])
+def test_save_rejects_writer_committed_after_revision_check(
+    db_session, monkeypatch, already_saved,
+) -> None:
+    """确定性交错两个会话：旧请求校验之后，另一个写者先提交。"""
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    request = _sofa_override(service)
+    if already_saved:
+        service.save_layout_override("snap1", "user1", request)
+        request = request.model_copy(update={"expected_revision": 1})
+    real_get = service.get_structure_layout
+    winner_payload = None
+
+    def interleaved_get(*args, **kwargs):
+        nonlocal winner_payload
+        response = real_get(*args, **kwargs)
+        with sessionmaker(bind=db_session.get_bind())() as other:
+            _service(other).save_layout_override("snap1", "user1", request)
+            winner_payload = other.query(db_models.FurnitureLayoutOverride).one().overrides
+        return response
+
+    monkeypatch.setattr(service, "get_structure_layout", interleaved_get)
+    with pytest.raises(LayoutRevisionConflictError) as exc:
+        service.save_layout_override("snap1", "user1", request)
+    assert exc.value.actual == request.expected_revision + 1
+    row = db_session.query(db_models.FurnitureLayoutOverride).one()
+    assert row.layout_revision == request.expected_revision + 1
+    assert row.overrides == winner_payload
+
+
 def test_override_marked_stale_after_structure_change(db_session, monkeypatch) -> None:
     _seed_snapshot(db_session)
     _mock_model(monkeypatch, _living_room_model())

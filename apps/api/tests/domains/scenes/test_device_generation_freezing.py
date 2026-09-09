@@ -98,9 +98,7 @@ def _site_facts(slot, version, category, mode, support=None):
     }
 
 
-@pytest.mark.parametrize("category,mode", DEVICE_MODES)
-@pytest.mark.parametrize("default_yaw", [0, 90])
-def test_all_device_modes_generate_prepare_and_freeze(
+def seed_device_installation_case(
     db_session, user, category, mode, default_yaw,
 ):
     seed_default_ai_model(db_session)
@@ -215,10 +213,22 @@ def test_all_device_modes_generate_prepare_and_freeze(
     next(raw for raw in rooms if str(raw["roomId"]) == room.id)["installation_context"] = document
     structure.rooms = rooms
     db_session.commit()
+    return service, request, structure, slot, asset, support_slot
+
+
+@pytest.mark.parametrize("category,mode", DEVICE_MODES)
+@pytest.mark.parametrize("default_yaw", [0, 90])
+def test_all_device_modes_generate_prepare_and_freeze(
+    db_session, user, category, mode, default_yaw,
+):
+    service, request, structure, slot, asset, support_slot = seed_device_installation_case(
+        db_session, user, category, mode, default_yaw,
+    )
+    room_id = request.structure_room_ids[0]
     if default_yaw == 0:
         # 已审核且几何未变的布局保存，只递增用户修订，不应使安装证据过期。
         current = service.floorplan_service.get_structure_layout(structure.id, user.id)
-        current_room = next(r for r in current.rooms if r.room_id == room.id)
+        current_room = next(r for r in current.rooms if r.room_id == room_id)
         saved = service.floorplan_service.save_layout_override(
             structure.id,
             user.id,
@@ -226,7 +236,7 @@ def test_all_device_modes_generate_prepare_and_freeze(
                 expected_revision=current.layout_revision,
                 expected_ruleset_version=current.ruleset_version,
                 expected_structure_hash=current.structure_hash,
-                rooms=[RoomLayoutOverrideInput(room_id=room.id, items=current_room.items)],
+                rooms=[RoomLayoutOverrideInput(room_id=room_id, items=current_room.items)],
             ),
         )
         assert saved.layout_revision == current.layout_revision + 1
