@@ -138,6 +138,7 @@ def _view_to_item(view: FurnitureItemView) -> FurnitureItem:
         parent_slot_id=view.parent_slot_id,
         seat_index=view.seat_index,
         dining_rule_version=view.dining_rule_version,
+        sofa_geometry=view.sofa_geometry,
     )
 
 
@@ -168,6 +169,7 @@ def _item_to_view(item: FurnitureItem) -> FurnitureItemView:
         parent_slot_id=item.parent_slot_id,
         seat_index=item.seat_index,
         dining_rule_version=item.dining_rule_version,
+        sofa_geometry=item.sofa_geometry,
     )
 
 

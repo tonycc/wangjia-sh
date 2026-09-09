@@ -16105,6 +16105,16 @@
             ],
             "title": "Dining Rule Version"
           },
+          "sofa_geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SofaGeometry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "slot_id": {
             "type": "string",
             "title": "Slot Id"
@@ -21788,6 +21798,89 @@
         },
         "type": "object",
         "title": "SkuUpdate"
+      },
+      "SofaGeometry": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "const": "sofa-geometry-v1",
+            "title": "Version",
+            "default": "sofa-geometry-v1"
+          },
+          "shape": {
+            "type": "string",
+            "const": "l_shaped",
+            "title": "Shape",
+            "default": "l_shaped"
+          },
+          "chaise_side": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ],
+            "title": "Chaise Side"
+          },
+          "source_ref": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Source Ref"
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Revision"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "const": true,
+            "title": "Confirmed"
+          },
+          "width_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Height Mm"
+          },
+          "main_depth_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Main Depth Mm"
+          },
+          "chaise_width_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Chaise Width Mm"
+          },
+          "default_orientation_deg": {
+            "type": "number",
+            "title": "Default Orientation Deg",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chaise_side",
+          "source_ref",
+          "revision",
+          "confirmed",
+          "width_mm",
+          "depth_mm",
+          "height_mm",
+          "main_depth_mm",
+          "chaise_width_mm"
+        ],
+        "title": "SofaGeometry"
       },
       "StructureLayoutResponse": {
         "properties": {

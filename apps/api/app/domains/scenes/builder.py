@@ -348,6 +348,7 @@ def _build_design(
             parent_slot_id=item.parent_slot_id,
             seat_index=item.seat_index,
             dining_rule_version=item.dining_rule_version,
+            sofa_geometry=item.sofa_geometry,
             asset_id=(
                 bindings[item.slot_id].asset_id if item.slot_id in bindings else item.asset_id
             ),

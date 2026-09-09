@@ -100,6 +100,8 @@ def _sample_segment(eye: Point2D, target: Point2D) -> list[tuple[float, Point2D]
 def camera_obstacles_for_layout(layout: FurnitureLayout) -> list[CameraObstacle]:
     obstacles: list[CameraObstacle] = []
     for item in layout.items:
+        if item.required_category == "rug" and 0 < item.height_mm <= 30:
+            continue
         theta = math.radians(item.orientation_deg)
         normal = (math.cos(theta), math.sin(theta))
         tangent = (-normal[1], normal[0])
@@ -117,6 +119,11 @@ def camera_obstacles_for_layout(layout: FurnitureLayout) -> list[CameraObstacle]
             for depth_sign, width_sign in ((-1, -1), (1, -1), (1, 1), (-1, 1))
         ]
         bottom_mm, top_mm = vertical_interval_mm(item)
+        if item.sofa_geometry is not None:
+            polygon = [Point2D(
+                center_x + tangent[0] * u + normal[0] * v,
+                center_y + tangent[1] * u + normal[1] * v,
+            ) for u, v in item.sofa_geometry.local_points()]
         obstacles.append(
             CameraObstacle(
                 polygon=polygon,

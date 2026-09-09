@@ -9,6 +9,7 @@ GENERATED_DEVICE_CATEGORIES = frozenset(
     {
         "floor_lamp",
         "wall_lamp",
+        "kitchen_wall_cabinet",
         "ceiling_lamp",
         "pendant_lamp",
         "table_lamp",

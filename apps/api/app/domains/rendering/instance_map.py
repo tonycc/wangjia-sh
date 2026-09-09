@@ -24,8 +24,13 @@ occlusion_ratio = 1 - visible / ideal_visible(ideal_visible=0 时记 1)。
 import hashlib
 from dataclasses import dataclass
 
-from app.domains.rendering.control_maps import RasterCanvas, SpatialModel, select_target_room
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.control_maps import (
+    Point2D,
+    RasterCanvas,
+    SpatialModel,
+    select_target_room,
+)
+from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout, _item_polygon
 from app.domains.rendering.perspective import (
     Camera,
     CameraXY,
@@ -37,6 +42,7 @@ from app.domains.rendering.semantic_map import (
     _furniture_footprint,
     _raster_triangle,
     _to_world,
+    _triangulate,
     control_camera_for_room,
 )
 
@@ -188,18 +194,23 @@ def _raster_furniture(
     width: int,
     height: int,
 ) -> None:
-    """单件家具盒子(顶面+4侧面)以实例色光栅化,共享 z-buffer 实现遮挡。
-
-    面片装配与 _fill_furniture_box 一致,但颜色逐实例:_fill_furniture_box
-    内部写死灰色,故在此重组 base/top 后逐面调用 _raster_triangle。
-    """
+    """按实体轮廓绘制顶面和侧面；L 型用耳切三角化保留凹口。"""
     foot = _furniture_footprint(item, origin_x, origin_y)
+    if item.sofa_geometry is not None:
+        foot = [
+            Point2D(x + origin_x, y + origin_y)
+            for x, y in list(_item_polygon(item).exterior.coords)[:-1]
+        ]
     base_elevation_m = float(item.base_elevation_mm or 0.0) / 1000.0
     base = [_to_world(p, base_elevation_m) for p in foot]
     top = [_to_world(p, base_elevation_m + item.height_mm / 1000) for p in foot]
-    faces = [(top[0], top[1], top[2]), (top[0], top[2], top[3])]
-    for i in range(4):
-        j = (i + 1) % 4
+    faces = (
+        [(top[a], top[b], top[c]) for a, b, c in _triangulate(foot)]
+        if item.sofa_geometry is not None
+        else [(top[0], top[1], top[2]), (top[0], top[2], top[3])]
+    )
+    for i in range(len(foot)):
+        j = (i + 1) % len(foot)
         faces.append((base[i], base[j], top[j]))
         faces.append((base[i], top[j], top[i]))
     for tri in faces:

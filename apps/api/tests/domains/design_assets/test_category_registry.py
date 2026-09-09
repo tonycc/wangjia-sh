@@ -20,7 +20,7 @@ from app.domains.rendering.furniture_layout import FURNITURE_CATALOG
 
 
 def test_registry_has_frozen_baseline_shape() -> None:
-    assert len(CATEGORY_REGISTRY) == 40
+    assert len(CATEGORY_REGISTRY) == 42
     assert len(CATEGORY_BY_CODE) == len(CATEGORY_REGISTRY)
     assert not validate_category_registry()
     assert tuple(CATEGORY_BY_CODE) == registry_codes()

@@ -44,6 +44,7 @@ from app.domains.rendering.placement_rules import (
     vertical_interval_mm,
 )
 from app.domains.rendering.room_openings import openings_for_room
+from app.domains.rendering.sofa_geometry import SofaGeometry
 from app.domains.rendering.supplemental_generation import (
     SUPPLEMENTAL_ROLES,
     SupplementalFurnitureInput,
@@ -211,7 +212,7 @@ def _normalize_room_key(label: str) -> str:
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 16  # 四人桌椅整组足迹 + 异常深沙发的均衡尺度上限
-RULESET_VERSION = 40  # 安装几何摘要与纯保存修订分离；旧 prepare/覆盖必须重新确认
+RULESET_VERSION = 41  # 吊柜/地毯与 L 型沙发真实轮廓；旧 prepare/覆盖需重新确认
 SOLVER_TYPE = "cp_sat_shapely"
 LAYOUT_SOLVER_VERSION = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
 
@@ -451,6 +452,7 @@ class FurnitureItem:
     seat_index: int | None = None
     dining_rule_version: str | None = None
     asset_content_version: str | None = None  # 内部覆盖锁定版本，不进入公开摆位 DTO
+    sofa_geometry: SofaGeometry | None = None
 
     def to_dict(self) -> dict:
         payload = {
@@ -484,6 +486,8 @@ class FurnitureItem:
             value = getattr(self, key)
             if value is not None:
                 payload[key] = value
+        if self.sofa_geometry is not None:
+            payload["sofa_geometry"] = self.sofa_geometry.model_dump(mode="json")
         return payload
 
 
@@ -888,6 +892,9 @@ def _resize_fixed_item_to_current_catalog(
     forbidden_geometries: list[BaseGeometry] | None = None,
 ) -> FurnitureItem:
     """保留用户摆位与朝向，但把不可编辑的模型尺寸升级到当前目录规则。"""
+    if item.sofa_geometry is not None:
+        item.sofa_geometry.validate_dimensions((item.width_mm, item.depth_mm, item.height_mm))
+        return item
     dimension_name = _dimension_name_for_item(item)
     if model_dimensions is None and (
         room_key not in _ADAPTIVE_ROOM_PROFILES or dimension_name not in FURNITURE_DIMENSIONS
@@ -1005,6 +1012,7 @@ def solve_room_layout(
     device_generation_by_slot: Mapping[str, DeviceGenerationInput] | None = None,
     dining_generation_by_slot: "Mapping[str, DiningGenerationInput] | None" = None,
     supplemental_generation_by_slot: Mapping[str, SupplementalFurnitureInput] | None = None,
+    sofa_geometry_by_slot: Mapping[str, SofaGeometry] | None = None,
 ) -> FurnitureLayout:
     """使用 CP-SAT 主求解器生成布局；失败直接抛错，不回退旧启发式算法。"""
 
@@ -1024,6 +1032,7 @@ def solve_room_layout(
         device_generation_by_slot=device_generation_by_slot,
         dining_generation_by_slot=dining_generation_by_slot,
         supplemental_generation_by_slot=supplemental_generation_by_slot,
+        sofa_geometry_by_slot=sofa_geometry_by_slot,
     )
 
 
@@ -1357,6 +1366,7 @@ class _LayoutSlot:
     supplemental: bool
     required: bool
     zone: str
+    sofa_geometry: SofaGeometry | None = None
 
 
 @dataclass(frozen=True)
@@ -1534,6 +1544,7 @@ def _solve_room_layout_cp_sat(
     device_generation_by_slot: Mapping[str, DeviceGenerationInput] | None = None,
     dining_generation_by_slot: "Mapping[str, DiningGenerationInput] | None" = None,
     supplemental_generation_by_slot: Mapping[str, SupplementalFurnitureInput] | None = None,
+    sofa_geometry_by_slot: Mapping[str, SofaGeometry] | None = None,
 ) -> FurnitureLayout:
     """Shapely 生成合法候选，CP-SAT 在全房间候选中选择总体最优组合。"""
 
@@ -1579,6 +1590,17 @@ def _solve_room_layout_cp_sat(
         catalog,
         model_dimensions_by_slot or {},
     )
+    shapes = dict(sofa_geometry_by_slot or {})
+    for slot in slots:
+        if slot.slot_id in shapes:
+            if slot.required_category != "sofa":
+                raise ValueError("沙发形状不能用于其他类别")
+    slots = [replace(
+        slot, sofa_geometry=shapes[slot.slot_id],
+        dimensions=((math.ceil(shapes[slot.slot_id].width_mm),
+                     math.ceil(shapes[slot.slot_id].depth_mm),
+                     math.ceil(shapes[slot.slot_id].height_mm)),),
+    ) if slot.slot_id in shapes else slot for slot in slots]
     supplemental = dict(supplemental_generation_by_slot or {})
     for slot_id, value in sorted(supplemental.items()):
         if slot_id != value.slot_id(room.id) or any(s.slot_id == slot_id for s in slots):
@@ -1813,7 +1835,10 @@ def _solve_room_layout_cp_sat(
     for slot in slots:
         if slot.slot_id not in fixed_input:
             continue
-        item = fixed_input[slot.slot_id]
+        item = replace(fixed_input[slot.slot_id], sofa_geometry=slot.sofa_geometry)
+        if slot.sofa_geometry is not None:
+            item = replace(item, width_mm=slot.dimensions[0][0],
+                           depth_mm=slot.dimensions[0][1], height_mm=slot.dimensions[0][2])
         facts = (placement_evidence_by_slot or {}).get(slot.slot_id)
         if facts and facts.mounting_mode == "tabletop":
             support = resolved_fixed.get(facts.support_slot_id)
@@ -1994,7 +2019,7 @@ def _solve_room_layout_cp_sat(
         *structural_geometries,
         *door_geometries,
         *bedroom_entry_geometries,
-        *fixed_geometries.values(),
+        *(g for key, g in fixed_geometries.items() if not is_floor_covering(fixed_by_slot[key])),
         *fixed_use_clearances,
     ]
     use_clearance_obstacles = [
@@ -2002,7 +2027,7 @@ def _solve_room_layout_cp_sat(
         *structural_geometries,
         *([] if shared_wet_room_circulation else door_geometries),
         *bedroom_entry_geometries,
-        *fixed_geometries.values(),
+        *(g for key, g in fixed_geometries.items() if not is_floor_covering(fixed_by_slot[key])),
     ]
     shared_circulation_obstacles = door_geometries if shared_wet_room_circulation else []
     local_kitchen = (
@@ -2016,12 +2041,30 @@ def _solve_room_layout_cp_sat(
         else None
     )
     candidates_by_slot: dict[str, list[_PlacementCandidate]] = {}
+    ordinary_obstacles = base_obstacles
     for slot in slots:
         if slot.slot_id in fixed_by_slot:
             candidates_by_slot[slot.slot_id] = []
             continue
 
         facts = (placement_evidence_by_slot or {}).get(slot.slot_id)
+        probe = _new_candidate_item(slot, slot.dimensions[0], 0, 0, 0)
+        base_obstacles = [
+            *ordinary_obstacles,
+            *(g for key, g in fixed_geometries.items()
+              if is_floor_covering(fixed_by_slot[key])
+              and _items_have_forbidden_collision(probe, fixed_by_slot[key])),
+        ]
+        if slot.required_category == "kitchen_wall_cabinet" and facts:
+            probe = _resolve_layout_item_placement(
+                _new_candidate_item(slot, slot.dimensions[0], 0, 0, 0),
+                room_id=room.id, placement_evidence_by_slot={slot.slot_id: facts},
+            )
+            base_obstacles = [
+                *wall_body_geometries, *structural_geometries, *door_geometries,
+                *(g for key, g in fixed_geometries.items()
+                  if _items_have_forbidden_collision(probe, fixed_by_slot[key])),
+            ]
         if slot.slot_id in devices and facts and facts.mounting_mode == "tabletop":
             drafts = _tabletop_device_drafts(
                 slot,
@@ -2161,7 +2204,11 @@ def _solve_room_layout_cp_sat(
                 centroid,
                 central_anchor,
                 room_geometry,
-                base_obstacles,
+                ([*wall_body_geometries, *structural_geometries, *door_geometries,
+                  *(g for key, g in fixed_geometries.items()
+                    if _category_code_for_item(fixed_by_slot[key]) not in {
+                        "sofa", "chair", "armchair", "lounge_chair", "coffee_table", "side_table",
+                    })] if slot.required_category == "rug" else base_obstacles),
                 generation_budget,
             )
         if slot.slot_id in dining:
@@ -2571,6 +2618,12 @@ def _item_polygon(item: FurnitureItem) -> Polygon:
     theta = math.radians(item.orientation_deg)
     nx, ny = math.cos(theta), math.sin(theta)
     tx, ty = -ny, nx
+    if item.sofa_geometry is not None:
+        item.sofa_geometry.validate_dimensions((item.width_mm, item.depth_mm, item.height_mm))
+        return Polygon([
+            (item.x_mm + tx * u + nx * v, item.y_mm + ty * u + ny * v)
+            for u, v in item.sofa_geometry.local_points()
+        ])
     half_width = item.width_mm / 2
     half_depth = item.depth_mm / 2
     return Polygon(
@@ -2815,7 +2868,28 @@ def _has_vertical_collision(first: FurnitureItem, second: FurnitureItem) -> bool
 def _items_have_forbidden_collision(first: FurnitureItem, second: FurnitureItem) -> bool:
     """水平足迹与竖直区间共同判断；明确台面支撑接触时允许相交。"""
 
+    if is_floor_covering(first) != is_floor_covering(second):
+        other = second if is_floor_covering(first) else first
+        if _category_is(
+            other, "sofa", "chair", "armchair", "lounge_chair", "coffee_table", "side_table",
+        ):
+            return False
     return _has_vertical_collision(first, second) and not allows_support_contact(first, second)
+
+
+def is_floor_covering(item: FurnitureItem) -> bool:
+    return (
+        _category_is(item, "rug") and 0 < item.height_mm <= 30
+        and (item.base_elevation_mm or 0) == 0
+    )
+
+
+def _clearance_can_block(owner: FurnitureItem, other: FurnitureItem) -> bool:
+    if is_floor_covering(other):
+        return False
+    if _category_is(other, "kitchen_wall_cabinet"):
+        return _has_vertical_collision(owner, other)
+    return True
 
 
 def _bounds_have_area_overlap(
@@ -3088,6 +3162,7 @@ def _new_candidate_item(
         depth_mm=dimensions[1],
         height_mm=dimensions[2],
         orientation_deg=orientation_deg,
+        sofa_geometry=slot.sofa_geometry,
     )
 
 
@@ -3699,8 +3774,20 @@ def _coffee_table_candidate_drafts(
     for dimension_rank, dimensions in enumerate(slot.dimensions):
         width, depth, _height = dimensions
         base_distance = anchor.item.depth_mm / 2 + depth / 2 + 300.0
-        for extra_rank, extra in enumerate((0.0, 200.0, 400.0)):
+        sofa_shape = anchor.item.sofa_geometry
+        lateral_center = 0.0
+        if sofa_shape is not None:
+            base_distance = -sofa_shape.depth_mm / 2 + sofa_shape.main_depth_mm + depth / 2 + 300
+            lateral_center = (
+                -sofa_shape.chaise_width_mm / 2
+                if sofa_shape.chaise_side == "left" else sofa_shape.chaise_width_mm / 2
+            )
+        extra_distances = (0.0, 200.0, 400.0)
+        if sofa_shape is not None:
+            extra_distances += (sofa_shape.depth_mm - sofa_shape.main_depth_mm,)
+        for extra_rank, extra in enumerate(extra_distances):
             for lateral_rank, lateral in enumerate((0.0, 200.0, -200.0)):
+                lateral += lateral_center
                 item = _new_candidate_item(
                     slot,
                     dimensions,
@@ -3709,6 +3796,8 @@ def _coffee_table_candidate_drafts(
                     anchor.item.orientation_deg,
                 )
                 footprint = _item_polygon(item)
+                if sofa_shape is not None and footprint.distance(anchor.footprint) < 299.0:
+                    continue
                 if not _candidate_geometry_is_valid(
                     footprint,
                     room_geometry,
@@ -4315,9 +4404,11 @@ def _candidate_conflicts(
                         continue
                     if (
                         first.use_clearance is not None
+                        and _clearance_can_block(first.item, second.item)
                         and _has_area_overlap(first.use_clearance, second.footprint)
                     ) or (
                         second.use_clearance is not None
+                        and _clearance_can_block(second.item, first.item)
                         and _has_area_overlap(second.use_clearance, first.footprint)
                     ):
                         conflicts.add((ids[0], ids[1]))
@@ -4545,9 +4636,11 @@ def _validate_cp_sat_solution(
                 )
             if (
                 first.use_clearance is not None
+                and _clearance_can_block(first.item, second.item)
                 and _has_area_overlap(first.use_clearance, second.footprint)
             ) or (
                 second.use_clearance is not None
+                and _clearance_can_block(second.item, first.item)
                 and _has_area_overlap(second.use_clearance, first.footprint)
             ):
                 raise LayoutSolverError(
@@ -5156,8 +5249,12 @@ def _item_blocks_window(
     footprint: BaseGeometry,
     window_obstacles: list[tuple[BaseGeometry, float]],
 ) -> bool:
+    top = (
+        vertical_interval_mm(item)[1]
+        if _category_is(item, "kitchen_wall_cabinet") else item.height_mm
+    )
     return any(
-        item.height_mm > sill_mm and _has_area_overlap(footprint, geometry)
+        top > sill_mm and _has_area_overlap(footprint, geometry)
         for geometry, sill_mm in window_obstacles
     )
 
@@ -5443,6 +5540,10 @@ def rebuild_fixed_items(overrides: dict | None) -> dict[str, list[FurnitureItem]
                 parent_slot_id=it.get("parent_slot_id"),
                 seat_index=it.get("seat_index"),
                 dining_rule_version=it.get("dining_rule_version"),
+                sofa_geometry=(
+                    SofaGeometry.model_validate(it["sofa_geometry"])
+                    if it.get("sofa_geometry") else None
+                ),
                 x_mm=it["x_mm"],
                 y_mm=it["y_mm"],
                 width_mm=it["width_mm"],

@@ -186,6 +186,13 @@ def resolve_placement_contract(
             message="壁挂家具底部安装高度不能为负数",
         )
         support_slot_id = None
+        if category.code == "kitchen_wall_cabinet":
+            ceiling = _finite_positive(
+                evidence.ceiling_height_mm, code="ceiling_height_unknown",
+                message="厨房吊柜缺少已确认的房间高度",
+            )
+            if base_elevation + height > ceiling:
+                raise PlacementResolutionError("ceiling_clearance_exceeded", "厨房吊柜超出房间高度")
     elif mode == "ceiling":
         ceiling_height = _finite_positive(
             evidence.ceiling_height_mm,
@@ -394,6 +401,12 @@ def _horizontal_footprint(item: FurnitureItem) -> Polygon:
     theta = math.radians(item.orientation_deg)
     normal_x, normal_y = math.cos(theta), math.sin(theta)
     tangent_x, tangent_y = -normal_y, normal_x
+    if item.sofa_geometry is not None:
+        return Polygon([
+            (item.x_mm + tangent_x * u + normal_x * v,
+             item.y_mm + tangent_y * u + normal_y * v)
+            for u, v in item.sofa_geometry.local_points()
+        ])
     half_width = item.width_mm / 2
     half_depth = item.depth_mm / 2
     return Polygon(

@@ -37,6 +37,7 @@ from app.domains.rendering.placement_snapshot import (
     placement_contract_document,
     snapshot_placement_evidence_by_slot,
 )
+from app.domains.rendering.sofa_geometry import snapshot_sofa_geometry, validate_sofa_source_records
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.rendering.supplemental_generation import snapshot_supplemental_generation
 from app.domains.rendering.viewport_contract import (
@@ -359,6 +360,10 @@ def freeze_job_scenes(
         )
     spatial_model = SpatialModelBuilder().build(source)
     try:
+        validate_sofa_source_records(
+            db_session, tenant_id=job.tenant_id,
+            records=list(preparation_snapshot.slot_bindings_json or []),
+        )
         validate_dining_source_records(
             db_session,
             tenant_id=job.tenant_id,
@@ -481,6 +486,9 @@ def freeze_job_scenes(
                 fixed_items=fixed_items or None,
                 kitchen_hint=kitchen_hint,
                 model_dimensions_by_slot=model_dimensions,
+                sofa_geometry_by_slot=snapshot_sofa_geometry(
+                    preparation_snapshot.slot_bindings_json, room_id=target_room.id,
+                ),
                 placement_evidence_by_slot=placement_evidence,
                 device_generation_by_slot=snapshot_device_generation(
                     preparation_snapshot.slot_bindings_json,

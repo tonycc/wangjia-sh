@@ -223,6 +223,8 @@ class BindingPreparationService:
                     spatial_context_hash=getattr(item, "spatial_context_hash", None),
                 )
                 record["selected_in_layout"] = slot_id in selected_slot_ids
+                sofa_shape = result.sofa_geometry_by_slot.get(slot_id)
+                record["sofa_geometry"] = sofa_shape.model_dump(mode="json") if sofa_shape else None
                 record["placement_evidence"] = placement_evidence_document(
                     result.placement_evidence_by_slot.get(slot_id)
                 )
@@ -421,6 +423,12 @@ class BindingPreparationService:
             )
         requested = self._select_rooms(spatial_model, structure_room_ids)
         try:
+            from app.domains.rendering.sofa_geometry import validate_sofa_source_records
+
+            validate_sofa_source_records(
+                self.db_session, tenant_id=tenant_id,
+                records=list(snapshot.slot_bindings_json or []),
+            )
             validate_dining_source_records(
                 self.db_session,
                 tenant_id=tenant_id,
@@ -509,6 +517,7 @@ class BindingPreparationService:
         resolved = binding.status == "resolved" and binding.design_asset_id is not None
         record: dict = {
             "slot_id": binding.slot_id,
+            "required_category": binding.required_category,
             "room_id": room_id,
             "status": "resolved" if resolved else "unresolved",
             "reason_code": None if resolved else binding.reason_code,

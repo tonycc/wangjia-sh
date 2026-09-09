@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -84,7 +85,8 @@ def seed_global_categories(db: Session) -> None:
         row = existing.get(code)
         if row is None:
             row = DesignAssetSemanticCategory(
-                id=f"semantic-category-{code}",
+                id=(str(uuid5(NAMESPACE_URL, f"semantic-category-{code}"))
+                    if len(f"semantic-category-{code}") > 36 else f"semantic-category-{code}"),
                 tenant_id=GLOBAL_TENANT_ID,
                 code=code,
             )

@@ -33,11 +33,11 @@ class _ReadOnlySession:
 def test_registry_baseline_report_exposes_mapping_and_versions() -> None:
     report = registry_baseline_report()
 
-    assert report["category_count"] == 40
+    assert report["category_count"] == 42
     assert report["registry_validation_errors"] == []
     assert report["legacy_layout_projection"]["validation_errors"] == []
     assert report["furniture_catalog_coverage"]["unmapped_names"] == []
-    assert report["registry_version"] == "semantic-layout-category-registry-v1"
+    assert report["registry_version"] == "semantic-layout-category-registry-v2"
 
 
 def test_database_audit_report_is_read_only_and_surfaces_custom_gaps() -> None:

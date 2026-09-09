@@ -14,6 +14,7 @@ SUPPLEMENTAL_ROLES = {
     "console_table": "storage",
     "display_cabinet": "storage",
     "dresser": "storage",
+    "rug": "central",
 }
 
 
@@ -31,6 +32,13 @@ class SupplementalFurnitureInput(BaseModel):
     def supported(cls, value):
         if value not in SUPPLEMENTAL_ROLES:
             raise ValueError("不支持的可选物品类别")
+        return value
+
+    @field_validator("height_mm")
+    @classmethod
+    def floor_covering_height(cls, value, info):
+        if info.data.get("category_code") == "rug" and value > 30:
+            raise ValueError("地毯厚度必须不超过 30mm，不能用类别绕过实体碰撞")
         return value
 
     def slot_id(self, room_id):

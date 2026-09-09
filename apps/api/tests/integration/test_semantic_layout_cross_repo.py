@@ -36,7 +36,9 @@ from tests.domains.test_render_job_creation import build_service
 from tests.helpers.ai_models import seed_default_ai_model
 
 
-@pytest.mark.parametrize("scenario", ["ordinary", "dining", "wall"])
+@pytest.mark.parametrize("scenario", [
+    "ordinary", "dining", "wall", "kitchen_wall_cabinet", "rug", "sofa-left", "sofa-right",
+])
 def test_miniapp_over_real_http(tmp_path, monkeypatch, scenario):
     root_value = os.environ.get("SEM_LAYOUT_MINIAPP_ROOT")
     if not root_value:
@@ -59,6 +61,21 @@ def test_miniapp_over_real_http(tmp_path, monkeypatch, scenario):
         seed_default_ai_model(db)
         if scenario == "dining":
             _seed_dining(db)
+        elif scenario.startswith("sofa-"):
+            from app.domains.design_assets.models import DesignAssetVersion
+            from tests.domains.rendering.test_sofa_and_rug import shape
+
+            asset = seed_ready_asset(
+                db, tenant_id=DEFAULT_TENANT_ID, semantic_category="sofa",
+                width_mm=2800, depth_mm=1700, height_mm=900,
+            )
+            db.get(DesignAssetVersion, asset.active_version_id).anchor_json = {
+                "sofa_v1": shape(scenario.split("-")[1]).model_dump(mode="json"),
+            }
+            db.commit()
+        elif scenario == "rug":
+            seed_ready_asset(db, tenant_id=DEFAULT_TENANT_ID, semantic_category="rug",
+                             width_mm=1800, depth_mm=1400, height_mm=10)
         else:
             seed_ready_asset(db, tenant_id=DEFAULT_TENANT_ID)
         service, _ = build_service(db)
@@ -73,11 +90,16 @@ def test_miniapp_over_real_http(tmp_path, monkeypatch, scenario):
                 {**r, "name": "餐厅", "roomType": "餐厅"} if str(r["roomId"]) == room_id else r
                 for r in snapshot.rooms
             ]
+        if scenario == "rug" or scenario.startswith("sofa-"):
+            snapshot.rooms = [
+                {**r, "name": "客厅", "roomType": "客厅"} if str(r["roomId"]) == room_id else r
+                for r in snapshot.rooms
+            ]
         snapshot.created_by_user_id = user.id
         db.commit()
-        if scenario == "wall":
+        if scenario in {"wall", "kitchen_wall_cabinet"}:
             _, _, snapshot, _, _, _ = seed_device_installation_case(
-                db, user, "wall_lamp", "wall", 0,
+                db, user, "wall_lamp" if scenario == "wall" else scenario, "wall", 0,
             )
             room_id = str(snapshot.rooms[0]["roomId"])
         snapshot_id = snapshot.id
@@ -117,6 +139,20 @@ def test_miniapp_over_real_http(tmp_path, monkeypatch, scenario):
                 row.expires_at = datetime.now(UTC) - timedelta(seconds=5)
             db.commit()
         return {"expired": True}
+
+    @app.post("/__acceptance/sofa-change")
+    def sofa_change():
+        from app.domains.design_assets.models import DesignAssetVersion
+
+        with sessions() as db:
+            for version in db.scalars(select(DesignAssetVersion)):
+                raw = (version.anchor_json or {}).get("sofa_v1")
+                if raw:
+                    version.anchor_json = {**version.anchor_json, "sofa_v1": {
+                        **raw, "chaise_side": "right" if raw["chaise_side"] == "left" else "left",
+                    }}
+            db.commit()
+        return {"changed": True}
 
     @app.get("/__acceptance/frozen")
     def frozen():

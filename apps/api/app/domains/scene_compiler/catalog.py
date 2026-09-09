@@ -204,6 +204,11 @@ def load_ready_design_assets(
                     else None
                 ),
                 dining_version_id=version_id if version_matches else None,
+                sofa_metadata=(
+                    deepcopy(version.anchor_json.get("sofa_v1"))
+                    if version_matches and isinstance(version.anchor_json, dict)
+                    else None
+                ),
             )
         )
     ready.sort(key=lambda a: (a.code, a.id))

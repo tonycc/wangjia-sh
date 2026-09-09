@@ -110,6 +110,7 @@ class ReadyDesignAsset:
     style_template_ids: tuple[str, ...] = ()
     installation_source: InstallationSource[ModelInstallationFacts] | None = None
     dining_metadata: dict | None = None
+    sofa_metadata: dict | None = None
     dining_version_id: str | None = None
 
 

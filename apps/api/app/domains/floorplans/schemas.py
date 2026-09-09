@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.domains.rendering.sofa_geometry import SofaGeometry
+
 
 class DiningIdentityFields(BaseModel):
     """可缺省的组合身份；旧单体不按名称或槽位字符串推断组合。"""
@@ -278,6 +280,7 @@ class FloorPlanCommunitySearchResult(BaseModel):
 
 # 布局读取(LI-1):求解器几何布局的对外投影,供结构图页家具图层 + 拖拽(LI-3)
 class FurnitureItemView(DiningIdentityFields):
+    sofa_geometry: SofaGeometry | None = None
     slot_id: str          # 稳定 ID(LI 覆盖用)
     name: str
     role: str

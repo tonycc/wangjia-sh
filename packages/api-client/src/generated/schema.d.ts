@@ -3931,6 +3931,7 @@ export interface components {
             seat_index?: number | null;
             /** Dining Rule Version */
             dining_rule_version?: string | null;
+            sofa_geometry?: components["schemas"]["SofaGeometry"] | null;
             /** Slot Id */
             slot_id: string;
             /** Name */
@@ -5791,6 +5792,50 @@ export interface components {
             unit?: string | null;
             /** Status */
             status?: ("active" | "discontinued") | null;
+        };
+        /** SofaGeometry */
+        SofaGeometry: {
+            /**
+             * Version
+             * @default sofa-geometry-v1
+             * @constant
+             */
+            version: "sofa-geometry-v1";
+            /**
+             * Shape
+             * @default l_shaped
+             * @constant
+             */
+            shape: "l_shaped";
+            /**
+             * Chaise Side
+             * @enum {string}
+             */
+            chaise_side: "left" | "right";
+            /** Source Ref */
+            source_ref: string;
+            /** Revision */
+            revision: string;
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /** Width Mm */
+            width_mm: number;
+            /** Depth Mm */
+            depth_mm: number;
+            /** Height Mm */
+            height_mm: number;
+            /** Main Depth Mm */
+            main_depth_mm: number;
+            /** Chaise Width Mm */
+            chaise_width_mm: number;
+            /**
+             * Default Orientation Deg
+             * @default 0
+             */
+            default_orientation_deg: number;
         };
         /** StructureLayoutResponse */
         StructureLayoutResponse: {

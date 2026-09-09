@@ -14,7 +14,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
-CATEGORY_REGISTRY_VERSION = "semantic-layout-category-registry-v1"
+CATEGORY_REGISTRY_VERSION = "semantic-layout-category-registry-v2"
 SPATIAL_VOCABULARY_VERSION = "semantic-layout-spatial-vocabulary-v1"
 
 MountingMode = Literal["floor", "wall", "ceiling", "tabletop", "composite"]
@@ -32,6 +32,7 @@ PLACEMENT_PROFILES: dict[str, str] = {
     "ceiling_mount": "天花安装规则",
     "wall_mount": "壁面安装规则",
     "floor_support": "落地支架规则",
+    "floor_covering": "地面铺设规则",
     "tabletop_support": "台面依附规则",
     "dining_set_footprint": "整组足迹规则",
     "legacy_unresolved": "历史类别待核对",
@@ -154,7 +155,7 @@ def _category(
     )
 
 
-# 39 个目标条目 + 1 个需要保留识别但不启用新自动摆放的历史条目。
+# 41 个目标条目 + 1 个需要保留识别但不启用新自动摆放的历史条目。
 # 推荐关系是可复查的基线，任务 001 完成实际来源核对后才允许被后续任务消费。
 CATEGORY_REGISTRY: tuple[CategoryDefinition, ...] = (
     _category(
@@ -563,6 +564,18 @@ CATEGORY_REGISTRY: tuple[CategoryDefinition, ...] = (
         aliases=("餐桌椅",),
         conditions=("historical_shape_evidence",),
     ),
+    _category(
+        "kitchen_wall_cabinet", "厨房吊柜", "wall_mount", ("wall",),
+        legacy_furniture_name="厨房吊柜",
+        contexts=(_context("kitchen", "storage"),),
+        conditions=("wall_support", "wall_clearance", "passage_clearance"),
+    ),
+    _category(
+        "rug", "地毯", "floor_covering", ("floor",),
+        legacy_furniture_name="地毯",
+        contexts=(_context("living", "meeting"), _context("living_dining", "meeting")),
+        conditions=("floor_support", "passage_clearance"),
+    ),
 )
 
 
@@ -682,8 +695,8 @@ def validate_category_registry() -> tuple[str, ...]:
     """返回注册表结构错误，不触碰数据库，也不修改运行时配置。"""
 
     errors: list[str] = []
-    if len(CATEGORY_REGISTRY) != 40:
-        errors.append(f"expected 40 categories, got {len(CATEGORY_REGISTRY)}")
+    if len(CATEGORY_REGISTRY) != 42:
+        errors.append(f"expected 42 categories, got {len(CATEGORY_REGISTRY)}")
     if len(CATEGORY_BY_CODE) != len(CATEGORY_REGISTRY):
         errors.append("category codes are not unique")
 

@@ -32,7 +32,7 @@ def isolated_db():
     try:
         with engine.connect() as connection, connection.begin():
             assert connection.scalar(text("SELECT version_num FROM alembic_version")) == (
-                "260907_semcat_registry"
+                "260909_wall_cabinet_rug"
             )
             with Session(connection, join_transaction_mode="create_savepoint") as db:
                 yield db
@@ -41,7 +41,10 @@ def isolated_db():
         engine.dispose()
 
 
-@pytest.mark.parametrize("code,aliases", [("desk", []), ("custom-book", ["bookshelf"])])
+@pytest.mark.parametrize("code,aliases", [
+    ("desk", []), ("custom-book", ["bookshelf"]),
+    ("rug", []), ("custom-wall-cabinet", ["kitchen_wall_cabinet"]),
+])
 def test_registry_conflict_does_not_change_global_rows(isolated_db, code, aliases):
     db = isolated_db
     db.add(DesignAssetSemanticCategory(
@@ -53,13 +56,15 @@ def test_registry_conflict_does_not_change_global_rows(isolated_db, code, aliase
     query = select(table).where(table.c.tenant_id == "*").order_by(table.c.id)
     before = list(db.execute(query))
     migration = importlib.import_module(
-        "app.db.migrations.versions.260907_semantic_category_registry"
+        "app.db.migrations.versions.260909_wall_cabinet_rug"
+        if code in {"rug", "custom-wall-cabinet"}
+        else "app.db.migrations.versions.260907_semantic_category_registry"
     )
     with Operations.context(MigrationContext.configure(db.connection())):
-        with pytest.raises(RuntimeError, match="aborted before writes"):
+        with pytest.raises(RuntimeError, match="aborted before writes|冲突"):
             migration.upgrade()
     assert list(db.execute(query)) == before
-    assert len(before) == 40
+    assert len(before) == 42
 
 
 def test_postgres_backfill_preserves_custom_and_checks_restore_version(isolated_db):

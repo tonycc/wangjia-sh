@@ -26,6 +26,7 @@ from app.domains.rendering.furniture_model_dimensions import (
     oriented_model_dimensions,
 )
 from app.domains.rendering.placement_rules import PlacementEvidence, PlacementResolutionError
+from app.domains.rendering.sofa_geometry import SofaGeometry
 from app.domains.rendering.supplemental_generation import SupplementalFurnitureInput
 from app.domains.scene_compiler.assets import ReadyDesignAsset, resolve_slot_binding
 from app.domains.scene_compiler.binding_context import BindingResolverContextV2
@@ -46,6 +47,7 @@ class ModelAwareLayoutResult:
 
     layout: FurnitureLayout
     bindings_by_slot: dict[str, DesignAssetBinding]
+    sofa_geometry_by_slot: dict[str, SofaGeometry] = field(default_factory=dict)
     placement_evidence_by_slot: dict[str, PlacementEvidence] = field(default_factory=dict)
     installation_sources_by_slot: dict[str, dict] = field(default_factory=dict)
     placement_geometry_hash: str | None = None
@@ -317,6 +319,37 @@ def _solve_model_aware_room_layout_once(
             )
         bindings_by_slot[slot_id] = binding
     solve_kwargs["dining_generation_by_slot"] = dining
+    def sofa_shapes():
+        shapes = {}
+        for slot, binding in bindings_by_slot.items():
+            asset = next((a for a in ready_assets if a.id == binding.design_asset_id), None)
+            if asset is None or asset.sofa_metadata is None:
+                continue
+            try:
+                if binding.required_category != "sofa":
+                    raise ValueError("非沙发资产不得使用沙发形状数据")
+                shape = SofaGeometry.model_validate(asset.sofa_metadata)
+                dimensions = binding_model_dimensions(binding)
+                aligned = (
+                    align_model_dimensions_to_category("沙发", dimensions)[0]
+                    if dimensions else None
+                )
+                shape.validate_dimensions(aligned, binding.default_orientation_deg)
+                shapes[slot] = shape
+            except ValueError as exc:
+                raise LayoutSolverError(
+                    "LAYOUT_SOFA_GEOMETRY_INVALID", str(exc), room_id=room.id,
+                ) from exc
+        for fixed in fixed_items or []:
+            binding = bindings_by_slot.get(fixed.slot_id)
+            if binding and binding.required_category == "sofa" and fixed.asset_id is not None:
+                if fixed.sofa_geometry != shapes.get(fixed.slot_id):
+                    raise LayoutSolverError(
+                        "LAYOUT_FIXED_ASSET_STALE",
+                        "已保存沙发形状资料已变化，请重新确认布局", room_id=room.id,
+                    )
+        return shapes
+    solve_kwargs["sofa_geometry_by_slot"] = sofa_shapes()
     _validate_fixed_bindings(fixed_items, bindings_by_slot, room.id)
     layout = solve_room_layout(
         room,
@@ -356,6 +389,7 @@ def _solve_model_aware_room_layout_once(
         if not dimensions_added:
             break
 
+        solve_kwargs["sofa_geometry_by_slot"] = sofa_shapes()
         layout = solve_room_layout(
             room,
             structure_hash,
@@ -422,6 +456,7 @@ def _solve_model_aware_room_layout_once(
     return ModelAwareLayoutResult(
         layout=_attach_bound_assets(layout, bindings_by_slot),
         bindings_by_slot=bindings_by_slot,
+        sofa_geometry_by_slot=dict(solve_kwargs.get("sofa_geometry_by_slot") or {}),
         # 首轮未选入的候选也可能消费过安装输入；重放不能丢掉它们。
         placement_evidence_by_slot=combined_evidence,
         installation_sources_by_slot=sources,

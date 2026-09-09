@@ -11,6 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.domains.floorplans.schemas import DiningIdentityFields, validate_dining_members
+from app.domains.rendering.sofa_geometry import SofaGeometry
 
 SCHEMA_VERSION: Literal[1] = 1
 CANONICAL_RULES_VERSION = "scene-canonical-v1"
@@ -165,6 +166,7 @@ class FurnitureResolutionStatus(StrEnum):
 
 
 class FurnitureInstance(DiningIdentityFields):
+    sofa_geometry: SofaGeometry | None = None
     model_config = ConfigDict(extra="forbid")
 
     slot_id: str
