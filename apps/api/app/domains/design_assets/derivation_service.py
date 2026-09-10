@@ -40,6 +40,7 @@ from app.domains.design_assets.derivation import (
     write_derivation_request,
 )
 from app.domains.design_assets.models import (
+    DesignAsset,
     DesignAssetArtifact,
     DesignAssetDerivationJob,
     DesignAssetValidationReport,
@@ -88,6 +89,7 @@ class _ClaimedJob:
     source_format: str
     profile_version: str
     profile_hash: str
+    generate_plan_top: bool = False
 
 
 class DesignAssetDerivationService:
@@ -152,6 +154,7 @@ class DesignAssetDerivationService:
                     source_content_hash=claimed.source_content_hash,
                     source_file=source_file,
                     output_directory=output,
+                    generate_plan_top=claimed.generate_plan_top,
                 )
                 request_path = write_derivation_request(workspace / "request.json", request)
                 self._set_stage(job_id, "converting")
@@ -266,6 +269,12 @@ class DesignAssetDerivationService:
             source_format=version.source_format,
             profile_version=job.profile_version,
             profile_hash=job.profile_hash,
+            generate_plan_top=(
+                self.db.scalar(select(DesignAsset.semantic_category).where(
+                    DesignAsset.id == job.design_asset_id,
+                    DesignAsset.tenant_id == job.tenant_id,
+                )) == "dining_set"
+            ),
         )
         self.db.commit()
         return claimed, "processing"

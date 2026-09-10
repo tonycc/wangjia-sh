@@ -1137,6 +1137,7 @@ class FloorPlanService:
                     walls=model.walls,
                     structural_elements=model.structural_elements,
                     check_furniture_conflicts=True,
+                    openings=model.openings,
                     deferred_dining_pairs=frozenset(
                         frozenset((table.slot_id, chair.slot_id))
                         for table in current_items

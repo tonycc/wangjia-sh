@@ -28,7 +28,7 @@ from converter_protocol import (  # noqa: E402 - Blender script directory is exp
     write_manifest,
 )
 
-CONVERTER_VERSION = "fbx-obj-derivation-v4"
+CONVERTER_VERSION = "fbx-obj-derivation-v5"
 OPTIMIZER_VERSION = "blender-mobile-budget-v3"
 CANONICAL_TEXTURE_EDGE = 4096
 MIN_TEXTURE_EDGE = 128
@@ -70,6 +70,10 @@ def main() -> None:
     appearance_directory = request.output_directory / "appearance"
     appearance_directory.mkdir(mode=0o700)
     for variant, direction in APPEARANCE_VARIANTS:
+        # 套组保留四张外观图预算，后视图改为无透视、透明的真实俯视图。
+        plan_top = request.document.get("generate_plan_top") is True and variant == "back"
+        if plan_top:
+            variant, direction = "top", Vector((0.0, 0.0, 1.0))
         path = appearance_directory / f"{variant}.webp"
         _render_view(
             path,
@@ -79,8 +83,8 @@ def main() -> None:
             max_bytes=_required_int(
                 request.profiles["appearance_ref"], "max_byte_size"
             ),
-            orthographic=False,
-            transparent=False,
+            orthographic=plan_top,
+            transparent=plan_top,
         )
         artifacts.append(_image_artifact(request, "appearance_ref", variant, path))
 
@@ -596,7 +600,8 @@ def _render_view(
     camera_data.clip_start = max(min(radius * 0.001, camera_distance * 0.01), 0.0001)
     camera_data.clip_end = max(camera_distance + radius * 4.0, 10.0)
     if orthographic:
-        camera_data.ortho_scale = max(dimensions.x, dimensions.y, 0.1) * 1.25
+        # 方形画布无额外留白；2D 消费端按包围盒长边缩放，不拉伸模型。
+        camera_data.ortho_scale = max(dimensions.x, dimensions.y, 0.1)
     else:
         camera_data.lens = 58
     try:

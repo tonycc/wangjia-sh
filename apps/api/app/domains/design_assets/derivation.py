@@ -71,6 +71,7 @@ class DerivationRequestV1(BaseModel):
     profile_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     profile: dict[str, Any]
     canonical_frame: CanonicalFrameRequest = Field(default_factory=CanonicalFrameRequest)
+    generate_plan_top: bool = False
 
 
 class CanonicalBounds(BaseModel):
@@ -212,6 +213,7 @@ def build_derivation_request(
     source_content_hash: str,
     source_file: Path,
     output_directory: Path,
+    generate_plan_top: bool = False,
 ) -> DerivationRequestV1:
     source = _require_regular_file(source_file, code="DERIVATION_SOURCE_UNSAFE")
     if output_directory.is_symlink():
@@ -231,6 +233,7 @@ def build_derivation_request(
         profile_version=DERIVATION_PROFILE_VERSION,
         profile_hash=derivation_profile_hash(),
         profile=derivation_profile_document(),
+        generate_plan_top=generate_plan_top,
     )
 
 

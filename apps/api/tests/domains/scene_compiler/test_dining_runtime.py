@@ -18,9 +18,13 @@ from app.domains.scene_compiler.binding_context import BindingResolverContextV2
 from app.domains.scene_compiler.dining_runtime import (
     DiningMetadata,
     dining_source_document,
-    prepare_dining_generation,
     validate_dining_source_records,
 )
+from app.domains.scene_compiler.dining_runtime import (
+    _prepare_legacy_independent_dining as prepare_dining_generation,
+)
+
+# 原独立餐组算法继续单独回归；新生产策略由 test_dining_set_runtime 覆盖。
 
 
 @pytest.mark.parametrize("reviewed", [1, "true", False, None, "unknown", "missing"])

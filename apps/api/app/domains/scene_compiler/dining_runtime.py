@@ -1,4 +1,4 @@
-"""版本化餐组资料到生产输入；只读、确定性、有界，不隐式回退完整套组。"""
+"""新布局选完整餐组，历史独立餐组继续使用版本化审核资料。"""
 
 from __future__ import annotations
 
@@ -130,7 +130,12 @@ def _metadata(asset):
 
 def dining_source_document(asset) -> dict:
     """摘要包含完整原始 metadata（含显式 null），以及原始尺寸/默认朝向。"""
-    _metadata(asset)
+    # 已有审核资料仍按原合同校验，保证历史冻结摘要不变。
+    derived_set = asset.semantic_category == "dining_set" and asset.dining_metadata is None
+    if derived_set:
+        _validate_derived_set(asset)
+    else:
+        _metadata(asset)
     document = {
         "asset_id": asset.id,
         "version_id": asset.dining_version_id,
@@ -138,7 +143,24 @@ def dining_source_document(asset) -> dict:
         "model_dimensions": [float(asset.width_mm), float(asset.depth_mm), float(asset.height_mm)],
         "metadata": deepcopy(asset.dining_metadata),
     }
+    if derived_set:
+        document["derived_set"] = {
+            "version": "dining-set-bounds-v1",
+            "content_version": asset.content_version,
+            "derivation_job_id": asset.derivation_job_id,
+        }
     return {**document, "content_hash": hashlib.sha256(_json(document).encode()).hexdigest()}
+
+
+def _validate_derived_set(asset) -> None:
+    """只确认整组自动派生来源，不生成内部几何的人工审核声明。"""
+    if (
+        asset.semantic_category != "dining_set"
+        or not asset.dining_version_id
+        or not asset.derivation_job_id
+    ):
+        raise ValueError("组合餐组缺少同版本派生来源")
+    _dimensions(asset, "餐桌椅组合")
 
 
 def _dimensions(asset, name):
@@ -156,13 +178,14 @@ def _dimensions(asset, name):
     return tuple(math.ceil(value) for value in dimensions)
 
 
-def prepare_dining_generation(
+def _prepare_legacy_independent_dining(
     room,
     ready_assets,
     context,
     room_label=None,
     fixed_items=None,
     excluded_pairs: dict[str, set[tuple[str, str]]] | None = None,
+    allowed_slots: set[str] | None = None,
 ):
     """完整生成目录保留 unavailable 桌；全部椅身份保留供最终 solver 选择。
 
@@ -190,6 +213,8 @@ def prepare_dining_generation(
 
     for slot, table in sorted(catalog.items()):
         if table.required_category != "dining_table":
+            continue
+        if allowed_slots is not None and slot not in allowed_slots:
             continue
         descriptors[slot] = DiningGenerationInput(
             mode="unavailable",
@@ -318,6 +343,74 @@ def prepare_dining_generation(
             member_slot = dining_chair_slot_id(group_id, index)
             bindings[member_slot] = cb.model_copy(update={"slot_id": member_slot})
             sources[member_slot] = deepcopy(source)
+    return descriptors, bindings, sources
+
+
+def prepare_dining_generation(room, ready_assets, context, room_label=None,
+                              fixed_items=None, excluded_pairs=None):
+    """新布局只选完整套组；已固定独立餐组继续使用历史审核关系。"""
+    from app.domains.rendering.furniture_layout import layout_generation_catalog
+    from app.domains.scene_compiler.assets import resolve_slot_binding
+
+    fixed = {i.slot_id: i for i in fixed_items or []}
+    legacy_slots = {
+        i.slot_id for i in fixed.values()
+        if i.required_category == "dining_table" and i.group_id
+    }
+    legacy_result = ({}, {}, {})
+    if legacy_slots:
+        legacy_result = _prepare_legacy_independent_dining(
+            room, ready_assets, context, room_label, fixed_items, excluded_pairs,
+            allowed_slots=legacy_slots,
+        )
+    descriptors, bindings, sources = {}, {}, {}
+    for slot, table in layout_generation_catalog(room, room_label).items():
+        if table.required_category != "dining_table":
+            continue
+        if slot in legacy_slots:
+            for result, old in zip((descriptors, bindings, sources), legacy_result, strict=True):
+                if slot in old:
+                    result[slot] = old[slot]
+            # 餐椅绑定由历史餐组函数按稳定成员身份生成。
+            for key, value in legacy_result[1].items():
+                if key not in legacy_result[0]:
+                    bindings[key] = value
+            for key, value in legacy_result[2].items():
+                if key not in legacy_result[0]:
+                    sources[key] = value
+            continue
+        descriptors[slot] = DiningGenerationInput(
+            mode="unavailable", reason_code="dining_set_model_unavailable",
+        )
+        pool = []
+        for asset in ready_assets:
+            if asset.semantic_category != "dining_set":
+                continue
+            if fixed.get(slot) and fixed[slot].asset_id != asset.id:
+                continue
+            try:
+                _validate_derived_set(asset)
+                dining_source_document(asset)
+                dimensions = _dimensions(asset, "餐桌椅组合")
+            except (ValueError, TypeError, OverflowError):
+                continue
+            pool.append((asset, dimensions))
+        if not pool:
+            continue
+        _, dims = min(pool, key=lambda p: (p[0].code, p[0].id))
+        binding = resolve_slot_binding(
+            slot_id=slot, name="餐桌椅组合", role=table.role, asset_id=None,
+            required_category="dining_set", width_mm=dims[0], depth_mm=dims[1], height_mm=dims[2],
+            room_type=room.room_type or room.name or "", ready_assets=[a for a, _ in pool],
+            context=context,
+        )
+        if binding.status != "resolved":
+            continue
+        asset, dims = next(p for p in pool if p[0].id == binding.design_asset_id)
+        descriptors[slot] = DiningGenerationInput(mode="complete_set", table_dimensions=dims)
+        bindings[slot] = binding
+        sources[slot] = {"version": "dining-sources-v1", "table": dining_source_document(asset),
+                         "chair": None}
     return descriptors, bindings, sources
 
 

@@ -84,6 +84,21 @@ def test_appearance_ref_picks_front_variant_only(db_session) -> None:
     assert artifacts["preview_lod1"].variant == "default"
 
 
+@pytest.mark.parametrize("category", ["dining_set", "sofa"])
+def test_only_complete_dining_set_exposes_top_as_plan(db_session, category):
+    asset = seed_ready_asset(db_session, tenant_id="system_default")
+    asset.semantic_category = category
+    top = _appearance_ref(
+        asset_id=asset.id, version_id=asset.active_version_id,
+        job_id=f"job-{asset.id}", tenant_id="system_default", variant="top",
+    )
+    db_session.add(top)
+    db_session.commit()
+    artifacts = resolve_active_artifacts(db_session, asset)
+    assert (artifacts.get("plan_2d") is top) == (category == "dining_set")
+    assert "appearance_ref" not in artifacts
+
+
 def test_appearance_ref_absent_when_no_front_variant(db_session) -> None:
     asset = seed_ready_asset(db_session, tenant_id="system_default")
     version_id = asset.active_version_id

@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from shapely import get_coordinates
 from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
@@ -212,7 +213,7 @@ def _normalize_room_key(label: str) -> str:
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 16  # 四人桌椅整组足迹 + 异常深沙发的均衡尺度上限
-RULESET_VERSION = 41  # 吊柜/地毯与 L 型沙发真实轮廓；旧 prepare/覆盖需重新确认
+RULESET_VERSION = 43  # 推拉开口通行区不叠加平开回转；旧 prepare/覆盖需重新确认
 SOLVER_TYPE = "cp_sat_shapely"
 LAYOUT_SOLVER_VERSION = f"solver-s{SCHEMA_VERSION}-c{CATALOG_VERSION}-r{RULESET_VERSION}"
 
@@ -1302,6 +1303,9 @@ _TV_MAX_CENTER_DISTANCE_MM = 7000.0
 _DINING_CLEARANCE_MM = 700.0
 _COMPACT_BED_WARDROBE_CLEARANCE_MM = 300.0
 _DINING_USE_CLEARANCE_MM = 450.0
+# 整套已包含椅子占地；仅向外保留使用空间，不推断内部座位或桌腿。
+_DINING_SET_PERIMETER_CLEARANCE_MM = _DINING_USE_CLEARANCE_MM
+_DINING_ROOT_CATEGORIES = frozenset({"dining_table", "dining_set"})
 # 候选点与门区/房间边界来自不同的离散采样和供应商浮点坐标。使用净空理论上
 # 恰好贴边时，旋转误差或约 1 mm 的采样差会把合法方案误判为越界/占门。这里只
 # 收缩“使用净空”2 mm；家具实体、墙体和家具间碰撞仍按原始几何严格校验。
@@ -1309,6 +1313,8 @@ _USE_CLEARANCE_LINEAR_TOLERANCE_MM = 2.0
 # 厨房邻近是餐区的主功能目标；靠墙只作为次级偏好。餐桌每靠近厨房 1 m
 # 获得 100 万分，足以避免求解器为了多放一件补充家具把餐区交换到会客区远端。
 _DINING_KITCHEN_PROXIMITY_SCORE_PER_MM = 1000
+# 完整餐组的厨房邻近优先于额外餐边柜数量；不改变历史独立组的评分。
+_DINING_SET_KITCHEN_PROXIMITY_SCORE_PER_MM = 4000
 _DINING_WALL_PREFERENCE_SCORE = 700_000
 _DINING_ZONE_SEARCH_RADIUS_MM = 2400
 _DINING_MAX_NEARBY_WALLS = 4
@@ -1992,6 +1998,13 @@ def _solve_room_layout_cp_sat(
     ]
     fixed_use_clearances.extend(fixed_dining_clearances)
     for slot_id, item in fixed_by_slot.items():
+        if _category_is(item, "dining_set") and any(
+            _sofa_dining_pair_is_too_close(item, other, room_key=room_key)
+            for other in fixed_by_slot.values() if other.slot_id != slot_id
+        ):
+            raise LayoutSolverError(
+                "LAYOUT_DINING_UNRESOLVED", "固定餐组侵入会客区，请调整后重试", room_id=room.id,
+            )
         if not _category_is(item, "desk"):
             continue
         clearance = _item_use_clearance(item, fixed_geometries[slot_id])
@@ -2119,7 +2132,7 @@ def _solve_room_layout_cp_sat(
                 base_obstacles,
                 generation_budget,
             )
-        elif slot.required_category == "dining_table":
+        elif slot.required_category in _DINING_ROOT_CATEGORIES:
             preferred_point = _central_layout_anchor(
                 centroid,
                 local_kitchen,
@@ -2163,6 +2176,13 @@ def _solve_room_layout_cp_sat(
                 if local_kitchen is not None or slot.slot_id in dining
                 else []
             )
+            if slot.required_category == "dining_set" and not wall_drafts and not central_drafts:
+                # 厨房邻近区域可能被多处门洞占满；在同一有界采样预算下扩大搜索，
+                # 不因局部餐区无候选而遗漏房间其余合法位置，也不降低净空。
+                central_drafts = _dining_set_grid_drafts(
+                    slot, walls, centroid, centroid, room_geometry, base_obstacles,
+                    generation_budget, proximity_point=local_kitchen,
+                )
             drafts = _score_dining_zone_drafts(
                 [*wall_drafts, *central_drafts],
                 local_kitchen,
@@ -2273,7 +2293,7 @@ def _solve_room_layout_cp_sat(
     dependent_slot_requirements: set[tuple[str, str]] = set()
     dining_group_requirement: tuple[str, str] | None = None
     dining_table_slot = next(
-        (slot for slot in slots if slot.required_category == "dining_table"), None
+        (slot for slot in slots if slot.required_category in _DINING_ROOT_CATEGORIES), None
     )
     sideboard_slot = next((slot for slot in slots if slot.required_category == "sideboard"), None)
     if dining_table_slot is not None and sideboard_slot is not None:
@@ -2457,6 +2477,10 @@ def _resolved_target_coverage(
     desired = _MINIMUM_SELECTED_COVERAGE.get(room_key, 0.0)
     if desired <= 0 or room_area_mm2 <= 0:
         return 0.0
+    if any(slot.required_category == "dining_set" for slot in slots):
+        # 成套餐区以完整功能为底线，不把额外餐边柜的面积变成硬填充指标，
+        # 否则厨房附近的合法餐区会为容纳第二只柜子而被迫让位到房间中央。
+        slots = [slot for slot in slots if slot.required or slot.slot_id in fixed_by_slot]
     theoretical_area_mm2 = 0
     for slot in slots:
         fixed = fixed_by_slot.get(slot.slot_id)
@@ -2788,10 +2812,12 @@ def _item_use_clearance(
     """返回不允许其它家具侵入的使用净空；不同净空之间允许共享通道。"""
 
     category_code = _category_code_for_item(item)
+    if category_code == "dining_set":
+        return footprint.buffer(_DINING_SET_PERIMETER_CLEARANCE_MM, join_style="mitre")
     if category_code == "desk":
         # 复用既有通行深度作为保守软件基线，不宣称实模人体工学验收。
         return _front_clearance_polygon(item, _DOOR_CLEARANCE_MM)
-    if item.group_id and category_code in {"dining_table", "dining_chair", "dining_set"}:
+    if item.group_id and category_code in {"dining_table", "dining_chair"}:
         # 独立成员的净空由已审核座位几何产生，不沿用旧整组占地的固定净空。
         return None
     if category_code == "dining_table":
@@ -2943,6 +2969,19 @@ def _tv_sideboard_pair_is_too_close(
     return first_footprint.distance(second_footprint) < _TV_SIDEBOARD_MIN_CLEARANCE_MM
 
 
+def _sofa_dining_pair_is_too_close(
+    first: FurnitureItem, second: FurnitureItem, *, room_key: str,
+) -> bool:
+    categories = {_category_code_for_item(first), _category_code_for_item(second)}
+    if room_key != "客餐厅" or "sofa" not in categories or not categories & _DINING_ROOT_CATEGORIES:
+        return False
+    minimum_distance = max(
+        _LIVING_DINING_MIN_ZONE_DISTANCE_MM,
+        first.depth_mm / 2 + second.depth_mm / 2 + _DINING_CLEARANCE_MM,
+    )
+    return math.dist((first.x_mm, first.y_mm), (second.x_mm, second.y_mm)) < minimum_distance
+
+
 def _living_composition_pair_is_invalid(
     first_item: FurnitureItem,
     first_footprint: BaseGeometry,
@@ -2952,6 +2991,11 @@ def _living_composition_pair_is_invalid(
     room_key: str,
     area_m2: float,
 ) -> bool:
+    if (
+        "dining_set" in {_category_code_for_item(first_item), _category_code_for_item(second_item)}
+        and _sofa_dining_pair_is_too_close(first_item, second_item, room_key=room_key)
+    ):
+        return True
     return _sofa_sideboard_pair_is_too_close(
         first_item,
         first_footprint,
@@ -3017,18 +3061,8 @@ def _candidates_violate_functional_relation(
         area_m2=area_m2,
     ):
         return True
-    if room_key == "客餐厅" and categories == {"sofa", "dining_table"}:
-        minimum_distance = max(
-            _LIVING_DINING_MIN_ZONE_DISTANCE_MM,
-            first.item.depth_mm / 2 + second.item.depth_mm / 2 + _DINING_CLEARANCE_MM,
-        )
-        return (
-            math.dist(
-                (first.item.x_mm, first.item.y_mm),
-                (second.item.x_mm, second.item.y_mm),
-            )
-            < minimum_distance
-        )
+    if _sofa_dining_pair_is_too_close(first.item, second.item, room_key=room_key):
+        return True
     if categories in ({"bed", "wardrobe"}, {"children_bed", "wardrobe"}):
         # 约 7.5 ㎡以下的小卧室采用 300 mm 紧凑通道；标准卧室仍由衣柜
         # 500 mm 正面操作净空约束。这里不允许实体相交，仅降低紧凑房的通道下限。
@@ -3067,6 +3101,13 @@ def _candidate_geometry_is_valid(
         )
         for obstacle in obstacles
     )
+
+
+def _generation_footprint(item: FurnitureItem, footprint: BaseGeometry) -> BaseGeometry:
+    # 在有界候选池截断之前排除缺净空的整套方案，避免它们挤掉真正可用的餐区位置。
+    if _category_is(item, "dining_set"):
+        return _use_clearance_for_validation(_item_use_clearance(item, footprint))
+    return footprint
 
 
 def _filter_drafts_by_use_clearance(
@@ -3271,7 +3312,7 @@ def _wall_candidate_drafts(
                 rank[wall_index],
             ),
         )
-    elif slot.required_category == "dining_table":
+    elif slot.required_category in _DINING_ROOT_CATEGORIES:
         rank = {wall_index: index for index, wall_index in enumerate(wall_order)}
         wall_order = sorted(
             wall_order,
@@ -3301,6 +3342,8 @@ def _wall_candidate_drafts(
                 wall_surface_insets[wall_index] if wall_surface_insets is not None else None
             )
             wall_gap_mm = _resolved_wall_surface_inset(slot.required_category, surface_inset)
+            if slot.required_category == "dining_set":
+                wall_gap_mm += _DINING_SET_PERIMETER_CLEARANCE_MM
             orientation = math.degrees(math.atan2(ny, nx))
             projected = (preferred_point[0] - a[0]) * dx + (preferred_point[1] - a[1]) * dy
             for along_rank, along in enumerate(
@@ -3310,7 +3353,11 @@ def _wall_candidate_drafts(
                     projected,
                     # 紧凑厨卫设备常需贴角组合；墙端余量用于床、沙发和柜体，
                     # 防止其线稿/实体压到相邻墙转角，不挤占设备位。
-                    end_clearance_mm=(0.0 if slot.role == "fixture" else _WALL_END_CLEARANCE_MM),
+                    end_clearance_mm=(
+                        _DINING_SET_PERIMETER_CLEARANCE_MM + _WALL_END_CLEARANCE_MM
+                        if slot.required_category == "dining_set"
+                        else (0.0 if slot.role == "fixture" else _WALL_END_CLEARANCE_MM)
+                    ),
                 )
             ):
                 wall_point = (a[0] + dx * along, a[1] + dy * along)
@@ -3323,7 +3370,7 @@ def _wall_candidate_drafts(
                 )
                 footprint = _item_polygon(item)
                 if not _candidate_geometry_is_valid(
-                    footprint,
+                    _generation_footprint(item, footprint),
                     room_geometry,
                     obstacles,
                     budget,
@@ -3430,7 +3477,7 @@ def _central_candidate_drafts(
                     )
                     footprint = _item_polygon(item)
                     if not _candidate_geometry_is_valid(
-                        footprint,
+                        _generation_footprint(item, footprint),
                         room_geometry,
                         obstacles,
                         budget,
@@ -3464,6 +3511,80 @@ def _central_candidate_drafts(
             )
         )
     return drafts
+
+
+def _dining_set_grid_drafts(
+    slot: _LayoutSlot,
+    walls: list,
+    centroid: tuple[float, float],
+    anchor: tuple[float, float],
+    room_geometry: BaseGeometry,
+    obstacles: list[BaseGeometry],
+    budget: _CandidateGenerationBudget,
+    *,
+    proximity_point: tuple[float, float] | None,
+) -> list[_CandidateDraft]:
+    """墙向网格结合边界接触点，覆盖窄于步长的空隙，最多 64×64×2 个候选。"""
+    a, b = max(walls, key=lambda wall: math.dist(*wall))
+    length = math.dist(a, b)
+    tx, ty = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    nx, ny = -ty, tx
+    coordinates = get_coordinates(room_geometry)
+    us = [x * tx + y * ty for x, y in coordinates]
+    vs = [x * nx + y * ny for x, y in coordinates]
+    # 包含凹多边形及内环顶点，不能用凸包抹掉障碍物之间的可用空间。
+    boundaries = get_coordinates([room_geometry, *obstacles])
+    boundary_us = [x * tx + y * ty for x, y in boundaries]
+    boundary_vs = [x * nx + y * ny for x, y in boundaries]
+    preferred = proximity_point or anchor
+
+    def samples(values, boundary_values, half_extent, preferred_value):
+        low, high = min(values) + half_extent, max(values) - half_extent
+        if low > high:
+            return []
+        contacts = {
+            round(value + offset, 6)
+            for value in boundary_values
+            for offset in (-half_extent, half_extent)
+            if low <= value + offset <= high
+        }
+        contacts.update((low, high, max(low, min(high, preferred_value))))
+        contacts = sorted(contacts, key=lambda value: (abs(value - preferred_value), value))[:64]
+        remaining = 64 - len(contacts)
+        count = min(remaining, max(2, math.ceil((high - low) / _CP_CANDIDATE_STEP_MM) + 1))
+        uniform = (
+            [low + (high - low) * index / (count - 1) for index in range(count)]
+            if count > 1 else [(low + high) / 2] if count else []
+        )
+        return sorted(set(contacts).union(uniform))
+
+    theta = math.degrees(math.atan2(ny, nx))
+    drafts = []
+    width, depth, _height = slot.dimensions[0]
+    for orientation, u_span, v_span in ((theta, width, depth), (theta + 90, depth, width)):
+        u_samples = samples(
+            us, boundary_us, u_span / 2 + _DINING_SET_PERIMETER_CLEARANCE_MM,
+            preferred[0] * tx + preferred[1] * ty,
+        )
+        v_samples = samples(
+            vs, boundary_vs, v_span / 2 + _DINING_SET_PERIMETER_CLEARANCE_MM,
+            preferred[0] * nx + preferred[1] * ny,
+        )
+        for u in u_samples:
+            for v in v_samples:
+                x, y = u * tx + v * nx, u * ty + v * ny
+                item = _new_candidate_item(slot, slot.dimensions[0], x, y, orientation)
+                footprint = _item_polygon(item)
+                if not _candidate_geometry_is_valid(
+                    _generation_footprint(item, footprint), room_geometry, obstacles, budget,
+                ):
+                    continue
+                drafts.append(_CandidateDraft(
+                    item, footprint,
+                    _slot_presence_score(slot) + _dimension_score(slot, 0)
+                    - int(math.dist((x, y), proximity_point or anchor) * 10),
+                ))
+    return _spatially_diverse_drafts(drafts, _CP_MAX_ANCHOR_CANDIDATES)
 
 
 def _score_dining_zone_drafts(
@@ -3506,7 +3627,11 @@ def _score_dining_zone_drafts(
             draft,
             score=(
                 draft.score
-                + int((farthest_distance - distance) * _DINING_KITCHEN_PROXIMITY_SCORE_PER_MM)
+                + int((farthest_distance - distance) * (
+                    _DINING_SET_KITCHEN_PROXIMITY_SCORE_PER_MM
+                    if _category_is(draft.item, "dining_set")
+                    else _DINING_KITCHEN_PROXIMITY_SCORE_PER_MM
+                ))
                 + (_DINING_WALL_PREFERENCE_SCORE if draft.wall_aligned else 0)
                 + pair_score
             ),
@@ -3526,7 +3651,7 @@ def _dependent_anchor_choices(
         "nightstand": {"bed", "children_bed"},
         "tv_stand": {"sofa"},
         "coffee_table": {"sofa"},
-        "sideboard": {"dining_table"},
+        "sideboard": _DINING_ROOT_CATEGORIES,
         "chair": {"sofa"},
     }
     if slot.required_category == "chair" and slot.zone != "living":
@@ -4133,7 +4258,7 @@ def _finalize_slot_candidates(
         existing = unique.get(key)
         if existing is None or draft.score > existing.score:
             unique[key] = draft
-    if slot.required_category in {"sofa", "bed", "children_bed", "dining_table"}:
+    if slot.required_category in {"sofa", "bed", "children_bed", *_DINING_ROOT_CATEGORIES}:
         limit = _CP_MAX_ANCHOR_CANDIDATES
     elif slot.required_category in {"nightstand", "tv_stand", "coffee_table", "sideboard", "chair"}:
         limit = _CP_MAX_DEPENDENT_CANDIDATES
@@ -4158,6 +4283,8 @@ def _finalize_slot_candidates(
         ordered = _round_robin_dependent_drafts(list(unique.values()), limit)
     elif slot.required_category in {"nightstand", "tv_stand", "coffee_table", "sideboard", "chair"}:
         ordered = _round_robin_dependent_drafts(list(unique.values()), limit)
+    elif slot.required_category == "dining_set":
+        ordered = _spatially_diverse_drafts(list(unique.values()), limit)
     elif slot.required and len(slot.dimensions) > 1:
         ordered = _dimension_diverse_drafts(
             slot,
@@ -4193,14 +4320,19 @@ def _dining_candidate_drafts(
     from app.domains.rendering.dining_seating import seating_variants
 
     if descriptor.mode == "complete_set":
-        return [
-            draft
-            for draft in drafts
+        result = []
+        for draft in drafts:
+            clearance = _item_use_clearance(draft.item, draft.footprint)
             if (
-                _candidate_geometry_is_valid(draft.footprint, room_geometry, obstacles, budget)
+                clearance is not None
+                and _candidate_geometry_is_valid(draft.footprint, room_geometry, obstacles, budget)
+                and _candidate_geometry_is_valid(
+                    _use_clearance_for_validation(clearance), room_geometry, obstacles, budget,
+                )
                 and not _item_blocks_window(draft.item, draft.footprint, window_obstacles)
-            )
-        ]
+            ):
+                result.append(replace(draft, dining_clearance=clearance))
+        return result
     if descriptor.mode == "unavailable":
         return []
     result = []
@@ -5316,6 +5448,21 @@ def _door_clearance_geometry(
 
     a, b = op["a"], op["b"]
     nx, ny = _inward_normal(wall[0], wall[1], centroid, room_geometry)
+    if op.get("kind") == "opening" or op.get("subtype") == "door:4":
+        # 与二维/三维开口类型合同一致：推拉门及无门扇开口没有平开回转半径。
+        # 保留通行深度；侧向余量只沿开口切线增加，不能再次扩张进深。
+        length = math.dist(a, b)
+        if length > _CP_AREA_EPSILON:
+            tx, ty = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+            start = (a[0] - tx * _DOOR_LATERAL_CLEARANCE_MM,
+                     a[1] - ty * _DOOR_LATERAL_CLEARANCE_MM)
+            end = (b[0] + tx * _DOOR_LATERAL_CLEARANCE_MM,
+                   b[1] + ty * _DOOR_LATERAL_CLEARANCE_MM)
+            return Polygon([
+                start, end,
+                (end[0] + nx * _DOOR_CLEARANCE_MM, end[1] + ny * _DOOR_CLEARANCE_MM),
+                (start[0] + nx * _DOOR_CLEARANCE_MM, start[1] + ny * _DOOR_CLEARANCE_MM),
+            ])
     # 门扇回转半径通常不会随双扇门或推拉门洞无限增长。若直接用整个开口宽度
     # 作为进深，客餐厅的大开口和窄阳台会被整块净空吞掉，继而产生伪无解。
     # 保留常见平开门的 900~1100 mm 回转范围，并对更宽开口按通行带处理。
@@ -5427,6 +5574,7 @@ def validate_layout(
     *,
     check_furniture_conflicts: bool = False,
     deferred_dining_pairs: frozenset[frozenset[str]] = frozenset(),
+    openings: list | None = None,
 ) -> list[LayoutViolation]:
     """校验用户布局：家具不得出房间，也不得进入墙体、柱子或楼板洞范围。
 
@@ -5522,8 +5670,29 @@ def validate_layout(
             )
     if check_furniture_conflicts:
         footprints = {item.slot_id: _item_polygon(item) for item in items}
+        room_key, area_m2 = _layout_room_context(room)
+        # 仅为本次整套餐组严格校验门区；其他历史自由摆位合同保持不变。
+        dining_door_geometries = []
+        if any(_category_is(item, "dining_set") for item in items):
+            for opening in _localize_openings(
+                openings_for_room(room, openings or []), origin_x, origin_y,
+            ):
+                wall_index = _nearest_wall(opening["mid"], room_walls)
+                if wall_index is not None and opening["kind"] != "window":
+                    dining_door_geometries.append(_door_clearance_geometry(
+                        opening, room_walls[wall_index], centroid, room_geometry,
+                    ))
         for index, first in enumerate(items):
             for second in items[index + 1:]:
+                if (
+                    "dining_set" in {
+                        _category_code_for_item(first), _category_code_for_item(second),
+                    }
+                    and _sofa_dining_pair_is_too_close(first, second, room_key=room_key)
+                ):
+                    violations.append(LayoutViolation(
+                        first.slot_id, "dining_zone_clearance", "餐组侵入会客区，请调整餐区位置",
+                    ))
                 if (
                     _items_have_forbidden_collision(first, second)
                     # 仅 service 从当前可信餐组传入；提交前固定餐组求解再次核验
@@ -5535,7 +5704,6 @@ def validate_layout(
                         first.slot_id, "furniture_overlap",
                         "家具与完整三维布局中的物品重叠，请切换3D检查并调整",
                     ))
-        room_key, area_m2 = _layout_room_context(room)
         for owner in items:
             clearance = _item_use_clearance(
                 owner, footprints[owner.slot_id], room_key=room_key,
@@ -5544,6 +5712,15 @@ def validate_layout(
             if clearance is None:
                 continue
             clearance = _use_clearance_for_validation(clearance)
+            if _category_is(owner, "dining_set") and (
+                not room_geometry.covers(clearance)
+                or any(_has_area_overlap(clearance, obstacle) for obstacle in [
+                    *wall_body_geometries, *structural_geometries, *dining_door_geometries,
+                ])
+            ):
+                violations.append(LayoutViolation(
+                    owner.slot_id, "dining_clearance", "餐组外围使用空间不足或占用门口通道",
+                ))
             if any(
                 other.slot_id != owner.slot_id
                 and _clearance_can_block(owner, other)

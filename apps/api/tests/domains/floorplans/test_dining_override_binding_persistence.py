@@ -13,7 +13,11 @@ from app.domains.floorplans import service as module
 from app.domains.floorplans.schemas import RoomLayoutOverrideInput, SaveLayoutOverrideRequest
 from app.domains.rendering.cp_sat_layout import LayoutSolverError
 from app.domains.rendering.furniture_layout import rebuild_fixed_items
-from app.domains.scene_compiler.dining_runtime import prepare_dining_generation
+from app.domains.scene_compiler import model_aware_layout
+from app.domains.scene_compiler.dining_runtime import (
+    _prepare_legacy_independent_dining,
+    prepare_dining_generation,
+)
 from tests.domains.scene_compiler.test_dining_runtime import asset, inputs
 
 
@@ -66,6 +70,10 @@ def test_actual_service_save_rebuild_and_reread_preserves_group_assets(
             return result
 
         monkeypatch.setattr(module, "solve_model_aware_room_layout", observe)
+        # 建立切换前的历史已保存独立餐组；后续重读/校验恢复当前生产策略。
+        monkeypatch.setattr(
+            model_aware_layout, "prepare_dining_generation", _prepare_legacy_independent_dining,
+        )
         initial = service.get_structure_layout("snapshot", user_id="user")
         initial_members = {
             i.slot_id: i for i in observed[-1].layout.items if i.group_id is not None
@@ -88,6 +96,9 @@ def test_actual_service_save_rebuild_and_reread_preserves_group_assets(
             rooms=[RoomLayoutOverrideInput(room_id=room.id, items=[root])],
         )
         saved_response = service.save_layout_override("snapshot", "user", request)
+        monkeypatch.setattr(
+            model_aware_layout, "prepare_dining_generation", prepare_dining_generation,
+        )
         db.expire_all()
         saved = db.query(db_models.FurnitureLayoutOverride).one()
         assert saved.layout_revision == 1
@@ -125,7 +136,7 @@ def test_actual_service_save_rebuild_and_reread_preserves_group_assets(
         new_chair = replace(asset("dining_chair", "-new"), code="000-chair")
         models[:0] = [new_table, new_chair]
         chair_slot = next(s for s, i in initial_members.items() if i.parent_slot_id is not None)
-        _, unpinned, _ = prepare_dining_generation(room, models, context)
+        _, unpinned, _ = _prepare_legacy_independent_dining(room, models, context)
         assert unpinned[root.slot_id].design_asset_id == new_table.id
         assert unpinned[chair_slot].design_asset_id == new_chair.id
 

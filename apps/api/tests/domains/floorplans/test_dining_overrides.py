@@ -52,7 +52,7 @@ def context(monkeypatch):
         monkeypatch.setattr(module, "structure_snapshot_source", lambda row: source)
         model = SimpleNamespace(
             rooms=[SimpleNamespace(id="room", polygon=[0, 1, 2, 3])],
-            walls=[], structural_elements=[],
+            walls=[], structural_elements=[], openings=[],
         )
         monkeypatch.setattr(
             module, "SpatialModelBuilder", lambda: SimpleNamespace(build=lambda s: model),

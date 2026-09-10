@@ -119,6 +119,14 @@ def resolve_active_artifacts(
     )
     result: dict[str, DesignAssetArtifact] = {}
     for artifact in artifacts:
+        if (
+            getattr(asset, "semantic_category", None) == "dining_set"
+            and artifact.purpose == PURPOSE_APPEARANCE_REF
+            and artifact.variant == "top"
+        ):
+            # 复用已派生的真实俯视外观图；保留产物自身 purpose/身份供校验。
+            result[PURPOSE_PLAN_2D] = artifact
+            continue
         # appearance_ref 为多角度外观图集（front/right/back/iso 等 variant），
         # 非单产物 default；M4-4 定案冻结只钉主视图 front 一张进 bundle。
         # 其余 purpose（canonical/preview_lod*/plan_2d/ai_control）仍取 default。
@@ -141,6 +149,7 @@ BINDING_TOKEN_PURPOSES: tuple[tuple[str, str], ...] = (
     ("canonical", "default"),
     ("ai_control", "default"),
     (PURPOSE_APPEARANCE_REF, APPEARANCE_REF_DEFAULT_VARIANT),
+    (PURPOSE_APPEARANCE_REF, "top"),
 )
 
 

@@ -2355,8 +2355,11 @@ def test_large_living_dining_room_separates_living_and_dining_zones() -> None:
             assert not _overlap(box, other)
 
 
-def test_real_open_plan_keeps_required_layout_when_sideboard_has_no_quality_group() -> None:
-    """真实客餐厅无优质餐边柜组合时，不应让整套户型以 422 失败。"""
+@pytest.mark.parametrize("entry_subtype", ["door:1", "door:4"])
+def test_real_open_plan_keeps_required_layout_when_sideboard_has_no_quality_group(
+    entry_subtype: str,
+) -> None:
+    """平开门下无餐边柜不应失败；推拉门释放空间后可恢复合法餐边柜。"""
 
     room = RoomGeometry(
         id="352211",
@@ -2404,7 +2407,7 @@ def test_real_open_plan_keeps_required_layout_when_sideboard_has_no_quality_grou
                 Point2D(-1275.2587890625, 3363.10888671875),
             ],
             host_ids=["351403"],
-            subtype="door:4",
+            subtype=entry_subtype,
             sill_mm=0,
             head_mm=2150,
         ),
@@ -2479,9 +2482,31 @@ def test_real_open_plan_keeps_required_layout_when_sideboard_has_no_quality_grou
 
     names = {item.name for item in layout.items}
     assert {"沙发", "电视柜", "茶几", "餐桌"}.issubset(names)
-    assert "餐边柜" not in names
-    assert "餐边柜" in layout.skipped
-    assert layout.skipped_reasons["352211:storage:1"] == "optional_module_not_selected"
+    if entry_subtype == "door:1":
+        assert "餐边柜" not in names
+        assert "餐边柜" in layout.skipped
+        assert layout.skipped_reasons["352211:storage:1"] == "optional_module_not_selected"
+    else:
+        assert "餐边柜" in names
+        # 独立构造推拉门的 900 mm 通行带，包含沿开口的两侧 100 mm 余量。
+        from shapely.geometry import box
+
+        entry = openings[0]
+        ox = min(p.x for p in room.polygon)
+        oy = min(p.y for p in room.polygon)
+        passage = box(
+            min(p.x for p in entry.points) - ox - 100,
+            entry.points[0].y - oy - 900,
+            max(p.x for p in entry.points) - ox + 100,
+            entry.points[0].y - oy,
+        )
+        assert all(
+            furniture_layout_module._item_polygon(item).intersection(passage).area < 1e-6
+            for item in layout.items
+        )
+    assert furniture_layout_module.validate_layout(
+        layout.items, room, openings=openings, check_furniture_conflicts=True,
+    ) == []
     assert layout.actual_coverage >= layout.target_coverage
 
 
