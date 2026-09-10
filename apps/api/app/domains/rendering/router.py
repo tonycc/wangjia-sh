@@ -33,6 +33,7 @@ from app.domains.rendering.schemas import (
     RenderJob,
     RenderJobListItem,
     RenderJobStatus,
+    RenderSpaceTaskSummary,
     StructuredErrorResponse,
 )
 from app.domains.rendering.service import (
@@ -394,3 +395,21 @@ def list_user_render_jobs(
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> list[RenderJobListItem]:
     return service.list_user_render_jobs(current_user_id, status_filter)
+
+
+@router.get(
+    "/api/v1/users/me/render-jobs/space-summary",
+    response_model=RenderSpaceTaskSummary,
+)
+def get_user_render_space_task_summary(
+    structure_snapshot_id: Annotated[str, Query(min_length=1, max_length=36)],
+    style_template_id: Annotated[str, Query(min_length=1, max_length=64)],
+    service: Annotated[RenderJobService, Depends(get_render_job_service)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> RenderSpaceTaskSummary:
+    """按当前用户、结构快照和风格一次读取每个空间的最新任务。"""
+    return service.get_user_render_space_task_summary(
+        current_user_id,
+        structure_snapshot_id=structure_snapshot_id,
+        style_template_id=style_template_id,
+    )

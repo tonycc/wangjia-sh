@@ -43,6 +43,11 @@ from app.domains.scene_compiler.compiler import (
     compile_preview_scene,
     compute_compile_input_hash_for_drift,
 )
+from app.domains.scene_compiler.layout_cache import (
+    cached_room_layout,
+    computation_entry,
+    layout_dependency_hash,
+)
 from app.domains.scene_compiler.model_aware_layout import (
     solve_model_aware_room_layout,
 )
@@ -58,7 +63,7 @@ from app.domains.scenes.builder import SceneSpecBuildInput
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.freezing import (
     USER_SELECTED_CAMERA_PRESET_VERSION,
-    _load_override_fixed_items,
+    fixed_items_from_override,
 )
 from app.domains.scenes.preview_contract import build_preview_input_contract
 from app.domains.scenes.service import SceneSpecSnapshotService
@@ -261,6 +266,7 @@ class SceneCompilerService:
         tenant_id: str,
         structure_snapshot_id: str,
         room_id: str,
+        expected_dependency_hash: str | None = None,
     ) -> CompiledPreviewArtifactResponse:
         """免费 3D 预览：直接由结构快照 + 布局覆盖编译单房间 preview artifact。
 
@@ -291,13 +297,12 @@ class SceneCompilerService:
                 "room_not_found", f"room {room_id!r} not in structure snapshot"
             )
 
-        fixed_by_room, layout_revision = _load_override_fixed_items(
-            self.db_session,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            structure_snapshot=structure_snapshot,
-            structure_hash=structure_hash,
-        )
+        override = self.db_session.scalar(select(db_models.FurnitureLayoutOverride).where(
+            db_models.FurnitureLayoutOverride.structure_snapshot_id == structure_snapshot_id,
+            db_models.FurnitureLayoutOverride.tenant_id == tenant_id,
+            db_models.FurnitureLayoutOverride.user_id == user_id,
+        ))
+        fixed_by_room, layout_revision = fixed_items_from_override(override, structure_hash)
         fixed_items = fixed_by_room.get(target_room.id) or []
         kitchen_hint = kitchen_hint_from_rooms(spatial_model.rooms)
         ready_assets = load_ready_design_assets(
@@ -309,132 +314,161 @@ class SceneCompilerService:
             tenant_id=tenant_id,
             style_template_id=None,
         )
-        layout_deadline = time.monotonic() + LAYOUT_REQUEST_DEADLINE_SECONDS
-        try:
-            layout_result = solve_model_aware_room_layout(
-                target_room,
-                structure_hash,
-                room_label=target_room.name or target_room.room_type,
-                ready_assets=ready_assets,
-                context=binding_context,
-                layout_revision=layout_revision,
-                openings=spatial_model.openings,
-                walls=spatial_model.walls,
-                structural_elements=spatial_model.structural_elements,
-                fixed_items=fixed_items or None,
-                kitchen_hint=kitchen_hint,
-                deadline_monotonic=layout_deadline,
-            )
-        except LayoutSolverError as exc:
-            raise SceneCompilerError(
-                exc.code,
-                str(exc),
-                room_id=exc.room_id,
-                retryable=exc.retryable,
-            ) from exc
-        layout = layout_result.layout
-        known_slots = {item.slot_id for item in layout.items}
-        user_override_slot_ids = frozenset(
-            item.slot_id for item in fixed_items if item.slot_id in known_slots
+        dependency_hash = layout_dependency_hash(
+            snapshot=structure_snapshot, source=source, user_id=user_id,
+            tenant_id=tenant_id, ready_assets=ready_assets,
+            context=binding_context, override=override,
         )
-
-        # 占位机位只为冻结契约；客户端漫游不使用它。
-        if len(target_room.polygon) < 3:
+        if expected_dependency_hash is not None and expected_dependency_hash != dependency_hash:
             raise SceneCompilerError(
-                "room_polygon_invalid",
-                f"room {room_id!r} polygon invalid",
+                "preview_dependency_changed", "布局或模型资源已变化，请刷新空间后重试",
             )
-        size_contract = render_size_contract()
-        preview_obstacles = [
-            *camera_obstacles_for_layout(layout),
-            *structural_camera_obstacles(spatial_model, target_room),
-        ]
-        try:
-            camera_xy, placement_validated = preview_placeholder_camera_xy(
-                target_room,
-                width=size_contract.logical_viewport[0],
-                height=size_contract.logical_viewport[1],
-                obstacles=preview_obstacles,
+
+        def build():
+            layout_deadline = time.monotonic() + LAYOUT_REQUEST_DEADLINE_SECONDS
+            try:
+                layout_result = cached_room_layout(
+                    self.db_session, tenant_id=tenant_id, user_id=user_id,
+                    snapshot_id=structure_snapshot_id, solve=solve_model_aware_room_layout,
+                    _cache_session=entry.session,
+                    room=target_room, structure_hash=structure_hash,
+                    room_label=target_room.name or target_room.room_type,
+                    ready_assets=ready_assets,
+                    context=binding_context,
+                    layout_revision=layout_revision,
+                    openings=spatial_model.openings,
+                    walls=spatial_model.walls,
+                    structural_elements=spatial_model.structural_elements,
+                    fixed_items=fixed_items or None,
+                    kitchen_hint=kitchen_hint,
+                    deadline_monotonic=layout_deadline,
+                )
+            except LayoutSolverError as exc:
+                raise SceneCompilerError(
+                    exc.code,
+                    str(exc),
+                    room_id=exc.room_id,
+                    retryable=exc.retryable,
+                ) from exc
+            layout = layout_result.layout
+            known_slots = {item.slot_id for item in layout.items}
+            user_override_slot_ids = frozenset(
+                item.slot_id for item in fixed_items if item.slot_id in known_slots
             )
-        except CameraPlacementError as exc:
-            raise SceneCompilerError("no_safe_preview_camera", str(exc)) from exc
-        try:
-            viewport_contract = build_camera_viewport_contract(
-                room=target_room,
-                spatial_model=spatial_model,
-                layout=layout,
+
+            # 占位机位只为冻结契约；客户端漫游不使用它。
+            if len(target_room.polygon) < 3:
+                raise SceneCompilerError(
+                    "room_polygon_invalid",
+                    f"room {room_id!r} polygon invalid",
+                )
+            size_contract = render_size_contract()
+            preview_obstacles = [
+                *camera_obstacles_for_layout(layout),
+                *structural_camera_obstacles(spatial_model, target_room),
+            ]
+            try:
+                camera_xy, placement_validated = preview_placeholder_camera_xy(
+                    target_room,
+                    width=size_contract.logical_viewport[0],
+                    height=size_contract.logical_viewport[1],
+                    obstacles=preview_obstacles,
+                )
+            except CameraPlacementError as exc:
+                raise SceneCompilerError("no_safe_preview_camera", str(exc)) from exc
+            try:
+                viewport_contract = build_camera_viewport_contract(
+                    room=target_room,
+                    spatial_model=spatial_model,
+                    layout=layout,
+                    structure_hash=structure_hash,
+                    layout_revision=layout_revision,
+                    camera_preset_id=f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}",
+                    camera_xy=camera_xy,
+                    eye_height_mm=1600.0,
+                    target_height_mm=1000.0,
+                    fov_horizontal_deg=65.0,
+                    validate_placement=placement_validated,
+                )
+            except CameraPlacementError:
+                viewport_contract = build_camera_viewport_contract(
+                    room=target_room,
+                    spatial_model=spatial_model,
+                    layout=layout,
+                    structure_hash=structure_hash,
+                    layout_revision=layout_revision,
+                    camera_preset_id=f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}",
+                    camera_xy=camera_xy,
+                    eye_height_mm=1600.0,
+                    target_height_mm=1000.0,
+                    fov_horizontal_deg=65.0,
+                    validate_placement=False,
+                )
+                placement_validated = False
+
+            build_input = SceneSpecBuildInput(
+                structure_snapshot_id=structure_snapshot.id,
                 structure_hash=structure_hash,
-                layout_revision=layout_revision,
-                camera_preset_id=f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}",
-                camera_xy=camera_xy,
-                eye_height_mm=1600.0,
-                target_height_mm=1000.0,
-                fov_horizontal_deg=65.0,
-                validate_placement=placement_validated,
-            )
-        except CameraPlacementError:
-            viewport_contract = build_camera_viewport_contract(
-                room=target_room,
                 spatial_model=spatial_model,
-                layout=layout,
-                structure_hash=structure_hash,
-                layout_revision=layout_revision,
-                camera_preset_id=f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}",
+                target_room_id=target_room.id,
+                furniture_layout=layout,
                 camera_xy=camera_xy,
-                eye_height_mm=1600.0,
-                target_height_mm=1000.0,
-                fov_horizontal_deg=65.0,
-                validate_placement=False,
+                viewport_contract=viewport_contract,
+                relax_camera_validation=not placement_validated,
+                output_width=viewport_contract.logical_viewport.width,
+                output_height=viewport_contract.logical_viewport.height,
+                user_override_slot_ids=user_override_slot_ids,
             )
-            placement_validated = False
+            try:
+                spec = build_scene_spec_v2(
+                    build_input,
+                    input_contract=build_preview_input_contract(),
+                    style_name="",
+                    room_type=target_room.room_type or target_room.name or "room",
+                )
+            except SceneSpecValidationError as exc:
+                raise SceneCompilerError(
+                    getattr(exc, "code", "scene_spec_invalid") or "scene_spec_invalid",
+                    str(exc),
+                ) from exc
 
-        build_input = SceneSpecBuildInput(
-            structure_snapshot_id=structure_snapshot.id,
-            structure_hash=structure_hash,
-            spatial_model=spatial_model,
-            target_room_id=target_room.id,
-            furniture_layout=layout,
-            camera_xy=camera_xy,
-            viewport_contract=viewport_contract,
-            relax_camera_validation=not placement_validated,
-            output_width=viewport_contract.logical_viewport.width,
-            output_height=viewport_contract.logical_viewport.height,
-            user_override_slot_ids=user_override_slot_ids,
-        )
-        try:
-            spec = build_scene_spec_v2(
-                build_input,
-                input_contract=build_preview_input_contract(),
-                style_name="",
-                room_type=target_room.room_type or target_room.name or "room",
+            # 预览幂等：spec content_hash 命中既有快照则复用其 artifact，否则新建快照。
+            content_hash_value = spec.metadata.content_hash
+            snapshot_row = self.db_session.scalar(
+                select(db_models.SceneSpecSnapshot).where(
+                    db_models.SceneSpecSnapshot.tenant_id == tenant_id,
+                    db_models.SceneSpecSnapshot.content_hash == content_hash_value,
+                )
             )
-        except SceneSpecValidationError as exc:
-            raise SceneCompilerError(
-                getattr(exc, "code", "scene_spec_invalid") or "scene_spec_invalid",
-                str(exc),
-            ) from exc
+            if snapshot_row is None:
+                snapshot_row = SceneSpecSnapshotService(self.db_session).create(
+                    tenant_id=tenant_id, spec=spec
+                )
+                self.db_session.commit()
+            existing = self._get_fresh_artifact(
+                tenant_id=tenant_id, snapshot_id=snapshot_row.id
+            )
+            if existing is not None:
+                return self._to_response(existing, reused=True)
+            return self._compile_for_snapshot(
+                tenant_id=tenant_id, snapshot_id=snapshot_row.id
+            )
 
-        # 预览幂等：spec content_hash 命中既有快照则复用其 artifact，否则新建快照。
-        content_hash_value = spec.metadata.content_hash
-        snapshot_row = self.db_session.scalar(
-            select(db_models.SceneSpecSnapshot).where(
-                db_models.SceneSpecSnapshot.tenant_id == tenant_id,
-                db_models.SceneSpecSnapshot.content_hash == content_hash_value,
-            )
-        )
-        if snapshot_row is None:
-            snapshot_row = SceneSpecSnapshotService(self.db_session).create(
-                tenant_id=tenant_id, spec=spec
-            )
-            self.db_session.commit()
-        existing = self._get_fresh_artifact(
-            tenant_id=tenant_id, snapshot_id=snapshot_row.id
-        )
-        if existing is not None:
-            return self._to_response(existing, reused=True)
-        return self._compile_for_snapshot(
-            tenant_id=tenant_id, snapshot_id=snapshot_row.id
-        )
+        # 在求解、机位构建和 SceneSpec 冻结之前命中产物；同输入并发只执行一次。
+        with computation_entry(
+            self.db_session, tenant_id=tenant_id, user_id=user_id, kind="room-preview",
+            inputs={"dependency_hash": dependency_hash, "room_id": room_id,
+                    "viewport": render_size_contract()},
+        ) as entry:
+            cached = entry.read()
+            artifact = self.db_session.get(CompiledSceneArtifact, cached["artifact_id"]) \
+                if cached else None
+            if artifact is not None and artifact.tenant_id == tenant_id:
+                response = self._to_response(artifact, reused=True)
+            else:
+                response = build()
+                entry.write({"artifact_id": response.artifact_id})
+            return response.model_copy(update={"dependency_hash": dependency_hash})
 
     def _get_artifact(
         self, *, tenant_id: str, snapshot_id: str

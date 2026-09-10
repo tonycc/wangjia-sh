@@ -232,3 +232,84 @@ def test_room_preview_compiles_every_room_in_mock_plan(
         )
         assert response.manifest.target_room_id == room_id
         assert response.glb_byte_size > 0
+
+
+def test_layout_then_preview_reuses_authoritative_solution_and_version_probe_never_solves(
+    db_session: Session, user: db_models.User, monkeypatch,
+) -> None:
+    """跨服务真实调用：整户布局已求解 N 次，版本探测与重复预览均增加 0 次。"""
+    from unittest.mock import Mock
+
+    from app.domains.scene_compiler.model_aware_layout import solve_model_aware_room_layout
+
+    solve = Mock(wraps=solve_model_aware_room_layout)
+    monkeypatch.setattr("app.domains.floorplans.service.solve_model_aware_room_layout", solve)
+    monkeypatch.setattr("app.domains.scene_compiler.service.solve_model_aware_room_layout", solve)
+    snapshot_id = _structure_snapshot_id(db_session)
+    fp = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter(),
+                         cache=KujialeCache(db_session))
+    before = fp.get_structure_layout_version(snapshot_id, user.id)
+    assert solve.call_count == 0
+    layout = fp.get_structure_layout(snapshot_id, user.id)
+    expected_calls = len(layout.rooms)
+    assert solve.call_count == expected_calls
+    assert layout.dependency_hash == before.dependency_hash
+    compiler = _compiler(db_session)
+    for _ in range(2):
+        response = compiler.ensure_room_preview_artifact(
+            user_id=user.id, tenant_id=DEFAULT_TENANT_ID, structure_snapshot_id=snapshot_id,
+            room_id="843", expected_dependency_hash=layout.dependency_hash,
+        )
+        assert response.dependency_hash == layout.dependency_hash
+    assert response.reused
+    assert solve.call_count == expected_calls
+    assert fp.get_structure_layout_version(snapshot_id, user.id) == before
+    assert solve.call_count == expected_calls
+
+
+def test_preview_rejects_changed_dependencies_before_solving_or_compiling(
+    db_session: Session, user: db_models.User, monkeypatch,
+) -> None:
+    from unittest.mock import Mock
+
+    from app.domains.scene_compiler.service import SceneCompilerError
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    snapshot_id = _structure_snapshot_id(db_session)
+    compiler = _compiler(db_session)
+    first = compiler.ensure_room_preview_artifact(
+        user_id=user.id, tenant_id=DEFAULT_TENANT_ID, structure_snapshot_id=snapshot_id,
+        room_id="843",
+    )
+    seed_ready_asset(db_session, tenant_id=DEFAULT_TENANT_ID, asset_id="changed-cab",
+                     code="changed-cab", name="储物柜", semantic_category="storage")
+    solve = Mock(side_effect=AssertionError("版本不符时不得求解"))
+    monkeypatch.setattr("app.domains.scene_compiler.service.solve_model_aware_room_layout", solve)
+    monkeypatch.setattr("app.domains.scene_compiler.service.compile_preview_scene", solve)
+    with pytest.raises(SceneCompilerError) as error:
+        compiler.ensure_room_preview_artifact(
+            user_id=user.id, tenant_id=DEFAULT_TENANT_ID, structure_snapshot_id=snapshot_id,
+            room_id="843", expected_dependency_hash=first.dependency_hash,
+        )
+    assert error.value.code == "preview_dependency_changed"
+    solve.assert_not_called()
+
+
+def test_cached_preview_still_checks_snapshot_access(
+    db_session: Session, user: db_models.User,
+) -> None:
+    from app.domains.scene_compiler.service import SceneCompilerNotFoundError
+
+    snapshot_id = _structure_snapshot_id(db_session)
+    compiler = _compiler(db_session)
+    compiler.ensure_room_preview_artifact(
+        user_id=user.id, tenant_id=DEFAULT_TENANT_ID, structure_snapshot_id=snapshot_id,
+        room_id="843",
+    )
+    db_session.get(db_models.StructureSnapshot, snapshot_id).created_by_user_id = "owner-new"
+    db_session.commit()
+    with pytest.raises(SceneCompilerNotFoundError):
+        compiler.ensure_room_preview_artifact(
+            user_id=user.id, tenant_id=DEFAULT_TENANT_ID, structure_snapshot_id=snapshot_id,
+            room_id="843",
+        )

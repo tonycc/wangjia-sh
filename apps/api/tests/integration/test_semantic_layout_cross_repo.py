@@ -26,6 +26,7 @@ from app.db.session import get_db_session
 from app.domains.floorplans.router import get_layout_service
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.rendering import router as rendering_router
+from app.domains.scene_compiler import router as compiler_router
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.main import create_app
 from tests.api.test_design_asset_operations_routes import MemoryStorage
@@ -54,6 +55,25 @@ def test_miniapp_over_real_http(tmp_path, monkeypatch, scenario):
     monkeypatch.setattr(secret_crypto, "get_settings", lambda: settings)
     storage = MemoryStorage()
     monkeypatch.setattr(rendering_router, "build_design_model_storage", lambda _: storage)
+    monkeypatch.setattr(compiler_router, "build_storage", lambda _: storage)
+    monkeypatch.setattr(compiler_router, "build_design_model_storage", lambda _: storage)
+    # 统计真实求解/编译次数，验证 HTTP 往返确实命中缓存，而非仅返回相同数据。
+    from app.domains.floorplans import service as floorplan_module
+    from app.domains.scene_compiler import service as compiler_module
+
+    work_calls: list[str] = []
+
+    def counted(function, phase):
+        def run(*args, **kwargs):
+            work_calls.append(phase)
+            return function(*args, **kwargs)
+        return run
+
+    for module in (floorplan_module, compiler_module):
+        monkeypatch.setattr(module, "solve_model_aware_room_layout",
+                            counted(module.solve_model_aware_room_layout, "solve"))
+    monkeypatch.setattr(compiler_module, "compile_preview_scene",
+                        counted(compiler_module.compile_preview_scene, "compile"))
     with sessions() as db:
         user = models.User(id="http-user", openid="http-synthetic-user")
         db.add(user)
@@ -140,6 +160,10 @@ def test_miniapp_over_real_http(tmp_path, monkeypatch, scenario):
             db.commit()
         return {"expired": True}
 
+    @app.get("/__acceptance/preview-work")
+    def preview_work():
+        return {"solve": work_calls.count("solve"), "compile": work_calls.count("compile")}
+
     @app.post("/__acceptance/sofa-change")
     def sofa_change():
         from app.domains.design_assets.models import DesignAssetVersion
@@ -167,7 +191,7 @@ def test_miniapp_over_real_http(tmp_path, monkeypatch, scenario):
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
     # 关闭生产 lifespan：不能运行默认数据库播种或后台任务。
-    server = uvicorn.Server(uvicorn.Config(app, log_level="critical", lifespan="off"))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off"))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     try:
         thread.start()

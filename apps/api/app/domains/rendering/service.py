@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import uuid4
 
-from sqlalchemy import desc, select, update
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -38,6 +38,8 @@ from app.domains.rendering.schemas import (
     RenderSceneSpecSnapshot,
     RenderSceneStatus,
     RenderShadowQualitySummary,
+    RenderSpaceTaskJob,
+    RenderSpaceTaskSummary,
     RetryRenderSceneResponse,
 )
 from app.domains.rendering.state_machine import (
@@ -409,6 +411,107 @@ class RenderJobService:
             )
         ).all()
         return [self._to_render_job_list_item_schema(job) for job in jobs]
+
+    def get_user_render_space_task_summary(
+        self,
+        user_id: str,
+        *,
+        structure_snapshot_id: str,
+        style_template_id: str,
+    ) -> RenderSpaceTaskSummary:
+        job_model = db_models.RenderJob
+        scene_model = db_models.RenderScene
+        scope = (
+            job_model.user_id == user_id,
+            job_model.structure_snapshot_id == structure_snapshot_id,
+            job_model.style_template_id == style_template_id,
+        )
+        # 在数据库中选出每房最新记录，历史数量不再决定详情查询数量和响应体积。
+        # 排序与原列表恢复一致，补充稳定主键以消除相同时间戳时的不确定性。
+        ranked_scenes = (
+            select(
+                scene_model.id.label("scene_id"),
+                func.row_number().over(
+                    partition_by=scene_model.structure_room_id,
+                    order_by=(
+                        desc(job_model.updated_at),
+                        desc(job_model.created_at),
+                        desc(job_model.id),
+                        desc(scene_model.id),
+                    ),
+                ).label("room_rank"),
+            )
+            .join(job_model, job_model.id == scene_model.render_job_id)
+            .where(
+                *scope,
+                scene_model.structure_room_id.is_not(None),
+                scene_model.structure_room_id != "",
+            )
+            .subquery()
+        )
+        scenes = self.db_session.scalars(
+            select(scene_model)
+            .join(ranked_scenes, ranked_scenes.c.scene_id == scene_model.id)
+            .join(job_model, job_model.id == scene_model.render_job_id)
+            .where(ranked_scenes.c.room_rank == 1)
+            .order_by(
+                desc(job_model.updated_at),
+                desc(job_model.created_at),
+                desc(job_model.id),
+                scene_model.structure_room_id,
+            )
+            .options(
+                selectinload(scene_model.render_job).load_only(
+                    job_model.id,
+                    job_model.status,
+                    job_model.created_at,
+                    job_model.updated_at,
+                    job_model.renderer_config_snapshot_json,
+                ),
+                selectinload(scene_model.assets),
+                selectinload(scene_model.scene_spec_snapshot),
+            )
+        ).all()
+        # 与每房最新展示分开计算；被新终态覆盖的旧活动任务仍然阻止并发建单。
+        active_job_ids = list(self.db_session.scalars(
+            select(job_model.id)
+            .where(*scope, job_model.status.in_(ACTIVE_RENDER_JOB_STATUSES))
+            .order_by(desc(job_model.updated_at), desc(job_model.id))
+        ).all())
+        reports_by_asset = self._load_shadow_quality_reports([
+            asset.id
+            for scene in scenes
+            for asset in scene.assets
+            if asset.id == scene.selected_asset_id
+            or (scene.selected_asset_id is None and asset.status == "selected")
+        ])
+        scenes_by_job: dict[str, list[db_models.RenderScene]] = {}
+        for scene in scenes:
+            scenes_by_job.setdefault(scene.render_job_id, []).append(scene)
+        jobs: list[RenderSpaceTaskJob] = []
+        for job_scenes in scenes_by_job.values():
+            job = job_scenes[0].render_job
+            shadow_quality = self._build_shadow_quality_summaries(
+                job, job_scenes, reports_by_asset=reports_by_asset,
+            )
+            jobs.append(RenderSpaceTaskJob(
+                id=job.id,
+                status=RenderJobStatus(job.status),
+                scenes=[
+                    self._to_render_scene_schema(
+                        scene, shadow_quality=shadow_quality[scene.id],
+                    )
+                    for scene in job_scenes
+                ],
+                created_at=job.created_at,
+                updated_at=job.updated_at,
+            ))
+        return RenderSpaceTaskSummary(
+            structure_snapshot_id=structure_snapshot_id,
+            style_template_id=style_template_id,
+            jobs=jobs,
+            active_job_ids=active_job_ids,
+        )
 
     def list_admin_render_jobs(self) -> list[RenderJob]:
         jobs = self.db_session.scalars(
@@ -1367,6 +1470,8 @@ class RenderJobService:
         self,
         job: db_models.RenderJob,
         scenes: list[db_models.RenderScene],
+        *,
+        reports_by_asset: dict[str, list[db_models.RenderQualityReport]] | None = None,
     ) -> dict[str, RenderShadowQualitySummary]:
         renderer_snapshot = (
             job.renderer_config_snapshot_json
@@ -1394,23 +1499,8 @@ class RenderJobService:
         selected_asset_ids = [
             asset_id for asset_id in selected_by_scene.values() if asset_id
         ]
-        reports_by_asset: dict[str, list[db_models.RenderQualityReport]] = {}
-        if selected_asset_ids:
-            reports = self.db_session.scalars(
-                select(db_models.RenderQualityReport)
-                .where(
-                    db_models.RenderQualityReport.render_asset_id.in_(
-                        selected_asset_ids
-                    ),
-                    db_models.RenderQualityReport.mode == "shadow",
-                )
-                .order_by(
-                    db_models.RenderQualityReport.created_at,
-                    db_models.RenderQualityReport.id,
-                )
-            ).all()
-            for report in reports:
-                reports_by_asset.setdefault(report.render_asset_id, []).append(report)
+        if reports_by_asset is None:
+            reports_by_asset = self._load_shadow_quality_reports(selected_asset_ids)
 
         summaries: dict[str, RenderShadowQualitySummary] = {}
         for scene in scenes:
@@ -1456,6 +1546,28 @@ class RenderJobService:
                 issue_codes=issue_codes,
             )
         return summaries
+
+    def _load_shadow_quality_reports(
+        self,
+        selected_asset_ids: list[str],
+    ) -> dict[str, list[db_models.RenderQualityReport]]:
+        reports_by_asset: dict[str, list[db_models.RenderQualityReport]] = {}
+        if not selected_asset_ids:
+            return reports_by_asset
+        reports = self.db_session.scalars(
+            select(db_models.RenderQualityReport)
+            .where(
+                db_models.RenderQualityReport.render_asset_id.in_(selected_asset_ids),
+                db_models.RenderQualityReport.mode == "shadow",
+            )
+            .order_by(
+                db_models.RenderQualityReport.created_at,
+                db_models.RenderQualityReport.id,
+            )
+        ).all()
+        for report in reports:
+            reports_by_asset.setdefault(report.render_asset_id, []).append(report)
+        return reports_by_asset
 
     def _build_render_input_profile(
         self,

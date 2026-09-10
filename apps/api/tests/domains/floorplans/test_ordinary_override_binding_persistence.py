@@ -32,11 +32,22 @@ def test_saved_ordinary_model_identity_and_version(monkeypatch, change):
         dining_version_id=None,
     )
     models = [original]
+    solve_calls = []
+    real_solve = module.solve_model_aware_room_layout
+
+    def counted_solve(*args, **kwargs):
+        solve_calls.append(1)
+        return real_solve(*args, **kwargs)
+
+    monkeypatch.setattr(module, "solve_model_aware_room_layout", counted_solve)
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         service = module.FloorPlanService(db, adapter=None, cache=None)
-        monkeypatch.setattr(service, "_get_accessible_structure_snapshot", lambda *a: object())
+        monkeypatch.setattr(
+            service, "_get_accessible_structure_snapshot",
+            lambda *a: SimpleNamespace(id="snapshot", edit_revision=0),
+        )
         monkeypatch.setattr(service, "_has_ancestor_layout_override", lambda *a: False)
         monkeypatch.setattr(module, "structure_snapshot_source", lambda row: {"rooms": []})
         spatial = SimpleNamespace(rooms=[room], walls=[], structural_elements=[], openings=[])
@@ -58,6 +69,9 @@ def test_saved_ordinary_model_identity_and_version(monkeypatch, change):
                 rooms=[RoomLayoutOverrideInput(room_id=room.id, items=[item])],
             ),
         )
+        calls_after_save = len(solve_calls)
+        service.get_structure_layout("snapshot", "user")
+        assert len(solve_calls) == calls_after_save  # 保存已发布同版本权威结果，无需再求解。
         saved = db.query(db_models.FurnitureLayoutOverride).one()
         pinned = next(
             i for i in rebuild_fixed_items(saved.overrides)[room.id] if i.slot_id == item.slot_id

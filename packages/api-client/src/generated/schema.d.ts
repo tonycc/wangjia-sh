@@ -709,6 +709,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/structure-snapshots/{snapshot_id}/layout-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Structure Layout Version
+         * @description 只检查当前可访问结构的依赖版本，不运行布局求解器。
+         */
+        get: operations["get_structure_layout_version_api_v1_structure_snapshots__snapshot_id__layout_version_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/structure-snapshots/{snapshot_id}/layout": {
         parameters: {
             query?: never;
@@ -1192,6 +1212,26 @@ export interface paths {
         };
         /** List User Render Jobs */
         get: operations["list_user_render_jobs_api_v1_users_me_render_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/render-jobs/space-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get User Render Space Task Summary
+         * @description 按当前用户、结构快照和风格一次读取每个空间的最新任务。
+         */
+        get: operations["get_user_render_space_task_summary_api_v1_users_me_render_jobs_space_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2835,6 +2875,8 @@ export interface components {
             manifest: components["schemas"]["PreviewManifestV1"];
             /** Reused */
             reused: boolean;
+            /** Dependency Hash */
+            dependency_hash?: string | null;
         };
         /** ConsultLead */
         ConsultLead: {
@@ -5537,6 +5579,32 @@ export interface components {
              */
             manual_review_status: "not_configured";
         };
+        /**
+         * RenderSpaceTaskJob
+         * @description 效果页恢复所需的任务与最新空间，不重复传输整户结构和执行配置。
+         */
+        RenderSpaceTaskJob: {
+            /** Id */
+            id: string;
+            status: components["schemas"]["RenderJobStatus"];
+            /** Scenes */
+            scenes?: components["schemas"]["RenderScene"][];
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** RenderSpaceTaskSummary */
+        RenderSpaceTaskSummary: {
+            /** Structure Snapshot Id */
+            structure_snapshot_id: string;
+            /** Style Template Id */
+            style_template_id: string;
+            /** Jobs */
+            jobs?: components["schemas"]["RenderSpaceTaskJob"][];
+            /** Active Job Ids */
+            active_job_ids?: string[];
+        };
         /** ResetConfigFieldsRequest */
         ResetConfigFieldsRequest: {
             /** Fields */
@@ -5641,6 +5709,8 @@ export interface components {
         RoomPreviewArtifactRequest: {
             /** Room Id */
             room_id: string;
+            /** Expected Dependency Hash */
+            expected_dependency_hash?: string | null;
         };
         /** SaveLayoutOverrideRequest */
         SaveLayoutOverrideRequest: {
@@ -5853,6 +5923,8 @@ export interface components {
             ruleset_version: number;
             /** Rooms */
             rooms: components["schemas"]["RoomLayoutView"][];
+            /** Dependency Hash */
+            dependency_hash?: string | null;
             /** Failed Rooms */
             failed_rooms?: components["schemas"]["RoomLayoutFailureView"][];
             /**
@@ -5867,6 +5939,24 @@ export interface components {
             override_stale: boolean;
             /** Asset Bindings */
             asset_bindings?: components["schemas"]["LayoutAssetBinding"][];
+        };
+        /**
+         * StructureLayoutVersion
+         * @description 不求解布局的版本探测；摘要覆盖结构、覆盖、资产和规则依赖。
+         */
+        StructureLayoutVersion: {
+            /** Structure Snapshot Id */
+            structure_snapshot_id: string;
+            /** Structure Hash */
+            structure_hash: string;
+            /** Edit Revision */
+            edit_revision: number;
+            /** Layout Revision */
+            layout_revision: number;
+            /** Override Stale */
+            override_stale: boolean;
+            /** Dependency Hash */
+            dependency_hash: string;
         };
         /** StructureSnapshot */
         StructureSnapshot: {
@@ -8048,6 +8138,39 @@ export interface operations {
             };
         };
     };
+    get_structure_layout_version_api_v1_structure_snapshots__snapshot_id__layout_version_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureLayoutVersion"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get: {
         parameters: {
             query?: {
@@ -9643,6 +9766,40 @@ export interface operations {
             };
         };
     };
+    get_user_render_space_task_summary_api_v1_users_me_render_jobs_space_summary_get: {
+        parameters: {
+            query: {
+                structure_snapshot_id: string;
+                style_template_id: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderSpaceTaskSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     put_preview_artifact_api_v1_render_jobs__job_id__scenes__scene_id__preview_artifact_put: {
         parameters: {
             query?: never;
@@ -9710,6 +9867,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompiledPreviewArtifactResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredErrorResponse"];
                 };
             };
             /** @description Unprocessable Entity */

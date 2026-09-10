@@ -32,6 +32,9 @@ router = APIRouter(tags=["scene-compiler"])
 
 
 def _scene_compiler_http_exception(error: SceneCompilerError) -> HTTPException:
+    if error.code == "preview_dependency_changed":
+        return HTTPException(status_code=status.HTTP_409_CONFLICT,
+                             detail={"code": error.code, "message": str(error)})
     is_layout_error = error.code.startswith("LAYOUT_")
     detail = {"code": error.code, "message": str(error)}
     if is_layout_error:
@@ -96,6 +99,7 @@ def put_preview_artifact(
     "/api/v1/structure-snapshots/{structure_snapshot_id}/preview-artifact",
     response_model=CompiledPreviewArtifactResponse,
     responses={
+        status.HTTP_409_CONFLICT: {"model": StructuredErrorResponse},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "model": StructuredErrorResponse | LayoutSolverErrorResponse,
         },
@@ -115,6 +119,7 @@ def post_room_preview_artifact(
             tenant_id=DEFAULT_TENANT_ID,
             structure_snapshot_id=structure_snapshot_id,
             room_id=payload.room_id,
+            expected_dependency_hash=payload.expected_dependency_hash,
         )
     except SceneCompilerNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc

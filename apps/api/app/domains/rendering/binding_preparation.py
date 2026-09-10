@@ -55,6 +55,7 @@ from app.domains.scene_compiler.binding_context import (
 from app.domains.scene_compiler.canonical import canonical_json_bytes, sha256_hex
 from app.domains.scene_compiler.catalog import load_ready_design_assets
 from app.domains.scene_compiler.dining_runtime import validate_dining_source_records
+from app.domains.scene_compiler.layout_cache import cached_room_layout
 from app.domains.scene_compiler.model_aware_layout import (
     solve_model_aware_room_layout,
 )
@@ -168,9 +169,10 @@ class BindingPreparationService:
         layout_deadline = time.monotonic() + LAYOUT_REQUEST_DEADLINE_SECONDS
         for room in selected:
             try:
-                result = solve_model_aware_room_layout(
-                    room,
-                    structure_hash,
+                result = cached_room_layout(
+                    self.db_session, tenant_id=tenant_id, user_id=user_id,
+                    snapshot_id=structure_snapshot_id, solve=solve_model_aware_room_layout,
+                    room=room, structure_hash=structure_hash,
                     room_label=room.name or room.room_type,
                     ready_assets=ready_assets,
                     context=base_context,

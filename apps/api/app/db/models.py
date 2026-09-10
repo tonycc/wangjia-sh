@@ -933,4 +933,7 @@ from app.domains.quantity.models import (  # noqa: E402, F401
 )
 
 # Scene compiler artifacts (COMPILER-001)
-from app.domains.scene_compiler.models import CompiledSceneArtifact  # noqa: E402, F401
+from app.domains.scene_compiler.models import (  # noqa: E402, F401
+    CompiledSceneArtifact,
+    PreviewComputationCache,
+)

@@ -352,6 +352,24 @@ class RenderJobListItem(BaseModel):
     updated_at: datetime | None = None
 
 
+class RenderSpaceTaskJob(BaseModel):
+    """效果页恢复所需的任务与最新空间，不重复传输整户结构和执行配置。"""
+
+    id: str
+    status: RenderJobStatus
+    scenes: list[RenderScene] = Field(default_factory=list)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class RenderSpaceTaskSummary(BaseModel):
+    structure_snapshot_id: str
+    style_template_id: str
+    jobs: list[RenderSpaceTaskJob] = Field(default_factory=list)
+    # 单独返回作用域内全部进行中任务，不能被同房间更新的终态记录掩盖。
+    active_job_ids: list[str] = Field(default_factory=list)
+
+
 class RetryRenderSceneResponse(BaseModel):
     scene_id: str
     status: RenderSceneStatus

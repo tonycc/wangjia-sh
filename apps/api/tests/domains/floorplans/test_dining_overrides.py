@@ -48,7 +48,10 @@ def context(monkeypatch):
             rooms=[SimpleNamespace(room_id="room", items=items)],
             ruleset_version=module.RULESET_VERSION, structure_hash=structure_hash,
         )
-        monkeypatch.setattr(service, "_get_accessible_structure_snapshot", lambda *a: object())
+        monkeypatch.setattr(
+            service, "_get_accessible_structure_snapshot",
+            lambda *a: SimpleNamespace(id="snapshot", edit_revision=0),
+        )
         monkeypatch.setattr(module, "structure_snapshot_source", lambda row: source)
         model = SimpleNamespace(
             rooms=[SimpleNamespace(id="room", polygon=[0, 1, 2, 3])],

@@ -51,7 +51,10 @@ def test_actual_service_save_rebuild_and_reread_preserves_group_assets(
         source = {"rooms": []}
         model = SimpleNamespace(rooms=[room], walls=[], structural_elements=[], openings=[])
         # 仅隔离结构/目录读取；保存事务、覆盖重建、选模和 CP 求解均执行真实代码。
-        monkeypatch.setattr(service, "_get_accessible_structure_snapshot", lambda *a: object())
+        monkeypatch.setattr(
+            service, "_get_accessible_structure_snapshot",
+            lambda *a: SimpleNamespace(id="snapshot", edit_revision=0),
+        )
         monkeypatch.setattr(service, "_has_ancestor_layout_override", lambda *a: False)
         monkeypatch.setattr(module, "structure_snapshot_source", lambda row: source)
         monkeypatch.setattr(

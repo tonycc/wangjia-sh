@@ -337,6 +337,17 @@ class RoomLayoutFailureView(BaseModel):
     retryable: bool = False
 
 
+class StructureLayoutVersion(BaseModel):
+    """不求解布局的版本探测；摘要覆盖结构、覆盖、资产和规则依赖。"""
+
+    structure_snapshot_id: str
+    structure_hash: str
+    edit_revision: int
+    layout_revision: int
+    override_stale: bool
+    dependency_hash: str
+
+
 class StructureLayoutResponse(BaseModel):
     structure_snapshot_id: str  # 资源身份=结构快照(契约已绑,避免同 plan 多快照歧义)
     structure_hash: str
@@ -345,6 +356,7 @@ class StructureLayoutResponse(BaseModel):
     catalog_version: int
     ruleset_version: int
     rooms: list[RoomLayoutView]
+    dependency_hash: str | None = None
     # 仅 GET 显式 allow_partial=true 时可能非空；默认及 PUT 仍要求整户成功。
     failed_rooms: list[RoomLayoutFailureView] = Field(default_factory=list)
     layout_revision: int = 0     # 用户覆盖版本(乐观锁);无覆盖=0

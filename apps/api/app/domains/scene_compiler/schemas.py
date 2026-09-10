@@ -160,9 +160,11 @@ class CompiledPreviewArtifactResponse(BaseModel):
     glb_url: str
     manifest: PreviewManifestV1
     reused: bool
+    dependency_hash: str | None = None
 
 
 class RoomPreviewArtifactRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     room_id: str
+    expected_dependency_hash: str | None = None

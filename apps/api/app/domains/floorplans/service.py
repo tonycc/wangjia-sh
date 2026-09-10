@@ -29,6 +29,7 @@ from app.domains.floorplans.schemas import (
     RoomLayoutView,
     SaveLayoutOverrideRequest,
     StructureLayoutResponse,
+    StructureLayoutVersion,
     StructureSnapshot,
     WallEditCapabilitiesResponse,
     WallEditCapability,
@@ -60,6 +61,7 @@ from app.domains.rendering.furniture_layout import (
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scene_compiler.binding_context import build_binding_resolver_context
 from app.domains.scene_compiler.catalog import load_ready_design_assets
+from app.domains.scene_compiler.layout_cache import cached_room_layout, layout_dependency_hash
 from app.domains.scene_compiler.model_aware_layout import (
     solve_model_aware_room_layout,
 )
@@ -794,6 +796,33 @@ class FloorPlanService:
             "raw_snapshot_url": structure.raw_snapshot_url,
         }
 
+    def get_structure_layout_version(
+        self, snapshot_id: str, user_id: str | None = None,
+        tenant_id: str = DEFAULT_TENANT_ID,
+    ) -> StructureLayoutVersion:
+        row = self._get_accessible_structure_snapshot(snapshot_id, user_id)
+        source = structure_snapshot_source(row)
+        structure_hash = layout_structure_hash(source)
+        override = self._load_override(snapshot_id, user_id, tenant_id)
+        stale = bool(override and (override.structure_hash != structure_hash
+                     or override.solver_version != LAYOUT_SOLVER_VERSION))
+        stale = stale or (override is None and self._has_ancestor_layout_override(
+            row, user_id, tenant_id,
+        ))
+        assets = load_ready_design_assets(self.db_session, tenant_id=tenant_id)
+        context = build_binding_resolver_context(
+            self.db_session, tenant_id=tenant_id, style_template_id=None,
+        )
+        return StructureLayoutVersion(
+            structure_snapshot_id=snapshot_id, structure_hash=structure_hash,
+            edit_revision=row.edit_revision, override_stale=stale,
+            layout_revision=override.layout_revision if override and not stale else 0,
+            dependency_hash=layout_dependency_hash(
+                snapshot=row, source=source, user_id=user_id,
+                tenant_id=tenant_id, ready_assets=assets, context=context, override=override,
+            ),
+        )
+
     def get_structure_layout(
         self,
         snapshot_id: str,
@@ -803,6 +832,7 @@ class FloorPlanService:
         allow_partial: bool = False,
         deadline_monotonic: float | None = None,
         _resolved_bindings: dict[str, DesignAssetBinding] | None = None,
+        _cache_in_transaction: bool = False,
     ) -> StructureLayoutResponse:
         """LI-1/LI-2 布局读取:结构快照 → 求解器几何布局,叠加用户覆盖(钉住重排)。
 
@@ -850,6 +880,10 @@ class FloorPlanService:
             style_template_id=None,
         )
 
+        dependency_hash = layout_dependency_hash(
+            snapshot=row, source=source, user_id=user_id, tenant_id=tenant_id,
+            ready_assets=ready_assets, context=binding_context, override=override,
+        )
         rooms: list[RoomLayoutView] = []
         failed_rooms: list[RoomLayoutFailureView] = []
         failed_room_errors: list[LayoutSolverError] = []
@@ -860,9 +894,12 @@ class FloorPlanService:
                 continue
             room_label = room.name or room.room_type
             try:
-                result = solve_model_aware_room_layout(
-                    room,
-                    structure_hash,
+                result = cached_room_layout(
+                    self.db_session, tenant_id=tenant_id, user_id=user_id,
+                    snapshot_id=snapshot_id, solve=solve_model_aware_room_layout,
+                    room=room, structure_hash=structure_hash,
+                    # 保存时缓存与覆盖一起提交/回滚，避免保存成功后预览又求解一次。
+                    _cache_session=self.db_session if _cache_in_transaction else None,
                     room_label=room_label,
                     ready_assets=ready_assets,
                     context=binding_context,
@@ -958,6 +995,7 @@ class FloorPlanService:
             failed_rooms=failed_rooms,
             layout_revision=revision,
             override_stale=override_stale,
+            dependency_hash=dependency_hash,
             asset_bindings=asset_bindings,
         )
 
@@ -1227,6 +1265,7 @@ class FloorPlanService:
                 tenant_id=tenant_id,
                 allow_partial=False,
                 deadline_monotonic=request_deadline,
+                _cache_in_transaction=True,
             )
         except Exception:
             self.db_session.rollback()

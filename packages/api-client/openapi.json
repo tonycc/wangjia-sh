@@ -2630,6 +2630,65 @@
         }
       }
     },
+    "/api/v1/structure-snapshots/{snapshot_id}/layout-version": {
+      "get": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Get Structure Layout Version",
+        "description": "只检查当前可访问结构的依赖版本，不运行布局求解器。",
+        "operationId": "get_structure_layout_version_api_v1_structure_snapshots__snapshot_id__layout_version_get",
+        "parameters": [
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Snapshot Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureLayoutVersion"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/structure-snapshots/{snapshot_id}/layout": {
       "get": {
         "tags": [
@@ -5687,6 +5746,78 @@
         }
       }
     },
+    "/api/v1/users/me/render-jobs/space-summary": {
+      "get": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Get User Render Space Task Summary",
+        "description": "按当前用户、结构快照和风格一次读取每个空间的最新任务。",
+        "operationId": "get_user_render_space_task_summary_api_v1_users_me_render_jobs_space_summary_get",
+        "parameters": [
+          {
+            "name": "structure_snapshot_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Structure Snapshot Id"
+            }
+          },
+          {
+            "name": "style_template_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Style Template Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderSpaceTaskSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/preview-artifact": {
       "put": {
         "tags": [
@@ -5827,6 +5958,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -12597,6 +12738,17 @@
           "reused": {
             "type": "boolean",
             "title": "Reused"
+          },
+          "dependency_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dependency Hash"
           }
         },
         "additionalProperties": false,
@@ -21050,6 +21202,87 @@
         ],
         "title": "RenderShadowQualitySummary"
       },
+      "RenderSpaceTaskJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RenderJobStatus"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/RenderScene"
+            },
+            "type": "array",
+            "title": "Scenes"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "RenderSpaceTaskJob",
+        "description": "效果页恢复所需的任务与最新空间，不重复传输整户结构和执行配置。"
+      },
+      "RenderSpaceTaskSummary": {
+        "properties": {
+          "structure_snapshot_id": {
+            "type": "string",
+            "title": "Structure Snapshot Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RenderSpaceTaskJob"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
+          "active_job_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Active Job Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "structure_snapshot_id",
+          "style_template_id"
+        ],
+        "title": "RenderSpaceTaskSummary"
+      },
       "ResetConfigFieldsRequest": {
         "properties": {
           "fields": {
@@ -21331,6 +21564,17 @@
           "room_id": {
             "type": "string",
             "title": "Room Id"
+          },
+          "expected_dependency_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Dependency Hash"
           }
         },
         "additionalProperties": false,
@@ -21915,6 +22159,17 @@
             "type": "array",
             "title": "Rooms"
           },
+          "dependency_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dependency Hash"
+          },
           "failed_rooms": {
             "items": {
               "$ref": "#/components/schemas/RoomLayoutFailureView"
@@ -21951,6 +22206,45 @@
           "rooms"
         ],
         "title": "StructureLayoutResponse"
+      },
+      "StructureLayoutVersion": {
+        "properties": {
+          "structure_snapshot_id": {
+            "type": "string",
+            "title": "Structure Snapshot Id"
+          },
+          "structure_hash": {
+            "type": "string",
+            "title": "Structure Hash"
+          },
+          "edit_revision": {
+            "type": "integer",
+            "title": "Edit Revision"
+          },
+          "layout_revision": {
+            "type": "integer",
+            "title": "Layout Revision"
+          },
+          "override_stale": {
+            "type": "boolean",
+            "title": "Override Stale"
+          },
+          "dependency_hash": {
+            "type": "string",
+            "title": "Dependency Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "structure_snapshot_id",
+          "structure_hash",
+          "edit_revision",
+          "layout_revision",
+          "override_stale",
+          "dependency_hash"
+        ],
+        "title": "StructureLayoutVersion",
+        "description": "不求解布局的版本探测；摘要覆盖结构、覆盖、资产和规则依赖。"
       },
       "StructureSnapshot": {
         "properties": {

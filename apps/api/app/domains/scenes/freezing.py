@@ -122,6 +122,11 @@ def _load_override_fixed_items(
         )
         .one_or_none()
     )
+    return fixed_items_from_override(override, structure_hash)
+
+
+def fixed_items_from_override(override, structure_hash: str) -> tuple[dict[str, list], int]:
+    """从已读取覆盖生成求解输入，供版本摘要与求解共用同一事实。"""
     if override is None:
         return {}, 0
     if (

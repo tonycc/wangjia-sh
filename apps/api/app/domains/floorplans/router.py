@@ -20,6 +20,7 @@ from app.domains.floorplans.schemas import (
     LayoutValidationErrorResponse,
     SaveLayoutOverrideRequest,
     StructureLayoutResponse,
+    StructureLayoutVersion,
     StructureSnapshot,
     WallEditCapabilitiesResponse,
     WallEditErrorResponse,
@@ -270,6 +271,22 @@ def apply_wall_edits(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": error.code},
         ) from error
+
+
+@router.get(
+    "/api/v1/structure-snapshots/{snapshot_id}/layout-version",
+    response_model=StructureLayoutVersion,
+)
+def get_structure_layout_version(
+    snapshot_id: str,
+    service: Annotated[FloorPlanService, Depends(get_layout_service)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> StructureLayoutVersion:
+    """只检查当前可访问结构的依赖版本，不运行布局求解器。"""
+    try:
+        return service.get_structure_layout_version(snapshot_id, current_user_id or None)
+    except FloorPlanNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
 
 
 @router.get(
