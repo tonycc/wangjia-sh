@@ -393,8 +393,7 @@ def test_prepare_replays_explicit_installation_and_rejects_contract_drift(
 
 
 def test_prepare_freeze_keeps_dimensions_of_skipped_model_slots(db_session, monkeypatch) -> None:
-    """真实求解回归：最终跳过的餐区尺寸仍须冻结，否则重放会凭目录尺寸加回餐区。"""
-    from app.domains.design_assets.models import DesignAssetVersion
+    """真实求解回归：跳过的整套餐区仍冻结实模尺寸，避免重放凭目录尺寸加回。"""
     from app.domains.rendering.furniture_layout import solve_room_layout
     from app.domains.rendering.furniture_model_dimensions import snapshot_model_dimensions_by_slot
     from app.domains.scenes.freezing import _resolve_scene_slot_bindings_from_snapshot
@@ -416,8 +415,9 @@ def test_prepare_freeze_keeps_dimensions_of_skipped_model_slots(db_session, monk
         ("sofa", "sofa", 2100, 1350, 800),
         ("tv", "tv_stand", 1800, 600, 500),
         ("ct", "coffee_table", 1200, 1000, 450),
-        ("dt", "dining_table", 1800, 1600, 750),
-        ("dc", "dining_chair", 450, 500, 900),
+        # 新布局只选完整餐桌椅模型；该实模在此房间不可放置，但它已经作为
+        # 求解输入参与计算，prepare 仍须冻结其身份和尺寸。
+        ("ds", "dining_set", 3000, 3000, 900),
         ("sb", "sideboard", 1200, 700, 800),
     ]:
         seed_ready_asset(
@@ -430,35 +430,6 @@ def test_prepare_freeze_keeps_dimensions_of_skipped_model_slots(db_session, monk
             depth_mm=depth,
             height_mm=height,
         )
-        if category in {"dining_table", "dining_chair"}:
-            metadata = {
-                "version": "dining-metadata-v1",
-                "source_ref": "fixture:review",
-                "revision": "1",
-                "confirmed": True,
-                "kind": category,
-                "coordinate_frame": "layout-aligned-mm",
-                "alignment_version": "dining-alignment-v1",
-                "model_dimensions_mm": [width, depth, height],
-                "default_orientation_deg": 0.0,
-            }
-            if category == "dining_table":
-                metadata["geometry"] = {
-                    "version": "dining-geometry-v1",
-                    "reviewed": True,
-                    "shape": "rectangle",
-                    "tabletop_underside_mm": 700.0,
-                    "legs": [],
-                    "pullback_mm": 500.0,
-                    "tuck_mm": 0.0,
-                    "min_seats": 2,
-                    "max_seats": 4,
-                }
-            else:
-                metadata["seat_height_mm"] = 450.0
-            db_session.get(DesignAssetVersion, f"version-{asset_id}").anchor_json = {
-                "dining_v1": metadata,
-            }
     service = BindingPreparationService(db_session)
     request = dict(
         user_id="u1",
@@ -475,8 +446,11 @@ def test_prepare_freeze_keeps_dimensions_of_skipped_model_slots(db_session, monk
     selected = {record["slot_id"] for record in records if record["selected_in_layout"]}
     skipped = {record["slot_id"] for record in records if not record["selected_in_layout"]}
     assert selected == {"r1:primary:0", "r1:storage:0", "r1:central:0"}
-    assert "r1:central:1" in skipped
-    assert len(skipped) == 5  # 未选中的真实单桌及全部四个座位仍保存模型输入。
+    assert skipped == {"r1:central:1"}
+    skipped_record = next(record for record in records if record["slot_id"] in skipped)
+    assert skipped_record["design_asset_id"] == "ds"
+    assert skipped_record["required_category"] == "dining_set"
+    assert skipped_record["dining_generation"]["mode"] == "complete_set"
     dimensions = snapshot_model_dimensions_by_slot(records, room_id=room.id)
     assert set(dimensions) == selected | skipped
     replay = solve_room_layout(

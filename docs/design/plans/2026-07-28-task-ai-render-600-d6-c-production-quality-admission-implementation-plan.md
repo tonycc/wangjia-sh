@@ -78,37 +78,18 @@ fail-closed 门禁一次性运行 holdout，形成阶段 C `GO/EXTEND/NO-GO` 与
 - [ ] 完成独立盲评和分层评分，形成阶段 C `GO/EXTEND/NO-GO`。
 - [ ] 只有阶段 C `GO` 才允许受限灰度；否则回退 `plan_only/off`。
 
-## 4. C0 涉及文件
+## 4. C0 历史涉及文件
 
-- `apps/../development/api-integration/scripts/d6c_admission_readiness.py`
-- `apps/../development/api-integration/tests/scripts/test_d6c_admission_readiness.py`
+- `apps/api/scripts/d6c_admission_readiness.py`（一次性工具，已归档）
+- `apps/api/tests/scripts/test_d6c_admission_readiness.py`（对应回归，已归档）
 - `docs/release/runbooks/ai-render-d6c-production-admission.md`
 - 阶段 D 主计划、MVP 主计划、规格索引和项目进度
 
-## 5. C0 验证方式
+## 5. C0 历史验证方式
 
-```sh
-cd apps/api
-uv run pytest tests/scripts/test_d6c_admission_readiness.py \
-  tests/scripts/test_run_stage_c_execute_fixed_set.py \
-  tests/scripts/test_stage_c_recovery_scoring.py
-uv run ruff check scripts/d6c_admission_readiness.py \
-  tests/scripts/test_d6c_admission_readiness.py
-uv run python scripts/d6c_admission_readiness.py \
-  --manifest eval/manifests/stage-c-recovery-execute-v1.json \
-  --calibration-summary runs/stage-c/stage-c-calibration-v1/calibration-summary.json \
-  --conservative-replay runs/stage-c/stage-c-calibration-v1/c9-r1-conservative-replay-v1.json \
-  --admission-profile eval/policies/d6c-controlled-manual-review-v1.json \
-  --expected-manifest-sha256 244c3059f2c48c5b51c3bf16c0781915d2f1833a5236a80df37445d1d7c5d1cf \
-  --expected-calibration-summary-sha256 0cc99e1e8d6c4f9ee22f5881e5dfcd8241866cc8a9b3e10114d86e227d42c4e5 \
-  --expected-conservative-replay-sha256 973d72d6c08fcc38e0fd2bd4f47214825a388eb383c48ad6ce5d1a35cc892503 \
-  --expected-admission-profile-sha256 cdcf33be03ea8560a8510ebaaed8702ea2651bab611164263124d80555dccca9 \
-  --out runs/d6c/readiness-c1-v2.json
-cd ../..
-npm run check:openapi-drift
-npm run check:ai-render-retired-paths
-git diff --check
-```
+C0-C1 的一次性 readiness、Stage-C 评分与冻结脚本及其测试已归档，不再是当前可执行
+入口。历史命令的结果保留在下方证据和发布 runbook 中。如恢复 C2/C3，需按当前生产架构
+重新实现验证工具并重新冻结输入，不复用历史脚本。
 
 ## 6. 完成条件
 

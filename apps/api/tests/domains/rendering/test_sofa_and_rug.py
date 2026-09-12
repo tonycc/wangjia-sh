@@ -1,10 +1,11 @@
 """L 型实际轮廓、地毯覆盖和模型感知入口回归。"""
 
+import time
 from dataclasses import replace
 
 import pytest
 from pydantic import ValidationError
-from shapely.geometry import Point
+from shapely.geometry import Point, box
 
 from app.domains.design_assets.category_registry import registry_category
 from app.domains.rendering import furniture_layout as f
@@ -115,7 +116,56 @@ def test_rug_actual_generation_and_overlap_boundary():
 
 
 @pytest.mark.parametrize("side", ["left", "right"])
-def test_coffee_table_can_use_l_notch_with_clearance(side):
+def test_coffee_table_candidates_include_l_notch_with_clearance(side):
+    couch = f.FurnitureItem(
+        slot_id="r1:primary:0",
+        name="沙发",
+        role="primary",
+        x_mm=4500,
+        y_mm=3500,
+        width_mm=2800,
+        depth_mm=1700,
+        height_mm=900,
+        orientation_deg=0,
+        required_category="sofa",
+        sofa_geometry=shape(side),
+    )
+    anchor = f._AnchorChoice(couch, f._item_polygon(couch), "sofa@0")
+    slot = f._LayoutSlot(
+        order=1,
+        slot_id="r1:central:0",
+        name="茶几",
+        required_category="coffee_table",
+        role="central",
+        dimensions=((1000, 500, 450),),
+        supplemental=False,
+        required=False,
+        zone="living",
+    )
+    candidates = f._coffee_table_candidate_drafts(
+        slot,
+        anchor,
+        0,
+        box(0, 0, 9000, 7000),
+        [anchor.footprint],
+        f._CandidateGenerationBudget("r1", time.thread_time() + 10, 10_000),
+    )
+    rectangular_sofa = f._item_polygon(replace(couch, sofa_geometry=None))
+    notch_candidates = [
+        candidate
+        for candidate in candidates
+        if rectangular_sofa.intersection(candidate.footprint).area > 0
+    ]
+
+    assert notch_candidates
+    assert all(
+        candidate.footprint.distance(anchor.footprint) >= 299
+        for candidate in notch_candidates
+    )
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_solver_keeps_coffee_table_clear_of_l_shaped_sofa(side):
     room, sofa, context = setup_case("sofa", "客厅")
     sofa = replace(
         sofa, width_mm=2800, depth_mm=1700, height_mm=900, sofa_metadata=shape(side).model_dump()
@@ -132,13 +182,6 @@ def test_coffee_table_can_use_l_notch_with_clearance(side):
     couch = next(i for i in result.layout.items if i.required_category == "sofa")
     table = next(i for i in result.layout.items if i.required_category == "coffee_table")
     assert f._item_polygon(couch).distance(f._item_polygon(table)) >= 299
-    # 若仍把沙发当外接矩形，这个安全的茶几候选会被误判为冲突。
-    assert (
-        f._item_polygon(replace(couch, sofa_geometry=None))
-        .intersection(f._item_polygon(table))
-        .area
-        > 0
-    )
 
 
 def test_wall_cabinet_requires_ceiling_and_wall_evidence():

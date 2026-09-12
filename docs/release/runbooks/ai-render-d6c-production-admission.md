@@ -2,7 +2,7 @@
 
 状态: C0-C1 已完成，C2-C3 延期；执行入口转 AI-RENDER-610 受控 production 上线
 
-对应计划：[D6-C 公开生产质量准入plans](../superpowers/plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
+对应计划：[D6-C 公开生产质量准入计划](../../design/plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
 
 ## 1. 当前结论
 
@@ -75,35 +75,15 @@ readiness 工具确认以下阻断：
 4. 将保守裁决实现为版本化运行时策略，并实现 `summary-v2` scorer 与双人 freeze 工具。
 5. 以上付费前门禁全部通过后，再展示脱敏外发范围、输出数和最大费用并取得新的明确授权。
 
-## 6. 执行与验证
+## 6. 历史执行证据
 
-```sh
-cd apps/api
-uv run pytest tests/scripts/test_d6c_admission_readiness.py \
-  tests/scripts/test_run_stage_c_execute_fixed_set.py \
-  tests/scripts/test_stage_c_recovery_scoring.py \
-  tests/scripts/test_freeze_stage_c_calibration.py
-uv run ruff check scripts/d6c_admission_readiness.py \
-  scripts/stage_c_recovery_scoring.py \
-  scripts/score_stage_c_recovery_calibration.py \
-  scripts/freeze_stage_c_calibration.py \
-  tests/scripts/test_d6c_admission_readiness.py \
-  tests/scripts/test_stage_c_recovery_scoring.py \
-  tests/scripts/test_freeze_stage_c_calibration.py
-uv run python scripts/d6c_admission_readiness.py \
-  --manifest eval/manifests/stage-c-recovery-execute-v1.json \
-  --calibration-summary runs/stage-c/stage-c-calibration-v1/calibration-summary.json \
-  --conservative-replay runs/stage-c/stage-c-calibration-v1/c9-r1-conservative-replay-v1.json \
-  --admission-profile eval/policies/d6c-controlled-manual-review-v1.json \
-  --expected-manifest-sha256 244c3059f2c48c5b51c3bf16c0781915d2f1833a5236a80df37445d1d7c5d1cf \
-  --expected-calibration-summary-sha256 0cc99e1e8d6c4f9ee22f5881e5dfcd8241866cc8a9b3e10114d86e227d42c4e5 \
-  --expected-conservative-replay-sha256 973d72d6c08fcc38e0fd2bd4f47214825a388eb383c48ad6ce5d1a35cc892503 \
-  --expected-admission-profile-sha256 cdcf33be03ea8560a8510ebaaed8702ea2651bab611164263124d80555dccca9 \
-  --out runs/d6c/readiness-c1-v2.json
-```
+D6-C C0-C1 的一次性 readiness、Stage-C 评分与冻结脚本已随仓库清理归档，不再作为
+当前生产操作入口。对应测试也已移除，避免继续导入已归档实现。历史执行结果为
+`46 passed`，Ruff 通过；C0 历史执行为 `35 passed`。输入 hash、报告 hash、阻断结论和
+零供应商调用事实继续由本文档保存。
 
-当前结果：`46 passed`，Ruff 通过；确定性报告结论与本 runbook 一致。C0 历史执行为
-`35 passed`。
+如恢复 D6-C C2/C3，必须按当前生产架构重新实现工具和测试，并重新冻结输入、预算、
+外发范围与批准记录；不得复制历史命令直接执行。
 
 ## 7. C1 受控准入口径
 
@@ -132,6 +112,6 @@ allowlist）和 `git diff --check` 通过；供应商调用、图片生成和费
 为 `EXTEND`，最新 readiness 继续为 `BLOCKED_BEFORE_PAID_RUN`。
 
 后续转入
-[AI-RENDER-610 受控生产环境上线](../superpowers/plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)：
+[AI-RENDER-610 受控生产环境上线](../../design/plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)：
 先以 recovery `off` 部署 production，再对专用租户做最小受控演练。该路径不构成
 `READY_FOR_HOLDOUT`、阶段 C `GO`、普通用户自动交付或 D7-B 完成。

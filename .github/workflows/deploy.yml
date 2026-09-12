@@ -67,6 +67,7 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v6
       - run: cd apps/api && uv sync --frozen
+      - run: cd apps/api && uv run pytest --collect-only -qq tests
       - run: cd apps/api && uv run pytest -n 4 tests
       - run: cd apps/api && uv run ruff check app tests
 
