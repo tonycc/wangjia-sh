@@ -813,6 +813,63 @@ def test_create_job_rejects_degenerate_camera_separation(
     assert exc.value.is_client_error
 
 
+def test_create_job_maps_camera_obstacle_error_and_rolls_back(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """房内眼位贴墙时，由真实避障校验拒绝并保留具体原因，不能误报服务端故障。"""
+    from app.domains.outbox.models import OutboxEvent
+    from app.domains.rendering.perspective import CameraPlacementError
+
+    service, queue = build_service(db_session)
+    request = prepared_create_request(db_session, service, user.id)
+    # mock 房间左界 x=-18357.5；眼位在房内，距实体墙不足 180mm。
+    camera = request.room_cameras[0].model_copy(update={"eye_x_mm": -18300})
+    request = request.model_copy(update={"room_cameras": [camera]})
+
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        service.create_render_job(user.id, request, tenant_id=DEFAULT_TENANT_ID)
+
+    assert exc.value.code == "input_camera_invalid"
+    assert exc.value.is_client_error
+    assert exc.value.room_id == "843"
+    assert "相机眼位与家具或结构件重叠" in exc.value.message
+    assert isinstance(exc.value.__cause__, CameraPlacementError)
+    db_session.commit()  # 调用方继续提交也不能留下失败建单的任何副作用。
+    for model in (
+        db_models.RenderJob,
+        db_models.RenderScene,
+        db_models.SceneSpecSnapshot,
+        db_models.DailyQuotaLedger,
+        OutboxEvent,
+    ):
+        assert db_session.scalar(select(func.count()).select_from(model)) == 0
+    assert queue.enqueued_job_ids == []
+
+
+def test_create_job_keeps_unexpected_viewport_error_as_server_error(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """只有明确的机位异常归因于用户，普通计算异常仍按服务端故障报告。"""
+    service, _queue = build_service(db_session)
+    request = prepared_create_request(db_session, service, user.id)
+
+    def fail_viewport(**_kwargs):
+        raise ValueError("unexpected viewport computation failure")
+
+    monkeypatch.setattr(
+        "app.domains.scenes.freezing.build_camera_viewport_contract", fail_viewport,
+    )
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        service.create_render_job(user.id, request, tenant_id=DEFAULT_TENANT_ID)
+
+    assert exc.value.code == "scene_spec_build_failed"
+    assert not exc.value.is_client_error
+    assert type(exc.value.__cause__) is ValueError
+
+
 def test_create_job_rejects_non_finite_camera(
     db_session: Session,
     user: db_models.User,

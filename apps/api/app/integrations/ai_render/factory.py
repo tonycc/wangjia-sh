@@ -63,7 +63,7 @@ def build_ai_renderer_from_model(entity: AiModelConfig) -> AiRenderAdapter:
     )
     parameters = entity.parameters_json or {}
     if entity.protocol == "ali_multimodal":
-        # extra_parameters:编辑参数自由通道(OPT1-11);非密钥,结构上不含 api_key
+        # 编辑扩展参数由适配器按型号白名单筛选，不能覆盖场景输出合同。
         extra = parameters.get("extra_parameters")
         return AliMultimodalRenderAdapter(
             api_key=api_key,

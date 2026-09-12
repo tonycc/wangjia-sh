@@ -120,23 +120,37 @@ def test_prompt_degrades_gracefully_without_geometry_or_style() -> None:
     assert result.negative_prompt  # 仍有通用负向词
 
 
-def test_prompt_prioritizes_full_room_over_oversized_furniture() -> None:
+@pytest.mark.parametrize("room_type", ["客厅", "主卧", "master_bedroom"])
+@pytest.mark.parametrize("geometry_names", [([], ["床"]), (["床"], []), (["床"], ["衣柜"])])
+def test_control_prompt_preserves_selected_camera_closeups_and_crops(
+    room_type: str, geometry_names: tuple[list[str], list[str]],
+) -> None:
     result = RenderPromptBuilder().build(
         model=None,
-        room_type="客厅",
+        room_type=room_type,
         style_name="现代简约",
         style_prompt_config=None,
         has_control_image=True,
         control_map_style="solid",
+        furniture_names=["床", "衣柜"],
+        real_geometry_names=geometry_names[0],
+        footprint_names=geometry_names[1],
     )
 
-    assert "以展示空间整体为主" in result.prompt
-    assert "自然广角的全景视角" in result.prompt
-    assert "家具不得被放大" in result.prompt
-    assert "不得占据画面主体" in result.prompt
-    assert "家具比例过大" in result.negative_prompt
-    assert "家具近景特写" in result.negative_prompt
-    assert "家具占满画面" in result.negative_prompt
+    assert "保持相机位置、朝向、水平线、透视消失点" in result.prompt
+    assert "近景、俯仰角、遮挡与边缘裁切关系必须保留" in result.prompt
+    assert "不得拉远镜头、扩展取景范围、缩小家具或补全画外部分" in result.prompt
+    assert "真实家具，保留其" in result.prompt
+    for conflicting_instruction in (
+        "以展示空间整体为主", "全景视角", "eye-level", "完整入镜", "45%至55%",
+        "三分之一画面", "家具不得被放大", "不得占据画面主体", "衣柜退居",
+    ):
+        assert conflicting_instruction not in result.prompt
+    for conflicting_negative in (
+        "家具比例过大", "家具近景特写", "家具占满画面", "前景家具遮挡空间",
+        "主要家具被裁切", "床垫近景", "柜体贴近镜头", "家具封满画面",
+    ):
+        assert conflicting_negative not in result.negative_prompt
 
 
 def test_semantic_footprint_prompt_requires_real_furniture_and_rejects_proxy_boxes() -> None:
@@ -151,7 +165,7 @@ def test_semantic_footprint_prompt_requires_real_furniture_and_rejects_proxy_box
     )
 
     assert "彩色粗线矩形仅是家具平面落位标记" in result.prompt
-    assert "生成对应类别的真实完整家具" in result.prompt
+    assert "生成对应类别的真实家具，保留其占地与画面可见范围" in result.prompt
     assert "不得保留彩色线、纯色方块、占位盒" in result.prompt
     assert "彩色平面落位轮廓" in result.prompt
     assert "轮廓不是家具外观" in result.prompt
@@ -329,25 +343,77 @@ def test_prompt_hard_locks_control_map_camera_and_screen_positions() -> None:
     assert "落地窗变成木门" in result.negative_prompt
 
 
-def test_bedroom_prompt_uses_warm_layered_showroom_composition() -> None:
+@pytest.mark.parametrize("room_type", ["主卧", "次卧", "卧室", "master_bedroom"])
+def test_bedroom_prompt_keeps_selected_style_without_inventing_furniture(
+    room_type: str,
+) -> None:
     result = RenderPromptBuilder().build(
         model=None,
-        room_type="主卧",
-        style_name="现代简约",
-        style_prompt_config=STYLE_CONFIG,
+        room_type=room_type,
+        style_name="自然藤编",
+        style_prompt_config={
+            "style_keywords": ["自然", "低饱和绿"],
+            "material_keywords": ["原色藤编", "深色木饰面"],
+            "lighting": "暖色间接照明",
+        },
         has_control_image=True,
         control_map_style="solid",
+        furniture_names=["床"],
+        appearance_primary_names=["床"],
         visible_openings=[_vo("w1", "window", "left", "left")],
     )
 
-    assert "高品质现代样板间" in result.prompt
-    assert "暖灰、浅米色和低饱和木色" in result.prompt
-    assert "软包床" in result.prompt
-    assert "通高纱帘" in result.prompt
-    assert "约占画面宽度45%至55%" in result.prompt
-    assert "至少保留约三分之一画面" in result.prompt
-    assert "柜体贴近镜头" in result.negative_prompt
-    assert "家具封满画面" in result.negative_prompt
+    assert "风格：自然藤编，关键词：自然、低饱和绿" in result.prompt
+    assert "主要材质：原色藤编、深色木饰面" in result.prompt
+    assert "灯光：暖色间接照明" in result.prompt
+    assert "图3是床的外观参考图" in result.prompt
+    assert "准确表现材质纹理、光照、阴影和物体接触关系" in result.prompt
+    assert "不得为营造风格额外添加、删除或替换物件" in result.prompt
+    assert "不额外补画物件" in result.prompt
+    for unrequested_design in (
+        "高品质现代样板间", "暖灰", "浅米色", "低饱和木色", "软包床", "分层床品",
+        "床边地毯", "床头灯", "通高纱帘", "护墙板", "克制的护墙板或木饰面",
+    ):
+        assert unrequested_design not in result.prompt
+    assert "整屋单一灰白材质" not in result.negative_prompt
+
+
+@pytest.mark.parametrize("has_style_reference", [False, True])
+@pytest.mark.parametrize("reference_kind", ["primary", "contact_sheet"])
+def test_furniture_appearance_overrides_global_style_but_keeps_geometry(
+    has_style_reference: bool, reference_kind: str,
+) -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="主卧", style_name="现代简约",
+        style_prompt_config=STYLE_CONFIG, has_control_image=True,
+        has_style_reference=has_style_reference,
+        appearance_primary_names=["床"] if reference_kind == "primary" else [],
+        appearance_sheet_count=1 if reference_kind == "contact_sheet" else 0,
+    )
+
+    assert "房间结构、门窗、家具数量与布局、机位及裁切关系优先级最高" in result.prompt
+    assert "对应家具的颜色、材质和造型以其外观参考图为准" in result.prompt
+    assert "优先于风格文字和风格参考图" in result.prompt
+    assert "全局风格仅用于未被外观参考锁定的表面与环境光照" in result.prompt
+    assert "外观参考不得改变控制图中的家具位置、数量、朝向、体量及裁切关系" in result.prompt
+    if has_style_reference:
+        assert "图3是风格参考图" in result.prompt
+        assert "不得照搬图3中的家具、软装、摆位或机位" in result.prompt
+    else:
+        assert "图3是风格参考图" not in result.prompt
+        assert "不得照搬图3" not in result.prompt
+
+
+def test_prompt_without_furniture_references_does_not_claim_appearance_images() -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="主卧", style_name="现代简约",
+        style_prompt_config=STYLE_CONFIG, has_control_image=True,
+        has_style_reference=True,
+    )
+
+    assert "本场景附带家具外观参考" not in result.prompt
+    assert "对应家具的颜色、材质和造型以其外观参考图为准" not in result.prompt
+    assert "只渲染当前布局已有的家具及软装" in result.prompt
 
 
 def test_bedroom_prompt_does_not_invent_curtains_without_visible_window() -> None:
@@ -361,7 +427,7 @@ def test_bedroom_prompt_does_not_invent_curtains_without_visible_window() -> Non
         visible_openings=[],
     )
 
-    assert "高品质现代样板间" in result.prompt
+    assert "准确表现材质纹理、光照、阴影和物体接触关系" in result.prompt
     assert "通高纱帘" not in result.prompt
     assert "没有窗户" in result.prompt
 
@@ -1096,8 +1162,8 @@ def test_v6_sent_prompt_does_not_overlay_appearance_regions() -> None:
     assert "图3是沙发的外观参考图，该家具约在画面区域 (12,34)-(210,400)" in overlaid
 
 
-def test_prompt_template_v12_includes_geometry_figure_signature() -> None:
-    assert RENDER_PROMPT_TEMPLATE_VERSION == "render-prompt-v12"
+def test_prompt_template_v13_keeps_geometry_figure_signature() -> None:
+    assert RENDER_PROMPT_TEMPLATE_VERSION == "render-prompt-v13"
     assert len(RENDER_PROMPT_TEMPLATE_HASH) == 64
     assert _GEOMETRY_CONTROL_FIGURE_SIGNATURE == (
         "深度控制图",

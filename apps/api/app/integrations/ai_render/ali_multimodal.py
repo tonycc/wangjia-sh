@@ -1,5 +1,8 @@
 import base64
 import json
+import logging
+import re
+from copy import deepcopy
 from typing import Any
 
 import httpx
@@ -23,6 +26,32 @@ ROOM_LABELS = {
     "master_bedroom": "master bedroom",
 }
 
+logger = logging.getLogger(__name__)
+REQUEST_TRANSFORM_VERSION = "ali-multimodal-request-v1"
+
+# 按型号登记当前单场景渲染允许的参数，不把协议相同视为参数能力相同。
+# 依据阿里云万相 2.7 / 2.6 与 Qwen-Image 编辑 API；日期快照沿用对应系列。
+# n、组图/混排/流式开关、bbox_list 由场景合同控制，不开放自由覆盖。
+_COMMON_IMAGE_PARAMETERS = frozenset({"size", "seed", "watermark"})
+_WAN27_PARAMETERS = _COMMON_IMAGE_PARAMETERS | {"color_palette", "thinking_mode"}
+_NEGATIVE_PROMPT_PARAMETERS = _COMMON_IMAGE_PARAMETERS | {"negative_prompt", "prompt_extend"}
+_MODEL_PARAMETERS = {
+    "wan2.7-image": _WAN27_PARAMETERS,
+    "wan2.7-image-pro": _WAN27_PARAMETERS,
+    "wan2.6-image": _NEGATIVE_PROMPT_PARAMETERS,
+    "qwen-image-2.0": _NEGATIVE_PROMPT_PARAMETERS,
+    "qwen-image-2.0-pro": _NEGATIVE_PROMPT_PARAMETERS,
+    "qwen-image-edit-max": _NEGATIVE_PROMPT_PARAMETERS,
+    "qwen-image-edit-plus": _NEGATIVE_PROMPT_PARAMETERS,
+}
+
+
+def _model_parameter_names(model: str) -> frozenset[str]:
+    model_family = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", model)
+    # 未登记型号仍可使用协议基础尺寸/单张输出，负面约束通过正文传递；
+    # 其他扩展参数须先确认该型号支持，再加入白名单。
+    return _MODEL_PARAMETERS.get(model_family, frozenset({"size"}))
+
 
 class AliMultimodalRenderAdapter:
     def __init__(
@@ -40,14 +69,40 @@ class AliMultimodalRenderAdapter:
         self.endpoint_url = endpoint_url
         self.model = model
         self.size = size.replace("x", "*")
-        # 编辑模型的自由参数通道(OPT1-11):prompt_extend / seed / watermark 等经此下发,
-        # 型号与参数由 AiModelConfig 配置,不写死(能力发现后运营配置)。同键覆盖内置三键。
-        self.extra_parameters = extra_parameters or {}
+        allowed_parameters = _model_parameter_names(model)
+        self._supports_negative_prompt = "negative_prompt" in allowed_parameters
+        configured_parameters = extra_parameters or {}
+        # 负面约束始终与场景约束合并，不能由运营扩展参数覆盖结构/机位约束。
+        extra_negative_prompt = configured_parameters.get("negative_prompt")
+        self._extra_negative_prompt = (
+            extra_negative_prompt.strip() if isinstance(extra_negative_prompt, str) else ""
+        )
+        self.extra_parameters = {
+            key: value for key, value in configured_parameters.items()
+            if key in allowed_parameters and key != "negative_prompt"
+        }
+        ignored_parameters = configured_parameters.keys() - allowed_parameters - {"negative_prompt"}
+        if ignored_parameters:
+            # 只记录键名，不记录参数值或图片/提示词内容。
+            logger.warning(
+                "AI render model %s ignored unsupported or scene-controlled parameters: %s",
+                model, ", ".join(sorted(ignored_parameters)),
+            )
         self._owns_client = client is None
         self.client = client or build_safe_http_client(timeout_seconds=timeout_seconds)
 
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         endpoint_url = validate_public_https_url(self.endpoint_url)
+        request_payload = self._request_payload(request)
+        if request.on_provider_request_prepared is not None:
+            # 图片由既有 control_maps 留痕；禁止把 Base64、签名 URL 或密钥存入调用数据。
+            request.on_provider_request_prepared(deepcopy({
+                "transform_version": REQUEST_TRANSFORM_VERSION,
+                "model": self.model,
+                "prompt": request_payload["input"]["messages"][0]["content"][-1]["text"],
+                "parameters": request_payload["parameters"],
+                "image_roles": [item.role for item in request.control_maps],
+            }))
         try:
             with self.client.stream(
                 "POST",
@@ -56,7 +111,7 @@ class AliMultimodalRenderAdapter:
                     "Authorization": f"Bearer {self.api_key}",
                     "Content-Type": "application/json",
                 },
-                json=self._request_payload(request),
+                json=request_payload,
             ) as response:
                 if not 200 <= response.status_code < 300:
                     if response.status_code == 429 or response.status_code >= 500:
@@ -123,24 +178,47 @@ class AliMultimodalRenderAdapter:
 
     def _request_payload(self, request: AiRenderRequest) -> dict[str, Any]:
         content: list[dict[str, str]] = []
-        # 多图控制包:按 control_maps 顺序下载并内联,顺序即供应商"图1/图2/..."语义。
-        for control_map in request.control_maps:
-            image_bytes, mime_type = self._download(control_map.url)
-            encoded = base64.b64encode(image_bytes).decode("ascii")
-            content.append({"image": f"data:{mime_type};base64,{encoded}"})
         prompt = request.prompt or self._fallback_prompt(request)
+        negative_prompt = "、".join(dict.fromkeys(
+            text for text in (request.negative_prompt.strip(), self._extra_negative_prompt) if text
+        ))
+        # 万相 2.7 不支持独立 negative_prompt；改用同一个 text 描述禁止事项，
+        # 避免供应商忽略约束。保留支持独立负面提示词的型号原生参数形式。
+        if negative_prompt and not self._supports_negative_prompt:
+            prompt = f"{prompt}\n禁止出现以下内容或变化：{negative_prompt}。"
         if request.control_maps:
             roles = "；".join(
                 f"图{index}={self._control_map_role_label(control_map.role)}"
                 for index, control_map in enumerate(request.control_maps, start=1)
             )
             prompt = f"输入图角色（按发送顺序）：{roles}。{prompt}"
+        # 按供应商计数方式校验最终正文，包含角色前缀及合并后的负面约束。
+        # 超限不得静默截断关键约束；在图片下载和付费 POST 之前拒绝。
+        model_family = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", self.model)
+        limit = {"wan2.7-image": 5000, "wan2.7-image-pro": 5000, "wan2.6-image": 2000}.get(
+            model_family
+        )
+        if limit is not None and len(prompt) > limit:
+            raise AiRenderError(
+                f"模型 {self.model} 最终提示词长度 {len(prompt)} 超过 {limit} 字符，"
+                "请缩短风格或光照配置后新建渲染任务"
+            )
+        if self._supports_negative_prompt and len(negative_prompt) > 500:
+            raise AiRenderError(
+                f"模型 {self.model} 合并后的负面提示词超过 500 字符，请缩短负面提示词配置"
+            )
+        # 多图控制包:顺序即供应商的图编号语义。
+        for control_map in request.control_maps:
+            image_bytes, mime_type = self._download(control_map.url)
+            encoded = base64.b64encode(image_bytes).decode("ascii")
+            content.append({"image": f"data:{mime_type};base64,{encoded}"})
         content.append({"text": prompt})
 
         parameters: dict[str, Any] = {"size": self.size, "n": 1}
-        if request.negative_prompt:
-            parameters["negative_prompt"] = request.negative_prompt
+        if negative_prompt and self._supports_negative_prompt:
+            parameters["negative_prompt"] = negative_prompt
         parameters.update(self.extra_parameters)
+        parameters["n"] = 1
         # 冻结场景显式携带的尺寸合同优先于模型配置与自由参数，避免运营侧
         # ``extra_parameters.size`` 再次把冻结的 3:4 画幅改回模型默认画幅。
         if request.requested_output_size is not None:

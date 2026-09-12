@@ -51,7 +51,7 @@ def _adapter(handler, *, size: str = "1024x1024") -> AliMultimodalRenderAdapter:
     return AliMultimodalRenderAdapter(
         api_key=" ‘ali-key’ ",
         endpoint_url="https://model.example/generation",
-        model="image-model",
+        model="wan2.6-image",
         size=size,
         timeout_seconds=30,
         client=httpx.Client(transport=httpx.MockTransport(handler)),
@@ -130,10 +130,12 @@ def test_ali_adapter_accepts_dashscope_usage_size() -> None:
     assert (result.width, result.height) == (1280, 960)
 
 
-def _adapter_with_extra(handler, extra: dict) -> AliMultimodalRenderAdapter:
+def _adapter_with_extra(
+    handler, extra: dict, *, model: str = "wan2.6-image"
+) -> AliMultimodalRenderAdapter:
     return AliMultimodalRenderAdapter(
         api_key="ali-key", endpoint_url="https://model.example/generation",
-        model="image-model", size="1024x1024", timeout_seconds=30,
+        model=model, size="1024x1024", timeout_seconds=30,
         extra_parameters=extra,
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -215,6 +217,123 @@ def test_ali_adapter_echoes_configured_seed() -> None:
     result = _adapter_with_extra(handler, {"seed": 12345}).render_scene(_request())
 
     assert result.seed == 12345  # OPT1-13 seed 遗留闭合(请求侧回显)
+
+
+@pytest.mark.parametrize("model", ["wan2.7-image", "wan2.7-image-pro"])
+def test_wan27_moves_negative_constraints_into_text(model: str) -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.method == "POST":
+            return httpx.Response(200, json=_success_payload())
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+
+    _adapter_with_extra(
+        handler,
+        {"negative_prompt": "杂乱陈设", "prompt_extend": True, "watermark": False},
+        model=model,
+    ).render_scene(_request(
+        prompt="保持用户机位及家具外观。", negative_prompt="文字、水印、家具移位",
+    ))
+
+    body = json.loads(captured[0].content)
+    assert body["parameters"] == {"size": "1024*1024", "n": 1, "watermark": False}
+    content = body["input"]["messages"][0]["content"]
+    assert len(content) == 1
+    assert content[0]["text"] == (
+        "保持用户机位及家具外观。\n禁止出现以下内容或变化：文字、水印、家具移位、杂乱陈设。"
+    )
+
+
+@pytest.mark.parametrize(
+    "model",
+    ["wan2.6-image", "qwen-image-2.0-pro", "qwen-image-2.0-pro-2026-04-22"],
+)
+def test_models_supporting_negative_prompt_keep_separate_constraints(model: str) -> None:
+    adapter = _adapter_with_extra(
+        lambda request: pytest.fail("payload without images must not make HTTP calls"),
+        {"negative_prompt": "杂乱陈设", "prompt_extend": False, "temperature": 0.2},
+        model=model,
+    )
+
+    body = adapter._request_payload(_request(negative_prompt="家具移位"))
+
+    assert body["input"]["messages"][0]["content"] == [{"text": "render this room"}]
+    assert body["parameters"] == {
+        "size": "1024*1024", "n": 1,
+        "negative_prompt": "家具移位、杂乱陈设", "prompt_extend": False,
+    }
+
+
+@pytest.mark.parametrize("model", ["wan2.7-image-pro", "wan2.6-image", "qwen-image-2.0-pro"])
+def test_model_extras_cannot_change_single_scene_output_contract(model: str) -> None:
+    adapter = _adapter_with_extra(
+        lambda request: pytest.fail("payload without images must not make HTTP calls"),
+        {
+            "n": 4, "size": "2048*2048", "enable_sequential": True,
+            "enable_interleave": True, "max_images": 12, "stream": True,
+            "bbox_list": [[[0, 0, 100, 100]]], "control_strength": 0.8,
+            "seed": 12345, "watermark": False,
+        },
+        model=model,
+    )
+
+    body = adapter._request_payload(_request(requested_output_size=(960, 1280)))
+
+    assert body["parameters"] == {
+        "size": "960*1280", "n": 1, "seed": 12345, "watermark": False,
+    }
+
+
+def test_unknown_model_uses_conservative_parameters_and_text_constraints() -> None:
+    adapter = _adapter_with_extra(
+        lambda request: pytest.fail("payload without images must not make HTTP calls"),
+        {"seed": 123, "prompt_extend": True, "negative_prompt": "杂乱", "arbitrary": True},
+        model="custom-image-model",
+    )
+
+    body = adapter._request_payload(_request(negative_prompt="家具移位"))
+
+    assert body["parameters"] == {"size": "1024*1024", "n": 1}
+    assert body["input"]["messages"][0]["content"][0]["text"].endswith(
+        "禁止出现以下内容或变化：家具移位、杂乱。"
+    )
+
+
+def test_wan27_preserves_image_order_roles_and_fallback_prompt_with_constraints() -> None:
+    from app.integrations.ai_render.base import AiRenderControlMap
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        return httpx.Response(
+            200, headers={"content-type": "image/png"}, content=request.url.path.encode(),
+        )
+
+    adapter = _adapter_with_extra(handler, {}, model="wan2.7-image-pro")
+    body = adapter._request_payload(_request(
+        prompt="", negative_prompt="文字、水印",
+        control_maps=[
+            AiRenderControlMap(
+                name=role, role=role, url=f"https://ctrl.example/{role}.png",
+                content_type="image/png", size_bytes=4,
+            )
+            for role in ("whitebox", "appearance_ref")
+        ],
+    ))
+
+    content = body["input"]["messages"][0]["content"]
+    assert len(content) == 3
+    for index, role in enumerate(("whitebox", "appearance_ref")):
+        assert base64.b64decode(content[index]["image"].split(",", 1)[1]) == (
+            f"/{role}.png".encode()
+        )
+    assert content[-1]["text"].startswith(
+        "输入图角色（按发送顺序）：图1=白模结构控制图；图2=外观参考图。"
+        "Create a realistic interior design render"
+    )
+    assert content[-1]["text"].endswith("禁止出现以下内容或变化：文字、水印。")
+    assert "negative_prompt" not in body["parameters"]
 
 
 def test_ali_adapter_passes_through_usage() -> None:
@@ -499,3 +618,96 @@ def test_ali_adapter_only_closes_owned_client(monkeypatch: pytest.MonkeyPatch) -
     assert injected_close_calls == 0
     injected_client.close = original_injected_close
     injected_client.close()
+
+
+@pytest.mark.parametrize("overflow", [False, True])
+def test_wan27_validates_final_text_budget_before_any_network(overflow: bool) -> None:
+    from app.integrations.ai_render.base import AiRenderControlMap
+
+    calls = []
+    adapter = _adapter_with_extra(
+        lambda request: calls.append(request), {}, model="wan2.7-image-pro",
+    )
+    request = _request(
+        negative_prompt="禁止移动家具",
+        control_maps=[AiRenderControlMap(
+            name="whitebox", role="whitebox", url="https://ctrl.example/image.png",
+            content_type="image/png", size_bytes=3,
+        )],
+    )
+    # 先用本地图片计算角色前缀和负面约束的预算，不进行网络请求。
+    adapter._download = lambda _: (b"png", "image/png")
+    baseline = adapter._request_payload(request)["input"]["messages"][0]["content"][-1]["text"]
+    request = request.model_copy(update={
+        "prompt": "柔" * (5000 - len(baseline) + len(request.prompt) + int(overflow)),
+    })
+    if overflow:
+        adapter._download = lambda _: pytest.fail("oversize input must not download images")
+        with pytest.raises(AiRenderError, match="5001.*5000"):
+            adapter.render_scene(request)
+    else:
+        body = adapter._request_payload(request)
+        assert len(body["input"]["messages"][0]["content"][-1]["text"]) == 5000
+    assert calls == []
+
+
+def test_qwen_rejects_combined_negative_prompt_over_budget() -> None:
+    adapter = _adapter_with_extra(
+        lambda _: pytest.fail("must reject before HTTP"),
+        {"negative_prompt": "乙" * 100}, model="qwen-image-2.0-pro",
+    )
+    with pytest.raises(AiRenderError, match="负面提示词超过 500"):
+        adapter.render_scene(_request(negative_prompt="甲" * 400))
+
+
+@pytest.mark.parametrize("status", [200, 400])
+def test_effective_request_is_recorded_before_provider_call(status: int) -> None:
+    from app.integrations.ai_render.base import AiRenderControlMap
+
+    recorded = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            body = json.loads(request.content)
+            assert len(recorded) == 1
+            assert recorded[0]["prompt"] == body["input"]["messages"][0]["content"][-1]["text"]
+            assert recorded[0]["parameters"] == body["parameters"]
+            return httpx.Response(status, json=_success_payload())
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+
+    adapter = _adapter_with_extra(
+        handler, {"n": 4, "prompt_extend": False}, model="wan2.7-image-pro",
+    )
+    request = _request(
+        negative_prompt="不要移动家具", on_provider_request_prepared=recorded.append,
+        requested_output_size=(960, 1280),
+        control_maps=[AiRenderControlMap(
+            name="whitebox", role="whitebox", url="https://ctrl.example/image.png?signature=test",
+            content_type="image/png", size_bytes=3,
+        )],
+    )
+    if status == 400:
+        with pytest.raises(AiRenderError, match="status 400"):
+            adapter.render_scene(request)
+    else:
+        adapter.render_scene(request)
+    assert recorded[0]["parameters"] == {"size": "960*1280", "n": 1}
+    assert recorded[0]["transform_version"] == "ali-multimodal-request-v1"
+    assert recorded[0]["prompt"].endswith("禁止出现以下内容或变化：不要移动家具。")
+    assert recorded[0]["image_roles"] == ["whitebox"]
+    assert "signature=" not in json.dumps(recorded)
+    assert "base64" not in json.dumps(recorded)
+    assert "ali-key" not in json.dumps(recorded)
+    assert "on_provider_request_prepared" not in request.model_dump()
+
+
+def test_failed_request_recording_prevents_provider_submission() -> None:
+    def fail_recording(_data):
+        raise RuntimeError("storage unavailable")
+
+    adapter = _adapter_with_extra(
+        lambda _: pytest.fail("must not submit without request record"),
+        {}, model="wan2.7-image-pro",
+    )
+    with pytest.raises(RuntimeError, match="storage unavailable"):
+        adapter.render_scene(_request(on_provider_request_prepared=fail_recording))

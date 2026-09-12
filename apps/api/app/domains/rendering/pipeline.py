@@ -1155,6 +1155,9 @@ class RenderPipeline:
                             negative_prompt=render_prompt.negative_prompt,
                             control_maps=control_maps,
                             requested_output_size=size_contract.requested_output,
+                            on_provider_request_prepared=lambda data, a=attempt: (
+                                self._record_provider_request(a, data)
+                            ),
                             on_provider_request_id=lambda request_id, current_attempt=attempt: (
                                 self._record_provider_request_id(current_attempt, request_id)
                             ),
@@ -1911,6 +1914,9 @@ class RenderPipeline:
                 if self._size_contract_for_job(scene.render_job) is not None
                 else None
             ),
+            on_provider_request_prepared=lambda data, a=attempt: (
+                self._record_provider_request(a, data)
+            ),
             on_provider_request_id=lambda rid, a=attempt: self._record_provider_request_id(a, rid),
         )
         recovery_request_id = self._interrupted_provider_request_id(scene.id, "repair")
@@ -2008,6 +2014,9 @@ class RenderPipeline:
                 self._size_contract_for_job(scene.render_job).requested_output
                 if self._size_contract_for_job(scene.render_job) is not None
                 else None
+            ),
+            on_provider_request_prepared=lambda data, a=attempt: (
+                self._record_provider_request(a, data)
             ),
             on_provider_request_id=lambda rid, a=attempt: self._record_provider_request_id(a, rid),
         )
@@ -2757,6 +2766,11 @@ class RenderPipeline:
             values["provider_request_id"] = result.provider_request_id
             values["usage_json"] = result.usage_json
             values["seed"] = result.seed
+        provider_request = (attempt.usage_json or {}).get("provider_request")
+        if provider_request is not None:
+            values["usage_json"] = {
+                **(values["usage_json"] or {}), "provider_request": provider_request,
+            }
         self.db_session.execute(
             update(db_models.RenderAttempt)
             .where(
@@ -2765,6 +2779,20 @@ class RenderPipeline:
             )
             .values(**values)
         )
+
+    def _record_provider_request(self, attempt: db_models.RenderAttempt, data: dict) -> None:
+        """提交前留痕；写入失败则不调用供应商，冻结输入和配置字段保持原义。"""
+        result = self.db_session.execute(
+            update(db_models.RenderAttempt)
+            .where(
+                db_models.RenderAttempt.id == attempt.id,
+                db_models.RenderAttempt.status == "RUNNING",
+            )
+            .values(usage_json={**(attempt.usage_json or {}), "provider_request": data})
+        )
+        if result.rowcount != 1:
+            raise RuntimeError("渲染调用已不处于运行状态，停止提交供应商")
+        self.db_session.commit()
 
     def _record_provider_request_id(
         self,

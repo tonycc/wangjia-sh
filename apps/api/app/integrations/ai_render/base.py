@@ -40,6 +40,10 @@ class AiRenderRequest(BaseModel):
     layout_constraints: list[str] = Field(default_factory=list)
     requested_output_size: tuple[int, int] | None = None
     repair: TypedRepairRequestV1 | None = None
+    # 请求组装完成后、提交供应商前持久化有效文本/参数；不序列化进供应商请求。
+    on_provider_request_prepared: Callable[[dict], None] | None = Field(
+        default=None, exclude=True, repr=False,
+    )
     # 异步供应商提交成功后立即回传任务 ID。该回调只用于进程内 write-ahead
     # 持久化，不属于供应商请求载荷，也不参与 Pydantic 序列化。
     on_provider_request_id: Callable[[str], None] | None = Field(

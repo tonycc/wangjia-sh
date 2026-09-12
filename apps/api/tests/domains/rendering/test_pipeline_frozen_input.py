@@ -731,7 +731,8 @@ def test_v2_pipeline_sends_frozen_style_reference_as_third_image(
         "semantic",
         "style_ref",
     ]
-    assert "图3仅用于材质、颜色、灯光、软装和家具审美参考" in frozen_prompt
+    assert "图3仅用于未被家具外观参考锁定的表面材质、颜色及环境光照" in frozen_prompt
+    assert "不得照搬图3中的家具、软装、摆位或机位" in frozen_prompt
     assert [control.delivery for control in request.control_maps] == [
         "model_input",
         "model_input",

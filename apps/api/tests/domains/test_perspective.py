@@ -1,5 +1,7 @@
 import math
 
+import pytest
+
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import (
@@ -13,6 +15,7 @@ from app.domains.rendering.perspective import (
     preview_placeholder_camera_xy,
     project_point,
     render_room_wireframe,
+    validate_user_camera,
     validate_user_camera_xy,
 )
 from app.domains.rendering.room_openings import distance_to_boundary, point_in_polygon
@@ -445,6 +448,31 @@ def test_layout_camera_obstacle_uses_resolved_base_elevation() -> None:
 
     assert obstacle.bottom_mm == 900
     assert obstacle.top_mm == 1400
+
+
+@pytest.mark.parametrize(
+    ("target_height_mm", "expected"),
+    [(1000, None), (1600, "机位视线被高家具或结构件遮挡")],
+)
+def test_sightline_can_pass_below_wall_mounted_furniture(
+    target_height_mm: float, expected: str | None,
+) -> None:
+    layout = FurnitureLayout(
+        room_id="room", structure_hash="structure", origin_world_x=0, origin_world_y=0,
+        items=[FurnitureItem(
+            slot_id="room:storage:0", name="吊柜", role="storage",
+            x_mm=2200, y_mm=1500, width_mm=800, depth_mm=600, height_mm=500,
+            orientation_deg=0, base_elevation_mm=1600,
+        )],
+    )
+
+    reason = validate_user_camera(
+        ((500, 1500), (3500, 1500)), _square_room_model().rooms[0].polygon,
+        eye_height_mm=1800, target_height_mm=target_height_mm, fov_horizontal_deg=68,
+        obstacles=camera_obstacles_for_layout(layout),
+    )
+
+    assert reason == expected
 
 
 def test_render_wireframe_l_shaped_room_has_black_lines() -> None:

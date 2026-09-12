@@ -360,11 +360,9 @@ def validate_user_camera(
             if ratio > 0.95:
                 break
             ray_height = eye_height_mm + (target_height_mm - eye_height_mm) * ratio
-            # 墙的开口实体带按实际穿越高度判断；家具保留原有保守构图规则。
-            if (
-                not obstacle.allow_target_inside
-                and not obstacle.bottom_mm <= ray_height <= obstacle.top_mm
-            ):
+            # 与小程序一致：家具和结构件都按采样点的实际视线高度判断，
+            # 避免从床上方或吊柜下方看过去时被平面占地误挡。
+            if not obstacle.bottom_mm < ray_height < obstacle.top_mm:
                 continue
             if (
                 _point_polygon_clearance(point, obstacle.polygon)

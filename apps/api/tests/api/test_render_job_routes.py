@@ -689,6 +689,53 @@ def test_create_render_job_route_maps_client_freeze_error_to_422(
         app.dependency_overrides.clear()
 
 
+def test_create_render_job_route_rejects_real_camera_obstacle_without_side_effects() -> None:
+    """真实冻结避障失败返回 422 和原因，并在建单、配额、排队之前整单回滚。"""
+    from app.domains.outbox.models import OutboxEvent
+
+    context = build_render_job_route_context()
+    try:
+        session = login(context.client)
+        structure_snapshot_id, token = prepare_render_binding(context.client, session)
+        camera_payload = user_camera_payload()
+        # 眼位仍在 mock 房间内，但距左侧实体墙只有约 58mm。
+        camera_payload["room_cameras"][0]["eye_x_mm"] = -18300
+        response = context.client.post(
+            "/api/v1/render-jobs",
+            headers=user_auth_headers(session),
+            json={
+                "plan_id": "kjl-sz-sunshine-a2",
+                "style_template_id": "style-modern-minimal",
+                "structure_snapshot_id": structure_snapshot_id,
+                "binding_preparation_token": token,
+                **camera_payload,
+            },
+        )
+
+        assert response.status_code == 422, response.text
+        detail = response.json()["detail"]
+        assert detail["code"] == "input_camera_invalid"
+        assert "相机眼位与家具或结构件重叠" in detail["message"]
+        quota_response = context.client.get(
+            "/api/v1/quotas/me/today", headers=user_auth_headers(session),
+        )
+        assert quota_response.status_code == 200
+        assert quota_response.json() == {"daily_limit": 1, "used": 0, "remaining": 1}
+        with context.session_factory() as db:
+            for model in (
+                db_models.RenderJob,
+                db_models.RenderScene,
+                db_models.SceneSpecSnapshot,
+                db_models.DailyQuotaLedger,
+                OutboxEvent,
+            ):
+                assert db.scalar(select(func.count()).select_from(model)) == 0
+        assert context.enqueued_job_ids == []
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()
+
+
 def test_create_render_job_route_maps_build_failed_freeze_error_to_500(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -1,7 +1,8 @@
 import pytest
 
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.furniture_layout import FurnitureLayout
+from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.perspective import CameraPlacementError
 from app.domains.rendering.viewport_contract import (
     CameraViewportContractV2,
     build_camera_viewport_contract,
@@ -59,6 +60,56 @@ def test_camera_viewport_hash_changes_with_camera_or_layout_revision() -> None:
 
     assert camera_viewport_hash(moved) != first
     assert camera_viewport_hash(revised) != first
+
+
+@pytest.mark.parametrize(
+    ("eye_xy", "target_height_mm", "error"),
+    [
+        ((3496.650, 3436.018), 922, None),
+        ((3496.650, 3436.018), 600, "机位视线被高家具或结构件遮挡"),
+        ((1000.0, 1400.0), 922, "相机眼位与家具或结构件重叠"),
+    ],
+    ids=["look-down-at-bed", "sightline-crosses-bed", "eye-inside-bed"],
+)
+def test_bedroom_viewport_checks_actual_sightline_height(
+    eye_xy: tuple[float, float], target_height_mm: float, error: str | None,
+) -> None:
+    """主卧误拦机位的匿名局部坐标；仅在真正穿床或眼位重叠时拒绝。"""
+    room = RoomGeometry(
+        id="bedroom", name="卧室", room_type="bedroom", area=15.0,
+        polygon=[
+            Point2D(0, 0), Point2D(3497.815, 0),
+            Point2D(3497.815, 4288.491), Point2D(0, 4288.491),
+        ],
+    )
+    layout = FurnitureLayout(
+        room_id=room.id, structure_hash="b" * 64, origin_world_x=0, origin_world_y=0,
+        items=[FurnitureItem(
+            slot_id="bedroom:primary:0", name="床", role="primary",
+            x_mm=1035, y_mm=2144.245, width_mm=1891, depth_mm=2070, height_mm=1004,
+            orientation_deg=0, required_category="bed",
+        )],
+    )
+    params = dict(
+        room=room, spatial_model=SpatialModel([room], [], [], []), layout=layout,
+        structure_hash=layout.structure_hash, layout_revision=0,
+        camera_preset_id="user-selected-v1:bedroom",
+        camera_xy=(eye_xy, (1003.223, 2206.702)),
+        eye_height_mm=1400, target_height_mm=target_height_mm, fov_horizontal_deg=68,
+    )
+
+    if error is not None:
+        with pytest.raises(CameraPlacementError, match=error):
+            build_camera_viewport_contract(**params)
+        return
+
+    viewport = build_camera_viewport_contract(**params)
+
+    # 保留用户原机位，不通过替换相机绕过校验。
+    assert viewport.camera_xy == params["camera_xy"]
+    assert viewport.eye_mm.y == 1400
+    assert viewport.target_mm.y == 922
+    assert viewport.fov_horizontal_deg == 68
 
 
 @pytest.mark.parametrize(

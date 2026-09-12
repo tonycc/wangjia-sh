@@ -31,7 +31,11 @@ from app.domains.rendering.furniture_model_dimensions import (
     oriented_model_dimensions,
     snapshot_model_dimensions_by_slot,
 )
-from app.domains.rendering.perspective import parse_camera_params, validate_user_camera
+from app.domains.rendering.perspective import (
+    CameraPlacementError,
+    parse_camera_params,
+    validate_user_camera,
+)
 from app.domains.rendering.placement_rules import PlacementResolutionError
 from app.domains.rendering.placement_snapshot import (
     placement_contract_document,
@@ -638,6 +642,12 @@ def freeze_job_scenes(
             )
         except SceneSpecFreezeError:
             raise
+        except CameraPlacementError as exc:
+            raise SceneSpecFreezeError(
+                "input_camera_invalid",
+                f"scene {scene.id} 用户机位非法: {exc}",
+                room_id=target_room.id,
+            ) from exc
         except LayoutSolverError as exc:
             raise SceneSpecFreezeError(
                 exc.code,

@@ -771,3 +771,37 @@ def test_generation_attempt_keeps_existing_billing_semantics(
     assert [(entry.entry_type, entry.delta) for entry in entries] == [
         ("debit", -1)
     ]
+
+
+@pytest.mark.parametrize("status", ["SUCCEEDED", "FAILED"])
+def test_effective_request_survives_attempt_finalization(db_session: Session, status: str) -> None:
+    _job, scene_ids = _job_with_scene(db_session, freeze_scenes=False)
+    pipeline = RenderPipeline(db_session=db_session, renderer=_RecordingRenderer())
+    attempt = pipeline._start_attempt(scene_ids[0], 1, "冻结正文", "冻结负面词", None)
+    record = {
+        "transform_version": "ali-multimodal-request-v1", "model": "wan2.7-image-pro",
+        "prompt": "冻结正文及转换后的禁止事项", "parameters": {"n": 1, "size": "960*1280"},
+        "image_roles": ["whitebox"],
+    }
+    pipeline._record_provider_request(attempt, record)
+    db_session.expire_all()
+    assert db_session.get(db_models.RenderAttempt, attempt.id).usage_json == {
+        "provider_request": record,
+    }
+    result = AiRenderResult(
+        image_url="test://image", width=960, height=1280, provider_request_id="provider-1",
+        usage_json={"image_count": 1},
+    ) if status == "SUCCEEDED" else None
+    pipeline._finalize_attempt(
+        attempt, status, result=result,
+        usage_json={"provider_guard": {"attempts": 1}} if status == "FAILED" else None,
+    )
+    db_session.expire_all()
+    stored = db_session.get(db_models.RenderAttempt, attempt.id)
+    assert stored.usage_json["provider_request"] == record
+    assert stored.prompt == "冻结正文"
+    assert stored.negative_prompt == "冻结负面词"
+    if status == "SUCCEEDED":
+        assert stored.usage_json["image_count"] == 1
+    else:
+        assert stored.usage_json["provider_guard"] == {"attempts": 1}

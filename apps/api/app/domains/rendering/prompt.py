@@ -143,7 +143,9 @@ _CONTROL_INVENTORY_TEMPLATE = (
     "图1和图2表达同一房间、同一机位，必须同时遵守。"
 )
 _APPEARANCE_REF_LOCK = (
-    "请按对应外观参考图渲染这些家具的颜色、材质和造型，保持与参考图一致。"
+    "对应家具的颜色、材质和造型以其外观参考图为准，优先于风格文字和风格参考图；"
+    "全局风格仅用于未被外观参考锁定的表面与环境光照。"
+    "外观参考不得改变控制图中的家具位置、数量、朝向、体量及裁切关系。"
 )
 
 
@@ -414,10 +416,7 @@ def _appearance_ref_sentence(
         sheet_no = base + 1 + len(primary)
         clauses.append(f"图{sheet_no}是其余{sheet_count}件家具的外观拼图")
     refs = "；".join(clauses)
-    return (
-        f"本场景附带家具外观参考：{refs}。请按对应外观参考图渲染这些家具的颜色、"
-        "材质和造型，保持与参考图一致。"
-    )
+    return f"本场景附带家具外观参考：{refs}。" + _APPEARANCE_REF_LOCK
 
 
 def _furniture_relation_sentence(furniture_names: list[str] | None) -> str | None:
@@ -522,18 +521,17 @@ _BASE_NEGATIVES = [
     "变形",
     "低质量",
     "畸变透视",
-    "家具比例过大",
-    "家具近景特写",
-    "家具占满画面",
-    "前景家具遮挡空间",
-    "主要家具被裁切",
 ]
 
-_OVERVIEW_COMPOSITION = (
-    "构图：以展示空间整体为主，采用自然广角的全景视角，"
-    "清楚呈现主要墙面、地面和天花边界，保留空间纵深与通行动线；"
-    "家具不得被放大，应保持控制图中的真实尺度，不得占据画面主体或形成近景遮挡，"
-    "主要家具应完整入镜。"
+_INPUT_PRIORITY = (
+    "约束优先级：控制图中的房间结构、门窗、家具数量与布局、机位及裁切关系"
+    "优先级最高，风格文字、风格图和家具外观图均不得改变这些内容。"
+    "只渲染当前布局已有的家具及软装，不得为营造风格额外添加、删除或替换物件。"
+)
+
+_RENDER_QUALITY_REQUIREMENTS = (
+    "渲染质量：保持所选风格与已有家具的材质特征，准确表现材质纹理、光照、阴影"
+    "和物体接触关系，形成写实、清晰的室内效果图。"
 )
 
 _CAMERA_LOCK = (
@@ -541,42 +539,44 @@ _CAMERA_LOCK = (
     "取景基准；必须保持相机位置、朝向、水平线、透视消失点、可见墙面及画面裁切关系"
     "与控制图一致。不得旋转、镜像、反向取景、切换到房间另一侧或重新选择主墙；"
     "门、窗、墙角和家具占位必须留在控制图对应的画面位置与相对大小。"
+    "控制图中已有的近景、俯仰角、遮挡与边缘裁切关系必须保留，不得拉远镜头、"
+    "扩展取景范围、缩小家具或补全画外部分。"
 )
 
 _STYLE_REFERENCE_LOCK = (
-    "图3仅用于材质、颜色、灯光、软装和家具审美参考，不承载任何结构事实；"
-    "图1白模和图2语义图的墙体、门窗、房间形状、家具数量与位置、相机和裁切关系"
-    "优先级最高，图3不得覆盖、移动、增删或重新解释这些内容。"
+    "图3仅用于未被家具外观参考锁定的表面材质、颜色及环境光照，不承载结构或布局事实；"
+    "不得照搬图3中的家具、软装、摆位或机位。"
 )
 
 _FURNITURE_FOOTPRINT_CONSTRAINT = (
     "图2中的彩色粗线矩形仅是家具平面落位标记，不是家具外观、材质或"
     "实体几何：颜色按图例标识家具类别，轮廓表示占地位置、尺寸和旋转"
-    "方向。请在每个轮廓位置生成对应类别的真实完整家具，并让成品家具"
-    "自然覆盖该落位范围；最终效果图中不得保留彩色线、纯色方块、占位盒"
+    "方向。请在每个轮廓位置生成对应类别的真实家具，保留其占地与画面可见范围；"
+    "最终效果图中不得保留彩色线、纯色方块、占位盒"
     "或其他代理几何。图1只约束墙地顶和门窗结构。"
 )
 _FURNITURE_SOLID_CONSTRAINT = (
     "图2中的彩色实体色块是家具真几何投影：屏幕位置、朝向和体量就是对应"
     "家具的硬约束，不是占位盒或线框。请按每个色块的轮廓与体量生成对应"
-    "类别的真实完整家具；最终效果图中不得保留彩色色块、占位盒或其他代理"
+    "类别的真实家具，保留其画面可见范围；最终效果图中不得保留彩色色块、占位盒或其他代理"
     "几何。图1只约束墙地顶和门窗结构。"
 )
 _FURNITURE_MIXED_CONSTRAINT = (
     "图2同时包含两类家具标记：彩色实体色块是已接入真几何的家具投影"
     "（体量与轮廓是硬约束）；彩色粗线矩形是尚未接入真几何的平面落位标记"
     "（位置、尺寸和旋转方向是硬约束，不是外观）。请在每类标记位置生成"
-    "对应类别的真实完整家具；最终效果图中不得保留彩色线、纯色方块、占位盒"
+    "对应类别的真实家具，保留其画面可见范围；最终效果图中不得保留彩色线、纯色方块、占位盒"
     "或其他代理几何。图1只约束墙地顶和门窗结构。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v12"
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v13"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
             "version": RENDER_PROMPT_TEMPLATE_VERSION,
             "base_negatives": _BASE_NEGATIVES,
-            "overview_composition": _OVERVIEW_COMPOSITION,
+            "input_priority": _INPUT_PRIORITY,
+            "render_quality_requirements": _RENDER_QUALITY_REQUIREMENTS,
             "camera_lock": _CAMERA_LOCK,
             "style_reference_lock": _STYLE_REFERENCE_LOCK,
             "control_inventory_template": _CONTROL_INVENTORY_TEMPLATE,
@@ -610,28 +610,6 @@ def _furniture_constraint_sentence(
     if real:
         return _FURNITURE_SOLID_CONSTRAINT
     return _FURNITURE_FOOTPRINT_CONSTRAINT
-
-
-def _bedroom_atmosphere_sentence(
-    room_type: str,
-    visible_openings: list[VisibleOpening] | None,
-) -> str | None:
-    if not any(keyword in room_type for keyword in ("卧室", "主卧", "次卧")):
-        return None
-    window_treatment = ""
-    if visible_openings and any(item.kind == "window" for item in visible_openings):
-        window_treatment = (
-            "真实窗采用通高纱帘与简洁侧帘，引入柔和自然光，但不得改变窗的位置和尺寸。"
-        )
-    return (
-        "卧室整体气质参考高品质现代样板间：以暖灰、浅米色和低饱和木色为主，"
-        "使用有质感的软包床、分层床品、床边地毯、简洁床头柜和暖光床头灯，"
-        "墙面采用克制的护墙板或木饰面层次，避免毛坯感和整屋单一灰白材质。"
-        + window_treatment
-        + "构图上床是主体之一而不是画面全部：床应完整入镜，约占画面宽度45%至55%，"
-        "衣柜退居侧面或背景，不得贴近镜头形成高大屏障；"
-        "家具合计不得封满画面，至少保留约三分之一画面展示连续墙面、地面、顶面和空间纵深。"
-    )
 
 
 class RenderPromptBuilder:
@@ -682,13 +660,6 @@ class RenderPromptBuilder:
         lighting = config.get("lighting")
         if isinstance(lighting, str) and lighting:
             sentences.append(f"灯光：{lighting}。")
-        bedroom_atmosphere = _bedroom_atmosphere_sentence(
-            room_type,
-            visible_openings,
-        )
-        if bedroom_atmosphere:
-            sentences.append(bedroom_atmosphere)
-
         geometry = self._geometry_sentence(model, room_type, room_id, visible_opening_ids)
         if geometry:
             sentences.append(geometry)
@@ -705,6 +676,7 @@ class RenderPromptBuilder:
                 include_geometry_maps=include_geometry_maps,
             )
             sentences.append(_inventory_sentence(figures))
+            sentences.append(_INPUT_PRIORITY)
             if has_style_reference:
                 sentences.append(_STYLE_REFERENCE_LOCK)
             appearance_sentence = _appearance_ref_sentence(
@@ -742,7 +714,7 @@ class RenderPromptBuilder:
                 "图1白模和图2语义图是房间的结构参考图。请将其重绘为写实的室内设计效果图，"
                 "严格保持墙体、门、窗的位置与房间结构不变，不要增加或删减任何门窗；"
             )
-            tail = furniture_plan_text or "在此空间内布置合适的家具与软装。"
+            tail = furniture_plan_text or "按控制图中的已有家具与软装生成效果，不额外补画物件。"
             sentences.append(lead + tail)
             # solid 配方:门=实心黑矩形。窗光先验强,机位正对门时门常被画成大窗
             # (2026-07-13 真机失真案例)——有可见开口信息时按方位锚定(视角内无门则
@@ -803,11 +775,7 @@ class RenderPromptBuilder:
             if relations:
                 sentences.append(relations)
 
-        sentences.append(_OVERVIEW_COMPOSITION)
-        sentences.append(
-            "要求：保留合理的房间比例与门窗位置，自然采光，材质统一，"
-            "居住感真实，构图整洁，eye-level 透视视角。"
-        )
+        sentences.append(_RENDER_QUALITY_REQUIREMENTS)
 
         negatives = list(_BASE_NEGATIVES)
         if has_control_image:
@@ -872,17 +840,6 @@ class RenderPromptBuilder:
                     "餐椅堆叠",
                     "家具变矮台",
                     "客餐厅功能区混淆",
-                ]
-            )
-        if bedroom_atmosphere:
-            negatives.extend(
-                [
-                    "毛坯房",
-                    "白模质感",
-                    "整屋单一灰白材质",
-                    "床垫近景",
-                    "柜体贴近镜头",
-                    "家具封满画面",
                 ]
             )
         style_negative = config.get("negative_prompt")
