@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # STYLE-COVER-001-P3：独立 contract migration（删列）步骤。
+# 执行时机、preflight 门禁与回滚策略见 runbook：
+#   docs/release/runbooks/tencent-lighthouse-production-deployment.md
 #
 # 部署顺序约束（P1-1）：R2 应用部署阶段的预切换迁移只允许升到 expand head
 # （260827_layout_solver_ver，docker-compose.yml migration-expand 服务，
-# 固定不可覆盖），不删除任何旧实例仍在读取的列。本脚本执行的删列 contract migration
-# （260823_drop_legacy_cover_fk）只允许在以下条件全部满足后单独运行：
+# 固定不可覆盖；注意：该版本号为本脚本首次引入时的基线，
+# 脚本实际执行时会迁移到 CONTRACT_REVISION 指定的具体版本。
+# 本脚本执行的删列 contract migration（CONTRACT_REVISION=260823_drop_legacy_cover_fk）
 #   1. 不再读取 legacy 列的新应用实例已全部接管流量；
 #   2. 所有旧应用实例已排空（不再查询 cover_reference_asset_id）；
 #   3. P2 backfill 报告 remaining=0 且 hash 对账一致。

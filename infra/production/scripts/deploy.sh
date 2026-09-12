@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# 生产部署主脚本：部署 API、admin-web、Celery worker/beat，及可选模型派生 Worker。
+# 详细使用步骤、前置条件与回滚策略见 runbook：
+#   docs/release/runbooks/tencent-lighthouse-production-deployment.md
 set -Eeuo pipefail
 
 if [[ $# -ne 2 ]]; then

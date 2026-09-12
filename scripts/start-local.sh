@@ -98,10 +98,6 @@ setting_value() {
 parse_args() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      "--lite")
-        printf "%s\n" "轻量替身模式已删除；请直接运行 scripts/start-local.sh。" >&2
-        exit 64
-        ;;
       "--full")
         mode="local"
         ;;

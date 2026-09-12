@@ -1,34 +1,34 @@
 # AI 装修渲染平台
 
-本仓库用于构建由微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台。项目已在 MVP 基础上完成供应链能力扩展 Phase 0–1（原 Phase 2 报价域已被智能算量 v2 干净切换取代），并将渲染链收口为单一 AI 生产链。当前能力包括微信登录、手机号授权、渲染队列、多图 AI 渲染、质量评测与候选恢复、对象存储、管理端认证、材料库管理、智能算量与导出。完整现状以 [项目当前进度](docs/project-progress.md) 为准。
+本仓库用于构建由微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台。项目已在 MVP 基础上完成供应链能力扩展 Phase 0–1（原 Phase 2 报价域已被智能算量 v2 干净切换取代），并将渲染链收口为单一 AI 生产链。当前能力包括微信登录、手机号授权、渲染队列、多图 AI 渲染、质量评测与候选恢复、对象存储、管理端认证、材料库管理、智能算量与导出。完整现状以 [项目当前进度](docs/index/project-progress.md) 为准。
 
 ## 文档入口
 
-- [项目当前进度](docs/project-progress.md) —— 以代码仓库当前 `main` 实际落地为准的权威现状文档
-- [本地开发运行手册](docs/runbooks/local-development.md)
-- [Web 管理端产品方案](docs/product/admin-web-product-solution.md)（MVP 阶段历史方案，当前以规格索引为准）
+- [项目当前进度](docs/index/project-progress.md) —— 以代码仓库当前 `main` 实际落地为准的权威现状文档
+- [本地开发runbooks](docs/development/runbooks/local-development.md)
+- [Web 管理端产品方案](docs/history/legacy-prototypes/admin-web-product-solution.md)（MVP 阶段历史方案，当前以规格索引为准）
 - 微信小程序高保真 UI 基准：已迁移至小程序独立仓库 `wangjia-sh-app` 的 `docs/design/final-ui/`，本仓库不再保留副本
-- [OpenAPI 与 API Client 说明](docs/api/openapi-notes.md)
-- [微信小程序接口对接文档](docs/api/miniapp-integration.md)
-- [SU 算量插件接口对接文档](docs/api/su-plugin-integration.md)
-- [MVP 主实施计划](docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- [Superpowers 规格文档索引](docs/superpowers/specs/README.md)
-- [供应链能力扩展设计文档](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md)
-- [供应链能力扩展 L3 Reference](docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md)
-- [AI 唯一生产渲染链设计](docs/superpowers/specs/2026-07-24-ai-only-production-rendering-design.md)
-- [阶段 B AI 渲染质量评测设计](docs/superpowers/specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
-- [阶段 C 恢复与候选裁决设计](docs/superpowers/specs/2026-07-26-ai-render-stage-c-retry-local-repair-design.md)
-- [运行时替身清单](docs/runbooks/runtime-substitutes.md)
-- [管理端本地验收清单](docs/runbooks/admin-web-local-acceptance-checklist.md)
+- [OpenAPI 与 API Client 说明](docs/development/api-integration/openapi-notes.md)
+- [微信小程序api-integration文档](docs/development/api-integration/miniapp-integration.md)
+- [SU 算量插件api-integration文档](docs/development/api-integration/su-plugin-integration.md)
+- [MVP 主plans](docs/design/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
+- [Superpowers specs索引](docs/design/specs/README.md)
+- [供应链能力扩展设计文档](docs/design/specs/2026-06-05-supply-chain-extension-design.md)
+- [供应链能力扩展 L3 Reference](docs/design/specs/2026-06-05-supply-chain-extension-l3-reference.md)
+- [AI 唯一生产渲染链设计](docs/design/specs/2026-07-24-ai-only-production-rendering-design.md)
+- [阶段 B AI 渲染质量评测设计](docs/design/specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
+- [阶段 C 恢复与候选裁决设计](docs/design/specs/2026-07-26-ai-render-stage-c-retry-local-repair-design.md)
+- [运行时替身清单](docs/development/runbooks/runtime-substitutes.md)
+- [管理端本地验收清单](docs/development/runbooks/admin-web-local-acceptance-checklist.md)
 - 小程序发布检查清单：已迁移至独立仓库 `wangjia-sh-app` 的 `docs/wechat-miniapp-release-checklist.md`，本仓库不再保留副本
-- [腾讯云轻量应用服务器生产部署操作手册](docs/runbooks/tencent-lighthouse-production-deployment.md)
-- [单机 A 方案向托管 B 方案演进](docs/runbooks/production-a-to-b-migration.md)
+- [腾讯云轻量应用服务器生产部署操作手册](docs/release/runbooks/tencent-lighthouse-production-deployment.md)
+- [单机 A 方案向托管 B 方案演进](docs/release/runbooks/production-a-to-b-migration.md)
 
 ## 目录结构
 
 ```text
 apps/
-  api/              FastAPI 后端服务
+  ../development/api-integration/              FastAPI 后端服务
   admin-web/        Vue 3 管理端
 packages/
   api-client/       OpenAPI 导出与生成的 TypeScript 类型（发布为 @tonycc/api-client）
@@ -90,11 +90,11 @@ npm --workspace packages/api-client run typecheck
 
 ## 供应链扩展进度
 
-Phase 0（IAM/RBAC）、Phase 1（材料库）已完成；原 Phase 2（报价域、SU 推送、BoM 编辑、SKU 映射、Excel/PDF 导出）已被智能算量 v2 干净切换取代，无兼容入口。后续 Phase 3 计划内容见 [设计文档 §9.5](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md#95-phase-3-待定方向)。
+Phase 0（IAM/RBAC）、Phase 1（材料库）已完成；原 Phase 2（报价域、SU 推送、BoM 编辑、SKU 映射、Excel/PDF 导出）已被智能算量 v2 干净切换取代，无兼容入口。后续 Phase 3 计划内容见 [设计文档 §9.5](docs/design/specs/2026-06-05-supply-chain-extension-design.md#95-phase-3-待定方向)。
 
-供应链扩展的执行基线为 [设计文档](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md) 与 [L3 Reference](docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md)，各阶段任务级计划已随对应阶段落地归档清理。供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
+供应链扩展的执行基线为 [设计文档](docs/design/specs/2026-06-05-supply-chain-extension-design.md) 与 [L3 Reference](docs/design/specs/2026-06-05-supply-chain-extension-l3-reference.md)，各阶段任务级计划已随对应阶段落地归档清理。供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
 
-项目整体现状（AI 渲染忠实度阶梯、布局交互化、管理端等全部范围）以 [项目当前进度](docs/project-progress.md) 为准。
+项目整体现状（AI 渲染忠实度阶梯、布局交互化、管理端等全部范围）以 [项目当前进度](docs/index/project-progress.md) 为准。
 
 常用验证：
 
@@ -106,4 +106,4 @@ git diff --check
 
 ## 执行约束
 
-开发任务必须遵循 [AGENTS.md](AGENTS.md)。中大型任务、里程碑任务或用户明确要求规划时，以对应实施计划为准逐项推进；小范围功能、样式、文案或缺陷修复可直接实现并验证。
+开发任务必须遵循 [AGENTS.md](AGENTS.md)。中大型任务、里程碑任务或用户明确要求规划时，以对应plans为准逐项推进；小范围功能、样式、文案或缺陷修复可直接实现并验证。

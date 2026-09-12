@@ -121,7 +121,7 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
 
 ### 0.11.0（2026-09-01）
 
-- `GET /api/v1/structure-snapshots/{snapshot_id}/layout` 新增可选查询参数
+- `GET /../development/api-integration/v1/structure-snapshots/{snapshot_id}/layout` 新增可选查询参数
   `allow_partial`（默认 `false`）和成功响应字段 `failed_rooms`。只有调用方
   显式传入 `allow_partial=true` 时，单个空间已证明无解才返回其它成功空间
   及结构化失败诊断。
@@ -153,7 +153,7 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
 ### 0.8.0（2026-08-25）
 
 - 户型搜索破坏性变更（小程序需升级后消费）：
-  - `GET /api/v1/floorplans/search` 响应由 `FloorPlanSearchResult[]` 改为
+  - `GET /../development/api-integration/v1/floorplans/search` 响应由 `FloorPlanSearchResult[]` 改为
     `FloorPlanSearchResponse`（含 `total`、`start`、`num`、`items`）；
   - 选中小区后按「城市 `area_id` + 小区名关键词」搜索，不再用 `community_id`
     精确限定酷家乐结果（与酷家乐平台一致）；
@@ -172,7 +172,7 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
     `binding_token` 与相关签发（bnd1 清理）；
   - 渲染建单仅接受 bnd2 binding-set token，无 `None` 重解析兼容路径。
 - 随 STYLE-COVER-001-P3 旧契约清理的破坏性项（R1 双读回退到期移除）：
-  - 删除路径 `/api/v1/style-templates/{template_id}`（租户删除入口收敛）；
+  - 删除路径 `/../development/api-integration/v1/style-templates/{template_id}`（租户删除入口收敛）；
   - 删除字段 `CreateStyleReferenceAssetRequest.license_status`、
     `StyleReferenceAsset.quality_status`、`StyleReferenceAsset.license_status`、
     `UpdateStyleReferenceAssetRequest.quality_status`、`UpdateStyleReferenceAssetRequest.license_status`；
@@ -183,7 +183,7 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
 
 ### 0.6.0（2026-08-24）
 
-- 新增 prepare 接口 `POST /api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare`：
+- 新增 prepare 接口 `POST /../development/api-integration/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare`：
   服务端创建短期 `RenderBindingPreparationSnapshot` 并签发单个 `binding_preparation_token`
   （bnd2 binding-set），客户端不再回传逐 slot hash。响应含 `structure_snapshot_id`、
   `layout_revision`、`style_template_id` 渲染上下文，以及带客户端安全签名预览 LOD
@@ -216,7 +216,7 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
 
 ### 0.2.0（2026-08-16）
 
-- 新增免费 3D 预览接口 `POST /api/v1/structure-snapshots/{snapshot_id}/preview-artifact`
+- 新增免费 3D 预览接口 `POST /../development/api-integration/v1/structure-snapshots/{snapshot_id}/preview-artifact`
   （不建渲染任务、不扣额度、不触发 AI），请求体含 `room_id`。
 - manifest `DesignAssetBinding` 新增三个**可选**产物字段（向后兼容）：
   `plan_2d`（俯视 2D）、`preview_lod1`（标准 3D，≡既有 `preview_lod`）、
