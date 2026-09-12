@@ -327,6 +327,15 @@ def validate_scene_spec(spec: SceneSpec) -> None:
         )
 
     for room in spec.structure.rooms:
+        if room.ceiling is not None:
+            if room.ceiling.room_id != room.id:
+                raise SceneSpecValidationError(
+                    "room_ceiling_identity_mismatch", f"room {room.id!r} 顶面属于其他房间",
+                )
+            if room.ceiling.closed != (room.ceiling.reason in {"boundary_walls", "missing_height"}):
+                raise SceneSpecValidationError(
+                    "room_ceiling_state_mismatch", f"room {room.id!r} 顶面开闭状态与来源冲突",
+                )
         if len(room.polygon) < 3:
             raise SceneSpecValidationError(
                 "invalid_room_polygon", f"room {room.id!r} polygon needs >=3 points"
@@ -364,6 +373,17 @@ def validate_scene_spec(spec: SceneSpec) -> None:
         for index, point in enumerate(wall.points):
             _finite(f"walls[{wall.id}].points[{index}].x", point.x)
             _finite(f"walls[{wall.id}].points[{index}].y", point.y)
+        if (wall.bottom_mm is None) != (wall.top_mm is None):
+            raise SceneSpecValidationError(
+                "invalid_wall_vertical_range", f"wall {wall.id!r} 标高必须成对提供",
+            )
+        if wall.top_mm is not None and wall.bottom_mm is not None:
+            _non_negative(f"walls[{wall.id}].bottom_mm", float(wall.bottom_mm.value))
+            _positive(f"walls[{wall.id}].top_mm", float(wall.top_mm.value))
+            if float(wall.bottom_mm.value) >= float(wall.top_mm.value):
+                raise SceneSpecValidationError(
+                    "invalid_wall_vertical_range", f"wall {wall.id!r} 底标高必须小于顶标高",
+                )
         if wall.thickness_mm is not None:
             _positive(f"walls[{wall.id}].thickness_mm", float(wall.thickness_mm.value))
 
@@ -385,7 +405,13 @@ def validate_scene_spec(spec: SceneSpec) -> None:
                 f"opening {opening.id!r} sill_mm={sill} >= head_mm={head}",
             )
         # 开口上沿不得超出墙高（墙高可低于吊顶，例如吊顶 2800、墙高 2000）
-        if head > wall_height_mm + COORD_CONSISTENCY_EPS_MM:
+        host_ids = opening.host_wall_ids if isinstance(spec, SceneSpecV2) else opening.host_ids
+        host_tops = [
+            float(wall.top_mm.value) for wall in spec.structure.walls
+            if wall.id in host_ids and wall.top_mm is not None
+        ]
+        opening_wall_top = max(host_tops, default=wall_height_mm)
+        if head > opening_wall_top + COORD_CONSISTENCY_EPS_MM:
             raise SceneSpecValidationError(
                 "opening_above_wall",
                 (
@@ -393,7 +419,10 @@ def validate_scene_spec(spec: SceneSpec) -> None:
                     f"> wall_height_mm={wall_height_mm}"
                 ),
             )
-        if head > ceiling_mm + COORD_CONSISTENCY_EPS_MM:
+        if (
+            not any(room.ceiling is not None for room in spec.structure.rooms)
+            and head > ceiling_mm + COORD_CONSISTENCY_EPS_MM
+        ):
             raise SceneSpecValidationError(
                 "opening_above_ceiling",
                 f"opening {opening.id!r} head_mm={head} > ceiling_height_mm={ceiling_mm}",

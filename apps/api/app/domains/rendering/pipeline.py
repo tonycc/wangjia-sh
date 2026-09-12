@@ -643,6 +643,7 @@ def _spatial_model_from_v2(spec: SceneSpecV2) -> SpatialModel:
                 room_type=room.room_type,
                 area=room.area_m2,
                 polygon=[Point2D(point.x, point.y) for point in room.polygon],
+                ceiling=room.ceiling,
             )
             for room in spec.structure.rooms
         ],
@@ -651,6 +652,9 @@ def _spatial_model_from_v2(spec: SceneSpecV2) -> SpatialModel:
                 id=wall.id,
                 curve_type=wall.curve_type,
                 points=[Point2D(point.x, point.y) for point in wall.points],
+                bottom_mm=float(wall.bottom_mm.value) if wall.bottom_mm else None,
+                top_mm=float(wall.top_mm.value) if wall.top_mm else None,
+                vertical_source=wall.top_mm.source.value if wall.top_mm else None,
                 thickness=(
                     float(wall.thickness_mm.value)
                     if wall.thickness_mm is not None

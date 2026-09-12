@@ -368,6 +368,8 @@ def build_solid_canvas(
     room = select_target_room(model.rooms, room_id, room_type)
     if room is None:
         return None
+    if room.ceiling is not None:
+        ceiling_height = room.ceiling.height_mm / 1000
     camera = control_camera_for_room(
         room,
         width,
@@ -399,7 +401,11 @@ def build_solid_canvas(
     )
     for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
-        low, high = opening_height_range_m(opening, ceiling_height)
+        host_tops = [
+            wall.top_mm / 1000 for wall in model.walls
+            if wall.id in opening.host_ids and wall.top_mm is not None
+        ] if room.ceiling is not None else []
+        low, high = opening_height_range_m(opening, max(host_tops, default=ceiling_height))
         offset = _opening_inset(a, b, centroid)
         corners = (
             _to_world(a, low, offset), _to_world(b, low, offset),
@@ -722,7 +728,11 @@ def _assemble_faces(
     model: SpatialModel, room: RoomGeometry, ceiling_height: float
 ) -> list[tuple[_Tri, tuple[int, int, int], bool]]:
     """(三角, 颜色, 是否门窗)。门窗片内插至内壁面 + 深度偏置,稳赢自身墙面平局。"""
+    from app.domains.floorplans.room_surfaces import boundary_wall_spans
+
     faces: list[tuple[_Tri, tuple[int, int, int], bool]] = []
+    if room.ceiling is not None:
+        ceiling_height = room.ceiling.height_mm / 1000
     polygon = room.polygon
     n = len(polygon)
     centroid = (
@@ -743,20 +753,31 @@ def _assemble_faces(
             _to_world(polygon[i2], ceiling_height),
         )
         faces.append((floor, PALETTE["floor"], False))
-        faces.append((ceil, PALETTE["ceiling"], False))
+        if room.ceiling is None or room.ceiling.closed:
+            faces.append((ceil, PALETTE["ceiling"], False))
 
-    # 墙面:每边一个 quad(拆两三角)
+    # 墙面按实际标高分段；与线框共用切分结果。
     for i in range(n):
         a, b = polygon[i], polygon[(i + 1) % n]
-        a0, b0 = _to_world(a, 0.0), _to_world(b, 0.0)
-        b1, a1 = _to_world(b, ceiling_height), _to_world(a, ceiling_height)
-        faces.append(((a0, b0, b1), PALETTE["wall"], False))
-        faces.append(((a0, b1, a1), PALETTE["wall"], False))
+        for span in boundary_wall_spans(
+            a, b, model.walls if room.ceiling is not None else [],
+            default_top_mm=ceiling_height * 1000,
+        ):
+            start, end = Point2D(*span.start), Point2D(*span.end)
+            low, top = span.bottom_mm / 1000, span.top_mm / 1000
+            a0, b0 = _to_world(start, low), _to_world(end, low)
+            b1, a1 = _to_world(end, top), _to_world(start, top)
+            faces.append(((a0, b0, b1), PALETTE["wall"], False))
+            faces.append(((a0, b1, a1), PALETTE["wall"], False))
 
     # 门窗:开口线段 × 高度带,内插至内壁面 + 深度偏置(z-buffer 置于墙前)
     for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
-        low, high = opening_height_range_m(opening, ceiling_height)
+        host_tops = [
+            wall.top_mm / 1000 for wall in model.walls
+            if wall.id in opening.host_ids and wall.top_mm is not None
+        ] if room.ceiling is not None else []
+        low, high = opening_height_range_m(opening, max(host_tops, default=ceiling_height))
         offset = _opening_inset(a, b, centroid)
         color = PALETTE["window"] if opening.kind == "window" else PALETTE["door"]
         a0, b0 = _to_world(a, low, offset), _to_world(b, low, offset)

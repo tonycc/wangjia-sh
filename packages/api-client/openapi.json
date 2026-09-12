@@ -21434,6 +21434,59 @@
         "title": "RoomCameraOverride",
         "description": "用户逐房选择的完整相机；平面坐标为世界毫米。"
       },
+      "RoomCeiling": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "closed": {
+            "type": "boolean",
+            "title": "Closed"
+          },
+          "height_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Height Mm"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "source_snapshot",
+              "system_default"
+            ],
+            "title": "Source"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "boundary_walls",
+              "missing_height",
+              "explicit_open",
+              "floor_hole",
+              "ambiguous_height",
+              "invalid_boundary"
+            ],
+            "title": "Reason"
+          },
+          "rule_version": {
+            "type": "string",
+            "const": "room-ceiling-v1",
+            "title": "Rule Version",
+            "default": "room-ceiling-v1"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "room_id",
+          "closed",
+          "height_mm",
+          "source",
+          "reason"
+        ],
+        "title": "RoomCeiling"
+      },
       "RoomLayoutFailureView": {
         "properties": {
           "room_id": {
@@ -21545,6 +21598,13 @@
           "target_coverage": {
             "type": "number",
             "title": "Target Coverage"
+          },
+          "quality_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Quality Warnings"
           }
         },
         "type": "object",
@@ -22351,6 +22411,20 @@
               }
             ],
             "title": "Edit Operations"
+          },
+          "room_ceilings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RoomCeiling"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Ceilings"
           }
         },
         "type": "object",

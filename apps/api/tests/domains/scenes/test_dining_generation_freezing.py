@@ -24,56 +24,18 @@ from tests.helpers.ai_models import seed_default_ai_model
 
 def _seed_dining(db, shape="rectangle", yaw=0):
     dimensions = (1200, 800, 750) if shape == "rectangle" else (1200, 1200, 750)
-    common = dict(
-        version="dining-metadata-v1", source_ref="fixture:review", revision="1", confirmed=True
-    )
+    # 整组模型已经含有桌椅；额外独立资产只能用于证明生产不会再自动生成成员。
     assets = []
-    for kind, dims, extra in [
-        (
-            "dining_table",
-            dimensions,
-            {
-                "geometry": {
-                    "version": "dining-geometry-v1",
-                    "reviewed": True,
-                    "shape": shape,
-                    "tabletop_underside_mm": 700.0,
-                    "legs": [],
-                    "pullback_mm": 350.0,
-                    "tuck_mm": 0.0,
-                    "min_seats": 2,
-                    "max_seats": 6,
-                }
-            },
-        ),
-        ("dining_chair", (450, 500, 900), {"seat_height_mm": 450.0}),
+    for kind, dims in [
+        ("dining_set", dimensions),
+        ("dining_table", (1200, 800, 750)),
+        ("dining_chair", (450, 500, 900)),
     ]:
-        asset = seed_ready_asset(
-            db,
-            tenant_id=DEFAULT_TENANT_ID,
-            asset_id=kind,
-            code=kind,
-            name=kind,
-            semantic_category=kind,
-            width_mm=dims[0],
-            depth_mm=dims[1],
-            height_mm=dims[2],
-            default_orientation_deg=yaw,
-        )
-        version = db.get(DesignAssetVersion, asset.active_version_id)
-        version.anchor_json = {
-            "dining_v1": {
-                **common,
-                "kind": kind,
-                **extra,
-                "coordinate_frame": "layout-aligned-mm",
-                "alignment_version": "dining-alignment-v1",
-                "model_dimensions_mm": list(dims),
-                "default_orientation_deg": yaw,
-            }
-        }
-        assets.append(asset)
-    db.commit()
+        assets.append(seed_ready_asset(
+            db, tenant_id=DEFAULT_TENANT_ID, asset_id=kind, code=kind, name=kind,
+            semantic_category=kind, width_mm=dims[0], depth_mm=dims[1], height_mm=dims[2],
+            default_orientation_deg=yaw, with_optional=True,
+        ))
     return assets
 
 
@@ -111,17 +73,24 @@ def _prepare(db, user_id):
 
 
 @pytest.mark.parametrize("shape,yaw", [("rectangle", 0), ("rectangle", 90), ("round", 0)])
-def test_actual_prepare_freeze_and_worker_preserve_dining_members(db_session, user, shape, yaw):
+def test_actual_prepare_freeze_and_worker_preserve_complete_set(db_session, user, shape, yaw):
     seed_default_ai_model(db_session)
-    table, chair = _seed_dining(db_session, shape, yaw)
+    group, table, chair = _seed_dining(db_session, shape, yaw)
     service, request, snapshot = _prepare(db_session, user.id)
     records = [r for r in snapshot.slot_bindings_json if r.get("dining_sources")]
     selected = [r for r in records if r["selected_in_layout"]]
-    assert len(selected) >= 3, [
+    assert len(selected) == 1, [
         (r["slot_id"], r.get("dining_generation"), r.get("status"), r.get("selected_in_layout"))
         for r in snapshot.slot_bindings_json
     ]
-    assert len(records) == 7  # 单桌与全部 6 个稳定座位输入，不只记录展示成员。
+    assert len(records) == 1
+    record = selected[0]
+    assert record["design_asset_id"] == group.id
+    assert record["dining_generation"]["mode"] == "complete_set"
+    assert record["dining_generation"]["chair_dimensions"] is None
+    assert record["dining_sources"]["chair"] is None
+    assert record["dining_sources"]["table"]["metadata"] is None
+    assert record["dining_sources"]["table"]["derived_set"]["version"] == "dining-set-bounds-v1"
     job = service.create_render_job(user.id, request, tenant_id=DEFAULT_TENANT_ID)
     scene = _orm_scenes(db_session, job.id)[0]
     spec = SceneSpecSnapshotService(db_session).load_spec(
@@ -143,17 +112,25 @@ def test_actual_prepare_freeze_and_worker_preserve_dining_members(db_session, us
             (frozen["x_mm"], frozen["y_mm"], frozen["orientation_deg"]),
             abs=0.1,
         )
-    assert sum(item.asset_id == table.id for item in members.values()) == 1
-    assert sum(item.asset_id == chair.id for item in members.values()) == len(selected) - 1
+    assert len(members) == 1
+    restored_group = next(iter(members.values()))
+    assert restored_group.asset_id == group.id
+    assert restored_group.required_category == "dining_set"
+    assert restored_group.parent_slot_id is None and restored_group.seat_index is None
+    assert (restored_group.width_mm, restored_group.depth_mm, restored_group.height_mm) == tuple(
+        record["dining_generation"]["table_dimensions"]
+    )
+    assert not any(item.asset_id in {table.id, chair.id} for item in restored.items)
+    assert not any(item.required_category in {"dining_table", "dining_chair"}
+                   for item in restored.items)
 
 
-def test_changed_dining_metadata_rejects_prepared_token(db_session, user):
-    _seed_dining(db_session)
+def test_changed_complete_set_dimensions_rejects_prepared_token(db_session, user):
+    group, _, _ = _seed_dining(db_session)
     _, request, _ = _prepare(db_session, user.id)
-    version = db_session.get(DesignAssetVersion, "version-dining_table")
-    metadata = deepcopy(version.anchor_json)
-    metadata["dining_v1"]["revision"] = "2"
-    version.anchor_json = metadata
+    version = db_session.get(DesignAssetVersion, group.active_version_id)
+    group.width_mm += 100
+    version.width_mm = group.width_mm
     db_session.commit()
     with pytest.raises(BindingPreparationError, match="餐组"):
         BindingPreparationService(db_session).load_for_submit(
@@ -172,7 +149,9 @@ def test_real_override_replay_preserves_group_and_invalidates_old_prepare(db_ses
     floorplans = service.floorplan_service
     current = floorplans.get_structure_layout(request.structure_snapshot_id, user.id)
     room = next(r for r in current.rooms if r.room_id == request.structure_room_ids[0])
-    table = next(i for i in room.items if i.group_id and i.parent_slot_id is None)
+    table = next(i for i in room.items if i.required_category == "dining_set")
+    assert table.group_id and table.parent_slot_id is None and table.seat_index is None
+    assert not any(i.required_category in {"dining_table", "dining_chair"} for i in room.items)
     # 对中心原位旋转一整圈，触发真实覆盖事务但不依赖夹具房间的额外空闲区域。
     changed = table.model_copy(update={"orientation_deg": table.orientation_deg + 360})
     updated = floorplans.save_layout_override(
@@ -188,7 +167,7 @@ def test_real_override_replay_preserves_group_and_invalidates_old_prepare(db_ses
     new_room = next(r for r in updated.rooms if r.room_id == room.room_id)
     before = {i.slot_id: i for i in room.items if i.group_id}
     after = {i.slot_id: i for i in new_room.items if i.group_id}
-    assert before.keys() == after.keys()
+    assert before.keys() == after.keys() == {table.slot_id}
     assert updated.layout_revision == current.layout_revision + 1
     for slot, item in before.items():
         assert (after[slot].x_mm, after[slot].y_mm) == pytest.approx(

@@ -1,7 +1,7 @@
-"""已保存覆盖必须经重建继续固定实际桌椅资产，不能随候选排序换绑。"""
+"""已保存完整餐组经 JSON 重建后固定实际资产，不因候选排序变化而换绑。"""
 
 import json
-from dataclasses import asdict, replace
+from dataclasses import asdict
 
 import pytest
 
@@ -9,55 +9,47 @@ from app.domains.rendering.cp_sat_layout import LayoutSolverError
 from app.domains.rendering.furniture_layout import FurnitureItem, rebuild_fixed_items
 from app.domains.scene_compiler.dining_runtime import prepare_dining_generation
 from tests.domains.scene_compiler.test_dining_model_alternatives import (
-    _assert_group_geometry,
+    _assert_complete_set_geometry,
+    _set,
     _solve,
 )
-from tests.domains.scene_compiler.test_dining_runtime import asset, inputs
+from tests.domains.scene_compiler.test_dining_runtime import inputs
 
 
-@pytest.mark.parametrize("original_chair_available", [True, False])
-def test_saved_group_asset_identity_survives_rebuild_and_actual_selection(original_chair_available):
-    room, models, context = inputs()
-    original = _solve(room, models, context)
-    table, chairs = _assert_group_geometry(room, original)
-    before = {item.slot_id: item for item in [table, *chairs]}
-    # 模拟内部覆盖 JSON 落库/读取，不能把已有 FurnitureItem 直接传给 runtime。
-    document = json.loads(json.dumps({room.id: [asdict(item) for item in before.values()]}))
+@pytest.mark.parametrize("original_available", [True, False])
+def test_saved_set_asset_identity_survives_rebuild_and_actual_selection(original_available):
+    room, independent, context = inputs()
+    original_model = _set("zzz")
+    original = _solve(room, [original_model, *independent], context)
+    before = _assert_complete_set_geometry(room, original)
+    # 模拟覆盖 JSON 落库/读取，不能把已有 FurnitureItem 直接传给 runtime。
+    document = json.loads(json.dumps({room.id: [asdict(before)]}))
     fixed = rebuild_fixed_items(document)[room.id]
-    assert {item.slot_id: item.asset_id for item in fixed} == {
-        slot: item.asset_id for slot, item in before.items()
-    }
+    assert len(fixed) == 1 and fixed[0].asset_id == before.asset_id
 
-    new_table = replace(asset("dining_table", "-new"), code="000-table")
-    new_chair = replace(asset("dining_chair", "-new"), code="000-chair")
-    pool = [new_table, new_chair, *models]
-    if not original_chair_available:
-        pool = [model for model in pool if model.id != chairs[0].asset_id]
-    # 证明新资产确实更优先，且尺寸相同；只比较几何不能发现这次回归。
+    preferred = _set("000")
+    pool = [preferred, *independent]
+    if original_available:
+        pool.append(original_model)
     _, unpinned, _ = prepare_dining_generation(room, pool, context)
-    assert unpinned[table.slot_id].design_asset_id == new_table.id
-    assert unpinned[chairs[0].slot_id].design_asset_id == new_chair.id
-
-    if not original_chair_available:
+    assert unpinned[before.slot_id].design_asset_id == preferred.id
+    if not original_available:
         with pytest.raises(LayoutSolverError) as error:
             _solve(room, pool, context, fixed_items=fixed)
         assert error.value.code == "LAYOUT_DINING_UNRESOLVED"
         return
 
     replay = _solve(room, pool, context, fixed_items=fixed)
-    replay_table, replay_chairs = _assert_group_geometry(room, replay)
-    after = {item.slot_id: item for item in [replay_table, *replay_chairs]}
-    assert after.keys() == before.keys()
-    for slot, item in after.items():
-        expected = before[slot]
-        assert item.asset_id == expected.asset_id
-        assert replay.bindings_by_slot[slot].design_asset_id == expected.asset_id
-        assert (item.x_mm, item.y_mm, item.orientation_deg) == (
-            expected.x_mm, expected.y_mm, expected.orientation_deg,
-        )
-        assert (item.group_id, item.parent_slot_id, item.seat_index) == (
-            expected.group_id, expected.parent_slot_id, expected.seat_index,
-        )
+    after = _assert_complete_set_geometry(room, replay)
+    assert after.slot_id == before.slot_id
+    assert after.asset_id == before.asset_id != preferred.id
+    assert replay.bindings_by_slot[after.slot_id].design_asset_id == before.asset_id
+    assert (after.x_mm, after.y_mm, after.orientation_deg) == (
+        before.x_mm, before.y_mm, before.orientation_deg,
+    )
+    assert (after.group_id, after.parent_slot_id, after.seat_index) == (
+        before.group_id, before.parent_slot_id, before.seat_index,
+    )
     assert replay.dining_attempts == ()
 
 

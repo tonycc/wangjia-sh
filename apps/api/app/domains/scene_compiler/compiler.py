@@ -130,7 +130,14 @@ def compile_preview_scene(
     try:
         from app.domains.scene_compiler.geometry import build_ceiling_mesh
 
-        ceiling = build_ceiling_mesh(target, ceiling_height_mm=ceiling_height_mm)
+        if target.ceiling is not None:
+            ceiling_height_mm = target.ceiling.height_mm
+        ceiling = (
+            build_ceiling_mesh(target, ceiling_height_mm=ceiling_height_mm)
+            if target.ceiling is None or target.ceiling.closed else None
+        )
+        if ceiling is None:
+            ceiling_height_mm = None
     except GeometryError:
         ceiling = None
         ceiling_height_mm = None

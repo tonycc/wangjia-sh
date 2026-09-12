@@ -472,7 +472,7 @@ def test_bed_headboard_is_visually_flush_with_wall(room_name: str, bed_name: str
     ) == pytest.approx(_BED_HEADBOARD_GAP_MM, abs=0.01)
 
 
-def test_sofa_and_dining_table_are_aligned_to_walls() -> None:
+def test_wide_living_sofa_can_float_while_dining_table_remains_wall_aligned() -> None:
     room_width = 9000.0
     room_depth = 6400.0
     layout = solve_room_layout(
@@ -486,11 +486,11 @@ def test_sofa_and_dining_table_are_aligned_to_walls() -> None:
         ("餐桌", _WALL_GAP_MM),
     ):
         item = next(candidate for candidate in layout.items if candidate.name == name)
-        assert _rear_center_distance_to_rect_wall(
-            item,
-            room_width,
-            room_depth,
-        ) == pytest.approx(expected_gap, abs=0.01)
+        gap = _rear_center_distance_to_rect_wall(item, room_width, room_depth)
+        if name == "沙发":
+            assert gap >= 900
+        else:
+            assert gap == pytest.approx(expected_gap, abs=0.01)
 
 
 def test_wall_furniture_attaches_to_structural_wall_inner_surface() -> None:
@@ -504,7 +504,7 @@ def test_wall_furniture_attaches_to_structural_wall_inner_surface() -> None:
     )
 
     by_name = {item.name: item for item in layout.items}
-    for name in ("沙发", "电视柜", "餐桌", "餐边柜"):
+    for name in ("电视柜", "餐桌", "餐边柜"):
         assert _rear_center_distance_to_rect_wall(
             by_name[name],
             room_width,
@@ -1438,7 +1438,7 @@ def test_old_pinned_living_size_is_upgraded_without_moving_item() -> None:
 
     assert (placed.x_mm, placed.y_mm) == (old_sofa.x_mm, old_sofa.y_mm)
     assert placed.orientation_deg == old_sofa.orientation_deg
-    assert (placed.width_mm, placed.depth_mm, placed.height_mm) == (2860, 1170, 1040)
+    assert (placed.width_mm, placed.depth_mm, placed.height_mm) == (3300, 1350, 1200)
 
 
 def test_bound_model_resize_of_fixed_sofa_stays_outside_wall_body() -> None:
@@ -1452,7 +1452,12 @@ def test_bound_model_resize_of_fixed_sofa_stays_outside_wall_body() -> None:
         walls=walls,
         kitchen_hint=(-1500.0, 1000.0),
     )
-    sofa = next(item for item in baseline.items if item.name == "沙发")
+    # 明确保留靠墙输入；大会客区默认布局现在允许离墙，不能用它代替此边界条件。
+    sofa = replace(
+        next(item for item in baseline.items if item.name == "沙发"),
+        x_mm=570, y_mm=3200, width_mm=2200, depth_mm=900,
+        height_mm=800, orientation_deg=0,
+    )
 
     layout = solve_room_layout(
         room,
@@ -1643,7 +1648,7 @@ def test_large_living_dining_room_continuously_scales_furniture() -> None:
     layout = solve_room_layout(room, "h", kitchen_hint=(-1500.0, 1000.0))
     by_name = {item.name: item for item in layout.items}
 
-    assert (by_name["沙发"].width_mm, by_name["沙发"].depth_mm) == (2860, 1170)
+    assert (by_name["沙发"].width_mm, by_name["沙发"].depth_mm) == (3300, 1350)
     assert (by_name["茶几"].width_mm, by_name["茶几"].depth_mm) == (1740, 870)
     assert (by_name["餐桌"].width_mm, by_name["餐桌"].depth_mm) == (2160, 1620)
     assert (by_name["餐边柜"].width_mm, by_name["餐边柜"].depth_mm) == (1800, 600)
@@ -1678,18 +1683,18 @@ def test_living_room_sofa_size_remains_bounded_as_room_area_grows() -> None:
         )
         widths.append(next(item.width_mm for item in layout.items if item.name == "沙发"))
 
-    # 餐区可在厨房侧脱离远端墙后，中等户型也能保留标准沙发尺寸；不应再出现
-    # 3.2 m 以上的超大沙发，大空间达合理上限后保持稳定。
-    assert widths == [2840, 2860, 2860, 2860, 2860]
-    assert all(2700 <= width <= 2860 for width in widths)
-    assert widths[-3:] == [2860, 2860, 2860]
+    # 有限规格随空间放大；小空间仍受摆位限制，大空间上限为四人位 3.3 m。
+    assert all(2200 <= width <= 3300 for width in widths)
+    assert widths[-1] == 3300
+    assert widths[-1] > widths[0]
 
 
 def test_adaptive_size_candidates_keep_semantic_proportions_and_fallback() -> None:
     candidates = _dimension_candidates("沙发", "客厅", 57.6)
 
     assert candidates == [
-        (2860, 1170, 1040),
+        (3300, 1350, 1200),
+        (3073, 1257, 1118),
         (2200, 900, 800),
         (1980, 810, 720),
         (1760, 720, 640),

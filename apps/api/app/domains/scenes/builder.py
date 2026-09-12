@@ -17,6 +17,7 @@ from app.domains.rendering.control_maps import (
     OpeningGeometry,
     Point2D,
     SpatialModel,
+    WallGeometry,
     select_target_room,
 )
 from app.domains.rendering.furniture_layout import FurnitureLayout
@@ -261,6 +262,16 @@ def _wall_thickness(thickness: float | None) -> AssumedValue | None:
     )
 
 
+def _wall_vertical_value(wall: WallGeometry, value: float | None) -> AssumedValue | None:
+    if value is None:
+        return None
+    return _assumed(
+        value, ValueSource(wall.vertical_source or "system_default"),
+        confidence=0.9 if wall.vertical_source == "source_snapshot" else 0.6,
+        rule_version="room-ceiling-v1",
+    )
+
+
 def _build_structure(
     model: SpatialModel, target_room_id: str, ceiling: AssumedValue, wall_h: AssumedValue
 ) -> StructureLayer:
@@ -272,6 +283,7 @@ def _build_structure(
             area_m2=room.area,
             polygon=[_plan_point(p) for p in room.polygon],
             is_target=room.id == target_room_id,
+            ceiling=room.ceiling,
         )
         for room in model.rooms
     ]
@@ -281,6 +293,8 @@ def _build_structure(
             curve_type=wall.curve_type,
             points=[_plan_point(p) for p in wall.points],
             thickness_mm=_wall_thickness(wall.thickness),
+            bottom_mm=_wall_vertical_value(wall, wall.bottom_mm),
+            top_mm=_wall_vertical_value(wall, wall.top_mm),
         )
         for wall in model.walls
     ]
@@ -290,7 +304,13 @@ def _build_structure(
             kind=opening.kind,
             points=[_plan_point(p) for p in opening.points],
             host_ids=list(opening.host_ids),
-            vertical_range=_opening_vertical(opening, float(ceiling.value)),
+            vertical_range=_opening_vertical(opening, max(
+                (
+                    wall.top_mm for wall in model.walls
+                    if wall.id in opening.host_ids and wall.top_mm is not None
+                ),
+                default=float(ceiling.value),
+            )),
         )
         for opening in model.openings
     ]
@@ -573,18 +593,14 @@ def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
             f"target room {inp.target_room_id!r} not found in SpatialModel",
         )
 
+    # 旧手工/冻结模型保留旧默认，新结构以本房顶面事实作为总体参考标高。
     ceiling = _assumed(
-        DEFAULT_CEILING_HEIGHT_MM,
-        ValueSource.SYSTEM_DEFAULT,
-        confidence=0.6,
-        rule_version=DEFAULTS_RULE_VERSION,
+        room.ceiling.height_mm if room.ceiling else DEFAULT_CEILING_HEIGHT_MM,
+        ValueSource(room.ceiling.source) if room.ceiling else ValueSource.SYSTEM_DEFAULT,
+        confidence=0.9 if room.ceiling and room.ceiling.source == "source_snapshot" else 0.6,
+        rule_version=room.ceiling.rule_version if room.ceiling else DEFAULTS_RULE_VERSION,
     )
-    wall_h = _assumed(
-        DEFAULT_CEILING_HEIGHT_MM,
-        ValueSource.SYSTEM_DEFAULT,
-        confidence=0.6,
-        rule_version=DEFAULTS_RULE_VERSION,
-    )
+    wall_h = ceiling.model_copy()
     eye_h = _assumed(
         DEFAULT_EYE_HEIGHT_MM,
         ValueSource.SYSTEM_DEFAULT,

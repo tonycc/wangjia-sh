@@ -1,0 +1,1824 @@
+[
+  {
+    "name": "default_2800",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": true,
+        "height_mm": 2800,
+        "source": "source_snapshot",
+        "reason": "boundary_walls",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "source_3200",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 3200
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 3200
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 3200
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 3200
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": true,
+        "height_mm": 3200,
+        "source": "source_snapshot",
+        "reason": "boundary_walls",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "missing_default",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": true,
+        "height_mm": 2800,
+        "source": "system_default",
+        "reason": "missing_height",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "numeric_strings_default",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": "0",
+            "e": "3200"
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": "0",
+            "e": "3200"
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": "0",
+            "e": "3200"
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": "0",
+            "e": "3200"
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": true,
+        "height_mm": 2800,
+        "source": "system_default",
+        "reason": "missing_height",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "mixed_heights_open",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 3200
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": false,
+        "height_mm": 2800,
+        "source": "source_snapshot",
+        "reason": "ambiguous_height",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "explicit_open",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "openToAbove": true
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": false,
+        "height_mm": 2800,
+        "source": "source_snapshot",
+        "reason": "explicit_open",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "inner_hole_open",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ],
+            "holes": [
+              {
+                "unknown": true
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": false,
+        "height_mm": 2800,
+        "source": "source_snapshot",
+        "reason": "floor_hole",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "floor_hole_open",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": [
+        {
+          "id": "hole",
+          "tp": "FloorHole",
+          "geomLoop2d": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 1000,
+                  "y": 1000
+                },
+                "p1": {
+                  "x": 1500,
+                  "y": 1000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 1500,
+                  "y": 1000
+                },
+                "p1": {
+                  "x": 1500,
+                  "y": 1500
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 1500,
+                  "y": 1500
+                },
+                "p1": {
+                  "x": 1000,
+                  "y": 1500
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 1000,
+                  "y": 1500
+                },
+                "p1": {
+                  "x": 1000,
+                  "y": 1000
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": false,
+        "height_mm": 2800,
+        "source": "source_snapshot",
+        "reason": "floor_hole",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "neighbor_height_independent",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "roomId": "r2",
+          "name": "r2",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4400,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 8400,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 8400,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 8400,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 8400,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 4400,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4400,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 4400,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r2-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4400,
+              "y": 0
+            },
+            "p1": {
+              "x": 8400,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 3200
+          }
+        },
+        {
+          "wallId": "r2-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 8400,
+              "y": 0
+            },
+            "p1": {
+              "x": 8400,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 3200
+          }
+        },
+        {
+          "wallId": "r2-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 8400,
+              "y": 4000
+            },
+            "p1": {
+              "x": 4400,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 3200
+          }
+        },
+        {
+          "wallId": "r2-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4400,
+              "y": 4000
+            },
+            "p1": {
+              "x": 4400,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 3200
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": true,
+        "height_mm": 2800,
+        "source": "source_snapshot",
+        "reason": "boundary_walls",
+        "rule_version": "room-ceiling-v1"
+      },
+      {
+        "room_id": "r2",
+        "closed": true,
+        "height_mm": 3200,
+        "source": "source_snapshot",
+        "reason": "boundary_walls",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "missing_line_type_compatible",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 0
+                }
+              },
+              {
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": true,
+        "height_mm": 2800,
+        "source": "source_snapshot",
+        "reason": "boundary_walls",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  },
+  {
+    "name": "unclosed_open",
+    "source": {
+      "roomInfoList": [
+        {
+          "roomId": "r1",
+          "name": "r1",
+          "roomType": "living_room",
+          "roomContour": {
+            "curves": [
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 3990,
+                  "y": 0
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 0
+                },
+                "p1": {
+                  "x": 4000,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 4000,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 4000
+                }
+              },
+              {
+                "tp": "LS2",
+                "p0": {
+                  "x": 0,
+                  "y": 4000
+                },
+                "p1": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "wallProfile": [
+        {
+          "wallId": "r1-w0",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 0
+            },
+            "p1": {
+              "x": 3990,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w1",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 0
+            },
+            "p1": {
+              "x": 4000,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w2",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 4000,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 4000
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        },
+        {
+          "wallId": "r1-w3",
+          "location": {
+            "tp": "LS2",
+            "p0": {
+              "x": 0,
+              "y": 4000
+            },
+            "p1": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "thickness": 200,
+          "interval": {
+            "s": 0,
+            "e": 2800
+          }
+        }
+      ],
+      "holeInfoList": [],
+      "elementMeshInfoList": []
+    },
+    "expected": [
+      {
+        "room_id": "r1",
+        "closed": false,
+        "height_mm": 2800,
+        "source": "source_snapshot",
+        "reason": "invalid_boundary",
+        "rule_version": "room-ceiling-v1"
+      }
+    ]
+  }
+]

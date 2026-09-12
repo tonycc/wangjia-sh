@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.domains.floorplans.room_surfaces import RoomCeiling
 from app.domains.rendering.sofa_geometry import SofaGeometry
 
 
@@ -121,6 +122,20 @@ class StructureSnapshot(BaseModel):
     edit_revision: int = 0
     edit_request_id: str | None = None
     edit_operations: list[dict] | None = None
+    room_ceilings: list[RoomCeiling] | None = None
+
+    @model_validator(mode="after")
+    def resolve_room_surfaces(self):
+        # 所有结构响应入口统一计算，编辑快照也不会继承旧房间顶面事实。
+        from app.domains.rendering.control_maps import SpatialModelBuilder
+
+        model = SpatialModelBuilder().build({
+            "roomInfoList": self.rooms, "wallProfile": self.walls,
+            # 顶面只依赖房间、墙和楼板洞，不重复解析无关的门窗数据。
+            "holeInfoList": [], "elementMeshInfoList": self.element_mesh_summary,
+        })
+        self.room_ceilings = [room.ceiling for room in model.rooms if room.ceiling is not None]
+        return self
 
 
 class MoveWallOperation(BaseModel):
@@ -320,6 +335,7 @@ class RoomLayoutView(BaseModel):
     skipped_details: list[LayoutSkippedItemView] = Field(default_factory=list)
     actual_coverage: float
     target_coverage: float
+    quality_warnings: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_groups(self):

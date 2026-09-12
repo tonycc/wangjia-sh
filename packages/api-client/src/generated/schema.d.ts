@@ -5656,6 +5656,31 @@ export interface components {
             /** Fov Horizontal Deg */
             fov_horizontal_deg: number;
         };
+        /** RoomCeiling */
+        RoomCeiling: {
+            /** Room Id */
+            room_id: string;
+            /** Closed */
+            closed: boolean;
+            /** Height Mm */
+            height_mm: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "source_snapshot" | "system_default";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "boundary_walls" | "missing_height" | "explicit_open" | "floor_hole" | "ambiguous_height" | "invalid_boundary";
+            /**
+             * Rule Version
+             * @default room-ceiling-v1
+             * @constant
+             */
+            rule_version: "room-ceiling-v1";
+        };
         /**
          * RoomLayoutFailureView
          * @description 显式部分成功模式下，单个空间已证明无解时的非阻断诊断。
@@ -5704,6 +5729,8 @@ export interface components {
             actual_coverage: number;
             /** Target Coverage */
             target_coverage: number;
+            /** Quality Warnings */
+            quality_warnings?: string[];
         };
         /** RoomPreviewArtifactRequest */
         RoomPreviewArtifactRequest: {
@@ -5997,6 +6024,8 @@ export interface components {
             edit_operations?: {
                 [key: string]: unknown;
             }[] | null;
+            /** Room Ceilings */
+            room_ceilings?: components["schemas"]["RoomCeiling"][] | null;
         };
         /**
          * StructuredErrorDetail

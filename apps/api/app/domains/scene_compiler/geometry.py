@@ -39,6 +39,7 @@ class WallSegment:
     end: Vec2
     thickness_mm: float
     height_mm: float
+    bottom_mm: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -233,7 +234,8 @@ def _wall_segments(wall: SceneWall, *, height_mm: float) -> list[WallSegment] | 
                 start=Vec2(a.x, a.y),
                 end=Vec2(b.x, b.y),
                 thickness_mm=thickness,
-                height_mm=height_mm,
+                height_mm=float(wall.top_mm.value) if wall.top_mm else height_mm,
+                bottom_mm=float(wall.bottom_mm.value) if wall.bottom_mm else 0.0,
             )
         )
     return segments
@@ -418,9 +420,9 @@ def build_wall_solids_and_openings(
                     if t0 - 1e-3 <= mid_t <= t1 + 1e-3
                 ]
                 free_bands = (
-                    _complement_intervals(covering, lo=0.0, hi=seg.height_mm)
+                    _complement_intervals(covering, lo=seg.bottom_mm, hi=seg.height_mm)
                     if covering
-                    else [(0.0, seg.height_mm)]
+                    else [(seg.bottom_mm, seg.height_mm)]
                 )
                 for bottom, top in free_bands:
                     band_h = top - bottom

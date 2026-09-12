@@ -589,20 +589,44 @@ def build_room_edges(
     room = select_target_room(model.rooms, room_id, room_type)
     if room is None or len(room.polygon) < 3:
         return []
-    floor = [(p.x / 1000, 0.0, p.y / 1000) for p in room.polygon]
-    ceiling = [(p.x / 1000, ceiling_height, p.y / 1000) for p in room.polygon]
+    from app.domains.floorplans.room_surfaces import boundary_wall_spans
+
+    if room.ceiling is not None:
+        ceiling_height = room.ceiling.height_mm / 1000
     edges: list[Edge] = []
-    n = len(floor)
-    for i in range(n):
-        edges.append((floor[i], floor[(i + 1) % n]))
-        edges.append((ceiling[i], ceiling[(i + 1) % n]))
-        edges.append((floor[i], ceiling[i]))
+    for i, a in enumerate(room.polygon):
+        b = room.polygon[(i + 1) % len(room.polygon)]
+        spans = boundary_wall_spans(
+            a, b, model.walls if room.ceiling is not None else [],
+            default_top_mm=ceiling_height * 1000,
+        )
+        for index, span in enumerate(spans):
+            ax, az = span.start[0] / 1000, span.start[1] / 1000
+            bx, bz = span.end[0] / 1000, span.end[1] / 1000
+            low, top = span.bottom_mm / 1000, span.top_mm / 1000
+            a0, b0 = (ax, low, az), (bx, low, bz)
+            a1, b1 = (ax, top, az), (bx, top, bz)
+            edges.extend(((a0, b0), (a1, b1)))
+            if index == 0:
+                edges.append((a0, a1))
+            else:
+                # 连续墙段仅描出真实高差，不把分段接缝画成贯穿整面墙的竖线。
+                previous = spans[index - 1]
+                if previous.bottom_mm != span.bottom_mm:
+                    edges.append(((ax, previous.bottom_mm / 1000, az), a0))
+                if previous.top_mm != span.top_mm:
+                    edges.append(((ax, previous.top_mm / 1000, az), a1))
 
     # 门窗归属走共享贴边判定(room_openings),与 prompt 计数同口径——图文一致。
     # points[0]/points[-1] are always the opening's own segment endpoints.
     for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
-        low, high = opening_height_range_m(opening, ceiling_height)
+        host_tops = [
+            wall.top_mm / 1000 for wall in model.walls
+            if wall.id in opening.host_ids and wall.top_mm is not None
+        ] if room.ceiling is not None else []
+        room_top = room.ceiling.height_mm / 1000 if room.ceiling else ceiling_height
+        low, high = opening_height_range_m(opening, max(host_tops, default=room_top))
         rect = [
             (a.x / 1000, low, a.y / 1000),
             (b.x / 1000, low, b.y / 1000),
@@ -951,7 +975,12 @@ def visible_openings(
     result: list[VisibleOpening] = []
     for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
-        low, high = opening_height_range_m(opening, ceiling_height)
+        host_tops = [
+            wall.top_mm / 1000 for wall in model.walls
+            if wall.id in opening.host_ids and wall.top_mm is not None
+        ] if room.ceiling is not None else []
+        room_top = room.ceiling.height_mm / 1000 if room.ceiling else ceiling_height
+        low, high = opening_height_range_m(opening, max(host_tops, default=room_top))
         corners_3d = [
             (a.x / 1000, low, a.y / 1000),
             (b.x / 1000, low, b.y / 1000),

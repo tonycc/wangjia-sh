@@ -335,3 +335,15 @@ def test_preview_binding_keeps_asset_orientation_for_newly_resolved_item() -> No
     assert bindings[0].status == "resolved"
     assert bindings[0].design_asset_id == sofa.id
     assert bindings[0].default_orientation_deg == 90
+
+
+def test_usable_proportions_beat_style_match_without_rebinding_pinned_asset():
+    bad = replace(_asset("bad", "a", "sofa", 2200, 2400, height=800),
+                  style_template_ids=("style",))
+    good = _asset("good", "b", "sofa", 2200, 900, height=800)
+    context = replace(_no_style_context(), style_template_id="style")
+    inputs = dict(slot_id="s", name="沙发", role="primary", width_mm=2200,
+                  depth_mm=900, height_mm=800, room_type="客厅",
+                  ready_assets=[bad, good], context=context)
+    assert resolve_slot_binding(asset_id=None, **inputs).design_asset_id == "good"
+    assert resolve_slot_binding(asset_id="bad", **inputs).design_asset_id == "bad"

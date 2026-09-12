@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.domains.floorplans.room_surfaces import RoomCeiling
 from app.domains.floorplans.schemas import DiningIdentityFields, validate_dining_members
 from app.domains.rendering.sofa_geometry import SofaGeometry
 
@@ -119,6 +120,7 @@ class SceneRoom(BaseModel):
     area_m2: float | None
     polygon: list[PlanPointMm]
     is_target: bool = False
+    ceiling: RoomCeiling | None = None
 
 
 class SceneWall(BaseModel):
@@ -128,6 +130,8 @@ class SceneWall(BaseModel):
     curve_type: str
     points: list[PlanPointMm]
     thickness_mm: AssumedValue | None
+    bottom_mm: AssumedValue | None = None
+    top_mm: AssumedValue | None = None
 
 
 class SceneOpening(BaseModel):

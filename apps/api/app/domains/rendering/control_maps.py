@@ -3,7 +3,7 @@ import math
 import struct
 import zlib
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app.core.storage import Storage
@@ -16,6 +16,11 @@ from app.domains.floorplans.openings import (
     opening_raw_type,
     opening_subtype,
     opening_vertical_range_mm,
+)
+from app.domains.floorplans.room_surfaces import (
+    RoomCeiling,
+    resolve_room_ceiling,
+    wall_vertical_range,
 )
 from app.domains.rendering.placement_sources import (
     InstallationSource,
@@ -40,6 +45,7 @@ class RoomGeometry:
     area: float | None
     polygon: list[Point2D]
     installation_source: InstallationSource[SceneInstallationFacts] | None = None
+    ceiling: RoomCeiling | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +54,9 @@ class WallGeometry:
     curve_type: str
     points: list[Point2D]
     thickness: float | None
+    bottom_mm: float | None = None
+    top_mm: float | None = None
+    vertical_source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -123,8 +132,24 @@ class SpatialModelBuilder:
     def build(self, source: dict[str, Any]) -> SpatialModel:
         structure_infos = self._extract_structure_infos(source)
         if structure_infos is not None:
-            return self._build_from_structure_infos(structure_infos)
-        return self._build_from_mock_mesh(source)
+            model = self._build_from_structure_infos(structure_infos)
+            raw_rooms = {
+                str(item.get("id") or "room"): item for item in structure_infos
+                if str(item.get("tp") or "").casefold() == "room"
+            }
+        else:
+            model = self._build_from_mock_mesh(source)
+            raw_rooms = {
+                str(item.get("roomId") or item.get("id") or f"room-{index}"): item
+                for index, item in enumerate(source.get("roomInfoList") or [])
+                if isinstance(item, dict)
+            }
+        return replace(model, rooms=[
+            replace(room, ceiling=resolve_room_ceiling(
+                room, model.walls, model.structural_elements, raw_rooms.get(room.id, {}),
+            ))
+            for room in model.rooms
+        ])
 
     def _extract_structure_infos(self, source: dict[str, Any]) -> list[dict[str, Any]] | None:
         direct = source.get("structureInfos")
@@ -171,9 +196,12 @@ class SpatialModelBuilder:
                     walls.append(
                         WallGeometry(
                             id=item_id,
-                            curve_type=str((item.get("location") or {}).get("tp") or "unknown"),
+                            curve_type=str((item.get("location") or {}).get("tp") or "LS2"),
                             points=points,
                             thickness=self._optional_float(item.get("thickness")),
+                            bottom_mm=wall_vertical_range(item)[0],
+                            top_mm=wall_vertical_range(item)[1],
+                            vertical_source=wall_vertical_range(item)[2],
                         )
                     )
             elif canonical_opening_kind(item) is not None:
@@ -231,6 +259,9 @@ class SpatialModelBuilder:
                     curve_type=str((wall.get("location") or {}).get("tp") or "LS2"),
                     points=points,
                     thickness=self._optional_float(wall.get("thickness")),
+                    bottom_mm=wall_vertical_range(wall)[0],
+                    top_mm=wall_vertical_range(wall)[1],
+                    vertical_source=wall_vertical_range(wall)[2],
                 )
             )
 
@@ -393,7 +424,7 @@ class SpatialModelBuilder:
     def _location_points(self, location: Any) -> list[Point2D]:
         if not isinstance(location, dict):
             return []
-        location_type = location.get("tp")
+        location_type = str(location.get("tp") or "LS2").upper()
         if location_type == "LS2":
             p0 = self._dict_point(location.get("p0"))
             p1 = self._dict_point(location.get("p1"))

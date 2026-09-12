@@ -239,7 +239,8 @@ def test_binding_set_token_parse() -> None:
 
 
 def test_binding_recipe_version_bumped() -> None:
-    assert BINDING_RECIPE_VERSION == "binding-recipe-v4"
+    # 规格严重不适配时优先换模的新排序必须使旧绑定摘要失效。
+    assert BINDING_RECIPE_VERSION == "binding-recipe-v5"
 
 
 def test_compile_input_hash_context_only_drift() -> None:

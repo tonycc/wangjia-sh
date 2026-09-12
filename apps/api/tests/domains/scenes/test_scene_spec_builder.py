@@ -354,7 +354,8 @@ def test_golden_rectangular_room_with_openings(rect_input: SceneSpecBuildInput) 
     assert {o.kind for o in spec.structure.openings} == {"door", "window"}
     assert len(spec.structure.walls) == 4
     assert spec.design.layout_revision == 0
-    expected_json, expected_hash = _read_golden("rect_room")
+    # 当前规则使用独立金标准，旧冻结文件保留供向后兼容验证。
+    expected_json, expected_hash = _read_golden("rect_room_current")
     assert canonical_json(spec) == expected_json
     assert spec.metadata.content_hash == expected_hash
     assert content_hash(spec) == expected_hash
@@ -400,6 +401,6 @@ def test_golden_l_shaped_room() -> None:
     # 点序保留：首点仍是 (0,0)
     assert target.polygon[0].x == 0 and target.polygon[0].y == 0
     assert spec.presentation.camera.source == ValueSource.USER_OVERRIDE
-    expected_json, expected_hash = _read_golden("l_room")
+    expected_json, expected_hash = _read_golden("l_room_current")
     assert canonical_json(spec) == expected_json
     assert spec.metadata.content_hash == expected_hash

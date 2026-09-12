@@ -688,8 +688,9 @@ def test_saved_living_override_refreshes_dimensions_from_current_catalog(
 
     assert (saved_sofa.x_mm, saved_sofa.y_mm) == (old_sofa.x_mm, old_sofa.y_mm)
     assert saved_sofa.orientation_deg == old_sofa.orientation_deg
+    # 大会客区使用四人位上限；旧客户端尺寸不能覆盖当前目录的 1.5 倍规格。
     assert (saved_sofa.width_mm, saved_sofa.depth_mm, saved_sofa.height_mm) == (
-        2860, 1170, 1040,
+        3300, 1350, 1200,
     )
 
 

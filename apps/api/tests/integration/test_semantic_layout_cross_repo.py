@@ -115,6 +115,13 @@ def test_miniapp_over_real_http(tmp_path, monkeypatch, scenario):
                 {**r, "name": "客厅", "roomType": "客厅"} if str(r["roomId"]) == room_id else r
                 for r in snapshot.rooms
             ]
+        if scenario == "ordinary":
+            # 本轮用非默认层高的普通房间，确保真 HTTP 路径没有退回 2.8 米。
+            snapshot.walls = [{**wall, "interval": {"s": 0, "e": 3200}} for wall in snapshot.walls]
+            snapshot.element_mesh_summary = [
+                element for element in snapshot.element_mesh_summary
+                if str(element.get("tp") or element.get("type") or "").casefold() != "floorhole"
+            ]
         snapshot.created_by_user_id = user.id
         db.commit()
         if scenario in {"wall", "kitchen_wall_cabinet"}:
@@ -208,6 +215,22 @@ def test_miniapp_over_real_http(tmp_path, monkeypatch, scenario):
             capture_output=True, text=True, timeout=180,
         )
         assert result.returncode == 0, result.stdout + result.stderr
+        if scenario == "ordinary":
+            with sessions() as db:
+                row = db.get(models.StructureSnapshot, snapshot_id)
+                service = FloorPlanService(db, adapter=None, cache=None)
+                response = service._to_structure_snapshot(row)
+                facts = {item.room_id: item for item in response.room_ceilings}
+                assert facts[room_id].closed is True
+                assert facts[room_id].height_mm == 3200
+                scenes = list(db.scalars(select(models.RenderScene)))
+                assert scenes
+                for scene in scenes:
+                    spec = SceneSpecSnapshotService(db).load_spec(
+                        tenant_id=DEFAULT_TENANT_ID, snapshot_id=scene.scene_spec_snapshot_id,
+                    )
+                    target = next(room for room in spec.structure.rooms if room.is_target)
+                    assert target.ceiling == facts[room_id]
         print(f"{scenario}: 跨仓 HTTP 客户端测试通过")
     finally:
         server.should_exit = True

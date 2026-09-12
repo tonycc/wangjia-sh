@@ -407,6 +407,8 @@ def resolve_slot_binding(
     candidates.sort(
         key=lambda asset: (
             category_rank.get(asset.semantic_category, len(categories)),
+            # 尺寸明显不适配时先换合适比例；相近规格仍优先匹配风格。
+            _size_error(asset, probe)[0] >= 0.75,
             _style_rank(asset),
             _size_error(asset, probe),
             asset.code,

@@ -159,6 +159,16 @@ def _omit_new_optional_nones(data: dict[str, Any]) -> dict[str, Any]:
         design["furniture_instances"] = furniture_instances
     data["design"] = design
 
+    # 新增逐房顶面与逐墙标高在旧冻结记录中不存在；None 不改变历史 hash。
+    structure = dict(data.get("structure") or {})
+    for collection, keys in (("rooms", ("ceiling",)), ("walls", ("bottom_mm", "top_mm"))):
+        if collection in structure:
+            structure[collection] = [
+                {key: value for key, value in item.items() if key not in keys or value is not None}
+                for item in structure[collection]
+            ]
+    data["structure"] = structure
+
     metadata = dict(data.get("metadata") or {})
     for key in _OMIT_WHEN_NONE_METADATA_KEYS:
         if metadata.get(key) is None:

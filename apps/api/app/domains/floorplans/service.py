@@ -969,6 +969,7 @@ class FloorPlanService:
                     ],
                     actual_coverage=layout.actual_coverage,
                     target_coverage=layout.target_coverage,
+                    quality_warnings=layout.quality_warnings,
                 )
             )
 
