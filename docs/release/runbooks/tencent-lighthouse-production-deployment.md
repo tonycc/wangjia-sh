@@ -428,6 +428,51 @@ PRODUCTION_BOOTSTRAPPED=true
 
 成功标准：服务器没有执行 `git pull`；新 Git SHA 镜像通过 migration 和 smoke 后才写入 `.release.env`。
 
+### 9.4 现有生产库跨越 STYLE-COVER contract 门禁
+
+生产 `migration-expand` 固定推进到 `260910_preview_compute_cache`，并在应用切换前验证
+42 个全局语义类别。对已经存在的生产库，runner 会先检查
+`style_templates.cover_reference_asset_id` 已由独立 contract migration 删除；如果旧列仍在，
+部署会在应用切换前安全失败，并保留当前 `.release.env` 和运行中的应用。
+
+首次空库没有历史数据，可以直接重放完整迁移链，不需要执行本节的排空步骤。已有生产库按
+以下顺序操作：
+
+1. 先执行并核验一次生产备份。
+2. 从当前 `.release.env` 记录正在运行的 API 镜像 owner 和完整 Git SHA，不得使用尚未部署的
+   candidate SHA。
+3. 确认当前应用已经不再读取 legacy 封面列，并排空所有旧实例。
+4. 使用当前 release 身份执行独立 contract migration：
+
+```bash
+cd /opt/wangjia-sh
+./scripts/run-contract-migration.sh <IMAGE_OWNER> <CURRENT_GIT_SHA>
+```
+
+脚本会再次核对 `.release.env`、实际运行镜像、排空确认和 legacy 封面数据；任一门禁失败都
+不得手工删列或 stamp revision。
+
+5. 重新运行同一 candidate 的 `Build and Deploy Production`。此时 `migration-expand` 才会
+   越过 merge revision，执行 `260907_semcat_registry`、`260909_wall_cabinet_rug` 和
+   `260910_preview_compute_cache`，并在切换应用前校验目录。
+6. 在生产 PostgreSQL 中核验结果：
+
+```sql
+SELECT version_num FROM alembic_version ORDER BY version_num;
+SELECT count(*)
+FROM design_asset_semantic_categories
+WHERE tenant_id = '*' AND deleted_at IS NULL;
+SELECT code
+FROM design_asset_semantic_categories
+WHERE tenant_id = '*' AND deleted_at IS NULL
+ORDER BY sort_order, code;
+```
+
+成功标准：当前 revision 为 `260910_preview_compute_cache`，全局类别数为 42，列表包含
+`armchair`、`dining_table`、`kitchen_wall_cabinet` 和 `rug`。目录迁移不会自动重分类存量
+设计资产；资产回填必须先运行只读审计，再按租户显式 `--apply`，历史 `dining` 仍需审核
+清单。
+
 ## 10. 执行首次备份
 
 **执行位置：服务器 root**

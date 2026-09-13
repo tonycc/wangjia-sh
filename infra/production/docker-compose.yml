@@ -94,14 +94,14 @@ services:
     logging: *default-logging
 
   # 迁移拆分为固定、不可覆盖目标的独立服务，避免 env/shell 覆盖导致误升级：
-  #  - migration-expand：应用部署预切换迁移，固定升到 expand head（不含删列），不可覆盖；
+  #  - migration-expand：应用部署预切换迁移；现有库须先通过独立 contract 门禁，
+  #    再固定升到已审核目标并验证语义类别目录，不允许环境变量覆盖；
   #  - migration-contract：删列 contract migration，仅 run-contract-migration.sh 排空后调用；
   #  - migration-head：restore 专用，恢复任意 revision 备份须到 head（见 restore.sh）。
   migration-expand:
     image: ${API_IMAGE:?API_IMAGE is required}
     entrypoint: []
-    # 固定升到 expand head（含布局求解器版本列，不含删列），不可覆盖。
-    command: ["uv", "run", "alembic", "upgrade", "260827_layout_solver_ver"]
+    command: ["uv", "run", "python", "scripts/run_production_expand.py"]
     restart: "no"
     environment: *api-runtime-env
     depends_on:

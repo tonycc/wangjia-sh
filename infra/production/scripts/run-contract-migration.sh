@@ -3,10 +3,9 @@
 # 执行时机、preflight 门禁与回滚策略见 runbook：
 #   docs/release/runbooks/tencent-lighthouse-production-deployment.md
 #
-# 部署顺序约束（P1-1）：R2 应用部署阶段的预切换迁移只允许升到 expand head
-# （260827_layout_solver_ver，docker-compose.yml migration-expand 服务，
-# 固定不可覆盖；注意：该版本号为本脚本首次引入时的基线，
-# 脚本实际执行时会迁移到 CONTRACT_REVISION 指定的具体版本。
+# 部署顺序约束（P1-1）：现有生产库在越过旧 expand head 前，必须先由本脚本完成
+# contract migration。docker-compose.yml 的 migration-expand 服务会检查旧列已经删除，
+# 再推进到固定、不可覆盖的已审核目标；不会随常规部署自动执行本删列步骤。
 # 本脚本执行的删列 contract migration（CONTRACT_REVISION=260823_drop_legacy_cover_fk）
 #   1. 不再读取 legacy 列的新应用实例已全部接管流量；
 #   2. 所有旧应用实例已排空（不再查询 cover_reference_asset_id）；

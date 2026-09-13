@@ -5,6 +5,7 @@ from app.domains.rendering.cp_sat_layout import LAYOUT_REQUEST_DEADLINE_SECONDS
 
 ROOT = Path(__file__).resolve().parents[4]
 COMPOSE = ROOT / "infra/production/docker-compose.yml"
+PRODUCTION_EXPAND = ROOT / "apps/api/scripts/run_production_expand.py"
 
 
 def test_layout_solver_deadline_precedes_reverse_proxy_timeout() -> None:
@@ -21,9 +22,12 @@ def test_production_compose_requires_immutable_images_and_migration_gate() -> No
     assert "${ADMIN_WEB_IMAGE:?" in source
     assert "${MODEL_DERIVATION_IMAGE:?" in source
     assert "entrypoint: []" in source
-    # P1-a：预切换迁移用固定、不可覆盖的 expand 服务（不删列）
+    # P1-a：预切换迁移使用固定、不可覆盖且 fail-closed 的生产 runner。
     assert "migration-expand:" in source
-    assert '"upgrade", "260827_layout_solver_ver"' in source
+    assert '"scripts/run_production_expand.py"' in source
+    runner = PRODUCTION_EXPAND.read_text(encoding="utf-8")
+    assert 'TARGET_REVISION = "260910_preview_compute_cache"' in runner
+    assert "LEGACY_CONTRACT_COLUMN" in runner
     # 应用部署链路 depends_on 只能依赖 expand 服务
     assert "migration-expand:" in source
     assert "minio-init:" in source
@@ -47,8 +51,10 @@ def test_migration_targets_are_fixed_and_not_overridable() -> None:
     source = COMPOSE.read_text(encoding="utf-8")
     # 不再存在可被覆盖的 ALEMBIC_UPGRADE_TARGET
     assert "ALEMBIC_UPGRADE_TARGET" not in source
-    # expand 固定不删列、contract 固定删列 revision、head 供 restore
-    assert '"upgrade", "260827_layout_solver_ver"' in source
+    runner = PRODUCTION_EXPAND.read_text(encoding="utf-8")
+    # expand runner 固定已审核目标、contract 固定删列 revision、head 供 restore
+    assert 'TARGET_REVISION = "260910_preview_compute_cache"' in runner
+    assert "ALEMBIC_UPGRADE_TARGET" not in runner
     assert '"upgrade", "260823_drop_legacy_cover_fk"' in source
     assert '"upgrade", "head"' in source  # 仅 migration-head（restore 专用）
     # 删列 revision 只出现在 migration-contract 服务
@@ -114,8 +120,12 @@ def test_deploy_and_restore_use_distinct_migration_services() -> None:
 def test_contract_migration_is_separate_post_drain_step() -> None:
     """P1-1/P1-b：删列 contract migration 独立、固定目标、含身份/排空/preflight 门禁。"""
     compose = COMPOSE.read_text(encoding="utf-8")
-    # 应用部署路径的 expand 目标不是删列 revision
-    assert '"upgrade", "260827_layout_solver_ver"' in compose
+    # 应用部署路径不会直接调用删列服务；runner 必须在前进前检查旧列已删除。
+    assert '"scripts/run_production_expand.py"' in compose
+    runner = PRODUCTION_EXPAND.read_text(encoding="utf-8")
+    assert 'TARGET_REVISION = "260910_preview_compute_cache"' in runner
+    assert "contract_gate_state" in runner
+    assert "run-contract-migration.sh" in runner
     script = ROOT / "infra/production/scripts/run-contract-migration.sh"
     assert script.exists()
     body = script.read_text(encoding="utf-8")

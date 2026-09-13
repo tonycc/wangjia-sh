@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""安全推进生产 expand migration，并验证语义类别目录。
+
+现有生产库只有在 STYLE-COVER contract migration 已完成、旧列已经删除后，才允许
+越过 ``260827_layout_solver_ver``。全新空库没有可被破坏的历史数据，可以直接重放
+完整迁移链。迁移目标固定在本文件中，避免环境变量把生产库意外推进到未审核 head。
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect, select
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.db.session import SessionLocal  # noqa: E402
+from app.domains.design_assets.models import DesignAssetSemanticCategory  # noqa: E402
+from app.domains.design_assets.semantic_categories import (  # noqa: E402
+    GLOBAL_CATEGORY_SEED,
+    GLOBAL_TENANT_ID,
+)
+
+TARGET_REVISION = "260910_preview_compute_cache"
+LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
+
+
+class ProductionExpandBlocked(RuntimeError):
+    """生产 expand migration 尚未满足安全前置条件。"""
+
+
+def contract_gate_state(connection: Connection) -> str:
+    """确认现有库已完成 contract；仅真正的空库可以直接重放完整迁移链。"""
+
+    inspector = inspect(connection)
+    table_names = set(inspector.get_table_names())
+    if "alembic_version" not in table_names:
+        if table_names:
+            raise ProductionExpandBlocked(
+                "database contains tables but has no alembic_version; refusing to infer an empty "
+                "database"
+            )
+        return "empty_database"
+
+    if "style_templates" not in table_names:
+        raise ProductionExpandBlocked(
+            "versioned database is missing style_templates; refusing to advance an inconsistent "
+            "schema"
+        )
+
+    columns = {column["name"] for column in inspector.get_columns("style_templates")}
+    if LEGACY_CONTRACT_COLUMN in columns:
+        raise ProductionExpandBlocked(
+            "STYLE-COVER contract migration is required before production expand; run "
+            "infra/production/scripts/run-contract-migration.sh for the active release, then "
+            "retry deployment"
+        )
+    return "contract_complete"
+
+
+def semantic_catalog_errors(db: Session) -> list[str]:
+    """返回生产全局类别与当前运行时冻结目录之间的差异。"""
+
+    expected = {
+        code: {
+            "label": label,
+            "layout_category": layout_category,
+            "aliases": sorted(aliases),
+            "sort_order": sort_order,
+        }
+        for code, label, layout_category, aliases, sort_order in GLOBAL_CATEGORY_SEED
+    }
+    rows = list(
+        db.scalars(
+            select(DesignAssetSemanticCategory)
+            .where(DesignAssetSemanticCategory.tenant_id == GLOBAL_TENANT_ID)
+            .order_by(DesignAssetSemanticCategory.code)
+        ).all()
+    )
+    actual = {row.code: row for row in rows}
+    errors: list[str] = []
+
+    missing = sorted(expected.keys() - actual.keys())
+    unexpected = sorted(actual.keys() - expected.keys())
+    if missing:
+        errors.append(f"missing global categories: {','.join(missing)}")
+    if unexpected:
+        errors.append(f"unexpected global categories: {','.join(unexpected)}")
+
+    for code in sorted(expected.keys() & actual.keys()):
+        wanted = expected[code]
+        row = actual[code]
+        mismatches = []
+        if row.label != wanted["label"]:
+            mismatches.append("label")
+        if row.layout_category != wanted["layout_category"]:
+            mismatches.append("layout_category")
+        if sorted(row.aliases_json or []) != wanted["aliases"]:
+            mismatches.append("aliases")
+        if row.sort_order != wanted["sort_order"]:
+            mismatches.append("sort_order")
+        if row.enabled is not True:
+            mismatches.append("enabled")
+        if row.deleted_at is not None:
+            mismatches.append("deleted_at")
+        if mismatches:
+            errors.append(f"global category {code} mismatch: {','.join(mismatches)}")
+
+    return errors
+
+
+def _alembic_config() -> Config:
+    api_root = Path(__file__).resolve().parents[1]
+    config = Config(str(api_root / "alembic.ini"))
+    config.set_main_option("script_location", str(api_root / "app/db/migrations"))
+    config.set_main_option("prepend_sys_path", str(api_root))
+    return config
+
+
+def main() -> int:
+    try:
+        with SessionLocal() as db:
+            gate_state = contract_gate_state(db.connection())
+    except ProductionExpandBlocked as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
+
+    print(
+        json.dumps(
+            {"contract_gate": gate_state, "target_revision": TARGET_REVISION},
+            ensure_ascii=False,
+            sort_keys=True,
+        ),
+        flush=True,
+    )
+    command.upgrade(_alembic_config(), TARGET_REVISION)
+
+    with SessionLocal() as db:
+        errors = semantic_catalog_errors(db)
+    if errors:
+        print("ERROR: semantic category catalog verification failed", file=sys.stderr)
+        for error in errors:
+            print(f"- {error}", file=sys.stderr)
+        return 3
+
+    print(
+        json.dumps(
+            {
+                "global_category_count": len(GLOBAL_CATEGORY_SEED),
+                "semantic_category_catalog": "verified",
+                "target_revision": TARGET_REVISION,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        ),
+        flush=True,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -92,8 +92,8 @@ compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$COMPOSE_
 "${compose[@]}" run --rm --no-deps --entrypoint /opt/blender/blender \
   model-derivation-worker --version
 "${compose[@]}" up -d postgres redis minio
-# 预切换迁移固定升到 expand head（不可覆盖），不删列；删列由 run-contract-migration.sh
-# 在排空后单独执行。
+# 现有库只有在 run-contract-migration.sh 已经完成删列后才能越过旧 expand head；
+# run_production_expand.py 会先 fail-closed 检查，再升到固定 revision 并校验语义类别。
 "${compose[@]}" run --rm migration-expand
 
 if [[ -f "$CURRENT" ]]; then
