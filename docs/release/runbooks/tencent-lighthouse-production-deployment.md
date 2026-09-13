@@ -451,6 +451,13 @@ shard 任一失败都会阻止发布。API、Admin Web 与 Model Derivation 生�
 3. 确认当前应用已经不再读取 legacy 封面列，并排空所有旧实例。
 4. 使用当前 release 身份执行独立 contract migration：
 
+优先从 GitHub Actions 手动运行 `Run Production STYLE-COVER Contract Migration`，并输入确认口令
+`DROP_STYLE_COVER_AFTER_BACKUP_AND_DRAIN`。该工作流与常规生产部署共用 `production-deploy`
+并发锁，会校验当前 `.release.env`、唯一运行中的 API 镜像，在迁移前创建并上传生产备份，
+然后以当前 release SHA 调用门禁脚本；不会使用尚未部署的 candidate SHA。
+
+仅在 Actions 不可用且已由运维人员独立完成备份与实例排空时，才在服务器执行：
+
 ```bash
 cd /opt/wangjia-sh
 ./scripts/run-contract-migration.sh <IMAGE_OWNER> <CURRENT_GIT_SHA>

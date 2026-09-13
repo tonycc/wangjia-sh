@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = ROOT / ".github/workflows/deploy.yml"
+CONTRACT_WORKFLOW = ROOT / ".github/workflows/production-contract-migration.yml"
 API_DOCKERFILE = ROOT / "apps/api/Dockerfile"
 MODEL_DOCKERFILE = ROOT / "infra/model-derivation/Dockerfile"
 API_PYPROJECT = ROOT / "apps/api/pyproject.toml"
@@ -45,6 +46,26 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "production:\n              - 'apps/api/**'" not in source
     assert "- 'apps/api/app/**'" in source
     assert "- 'apps/api/scripts/**'" in source
+
+
+def test_contract_migration_workflow_is_manual_backed_up_and_release_bound() -> None:
+    source = CONTRACT_WORKFLOW.read_text(encoding="utf-8")
+
+    assert "workflow_dispatch:" in source
+    assert "environment: production" in source
+    assert "group: production-deploy" in source
+    assert "cancel-in-progress: false" in source
+    assert "DROP_STYLE_COVER_AFTER_BACKUP_AND_DRAIN" in source
+    assert "./scripts/backup.sh" in source
+    assert "verify_active_api_only" in source
+    assert "./scripts/run-contract-migration.sh" in source
+    assert 'current_git_sha=${current_api_image#"$expected_prefix"}' in source
+    assert 'run-contract-migration.sh "$IMAGE_OWNER" "$current_git_sha"' in source
+    assert "github.sha" not in source
+    assert source.index("./scripts/backup.sh") < source.index(
+        "./scripts/run-contract-migration.sh"
+    )
+    assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 1
 
 
 def test_model_image_separates_runtime_source_from_expensive_acceptance() -> None:

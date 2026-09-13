@@ -1,0 +1,103 @@
+name: Run Production STYLE-COVER Contract Migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "输入 DROP_STYLE_COVER_AFTER_BACKUP_AND_DRAIN 以确认备份、排空并执行不可逆删列"
+        required: true
+        type: string
+
+jobs:
+  contract-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Back up production and run the guarded contract migration
+        uses: appleboy/ssh-action@v1
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          IMAGE_OWNER: ${{ github.repository_owner }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: wangjia-deploy
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
+          command_timeout: 180m
+          envs: CONFIRMATION,IMAGE_OWNER
+          script: |
+            set -eu
+
+            required_confirmation="DROP_STYLE_COVER_AFTER_BACKUP_AND_DRAIN"
+            if [ "$CONFIRMATION" != "$required_confirmation" ]; then
+              echo "ERROR: destructive migration confirmation did not match." >&2
+              exit 1
+            fi
+
+            cd /opt/wangjia-sh
+            release_file=".release.env"
+            env_file=".env.production"
+            compose_file="docker-compose.yml"
+            for required_file in "$release_file" "$env_file" "$compose_file"; do
+              if [ ! -f "$required_file" ]; then
+                echo "ERROR: missing production file: $required_file" >&2
+                exit 1
+              fi
+            done
+
+            current_api_image=$(sed -n 's/^API_IMAGE=//p' "$release_file")
+            expected_prefix="ghcr.io/${IMAGE_OWNER}/wangjia-sh-api:"
+            case "$current_api_image" in
+              "$expected_prefix"*) current_git_sha=${current_api_image#"$expected_prefix"} ;;
+              *)
+                echo "ERROR: active API image is outside the expected immutable repository." >&2
+                exit 1
+                ;;
+            esac
+            case "$current_git_sha" in
+              ''|*[!0-9a-f]*)
+                echo "ERROR: active API image does not contain a lowercase hexadecimal Git SHA." >&2
+                exit 1
+                ;;
+            esac
+            if [ "${#current_git_sha}" -lt 7 ] || [ "${#current_git_sha}" -gt 40 ]; then
+              echo "ERROR: active API image Git SHA length is invalid." >&2
+              exit 1
+            fi
+
+            verify_active_api_only() {
+              api_ids=$(docker compose --project-name wangjia-prod \
+                --file "$compose_file" \
+                --env-file "$env_file" \
+                --env-file "$release_file" \
+                ps -q api)
+              api_count=$(printf '%s\n' "$api_ids" | sed '/^$/d' | wc -l | tr -d ' ')
+              if [ "$api_count" -ne 1 ]; then
+                echo "ERROR: expected exactly one running production API container; found $api_count." >&2
+                exit 1
+              fi
+              running_api_image=$(docker inspect -f '{{.Config.Image}}' "$api_ids")
+              if [ "$running_api_image" != "$current_api_image" ]; then
+                echo "ERROR: running API image differs from .release.env." >&2
+                echo "  released: $current_api_image" >&2
+                echo "  running : $running_api_image" >&2
+                exit 1
+              fi
+              echo "Verified sole production API instance: $running_api_image"
+            }
+
+            verify_active_api_only
+            echo "Creating and uploading the required production backup..."
+            ./scripts/backup.sh
+
+            # The production-deploy concurrency group prevents a competing release while
+            # the backup is running. Re-check immediately before acknowledging the drain.
+            verify_active_api_only
+            echo "Running guarded contract migration for active release $current_git_sha..."
+            printf 'drained\n' | ./scripts/run-contract-migration.sh "$IMAGE_OWNER" "$current_git_sha"
