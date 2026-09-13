@@ -18,7 +18,7 @@ RUN curl --fail --location --show-error \
     && tar --extract --xz --file /tmp/blender.tar.xz --directory /opt/blender --strip-components=1 \
     && rm /tmp/blender.tar.xz
 
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm AS runtime
 
 ARG TARGETARCH=amd64
 ARG BLENDER_VERSION=4.5.12
@@ -63,7 +63,10 @@ ENV UV_NO_SYNC=1 \
     AI_INTERIOR_MODEL_DERIVATION_CONVERTER_SCRIPT=/app/infra/model-derivation/convert_fbx.py \
     AI_INTERIOR_MODEL_DERIVATION_WORKSPACE_ROOT=/var/tmp/model-derivation
 
-COPY apps/api/ ./
+# The worker only needs the runtime application package. Keeping tests, migration
+# helpers, local tooling, and API-only scripts out of this layer preserves the
+# expensive Blender acceptance cache when those files change.
+COPY apps/api/app/ ./app/
 COPY infra/model-derivation/ /app/infra/model-derivation/
 
 RUN groupadd --gid 10001 model-worker \
@@ -72,6 +75,10 @@ RUN groupadd --gid 10001 model-worker \
     && chown model-worker:model-worker /var/tmp/model-derivation
 
 USER model-worker:model-worker
+
+CMD ["uv", "run", "celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=info", "--queues=model-derivation", "--concurrency=1", "--prefetch-multiplier=1", "--max-tasks-per-child=1"]
+
+FROM runtime AS acceptance
 
 # Build-time smoke proves that the pinned Blender can import direct/ZIP FBX and OBJ,
 # render WebP, export all GLBs, pass server-side gates, and reproduce FBX package hashes.
@@ -125,5 +132,3 @@ RUN mkdir -p /tmp/model-derivation-sample-acceptance \
       --report /tmp/model-derivation-sample-acceptance/sample-acceptance-report.json \
     && cat /tmp/model-derivation-sample-acceptance/sample-acceptance-report.json \
     && rm -rf /tmp/model-derivation-sample-acceptance
-
-CMD ["uv", "run", "celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=info", "--queues=model-derivation", "--concurrency=1", "--prefetch-multiplier=1", "--max-tasks-per-child=1"]

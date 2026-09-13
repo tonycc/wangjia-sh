@@ -6,7 +6,7 @@ from app.core import config
 from app.core.config import get_settings
 from app.core.runtime_config import invalidate_cache
 
-pytest_plugins = ["tests.domains.scenes.conftest"]
+pytest_plugins = ["tests.ci_sharding", "tests.domains.scenes.conftest"]
 
 
 class FakeBoto3Client:

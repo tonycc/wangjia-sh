@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = ROOT / ".github/workflows/deploy.yml"
 API_DOCKERFILE = ROOT / "apps/api/Dockerfile"
+MODEL_DOCKERFILE = ROOT / "infra/model-derivation/Dockerfile"
 API_PYPROJECT = ROOT / "apps/api/pyproject.toml"
 DOCKERIGNORE = ROOT / ".dockerignore"
 
@@ -27,9 +28,32 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "infra/model-derivation/Dockerfile" in source
     assert "platforms: linux/amd64" in source
     assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2
-    assert source.count("needs.verify.result == 'success'") == 2
+    assert source.count("needs.verify.result == 'success'") == 4
     assert "needs.build.result == 'success'" in source
     assert "needs.package.result == 'success'" in source
+    assert "shard: [0, 1, 2, 3]" in source
+    assert "PYTEST_SHARD_INDEX: ${{ matrix.shard }}" in source
+    assert "PYTEST_SHARD_TOTAL: 4" in source
+    assert "--dist=worksteal" in source
+    assert "--durations=30" in source
+    assert "pytest --collect-only" not in source
+    assert "verify-model:" in source
+    assert "target: acceptance" in source
+    for job in ("build-api:", "build-admin:", "build-model:"):
+        assert job in source
+    assert "target: runtime" in source
+    assert "production:\n              - 'apps/api/**'" not in source
+    assert "- 'apps/api/app/**'" in source
+    assert "- 'apps/api/scripts/**'" in source
+
+
+def test_model_image_separates_runtime_source_from_expensive_acceptance() -> None:
+    dockerfile = MODEL_DOCKERFILE.read_text(encoding="utf-8")
+
+    assert "FROM python:3.12-slim-bookworm AS runtime" in dockerfile
+    assert "FROM runtime AS acceptance" in dockerfile
+    assert "COPY apps/api/app/ ./app/" in dockerfile
+    assert "COPY apps/api/ ./" not in dockerfile
 
 
 def test_api_image_excludes_local_artifacts_and_dependency_caches() -> None:
