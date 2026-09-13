@@ -521,6 +521,8 @@ def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     assert '--user "$(id -u):$(id -g)"' in backup_source
     assert "MC_CONFIG_DIR=/tmp/.mc" in backup_source
     assert "/root/.mc" not in backup_source
+    assert "if ! find \"$BACKUP_ROOT\"" in backup_source
+    assert "backup uploaded, but one or more expired local backup directories" in backup_source
     assert "set -x" not in backup_source
     assert "set -euo pipefail" in restore_source
     assert "pg_restore" in restore_source

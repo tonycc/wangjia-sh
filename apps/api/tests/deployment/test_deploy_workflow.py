@@ -56,13 +56,13 @@ def test_contract_migration_workflow_is_manual_backed_up_and_release_bound() -> 
     assert "group: production-deploy" in source
     assert "cancel-in-progress: false" in source
     assert "DROP_STYLE_COVER_AFTER_BACKUP_AND_DRAIN" in source
-    assert "./scripts/backup.sh" in source
+    assert "RETENTION_DAYS=36500 ./scripts/backup.sh" in source
     assert "verify_active_api_only" in source
     assert "./scripts/run-contract-migration.sh" in source
     assert 'current_git_sha=${current_api_image#"$expected_prefix"}' in source
     assert 'run-contract-migration.sh "$IMAGE_OWNER" "$current_git_sha"' in source
     assert "github.sha" not in source
-    assert source.index("./scripts/backup.sh") < source.index(
+    assert source.index("RETENTION_DAYS=36500 ./scripts/backup.sh") < source.index(
         "./scripts/run-contract-migration.sh"
     )
     assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 1

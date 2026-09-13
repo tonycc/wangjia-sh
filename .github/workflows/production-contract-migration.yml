@@ -94,7 +94,10 @@ jobs:
 
             verify_active_api_only
             echo "Creating and uploading the required production backup..."
-            ./scripts/backup.sh
+            # The server may still have the pre-fix backup script whose retention cleanup
+            # exits on historical root-owned directories. Keep this migration backup and
+            # skip local pruning; dump/upload failures remain fatal inside backup.sh.
+            RETENTION_DAYS=36500 ./scripts/backup.sh
 
             # The production-deploy concurrency group prevents a competing release while
             # the backup is running. Re-check immediately before acknowledging the drain.

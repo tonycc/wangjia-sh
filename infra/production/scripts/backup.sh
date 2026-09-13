@@ -64,6 +64,9 @@ docker run --rm --user "$(id -u):$(id -g)" \
   '
 
 RETENTION_DAYS=${RETENTION_DAYS:-3}
-find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +"$RETENTION_DAYS" -exec rm -rf {} +
+if ! find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d \
+  -mtime +"$RETENTION_DAYS" -exec rm -rf -- {} +; then
+  echo "WARNING: backup uploaded, but one or more expired local backup directories could not be removed." >&2
+fi
 
 echo "Backup uploaded for $timestamp."
