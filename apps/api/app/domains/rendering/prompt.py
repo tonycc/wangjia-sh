@@ -16,6 +16,7 @@ from app.domains.rendering.semantic_map import (
     SEMANTIC_PALETTE_VERSION,
     semantic_palette_legend,
 )
+from app.domains.styles.style_kit import StyleKitConfigV1, parse_style_kit_config
 
 # 屏幕方位(相机 forward 相对,visible_openings.orientation)→ 中文方位词
 _ORIENTATION_CN = {"left": "左侧", "front": "中部", "right": "右侧"}
@@ -45,13 +46,22 @@ def _door_anchor_sentence(openings: list[VisibleOpening]) -> str | None:
     )
 
 
-def _no_window_sentence(openings: list[VisibleOpening] | None) -> str | None:
+def _no_window_sentence(
+    openings: list[VisibleOpening] | None,
+    *,
+    room_has_window: bool | None = None,
+) -> str | None:
     """当前机位可见范围内无窗时显式声明——"室内必有窗采光"先验会让模型凭空造窗
     (真机失真案例:南墙真窗在身后,远墙被编造出百叶窗)。有窗机位不注入,不误伤。"""
     if openings is None:
         return None
     if any(vo.kind == "window" for vo in openings):
         return None
+    if room_has_window:
+        return (
+            "当前视角范围内没有可见窗户，但目标房间存在位于画外的真实窗户："
+            "可以表现来自画外窗的间接自然采光，不得在画面内补画窗、窗框或百叶窗。"
+        )
     return (
         "当前视角范围内没有窗户：不要在画面中添加任何窗户或百叶窗，"
         "采光以室内灯光为主。"
@@ -95,6 +105,105 @@ def _window_anchor_sentence(openings: list[VisibleOpening]) -> str | None:
         "每扇窗必须保留玻璃、窗框和原有分格，并留在对应墙面和平面内，"
         "不得改成任何门扇或门框，不得跨过墙角移动到相邻墙面；"
         "侧墙窗不得改到正面墙或家具后方。"
+        "天蓝色只表示窗的位置，不是玻璃或窗外应保留的颜色；最终图不得保留"
+        "青蓝色语义占位块。玻璃后方应使用与本场景灯光意图一致、曝光自然、"
+        "低细节的环境，并表现适量透射和反射层次；没有真实外景资料时使用中性"
+        "低细节背景，不编造可识别地标。允许按场景表现天然蓝天、夜景或磨砂玻璃，"
+        "不得为了替换标注色改变窗的结构、分格或开合形式。"
+    )
+
+
+_MATERIAL_SURFACE_LABELS = {
+    "floor": "地面",
+    "wall": "墙面",
+    "ceiling": "天花",
+}
+_LIGHTING_TYPE_LABELS = {
+    "ambient": "环境光",
+    "directional": "方向光",
+    "point": "点光",
+    "spot": "聚光",
+}
+_LIGHTING_PLACEMENT_LABELS = {
+    "ceiling_center": "顶面中心",
+    "wall_wash": "洗墙",
+    "corner_fill": "角部补光",
+}
+STYLE_KIT_PROMPT_COMPILER_VERSION = "style-kit-prompt-v1"
+
+
+def _compile_surface_material_sentence(style_kit: StyleKitConfigV1) -> str:
+    clauses: list[str] = []
+    for field_name, label in _MATERIAL_SURFACE_LABELS.items():
+        selector = getattr(style_kit.material_slots, field_name)
+        tags = "、".join(selector.tags)
+        if tags:
+            clauses.append(f"{label}偏好为{tags}")
+    if not clauses:
+        return ""
+    return (
+        "分表面材质意图（这是风格偏好，不表示已绑定具体商品或贴图）："
+        + "；".join(clauses)
+        + "。每组材质只应用于对应表面，不得把地面纹理扩散到墙面或天花；"
+        "本分表面意图优先于未指定表面的全局材质关键词。"
+    )
+
+
+def _lighting_level(intensity: float) -> str:
+    if intensity < 0.75:
+        return "偏柔和"
+    if intensity > 1.25:
+        return "偏明亮"
+    return "适中"
+
+
+def _compile_lighting_sentence(
+    style_kit: StyleKitConfigV1,
+    *,
+    room_has_window: bool | None,
+    visible_openings: list[VisibleOpening] | None,
+) -> str:
+    rig = style_kit.lighting_rig
+    primary = _LIGHTING_TYPE_LABELS[rig.primary_type]
+    placement = _LIGHTING_PLACEMENT_LABELS[rig.placement]
+    has_visible_window = bool(
+        visible_openings
+        and any(opening.kind == "window" for opening in visible_openings)
+    )
+    if has_visible_window:
+        daylight = "画面内真实窗可提供自然采光"
+    elif room_has_window:
+        daylight = "仅允许目标房间画外真实窗提供间接自然采光"
+    else:
+        daylight = "没有真实窗证据时不新增窗或虚构窗光"
+    return (
+        f"结构化光照意图：以{primary}为主，色温约{rig.color_temperature_k:.0f}K，"
+        f"整体明暗{_lighting_level(rig.intensity)}，{placement}布光；{daylight}。"
+        "光源方向、窗区亮度和室内阴影应一致，家具与地面保留柔和接触阴影，"
+        "深色材质保留细节、亮部保留层次；这些数值只表达视觉意图，不新增可见灯具。"
+        "如与未结构化的灯光文字冲突，以本结构化意图为准。"
+    )
+
+
+def _parse_optional_style_kit(raw: dict[str, Any] | None) -> StyleKitConfigV1 | None:
+    if raw is None:
+        return None
+    return parse_style_kit_config(raw)
+
+
+def _room_has_window(
+    model: SpatialModel | None,
+    room_type: str,
+    room_id: str | None,
+) -> bool | None:
+    if model is None:
+        return None
+    room = select_target_room(model.rooms, room_id, room_type)
+    if room is None:
+        return None
+    return any(
+        opening.kind == "window"
+        for opening in openings_for_room(room, model.openings)
     )
 
 
@@ -569,7 +678,7 @@ _FURNITURE_MIXED_CONSTRAINT = (
     "或其他代理几何。图1只约束墙地顶和门窗结构。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v13"
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v14"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
@@ -587,6 +696,7 @@ RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
             "geometry_control_figures": list(_GEOMETRY_CONTROL_FIGURE_SIGNATURE),
             "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
             "semantic_palette_legend": SEMANTIC_PALETTE_LEGEND,
+            "style_kit_prompt_compiler_version": STYLE_KIT_PROMPT_COMPILER_VERSION,
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -619,6 +729,7 @@ class RenderPromptBuilder:
         room_type: str,
         style_name: str,
         style_prompt_config: dict[str, Any] | None,
+        style_kit_config: dict[str, Any] | None = None,
         has_control_image: bool = False,
         room_id: str | None = None,
         furniture_plan_text: str = "",
@@ -643,6 +754,8 @@ class RenderPromptBuilder:
         if control_map_style != "solid":
             raise ValueError("当前渲染链仅支持 control_map_style=solid")
         config = style_prompt_config or {}
+        style_kit = _parse_optional_style_kit(style_kit_config)
+        room_has_window = _room_has_window(model, room_type, room_id)
         visible_opening_ids = (
             {vo.id for vo in visible_openings} if visible_openings is not None else None
         )
@@ -660,6 +773,17 @@ class RenderPromptBuilder:
         lighting = config.get("lighting")
         if isinstance(lighting, str) and lighting:
             sentences.append(f"灯光：{lighting}。")
+        if style_kit is not None:
+            material_sentence = _compile_surface_material_sentence(style_kit)
+            if material_sentence:
+                sentences.append(material_sentence)
+            sentences.append(
+                _compile_lighting_sentence(
+                    style_kit,
+                    room_has_window=room_has_window,
+                    visible_openings=visible_openings,
+                )
+            )
         geometry = self._geometry_sentence(model, room_type, room_id, visible_opening_ids)
         if geometry:
             sentences.append(geometry)
@@ -740,7 +864,10 @@ class RenderPromptBuilder:
             no_door = _no_door_sentence(visible_openings)
             if no_door:
                 sentences.append(no_door)
-            no_window = _no_window_sentence(visible_openings)
+            no_window = _no_window_sentence(
+                visible_openings,
+                room_has_window=room_has_window,
+            )
             if no_window:
                 sentences.append(no_window)
             elif visible_openings is not None:

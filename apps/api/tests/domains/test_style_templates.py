@@ -239,6 +239,25 @@ def test_update_template_replaces_style_kit_and_bumps_revision(
     assert synced.ai_enhancement.prompt_compat == stored.prompt_config
 
 
+def test_update_template_with_same_prompt_and_style_kit_keeps_revision(
+    db_session: Session,
+) -> None:
+    seed_default_style_templates(db_session)
+    service = StyleTemplateService(db_session=db_session)
+    before = service.list_all_templates()[0]
+
+    updated = service.update_template(
+        before.id,
+        UpdateStyleTemplateRequest(
+            prompt_config=before.prompt_config,
+            style_kit_config=before.style_kit_config,
+        ),
+    )
+
+    assert updated.style_kit_revision == before.style_kit_revision
+    assert updated.style_kit_content_hash == before.style_kit_content_hash
+
+
 def test_update_template_rejects_invalid_style_kit(db_session: Session) -> None:
     seed_default_style_templates(db_session)
     service = StyleTemplateService(db_session=db_session)

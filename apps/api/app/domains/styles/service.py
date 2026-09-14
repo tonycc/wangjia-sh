@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.storage import Storage
 from app.db import models as db_models
+from app.domains.styles.prompt_config import style_prompt_config_warnings
 from app.domains.styles.schemas import (
     CreateStyleTemplateRequest,
     PublicStyleTemplate,
@@ -22,6 +23,7 @@ from app.domains.styles.style_kit import (
     default_style_kit_for_code,
     load_validated_style_kit,
     parse_style_kit_config,
+    style_kit_content_hash,
     template_has_style_kit,
     with_prompt_compat,
 )
@@ -229,16 +231,18 @@ class StyleTemplateService:
         if request.enabled is not None and request.enabled != template.enabled:
             enabled_change = {"old": template.enabled, "new": request.enabled}
             template.enabled = request.enabled
+        prompt_changed = False
         try:
             if request.prompt_config is not None:
-                if request.prompt_config != template.prompt_config:
+                prompt_changed = request.prompt_config != template.prompt_config
+                if prompt_changed:
                     changes["prompt_config"] = "updated"
                 template.prompt_config = request.prompt_config
             if request.style_kit_config is not None:
                 # 显式替换 StyleKit：叠加（可能刚更新的）prompt 快照，校验后落库
-                self._replace_style_kit(template, request.style_kit_config)
-                changes["style_kit_config"] = "updated"
-            elif request.prompt_config is not None:
+                if self._replace_style_kit(template, request.style_kit_config):
+                    changes["style_kit_config"] = "updated"
+            elif prompt_changed:
                 self._sync_style_kit_with_prompt(template)
         except StyleKitError:
             if commit:
@@ -291,13 +295,24 @@ class StyleTemplateService:
         self,
         template: db_models.StyleTemplate,
         style_kit_config: dict,
-    ) -> None:
+    ) -> bool:
         """整体替换 StyleKit：保留 ai_enhancement.prompt_compat 与当前 prompt 一致。"""
         parsed = parse_style_kit_config(style_kit_config)
         synced = with_prompt_compat(parsed, deepcopy(template.prompt_config))
-        apply_style_kit_to_template(template, parse_style_kit_config(synced), bump_revision=True)
+        normalized = parse_style_kit_config(synced)
+        if (
+            template_has_style_kit(template)
+            and template.style_kit_content_hash == style_kit_content_hash(normalized)
+        ):
+            return False
+        apply_style_kit_to_template(template, normalized, bump_revision=True)
+        return True
 
     def _to_schema(self, template: db_models.StyleTemplate) -> StyleTemplate:
+        has_structured_lighting = bool(
+            isinstance(template.style_kit_config, dict)
+            and isinstance(template.style_kit_config.get("lighting_rig"), dict)
+        )
         return StyleTemplate(
             id=template.id,
             code=template.code,
@@ -307,6 +322,11 @@ class StyleTemplateService:
             prompt_config=template.prompt_config,
             style_kit_config=template.style_kit_config,
             style_kit_revision=template.style_kit_revision,
+            style_kit_content_hash=template.style_kit_content_hash,
+            prompt_config_warnings=style_prompt_config_warnings(
+                template.prompt_config,
+                has_structured_lighting=has_structured_lighting,
+            ),
             cover_image_url=self._cover_image_url(template),
             cover_content_hash=self._cover_content_hash(template),
         )

@@ -149,6 +149,12 @@
                 <template v-if="activeExecution?.scene_spec_snapshot">
                   <dl class="evidence-list">
                     <div>
+                      <dt>快照 ID</dt>
+                      <dd class="code-text" :title="activeExecution.scene_spec_snapshot.id">
+                        {{ activeExecution.scene_spec_snapshot.id }}
+                      </dd>
+                    </div>
+                    <div>
                       <dt>Schema / Revision</dt>
                       <dd>
                         v{{ activeExecution.scene_spec_snapshot.schema_version }}
@@ -170,6 +176,9 @@
                       <dd>{{ getLayoutItemCount(activeExecution.scene_spec_snapshot.spec) }} 件</dd>
                     </div>
                   </dl>
+                  <el-button size="small" plain @click="copyActiveSceneSpec">
+                    复制 SceneSpec JSON
+                  </el-button>
                   <el-collapse class="json-collapse">
                     <el-collapse-item title="查看完整 SceneSpec JSON">
                       <pre>{{ stringifyJson(activeExecution.scene_spec_snapshot.spec) }}</pre>
@@ -997,6 +1006,17 @@ function shortHash(value: string | null | undefined): string {
 
 function stringifyJson(value: unknown): string {
   return JSON.stringify(value, null, 2);
+}
+
+async function copyActiveSceneSpec(): Promise<void> {
+  const spec = activeExecution.value?.scene_spec_snapshot?.spec;
+  if (!spec) return;
+  try {
+    await navigator.clipboard.writeText(stringifyJson(spec));
+    ElMessage.success("SceneSpec JSON 已复制");
+  } catch {
+    ElMessage.error("复制失败，请展开 JSON 后手动复制");
+  }
 }
 
 function isPreviewableImage(imageUrl: string): boolean {

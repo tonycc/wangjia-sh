@@ -5100,6 +5100,66 @@
         }
       }
     },
+    "/api/v1/platform/style-templates/prompt-preview": {
+      "post": {
+        "tags": [
+          "platform-styles"
+        ],
+        "summary": "Preview Style Prompt",
+        "description": "复用生产编译器生成只读预览，无持久化和外部调用。",
+        "operationId": "preview_style_prompt_api_v1_platform_style_templates_prompt_preview_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StylePromptPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StylePromptPreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform/style-templates/{template_id}": {
       "patch": {
         "tags": [
@@ -22582,6 +22642,140 @@
         "title": "StyleCoverResponse",
         "description": "封面写入结果。不向客户端暴露 object_path / 来源租户等内部信息。"
       },
+      "StylePromptPreviewRequest": {
+        "properties": {
+          "style_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Style Name"
+          },
+          "room_type": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Room Type",
+            "default": "室内空间"
+          },
+          "prompt_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Prompt Config"
+          },
+          "style_kit_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Kit Config"
+          },
+          "scene_spec": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Spec"
+          }
+        },
+        "type": "object",
+        "required": [
+          "style_name"
+        ],
+        "title": "StylePromptPreviewRequest",
+        "description": "只读提示词预览；不创建任务、快照或供应商调用。"
+      },
+      "StylePromptPreviewResponse": {
+        "properties": {
+          "context_mode": {
+            "type": "string",
+            "enum": [
+              "style_fragment",
+              "frozen_scene"
+            ],
+            "title": "Context Mode",
+            "default": "style_fragment"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "negative_prompt": {
+            "type": "string",
+            "title": "Negative Prompt"
+          },
+          "prompt_template_version": {
+            "type": "string",
+            "title": "Prompt Template Version"
+          },
+          "prompt_template_hash": {
+            "type": "string",
+            "title": "Prompt Template Hash"
+          },
+          "style_kit_compiler_version": {
+            "type": "string",
+            "title": "Style Kit Compiler Version"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "scene_spec_content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Spec Content Hash"
+          },
+          "camera_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Hash"
+          },
+          "room_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt",
+          "negative_prompt",
+          "prompt_template_version",
+          "prompt_template_hash",
+          "style_kit_compiler_version"
+        ],
+        "title": "StylePromptPreviewResponse"
+      },
       "StyleReferenceAsset": {
         "properties": {
           "id": {
@@ -22774,6 +22968,24 @@
               }
             ],
             "title": "Style Kit Revision"
+          },
+          "style_kit_content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Kit Content Hash"
+          },
+          "prompt_config_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Prompt Config Warnings"
           },
           "cover_image_url": {
             "anyOf": [

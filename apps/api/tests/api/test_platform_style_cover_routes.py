@@ -23,6 +23,8 @@ from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.identity.models import TenantModuleAccess
+from app.domains.scenes.builder import SceneSpecBuildInput
+from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.styles.cover_service import StyleCoverService
 from app.domains.styles.platform_router import (
     _get_cover_service,
@@ -32,6 +34,13 @@ from app.domains.styles.router import get_style_template_service as public_style
 from app.domains.styles.seed import seed_default_style_templates
 from app.domains.styles.service import StyleTemplateService
 from app.main import app
+from tests.domains.scenes.conftest import (
+    current_v2_contract,
+    current_v2_input,
+    rect_room,
+    rect_spatial_model,
+    sample_layout,
+)
 
 
 class _MemoryStorage:
@@ -323,6 +332,19 @@ def test_platform_cover_requires_permission(db_session_factory, storage):
         == 403
     )
     assert client2.get("/api/v1/platform/style-templates").status_code == 403
+    preview = {"style_name": "现代简约", "prompt_config": {}}
+    assert (
+        client.post(
+            "/api/v1/platform/style-templates/prompt-preview", json=preview
+        ).status_code
+        == 403
+    )
+    assert (
+        client2.post(
+            "/api/v1/platform/style-templates/prompt-preview", json=preview
+        ).status_code
+        == 403
+    )
 
 
 def test_platform_cover_license_required(db_session_factory, storage):
@@ -407,6 +429,122 @@ def _template_audit_events(factory):
             for e in s.scalars(select(IdentityAuditEvent)).all()
             if e.target_type == "style_template"
         ]
+
+
+def test_platform_style_template_exposes_config_identity_and_warnings(
+    db_session_factory, storage
+):
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    template = client.get("/api/v1/platform/style-templates").json()[0]
+
+    assert template["style_kit_revision"] == 1
+    assert len(template["style_kit_content_hash"]) == 64
+    assert template["prompt_config_warnings"] == [
+        "lighting 与结构化灯光同时存在；生成时以结构化灯光为准"
+    ]
+
+
+def test_platform_style_prompt_preview_reuses_production_compiler(
+    db_session_factory, storage
+):
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    template = client.get("/api/v1/platform/style-templates").json()[0]
+    prompt_config = dict(template["prompt_config"])
+    prompt_config["legacy_unused"] = "kept"
+
+    response = client.post(
+        "/api/v1/platform/style-templates/prompt-preview",
+        json={
+            "style_name": template["name"],
+            "room_type": "客餐厅",
+            "prompt_config": prompt_config,
+            "style_kit_config": template["style_kit_config"],
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["context_mode"] == "style_fragment"
+    assert "地面偏好为微水泥、浅色" in payload["prompt"]
+    assert "天花偏好为白色、简洁" in payload["prompt"]
+    assert "色温约5000K" in payload["prompt"]
+    assert payload["prompt_template_version"] == "render-prompt-v14"
+    assert len(payload["prompt_template_hash"]) == 64
+    assert payload["style_kit_compiler_version"] == "style-kit-prompt-v1"
+    assert any("legacy_unused" in warning for warning in payload["warnings"])
+
+
+def test_platform_style_prompt_preview_rejects_invalid_frozen_scene_payload(
+    db_session_factory, storage
+):
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+
+    response = client.post(
+        "/api/v1/platform/style-templates/prompt-preview",
+        json={
+            "style_name": "现代简约",
+            "scene_spec": {},
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_platform_style_prompt_preview_accepts_caller_supplied_frozen_scene(
+    db_session_factory, storage
+):
+    room = rect_room()
+    inp = current_v2_input(
+        SceneSpecBuildInput(
+            structure_snapshot_id="preview-structure",
+            structure_hash="preview-structure-hash",
+            spatial_model=rect_spatial_model(room=room),
+            target_room_id=room.id,
+            furniture_layout=sample_layout(room, "preview-structure-hash"),
+            style_template_id="style-1",
+            style_template_code="modern_minimal",
+            style_prompt_config={"style_keywords": ["简洁"]},
+        )
+    )
+    spec = build_scene_spec_v2(
+        inp,
+        input_contract=current_v2_contract(inp),
+        style_name="现代简约",
+        room_type="客厅",
+    )
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+
+    response = client.post(
+        "/api/v1/platform/style-templates/prompt-preview",
+        json={
+            "style_name": "暖色方案",
+            "prompt_config": {"style_keywords": ["柔和奶油色"]},
+            "scene_spec": spec.model_dump(mode="json"),
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["context_mode"] == "frozen_scene"
+    assert payload["scene_spec_content_hash"] == spec.metadata.content_hash
+    assert payload["camera_hash"] == spec.presentation.viewport_contract.camera_hash
+    assert payload["room_type"] == "客厅"
+    assert "风格：暖色方案，关键词：柔和奶油色" in payload["prompt"]
+    assert "机位与构图硬约束" in payload["prompt"]
+
+
+def test_platform_style_write_rejects_unconsumable_prompt_field(
+    db_session_factory, storage
+):
+    client = _build_client(db_session_factory, storage, _make_platform_subject)
+    tid = _first_template_id(db_session_factory)
+
+    response = client.patch(
+        f"/api/v1/platform/style-templates/{tid}",
+        json={"prompt_config": {"style_keywords": "不是数组"}},
+    )
+
+    assert response.status_code == 422
 
 
 def test_template_create_conflict_audit_survives_rollback(db_session_factory, storage, monkeypatch):

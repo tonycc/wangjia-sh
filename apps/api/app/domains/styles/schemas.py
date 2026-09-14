@@ -1,8 +1,10 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.domains.styles.prompt_config import validate_style_prompt_config
 
 
 class StyleCode(StrEnum):
@@ -25,6 +27,8 @@ class StyleTemplate(BaseModel):
     prompt_config: dict
     style_kit_config: dict | None = None
     style_kit_revision: int | None = None
+    style_kit_content_hash: str | None = None
+    prompt_config_warnings: list[str] = Field(default_factory=list)
     # STYLE-COVER-001-P1 additive：平台封面管理展示用；双读 active 优先/legacy 兜底
     cover_image_url: str | None = None
     cover_content_hash: str | None = None
@@ -61,6 +65,11 @@ class CreateStyleTemplateRequest(BaseModel):
     # 提供时覆盖基底 kit（自定义模式），按 StyleKitConfigV1 校验
     style_kit_config: dict | None = None
 
+    @field_validator("prompt_config")
+    @classmethod
+    def _prompt_config_is_consumable(cls, value: dict[str, Any]) -> dict[str, Any]:
+        return validate_style_prompt_config(value)
+
 
 class UpdateStyleTemplateRequest(BaseModel):
     name: str | None = None
@@ -69,6 +78,43 @@ class UpdateStyleTemplateRequest(BaseModel):
     prompt_config: dict | None = None
     # 整体替换 StyleKit 配置；提供时按 StyleKitConfigV1 校验并重算 hash/revision
     style_kit_config: dict | None = None
+
+    @field_validator("prompt_config")
+    @classmethod
+    def _prompt_config_is_consumable(
+        cls, value: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return validate_style_prompt_config(value)
+
+
+class StylePromptPreviewRequest(BaseModel):
+    """只读提示词预览；不创建任务、快照或供应商调用。"""
+
+    style_name: str = Field(min_length=1, max_length=128)
+    room_type: str = Field(default="室内空间", min_length=1, max_length=64)
+    prompt_config: dict = Field(default_factory=dict)
+    style_kit_config: dict | None = None
+    scene_spec: dict | None = None
+
+    @field_validator("prompt_config")
+    @classmethod
+    def _prompt_config_is_consumable(cls, value: dict[str, Any]) -> dict[str, Any]:
+        return validate_style_prompt_config(value)
+
+
+class StylePromptPreviewResponse(BaseModel):
+    context_mode: Literal["style_fragment", "frozen_scene"] = "style_fragment"
+    prompt: str
+    negative_prompt: str
+    prompt_template_version: str
+    prompt_template_hash: str
+    style_kit_compiler_version: str
+    warnings: list[str] = Field(default_factory=list)
+    scene_spec_content_hash: str | None = None
+    camera_hash: str | None = None
+    room_type: str | None = None
 
 StyleReferenceAssetStatus = Literal["draft", "active", "inactive"]
 StyleReferenceRoomFamily = Literal[

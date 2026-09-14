@@ -1,0 +1,56 @@
+{
+  "schema_version": "visual-quality-observation-v1",
+  "image_content_hash": "5c24b35bf40b7358fc6b2c0d9d1b6867bcc9a4984f2a988a0cb20364289ff425",
+  "camera_hash": null,
+  "evaluator_version": "human-review-2026-09-14-v1",
+  "source": "human",
+  "source_attempt_id": null,
+  "raw_response_hash": null,
+  "dimensions": [
+    {
+      "name": "window_naturalness",
+      "score": 0.25,
+      "confidence": 0.95,
+      "decision": "FAIL",
+      "regions": [{"label": "flat-cyan-window", "bbox": [0.22, 0.35, 0.51, 0.52]}],
+      "evidence_refs": ["living-dining-current.png"],
+      "human_review": "FAIL"
+    },
+    {
+      "name": "surface_material_consistency",
+      "score": 0.45,
+      "confidence": 0.85,
+      "decision": "FAIL",
+      "regions": [{"label": "over-textured-ceiling", "bbox": [0.0, 0.0, 1.0, 0.35]}],
+      "evidence_refs": ["living-dining-current.png"],
+      "human_review": "FAIL"
+    },
+    {
+      "name": "input_composition_quality",
+      "score": 0.4,
+      "confidence": 0.9,
+      "decision": "FAIL",
+      "regions": [{"label": "cropped-dining-area", "bbox": [0.6, 0.55, 1.0, 1.0]}],
+      "evidence_refs": ["living-dining-current.png"],
+      "human_review": "FAIL"
+    },
+    {
+      "name": "camera_adherence",
+      "score": null,
+      "confidence": 0.0,
+      "decision": "UNKNOWN",
+      "regions": [],
+      "evidence_refs": ["missing-control-input"],
+      "human_review": "UNKNOWN"
+    },
+    {
+      "name": "lighting_quality",
+      "score": 0.5,
+      "confidence": 0.8,
+      "decision": "FAIL",
+      "regions": [{"label": "flat-window-light-transition", "bbox": [0.15, 0.28, 0.58, 0.64]}],
+      "evidence_refs": ["living-dining-current.png"],
+      "human_review": "FAIL"
+    }
+  ]
+}

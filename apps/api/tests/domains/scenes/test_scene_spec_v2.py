@@ -9,10 +9,15 @@ from app.domains.rendering.prompt import (
     planned_control_figures_from_spec,
     planned_model_input_map_ids_from_spec,
 )
+from app.domains.rendering.prompt_preview import build_frozen_scene_prompt_preview
 from app.domains.scenes.builder import SceneSpecBuildInput
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.schemas import ValueSource
 from app.domains.scenes.schemas_v2 import FrozenInputContractV2, SceneSpecV2
+from app.domains.styles.style_kit import (
+    default_style_kit_for_code,
+    style_kit_content_hash,
+)
 from tests.domains.scenes.conftest import current_v2_contract, current_v2_input
 
 
@@ -75,6 +80,84 @@ def test_v2_freezes_canonical_opening_and_complete_input_recipe(
     assert spec.design.style_name == "现代简约"
     assert spec.design.frozen_prompt
     assert spec.design.frozen_negative_prompt
+
+
+def test_v2_compiles_frozen_style_kit_into_prompt(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    base = current_v2_input(rect_input)
+    style_kit = default_style_kit_for_code("modern_minimal")
+    inp = replace(
+        base,
+        style_kit_config=style_kit.model_dump(mode="python"),
+        style_kit_revision=1,
+        style_kit_content_hash=style_kit_content_hash(style_kit),
+    )
+
+    spec = build_scene_spec_v2(
+        inp,
+        input_contract=_contract(inp),
+        style_name="现代简约",
+        room_type="客厅",
+    )
+
+    assert spec.design.style_kit == style_kit.model_dump(mode="python")
+    assert "地面偏好为微水泥、浅色" in spec.design.frozen_prompt
+    assert "天花偏好为白色、简洁" in spec.design.frozen_prompt
+    assert "色温约5000K" in spec.design.frozen_prompt
+
+
+def test_frozen_scene_prompt_preview_reuses_complete_scene_context(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    base = current_v2_input(rect_input)
+    style_kit = default_style_kit_for_code("modern_minimal")
+    inp = replace(
+        base,
+        style_kit_config=style_kit.model_dump(mode="python"),
+        style_kit_revision=1,
+        style_kit_content_hash=style_kit_content_hash(style_kit),
+    )
+    spec = build_scene_spec_v2(
+        inp,
+        input_contract=_contract(inp),
+        style_name="现代简约",
+        room_type="客厅",
+    )
+
+    preview = build_frozen_scene_prompt_preview(
+        spec,
+        style_name="现代简约",
+        style_prompt_config=spec.design.style_prompt_config,
+        style_kit_config=spec.design.style_kit,
+    )
+
+    assert preview.prompt == spec.design.frozen_prompt
+    assert preview.negative_prompt == spec.design.frozen_negative_prompt
+    assert "机位与构图硬约束" in preview.prompt
+
+
+def test_frozen_scene_prompt_preview_changes_only_candidate_style_content(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    inp = current_v2_input(rect_input)
+    spec = build_scene_spec_v2(
+        inp,
+        input_contract=_contract(inp),
+        style_name="现代简约",
+        room_type="客厅",
+    )
+
+    preview = build_frozen_scene_prompt_preview(
+        spec,
+        style_name="暖色方案",
+        style_prompt_config={"style_keywords": ["柔和奶油色"]},
+        style_kit_config=None,
+    )
+
+    assert "风格：暖色方案，关键词：柔和奶油色" in preview.prompt
+    assert "机位与构图硬约束" in preview.prompt
+    assert spec.design.furniture_instances[0].name in preview.prompt
 
 
 def test_v2_recipe_version_changes_content_hash(

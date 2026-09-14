@@ -1,0 +1,28 @@
+{
+  "schema_version": "visual-quality-calibration-manifest-v1",
+  "required_scenarios": [
+    "cyan_window_defect",
+    "natural_blue_sky_guard",
+    "frosted_window_guard",
+    "microcement_surface",
+    "dark_style_guard",
+    "intentional_crop_guard",
+    "secondary_zone_crop",
+    "low_confidence_evidence"
+  ],
+  "cases": [
+    {
+      "case_id": "living-dining-current-2026-09-14",
+      "evidence_kind": "real",
+      "split": "calibration",
+      "image_path": "docs/design/specs/assets/2026-09-14-render-visual-quality/living-dining-current.png",
+      "annotation_path": "apps/api/eval/annotations/render-visual-quality-2026-09-14.json",
+      "scenarios": [
+        "cyan_window_defect",
+        "microcement_surface",
+        "secondary_zone_crop",
+        "low_confidence_evidence"
+      ]
+    }
+  ]
+}

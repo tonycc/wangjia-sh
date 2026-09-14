@@ -22,6 +22,7 @@
 - [阶段 B AI 渲染质量评测与结构语义裁决设计](2026-07-26-ai-render-stage-b-quality-evaluation-design.md) — **已确认（2026-07-26）**；细化固定评测集、Q0-Q2 版本化报告、Q3 结构语义、`quality_vlm` shadow 与准入证据
 - [阶段 C 针对性重试、局部修复与候选裁决设计](2026-07-26-ai-render-stage-c-retry-local-repair-design.md) — **已确认（2026-07-26，2026-07-28 补充质量门禁模式）**；冻结 `off/plan_only/execute`、Q2/Q3 `off/shadow/enforce`、候选优先质量闸、单 bbox 修复、保护区漂移硬闸、一次全局重生成和生产准入边界
 - [AI 渲染评审维度清单](2026-07-05-ai-render-review-dimensions-checklist.md) — 渲染方案评审维度与检查项
+- [渲染效果真实感与构图优化方案](2026-09-14-render-visual-quality-optimization-design.md) — **v1，文档已整理、实施未开始**：外窗、分表面材质、光照、用户可选构图建议、视觉评价与运营配置；复用现有 AI 链和冻结契约
 - [效果图页面用户自主相机设计](2026-08-03-render-space-user-camera-design.md) — **当前已实施方案**：用户在 3D 空间中提交完整相机，预览、SceneSpec 和三类控制图使用同一冻结相机；系统最佳视角和 2D 机位双轨已退出
 - [户型确认页墙体编辑设计](2026-07-28-floorplan-wall-editing-design.md) — **已实施（2026-08-03）**：确认页墙体编辑、派生快照下游贯穿及开发者工具完整渲染验收均已完成
 - [设计资产运营管理设计](2026-08-02-design-asset-operations-management-design.md) — **实施中（阶段 A）**：资产身份、版本、审核、生命周期和运营权限基线；模型输入与派生规则已由 ASSET-MODEL-001 覆盖
@@ -36,6 +37,7 @@
 干净切换取代。当前只保留仍可作为实施入口或准入证据的文档：
 
 - [AI 装修渲染平台 MVP plans](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
+- [渲染效果真实感与构图优化实施计划](../plans/2026-09-14-render-visual-quality-optimization-implementation-plan.md) — RENDER-VIS-000–007，均未开始实施；按基线、输入表现、构图、评价、运营和联合验收推进
 - [统一物品类别与布局规则优化总plans](../plans/2026-09-07-semantic-layout-category-optimization-implementation-plan.md) — SEM-LAYOUT-001–003 已完成；004 修复本地回归通过，重新选模确认场景按用户确认暂缓，最终工程审核通过；005 只使用独立桌椅，新布局套组路径关闭；真实模型、安装资料与完整性能统一在 006 验收
 - [#5 绑定上下文与 #8 全局封面治理总plans](../plans/2026-08-23-style-binding-cover-remediation-rollout-plan.md) — 7 个任务计划已创建；第一项为 STYLE-COVER-001-P0 权限止血
 - [DEPLOY-001 轻量应用服务器规范化生产部署plans](../plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md)

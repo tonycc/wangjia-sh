@@ -1077,6 +1077,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/style-templates/prompt-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Style Prompt
+         * @description 复用生产编译器生成只读预览，无持久化和外部调用。
+         */
+        post: operations["preview_style_prompt_api_v1_platform_style_templates_prompt_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/style-templates/{template_id}": {
         parameters: {
             query?: never;
@@ -6088,6 +6108,58 @@ export interface components {
             /** Created */
             created: boolean;
         };
+        /**
+         * StylePromptPreviewRequest
+         * @description 只读提示词预览；不创建任务、快照或供应商调用。
+         */
+        StylePromptPreviewRequest: {
+            /** Style Name */
+            style_name: string;
+            /**
+             * Room Type
+             * @default 室内空间
+             */
+            room_type: string;
+            /** Prompt Config */
+            prompt_config?: {
+                [key: string]: unknown;
+            };
+            /** Style Kit Config */
+            style_kit_config?: {
+                [key: string]: unknown;
+            } | null;
+            /** Scene Spec */
+            scene_spec?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** StylePromptPreviewResponse */
+        StylePromptPreviewResponse: {
+            /**
+             * Context Mode
+             * @default style_fragment
+             * @enum {string}
+             */
+            context_mode: "style_fragment" | "frozen_scene";
+            /** Prompt */
+            prompt: string;
+            /** Negative Prompt */
+            negative_prompt: string;
+            /** Prompt Template Version */
+            prompt_template_version: string;
+            /** Prompt Template Hash */
+            prompt_template_hash: string;
+            /** Style Kit Compiler Version */
+            style_kit_compiler_version: string;
+            /** Warnings */
+            warnings?: string[];
+            /** Scene Spec Content Hash */
+            scene_spec_content_hash?: string | null;
+            /** Camera Hash */
+            camera_hash?: string | null;
+            /** Room Type */
+            room_type?: string | null;
+        };
         /** StyleReferenceAsset */
         StyleReferenceAsset: {
             /** Id */
@@ -6164,6 +6236,10 @@ export interface components {
             } | null;
             /** Style Kit Revision */
             style_kit_revision?: number | null;
+            /** Style Kit Content Hash */
+            style_kit_content_hash?: string | null;
+            /** Prompt Config Warnings */
+            prompt_config_warnings?: string[];
             /** Cover Image Url */
             cover_image_url?: string | null;
             /** Cover Content Hash */
@@ -9479,6 +9555,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StyleTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_style_prompt_api_v1_platform_style_templates_prompt_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StylePromptPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StylePromptPreviewResponse"];
                 };
             };
             /** @description Validation Error */

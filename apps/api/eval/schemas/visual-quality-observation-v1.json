@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "visual-quality-observation-v1",
+  "title": "VisualQualityObservationV1",
+  "description": "离线视觉质量分项观察，不参与在线选图、状态机、配额或恢复裁决。",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "image_content_hash",
+    "camera_hash",
+    "evaluator_version",
+    "source",
+    "source_attempt_id",
+    "raw_response_hash",
+    "dimensions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "visual-quality-observation-v1"},
+    "image_content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "camera_hash": {
+      "anyOf": [
+        {"type": "null"},
+        {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      ]
+    },
+    "evaluator_version": {"type": "string", "minLength": 1},
+    "source": {"enum": ["deterministic", "model", "human"]},
+    "source_attempt_id": {"type": ["string", "null"]},
+    "raw_response_hash": {
+      "anyOf": [
+        {"type": "null"},
+        {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      ]
+    },
+    "dimensions": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {"$ref": "#/$defs/dimension"}
+    }
+  },
+  "$defs": {
+    "bbox": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {"type": "number", "minimum": 0, "maximum": 1}
+    },
+    "region": {
+      "type": "object",
+      "required": ["label", "bbox"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {"type": "string", "minLength": 1},
+        "bbox": {"$ref": "#/$defs/bbox"}
+      }
+    },
+    "dimension": {
+      "type": "object",
+      "required": [
+        "name",
+        "score",
+        "confidence",
+        "decision",
+        "regions",
+        "evidence_refs",
+        "human_review"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "enum": [
+            "window_naturalness",
+            "surface_material_consistency",
+            "input_composition_quality",
+            "camera_adherence",
+            "lighting_quality"
+          ]
+        },
+        "score": {
+          "anyOf": [
+            {"type": "null"},
+            {"type": "number", "minimum": 0, "maximum": 1}
+          ]
+        },
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "decision": {"enum": ["PASS", "FAIL", "UNKNOWN"]},
+        "regions": {"type": "array", "items": {"$ref": "#/$defs/region"}},
+        "evidence_refs": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "human_review": {
+          "anyOf": [
+            {"type": "null"},
+            {"enum": ["PASS", "FAIL", "UNKNOWN"]}
+          ]
+        }
+      }
+    }
+  }
+}

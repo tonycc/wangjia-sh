@@ -204,6 +204,7 @@ def build_scene_spec_v2(
         room_type=room_type,
         style_name=style_name,
         style_prompt_config=inp.style_prompt_config,
+        style_kit_config=inp.style_kit_config,
         has_control_image=True,
         room_id=target_room.id,
         furniture_plan_text=layout_to_prompt_text(

@@ -180,6 +180,8 @@ describe("render job detail", () => {
 
     expect(wrapper.text()).toContain("全链路审计");
     expect(wrapper.text()).toContain("SceneSpec / 布局 / 相机");
+    expect(wrapper.text()).toContain("spec-1");
+    expect(wrapper.text()).toContain("复制 SceneSpec JSON");
     expect(wrapper.text()).toContain("白模控制图");
     expect(wrapper.text()).toContain("候选 A");
     expect(wrapper.text()).toContain("Q0–Q2");

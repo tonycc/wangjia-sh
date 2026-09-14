@@ -6,8 +6,10 @@ import {
   createPlatformStyleTemplate,
   getErrorMessage,
   listPlatformStyleTemplates,
+  previewPlatformStylePrompt,
   setPlatformStyleCover,
   updatePlatformStyleTemplate,
+  type StylePromptPreviewResponse,
   type StyleTemplate,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
@@ -21,6 +23,130 @@ const errorMsg = ref("");
 const rows = ref<StyleTemplate[]>([]);
 const keyword = ref("");
 const enabledFilter = ref("");
+
+type JsonObject = Record<string, unknown>;
+type LightingType = "ambient" | "directional" | "point" | "spot";
+type LightingPlacement = "ceiling_center" | "wall_wash" | "corner_fill";
+
+interface StyleConfigFields {
+  styleKeywords: string;
+  materialKeywords: string;
+  lighting: string;
+  negativePrompt: string;
+  floorTags: string;
+  wallTags: string;
+  ceilingTags: string;
+  primaryType: LightingType;
+  colorTemperatureK: number;
+  intensity: number;
+  placement: LightingPlacement;
+}
+
+function emptyConfigFields(): StyleConfigFields {
+  return {
+    styleKeywords: "",
+    materialKeywords: "",
+    lighting: "",
+    negativePrompt: "",
+    floorTags: "",
+    wallTags: "",
+    ceilingTags: "",
+    primaryType: "ambient",
+    colorTemperatureK: 4000,
+    intensity: 1,
+    placement: "ceiling_center",
+  };
+}
+
+function cloneObject(value: unknown): JsonObject | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  return JSON.parse(JSON.stringify(value)) as JsonObject;
+}
+
+function nestedRecord(value: unknown): JsonObject {
+  return cloneObject(value) ?? {};
+}
+
+function joinedStrings(value: unknown): string {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string").join("、")
+    : "";
+}
+
+function splitStrings(value: string): string[] {
+  return value
+    .split(/[，,、\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function parsePreviewSceneSpec(value: string): JsonObject | undefined {
+  if (!value.trim()) return undefined;
+  const parsed: unknown = JSON.parse(value);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("冻结 SceneSpec 必须是 JSON 对象");
+  }
+  return parsed as JsonObject;
+}
+
+function fieldsFromConfig(prompt: JsonObject, kit: JsonObject | null): StyleConfigFields {
+  const fields = emptyConfigFields();
+  fields.styleKeywords = joinedStrings(prompt.style_keywords);
+  fields.materialKeywords = joinedStrings(prompt.material_keywords);
+  fields.lighting = typeof prompt.lighting === "string" ? prompt.lighting : "";
+  fields.negativePrompt =
+    typeof prompt.negative_prompt === "string" ? prompt.negative_prompt : "";
+  if (!kit) return fields;
+
+  const slots = nestedRecord(kit.material_slots);
+  fields.floorTags = joinedStrings(nestedRecord(slots.floor).tags);
+  fields.wallTags = joinedStrings(nestedRecord(slots.wall).tags);
+  fields.ceilingTags = joinedStrings(nestedRecord(slots.ceiling).tags);
+  const rig = nestedRecord(kit.lighting_rig);
+  if (["ambient", "directional", "point", "spot"].includes(String(rig.primary_type))) {
+    fields.primaryType = rig.primary_type as LightingType;
+  }
+  if (typeof rig.color_temperature_k === "number") {
+    fields.colorTemperatureK = rig.color_temperature_k;
+  }
+  if (typeof rig.intensity === "number") fields.intensity = rig.intensity;
+  if (["ceiling_center", "wall_wash", "corner_fill"].includes(String(rig.placement))) {
+    fields.placement = rig.placement as LightingPlacement;
+  }
+  return fields;
+}
+
+function buildPromptConfig(source: JsonObject, fields: StyleConfigFields): JsonObject {
+  return {
+    ...source,
+    style_keywords: splitStrings(fields.styleKeywords),
+    material_keywords: splitStrings(fields.materialKeywords),
+    lighting: fields.lighting.trim(),
+    negative_prompt: fields.negativePrompt.trim(),
+  };
+}
+
+function buildStyleKit(source: JsonObject | null, fields: StyleConfigFields): JsonObject | null {
+  if (!source) return null;
+  const result = cloneObject(source) ?? {};
+  const slots = nestedRecord(result.material_slots);
+  for (const [key, tags] of [
+    ["floor", fields.floorTags],
+    ["wall", fields.wallTags],
+    ["ceiling", fields.ceilingTags],
+  ] as const) {
+    slots[key] = { ...nestedRecord(slots[key]), tags: splitStrings(tags) };
+  }
+  result.material_slots = slots;
+  result.lighting_rig = {
+    ...nestedRecord(result.lighting_rig),
+    primary_type: fields.primaryType,
+    color_temperature_k: fields.colorTemperatureK,
+    intensity: fields.intensity,
+    placement: fields.placement,
+  };
+  return result;
+}
 
 const filteredRows = computed(() =>
   rows.value.filter((row) => {
@@ -93,9 +219,13 @@ const createForm = reactive({
   description: "",
   enabled: false,
   baseTemplateId: null as string | null,
-  promptConfigJson: "",
-  styleKitJson: "",
+  config: emptyConfigFields(),
 });
+const createPromptSource = ref<JsonObject>({});
+const createStyleKitSource = ref<JsonObject | null>(null);
+const createPreview = ref<StylePromptPreviewResponse | null>(null);
+const createPreviewLoading = ref(false);
+const createPreviewSceneSpec = ref("");
 
 function openCreate(): void {
   createForm.code = "";
@@ -103,19 +233,50 @@ function openCreate(): void {
   createForm.description = "";
   createForm.enabled = false;
   createForm.baseTemplateId = null;
-  createForm.promptConfigJson = "";
-  createForm.styleKitJson = "";
+  createPromptSource.value = {};
+  createStyleKitSource.value = cloneObject(rows.value[0]?.style_kit_config);
+  createPreviewSceneSpec.value = "";
+  Object.assign(
+    createForm.config,
+    fieldsFromConfig(createPromptSource.value, createStyleKitSource.value),
+  );
+  createPreview.value = null;
   createVisible.value = true;
 }
 
-function parseJsonField(raw: string, label: string): Record<string, unknown> | null | undefined {
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
+function applyCreateBase(templateId: string | null): void {
+  const base = rows.value.find((row) => row.id === templateId) ?? rows.value[0];
+  createStyleKitSource.value = cloneObject(base?.style_kit_config);
+  const next = fieldsFromConfig(createPromptSource.value, createStyleKitSource.value);
+  Object.assign(createForm.config, {
+    floorTags: next.floorTags,
+    wallTags: next.wallTags,
+    ceilingTags: next.ceilingTags,
+    primaryType: next.primaryType,
+    colorTemperatureK: next.colorTemperatureK,
+    intensity: next.intensity,
+    placement: next.placement,
+  });
+  createPreview.value = null;
+}
+
+async function refreshCreatePreview(): Promise<void> {
+  if (!createForm.name.trim()) {
+    ElMessage.error("请先填写名称");
+    return;
+  }
+  createPreviewLoading.value = true;
   try {
-    return JSON.parse(trimmed) as Record<string, unknown>;
-  } catch {
-    ElMessage.error(`${label} JSON 格式不正确`);
-    return null;
+    createPreview.value = await previewPlatformStylePrompt({
+      style_name: createForm.name.trim(),
+      prompt_config: buildPromptConfig(createPromptSource.value, createForm.config),
+      style_kit_config: buildStyleKit(createStyleKitSource.value, createForm.config),
+      scene_spec: parsePreviewSceneSpec(createPreviewSceneSpec.value),
+    });
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, "提示词预览失败"));
+  } finally {
+    createPreviewLoading.value = false;
   }
 }
 
@@ -124,10 +285,8 @@ async function submitCreate(): Promise<void> {
     ElMessage.error("请填写 code 与名称");
     return;
   }
-  const promptConfig = parseJsonField(createForm.promptConfigJson, "Prompt");
-  if (promptConfig === null) return;
-  const styleKit = parseJsonField(createForm.styleKitJson, "StyleKit");
-  if (styleKit === null) return;
+  const promptConfig = buildPromptConfig(createPromptSource.value, createForm.config);
+  const styleKit = buildStyleKit(createStyleKitSource.value, createForm.config);
   createSubmitting.value = true;
   try {
     await createPlatformStyleTemplate({
@@ -135,9 +294,9 @@ async function submitCreate(): Promise<void> {
       name: createForm.name.trim(),
       description: createForm.description.trim(),
       enabled: createForm.enabled,
-      prompt_config: promptConfig ?? {},
+      prompt_config: promptConfig,
       base_template_id: createForm.baseTemplateId || null,
-      style_kit_config: styleKit ?? null,
+      style_kit_config: styleKit,
     });
     ElMessage.success("设计风格已创建");
     createVisible.value = false;
@@ -159,20 +318,82 @@ const editForm = reactive({
   name: "",
   description: "",
   enabled: false,
-  promptConfigJson: "",
-  styleKitJson: "",
+  config: emptyConfigFields(),
 });
+const editPromptSource = ref<JsonObject>({});
+const editStyleKitSource = ref<JsonObject | null>(null);
+const editBaselinePreview = ref<StylePromptPreviewResponse | null>(null);
+const editDraftPreview = ref<StylePromptPreviewResponse | null>(null);
+const editPreviewLoading = ref(false);
+const editPreviewSceneSpec = ref("");
+const editBaselineSceneSpec = ref("");
+const editPreviewChanged = computed(() => {
+  if (!editBaselinePreview.value || !editDraftPreview.value) return false;
+  return (
+    editBaselinePreview.value.prompt !== editDraftPreview.value.prompt ||
+    editBaselinePreview.value.negative_prompt !== editDraftPreview.value.negative_prompt
+  );
+});
+const editUnknownPromptConfig = computed(() => Object.fromEntries(
+  Object.entries(editPromptSource.value).filter(([key]) => ![
+    "style_keywords",
+    "material_keywords",
+    "lighting",
+    "negative_prompt",
+  ].includes(key)),
+));
+const editHasUnknownPromptConfig = computed(
+  () => Object.keys(editUnknownPromptConfig.value).length > 0,
+);
 
 function openEdit(row: StyleTemplate): void {
   editStyle.value = row;
   editForm.name = row.name;
   editForm.description = row.description;
   editForm.enabled = row.enabled;
-  editForm.promptConfigJson = JSON.stringify(row.prompt_config ?? {}, null, 2);
-  editForm.styleKitJson = row.style_kit_config
-    ? JSON.stringify(row.style_kit_config, null, 2)
-    : "";
+  editPromptSource.value = cloneObject(row.prompt_config) ?? {};
+  editStyleKitSource.value = cloneObject(row.style_kit_config);
+  Object.assign(editForm.config, fieldsFromConfig(editPromptSource.value, editStyleKitSource.value));
+  editBaselinePreview.value = null;
+  editDraftPreview.value = null;
+  editPreviewSceneSpec.value = "";
+  editBaselineSceneSpec.value = "";
   editVisible.value = true;
+  void refreshEditPreview(true);
+}
+
+async function refreshEditPreview(resetBaseline = false): Promise<void> {
+  const style = editStyle.value;
+  if (!style) return;
+  editPreviewLoading.value = true;
+  try {
+    const sceneSpecText = editPreviewSceneSpec.value.trim();
+    const sceneSpec = parsePreviewSceneSpec(sceneSpecText);
+    const draft = await previewPlatformStylePrompt({
+      style_name: editForm.name.trim() || style.name,
+      prompt_config: buildPromptConfig(editPromptSource.value, editForm.config),
+      style_kit_config: buildStyleKit(editStyleKitSource.value, editForm.config),
+      scene_spec: sceneSpec,
+    });
+    if (
+      resetBaseline
+      || !editBaselinePreview.value
+      || editBaselineSceneSpec.value !== sceneSpecText
+    ) {
+      editBaselinePreview.value = await previewPlatformStylePrompt({
+        style_name: style.name,
+        prompt_config: style.prompt_config,
+        style_kit_config: style.style_kit_config,
+        scene_spec: sceneSpec,
+      });
+      editBaselineSceneSpec.value = sceneSpecText;
+    }
+    editDraftPreview.value = draft;
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, "提示词预览失败"));
+  } finally {
+    editPreviewLoading.value = false;
+  }
 }
 
 async function submitEdit(): Promise<void> {
@@ -182,20 +403,18 @@ async function submitEdit(): Promise<void> {
     ElMessage.error("请填写名称");
     return;
   }
-  const promptConfig = parseJsonField(editForm.promptConfigJson, "Prompt");
-  if (promptConfig === null) return;
-  const styleKit = parseJsonField(editForm.styleKitJson, "StyleKit");
-  if (styleKit === null) return;
+  const promptConfig = buildPromptConfig(editPromptSource.value, editForm.config);
+  const styleKit = buildStyleKit(editStyleKitSource.value, editForm.config);
   editSubmitting.value = true;
   try {
     await updatePlatformStyleTemplate(style.id, {
       name: editForm.name.trim(),
       description: editForm.description,
       enabled: editForm.enabled,
-      prompt_config: promptConfig ?? null,
-      style_kit_config: styleKit ?? null,
+      prompt_config: promptConfig,
+      style_kit_config: styleKit,
     });
-    ElMessage.success("设计风格已保存");
+    ElMessage.success("设计风格已保存，仅对保存后创建的新任务生效");
     editVisible.value = false;
     await load();
   } catch (error) {
@@ -469,7 +688,7 @@ onMounted(() => {
     </section>
 
     <!-- 新建 -->
-    <el-dialog v-model="createVisible" title="新建设计风格" width="640px">
+    <el-dialog v-model="createVisible" title="新建设计风格" width="900px">
       <el-form label-position="top">
         <el-form-item label="风格 code" required>
           <el-input v-model="createForm.code" placeholder="例如 french_retro（小写字母/数字/下划线）" />
@@ -481,7 +700,12 @@ onMounted(() => {
           <el-input v-model="createForm.description" type="textarea" :rows="3" />
         </el-form-item>
         <el-form-item label="基底模板">
-          <el-select v-model="createForm.baseTemplateId" clearable placeholder="默认基底（不选则用首个默认风格）">
+          <el-select
+            v-model="createForm.baseTemplateId"
+            clearable
+            placeholder="默认基底（不选则用首个默认风格）"
+            @change="applyCreateBase"
+          >
             <el-option
               v-for="option in rows"
               :key="option.id"
@@ -491,12 +715,100 @@ onMounted(() => {
           </el-select>
           <span class="field-hint">以基底风格的 StyleKit 为起点复制</span>
         </el-form-item>
-        <el-form-item label="Prompt JSON">
-          <el-input v-model="createForm.promptConfigJson" type="textarea" :rows="6" class="json-textarea" placeholder='{"style_keywords":[],"material_keywords":[],"lighting":"","negative_prompt":""}' />
+        <div class="config-section">
+          <h3>风格文字</h3>
+          <p>多个词使用逗号或顿号分隔。全局材质用于兼容，地、墙、顶优先使用下方配置。</p>
+          <div class="form-grid form-grid--two">
+            <el-form-item label="风格关键词">
+              <el-input v-model="createForm.config.styleKeywords" placeholder="现代、简约、通透" />
+            </el-form-item>
+            <el-form-item label="全局材质关键词">
+              <el-input v-model="createForm.config.materialKeywords" placeholder="微水泥、浅色木饰面" />
+            </el-form-item>
+            <el-form-item label="兼容灯光描述">
+              <el-input v-model="createForm.config.lighting" placeholder="明亮自然光" />
+            </el-form-item>
+            <el-form-item label="负向约束">
+              <el-input v-model="createForm.config.negativePrompt" placeholder="复杂装饰、杂乱陈设" />
+            </el-form-item>
+          </div>
+        </div>
+        <div class="config-section">
+          <h3>分表面材质</h3>
+          <p>这些内容表达风格偏好，不代表已经绑定具体商品或贴图。</p>
+          <div class="form-grid form-grid--three">
+            <el-form-item label="地面">
+              <el-input v-model="createForm.config.floorTags" placeholder="微水泥、浅色" />
+            </el-form-item>
+            <el-form-item label="墙面">
+              <el-input v-model="createForm.config.wallTags" placeholder="中性色、哑光" />
+            </el-form-item>
+            <el-form-item label="天花">
+              <el-input v-model="createForm.config.ceilingTags" placeholder="白色、简洁" />
+            </el-form-item>
+          </div>
+        </div>
+        <div class="config-section">
+          <h3>结构化灯光</h3>
+          <div class="form-grid form-grid--four">
+            <el-form-item label="主光类型">
+              <el-select v-model="createForm.config.primaryType">
+                <el-option label="环境光" value="ambient" />
+                <el-option label="方向光" value="directional" />
+                <el-option label="点光" value="point" />
+                <el-option label="聚光" value="spot" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="色温（K）">
+              <el-input-number v-model="createForm.config.colorTemperatureK" :min="1000" :max="10000" :step="100" controls-position="right" />
+            </el-form-item>
+            <el-form-item label="强度（0–2）">
+              <el-input-number v-model="createForm.config.intensity" :min="0" :max="2" :step="0.05" controls-position="right" />
+            </el-form-item>
+            <el-form-item label="布光位置">
+              <el-select v-model="createForm.config.placement">
+                <el-option label="顶面中心" value="ceiling_center" />
+                <el-option label="洗墙" value="wall_wash" />
+                <el-option label="角部补光" value="corner_fill" />
+              </el-select>
+            </el-form-item>
+          </div>
+        </div>
+        <el-form-item label="冻结 SceneSpec JSON（选填）">
+          <el-input
+            v-model="createPreviewSceneSpec"
+            type="textarea"
+            :rows="4"
+            placeholder="从已获授权的渲染任务详情复制；填写后生成完整候选提示词"
+          />
         </el-form-item>
-        <el-form-item label="StyleKit JSON（可选，覆盖基底）">
-          <el-input v-model="createForm.styleKitJson" type="textarea" :rows="4" class="json-textarea" placeholder="留空则沿用基底 StyleKit" />
-        </el-form-item>
+        <div class="preview-actions">
+          <el-button :loading="createPreviewLoading" @click="refreshCreatePreview">预览提示词</el-button>
+          <span>预览不创建任务、不扣额度，也不会调用渲染供应商。</span>
+        </div>
+        <div v-if="createPreview" class="prompt-preview">
+          <el-alert
+            v-for="warning in createPreview.warnings"
+            :key="warning"
+            :title="warning"
+            type="warning"
+            show-icon
+            :closable="false"
+          />
+          <div class="preview-meta">
+            {{ createPreview.context_mode === "frozen_scene" ? "冻结场景完整预览" : "无场景上下文" }}
+            · {{ createPreview.room_type }}
+            · {{ createPreview.prompt_template_version }}
+            · {{ createPreview.style_kit_compiler_version }}
+            <template v-if="createPreview.scene_spec_content_hash">
+              · scene {{ createPreview.scene_spec_content_hash.slice(0, 16) }}…
+              · camera {{ createPreview.camera_hash }}
+            </template>
+          </div>
+          <pre>{{ createPreview.prompt }}</pre>
+          <strong>负向约束</strong>
+          <pre>{{ createPreview.negative_prompt }}</pre>
+        </div>
         <el-form-item label="立即启用">
           <el-switch v-model="createForm.enabled" />
         </el-form-item>
@@ -508,7 +820,7 @@ onMounted(() => {
     </el-dialog>
 
     <!-- 编辑模板配置 -->
-    <el-dialog v-model="editVisible" :title="`编辑「${editStyle?.name ?? ''}」配置`" width="720px">
+    <el-dialog v-model="editVisible" :title="`编辑「${editStyle?.name ?? ''}」配置`" width="900px">
       <el-form v-if="editStyle" label-position="top">
         <el-form-item label="模板 code">
           <span class="code-text">{{ editStyle.code }}</span>
@@ -522,13 +834,136 @@ onMounted(() => {
         <el-form-item label="启用状态">
           <el-switch v-model="editForm.enabled" />
         </el-form-item>
-        <el-form-item label="Prompt JSON">
-          <el-input v-model="editForm.promptConfigJson" type="textarea" :rows="8" class="json-textarea" />
+        <el-alert
+          title="保存后的配置仅对新创建的渲染任务生效；排队、重试和历史任务继续使用已冻结配置。"
+          type="info"
+          show-icon
+          :closable="false"
+        />
+        <el-collapse v-if="editHasUnknownPromptConfig" class="legacy-config">
+          <el-collapse-item title="查看已保留的未识别字段" name="legacy-prompt-config">
+            <pre>{{ JSON.stringify(editUnknownPromptConfig, null, 2) }}</pre>
+          </el-collapse-item>
+        </el-collapse>
+        <div class="config-identity">
+          <span>StyleKit revision：{{ editStyle.style_kit_revision ?? "—" }}</span>
+          <span :title="editStyle.style_kit_content_hash ?? ''">配置指纹：{{ editStyle.style_kit_content_hash?.slice(0, 16) ?? "—" }}<template v-if="editStyle.style_kit_content_hash">…</template></span>
+        </div>
+        <el-alert
+          v-for="warning in editStyle.prompt_config_warnings"
+          :key="warning"
+          :title="warning"
+          type="warning"
+          show-icon
+          :closable="false"
+        />
+        <div class="config-section">
+          <h3>风格文字</h3>
+          <p>多个词使用逗号或顿号分隔。未识别的存量字段会原样保留并显示警告。</p>
+          <div class="form-grid form-grid--two">
+            <el-form-item label="风格关键词">
+              <el-input v-model="editForm.config.styleKeywords" />
+            </el-form-item>
+            <el-form-item label="全局材质关键词">
+              <el-input v-model="editForm.config.materialKeywords" />
+            </el-form-item>
+            <el-form-item label="兼容灯光描述">
+              <el-input v-model="editForm.config.lighting" />
+            </el-form-item>
+            <el-form-item label="负向约束">
+              <el-input v-model="editForm.config.negativePrompt" />
+            </el-form-item>
+          </div>
+        </div>
+        <div class="config-section">
+          <h3>分表面材质</h3>
+          <p>分表面配置优先于全局材质词，并且只作用于对应表面。</p>
+          <div class="form-grid form-grid--three">
+            <el-form-item label="地面">
+              <el-input v-model="editForm.config.floorTags" />
+            </el-form-item>
+            <el-form-item label="墙面">
+              <el-input v-model="editForm.config.wallTags" />
+            </el-form-item>
+            <el-form-item label="天花">
+              <el-input v-model="editForm.config.ceilingTags" />
+            </el-form-item>
+          </div>
+        </div>
+        <div class="config-section">
+          <h3>结构化灯光</h3>
+          <div class="form-grid form-grid--four">
+            <el-form-item label="主光类型">
+              <el-select v-model="editForm.config.primaryType">
+                <el-option label="环境光" value="ambient" />
+                <el-option label="方向光" value="directional" />
+                <el-option label="点光" value="point" />
+                <el-option label="聚光" value="spot" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="色温（K）">
+              <el-input-number v-model="editForm.config.colorTemperatureK" :min="1000" :max="10000" :step="100" controls-position="right" />
+            </el-form-item>
+            <el-form-item label="强度（0–2）">
+              <el-input-number v-model="editForm.config.intensity" :min="0" :max="2" :step="0.05" controls-position="right" />
+            </el-form-item>
+            <el-form-item label="布光位置">
+              <el-select v-model="editForm.config.placement">
+                <el-option label="顶面中心" value="ceiling_center" />
+                <el-option label="洗墙" value="wall_wash" />
+                <el-option label="角部补光" value="corner_fill" />
+              </el-select>
+            </el-form-item>
+          </div>
+        </div>
+        <el-form-item label="冻结 SceneSpec JSON（选填）">
+          <el-input
+            v-model="editPreviewSceneSpec"
+            type="textarea"
+            :rows="4"
+            placeholder="从已获授权的渲染任务详情复制；填写后比较同一冻结场景的完整提示词"
+          />
         </el-form-item>
-        <el-form-item label="StyleKit JSON（可选，整体替换）">
-          <el-input v-model="editForm.styleKitJson" type="textarea" :rows="5" class="json-textarea" placeholder="留空则不修改 StyleKit" />
-          <span class="field-hint">当前 StyleKit revision：{{ editStyle.style_kit_revision ?? "—" }}</span>
-        </el-form-item>
+        <div class="preview-actions">
+          <el-button :loading="editPreviewLoading" @click="refreshEditPreview(false)">刷新预览与差异</el-button>
+          <el-tag v-if="editDraftPreview" :type="editPreviewChanged ? 'warning' : 'success'" size="small">
+            {{ editPreviewChanged ? "提示词已变化" : "与保存前一致" }}
+          </el-tag>
+          <span>候选预览只读；实际生效内容仍以新任务冻结快照和实发调用记录为准。</span>
+        </div>
+        <div v-if="editDraftPreview" class="prompt-preview">
+          <el-alert
+            v-for="warning in editDraftPreview.warnings"
+            :key="warning"
+            :title="warning"
+            type="warning"
+            show-icon
+            :closable="false"
+          />
+          <div class="preview-meta">
+            {{ editDraftPreview.context_mode === "frozen_scene" ? "冻结场景完整预览" : "无场景上下文" }}
+            · {{ editDraftPreview.room_type }}
+            · {{ editDraftPreview.prompt_template_version }}
+            · {{ editDraftPreview.style_kit_compiler_version }}
+            · {{ editDraftPreview.prompt_template_hash.slice(0, 16) }}…
+            <template v-if="editDraftPreview.scene_spec_content_hash">
+              · scene {{ editDraftPreview.scene_spec_content_hash.slice(0, 16) }}…
+              · camera {{ editDraftPreview.camera_hash }}
+            </template>
+          </div>
+          <div class="preview-columns">
+            <div>
+              <strong>保存前</strong>
+              <pre>{{ editBaselinePreview?.prompt }}</pre>
+            </div>
+            <div>
+              <strong>当前表单</strong>
+              <pre>{{ editDraftPreview.prompt }}</pre>
+            </div>
+          </div>
+          <strong>当前负向约束</strong>
+          <pre>{{ editDraftPreview.negative_prompt }}</pre>
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
@@ -630,12 +1065,91 @@ onMounted(() => {
 .desc-text { font-size: 13px; }
 .cover-form { margin-top: 8px; }
 .file-input { max-width: 320px; }
-.json-textarea :deep(textarea) {
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-}
 .field-hint {
   margin-left: 8px;
   font-size: 11px;
+}
+.config-section {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--border-color, #e4e7ed);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-muted, #fafafa);
+}
+.config-section h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.config-section p {
+  margin: 0 0 14px;
+  color: var(--text-secondary, #606266);
+  font-size: 12px;
+}
+.form-grid {
+  display: grid;
+  gap: 0 16px;
+}
+.form-grid--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.form-grid--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.form-grid :deep(.el-select),
+.form-grid :deep(.el-input-number) { width: 100%; }
+.config-identity,
+.preview-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+  color: var(--text-secondary, #606266);
+  font-size: 12px;
+}
+.config-identity {
+  font-family: var(--font-mono, monospace);
+}
+.prompt-preview {
+  margin: 12px 0 16px;
+  padding: 14px;
+  border: 1px solid var(--border-color, #e4e7ed);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-muted, #fafafa);
+}
+.prompt-preview :deep(.el-alert) { margin-bottom: 8px; }
+.preview-meta {
+  margin-bottom: 10px;
+  color: var(--text-secondary, #606266);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+}
+.prompt-preview pre {
+  max-height: 220px;
+  margin: 6px 0 12px;
+  padding: 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface, #fff);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.legacy-config { margin: 12px 0; }
+.legacy-config pre {
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+.preview-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 760px) {
+  .form-grid--two,
+  .form-grid--three,
+  .form-grid--four,
+  .preview-columns { grid-template-columns: 1fr; }
 }
 </style>

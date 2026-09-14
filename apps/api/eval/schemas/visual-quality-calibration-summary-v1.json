@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "visual-quality-calibration-summary-v1",
+  "title": "VisualQualityCalibrationSummaryV1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "manifest_version",
+    "case_count",
+    "covered_scenarios",
+    "missing_scenarios",
+    "threshold_calibration_ready",
+    "dimension_metrics",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "visual-quality-calibration-summary-v1"},
+    "manifest_version": {"const": "visual-quality-calibration-manifest-v1"},
+    "case_count": {"type": "integer", "minimum": 0},
+    "covered_scenarios": {"type": "array", "items": {"type": "string"}},
+    "missing_scenarios": {"type": "array", "items": {"type": "string"}},
+    "threshold_calibration_ready": {"type": "boolean"},
+    "dimension_metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window_naturalness",
+        "surface_material_consistency",
+        "input_composition_quality",
+        "camera_adherence",
+        "lighting_quality"
+      ],
+      "properties": {
+        "window_naturalness": {"$ref": "#/$defs/metrics"},
+        "surface_material_consistency": {"$ref": "#/$defs/metrics"},
+        "input_composition_quality": {"$ref": "#/$defs/metrics"},
+        "camera_adherence": {"$ref": "#/$defs/metrics"},
+        "lighting_quality": {"$ref": "#/$defs/metrics"}
+      }
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "case_id",
+          "source",
+          "image_content_hash",
+          "observation_hash",
+          "scenarios"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {"type": "string"},
+          "source": {"enum": ["deterministic", "model", "human"]},
+          "image_content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "observation_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "scenarios": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "labeled_count",
+        "prediction_count",
+        "unknown_prediction_count",
+        "true_fail",
+        "false_fail",
+        "missed_fail",
+        "true_pass"
+      ],
+      "properties": {
+        "labeled_count": {"type": "integer", "minimum": 0},
+        "prediction_count": {"type": "integer", "minimum": 0},
+        "unknown_prediction_count": {"type": "integer", "minimum": 0},
+        "true_fail": {"type": "integer", "minimum": 0},
+        "false_fail": {"type": "integer", "minimum": 0},
+        "missed_fail": {"type": "integer", "minimum": 0},
+        "true_pass": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

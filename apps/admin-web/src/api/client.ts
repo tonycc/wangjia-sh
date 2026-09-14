@@ -713,6 +713,25 @@ export interface UpdateAdminRenderingConfigRequest {
 }
 export interface UpdateConsultLeadRequest { status?: string | null; follow_up_note?: string | null; }
 export interface UpdateStyleTemplateRequest { name?: string | null; description?: string | null; enabled?: boolean | null; prompt_config?: Record<string, unknown> | null; style_kit_config?: Record<string, unknown> | null; }
+export interface StylePromptPreviewRequest {
+  style_name: string;
+  room_type?: string;
+  prompt_config?: Record<string, unknown>;
+  style_kit_config?: Record<string, unknown> | null;
+  scene_spec?: Record<string, unknown>;
+}
+export interface StylePromptPreviewResponse {
+  context_mode: "style_fragment" | "frozen_scene";
+  prompt: string;
+  negative_prompt: string;
+  prompt_template_version: string;
+  prompt_template_hash: string;
+  style_kit_compiler_version: string;
+  warnings: string[];
+  scene_spec_content_hash: string | null;
+  camera_hash: string | null;
+  room_type: string | null;
+}
 export type StyleReferenceAssetStatus = "draft" | "active" | "inactive";
 export interface StyleReferenceAsset {
   id: string;
@@ -888,6 +907,15 @@ export function updatePlatformStyleTemplate(
     body,
     method: "PATCH",
     path: `/api/v1/platform/style-templates/${encodeURIComponent(templateId)}`,
+  });
+}
+export function previewPlatformStylePrompt(
+  body: StylePromptPreviewRequest,
+): Promise<StylePromptPreviewResponse> {
+  return apiRequest({
+    body,
+    method: "POST",
+    path: "/api/v1/platform/style-templates/prompt-preview",
   });
 }
 export function setPlatformStyleCover(

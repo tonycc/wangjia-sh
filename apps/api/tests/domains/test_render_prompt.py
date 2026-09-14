@@ -20,6 +20,7 @@ from app.domains.rendering.prompt import (
     planned_model_input_map_ids_from_spec,
     sent_prompt_with_appearance_regions,
 )
+from app.domains.styles.style_kit import default_style_kit_for_code
 
 
 def _vo(
@@ -105,6 +106,45 @@ def test_prompt_includes_geometry_style_and_negative() -> None:
     assert "门" in result.prompt and "窗" in result.prompt
     assert "杂乱陈设" in result.negative_prompt
     assert "水印" in result.negative_prompt
+
+
+def test_prompt_compiles_style_kit_into_surface_specific_materials_and_lighting() -> None:
+    style_kit = default_style_kit_for_code("modern_minimal")
+    result = RenderPromptBuilder().build(
+        model=_model(),
+        room_type="master_bedroom",
+        style_name="现代简约",
+        style_prompt_config=STYLE_CONFIG,
+        style_kit_config=style_kit.model_dump(mode="python"),
+        has_control_image=True,
+        visible_openings=[_vo("w1", "window", "front", "front")],
+    )
+
+    assert "分表面材质意图" in result.prompt
+    assert "地面偏好为微水泥、浅色" in result.prompt
+    assert "墙面偏好为中性色、哑光" in result.prompt
+    assert "天花偏好为白色、简洁" in result.prompt
+    assert "不得把地面纹理扩散到墙面或天花" in result.prompt
+    assert "结构化光照意图" in result.prompt
+    assert "色温约5000K" in result.prompt
+    assert "画面内真实窗可提供自然采光" in result.prompt
+    assert "这些数值只表达视觉意图，不新增可见灯具" in result.prompt
+    assert "以本结构化意图为准" in result.prompt
+
+
+def test_prompt_without_style_kit_keeps_legacy_style_text_only() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客厅",
+        style_name="现代简约",
+        style_prompt_config=STYLE_CONFIG,
+        style_kit_config=None,
+    )
+
+    assert "主要材质：微水泥、浅色木饰面" in result.prompt
+    assert "灯光：明亮自然光" in result.prompt
+    assert "分表面材质意图" not in result.prompt
+    assert "结构化光照意图" not in result.prompt
 
 
 def test_prompt_degrades_gracefully_without_geometry_or_style() -> None:
@@ -659,7 +699,34 @@ def test_prompt_window_anchor_preserves_side_wall_plane() -> None:
     assert "画面右侧、位于右侧纵深墙面的天蓝色区域是窗户" in result.prompt
     assert "不得跨过墙角移动到相邻墙面" in result.prompt
     assert "侧墙窗不得改到正面墙或家具后方" in result.prompt
+    assert "天蓝色只表示窗的位置" in result.prompt
+    assert "不得保留青蓝色语义占位块" in result.prompt
+    assert "适量透射和反射层次" in result.prompt
+    assert "不编造可识别地标" in result.prompt
+    assert "天然蓝天、夜景或磨砂玻璃" in result.prompt
     assert "窗户跨墙移位" in result.negative_prompt
+
+
+def test_prompt_allows_only_indirect_light_from_room_window_outside_view() -> None:
+    result = RenderPromptBuilder().build(
+        model=_model(),
+        room_type="master_bedroom",
+        room_id="r1",
+        style_name="现代简约",
+        style_prompt_config=STYLE_CONFIG,
+        style_kit_config=default_style_kit_for_code("modern_minimal").model_dump(
+            mode="python"
+        ),
+        has_control_image=True,
+        visible_openings=[],
+    )
+
+    assert "没有可见窗户" in result.prompt
+    assert "存在位于画外的真实窗户" in result.prompt
+    assert "可以表现来自画外窗的间接自然采光" in result.prompt
+    assert "不得在画面内补画窗" in result.prompt
+    assert "仅允许目标房间画外真实窗提供间接自然采光" in result.prompt
+    assert "采光以室内灯光为主" not in result.prompt
 
 
 def test_prompt_furniture_anchor_orders_left_to_right_with_depth() -> None:
@@ -1163,7 +1230,7 @@ def test_v6_sent_prompt_does_not_overlay_appearance_regions() -> None:
 
 
 def test_prompt_template_v13_keeps_geometry_figure_signature() -> None:
-    assert RENDER_PROMPT_TEMPLATE_VERSION == "render-prompt-v13"
+    assert RENDER_PROMPT_TEMPLATE_VERSION == "render-prompt-v14"
     assert len(RENDER_PROMPT_TEMPLATE_HASH) == 64
     assert _GEOMETRY_CONTROL_FIGURE_SIGNATURE == (
         "深度控制图",

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "visual-quality-calibration-manifest-v1",
+  "title": "VisualQualityCalibrationManifestV1",
+  "type": "object",
+  "required": ["schema_version", "required_scenarios", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "visual-quality-calibration-manifest-v1"},
+    "required_scenarios": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": {"$ref": "#/$defs/scenario"}
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "case_id",
+          "evidence_kind",
+          "split",
+          "image_path",
+          "annotation_path",
+          "scenarios"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {"type": "string", "minLength": 1},
+          "evidence_kind": {"enum": ["real", "synthetic"]},
+          "split": {"enum": ["calibration", "holdout"]},
+          "image_path": {"type": "string", "minLength": 1},
+          "annotation_path": {"type": "string", "minLength": 1},
+          "scenarios": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"$ref": "#/$defs/scenario"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "scenario": {
+      "enum": [
+        "cyan_window_defect",
+        "natural_blue_sky_guard",
+        "frosted_window_guard",
+        "microcement_surface",
+        "dark_style_guard",
+        "intentional_crop_guard",
+        "secondary_zone_crop",
+        "low_confidence_evidence"
+      ]
+    }
+  }
+}
