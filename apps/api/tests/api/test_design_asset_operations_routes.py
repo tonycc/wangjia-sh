@@ -208,6 +208,11 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
             "sofa",
             "wardrobe",
         }
+        assert {item["code"] for item in category_catalog["room_types"]} >= {
+            "living",
+            "bedroom",
+            "dining",
+        }
 
         invalid_category = client.post(
             "/api/v1/admin/design-assets",
@@ -217,6 +222,17 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert invalid_category.json()["detail"]["code"] == (
             "DESIGN_ASSET_SEMANTIC_CATEGORY_INVALID"
         )
+
+        invalid_room = client.post(
+            "/api/v1/admin/design-assets",
+            json={
+                "name": "未知空间资产",
+                "semantic_category": "chair",
+                "applicable_room_type_codes": ["unsupported-room"],
+            },
+        )
+        assert invalid_room.status_code == 422
+        assert invalid_room.json()["detail"]["code"] == "DESIGN_ASSET_ROOM_TYPE_INVALID"
 
         manual_derived_fields = client.post(
             "/api/v1/admin/design-assets",
@@ -234,6 +250,7 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
             json={
                 "name": "FBX 源模型椅子",
                 "semantic_category": "chair",
+                "applicable_room_type_codes": ["dining", "study", "dining"],
                 "canonical_frame_version": 1,
                 "source_to_canonical_matrix_json": [1, 0, 0, 0] * 4,
                 "canonical_bounds_json": {"min_m": [0, 0, 0], "max_m": [0.5, 0.5, 0.9]},
@@ -246,8 +263,17 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert source_asset["version"]["width_mm"] is None
         assert source_asset["version"]["depth_mm"] is None
         assert source_asset["version"]["height_mm"] is None
+        assert source_asset["applicable_room_type_codes"] == ["dining", "study"]
+        assert source_asset["classification_editable"] is True
         source_asset_id = source_asset["id"]
         source_version_id = source_asset["version"]["id"]
+
+        classification_updated = client.patch(
+            f"/api/v1/admin/design-assets/{source_asset_id}",
+            json={"semantic_category": "chair", "applicable_room_type_codes": ["living"]},
+        )
+        assert classification_updated.status_code == 200
+        assert classification_updated.json()["applicable_room_type_codes"] == ["living"]
 
         # 风格绑定：PATCH 适用风格（主记录元数据，不触发派生）。
         from app.domains.styles.seed import DEFAULT_STYLE_TEMPLATE_ORDER
@@ -367,6 +393,7 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert completed_payload["catalog_ready"] is False
         assert completed_payload["mobile_ready"] is False
         assert completed_payload["ai_ready"] is False
+        assert completed_payload["classification_editable"] is False
         assert completed_payload["version"]["source"]["file_name"] == "chair-v2.fbx"
         assert len(completed_payload["version"]["source"]["content_hash"]) == 64
         assert len(completed_payload["version"]["derivation_jobs"]) == 1
@@ -374,6 +401,23 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
             completed_payload["version"]["derivation_jobs"][0]["id"]
         ]
         assert intent["object_path"] not in storage.objects
+
+        classification_locked = client.patch(
+            f"/api/v1/admin/design-assets/{source_asset_id}",
+            json={"applicable_room_type_codes": ["bedroom"]},
+        )
+        assert classification_locked.status_code == 409
+        assert classification_locked.json()["detail"]["code"] == (
+            "DESIGN_ASSET_CLASSIFICATION_LOCKED"
+        )
+
+        # 风格是独立的匹配偏好，分类/空间锁定后仍可调整且不触发重新派生。
+        style_after_source = client.patch(
+            f"/api/v1/admin/design-assets/{source_asset_id}",
+            json={"style_template_ids": []},
+        )
+        assert style_after_source.status_code == 200
+        assert style_after_source.json()["style_template_ids"] == []
 
         premature_review = client.post(
             f"/api/v1/admin/design-assets/{source_asset_id}/versions/"

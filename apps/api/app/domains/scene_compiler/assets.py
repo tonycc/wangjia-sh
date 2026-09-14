@@ -108,6 +108,8 @@ class ReadyDesignAsset:
     derivation_job_id: str | None = None
     # 适用风格绑定（ASSET 风格元数据）：空 = 通用资产，所有风格兜底。
     style_template_ids: tuple[str, ...] = ()
+    # 适用空间（资产级元数据）：空 = 所有空间通用；非空时作为硬匹配门禁。
+    applicable_room_type_codes: tuple[str, ...] = ()
     installation_source: InstallationSource[ModelInstallationFacts] | None = None
     dining_metadata: dict | None = None
     sofa_metadata: dict | None = None
@@ -312,8 +314,8 @@ def resolve_slot_binding(
 ) -> DesignAssetBinding:
     """单 slot 资产匹配（编译器与 layout 共用同一事实源）。
 
-    新布局优先按 ``required_category`` 做严格类别门禁，再用风格和尺寸排序；
-    ``asset_id`` 只在类别兼容时精确绑定，不因软偏好重绑。历史输入缺少
+    新布局优先按 ``required_category`` 做严格类别门禁，再执行空间、风格门禁并按
+    尺寸排序；``asset_id`` 也必须通过相同门禁，不因软偏好重绑。历史输入缺少
     ``required_category`` 时保留一次性名称转换兼容路径，正常新输出不依赖它。
     默认朝向校正后的等比内接误差排序选首个 ready 资产。layout 时点
     context.style_kit_config 可为 None（用户未选风格），仅用于 2D 展示，不代表
@@ -323,6 +325,23 @@ def resolve_slot_binding(
     category_map = context.category_map
     name_hints = context.name_hints
     style_template_id = context.style_template_id
+    normalized_room_type = normalize_room_type(room_type)
+
+    def _room_compatible(asset: ReadyDesignAsset) -> bool:
+        return (
+            not asset.applicable_room_type_codes
+            or normalized_room_type is None
+            or normalized_room_type in asset.applicable_room_type_codes
+        )
+
+    def _style_compatible(asset: ReadyDesignAsset) -> bool:
+        # 未选择风格时保留历史匹配行为；明确选择 A 后只允许 A 或通用资产，禁止
+        # 把绑定 B 的资产作为末位兜底。
+        return (
+            style_template_id is None
+            or not asset.style_template_ids
+            or style_template_id in asset.style_template_ids
+        )
     normalized_required_category = normalize_registry_category(required_category)
     if required_category and normalized_required_category is None:
         return _unresolved_furniture(
@@ -350,6 +369,18 @@ def resolve_slot_binding(
                     CompileIssueCode.ASSET_CATEGORY_MISMATCH,
                     required_category=normalized_required_category,
                 )
+        if not _room_compatible(asset):
+            return _unresolved_furniture(
+                slot_id,
+                CompileIssueCode.ASSET_ROOM_MISMATCH,
+                required_category=normalized_required_category,
+            )
+        if not _style_compatible(asset):
+            return _unresolved_furniture(
+                slot_id,
+                CompileIssueCode.ASSET_STYLE_MISMATCH,
+                required_category=normalized_required_category,
+            )
         return _resolved_binding(
             asset,
             slot_id,
@@ -387,7 +418,15 @@ def resolve_slot_binding(
             CompileIssueCode.ASSET_NO_CANDIDATE,
             required_category=normalized_required_category,
         )
-    candidates = [a for a in ready_assets if a.semantic_category in categories]
+    candidates = [
+        asset
+        for asset in ready_assets
+        if (
+            asset.semantic_category in categories
+            and _room_compatible(asset)
+            and _style_compatible(asset)
+        )
+    ]
     if not candidates:
         return _unresolved_furniture(
             slot_id,
@@ -397,12 +436,10 @@ def resolve_slot_binding(
     category_rank = {category: index for index, category in enumerate(categories)}
 
     def _style_rank(asset: ReadyDesignAsset) -> int:
-        # 风格命中(0) > 通用兜底(1) > 绑定了其它风格(2)；仅影响排序，不绕过类别/尺寸。
+        # 其它风格已由硬门禁排除；在合法候选中仍优先精确风格，再用通用兜底。
         if style_template_id and style_template_id in asset.style_template_ids:
             return 0
-        if not asset.style_template_ids:
-            return 1
-        return 2
+        return 1
 
     candidates.sort(
         key=lambda asset: (
@@ -478,7 +515,7 @@ def resolve_furniture_bindings(
             width_mm=item.width_mm,
             depth_mm=item.depth_mm,
             height_mm=item.height_mm,
-            room_type=room_type,
+            room_type=item_context.room_type_code or room_type,
             ready_assets=ready_assets,
             context=context.with_spatial_context(item_context),
         )

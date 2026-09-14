@@ -57,6 +57,12 @@ def test_semantic_category_catalog_is_versioned_and_unique(tmp_path) -> None:
     assert len(codes) == len(set(codes))
     assert {"chair", "sofa", "wardrobe"}.issubset(codes)
     assert set(document["layout_categories"]) == LAYOUT_CATEGORY_CODES
+    assert {item["code"] for item in document["room_types"]} >= {
+        "living",
+        "bedroom",
+        "dining",
+        "other",
+    }
     db.close()
 
 

@@ -14,6 +14,7 @@ class DesignAssetCreate(BaseModel):
     code: str
     name: str
     semantic_category: str
+    applicable_room_type_codes: list[str] = Field(default_factory=list)
     asset_kind: str
     content_version: str
     source_uri: str | None = None
@@ -43,6 +44,7 @@ class DesignAssetView(BaseModel):
     code: str
     name: str
     semantic_category: str
+    applicable_room_type_codes: list[str] = Field(default_factory=list)
     asset_kind: str
     content_version: str
     status: str
@@ -60,6 +62,7 @@ class DesignAssetCreateRequest(BaseModel):
 
     name: str
     semantic_category: str
+    applicable_room_type_codes: list[str] = Field(default_factory=list)
     default_orientation_deg: float = 0.0
     license_name: str | None = None
     license_source_url: str | None = None
@@ -76,6 +79,7 @@ class DesignAssetUpdateRequest(BaseModel):
 
     name: str | None = None
     semantic_category: str | None = None
+    applicable_room_type_codes: list[str] | None = None
     style_template_ids: list[str] | None = None
 
 
@@ -223,6 +227,8 @@ class DesignAssetOperationsView(BaseModel):
     code: str
     name: str
     semantic_category: str
+    applicable_room_type_codes: list[str] = Field(default_factory=list)
+    classification_editable: bool = False
     asset_kind: str
     status: str
     active_content_version: str | None = None
@@ -257,6 +263,13 @@ class DesignAssetRecommendedContextView(BaseModel):
     priority: int = 0
 
 
+class DesignAssetRoomTypeView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    label: str
+
+
 class DesignAssetSemanticCategoryView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -277,6 +290,7 @@ class DesignAssetSemanticCategoryCatalogView(BaseModel):
 
     schema_version: Literal["design-asset-semantic-categories-v2"]
     layout_categories: list[str] = Field(default_factory=list)
+    room_types: list[DesignAssetRoomTypeView] = Field(default_factory=list)
     categories: list[DesignAssetSemanticCategoryView]
 
 

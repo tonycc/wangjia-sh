@@ -391,8 +391,8 @@ def test_custom_category_and_name_hint_via_context(db_session: Session) -> None:
     assert binding.semantic_category == "tea_table"
 
 
-def test_style_ranking_specific_over_generic_over_other() -> None:
-    """风格专属 > 通用 > 其它风格（#5 §4 排序语义，纯 resolver 单元口径）。"""
+def test_style_gate_keeps_specific_over_generic_and_excludes_other() -> None:
+    """选中风格后仅保留专属/通用候选，纯 resolver 单元口径。"""
     from app.domains.scene_compiler.assets import ReadyDesignAsset, ReadyLod, resolve_slot_binding
     from app.domains.scene_compiler.binding_context import (
         BindingResolverContextV2,
@@ -462,7 +462,7 @@ def test_style_ranking_specific_over_generic_over_other() -> None:
             context=ctx,
         ).design_asset_id
 
-    # 专属 > 通用 > 其它
+    # 精确风格优先于通用，其它风格不会进入候选。
     assert _pick([other, generic, specific]) == "a-own"
-    # 无专属时通用 > 其它
+    # 无专属时只用通用资产，不让其它风格兜底。
     assert _pick([other, generic]) == "a-generic"

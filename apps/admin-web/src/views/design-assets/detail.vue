@@ -62,6 +62,36 @@
             <strong>{{ dimensionLabel }}</strong>
           </div>
           <div>
+            <span class="label">物品类别</span>
+            <strong>{{ categoryLabel }}</strong>
+          </div>
+          <div>
+            <span class="label">适用空间</span>
+            <div class="style-binding-row">
+              <template v-if="roomLabels.length">
+                <el-tag
+                  v-for="label in roomLabels"
+                  :key="label"
+                  size="small"
+                  effect="plain"
+                  class="style-tag"
+                >
+                  {{ label }}
+                </el-tag>
+              </template>
+              <span v-else class="muted">全部空间</span>
+              <el-button
+                v-if="canWrite && asset.classification_editable"
+                link
+                type="primary"
+                size="small"
+                @click="openClassificationDialog"
+              >
+                编辑
+              </el-button>
+            </div>
+          </div>
+          <div>
             <span class="label">适用风格</span>
             <div class="style-binding-row">
               <template v-if="styleLabels.length">
@@ -640,6 +670,77 @@
     </template>
 
     <el-dialog
+      v-model="classificationDialogVisible"
+      title="编辑物品类别与适用空间"
+      width="520px"
+      destroy-on-close
+    >
+      <el-alert
+        v-if="classificationError"
+        :title="classificationError"
+        type="error"
+        show-icon
+        :closable="false"
+        style="margin-bottom: 12px"
+      />
+      <el-alert
+        title="源模型入库并开始派生后，这两项将锁定，避免已生成布局和渲染引用失效。"
+        type="info"
+        show-icon
+        :closable="false"
+        style="margin-bottom: 12px"
+      />
+      <el-form label-position="top">
+        <el-form-item label="物品类别" required>
+          <el-select
+            v-model="classificationCategory"
+            data-field="classification-category"
+            filterable
+            placeholder="请选择物品类别"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="item in enabledCategories"
+              :key="item.code"
+              :label="item.label"
+              :value="item.code"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="适用空间">
+          <el-select
+            v-model="classificationRooms"
+            data-field="classification-rooms"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="不选择则适用于全部空间"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="item in roomTypes"
+              :key="item.code"
+              :label="item.label"
+              :value="item.code"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="classificationDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="classificationSaving"
+          :disabled="!classificationCategory"
+          data-action="save-classification"
+          @click="saveClassification"
+        >
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
       v-model="styleDialogVisible"
       title="编辑适用风格"
       width="480px"
@@ -654,7 +755,7 @@
         style="margin-bottom: 12px"
       />
       <p class="muted" style="margin: 0 0 12px">
-        选择该资产适用的设计风格；不选择则视为通用资产，所有风格均可兜底。仅影响场景匹配排序，不会重新派生。
+        选择该资产适用的设计风格；不选择则视为通用资产，所有风格均可使用。绑定风格不匹配时不会进入候选，也不会重新派生模型。
       </p>
       <el-select
         v-model="styleSelection"
@@ -735,6 +836,7 @@ import {
   completeDesignAssetSourceUpload,
   createDesignAssetSourceUploadIntent,
   getDesignAsset,
+  getDesignAssetSemanticCategories,
   getErrorMessage,
   listStyleTemplateOptions,
   retryDesignAssetDerivationJob,
@@ -744,6 +846,8 @@ import {
   type DesignAsset,
   type DesignAssetArtifact,
   type DesignAssetDerivationJob,
+  type DesignAssetRoomType,
+  type DesignAssetSemanticCategory,
   type StyleTemplateOption,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
@@ -820,12 +924,22 @@ const styleDialogVisible = ref(false);
 const styleSelection = ref<string[]>([]);
 const styleSaving = ref(false);
 const styleError = ref("");
+const semanticCategories = ref<DesignAssetSemanticCategory[]>([]);
+const roomTypes = ref<DesignAssetRoomType[]>([]);
+const classificationDialogVisible = ref(false);
+const classificationCategory = ref("");
+const classificationRooms = ref<string[]>([]);
+const classificationSaving = ref(false);
+const classificationError = ref("");
 let sourceFileCheckSequence = 0;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let disposed = false;
 
 const canWrite = computed(() => identity.hasPermission("design_asset:write"));
 const canReview = computed(() => identity.hasPermission("design_asset:review"));
+const enabledCategories = computed(() =>
+  semanticCategories.value.filter((item) => item.enabled),
+);
 const derivationJobs = computed(() => asset.value?.version?.derivation_jobs || []);
 const artifacts = computed(() => asset.value?.version?.artifacts || []);
 const validationReports = computed(() => asset.value?.version?.validation_reports || []);
@@ -922,6 +1036,19 @@ const dimensionLabel = computed(() => {
   if (!version?.width_mm || !version.depth_mm || !version.height_mm) return "待识别";
   return `${formatMillimeters(version.width_mm)} × ${formatMillimeters(version.depth_mm)} × ${formatMillimeters(version.height_mm)} mm`;
 });
+const categoryLabel = computed(() =>
+  semanticCategories.value.find((item) => item.code === asset.value?.semantic_category)?.label
+    ?? asset.value?.semantic_category
+    ?? "—",
+);
+const roomTypeMap = computed(
+  () => new Map(roomTypes.value.map((item) => [item.code, item.label])),
+);
+const roomLabels = computed(() =>
+  (asset.value?.applicable_room_type_codes ?? []).map(
+    (code) => roomTypeMap.value.get(code) ?? code,
+  ),
+);
 const previewEmptyMessage = computed(() => {
   if (asset.value?.derivation_status === "failed") return "自动派生失败，暂时没有可审核的预览";
   if (inProgressStatuses.includes(asset.value?.derivation_status || "")) {
@@ -1104,6 +1231,32 @@ function openStyleDialog() {
   styleDialogVisible.value = true;
 }
 
+function openClassificationDialog() {
+  if (!asset.value?.classification_editable) return;
+  classificationCategory.value = asset.value.semantic_category;
+  classificationRooms.value = [...asset.value.applicable_room_type_codes];
+  classificationError.value = "";
+  classificationDialogVisible.value = true;
+}
+
+async function saveClassification() {
+  if (!asset.value || !classificationCategory.value) return;
+  classificationSaving.value = true;
+  classificationError.value = "";
+  try {
+    asset.value = await updateDesignAsset(asset.value.id, {
+      semantic_category: classificationCategory.value,
+      applicable_room_type_codes: classificationRooms.value,
+    });
+    classificationDialogVisible.value = false;
+    successMessage.value = "物品类别和适用空间已保存。";
+  } catch (error) {
+    classificationError.value = getErrorMessage(error, "保存物品类别与适用空间失败");
+  } finally {
+    classificationSaving.value = false;
+  }
+}
+
 async function saveStyleBindings() {
   if (!asset.value) return;
   styleSaving.value = true;
@@ -1232,6 +1385,15 @@ onMounted(() => {
     })
     .catch(() => {
       styleTemplates.value = [];
+    });
+  void getDesignAssetSemanticCategories()
+    .then((catalog) => {
+      semanticCategories.value = catalog.categories;
+      roomTypes.value = catalog.room_types ?? [];
+    })
+    .catch(() => {
+      semanticCategories.value = [];
+      roomTypes.value = [];
     });
 });
 

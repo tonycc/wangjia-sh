@@ -14148,7 +14148,7 @@
           "match_rule_version": {
             "type": "string",
             "title": "Match Rule Version",
-            "default": "scene-asset-match-v7"
+            "default": "scene-asset-match-v9"
           },
           "derivation_job_id": {
             "anyOf": [
@@ -14179,6 +14179,13 @@
           "semantic_category": {
             "type": "string",
             "title": "Semantic Category"
+          },
+          "applicable_room_type_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Applicable Room Type Codes"
           },
           "default_orientation_deg": {
             "type": "number",
@@ -14437,6 +14444,18 @@
             "type": "string",
             "title": "Semantic Category"
           },
+          "applicable_room_type_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Applicable Room Type Codes"
+          },
+          "classification_editable": {
+            "type": "boolean",
+            "title": "Classification Editable",
+            "default": false
+          },
           "asset_kind": {
             "type": "string",
             "title": "Asset Kind"
@@ -14597,6 +14616,18 @@
           "semantic_category": {
             "type": "string",
             "title": "Semantic Category"
+          },
+          "applicable_room_type_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Applicable Room Type Codes"
+          },
+          "classification_editable": {
+            "type": "boolean",
+            "title": "Classification Editable",
+            "default": false
           },
           "asset_kind": {
             "type": "string",
@@ -14817,6 +14848,25 @@
         ],
         "title": "DesignAssetReviewRequest"
       },
+      "DesignAssetRoomTypeView": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "DesignAssetRoomTypeView"
+      },
       "DesignAssetSemanticCategoryCatalogView": {
         "properties": {
           "schema_version": {
@@ -14830,6 +14880,13 @@
             },
             "type": "array",
             "title": "Layout Categories"
+          },
+          "room_types": {
+            "items": {
+              "$ref": "#/components/schemas/DesignAssetRoomTypeView"
+            },
+            "type": "array",
+            "title": "Room Types"
           },
           "categories": {
             "items": {
@@ -15243,6 +15300,20 @@
               }
             ],
             "title": "Semantic Category"
+          },
+          "applicable_room_type_codes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applicable Room Type Codes"
           },
           "style_template_ids": {
             "anyOf": [
@@ -18012,7 +18083,7 @@
           "asset_match_rules_version": {
             "type": "string",
             "title": "Asset Match Rules Version",
-            "default": "scene-asset-match-v7"
+            "default": "scene-asset-match-v9"
           },
           "glb_writer_version": {
             "type": "string",

@@ -11,7 +11,7 @@ from app.domains.floorplans.schemas import DiningIdentityFields, validate_dining
 
 COMPILER_VERSION = "scene-compiler-v14"
 GEOMETRY_RULES_VERSION = "scene-geometry-v3"
-ASSET_MATCH_RULES_VERSION = "scene-asset-match-v7"
+ASSET_MATCH_RULES_VERSION = "scene-asset-match-v9"
 GLB_WRITER_VERSION = "scene-glb-writer-v2"
 MANIFEST_SCHEMA_VERSION: Literal[1] = 1
 ARTIFACT_KIND_PREVIEW = "preview"
@@ -32,6 +32,8 @@ class CompileIssueCode(StrEnum):
     ASSET_NOT_READY = "asset_not_ready"
     ASSET_NO_CANDIDATE = "asset_no_candidate"
     ASSET_CATEGORY_MISMATCH = "asset_category_mismatch"
+    ASSET_ROOM_MISMATCH = "asset_room_mismatch"
+    ASSET_STYLE_MISMATCH = "asset_style_mismatch"
     REQUIRED_CATEGORY_MISSING = "required_category_missing"
     REQUIRED_CATEGORY_UNKNOWN = "required_category_unknown"
     ASSET_CROSS_TENANT = "asset_cross_tenant"

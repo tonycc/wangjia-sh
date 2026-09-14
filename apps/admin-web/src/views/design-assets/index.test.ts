@@ -41,6 +41,8 @@ const createdAsset = {
   code: "DA-0123456789ABCDEF0123456789ABCDEF",
   name: "休闲椅",
   semantic_category: "chair",
+  applicable_room_type_codes: ["dining"],
+  classification_editable: true,
   asset_kind: "furniture",
   status: "draft",
   quality_status: "pending",
@@ -84,6 +86,10 @@ describe("DesignAssetList", () => {
     clientMocks.getDesignAssetSemanticCategories.mockResolvedValue({
       schema_version: "design-asset-semantic-categories-v2",
       layout_categories: ["sofa", "chair"],
+      room_types: [
+        { code: "living", label: "客厅" },
+        { code: "dining", label: "餐厅" },
+      ],
       categories: [
         {
           code: "sofa",
@@ -100,6 +106,15 @@ describe("DesignAssetList", () => {
           aliases: [],
           enabled: true,
           custom: false,
+          recommended_contexts: [
+            {
+              room_type_code: "dining",
+              room_type_label: "餐厅",
+              zone_type_code: null,
+              zone_type_label: null,
+              priority: 0,
+            },
+          ],
         },
       ],
     });
@@ -159,6 +174,7 @@ describe("DesignAssetList", () => {
     expect(clientMocks.createDesignAsset).toHaveBeenCalledWith({
       name: "休闲椅",
       semantic_category: "chair",
+      applicable_room_type_codes: ["dining"],
     });
     expect(clientMocks.createDesignAssetSourceUploadIntent).toHaveBeenCalledWith(
       "asset-1",
@@ -193,7 +209,11 @@ describe("DesignAssetList", () => {
     await vi.waitFor(() => expect(wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")).toBeDefined());
     await wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")!.trigger("click");
     await flushPromises();
-    await vi.waitFor(() => expect(clientMocks.createDesignAsset).toHaveBeenCalledWith({ name: "休闲椅", semantic_category: "chair" }));
+    await vi.waitFor(() => expect(clientMocks.createDesignAsset).toHaveBeenCalledWith({
+      name: "休闲椅",
+      semantic_category: "chair",
+      applicable_room_type_codes: ["dining"],
+    }));
     await flushPromises();
     wrapper.unmount();
   });
@@ -240,7 +260,11 @@ describe("DesignAssetList", () => {
     await source.trigger("change");
     await vi.waitFor(() => expect(wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")).toBeDefined());
     await wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")!.trigger("click");
-    await vi.waitFor(() => expect(clientMocks.createDesignAsset).toHaveBeenCalledWith({ name: "自定义资产", semantic_category: "custom" }));
+    await vi.waitFor(() => expect(clientMocks.createDesignAsset).toHaveBeenCalledWith({
+      name: "自定义资产",
+      semantic_category: "custom",
+      applicable_room_type_codes: [],
+    }));
     await flushPromises();
     wrapper.unmount();
   });

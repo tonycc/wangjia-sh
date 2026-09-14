@@ -26,6 +26,7 @@ from app.domains.design_assets.artifact_profiles import (
     DERIVATION_PROFILE_VERSION,
     derivation_profile_hash,
 )
+from app.domains.design_assets.category_registry import ROOM_TYPE_BY_CODE
 from app.domains.design_assets.models import (
     DesignAsset,
     DesignAssetArtifact,
@@ -299,6 +300,9 @@ class DesignAssetOperationsService:
                 "DESIGN_ASSET_SEMANTIC_CATEGORY_INVALID",
                 "请选择受支持的语义类别",
             ) from error
+        applicable_room_type_codes = self._normalize_applicable_room_type_codes(
+            data.applicable_room_type_codes
+        )
         version_id = str(uuid4())
         asset_uuid = uuid4()
         asset_id = str(asset_uuid)
@@ -308,6 +312,7 @@ class DesignAssetOperationsService:
             code=self._generate_asset_code(tenant_id),
             name=data.name,
             semantic_category=semantic_category,
+            applicable_room_type_codes_json=applicable_room_type_codes,
             asset_kind=C.ASSET_KIND_FURNITURE,
             content_version="v1",
             status=C.ASSET_STATUS_DRAFT,
@@ -372,11 +377,10 @@ class DesignAssetOperationsService:
         actor_id: str,
     ) -> DesignAssetOperationsDetail:
         asset = self._asset(tenant_id, asset_id)
-        if data.name is not None:
-            asset.name = data.name
+        semantic_category = asset.semantic_category
         if data.semantic_category is not None:
             try:
-                asset.semantic_category = normalize_semantic_category(
+                semantic_category = normalize_semantic_category(
                     self.db, tenant_id, data.semantic_category
                 )
             except ValueError as error:
@@ -384,6 +388,25 @@ class DesignAssetOperationsService:
                     "DESIGN_ASSET_SEMANTIC_CATEGORY_INVALID",
                     "请选择受支持的语义类别",
                 ) from error
+        applicable_room_type_codes = list(asset.applicable_room_type_codes_json or [])
+        if data.applicable_room_type_codes is not None:
+            applicable_room_type_codes = self._normalize_applicable_room_type_codes(
+                data.applicable_room_type_codes
+            )
+        classification_changed = (
+            semantic_category != asset.semantic_category
+            or applicable_room_type_codes != list(asset.applicable_room_type_codes_json or [])
+        )
+        if classification_changed and not self._classification_editable(asset):
+            raise AssetOperationsError(
+                "DESIGN_ASSET_CLASSIFICATION_LOCKED",
+                "源模型入库并开始派生后，物品类别和适用空间不可直接修改；请新建设计资产后重新派生审核",
+                409,
+            )
+        if data.name is not None:
+            asset.name = data.name
+        asset.semantic_category = semantic_category
+        asset.applicable_room_type_codes_json = applicable_room_type_codes
         asset.updated_by = actor_id
         if data.style_template_ids is not None:
             self._replace_style_bindings(
@@ -448,6 +471,27 @@ class DesignAssetOperationsService:
             .order_by(DesignAssetStyleBinding.priority, DesignAssetStyleBinding.created_at)
         ).all()
         return [row.style_template_id for row in rows]
+
+    @staticmethod
+    def _normalize_applicable_room_type_codes(values: list[str]) -> list[str]:
+        requested = list(
+            dict.fromkeys(str(value).strip().lower() for value in values if str(value).strip())
+        )
+        invalid = [code for code in requested if code not in ROOM_TYPE_BY_CODE]
+        if invalid:
+            raise AssetOperationsError(
+                "DESIGN_ASSET_ROOM_TYPE_INVALID",
+                f"不支持的适用空间：{', '.join(invalid)}",
+            )
+        return requested
+
+    def _classification_editable(self, asset: DesignAsset) -> bool:
+        if asset.status != C.ASSET_STATUS_DRAFT:
+            return False
+        version = self._projected_version(asset)
+        if version is None:
+            return True
+        return not self._source_ready(version) and not self._derivation_jobs(version)
 
     def create_version(
         self,
@@ -1144,6 +1188,12 @@ class DesignAssetOperationsService:
             code=asset.code,
             name=asset.name,
             semantic_category=asset.semantic_category,
+            applicable_room_type_codes=list(asset.applicable_room_type_codes_json or []),
+            classification_editable=(
+                asset.status == C.ASSET_STATUS_DRAFT
+                and not readiness["source_ready"]
+                and not jobs
+            ),
             asset_kind=asset.asset_kind,
             status=asset.status,
             active_content_version=(

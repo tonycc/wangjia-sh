@@ -25,6 +25,9 @@ class DesignAsset(TenantScopedBase):
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     semantic_category: Mapped[str] = mapped_column(String(64), nullable=False)
+    applicable_room_type_codes_json: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list
+    )
     asset_kind: Mapped[str] = mapped_column(String(32), nullable=False)
     content_version: Mapped[str] = mapped_column(String(64), nullable=False)
     active_version_id: Mapped[str | None] = mapped_column(
@@ -55,6 +58,10 @@ class DesignAsset(TenantScopedBase):
         Index("ix_design_assets_tenant_status", "tenant_id", "status"),
     )
 
+    @property
+    def applicable_room_type_codes(self) -> list[str]:
+        return [str(code) for code in (self.applicable_room_type_codes_json or [])]
+
 
 class DesignAssetSemanticCategory(TenantScopedBase):
     """Customizable semantic category catalog (global rows use tenant_id='*').
@@ -83,8 +90,8 @@ class DesignAssetSemanticCategory(TenantScopedBase):
 class DesignAssetStyleBinding(TenantScopedBase):
     """Many-to-many binding between a design asset and style templates.
 
-    Metadata-only: affects candidate ranking in scene matching, never bypasses
-    category/size/quality gates. Unbound assets act as generic fallback.
+    Metadata-only: acts as a style applicability gate in scene matching, never
+    bypasses category/room/size/quality gates. Unbound assets act as generic fallback.
     """
 
     __tablename__ = "design_asset_style_bindings"

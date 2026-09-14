@@ -64,6 +64,7 @@ def _asset(
     *,
     height: float = 500,
     default_orientation_deg: float = 0,
+    applicable_room_type_codes: tuple[str, ...] = (),
 ) -> ReadyDesignAsset:
     lod = _lod()
     return ReadyDesignAsset(
@@ -77,6 +78,7 @@ def _asset(
         default_orientation_deg=default_orientation_deg,
         preview_lod=lod,
         render_lod=lod,
+        applicable_room_type_codes=applicable_room_type_codes,
     )
 
 
@@ -173,6 +175,139 @@ def test_explicit_asset_id_is_rejected_when_category_is_incompatible() -> None:
     )
     assert binding.status == "unresolved"
     assert binding.reason_code == "asset_category_mismatch"
+
+
+def test_room_applicability_filters_candidates_and_keeps_generic_fallback() -> None:
+    bedroom_only = _asset(
+        "asset-bedroom",
+        "sofa-bedroom",
+        "sofa",
+        2200,
+        900,
+        applicable_room_type_codes=("bedroom",),
+    )
+    generic = _asset("asset-generic", "sofa-generic", "sofa", 2200, 900)
+
+    binding = resolve_slot_binding(
+        slot_id="living:primary:0",
+        name="沙发",
+        role="primary",
+        asset_id=None,
+        required_category="sofa",
+        width_mm=2200,
+        depth_mm=900,
+        height_mm=800,
+        room_type="客厅",
+        ready_assets=[bedroom_only, generic],
+        context=_no_style_context(),
+    )
+
+    assert binding.status == "resolved"
+    assert binding.design_asset_id == generic.id
+
+
+def test_explicit_asset_id_rejects_room_mismatch() -> None:
+    bedroom_only = _asset(
+        "asset-bedroom",
+        "sofa-bedroom",
+        "sofa",
+        2200,
+        900,
+        applicable_room_type_codes=("bedroom",),
+    )
+
+    binding = resolve_slot_binding(
+        slot_id="living:primary:0",
+        name="沙发",
+        role="primary",
+        asset_id=bedroom_only.id,
+        required_category="sofa",
+        width_mm=2200,
+        depth_mm=900,
+        height_mm=800,
+        room_type="living_room",
+        ready_assets=[bedroom_only],
+        context=_no_style_context(),
+    )
+
+    assert binding.status == "unresolved"
+    assert binding.reason_code == "asset_room_mismatch"
+
+
+def test_selected_style_excludes_assets_bound_only_to_another_style() -> None:
+    style_b = replace(
+        _asset("asset-style-b", "sofa-style-b", "sofa", 2200, 900),
+        style_template_ids=("style-b",),
+    )
+    generic = _asset("asset-generic", "sofa-generic", "sofa", 2200, 900)
+    context = replace(_no_style_context(), style_template_id="style-a")
+
+    binding = resolve_slot_binding(
+        slot_id="living:primary:0",
+        name="沙发",
+        role="primary",
+        asset_id=None,
+        required_category="sofa",
+        width_mm=2200,
+        depth_mm=900,
+        height_mm=800,
+        room_type="living",
+        ready_assets=[style_b, generic],
+        context=context,
+    )
+
+    assert binding.status == "resolved"
+    assert binding.design_asset_id == generic.id
+
+
+def test_selected_style_without_exact_or_generic_candidate_is_unresolved() -> None:
+    style_b = replace(
+        _asset("asset-style-b", "sofa-style-b", "sofa", 2200, 900),
+        style_template_ids=("style-b",),
+    )
+    context = replace(_no_style_context(), style_template_id="style-a")
+
+    binding = resolve_slot_binding(
+        slot_id="living:primary:0",
+        name="沙发",
+        role="primary",
+        asset_id=None,
+        required_category="sofa",
+        width_mm=2200,
+        depth_mm=900,
+        height_mm=800,
+        room_type="living",
+        ready_assets=[style_b],
+        context=context,
+    )
+
+    assert binding.status == "unresolved"
+    assert binding.reason_code == "asset_no_candidate"
+
+
+def test_explicit_asset_id_rejects_style_mismatch() -> None:
+    style_b = replace(
+        _asset("asset-style-b", "sofa-style-b", "sofa", 2200, 900),
+        style_template_ids=("style-b",),
+    )
+    context = replace(_no_style_context(), style_template_id="style-a")
+
+    binding = resolve_slot_binding(
+        slot_id="living:primary:0",
+        name="沙发",
+        role="primary",
+        asset_id=style_b.id,
+        required_category="sofa",
+        width_mm=2200,
+        depth_mm=900,
+        height_mm=800,
+        room_type="living",
+        ready_assets=[style_b],
+        context=context,
+    )
+
+    assert binding.status == "unresolved"
+    assert binding.reason_code == "asset_style_mismatch"
 
 
 @pytest.mark.parametrize("required", ["dining_table", "dining_chair", "dining_set"])

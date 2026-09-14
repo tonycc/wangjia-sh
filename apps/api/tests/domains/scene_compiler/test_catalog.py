@@ -24,7 +24,8 @@ def db_session() -> Session:
 
 
 def test_ready_asset_picks_plan_2d_and_preview_lod2(db_session: Session) -> None:
-    seed_ready_asset(db_session, tenant_id=DEFAULT_TENANT_ID, with_optional=True)
+    row = seed_ready_asset(db_session, tenant_id=DEFAULT_TENANT_ID, with_optional=True)
+    row.applicable_room_type_codes_json = ["living", "living_dining"]
     ready = load_ready_design_assets(db_session, tenant_id=DEFAULT_TENANT_ID)
     assert len(ready) == 1
     asset = ready[0]
@@ -40,6 +41,7 @@ def test_ready_asset_picks_plan_2d_and_preview_lod2(db_session: Session) -> None
     assert asset.render_lod.id == asset.preview_lod.id
     assert asset.render_lod.uri == asset.preview_lod.uri
     assert "canonical" not in asset.render_lod.uri
+    assert asset.applicable_room_type_codes == ("living", "living_dining")
 
 
 def _installation_anchor(mode="wall", revision="review-1"):

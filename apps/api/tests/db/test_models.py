@@ -138,6 +138,7 @@ def test_render_002_identity_columns_are_declared() -> None:
     render_attempts = Base.metadata.tables["render_attempts"]
 
     for name in {
+        "applicable_room_type_codes_json",
         "canonical_frame_version",
         "source_to_canonical_matrix_json",
         "canonical_bounds_json",

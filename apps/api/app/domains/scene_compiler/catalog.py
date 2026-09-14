@@ -196,6 +196,9 @@ def load_ready_design_assets(
                 plan_2d=_ready_lod(plan_2d) if plan_2d else None,
                 derivation_job_id=canonical.derivation_job_id,
                 style_template_ids=style_bindings.get(asset.id, ()),
+                applicable_room_type_codes=tuple(
+                    str(code) for code in (asset.applicable_room_type_codes_json or [])
+                ),
                 installation_source=installation_source,
                 dining_metadata=(
                     deepcopy(version.anchor_json.get("dining_v1"))

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domains.design_assets import constants as C
+from app.domains.design_assets.category_registry import ROOM_TYPE_BY_CODE
 from app.domains.design_assets.integrity import (
     design_asset_integrity_issue,
 )
@@ -112,12 +113,24 @@ class DesignAssetCatalogService:
             raise DesignAssetActivationError(
                 "invalid_semantic_category", "unsupported semantic category"
             ) from error
+        applicable_room_type_codes = list(
+            dict.fromkeys(
+                str(value).strip().lower()
+                for value in data.applicable_room_type_codes
+                if str(value).strip()
+            )
+        )
+        if any(code not in ROOM_TYPE_BY_CODE for code in applicable_room_type_codes):
+            raise DesignAssetActivationError(
+                "invalid_room_type", "unsupported applicable room type"
+            )
         asset = DesignAsset(
             id=str(uuid4()),
             tenant_id=tenant_id,
             code=data.code,
             name=data.name,
             semantic_category=semantic_category,
+            applicable_room_type_codes_json=applicable_room_type_codes,
             asset_kind=data.asset_kind,
             content_version=data.content_version,
             status=C.ASSET_STATUS_DRAFT,

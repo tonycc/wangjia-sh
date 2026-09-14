@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.domains.design_assets.category_registry import (
     CATEGORY_REGISTRY_VERSION,
     ROOM_TYPE_BY_CODE,
+    ROOM_TYPES,
     SPATIAL_VOCABULARY_VERSION,
     ZONE_TYPE_BY_CODE,
     normalize_registry_category,
@@ -192,5 +193,6 @@ def semantic_category_catalog_document(db: Session, tenant_id: str) -> dict[str,
     return {
         "schema_version": SEMANTIC_CATEGORY_CATALOG_VERSION,
         "layout_categories": list(LAYOUT_CATEGORIES),
+        "room_types": [{"code": item.code, "label": item.label} for item in ROOM_TYPES],
         "categories": categories,
     }

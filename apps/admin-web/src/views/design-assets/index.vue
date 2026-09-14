@@ -143,6 +143,21 @@
             </span>
           </template>
         </el-table-column>
+        <el-table-column label="适用空间" min-width="150">
+          <template #default="{ row }">
+            <div class="style-cell">
+              <el-tag
+                v-for="label in roomLabelsFor(row)"
+                :key="label"
+                size="small"
+                effect="plain"
+              >
+                {{ label }}
+              </el-tag>
+              <span v-if="!roomLabelsFor(row).length" class="muted">全部空间</span>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="适用风格">
           <template #default="{ row }">
             <div class="style-cell">
@@ -316,6 +331,26 @@
             />
           </el-select>
         </el-form-item>
+        <el-form-item label="适用空间">
+          <el-select
+            v-model="form.applicable_room_type_codes"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="不选择则适用于全部空间"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="item in roomTypeOptions"
+              :key="item.code"
+              :label="item.label"
+              :value="item.code"
+            />
+          </el-select>
+          <p class="field-hint">
+            已按物品类别带入推荐空间，可继续调整；源模型入库并开始派生后将锁定。
+          </p>
+        </el-form-item>
         <p class="derived-field-hint">
           资产编码由系统自动生成；长、宽、高将在源模型转换后自动识别，无需手工填写。
         </p>
@@ -369,6 +404,7 @@ import {
   uploadDesignAssetSourceFile,
   type CreateDesignAssetRequest,
   type DesignAsset,
+  type DesignAssetRoomType,
   type DesignAssetSemanticCategory,
   type StyleTemplateOption,
 } from "../../api/client";
@@ -393,6 +429,7 @@ const router = useRouter();
 const identity = useIdentityStore();
 const assets = ref<DesignAsset[]>([]);
 const semanticCategories = ref<DesignAssetSemanticCategory[]>([]);
+const roomTypes = ref<DesignAssetRoomType[]>([]);
 const categoryCatalogReady = ref(false);
 const styleTemplates = ref<StyleTemplateOption[]>([]);
 const loading = ref(false);
@@ -440,6 +477,7 @@ const completedStatuses = ["awaiting_review", "succeeded", "completed"];
 const form = ref<CreateDesignAssetRequest>({
   name: "",
   semantic_category: "",
+  applicable_room_type_codes: [],
 });
 
 const canWrite = computed(() => identity.hasPermission("design_asset:write"));
@@ -448,17 +486,8 @@ const canPublish = computed(() => identity.hasPermission("design_asset:publish")
 const enabledCategories = computed(() =>
   semanticCategories.value.filter((item) => item.enabled),
 );
-const recommendedRoomOptions = computed(() => {
-  const options = new Map<string, string>();
-  for (const category of enabledCategories.value) {
-    for (const context of category.recommended_contexts ?? []) {
-      options.set(context.room_type_code, context.room_type_label);
-    }
-  }
-  return [...options.entries()]
-    .map(([code, label]) => ({ code, label }))
-    .sort((left, right) => left.label.localeCompare(right.label));
-});
+const roomTypeOptions = computed(() => roomTypes.value);
+const recommendedRoomOptions = roomTypeOptions;
 const recommendedZoneOptions = computed(() => {
   const options = new Map<string, string>();
   for (const category of enabledCategories.value) {
@@ -543,6 +572,14 @@ function matchesStyle(item: DesignAsset) {
 const styleTemplateMap = computed(
   () => new Map(styleTemplates.value.map((t) => [t.id, t.name])),
 );
+const roomTypeMap = computed(
+  () => new Map(roomTypes.value.map((item) => [item.code, item.label])),
+);
+function roomLabelsFor(item: DesignAsset): string[] {
+  return (item.applicable_room_type_codes ?? []).map(
+    (code) => roomTypeMap.value.get(code) ?? code,
+  );
+}
 function styleLabelsFor(item: DesignAsset): string[] {
   return (item.style_template_ids ?? []).map(
     (id) => styleTemplateMap.value.get(id) ?? id,
@@ -645,6 +682,7 @@ function resetCreateForm() {
   form.value = {
     name: "",
     semantic_category: "",
+    applicable_room_type_codes: [],
   };
   sourceFile.value = null;
   sourceFileChecking.value = false;
@@ -663,6 +701,16 @@ watch(roomLookup, (roomCode) => {
   }
   if (!roomCode) zoneLookup.value = "";
 });
+
+watch(
+  () => form.value.semantic_category,
+  (categoryCode) => {
+    const selected = enabledCategories.value.find((item) => item.code === categoryCode);
+    form.value.applicable_room_type_codes = [
+      ...new Set((selected?.recommended_contexts ?? []).map((item) => item.room_type_code)),
+    ];
+  },
+);
 
 function validateCreateForm(): File | null {
   if (!canWrite.value) {
@@ -702,12 +750,14 @@ async function load() {
     assets.value = assetRows;
     currentPage.value = 1;
     semanticCategories.value = categoryCatalog.categories;
+    roomTypes.value = categoryCatalog.room_types ?? [];
     categoryCatalogReady.value = true;
     styleTemplates.value = styles;
     errorMessage.value = "";
   } catch (error) {
     errorMessage.value = getErrorMessage(error, "设计资产加载失败");
     semanticCategories.value = [];
+    roomTypes.value = [];
   } finally {
     loading.value = false;
   }
@@ -780,6 +830,7 @@ async function createAsset() {
     createdAsset = await createDesignAsset({
       name: form.value.name.trim(),
       semantic_category: form.value.semantic_category,
+      applicable_room_type_codes: form.value.applicable_room_type_codes,
     });
     if (!createdAsset.version) throw new Error("资产版本创建失败");
 

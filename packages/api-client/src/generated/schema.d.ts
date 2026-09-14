@@ -3303,7 +3303,7 @@ export interface components {
             preview_lod2?: components["schemas"]["LodBinding"] | null;
             /**
              * Match Rule Version
-             * @default scene-asset-match-v7
+             * @default scene-asset-match-v9
              */
             match_rule_version: string;
             /** Derivation Job Id */
@@ -3315,6 +3315,8 @@ export interface components {
             name: string;
             /** Semantic Category */
             semantic_category: string;
+            /** Applicable Room Type Codes */
+            applicable_room_type_codes?: string[];
             /**
              * Default Orientation Deg
              * @default 0
@@ -3402,6 +3404,13 @@ export interface components {
             name: string;
             /** Semantic Category */
             semantic_category: string;
+            /** Applicable Room Type Codes */
+            applicable_room_type_codes?: string[];
+            /**
+             * Classification Editable
+             * @default false
+             */
+            classification_editable: boolean;
             /** Asset Kind */
             asset_kind: string;
             /** Status */
@@ -3455,6 +3464,13 @@ export interface components {
             name: string;
             /** Semantic Category */
             semantic_category: string;
+            /** Applicable Room Type Codes */
+            applicable_room_type_codes?: string[];
+            /**
+             * Classification Editable
+             * @default false
+             */
+            classification_editable: boolean;
             /** Asset Kind */
             asset_kind: string;
             /** Status */
@@ -3525,6 +3541,13 @@ export interface components {
             /** Policy Version */
             policy_version?: string | null;
         };
+        /** DesignAssetRoomTypeView */
+        DesignAssetRoomTypeView: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+        };
         /** DesignAssetSemanticCategoryCatalogView */
         DesignAssetSemanticCategoryCatalogView: {
             /**
@@ -3534,6 +3557,8 @@ export interface components {
             schema_version: "design-asset-semantic-categories-v2";
             /** Layout Categories */
             layout_categories?: string[];
+            /** Room Types */
+            room_types?: components["schemas"]["DesignAssetRoomTypeView"][];
             /** Categories */
             categories: components["schemas"]["DesignAssetSemanticCategoryView"][];
         };
@@ -3676,6 +3701,8 @@ export interface components {
             name?: string | null;
             /** Semantic Category */
             semantic_category?: string | null;
+            /** Applicable Room Type Codes */
+            applicable_room_type_codes?: string[] | null;
             /** Style Template Ids */
             style_template_ids?: string[] | null;
         };
@@ -4536,7 +4563,7 @@ export interface components {
             geometry_rules_version: string;
             /**
              * Asset Match Rules Version
-             * @default scene-asset-match-v7
+             * @default scene-asset-match-v9
              */
             asset_match_rules_version: string;
             /**

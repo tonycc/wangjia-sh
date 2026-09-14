@@ -1034,6 +1034,8 @@ export interface DesignAsset {
   code: string;
   name: string;
   semantic_category: string;
+  applicable_room_type_codes: string[];
+  classification_editable: boolean;
   asset_kind: string;
   status: string;
   active_content_version?: string | null;
@@ -1058,12 +1060,14 @@ export interface DesignAsset {
 export interface UpdateDesignAssetRequest {
   name?: string;
   semantic_category?: string;
+  applicable_room_type_codes?: string[];
   style_template_ids?: string[];
 }
 
 export interface CreateDesignAssetRequest {
   name: string;
   semantic_category: string;
+  applicable_room_type_codes?: string[];
   default_orientation_deg?: number;
   license_name?: string | null;
   license_source_url?: string | null;
@@ -1099,7 +1103,13 @@ export interface DesignAssetRecommendedContext {
 export interface DesignAssetSemanticCategoryCatalog {
   schema_version: "design-asset-semantic-categories-v2";
   layout_categories: string[];
+  room_types: DesignAssetRoomType[];
   categories: DesignAssetSemanticCategory[];
+}
+
+export interface DesignAssetRoomType {
+  code: string;
+  label: string;
 }
 
 export interface CreateSemanticCategoryRequest {

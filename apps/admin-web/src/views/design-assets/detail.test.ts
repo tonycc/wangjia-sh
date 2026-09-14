@@ -1,4 +1,4 @@
-import ElementPlus from "element-plus";
+import ElementPlus, { ElSelect } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,8 +11,11 @@ const routeMock = vi.hoisted(() => ({
 }));
 const clientMocks = vi.hoisted(() => ({
   getDesignAsset: vi.fn(),
+  getDesignAssetSemanticCategories: vi.fn(),
+  listStyleTemplateOptions: vi.fn(),
   retryDesignAssetDerivationJob: vi.fn(),
   reviewDesignAsset: vi.fn(),
+  updateDesignAsset: vi.fn(),
 }));
 
 vi.mock("vue-router", () => ({
@@ -29,9 +32,12 @@ vi.mock("../../api/client", async () => {
   return {
     ...actual,
     getDesignAsset: clientMocks.getDesignAsset,
+    getDesignAssetSemanticCategories: clientMocks.getDesignAssetSemanticCategories,
     getErrorMessage: (error: unknown) => (error instanceof Error ? error.message : "error"),
+    listStyleTemplateOptions: clientMocks.listStyleTemplateOptions,
     retryDesignAssetDerivationJob: clientMocks.retryDesignAssetDerivationJob,
     reviewDesignAsset: clientMocks.reviewDesignAsset,
+    updateDesignAsset: clientMocks.updateDesignAsset,
   };
 });
 
@@ -58,6 +64,8 @@ const asset: DesignAsset = {
   code: "CHAIR-001",
   name: "测试椅子",
   semantic_category: "chair",
+  applicable_room_type_codes: ["dining"],
+  classification_editable: false,
   asset_kind: "model",
   status: "draft",
   working_content_version: "v1",
@@ -219,6 +227,33 @@ describe("design asset derivation detail", () => {
   beforeEach(() => {
     routeMock.query = {};
     clientMocks.getDesignAsset.mockReset().mockResolvedValue(asset);
+    clientMocks.getDesignAssetSemanticCategories.mockReset().mockResolvedValue({
+      schema_version: "design-asset-semantic-categories-v2",
+      layout_categories: ["chair", "sofa"],
+      room_types: [
+        { code: "living", label: "客厅" },
+        { code: "dining", label: "餐厅" },
+      ],
+      categories: [
+        {
+          code: "chair",
+          label: "椅子",
+          layout_category: "chair",
+          aliases: [],
+          enabled: true,
+          custom: false,
+        },
+        {
+          code: "sofa",
+          label: "沙发",
+          layout_category: "sofa",
+          aliases: [],
+          enabled: true,
+          custom: false,
+        },
+      ],
+    });
+    clientMocks.listStyleTemplateOptions.mockReset().mockResolvedValue([]);
     clientMocks.retryDesignAssetDerivationJob.mockReset().mockResolvedValue({
       ...failedJob,
       status: "queued",
@@ -236,6 +271,43 @@ describe("design asset derivation detail", () => {
         status: "active",
         quality_status: "passed",
       },
+    });
+    clientMocks.updateDesignAsset.mockReset().mockImplementation(
+      (_assetId: string, patch: Partial<DesignAsset>) => Promise.resolve({ ...asset, ...patch }),
+    );
+  });
+
+  it("shows persisted room applicability and edits classification only before upload", async () => {
+    clientMocks.getDesignAsset.mockResolvedValue({
+      ...asset,
+      source_ready: false,
+      classification_editable: true,
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("椅子");
+    expect(wrapper.text()).toContain("餐厅");
+    const editButton = wrapper.findAll("button").find((button) => button.text().trim() === "编辑");
+    expect(editButton).toBeDefined();
+    await editButton?.trigger("click");
+    await flushPromises();
+
+    const categorySelect = wrapper.findAllComponents(ElSelect).find(
+      (item) => item.attributes("data-field") === "classification-category",
+    );
+    const roomSelect = wrapper.findAllComponents(ElSelect).find(
+      (item) => item.attributes("data-field") === "classification-rooms",
+    );
+    categorySelect?.vm.$emit("update:modelValue", "sofa");
+    roomSelect?.vm.$emit("update:modelValue", ["living"]);
+    await flushPromises();
+    await wrapper.get('[data-action="save-classification"]').trigger("click");
+    await flushPromises();
+
+    expect(clientMocks.updateDesignAsset).toHaveBeenCalledWith("asset-1", {
+      semantic_category: "sofa",
+      applicable_room_type_codes: ["living"],
     });
   });
 
