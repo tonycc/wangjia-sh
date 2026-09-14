@@ -7,6 +7,7 @@ import { useIdentityStore } from "../../stores/identity";
 import { useQuantityStore } from "../../stores/quantity";
 import type { OperationVersionProgress } from "../../quantity/quantity.types";
 import VersionCompare from "./VersionCompare.vue";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const props = defineProps<{ sheetId: string }>();
 const store = useQuantityStore();
@@ -41,6 +42,12 @@ const displayedRows = computed(() =>
     (row) => statusFilter.value === "all" || row.operation.status === statusFilter.value,
   ),
 );
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedRows,
+} = useLocalPagination(displayedRows, [statusFilter]);
 
 function statusCount(key: string): number {
   if (key === "all") return versionRows.value.length;
@@ -189,7 +196,7 @@ watch(() => props.sheetId, () => void load());
       />
       <el-table
         v-loading="store.detailLoading"
-        :data="displayedRows"
+        :data="pagedRows"
         class="data-table"
         empty-text="暂无运营版本"
         size="small"
@@ -271,6 +278,18 @@ watch(() => props.sheetId, () => void load());
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 个版本</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </section>
 
     <el-dialog

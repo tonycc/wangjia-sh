@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { useIdentityStore } from "../../stores/identity";
 import { useQuantityStore } from "../../stores/quantity";
 import type { QuantitySheetListItem } from "../../quantity/quantity.types";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const store = useQuantityStore();
 const identity = useIdentityStore();
@@ -30,6 +31,12 @@ const displayedSheets = computed<QuantitySheetListItem[]>(() => {
     return matchStatus && matchPending;
   });
 });
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedSheets,
+} = useLocalPagination(displayedSheets, [keyword, statusFilter, pendingOnly]);
 
 function statusCount(key: string): number {
   if (key === "all") return store.sheets.length;
@@ -122,7 +129,7 @@ onMounted(search);
     <section class="content-panel">
       <el-table
         v-loading="store.listLoading"
-        :data="displayedSheets"
+        :data="pagedSheets"
         class="data-table"
         empty-text="暂无算量单"
         size="small"
@@ -192,6 +199,18 @@ onMounted(search);
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 条</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </section>
   </div>
 </template>

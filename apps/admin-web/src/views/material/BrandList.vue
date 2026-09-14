@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { computed, ref, onMounted } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useMaterialStore } from "../../stores/material";
 import { getErrorMessage } from "../../api/client";
 import type { BrandItem } from "../../api/material";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const store = useMaterialStore();
 const errorMsg = ref("");
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedBrands,
+} = useLocalPagination(computed(() => store.brands));
 
 // Dialog state
 const dialogVisible = ref(false);
@@ -109,7 +116,7 @@ onMounted(async () => {
       <div class="panel-actions">
         <el-button type="primary" @click="openCreate">新建品牌</el-button>
       </div>
-      <el-table :data="store.brands" v-loading="store.brandsLoading" class="data-table" empty-text="暂无品牌" style="width: 100%">
+      <el-table :data="pagedBrands" v-loading="store.brandsLoading" class="data-table" empty-text="暂无品牌" style="width: 100%">
         <el-table-column label="品牌编号" width="140">
           <template #default="{ row }">
             <span class="code-text">{{ row.code }}</span>
@@ -133,6 +140,18 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 个品牌</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </div>
 
     <!-- Create / Edit Dialog -->

@@ -87,7 +87,7 @@
 
     <section class="content-panel">
       <el-table
-        :data="filteredAssets"
+        :data="pagedAssets"
         v-loading="loading"
         class="data-table"
         :empty-text="hasActiveFilters ? '没有找到匹配当前筛选条件的设计资产' : '暂无设计资产'"
@@ -211,15 +211,28 @@
             ? `筛选结果 ${filteredAssets.length} 条 · 全部资产 ${assets.length} 条`
             : `共 ${assets.length} 条 · 按更新时间倒序` }}
         </span>
-        <el-button
-          v-if="hasActiveFilters"
-          link
-          type="primary"
-          size="small"
-          @click="resetFilters"
-        >
-          清空筛选条件
-        </el-button>
+        <div class="table-footer-actions">
+          <el-button
+            v-if="hasActiveFilters"
+            link
+            type="primary"
+            size="small"
+            @click="resetFilters"
+          >
+            清空筛选条件
+          </el-button>
+          <el-pagination
+            v-if="filteredAssets.length > 0"
+            v-model:current-page="currentPage"
+            v-model:page-size="pageSize"
+            class="design-asset-pagination"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="filteredAssets.length"
+            background
+            layout="total, sizes, prev, pager, next"
+            size="small"
+          />
+        </div>
       </div>
     </section>
 
@@ -397,6 +410,8 @@ const category = ref("");
 const derivationFilter = ref("");
 const statusFilter = ref("");
 const styleFilter = ref("");
+const currentPage = ref(1);
+const pageSize = ref(20);
 const createVisible = ref(false);
 const sourceFile = ref<File | null>(null);
 let sourceFileCheckSequence = 0;
@@ -507,6 +522,10 @@ const filteredAssets = computed(() => {
     .slice()
     .sort((left, right) => right.updated_at.localeCompare(left.updated_at));
 });
+const pagedAssets = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return filteredAssets.value.slice(start, start + pageSize.value);
+});
 const hasActiveFilters = computed(
   () => Boolean(
     keyword.value.trim() || category.value || derivationFilter.value
@@ -562,6 +581,21 @@ function resetFilters() {
   statusFilter.value = "";
   styleFilter.value = "";
 }
+
+watch(
+  [keyword, category, derivationFilter, statusFilter, styleFilter, pageSize],
+  () => {
+    currentPage.value = 1;
+  },
+);
+
+watch(
+  () => filteredAssets.value.length,
+  (total) => {
+    const maxPage = Math.max(1, Math.ceil(total / pageSize.value));
+    if (currentPage.value > maxPage) currentPage.value = maxPage;
+  },
+);
 
 function viewAllCategories() {
   categoryLookupKeyword.value = "";
@@ -666,6 +700,7 @@ async function load() {
       listStyleTemplateOptions().catch(() => [] as StyleTemplateOption[]),
     ]);
     assets.value = assetRows;
+    currentPage.value = 1;
     semanticCategories.value = categoryCatalog.categories;
     categoryCatalogReady.value = true;
     styleTemplates.value = styles;
@@ -768,6 +803,7 @@ async function createAsset() {
       intent.id,
     );
     assets.value = [completedAsset, ...assets.value.filter((item) => item.id !== completedAsset.id)];
+    currentPage.value = 1;
     createVisible.value = false;
     await router.push(`/admin/design-assets/${completedAsset.id}`);
   } catch (error) {
@@ -847,6 +883,14 @@ onMounted(load);
   align-items: center;
   justify-content: space-between;
   gap: var(--spacing-card);
+}
+
+.table-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-card);
+  min-width: 0;
 }
 
 .form-error,

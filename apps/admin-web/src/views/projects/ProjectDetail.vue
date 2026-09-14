@@ -3,12 +3,19 @@ import { computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useProjectStore } from "../../stores/project";
 import { useProjectProductStore } from "../../stores/projectProduct";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const props = defineProps<{ projectId: string }>();
 const router = useRouter();
 const store = useProjectStore();
 const productStore = useProjectProductStore();
 const pageError = computed(() => store.error || productStore.error);
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedProducts,
+} = useLocalPagination(computed(() => productStore.products));
 
 onMounted(() => Promise.all([
   store.loadProject(props.projectId),
@@ -57,7 +64,7 @@ function goProductLibrary() {
           <span class="product-count">共 {{ productStore.products.length }} 个产品</span>
         </div>
         <el-table
-          :data="productStore.products"
+          :data="pagedProducts"
           v-loading="productStore.productsLoading"
           class="data-table"
           empty-text="暂无项目产品"
@@ -84,6 +91,18 @@ function goProductLibrary() {
             </template>
           </el-table-column>
         </el-table>
+        <div v-if="total > 0" class="table-footer">
+          <span class="footer-total">共 {{ total }} 个产品</span>
+          <el-pagination
+            v-model:current-page="currentPage"
+            v-model:page-size="pageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="total"
+            background
+            layout="total, sizes, prev, pager, next"
+            size="small"
+          />
+        </div>
       </div>
     </template>
   </div>

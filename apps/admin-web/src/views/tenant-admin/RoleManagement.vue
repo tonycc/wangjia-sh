@@ -13,6 +13,7 @@ import {
   type PermissionInfo,
 } from "../../api/client";
 import RoleFormDialog from "../../components/identity/RoleFormDialog.vue";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const identity = useIdentityStore();
 const roles = ref<RoleItem[]>([]);
@@ -29,6 +30,12 @@ const submitting = ref(false);
 const dialogInitialName = ref("");
 const dialogInitialDescription = ref("");
 const dialogInitialPermissions = ref<string[]>([]);
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedRoles,
+} = useLocalPagination(roles);
 
 async function load() {
   const tid = identity.tenantId;
@@ -155,7 +162,7 @@ onMounted(load);
       <div class="panel-actions">
         <el-button type="primary" @click="openCreate">新建角色</el-button>
       </div>
-      <el-table :data="roles" v-loading="loading" class="data-table" empty-text="暂无角色" style="width: 100%">
+      <el-table :data="pagedRoles" v-loading="loading" class="data-table" empty-text="暂无角色" style="width: 100%">
         <el-table-column prop="name" label="角色名称" min-width="140" />
         <el-table-column prop="code" label="Code" width="160" />
         <el-table-column label="类型" width="100">
@@ -193,6 +200,18 @@ onMounted(load);
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 个角色</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </div>
 
     <RoleFormDialog

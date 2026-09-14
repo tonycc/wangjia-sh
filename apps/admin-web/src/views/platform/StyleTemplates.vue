@@ -11,6 +11,7 @@ import {
   type StyleTemplate,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const identity = useIdentityStore();
 const canManage = computed(() => identity.hasPermission("platform:style:manage"));
@@ -34,6 +35,12 @@ const filteredRows = computed(() =>
     return matchKeyword && matchEnabled;
   }),
 );
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedRows,
+} = useLocalPagination(filteredRows, [keyword, enabledFilter]);
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -379,7 +386,7 @@ onMounted(() => {
 
     <section class="content-panel">
       <el-table
-        :data="filteredRows"
+        :data="pagedRows"
         v-loading="loading"
         class="data-table"
         empty-text="暂无设计风格"
@@ -447,6 +454,18 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 条</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </section>
 
     <!-- 新建 -->

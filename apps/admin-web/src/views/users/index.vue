@@ -9,7 +9,7 @@
     </div>
 
     <div class="content-panel">
-      <el-table :data="filteredUsers" v-loading="loading" empty-text="暂无用户数据" class="data-table" style="width: 100%">
+      <el-table :data="pagedUsers" v-loading="loading" empty-text="暂无用户数据" class="data-table" style="width: 100%">
         <el-table-column label="用户 ID" width="150">
           <template #default="{ row }">
             <span class="code-text" :title="row.id">{{ (row.id || '').slice(0, 8) }}...{{ (row.id || '').slice(-4) }}</span>
@@ -41,7 +41,17 @@
       </el-table>
 
       <div class="table-footer">
-        <span class="footer-total">共 {{ filteredUsers.length }} 条</span>
+        <span class="footer-total">共 {{ total }} 条</span>
+        <el-pagination
+          v-if="total > 0"
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
       </div>
     </div>
   </section>
@@ -52,6 +62,7 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { getErrorMessage, listAdminUsers, type AdminUser } from "../../api/client";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const router = useRouter();
 const users = ref<AdminUser[]>([]);
@@ -66,6 +77,12 @@ const filteredUsers = computed(() => {
     [u.id, u.openid, u.phone ?? ""].some((f) => f.toLowerCase().includes(val)),
   );
 });
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedUsers,
+} = useLocalPagination(filteredUsers, [keyword]);
 
 function summarizeOpenid(openid: string): string {
   if (!openid) return "—";

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import type { ProductItem } from "../../api/material";
 import type { QuantityPart } from "../../api/quantity";
 import ProductPicker from "./ProductPicker.vue";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const props = defineProps<{
   parts: QuantityPart[];
@@ -16,6 +17,12 @@ const emit = defineEmits<{
 }>();
 
 const openPartId = ref<string | null>(null);
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedParts,
+} = useLocalPagination(computed(() => props.parts));
 
 function togglePopover(part: QuantityPart, visible: boolean) {
   openPartId.value = visible ? part.id : null;
@@ -44,7 +51,7 @@ function saveNotes(part: QuantityPart, value: string) {
 <template>
   <el-table
     class="data-table"
-    :data="props.parts"
+    :data="pagedParts"
     empty-text="暂无部品"
     size="small"
     style="width: 100%"
@@ -124,6 +131,18 @@ function saveNotes(part: QuantityPart, value: string) {
       </template>
     </el-table-column>
   </el-table>
+  <div v-if="total > 0" class="table-footer">
+    <span class="footer-total">共 {{ total }} 个部品</span>
+    <el-pagination
+      v-model:current-page="currentPage"
+      v-model:page-size="pageSize"
+      :page-sizes="[10, 20, 50, 100]"
+      :total="total"
+      background
+      layout="total, sizes, prev, pager, next"
+      size="small"
+    />
+  </div>
 </template>
 
 <style scoped>

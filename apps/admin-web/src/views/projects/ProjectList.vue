@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useIdentityStore } from "../../stores/identity";
 import { useProjectStore } from "../../stores/project";
 import type { Project } from "../../projects/project.types";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const router = useRouter();
 const route = useRoute();
@@ -27,6 +28,12 @@ const form = ref({
 });
 
 const canWrite = computed(() => identity.hasPermission("project:write"));
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedProjects,
+} = useLocalPagination(computed(() => store.projects), [searchKeyword]);
 
 function resetForm() {
   form.value = {
@@ -166,7 +173,7 @@ onMounted(async () => {
     </div>
 
     <div class="content-panel">
-      <el-table :data="store.projects" v-loading="store.listLoading" class="data-table" empty-text="暂无匹配项目" style="width: 100%">
+      <el-table :data="pagedProjects" v-loading="store.listLoading" class="data-table" empty-text="暂无匹配项目" style="width: 100%">
         <el-table-column prop="code" label="项目编号" width="210">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
         </el-table-column>
@@ -190,6 +197,18 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 条</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </div>
 
     <el-dialog v-model="dialogVisible" :title="dialogIsEdit ? '编辑项目' : '新建项目'" width="480px">

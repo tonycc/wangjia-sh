@@ -23,7 +23,7 @@
     <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" />
 
     <div class="content-panel">
-      <el-table v-loading="loading" :data="filteredStyles" empty-text="暂无设计风格">
+      <el-table v-loading="loading" :data="pagedStyles" empty-text="暂无设计风格">
         <el-table-column label="设计风格" min-width="200">
           <template #default="{ row }">
             <div class="style-cell">
@@ -58,6 +58,18 @@
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="styleTotal > 0" class="table-footer">
+        <span class="footer-total">共 {{ styleTotal }} 条</span>
+        <el-pagination
+          v-model:current-page="styleCurrentPage"
+          v-model:page-size="stylePageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="styleTotal"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </div>
 
     <el-dialog
@@ -117,7 +129,7 @@
         :closable="false"
         style="margin-bottom: 8px"
       />
-      <el-table v-loading="referenceLoading" :data="referenceAssets" empty-text="暂无风格参考图">
+      <el-table v-loading="referenceLoading" :data="pagedReferenceAssets" empty-text="暂无风格参考图">
         <el-table-column label="预览" width="120">
           <template #default="{ row }">
             <div class="preview-cell">
@@ -189,6 +201,18 @@
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="referenceTotal > 0" class="table-footer">
+        <span class="footer-total">共 {{ referenceTotal }} 张</span>
+        <el-pagination
+          v-model:current-page="referenceCurrentPage"
+          v-model:page-size="referencePageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="referenceTotal"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
       <template #footer>
         <el-button @click="referenceVisible = false">关闭</el-button>
       </template>
@@ -209,6 +233,7 @@ import {
   type StyleReferenceAsset,
   type StyleTemplate,
 } from "../../api/client";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const styles = ref<StyleTemplate[]>([]);
 const loading = ref(false);
@@ -277,6 +302,18 @@ const filteredStyles = computed(() => {
     return matchSearch && matchEnabled;
   });
 });
+const {
+  currentPage: styleCurrentPage,
+  pageSize: stylePageSize,
+  total: styleTotal,
+  pagedItems: pagedStyles,
+} = useLocalPagination(filteredStyles, [search, enabledFilter]);
+const {
+  currentPage: referenceCurrentPage,
+  pageSize: referencePageSize,
+  total: referenceTotal,
+  pagedItems: pagedReferenceAssets,
+} = useLocalPagination(referenceAssets);
 
 function getThumbBg(code: string): string {
   let hash = 0;

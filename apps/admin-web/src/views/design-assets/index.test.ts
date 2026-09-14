@@ -348,6 +348,29 @@ describe("DesignAssetList", () => {
     expect(names).toEqual(["新资产", "旧资产"]);
   });
 
+  it("paginates the sorted asset list", async () => {
+    clientMocks.listDesignAssets.mockResolvedValue(
+      Array.from({ length: 21 }, (_, index) => ({
+        ...createdAsset,
+        id: `asset-${index}`,
+        name: `资产 ${index}`,
+        updated_at: `2026-08-${String(index + 1).padStart(2, "0")}T00:00:00Z`,
+      })),
+    );
+
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find(".design-asset-pagination").exists()).toBe(true);
+    expect(wrapper.findAll(".asset-name")).toHaveLength(20);
+    expect(wrapper.find(".footer-total").text()).toContain("共 21 条");
+    expect(wrapper.text()).not.toContain("资产 0");
+
+    await wrapper.find(".btn-next").trigger("click");
+    expect(wrapper.findAll(".asset-name")).toHaveLength(1);
+    expect(wrapper.text()).toContain("资产 0");
+  });
+
   it("distinguishes filtered empty state and offers filter reset", async () => {
     clientMocks.listDesignAssets.mockResolvedValue([createdAsset]);
 

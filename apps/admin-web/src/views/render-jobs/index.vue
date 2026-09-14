@@ -43,7 +43,7 @@
     </div>
 
     <div class="content-panel">
-      <el-table :data="filteredJobs" v-loading="loading" empty-text="暂无渲染任务" class="data-table" style="width: 100%">
+      <el-table :data="pagedJobs" v-loading="loading" empty-text="暂无渲染任务" class="data-table" style="width: 100%">
         <el-table-column label="ID" width="110">
           <template #default="{ row }">
             <router-link class="code-text" :to="`/supply/admin/render-jobs/${row.id}`">
@@ -96,7 +96,17 @@
       </el-table>
 
       <div class="table-footer">
-        <span class="footer-total">共 {{ filteredJobs.length }} 条</span>
+        <span class="footer-total">共 {{ total }} 条</span>
+        <el-pagination
+          v-if="total > 0"
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
       </div>
     </div>
   </section>
@@ -111,6 +121,7 @@ import {
   type RenderJob,
   type RenderJobStatus,
 } from "../../api/client";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const router = useRouter();
 const jobs = ref<RenderJob[]>([]);
@@ -162,6 +173,15 @@ const filteredJobs = computed(() => {
       && matchStyle;
   });
 });
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedJobs,
+} = useLocalPagination(
+  filteredJobs,
+  [statusFilter, failedOnly, search, modelFilter, recipeFilter, roomFilter, structureTypeFilter, styleFilter],
+);
 
 const modelOptions = computed(() => sortedUnique(jobs.value.map(getModelLabel)));
 const recipeOptions = computed(() => sortedUnique(

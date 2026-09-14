@@ -10,6 +10,7 @@ import {
   type MemberInfo,
   type RoleItem,
 } from "../../api/client";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 type StatusFilter = "all" | "active" | "disabled";
 
@@ -71,6 +72,12 @@ const filteredMembers = computed(() => {
     return matchesStatus && matchesRole && matchesKeyword;
   });
 });
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedMembers,
+} = useLocalPagination(filteredMembers, [appliedKeyword, statusFilter, roleFilter]);
 
 async function load() {
   const tenantId = identity.tenantId;
@@ -272,7 +279,7 @@ onMounted(load);
         <el-button text :loading="loading" @click="load">刷新</el-button>
       </div>
       <el-table
-        :data="filteredMembers"
+        :data="pagedMembers"
         v-loading="loading"
         class="data-table"
         empty-text="暂无符合条件的用户"
@@ -344,6 +351,18 @@ onMounted(load);
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 位用户</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </section>
 
     <el-dialog v-model="createDialogVisible" title="新增用户" width="720px">

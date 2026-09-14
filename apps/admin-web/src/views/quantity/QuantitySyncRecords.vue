@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useQuantityStore } from "../../stores/quantity";
 import type { QuantitySyncRecord } from "../../quantity/quantity.types";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const store = useQuantityStore();
 const router = useRouter();
@@ -22,6 +23,12 @@ const displayedRecords = computed<QuantitySyncRecord[]>(() => {
     return matchStatus;
   });
 });
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedRecords,
+} = useLocalPagination(displayedRecords, [keyword, statusFilter]);
 
 function statusCount(key: string): number {
   if (key === "all") return store.syncRecords.length;
@@ -116,7 +123,7 @@ onMounted(search);
     <section class="content-panel">
       <el-table
         v-loading="store.syncRecordsLoading"
-        :data="displayedRecords"
+        :data="pagedRecords"
         class="data-table"
         empty-text="暂无同步记录"
         size="small"
@@ -189,6 +196,18 @@ onMounted(search);
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 条</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </section>
   </div>
 </template>

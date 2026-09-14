@@ -10,6 +10,7 @@ import {
   type SessionItem,
   type MemberInfo,
 } from "../../api/client";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const identity = useIdentityStore();
 
@@ -20,6 +21,12 @@ const errorMsg = ref("");
 const members = ref<MemberInfo[]>([]);
 const sessions = ref<SessionItem[]>([]);
 const selectedMemberId = ref("");
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedSessions,
+} = useLocalPagination(sessions, [selectedMemberId]);
 
 async function loadMembers() {
   const tid = identity.tenantId;
@@ -140,7 +147,7 @@ onMounted(() => {
     </div>
 
     <div class="content-panel">
-      <el-table :data="sessions" v-loading="loading" class="data-table" :empty-text="emptyText" style="width: 100%">
+      <el-table :data="pagedSessions" v-loading="loading" class="data-table" :empty-text="emptyText" style="width: 100%">
         <el-table-column label="用户" min-width="140">
           <template #default="{ row }">
             {{ findMemberName(selectedMemberId) }}
@@ -193,6 +200,18 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 条</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </div>
   </div>
 </template>

@@ -20,7 +20,7 @@
     </div>
 
     <div class="content-panel">
-      <el-table :data="filteredLeads" v-loading="loading" empty-text="暂无咨询线索" class="data-table" style="width: 100%">
+      <el-table :data="pagedLeads" v-loading="loading" empty-text="暂无咨询线索" class="data-table" style="width: 100%">
         <el-table-column label="手机号" width="130">
           <template #default="{ row }">
             <span class="sensitive-text">{{ maskPhone(row.phone) }}</span>
@@ -51,7 +51,17 @@
       </el-table>
 
       <div class="table-footer">
-        <span class="footer-total">共 {{ filteredLeads.length }} 条</span>
+        <span class="footer-total">共 {{ total }} 条</span>
+        <el-pagination
+          v-if="total > 0"
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
       </div>
     </div>
   </section>
@@ -67,6 +77,7 @@ import {
   type ConsultLead,
   type StyleTemplateOption,
 } from "../../api/client";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const router = useRouter();
 const leads = ref<ConsultLead[]>([]);
@@ -92,6 +103,12 @@ const filteredLeads = computed(() => {
     return matchStatus && matchSearch;
   });
 });
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedLeads,
+} = useLocalPagination(filteredLeads, [statusFilter, search]);
 
 function getStatusCount(statusKey: string): number {
   if (!statusKey) return leads.value.length;

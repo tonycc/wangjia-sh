@@ -4,6 +4,7 @@ import { ElMessageBox } from "element-plus";
 import { getErrorMessage } from "../../api/client";
 import type { MaterialTagGroupItem, MaterialTagItem } from "../../api/material";
 import { useMaterialStore } from "../../stores/material";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const store = useMaterialStore();
 const errorMsg = ref("");
@@ -32,6 +33,19 @@ const selectedGroup = computed(
     ?? store.tagGroups[0]
     ?? null,
 );
+const {
+  currentPage: groupPage,
+  pageSize: groupPageSize,
+  total: groupTotal,
+  pagedItems: pagedTagGroups,
+} = useLocalPagination(computed(() => store.tagGroups));
+const selectedTags = computed(() => selectedGroup.value?.tags ?? []);
+const {
+  currentPage: tagPage,
+  pageSize: tagPageSize,
+  total: tagTotal,
+  pagedItems: pagedTags,
+} = useLocalPagination(selectedTags, [selectedGroupId]);
 
 function ensureSelectedGroup() {
   if (store.tagGroups.some((group) => group.id === selectedGroupId.value)) return;
@@ -216,7 +230,7 @@ onMounted(async () => {
 
         <div class="group-list" v-loading="store.tagsLoading">
           <button
-            v-for="group in store.tagGroups"
+            v-for="group in pagedTagGroups"
             :key="group.id"
             class="group-row"
             :class="{ active: selectedGroup?.id === group.id }"
@@ -230,6 +244,17 @@ onMounted(async () => {
             <span>{{ group.tags.length }} 个标签</span>
           </button>
           <el-empty v-if="!store.tagsLoading && store.tagGroups.length === 0" description="暂无标签组" />
+          <div v-if="groupTotal > 0" class="local-pagination">
+            <el-pagination
+              v-model:current-page="groupPage"
+              v-model:page-size="groupPageSize"
+              :page-sizes="[10, 20, 50, 100]"
+              :total="groupTotal"
+              background
+              layout="total, sizes, prev, pager, next"
+              size="small"
+            />
+          </div>
         </div>
 
         <div v-if="selectedGroup" class="panel-foot-actions">
@@ -248,7 +273,7 @@ onMounted(async () => {
         </div>
 
         <el-table
-          :data="selectedGroup?.tags || []"
+          :data="pagedTags"
           v-loading="store.tagsLoading"
           row-key="id"
           class="data-table"
@@ -270,6 +295,17 @@ onMounted(async () => {
             </template>
           </el-table-column>
         </el-table>
+        <div v-if="tagTotal > 0" class="local-pagination">
+          <el-pagination
+            v-model:current-page="tagPage"
+            v-model:page-size="tagPageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="tagTotal"
+            background
+            layout="total, sizes, prev, pager, next"
+            size="small"
+          />
+        </div>
       </div>
     </section>
 
@@ -345,6 +381,12 @@ onMounted(async () => {
 
 .tag-panel {
   min-width: 0;
+}
+
+.local-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--spacing-card);
 }
 
 .panel-heading {

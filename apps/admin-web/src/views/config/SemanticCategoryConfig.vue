@@ -32,7 +32,7 @@
 
     <el-table
       v-loading="loading"
-      :data="filteredCategories"
+      :data="pagedCategories"
       class="data-table"
       empty-text="暂无语义类别"
     >
@@ -112,7 +112,17 @@
       </el-table-column>
     </el-table>
     <div class="table-footer">
-      <span class="footer-total">共 {{ categories.length }} 个类别 · 系统内置类别不可编辑</span>
+      <span class="footer-total">共 {{ total }} 个类别 · 系统内置类别不可编辑</span>
+      <el-pagination
+        v-if="total > 0"
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        background
+        layout="total, sizes, prev, pager, next"
+        size="small"
+      />
     </div>
 
     <el-dialog
@@ -180,6 +190,7 @@ import {
   type DesignAssetSemanticCategory,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 import {
   LAYOUT_CATEGORY_LABELS,
   layoutCategoryDisplayLabel,
@@ -218,6 +229,12 @@ const filteredCategories = computed(() => {
       item.aliases.some((alias) => alias.includes(needle)),
   );
 });
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedCategories,
+} = useLocalPagination(filteredCategories, [keyword]);
 
 function layoutCategoryLabel(code: string) {
   return layoutCategoryDisplayLabel(code);

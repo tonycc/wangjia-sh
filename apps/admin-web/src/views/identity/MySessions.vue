@@ -8,10 +8,17 @@ import {
   getErrorMessage,
   type SessionItem,
 } from "../../api/client";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const auth = useAuthStore();
 const sessions = ref<SessionItem[]>([]);
 const loading = ref(false);
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedSessions,
+} = useLocalPagination(sessions);
 
 async function load() {
   loading.value = true;
@@ -54,7 +61,7 @@ onMounted(load);
 <template>
   <div class="ops-page">
     <div class="content-panel">
-      <el-table :data="sessions" v-loading="loading" class="data-table" empty-text="暂无会话" style="width: 100%">
+      <el-table :data="pagedSessions" v-loading="loading" class="data-table" empty-text="暂无会话" style="width: 100%">
         <el-table-column prop="client_type" label="客户端类型" width="100" />
         <el-table-column prop="device_label" label="设备" />
         <el-table-column label="IP 地址" width="140">
@@ -87,6 +94,18 @@ onMounted(load);
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 条</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </div>
   </div>
 </template>

@@ -8,6 +8,7 @@ import {
   type PermissionCatalogItem,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 interface PermissionCatalogRow extends PermissionCatalogItem {
   custom_roles: string[];
@@ -59,6 +60,15 @@ const filteredPermissions = computed(() => {
     ].some((value) => value.toLowerCase().includes(query));
   });
 });
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedPermissions,
+} = useLocalPagination(
+  filteredPermissions,
+  [keyword, scopeFilter, categoryFilter, assignableFilter],
+);
 
 const assignableCount = computed(
   () => permissions.value.filter((permission) => permission.assignable).length,
@@ -225,7 +235,7 @@ onMounted(load);
 
     <section class="content-panel">
       <el-table
-        :data="filteredPermissions"
+        :data="pagedPermissions"
         v-loading="loading"
         class="data-table"
         size="small"
@@ -324,7 +334,17 @@ onMounted(load);
         </el-table-column>
       </el-table>
       <div class="table-footer">
-        <span class="footer-total">共 {{ filteredPermissions.length }} 项权限</span>
+        <span class="footer-total">共 {{ total }} 项权限</span>
+        <el-pagination
+          v-if="total > 0"
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
       </div>
     </section>
   </div>

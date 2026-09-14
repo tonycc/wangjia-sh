@@ -20,6 +20,7 @@ import {
   type TenantManagementInfo,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const MODULE_OPTIONS = [
   { code: "supply", label: "供应链" },
@@ -65,6 +66,18 @@ const memberRoleUser = ref<IdentityUserInfo | null>(null);
 const memberRoleTenantId = ref("");
 const memberRoleOptions = ref<RoleItem[]>([]);
 const selectedMemberRoleIds = ref<string[]>([]);
+const {
+  currentPage: tenantPage,
+  pageSize: tenantPageSize,
+  total: tenantTotal,
+  pagedItems: pagedTenants,
+} = useLocalPagination(tenants);
+const {
+  currentPage: userPage,
+  pageSize: userPageSize,
+  total: userTotal,
+  pagedItems: pagedUsers,
+} = useLocalPagination(users);
 
 const activeTenantCount = computed(
   () => tenants.value.filter((tenant) => tenant.status === "active").length,
@@ -330,7 +343,7 @@ onMounted(load);
           <h3 class="section-title">租户与模块授权</h3>
           <el-button type="primary" @click="openTenantDialog">新建租户</el-button>
         </div>
-        <el-table :data="tenants" border empty-text="暂无租户">
+        <el-table :data="pagedTenants" border empty-text="暂无租户">
           <el-table-column prop="name" label="租户" min-width="170">
             <template #default="{ row }">
               <div class="primary-text">{{ row.name }}</div>
@@ -370,6 +383,17 @@ onMounted(load);
             </template>
           </el-table-column>
         </el-table>
+        <div v-if="tenantTotal > 0" class="local-pagination">
+          <el-pagination
+            v-model:current-page="tenantPage"
+            v-model:page-size="tenantPageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="tenantTotal"
+            background
+            layout="total, sizes, prev, pager, next"
+            size="small"
+          />
+        </div>
       </section>
 
       <section class="platform-section">
@@ -377,7 +401,7 @@ onMounted(load);
           <h3 class="section-title">统一身份与平台角色</h3>
           <el-button type="primary" @click="openUserDialog">新建用户</el-button>
         </div>
-        <el-table :data="users" border empty-text="暂无用户">
+        <el-table :data="pagedUsers" border empty-text="暂无用户">
           <el-table-column label="用户" min-width="210">
             <template #default="{ row }">
               <div class="primary-text">{{ row.display_name || row.username || row.email }}</div>
@@ -435,6 +459,17 @@ onMounted(load);
             </template>
           </el-table-column>
         </el-table>
+        <div v-if="userTotal > 0" class="local-pagination">
+          <el-pagination
+            v-model:current-page="userPage"
+            v-model:page-size="userPageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="userTotal"
+            background
+            layout="total, sizes, prev, pager, next"
+            size="small"
+          />
+        </div>
       </section>
     <el-dialog v-model="tenantDialogVisible" title="新建租户" width="520px">
       <el-form label-position="top">
@@ -623,6 +658,11 @@ onMounted(load);
 }
 .membership-tag {
   margin: 2px 4px 2px 0;
+}
+.local-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
 }
 .role-options {
   display: flex;

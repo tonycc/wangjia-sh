@@ -453,7 +453,7 @@
             </template>
             <el-table
               v-if="asset.version.derivation_jobs.length"
-              :data="asset.version.derivation_jobs"
+              :data="pagedDerivationJobs"
               class="data-table"
               size="small"
             >
@@ -499,6 +499,17 @@
                 </template>
               </el-table-column>
             </el-table>
+            <div v-if="jobTotal > 0" class="detail-pagination">
+              <el-pagination
+                v-model:current-page="jobPage"
+                v-model:page-size="jobPageSize"
+                :page-sizes="[10, 20, 50, 100]"
+                :total="jobTotal"
+                background
+                layout="total, sizes, prev, pager, next"
+                size="small"
+              />
+            </div>
             <el-empty v-else description="上传源模型后会自动创建派生任务" :image-size="72" />
           </el-collapse-item>
 
@@ -511,7 +522,7 @@
             </template>
             <el-table
               v-if="asset.version.artifacts.length"
-              :data="asset.version.artifacts"
+              :data="pagedArtifacts"
               class="data-table"
               size="small"
             >
@@ -553,6 +564,17 @@
                 </template>
               </el-table-column>
             </el-table>
+            <div v-if="artifactTotal > 0" class="detail-pagination">
+              <el-pagination
+                v-model:current-page="artifactPage"
+                v-model:page-size="artifactPageSize"
+                :page-sizes="[10, 20, 50, 100]"
+                :total="artifactTotal"
+                background
+                layout="total, sizes, prev, pager, next"
+                size="small"
+              />
+            </div>
             <el-empty v-else description="尚未生成派生产物" :image-size="72" />
           </el-collapse-item>
 
@@ -565,7 +587,7 @@
             </template>
             <el-table
               v-if="asset.version.validation_reports.length"
-              :data="asset.version.validation_reports"
+              :data="pagedValidationReports"
               class="data-table"
               size="small"
             >
@@ -600,6 +622,17 @@
                 </template>
               </el-table-column>
             </el-table>
+            <div v-if="reportTotal > 0" class="detail-pagination">
+              <el-pagination
+                v-model:current-page="reportPage"
+                v-model:page-size="reportPageSize"
+                :page-sizes="[10, 20, 50, 100]"
+                :total="reportTotal"
+                background
+                layout="total, sizes, prev, pager, next"
+                size="small"
+              />
+            </div>
             <el-empty v-else description="尚无自动检查报告" :image-size="72" />
           </el-collapse-item>
         </el-collapse>
@@ -714,6 +747,7 @@ import {
   type StyleTemplateOption,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 import {
   preflightDesignAssetSourceFile,
   SourceFilePreflightError,
@@ -792,9 +826,29 @@ let disposed = false;
 
 const canWrite = computed(() => identity.hasPermission("design_asset:write"));
 const canReview = computed(() => identity.hasPermission("design_asset:review"));
+const derivationJobs = computed(() => asset.value?.version?.derivation_jobs || []);
 const artifacts = computed(() => asset.value?.version?.artifacts || []);
+const validationReports = computed(() => asset.value?.version?.validation_reports || []);
 const latestJob = computed(() => asset.value?.version?.derivation_jobs[0] || null);
 const artifactCount = computed(() => artifacts.value.length);
+const {
+  currentPage: jobPage,
+  pageSize: jobPageSize,
+  total: jobTotal,
+  pagedItems: pagedDerivationJobs,
+} = useLocalPagination(derivationJobs);
+const {
+  currentPage: artifactPage,
+  pageSize: artifactPageSize,
+  total: artifactTotal,
+  pagedItems: pagedArtifacts,
+} = useLocalPagination(artifacts);
+const {
+  currentPage: reportPage,
+  pageSize: reportPageSize,
+  total: reportTotal,
+  pagedItems: pagedValidationReports,
+} = useLocalPagination(validationReports);
 
 const previewItems = computed<PreviewItem[]>(() => {
   const purposeOrder: Record<string, number> = {
@@ -1197,6 +1251,12 @@ onBeforeUnmount(() => {
 .review-panel,
 .technical-panel {
   min-width: 0;
+}
+
+.detail-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--spacing-card);
 }
 
 .asset-summary-heading,

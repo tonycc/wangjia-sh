@@ -5,6 +5,7 @@ import { useIdentityStore } from "../../stores/identity";
 import { useProjectProductStore } from "../../stores/projectProduct";
 import { useProjectStore } from "../../stores/project";
 import type { ProductCatalogItem, ProjectProduct } from "../../projects/projectProduct.types";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const props = defineProps<{ projectId: string }>();
 const router = useRouter();
@@ -37,6 +38,24 @@ const availableSecondCategories = computed(() => {
   );
   return group?.children ?? [];
 });
+const {
+  currentPage,
+  pageSize,
+  total,
+  pagedItems: pagedProjectProducts,
+} = useLocalPagination(computed(() => productStore.products), [searchKeyword]);
+const {
+  currentPage: availablePage,
+  pageSize: availablePageSize,
+  total: availableTotal,
+  pagedItems: pagedAvailableProducts,
+} = useLocalPagination(computed(() => productStore.availableProducts), [
+  addKeyword,
+  addCategoryParentName,
+  addCategoryName,
+  addBrandName,
+  addTagName,
+]);
 
 function syncBatchCodeDrafts() {
   const next = { ...batchCodeDrafts.value };
@@ -108,7 +127,11 @@ function resetAddFilters() {
 }
 
 function onAvailableSelectionChange(selection: ProductCatalogItem[]) {
-  selectedProductIds.value = selection.map((product) => product.id);
+  const visibleIds = new Set(pagedAvailableProducts.value.map((product) => product.id));
+  selectedProductIds.value = [
+    ...selectedProductIds.value.filter((id) => !visibleIds.has(id)),
+    ...selection.map((product) => product.id),
+  ];
 }
 
 async function submitAdd() {
@@ -232,7 +255,7 @@ onMounted(async () => {
 
       <section class="content-panel">
         <el-table
-          :data="productStore.products"
+          :data="pagedProjectProducts"
           v-loading="productStore.productsLoading"
           class="data-table"
           empty-text="暂无项目产品"
@@ -274,6 +297,18 @@ onMounted(async () => {
             </template>
           </el-table-column>
         </el-table>
+        <div v-if="total > 0" class="table-footer">
+          <span class="footer-total">共 {{ total }} 个项目产品</span>
+          <el-pagination
+            v-model:current-page="currentPage"
+            v-model:page-size="pageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="total"
+            background
+            layout="total, sizes, prev, pager, next"
+            size="small"
+          />
+        </div>
       </section>
     </template>
 
@@ -346,9 +381,10 @@ onMounted(async () => {
         <el-button @click="resetAddFilters">重置筛选</el-button>
       </div>
       <el-table
-        :data="productStore.availableProducts"
+        :data="pagedAvailableProducts"
         v-loading="productStore.availableProductsLoading"
         row-key="id"
+        reserve-selection
         height="420"
         empty-text="没有符合条件的可添加产品"
         @selection-change="onAvailableSelectionChange"
@@ -370,6 +406,18 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="availableTotal > 0" class="table-footer">
+        <span class="footer-total">共 {{ availableTotal }} 个可添加产品</span>
+        <el-pagination
+          v-model:current-page="availablePage"
+          v-model:page-size="availablePageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="availableTotal"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
       <div class="batch-selection-summary">已选择 {{ selectedProductIds.length }} 个产品，可分别填写项目产品编码。</div>
       <template #footer>
         <el-button @click="addDialogVisible = false">取消</el-button>

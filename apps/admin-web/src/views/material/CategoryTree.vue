@@ -4,6 +4,7 @@ import { ElMessageBox } from "element-plus";
 import { useMaterialStore } from "../../stores/material";
 import { getErrorMessage } from "../../api/client";
 import type { CategoryItem } from "../../api/material";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const store = useMaterialStore();
 const errorMsg = ref("");
@@ -27,6 +28,18 @@ const selectedEngineering = computed(() => {
 });
 
 const materialTypes = computed(() => selectedEngineering.value?.children ?? []);
+const {
+  currentPage: engineeringPage,
+  pageSize: engineeringPageSize,
+  total: engineeringTotal,
+  pagedItems: pagedEngineeringCategories,
+} = useLocalPagination(engineeringCategories);
+const {
+  currentPage: materialPage,
+  pageSize: materialPageSize,
+  total: materialTotal,
+  pagedItems: pagedMaterialTypes,
+} = useLocalPagination(materialTypes, [selectedEngineeringId]);
 const dialogTitle = computed(() => {
   if (dialogIsEdit.value) return dialogKind.value === "engineering" ? "编辑一级类目" : "编辑二级类目";
   return dialogKind.value === "engineering" ? "新建一级类目" : "新建二级类目";
@@ -167,7 +180,7 @@ onMounted(async () => {
 
         <div class="category-list" v-loading="store.categoriesLoading">
           <button
-            v-for="item in engineeringCategories"
+            v-for="item in pagedEngineeringCategories"
             :key="item.id"
             class="engineering-row"
             :class="{ active: selectedEngineering?.id === item.id }"
@@ -181,6 +194,17 @@ onMounted(async () => {
             <span class="row-count">{{ item.children.length }} 个二级类目</span>
           </button>
           <el-empty v-if="engineeringCategories.length === 0 && !store.categoriesLoading" description="暂无一级类目" />
+          <div v-if="engineeringTotal > 0" class="local-pagination">
+            <el-pagination
+              v-model:current-page="engineeringPage"
+              v-model:page-size="engineeringPageSize"
+              :page-sizes="[10, 20, 50, 100]"
+              :total="engineeringTotal"
+              background
+              layout="total, sizes, prev, pager, next"
+              size="small"
+            />
+          </div>
         </div>
 
         <div v-if="selectedEngineering" class="panel-foot-actions">
@@ -203,7 +227,7 @@ onMounted(async () => {
         </div>
 
         <el-table
-          :data="materialTypes"
+          :data="pagedMaterialTypes"
           v-loading="store.categoriesLoading"
           row-key="id"
           class="data-table"
@@ -225,6 +249,18 @@ onMounted(async () => {
             </template>
           </el-table-column>
         </el-table>
+
+        <div v-if="materialTotal > 0" class="local-pagination">
+          <el-pagination
+            v-model:current-page="materialPage"
+            v-model:page-size="materialPageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="materialTotal"
+            background
+            layout="total, sizes, prev, pager, next"
+            size="small"
+          />
+        </div>
 
         <el-empty v-if="materialTypes.length === 0 && !store.categoriesLoading" description="暂无二级类目" />
       </div>
@@ -313,6 +349,12 @@ onMounted(async () => {
 
 .category-panel {
   min-width: 0;
+}
+
+.local-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--spacing-card);
 }
 
 .panel-heading {
