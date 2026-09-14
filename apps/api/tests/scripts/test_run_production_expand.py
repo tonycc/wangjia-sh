@@ -16,6 +16,7 @@ from app.domains.design_assets.semantic_categories import (
 from scripts.run_production_expand import (
     ProductionExpandBlocked,
     contract_gate_state,
+    schema_errors,
     semantic_catalog_errors,
 )
 
@@ -56,6 +57,23 @@ def test_contract_gate_passes_after_legacy_column_is_removed() -> None:
         connection.execute(text("CREATE TABLE style_templates (id VARCHAR(36) PRIMARY KEY)"))
     with engine.connect() as connection:
         assert contract_gate_state(connection) == "contract_complete"
+    engine.dispose()
+
+
+def test_schema_verifier_requires_asset_room_type_column() -> None:
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE design_assets (id VARCHAR(36) PRIMARY KEY)"))
+        assert schema_errors(connection) == [
+            "missing design_assets column applicable_room_type_codes_json"
+        ]
+        connection.execute(
+            text(
+                "ALTER TABLE design_assets "
+                "ADD COLUMN applicable_room_type_codes_json JSON NOT NULL DEFAULT '[]'"
+            )
+        )
+        assert schema_errors(connection) == []
     engine.dispose()
 
 

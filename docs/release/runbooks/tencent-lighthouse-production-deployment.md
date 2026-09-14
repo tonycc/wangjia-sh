@@ -437,7 +437,7 @@ shard 任一失败都会阻止发布。API、Admin Web 与 Model Derivation 生�
 
 ### 9.4 现有生产库跨越 STYLE-COVER contract 门禁
 
-生产 `migration-expand` 固定推进到 `260910_preview_compute_cache`，并在应用切换前验证
+生产 `migration-expand` 固定推进到 `260914_asset_room_types`，并在应用切换前验证
 42 个全局语义类别。对已经存在的生产库，runner 会先检查
 `style_templates.cover_reference_asset_id` 已由独立 contract migration 删除；如果旧列仍在，
 部署会在应用切换前安全失败，并保留当前 `.release.env` 和运行中的应用。
@@ -468,7 +468,7 @@ cd /opt/wangjia-sh
 
 5. 重新运行同一 candidate 的 `Build and Deploy Production`。此时 `migration-expand` 才会
    越过 merge revision，执行 `260907_semcat_registry`、`260909_wall_cabinet_rug` 和
-   `260910_preview_compute_cache`，并在切换应用前校验目录。
+   `260914_asset_room_types`，并在切换应用前校验目录及设计资产房间类型字段。
 6. 在生产 PostgreSQL 中核验结果：
 
 ```sql
@@ -482,7 +482,8 @@ WHERE tenant_id = '*' AND deleted_at IS NULL
 ORDER BY sort_order, code;
 ```
 
-成功标准：当前 revision 为 `260910_preview_compute_cache`，全局类别数为 42，列表包含
+成功标准：当前 revision 为 `260914_asset_room_types`，全局类别数为 42，且
+`design_assets.applicable_room_type_codes_json` 已存在；列表包含
 `armchair`、`dining_table`、`kitchen_wall_cabinet` 和 `rug`。目录迁移不会自动重分类存量
 设计资产；资产回填必须先运行只读审计，再按租户显式 `--apply`，历史 `dining` 仍需审核
 清单。

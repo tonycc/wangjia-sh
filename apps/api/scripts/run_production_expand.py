@@ -27,8 +27,9 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "260910_preview_compute_cache"
+TARGET_REVISION = "260914_asset_room_types"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
+DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
 
 
 class ProductionExpandBlocked(RuntimeError):
@@ -115,6 +116,20 @@ def semantic_catalog_errors(db: Session) -> list[str]:
     return errors
 
 
+def schema_errors(connection: Connection) -> list[str]:
+    """确认应用当前版本依赖的新增列已经落到生产数据库。"""
+
+    inspector = inspect(connection)
+    table_names = set(inspector.get_table_names())
+    if "design_assets" not in table_names:
+        return ["missing table design_assets"]
+
+    columns = {column["name"] for column in inspector.get_columns("design_assets")}
+    if DESIGN_ASSET_ROOM_TYPE_COLUMN not in columns:
+        return [f"missing design_assets column {DESIGN_ASSET_ROOM_TYPE_COLUMN}"]
+    return []
+
+
 def _alembic_config() -> Config:
     api_root = Path(__file__).resolve().parents[1]
     config = Config(str(api_root / "alembic.ini"))
@@ -142,7 +157,13 @@ def main() -> int:
     command.upgrade(_alembic_config(), TARGET_REVISION)
 
     with SessionLocal() as db:
+        schema_errors_found = schema_errors(db.connection())
         errors = semantic_catalog_errors(db)
+    if schema_errors_found:
+        print("ERROR: production schema verification failed", file=sys.stderr)
+        for error in schema_errors_found:
+            print(f"- {error}", file=sys.stderr)
+        return 3
     if errors:
         print("ERROR: semantic category catalog verification failed", file=sys.stderr)
         for error in errors:
