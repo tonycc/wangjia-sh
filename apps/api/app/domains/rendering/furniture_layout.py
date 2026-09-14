@@ -896,8 +896,9 @@ def _resize_fixed_item_to_current_catalog(
     area_scale: float | None = None,
     model_dimensions: FurnitureModelDimensions | None = None,
     forbidden_geometries: list[BaseGeometry] | None = None,
+    peer_items: list[FurnitureItem] | None = None,
 ) -> FurnitureItem:
-    """保留用户摆位与朝向，但把不可编辑的模型尺寸升级到当前目录规则。"""
+    """保留用户摆位与朝向，并在不破坏已保存同房布局时升级模型尺寸。"""
     if item.sofa_geometry is not None:
         item.sofa_geometry.validate_dimensions((item.width_mm, item.depth_mm, item.height_mm))
         return item
@@ -925,6 +926,10 @@ def _resize_fixed_item_to_current_catalog(
         footprint = _item_polygon(resized)
         if room_geometry.covers(footprint) and not any(
             _has_area_overlap(footprint, obstacle) for obstacle in forbidden_geometries or []
+        ) and not any(
+            _items_have_forbidden_collision(resized, peer)
+            and _has_area_overlap(footprint, _item_polygon(peer))
+            for peer in peer_items or []
         ):
             return resized
     # 理论上旧覆盖已通过边界校验；若当前目标尺寸都放不下，保留原尺寸与位置。
@@ -940,10 +945,18 @@ def _resize_fixed_items_to_current_catalog(
     *,
     forbidden_geometries: list[BaseGeometry] | None = None,
 ) -> list[FurnitureItem]:
-    """迁移旧保存布局：位置/朝向是用户意图，尺寸由当前空间规则统一决定。"""
+    """迁移旧保存布局：尺寸可升级，但不得与同房固定家具产生新的实体碰撞。"""
     area_scale = _adaptive_area_scale(room_key, area_m2)
-    return [
-        _resize_fixed_item_to_current_catalog(
+    resized_by_slot: dict[str, FurnitureItem] = {}
+    # 未处理项保留已保存尺寸；已处理项使用本轮选中的尺寸。这样任何放大候选
+    # 都同时避让前后同房固定项，且原始合法布局始终是确定性的安全回退。
+    for item in sorted(fixed_items, key=lambda candidate: candidate.slot_id):
+        peers = [
+            resized_by_slot.get(peer.slot_id, peer)
+            for peer in fixed_items
+            if peer.slot_id != item.slot_id
+        ]
+        resized_by_slot[item.slot_id] = _resize_fixed_item_to_current_catalog(
             item,
             room_key,
             area_m2,
@@ -951,9 +964,9 @@ def _resize_fixed_items_to_current_catalog(
             area_scale=area_scale,
             model_dimensions=(model_dimensions_by_slot or {}).get(item.slot_id),
             forbidden_geometries=forbidden_geometries,
+            peer_items=peers,
         )
-        for item in fixed_items
-    ]
+    return [resized_by_slot[item.slot_id] for item in fixed_items]
 
 
 def _living_zone_anchor(

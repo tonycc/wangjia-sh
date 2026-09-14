@@ -1441,6 +1441,47 @@ def test_old_pinned_living_size_is_upgraded_without_moving_item() -> None:
     assert (placed.width_mm, placed.depth_mm, placed.height_mm) == (3300, 1350, 1200)
 
 
+def test_fixed_item_resize_falls_back_before_overlapping_saved_peers() -> None:
+    """固定项可升级目录尺寸，但不能把原本合法的保存布局放大成相互穿插。"""
+
+    room = _rect_room("105", "阳台", 9260.22, 1743.06)
+    fixed = [
+        FurnitureItem(
+            "105:central:0", "休闲椅", "central",
+            3430.1099853515625, 871.5302734375001,
+            910, 910, 1170, 90.0,
+            required_category="lounge_chair",
+        ),
+        FurnitureItem(
+            "105:central:1", "休闲椅", "central",
+            5080.1099853515625, 871.5302734375,
+            910, 910, 1170, 90.0,
+            required_category="lounge_chair",
+        ),
+        FurnitureItem(
+            "105:central:2", "休闲椅", "central",
+            4205.845916639634, 447.2662047255715,
+            630, 630, 810, 90.0,
+            required_category="lounge_chair",
+        ),
+    ]
+
+    resized = furniture_layout_module._resize_fixed_items_to_current_catalog(
+        fixed,
+        "阳台",
+        room.area,
+        [(point.x, point.y) for point in room.polygon],
+        {fixed[2].slot_id: (630, 630, 810)},
+    )
+
+    assert (resized[2].width_mm, resized[2].depth_mm, resized[2].height_mm) == (
+        630,
+        630,
+        810,
+    )
+    assert validate_layout(resized, room, check_furniture_conflicts=True) == []
+
+
 def test_bound_model_resize_of_fixed_sofa_stays_outside_wall_body() -> None:
     """真实模型变深后必须回退到不穿墙的等比档位。"""
 
