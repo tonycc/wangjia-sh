@@ -114,7 +114,9 @@ def test_frozen_prompt_and_semantic_agree_on_visible_window(case: str, monkeypat
         inp, input_contract=current_v2_contract(inp), style_name="现代简约", room_type="客厅",
     )
 
-    assert ("当前视角范围内没有窗户" in spec.design.frozen_prompt) == (case != "horizontal")
+    assert ("当前视角范围内没有可见窗户" in spec.design.frozen_prompt) == (
+        case != "horizontal"
+    )
     # 缩小同一 3:4 画幅做像素校验，不改变冻结 FOV 或眼高。
     canvas = build_semantic_canvas(
         inp.spatial_model, "客厅", 120, 160,
