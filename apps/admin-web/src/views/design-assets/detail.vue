@@ -81,7 +81,7 @@
               </template>
               <span v-else class="muted">全部空间</span>
               <el-button
-                v-if="canWrite && asset.classification_editable"
+                v-if="canWrite && (asset.classification_editable || asset.room_scope_editable)"
                 link
                 type="primary"
                 size="small"
@@ -684,7 +684,11 @@
         style="margin-bottom: 12px"
       />
       <el-alert
-        title="源模型入库并开始派生后，这两项将锁定，避免已生成布局和渲染引用失效。"
+        :title="asset?.classification_editable
+          ? '源模型入库并开始派生后，物品类别将锁定；适用空间可以继续调整。'
+          : asset?.room_scope_editable
+            ? '物品类别已锁定；适用空间可以继续调整，修改不会重新派生模型。'
+            : '物品类别和适用空间已锁定；当前不可修改分类信息。'"
         type="info"
         show-icon
         :closable="false"
@@ -698,6 +702,7 @@
             filterable
             placeholder="请选择物品类别"
             style="width: 100%"
+            :disabled="!asset?.classification_editable || classificationSaving"
           >
             <el-option
               v-for="item in enabledCategories"
@@ -716,6 +721,7 @@
             collapse-tags-tooltip
             placeholder="不选择则适用于全部空间"
             style="width: 100%"
+            :disabled="!asset?.room_scope_editable || classificationSaving"
           >
             <el-option
               v-for="item in roomTypes"
@@ -849,6 +855,7 @@ import {
   type DesignAssetRoomType,
   type DesignAssetSemanticCategory,
   type StyleTemplateOption,
+  type UpdateDesignAssetRequest,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
 import { useLocalPagination } from "../../composables/useLocalPagination";
@@ -1232,7 +1239,7 @@ function openStyleDialog() {
 }
 
 function openClassificationDialog() {
-  if (!asset.value?.classification_editable) return;
+  if (!asset.value?.classification_editable && !asset.value?.room_scope_editable) return;
   classificationCategory.value = asset.value.semantic_category;
   classificationRooms.value = [...asset.value.applicable_room_type_codes];
   classificationError.value = "";
@@ -1243,13 +1250,20 @@ async function saveClassification() {
   if (!asset.value || !classificationCategory.value) return;
   classificationSaving.value = true;
   classificationError.value = "";
+  const canEditClassification = asset.value.classification_editable;
   try {
-    asset.value = await updateDesignAsset(asset.value.id, {
-      semantic_category: classificationCategory.value,
-      applicable_room_type_codes: classificationRooms.value,
-    });
+    const body: UpdateDesignAssetRequest = {};
+    if (asset.value.classification_editable) {
+      body.semantic_category = classificationCategory.value;
+    }
+    if (asset.value.room_scope_editable) {
+      body.applicable_room_type_codes = [...classificationRooms.value];
+    }
+    asset.value = await updateDesignAsset(asset.value.id, body);
     classificationDialogVisible.value = false;
-    successMessage.value = "物品类别和适用空间已保存。";
+    successMessage.value = canEditClassification
+      ? "物品类别和适用空间已保存。"
+      : "适用空间已保存。";
   } catch (error) {
     classificationError.value = getErrorMessage(error, "保存物品类别与适用空间失败");
   } finally {

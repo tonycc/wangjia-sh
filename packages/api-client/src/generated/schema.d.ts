@@ -3431,6 +3431,11 @@ export interface components {
              * @default false
              */
             classification_editable: boolean;
+            /**
+             * Room Scope Editable
+             * @default false
+             */
+            room_scope_editable: boolean;
             /** Asset Kind */
             asset_kind: string;
             /** Status */
@@ -3491,6 +3496,11 @@ export interface components {
              * @default false
              */
             classification_editable: boolean;
+            /**
+             * Room Scope Editable
+             * @default false
+             */
+            room_scope_editable: boolean;
             /** Asset Kind */
             asset_kind: string;
             /** Status */

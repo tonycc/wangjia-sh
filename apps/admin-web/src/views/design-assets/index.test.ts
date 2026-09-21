@@ -1,4 +1,4 @@
-import ElementPlus, { ElButton, ElDialog, ElSelect } from "element-plus";
+import ElementPlus, { ElButton, ElDialog, ElPopover, ElSelect } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,9 +10,11 @@ const clientMocks = vi.hoisted(() => ({
   createDesignAsset: vi.fn(),
   createDesignAssetSourceUploadIntent: vi.fn(),
   deleteDesignAsset: vi.fn(),
+  getDesignAsset: vi.fn(),
   getDesignAssetSemanticCategories: vi.fn(),
   listDesignAssets: vi.fn(),
   uploadDesignAssetSourceFile: vi.fn(),
+  updateDesignAsset: vi.fn(),
   hasPermission: vi.fn(),
   listStyleTemplateOptions: vi.fn(),
 }));
@@ -43,6 +45,7 @@ const createdAsset = {
   semantic_category: "chair",
   applicable_room_type_codes: ["dining"],
   classification_editable: true,
+  room_scope_editable: true,
   asset_kind: "furniture",
   status: "draft",
   quality_status: "pending",
@@ -55,6 +58,7 @@ const createdAsset = {
   ai_ready: false,
   derivation_status: "not_started",
   missing_purposes: [],
+  style_template_ids: [],
   updated_at: "2026-08-14T00:00:00Z",
   version: {
     id: "version-1",
@@ -68,6 +72,20 @@ function mountPage() {
       stubs: {
         RouterLink: { template: "<a><slot /></a>" },
         teleport: true,
+        DesignAssetModelViewer: {
+          props: ["src", "alt"],
+          template: '<div data-testid="list-model-viewer">{{ src }}</div>',
+        },
+        ElPopover: {
+          props: ["visible", "placement"],
+          emits: ["update:visible"],
+          template: `
+            <div class="el-popover-stub">
+              <span @click="$emit('update:visible', !visible)"><slot name="reference" /></span>
+              <div v-if="visible"><slot /></div>
+            </div>
+          `,
+        },
         ElDialog: {
           template: "<div><slot /><slot name=\"footer\" /></div>",
         },
@@ -83,6 +101,7 @@ describe("DesignAssetList", () => {
     clientMocks.hasPermission.mockReturnValue(true);
     clientMocks.listStyleTemplateOptions.mockResolvedValue([]);
     clientMocks.listDesignAssets.mockResolvedValue([]);
+    clientMocks.getDesignAsset.mockResolvedValue(createdAsset);
     clientMocks.getDesignAssetSemanticCategories.mockResolvedValue({
       schema_version: "design-asset-semantic-categories-v2",
       layout_categories: ["sofa", "chair"],
@@ -132,6 +151,134 @@ describe("DesignAssetList", () => {
       ...createdAsset,
       source_ready: true,
       derivation_status: "queued",
+    });
+  });
+
+  it("点击资产名称打开模型预览而不跳转详情", async () => {
+    clientMocks.listDesignAssets.mockResolvedValue([createdAsset]);
+    clientMocks.getDesignAsset.mockResolvedValue({
+      ...createdAsset,
+      source_ready: true,
+      derivation_status: "completed",
+      version: {
+        ...createdAsset.version,
+        artifacts: [{
+          id: "artifact-preview",
+          derivation_job_id: "job-1",
+          purpose: "preview_lod1",
+          variant: "default",
+          format: "glb",
+          mime_type: "model/gltf-binary",
+          object_path: "design-assets/preview.glb",
+          preview_url: "https://assets.test/preview.glb?expires=600",
+          content_hash: "hash-preview",
+          byte_size: 2048,
+          profile_version: "v1",
+          profile_hash: "hash-profile",
+          quality_status: "passed",
+          created_at: "2026-08-14T00:00:00Z",
+        }],
+      },
+    });
+
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('[data-action="preview"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.findComponent(ElPopover).props("placement")).toBe("right-start");
+    expect(clientMocks.getDesignAsset).toHaveBeenCalledWith("asset-1");
+    expect(routerPush).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-testid="list-model-viewer"]').text()).toContain(
+      "https://assets.test/preview.glb?expires=600",
+    );
+    expect(wrapper.text()).toContain("3D 模型预览");
+  });
+
+  it("在列表编辑资产的可编辑字段", async () => {
+    clientMocks.listDesignAssets.mockResolvedValue([createdAsset]);
+    clientMocks.listStyleTemplateOptions.mockResolvedValue([
+      { id: "style-modern", name: "现代简约" },
+      { id: "style-wood", name: "温暖原木" },
+    ]);
+    clientMocks.updateDesignAsset.mockResolvedValue({
+      ...createdAsset,
+      name: "新名称",
+      semantic_category: "sofa",
+      applicable_room_type_codes: ["living"],
+      style_template_ids: ["style-modern"],
+    });
+
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('[data-action="edit"]').trigger("click");
+    await wrapper.get('[data-field="edit-name"] input').setValue("新名称");
+    wrapper.findAllComponents(ElSelect)
+      .find((select) => select.attributes("data-field") === "edit-semantic-category")
+      ?.vm.$emit("update:modelValue", "sofa");
+    wrapper.findAllComponents(ElSelect)
+      .find((select) => select.attributes("data-field") === "edit-rooms")
+      ?.vm.$emit("update:modelValue", ["living"]);
+    wrapper.findAllComponents(ElSelect)
+      .find((select) => select.attributes("data-field") === "edit-styles")
+      ?.vm.$emit("update:modelValue", ["style-modern"]);
+    await flushPromises();
+
+    await wrapper.get('[data-action="save-edit"]').trigger("click");
+    await flushPromises();
+
+    expect(clientMocks.updateDesignAsset).toHaveBeenCalledWith("asset-1", {
+      name: "新名称",
+      semantic_category: "sofa",
+      applicable_room_type_codes: ["living"],
+      style_template_ids: ["style-modern"],
+    });
+    expect(wrapper.text()).toContain("设计资产「新名称」已保存");
+  });
+
+  it("派生后的列表编辑保留类别锁定但支持适用空间", async () => {
+    clientMocks.listDesignAssets.mockResolvedValue([{
+      ...createdAsset,
+      source_ready: true,
+      classification_editable: false,
+      room_scope_editable: true,
+      style_template_ids: ["style-modern"],
+    }]);
+    clientMocks.updateDesignAsset.mockResolvedValue({
+      ...createdAsset,
+      source_ready: true,
+      classification_editable: false,
+      room_scope_editable: true,
+      name: "派生资产新名称",
+      style_template_ids: [],
+    });
+
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('[data-action="edit"]').trigger("click");
+    expect(wrapper.findComponent(ElSelect).exists()).toBe(true);
+    const categorySelect = wrapper.findAllComponents(ElSelect)
+      .find((select) => select.attributes("data-field") === "edit-semantic-category");
+    const roomSelect = wrapper.findAllComponents(ElSelect)
+      .find((select) => select.attributes("data-field") === "edit-rooms");
+    expect(categorySelect?.props("disabled")).toBe(true);
+    expect(roomSelect?.props("disabled")).toBe(false);
+
+    await wrapper.get('[data-field="edit-name"] input').setValue("派生资产新名称");
+    roomSelect?.vm.$emit("update:modelValue", ["living"]);
+    wrapper.findAllComponents(ElSelect)
+      .find((select) => select.attributes("data-field") === "edit-styles")
+      ?.vm.$emit("update:modelValue", []);
+    await wrapper.get('[data-action="save-edit"]').trigger("click");
+    await flushPromises();
+
+    expect(clientMocks.updateDesignAsset).toHaveBeenCalledWith("asset-1", {
+      name: "派生资产新名称",
+      applicable_room_type_codes: ["living"],
+      style_template_ids: [],
     });
   });
 
@@ -233,7 +380,9 @@ describe("DesignAssetList", () => {
     expect(select.props("modelValue")).toBe("chair");
     expect((wrapper.get('input[placeholder="请输入资产名称"]').element as HTMLInputElement).value).toBe("保留名称");
     await search.setValue("再次查找");
-    wrapper.findComponent(ElDialog).vm.$emit("closed");
+    wrapper.findAllComponents(ElDialog)
+      .find((dialog) => dialog.attributes("class")?.includes("design-asset-create-dialog"))
+      ?.vm.$emit("closed");
     await flushPromises();
     await wrapper.get(".create-button").trigger("click");
     expect((search.element as HTMLInputElement).value).toBe("");
@@ -300,6 +449,7 @@ describe("DesignAssetList", () => {
     const wrapper = mountPage();
     await flushPromises();
     expect(wrapper.find(".create-button").exists()).toBe(false);
+    expect(wrapper.find('[data-action="edit"]').exists()).toBe(false);
     expect(wrapper.findAll("button").some((b) => b.text().trim() === "删除")).toBe(false);
     wrapper.unmount();
   });

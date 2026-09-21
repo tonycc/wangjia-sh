@@ -229,6 +229,7 @@ class DesignAssetOperationsView(BaseModel):
     semantic_category: str
     applicable_room_type_codes: list[str] = Field(default_factory=list)
     classification_editable: bool = False
+    room_scope_editable: bool = False
     asset_kind: str
     status: str
     active_content_version: str | None = None

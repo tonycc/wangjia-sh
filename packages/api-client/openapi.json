@@ -14516,6 +14516,11 @@
             "title": "Classification Editable",
             "default": false
           },
+          "room_scope_editable": {
+            "type": "boolean",
+            "title": "Room Scope Editable",
+            "default": false
+          },
           "asset_kind": {
             "type": "string",
             "title": "Asset Kind"
@@ -14687,6 +14692,11 @@
           "classification_editable": {
             "type": "boolean",
             "title": "Classification Editable",
+            "default": false
+          },
+          "room_scope_editable": {
+            "type": "boolean",
+            "title": "Room Scope Editable",
             "default": false
           },
           "asset_kind": {

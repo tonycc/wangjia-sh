@@ -7,6 +7,13 @@
       show-icon
       @close="errorMessage = ''"
     />
+    <el-alert
+      v-if="successMessage"
+      :title="successMessage"
+      type="success"
+      show-icon
+      @close="successMessage = ''"
+    />
 
     <section class="content-panel filter-panel">
       <div class="status-tabs">
@@ -94,9 +101,62 @@
       >
         <el-table-column label="资产">
           <template #default="{ row }">
-            <router-link class="asset-name" :to="`/admin/design-assets/${row.id}`">
-              {{ row.name }}
-            </router-link>
+            <el-popover
+              :visible="previewAssetId === row.id"
+              placement="right-start"
+              :width="720"
+              trigger="click"
+              popper-class="design-asset-preview-popper"
+              @update:visible="(visible: boolean) => togglePreview(row, visible)"
+            >
+              <template #reference>
+                <button
+                  type="button"
+                  class="asset-name asset-name-button"
+                  data-action="preview"
+                >
+                  {{ row.name }}
+                </button>
+              </template>
+              <div v-if="previewAssetId === row.id" class="asset-preview-popover">
+                <div class="asset-preview-heading">
+                  <div>
+                    <strong>{{ previewAsset?.name || row.name }}</strong>
+                    <span class="muted">模型预览</span>
+                  </div>
+                  <el-button link size="small" @click="closePreview">关闭</el-button>
+                </div>
+                <div v-loading="previewLoading" class="asset-preview-body">
+                  <el-alert
+                    v-if="previewError"
+                    :title="previewError"
+                    type="error"
+                    :closable="false"
+                    show-icon
+                  />
+                  <div v-if="previewModelArtifact?.preview_url" class="asset-preview-stage">
+                    <DesignAssetModelViewer
+                      :key="previewModelArtifact.preview_url"
+                      :src="previewModelArtifact.preview_url"
+                      :alt="`${previewAsset?.name || '设计资产'} 3D 模型预览`"
+                      @refresh="refreshPreview"
+                    />
+                    <div class="asset-preview-meta">
+                      <strong>3D 模型预览</strong>
+                      <span class="muted">
+                        {{ previewAsset?.code }} ·
+                        {{ previewModelArtifact.variant === "default" ? "标准模型" : previewModelArtifact.variant }}
+                      </span>
+                    </div>
+                  </div>
+                  <el-empty
+                    v-else-if="!previewLoading && !previewError"
+                    :description="previewEmptyMessage"
+                    :image-size="96"
+                  />
+                </div>
+              </div>
+            </el-popover>
             <div class="muted code-text">
               {{ row.code }} · {{ categoryLabel(row.semantic_category) }}
             </div>
@@ -178,9 +238,19 @@
             <span class="muted">{{ formatDateTime(row.updated_at) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <div class="action-buttons">
+              <el-button
+                v-if="canWrite"
+                link
+                type="primary"
+                size="small"
+                data-action="edit"
+                @click="openEditDialog(row)"
+              >
+                编辑
+              </el-button>
               <el-button
                 link
                 type="primary"
@@ -250,6 +320,115 @@
         </div>
       </div>
     </section>
+
+    <el-dialog
+      v-model="editVisible"
+      title="编辑设计资产"
+      width="520px"
+      destroy-on-close
+      @closed="resetEditForm"
+    >
+      <el-form label-position="top">
+        <el-alert
+          v-if="editError"
+          class="form-error"
+          :title="editError"
+          type="error"
+          :closable="false"
+          show-icon
+        />
+        <el-alert
+          v-if="editClassificationNotice"
+          class="form-notice"
+          :title="editClassificationNotice"
+          type="info"
+          :closable="false"
+          show-icon
+        />
+        <el-form-item label="名称" required>
+          <div data-field="edit-name">
+            <el-input
+              v-model="editForm.name"
+              placeholder="请输入新的资产名称"
+              :disabled="editSaving"
+            />
+          </div>
+        </el-form-item>
+        <el-form-item label="物品类别" required>
+          <el-select
+            v-model="editForm.semantic_category"
+            data-field="edit-semantic-category"
+            filterable
+            placeholder="请选择物品类别"
+            style="width: 100%"
+            :disabled="!editClassificationEditable || editSaving"
+          >
+            <el-option
+              v-for="item in editCategoryOptions"
+              :key="item.code"
+              :label="semanticCategoryDisplayLabel(item)"
+              :value="item.code"
+            />
+          </el-select>
+          <p v-if="!editClassificationEditable" class="field-hint">
+            需要调整类别时，请新建设计资产并重新派生。
+          </p>
+        </el-form-item>
+        <el-form-item label="适用空间">
+          <el-select
+            v-model="editForm.applicable_room_type_codes"
+            data-field="edit-rooms"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="不选择则适用于全部空间"
+            style="width: 100%"
+            :disabled="!editRoomScopeEditable || editSaving"
+          >
+            <el-option
+              v-for="item in roomTypeOptions"
+              :key="item.code"
+              :label="item.label"
+              :value="item.code"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="适用风格">
+          <el-select
+            v-model="editForm.style_template_ids"
+            data-field="edit-styles"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="不选择则作为通用资产"
+            style="width: 100%"
+            :disabled="editSaving"
+          >
+            <el-option
+              v-for="template in styleTemplates"
+              :key="template.id"
+              :label="template.name"
+              :value="template.id"
+            />
+          </el-select>
+          <p class="field-hint">
+            不选择风格则作为通用资产；修改适用风格不会重新派生模型。
+          </p>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="editSaving" @click="editVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="editSaving"
+          :disabled="!editFormValid"
+          data-action="save-edit"
+          @click="saveEdit"
+        >
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog
       v-model="createVisible"
@@ -348,7 +527,7 @@
             />
           </el-select>
           <p class="field-hint">
-            已按物品类别带入推荐空间，可继续调整；源模型入库并开始派生后将锁定。
+            已按物品类别带入推荐空间，可继续调整；源模型入库并开始派生后物品类别将锁定。
           </p>
         </el-form-item>
         <p class="derived-field-hint">
@@ -391,21 +570,26 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";
+import DesignAssetModelViewer from "../../components/design-assets/DesignAssetModelViewer.vue";
 import {
   completeDesignAssetSourceUpload,
   createDesignAsset,
   createDesignAssetSourceUploadIntent,
   deleteDesignAsset,
   getErrorMessage,
+  getDesignAsset,
   getDesignAssetSemanticCategories,
   listDesignAssets,
   listStyleTemplateOptions,
   retireDesignAsset,
+  updateDesignAsset,
   uploadDesignAssetSourceFile,
   type CreateDesignAssetRequest,
   type DesignAsset,
+  type DesignAssetArtifact,
   type DesignAssetRoomType,
   type DesignAssetSemanticCategory,
+  type UpdateDesignAssetRequest,
   type StyleTemplateOption,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
@@ -434,10 +618,13 @@ const categoryCatalogReady = ref(false);
 const styleTemplates = ref<StyleTemplateOption[]>([]);
 const loading = ref(false);
 const creating = ref(false);
+const editSaving = ref(false);
 const sourceFileChecking = ref(false);
 const errorMessage = ref("");
+const successMessage = ref("");
 const formError = ref("");
 const formNotice = ref("");
+const editError = ref("");
 const uploadStage = ref("");
 const categoryLookupKeyword = ref("");
 const roomLookup = ref("");
@@ -450,8 +637,15 @@ const styleFilter = ref("");
 const currentPage = ref(1);
 const pageSize = ref(20);
 const createVisible = ref(false);
+const editVisible = ref(false);
+const editingAsset = ref<DesignAsset | null>(null);
+const previewAssetId = ref("");
+const previewAsset = ref<DesignAsset | null>(null);
+const previewLoading = ref(false);
+const previewError = ref("");
 const sourceFile = ref<File | null>(null);
 let sourceFileCheckSequence = 0;
+let previewRequestSequence = 0;
 const tabs = [
   { value: "", label: "全部" },
   { value: "draft", label: "草稿" },
@@ -478,6 +672,12 @@ const form = ref<CreateDesignAssetRequest>({
   name: "",
   semantic_category: "",
   applicable_room_type_codes: [],
+});
+const editForm = ref({
+  name: "",
+  semantic_category: "",
+  applicable_room_type_codes: [] as string[],
+  style_template_ids: [] as string[],
 });
 
 const canWrite = computed(() => identity.hasPermission("design_asset:write"));
@@ -538,6 +738,63 @@ const categoryOptions = computed(() => {
   }
   return [...options.values()];
 });
+const editClassificationEditable = computed(
+  () => Boolean(editingAsset.value?.classification_editable),
+);
+const editRoomScopeEditable = computed(
+  () => Boolean(editingAsset.value?.room_scope_editable),
+);
+const editClassificationNotice = computed(() => {
+  const asset = editingAsset.value;
+  if (!asset || asset.classification_editable) return "";
+  if (asset.room_scope_editable) {
+    return "源模型已入库并开始派生，物品类别已锁定；适用空间、名称和适用风格仍可修改。";
+  }
+  return "物品类别和适用空间已锁定；当前仍可修改名称和适用风格。";
+});
+const previewModelArtifact = computed<DesignAssetArtifact | null>(() => {
+  const purposeOrder: Record<string, number> = {
+    preview_lod1: 0,
+    preview_lod2: 1,
+  };
+  return (previewAsset.value?.version?.artifacts ?? [])
+    .filter((item) =>
+      item.preview_url
+      && item.format.toLowerCase() === "glb"
+      && ["preview_lod1", "preview_lod2"].includes(item.purpose),
+    )
+    .sort((left, right) =>
+      (purposeOrder[left.purpose] ?? 99) - (purposeOrder[right.purpose] ?? 99),
+    )[0] || null;
+});
+const previewEmptyMessage = computed(() => {
+  const asset = previewAsset.value;
+  if (!asset) return "正在加载模型预览";
+  if (asset.derivation_status === "failed") return "自动派生失败，暂无可用模型预览";
+  if (inProgressStatuses.includes(asset.derivation_status)) {
+    return "模型正在转换，完成后可在详情页查看预览";
+  }
+  return "当前资产暂无可用的 3D 模型预览";
+});
+const editCategoryOptions = computed(() => {
+  const options = [...categoryOptions.value];
+  const currentCode = editingAsset.value?.semantic_category;
+  if (currentCode && !options.some((item) => item.code === currentCode)) {
+    options.push({
+      code: currentCode,
+      label: currentCode,
+      layout_category: null,
+      aliases: [],
+      enabled: false,
+      custom: false,
+    });
+  }
+  return options;
+});
+const editFormValid = computed(
+  () => Boolean(editForm.value.name.trim())
+    && (!editClassificationEditable.value || Boolean(editForm.value.semantic_category)),
+);
 const filteredAssets = computed(() => {
   const search = keyword.value.trim().toLowerCase();
   return assets.value
@@ -643,6 +900,132 @@ function viewAllCategories() {
 function openCreateDialog() {
   viewAllCategories();
   createVisible.value = true;
+}
+
+function openPreview(asset: DesignAsset) {
+  previewAsset.value = asset;
+  previewAssetId.value = asset.id;
+  previewError.value = "";
+  const sequence = ++previewRequestSequence;
+  void loadPreview(asset.id, sequence);
+}
+
+function togglePreview(asset: DesignAsset, visible: boolean) {
+  if (visible) {
+    if (previewAssetId.value !== asset.id) openPreview(asset);
+    return;
+  }
+  if (previewAssetId.value === asset.id) resetPreview();
+}
+
+async function loadPreview(assetId: string, sequence: number) {
+  previewLoading.value = true;
+  previewError.value = "";
+  try {
+    const loadedAsset = await getDesignAsset(assetId);
+    if (sequence !== previewRequestSequence) return;
+    previewAsset.value = loadedAsset;
+  } catch (error) {
+    if (sequence !== previewRequestSequence) return;
+    previewError.value = getErrorMessage(error, "模型预览加载失败，请重试");
+  } finally {
+    if (sequence === previewRequestSequence) previewLoading.value = false;
+  }
+}
+
+function refreshPreview() {
+  const assetId = previewAsset.value?.id;
+  if (!assetId) return;
+  const sequence = ++previewRequestSequence;
+  void loadPreview(assetId, sequence);
+}
+
+function resetPreview() {
+  previewRequestSequence += 1;
+  previewAssetId.value = "";
+  previewAsset.value = null;
+  previewLoading.value = false;
+  previewError.value = "";
+}
+
+function closePreview() {
+  resetPreview();
+}
+
+function openEditDialog(asset: DesignAsset) {
+  if (!canWrite.value) return;
+  editingAsset.value = asset;
+  editForm.value = {
+    name: asset.name,
+    semantic_category: asset.semantic_category,
+    applicable_room_type_codes: [...(asset.applicable_room_type_codes ?? [])],
+    style_template_ids: [...(asset.style_template_ids ?? [])],
+  };
+  editError.value = "";
+  successMessage.value = "";
+  editVisible.value = true;
+}
+
+function resetEditForm() {
+  editingAsset.value = null;
+  editForm.value = {
+    name: "",
+    semantic_category: "",
+    applicable_room_type_codes: [],
+    style_template_ids: [],
+  };
+  editError.value = "";
+  editSaving.value = false;
+}
+
+async function saveEdit() {
+  const asset = editingAsset.value;
+  if (!asset) return;
+  if (!editFormValid.value) {
+    editError.value = editForm.value.name.trim() ? "请选择物品类别" : "请填写资产名称";
+    return;
+  }
+  const body: UpdateDesignAssetRequest = {};
+  const nextName = editForm.value.name.trim();
+  if (nextName !== asset.name) {
+    body.name = nextName;
+  }
+  if (
+    editClassificationEditable.value
+    && editForm.value.semantic_category !== asset.semantic_category
+  ) {
+    body.semantic_category = editForm.value.semantic_category;
+  }
+  const nextRoomCodes = editForm.value.applicable_room_type_codes;
+  const currentRoomCodes = asset.applicable_room_type_codes ?? [];
+  const roomScopeChanged = nextRoomCodes.length !== currentRoomCodes.length
+    || nextRoomCodes.some((code) => !currentRoomCodes.includes(code));
+  if (editRoomScopeEditable.value && roomScopeChanged) {
+    body.applicable_room_type_codes = [...nextRoomCodes];
+  }
+  const nextStyleIds = editForm.value.style_template_ids;
+  const currentStyleIds = asset.style_template_ids ?? [];
+  const stylesChanged = nextStyleIds.length !== currentStyleIds.length
+    || nextStyleIds.some((id, index) => id !== currentStyleIds[index]);
+  if (stylesChanged) {
+    body.style_template_ids = [...nextStyleIds];
+  }
+  if (Object.keys(body).length === 0) {
+    editVisible.value = false;
+    return;
+  }
+  editSaving.value = true;
+  editError.value = "";
+  try {
+    const updatedAsset = await updateDesignAsset(asset.id, body);
+    assets.value = assets.value.map((item) => item.id === updatedAsset.id ? updatedAsset : item);
+    editVisible.value = false;
+    successMessage.value = `设计资产「${updatedAsset.name}」已保存。`;
+  } catch (error) {
+    editError.value = getErrorMessage(error, "设计资产保存失败，请检查可编辑项后重试");
+  } finally {
+    editSaving.value = false;
+  }
 }
 
 function countFor(status: string) {
@@ -887,6 +1270,20 @@ onMounted(load);
   text-decoration: none;
 }
 
+.asset-name-button {
+  display: inline-block;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.asset-name-button:hover {
+  text-decoration: underline;
+}
+
 :deep(.el-table__cell) {
   vertical-align: middle;
 }
@@ -947,6 +1344,42 @@ onMounted(load);
 .form-error,
 .form-notice {
   margin-bottom: var(--spacing-card);
+}
+
+.asset-preview-popover {
+  display: grid;
+  gap: var(--spacing-card);
+  width: 100%;
+}
+
+.asset-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-card);
+}
+
+.asset-preview-heading > div {
+  display: grid;
+  gap: 4px;
+}
+
+.asset-preview-body {
+  display: grid;
+  gap: var(--spacing-card);
+  min-height: 180px;
+}
+
+.asset-preview-stage {
+  display: grid;
+  gap: var(--spacing-card);
+}
+
+.asset-preview-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-card);
 }
 
 .file-input {

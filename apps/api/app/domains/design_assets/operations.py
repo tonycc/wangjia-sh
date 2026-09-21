@@ -393,14 +393,20 @@ class DesignAssetOperationsService:
             applicable_room_type_codes = self._normalize_applicable_room_type_codes(
                 data.applicable_room_type_codes
             )
-        classification_changed = (
-            semantic_category != asset.semantic_category
-            or applicable_room_type_codes != list(asset.applicable_room_type_codes_json or [])
+        category_changed = semantic_category != asset.semantic_category
+        room_scope_changed = set(applicable_room_type_codes) != set(
+            asset.applicable_room_type_codes_json or []
         )
-        if classification_changed and not self._classification_editable(asset):
+        if category_changed and not self._classification_editable(asset):
             raise AssetOperationsError(
                 "DESIGN_ASSET_CLASSIFICATION_LOCKED",
-                "源模型入库并开始派生后，物品类别和适用空间不可直接修改；请新建设计资产后重新派生审核",
+                "源模型入库并开始派生后，物品类别不可直接修改；请新建设计资产后重新派生审核",
+                409,
+            )
+        if room_scope_changed and not self._room_scope_editable(asset):
+            raise AssetOperationsError(
+                "DESIGN_ASSET_ROOM_SCOPE_LOCKED",
+                "已退役或阻断的资产不可修改适用空间",
                 409,
             )
         if data.name is not None:
@@ -492,6 +498,10 @@ class DesignAssetOperationsService:
         if version is None:
             return True
         return not self._source_ready(version) and not self._derivation_jobs(version)
+
+    @staticmethod
+    def _room_scope_editable(asset: DesignAsset) -> bool:
+        return asset.status in C.ACTIVATABLE_STATUSES
 
     def create_version(
         self,
@@ -1194,6 +1204,7 @@ class DesignAssetOperationsService:
                 and not readiness["source_ready"]
                 and not jobs
             ),
+            room_scope_editable=self._room_scope_editable(asset),
             asset_kind=asset.asset_kind,
             status=asset.status,
             active_content_version=(

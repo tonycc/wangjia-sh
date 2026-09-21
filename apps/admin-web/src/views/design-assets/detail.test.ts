@@ -66,6 +66,7 @@ const asset: DesignAsset = {
   semantic_category: "chair",
   applicable_room_type_codes: ["dining"],
   classification_editable: false,
+  room_scope_editable: true,
   asset_kind: "model",
   status: "draft",
   working_content_version: "v1",
@@ -307,6 +308,33 @@ describe("design asset derivation detail", () => {
 
     expect(clientMocks.updateDesignAsset).toHaveBeenCalledWith("asset-1", {
       semantic_category: "sofa",
+      applicable_room_type_codes: ["living"],
+    });
+  });
+
+  it("allows a derived asset to edit room applicability without editing its category", async () => {
+    const wrapper = mountDetail();
+    await flushPromises();
+
+    const editButton = wrapper.findAll("button").find((button) => button.text().trim() === "编辑");
+    expect(editButton).toBeDefined();
+    await editButton?.trigger("click");
+    await flushPromises();
+
+    const categorySelect = wrapper.findAllComponents(ElSelect).find(
+      (item) => item.attributes("data-field") === "classification-category",
+    );
+    const roomSelect = wrapper.findAllComponents(ElSelect).find(
+      (item) => item.attributes("data-field") === "classification-rooms",
+    );
+    expect(categorySelect?.props("disabled")).toBe(true);
+    expect(roomSelect?.props("disabled")).toBe(false);
+
+    roomSelect?.vm.$emit("update:modelValue", ["living"]);
+    await wrapper.get('[data-action="save-classification"]').trigger("click");
+    await flushPromises();
+
+    expect(clientMocks.updateDesignAsset).toHaveBeenCalledWith("asset-1", {
       applicable_room_type_codes: ["living"],
     });
   });

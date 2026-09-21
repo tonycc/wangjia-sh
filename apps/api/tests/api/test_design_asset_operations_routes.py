@@ -265,6 +265,7 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert source_asset["version"]["height_mm"] is None
         assert source_asset["applicable_room_type_codes"] == ["dining", "study"]
         assert source_asset["classification_editable"] is True
+        assert source_asset["room_scope_editable"] is True
         source_asset_id = source_asset["id"]
         source_version_id = source_asset["version"]["id"]
 
@@ -394,6 +395,7 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert completed_payload["mobile_ready"] is False
         assert completed_payload["ai_ready"] is False
         assert completed_payload["classification_editable"] is False
+        assert completed_payload["room_scope_editable"] is True
         assert completed_payload["version"]["source"]["file_name"] == "chair-v2.fbx"
         assert len(completed_payload["version"]["source"]["content_hash"]) == 64
         assert len(completed_payload["version"]["derivation_jobs"]) == 1
@@ -402,16 +404,23 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         ]
         assert intent["object_path"] not in storage.objects
 
-        classification_locked = client.patch(
+        room_scope_updated = client.patch(
             f"/api/v1/admin/design-assets/{source_asset_id}",
             json={"applicable_room_type_codes": ["bedroom"]},
+        )
+        assert room_scope_updated.status_code == 200
+        assert room_scope_updated.json()["applicable_room_type_codes"] == ["bedroom"]
+
+        classification_locked = client.patch(
+            f"/api/v1/admin/design-assets/{source_asset_id}",
+            json={"semantic_category": "sofa"},
         )
         assert classification_locked.status_code == 409
         assert classification_locked.json()["detail"]["code"] == (
             "DESIGN_ASSET_CLASSIFICATION_LOCKED"
         )
 
-        # 风格是独立的匹配偏好，分类/空间锁定后仍可调整且不触发重新派生。
+        # 风格和适用空间都是独立的匹配元数据，分类锁定后仍可调整且不触发重新派生。
         style_after_source = client.patch(
             f"/api/v1/admin/design-assets/{source_asset_id}",
             json={"style_template_ids": []},
@@ -588,6 +597,38 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
 
         active_delete = client.delete(f"/api/v1/admin/design-assets/{asset_id}")
         assert active_delete.status_code == 409
+
+        room_scope_on_active = client.patch(
+            f"/api/v1/admin/design-assets/{asset_id}",
+            json={"applicable_room_type_codes": ["dining", "study"]},
+        )
+        assert room_scope_on_active.status_code == 200
+
+        retired = client.post(
+            f"/api/v1/admin/design-assets/{asset_id}/retire",
+            json={"reason": "验证退役后的适用空间锁定"},
+        )
+        assert retired.status_code == 200
+        assert retired.json()["room_scope_editable"] is False
+
+        reordered_scope = client.patch(
+            f"/api/v1/admin/design-assets/{asset_id}",
+            json={"applicable_room_type_codes": ["study", "dining"]},
+        )
+        assert reordered_scope.status_code == 200
+
+        room_scope_locked = client.patch(
+            f"/api/v1/admin/design-assets/{asset_id}",
+            json={"applicable_room_type_codes": ["bedroom"]},
+        )
+        assert room_scope_locked.status_code == 409
+        assert room_scope_locked.json()["detail"]["code"] == "DESIGN_ASSET_ROOM_SCOPE_LOCKED"
+
+        renamed_retired = client.patch(
+            f"/api/v1/admin/design-assets/{asset_id}",
+            json={"name": "退役沙发"},
+        )
+        assert renamed_retired.status_code == 200
 
         draft = client.post(
             "/api/v1/admin/design-assets",

@@ -1064,6 +1064,7 @@ export interface DesignAsset {
   semantic_category: string;
   applicable_room_type_codes: string[];
   classification_editable: boolean;
+  room_scope_editable: boolean;
   asset_kind: string;
   status: string;
   active_content_version?: string | null;

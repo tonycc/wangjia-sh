@@ -104,6 +104,8 @@ export function artifactPreviewLabel(artifact: DesignAssetArtifact) {
     front: "外观·正面",
     right: "外观·右侧",
     back: "外观·背面",
+    left: "外观·左侧",
+    top: "外观·俯视",
   };
   return variants[artifact.variant] || `外观·${artifact.variant}`;
 }
