@@ -1070,11 +1070,14 @@ class MaterialBrand(TenantScopedBase):
 ```python
 class MaterialProduct(TenantScopedBase):
     __tablename__ = "materials_products"
-    category_id: Mapped[str] = mapped_column(String(36), ForeignKey("materials_categories.id"))
-    brand_id: Mapped[str] = mapped_column(String(36), ForeignKey("materials_brands.id"))
+    category_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("materials_categories.id"))  # p1-ext-01 导入产品可为空,列表批量维护
+    brand_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("materials_brands.id"))
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    is_delivery_standard: Mapped[bool | None] = mapped_column(Boolean)  # p1-ext-01 导入结构化
+    is_centralized: Mapped[bool | None] = mapped_column(Boolean)  # p1-ext-01 导入结构化
+    remark: Mapped[str | None] = mapped_column(Text)  # p1-ext-01 导入结构化
     status: Mapped[str] = mapped_column(String(16), default="active")  # active|discontinued
 
     __table_args__ = (
@@ -1218,6 +1221,7 @@ class MaterialMediaAsset(TenantScopedBase):
 - `DELETE /../development/api-integration/v1/supply/materials/brands/{brand_id}`(软删)
 - `GET /../development/api-integration/v1/supply/materials/products`
 - `POST /../development/api-integration/v1/supply/materials/products`
+- `POST /../development/api-integration/v1/supply/materials/products/batch-category`(p1-ext-01:批量设置产品类目;`category_id` 必须为二级类目,行级隔离返回逐行结果)
 - `PATCH /../development/api-integration/v1/supply/materials/products/{product_id}`
 - `DELETE /../development/api-integration/v1/supply/materials/products/{product_id}`(软删;同步软删该产品下所有未删除 SKU,保留历史价格/算量引用)
 - `GET /../development/api-integration/v1/supply/materials/skus`
@@ -1362,7 +1366,7 @@ interface MaterialStore {
 - [ ] pytest 全部通过、ruff 0 issue、前端 typecheck 通过
 
 #### P1-ext(可选)
-- **p1-ext-01**:批量导入产品(Excel 模板上传),错误行返回详细位置;成功率统计
+- **p1-ext-01** ✅ 已实现:批量导入产品(Excel 模板上传),错误行返回详细位置(Excel 行号);成功率统计。管理端入口为产品管理「导入产品」;API:`POST .../products/import/preview`(上传解析预览)、`POST .../products/import`(确认导入,行级隔离);支持 .xls/.xlsx 与交标物料清单的类目分组行格式;导入后产品 `category_id` 为空,需在产品管理列表中通过「批量设置类目」(`POST .../products/batch-category`)维护一级/二级类目。
 - **p1-ext-02**:产品图片上传(`POST /../development/api-integration/v1/supply/materials/{sku_id}/media` + 品牌 Logo 上传);走预签名 URL,前端不直传 API;`materials_media_assets` 表完整投入使用
 
 ### 3.7 P1 监控指标

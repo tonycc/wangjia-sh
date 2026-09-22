@@ -4419,6 +4419,183 @@
         }
       }
     },
+    "/api/v1/supply/materials/products/import/preview": {
+      "post": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Preview Product Import",
+        "operationId": "preview_product_import_api_v1_supply_materials_products_import_preview_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_product_import_api_v1_supply_materials_products_import_preview_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/materials/products/import": {
+      "post": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Import Products",
+        "operationId": "import_products_api_v1_supply_materials_products_import_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/materials/products/batch-category": {
+      "post": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Batch Update Product Category",
+        "operationId": "batch_update_product_category_api_v1_supply_materials_products_batch_category_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductBatchCategoryUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductBatchCategoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/supply/materials/products/{product_id}": {
       "get": {
         "tags": [
@@ -12208,6 +12385,20 @@
         ],
         "title": "AuthSession"
       },
+      "Body_preview_product_import_api_v1_supply_materials_products_import_preview_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_preview_product_import_api_v1_supply_materials_products_import_preview_post"
+      },
       "BrandCreate": {
         "properties": {
           "name": {
@@ -18227,6 +18418,94 @@
         ],
         "title": "PreviewManifestV1"
       },
+      "ProductBatchCategoryResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ProductBatchCategoryRowResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "updated",
+          "failed"
+        ],
+        "title": "ProductBatchCategoryResponse"
+      },
+      "ProductBatchCategoryRowResult": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "updated",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "status"
+        ],
+        "title": "ProductBatchCategoryRowResult"
+      },
+      "ProductBatchCategoryUpdate": {
+        "properties": {
+          "product_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Product Ids"
+          },
+          "category_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Category Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_ids",
+          "category_id"
+        ],
+        "title": "ProductBatchCategoryUpdate",
+        "description": "批量维护产品类目;category_id 必须是二级类目。"
+      },
       "ProductCatalogFilterOptionsResponse": {
         "properties": {
           "categories": {
@@ -18360,6 +18639,40 @@
             ],
             "title": "Description"
           },
+          "is_delivery_standard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Delivery Standard"
+          },
+          "is_centralized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Centralized"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          },
           "price": {
             "anyOf": [
               {
@@ -18396,6 +18709,390 @@
         ],
         "title": "ProductCreate"
       },
+      "ProductImportItem": {
+        "properties": {
+          "row_no": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Row No"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "brand_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Name"
+          },
+          "sku_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku Name"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "piece"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          },
+          "is_delivery_standard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Delivery Standard"
+          },
+          "is_centralized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Centralized"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_no"
+        ],
+        "title": "ProductImportItem",
+        "description": "确认导入的一行;导入时类目保持为空,后续在列表中批量维护。"
+      },
+      "ProductImportPreviewResponse": {
+        "properties": {
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "sheet_name": {
+            "type": "string",
+            "title": "Sheet Name"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ProductImportRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/ProductImportSkippedRow"
+            },
+            "type": "array",
+            "title": "Skipped"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_name",
+          "sheet_name",
+          "total"
+        ],
+        "title": "ProductImportPreviewResponse"
+      },
+      "ProductImportRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProductImportItem"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ProductImportRequest"
+      },
+      "ProductImportResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ProductImportRowResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "created",
+          "failed"
+        ],
+        "title": "ProductImportResponse"
+      },
+      "ProductImportRow": {
+        "properties": {
+          "row_no": {
+            "type": "integer",
+            "title": "Row No"
+          },
+          "source_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Code"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage"
+          },
+          "brand_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Name"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec"
+          },
+          "is_delivery_standard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Delivery Standard"
+          },
+          "is_centralized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Centralized"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_no"
+        ],
+        "title": "ProductImportRow",
+        "description": "导入预览中的一条物料行,row_no 为 Excel 原始行号(1 起)。"
+      },
+      "ProductImportRowResult": {
+        "properties": {
+          "row_no": {
+            "type": "integer",
+            "title": "Row No"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_no",
+          "status"
+        ],
+        "title": "ProductImportRowResult"
+      },
+      "ProductImportSkippedRow": {
+        "properties": {
+          "row_no": {
+            "type": "integer",
+            "title": "Row No"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_no",
+          "reason"
+        ],
+        "title": "ProductImportSkippedRow"
+      },
       "ProductResponse": {
         "properties": {
           "id": {
@@ -18411,7 +19108,14 @@
             "title": "Name"
           },
           "category_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Category Id"
           },
           "brand_id": {
@@ -18435,6 +19139,39 @@
               }
             ],
             "title": "Description"
+          },
+          "is_delivery_standard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Delivery Standard"
+          },
+          "is_centralized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Centralized"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
           },
           "status": {
             "type": "string",
@@ -18489,7 +19226,6 @@
           "id",
           "code",
           "name",
-          "category_id",
           "status"
         ],
         "title": "ProductResponse"
@@ -18541,6 +19277,40 @@
               }
             ],
             "title": "Description"
+          },
+          "is_delivery_standard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Delivery Standard"
+          },
+          "is_centralized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Centralized"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
           },
           "status": {
             "anyOf": [

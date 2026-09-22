@@ -488,6 +488,44 @@ class TestProductRoutes:
         assert response.status_code == 200
         assert response.json()["brand_id"] is None
 
+    def test_product_delivery_centralized_remark_fields(self, client: TestClient):
+        """is_delivery_standard/is_centralized/remark 结构化字段的读写与三态清空。"""
+        category_id = _create_leaf_category(client, "P-CAT-FLAGS", "Cat")
+        product_id = client.post(
+            "/api/v1/supply/materials/products",
+            json={
+                "name": "Flagged Product",
+                "category_id": category_id,
+                "is_delivery_standard": True,
+                "is_centralized": False,
+                "remark": "深色台面",
+                "initial_sku": {"unit": "piece"},
+            },
+        ).json()["id"]
+
+        detail = client.get(f"/api/v1/supply/materials/products/{product_id}").json()
+        assert detail["is_delivery_standard"] is True
+        assert detail["is_centralized"] is False
+        assert detail["remark"] == "深色台面"
+
+        # PATCH 更新字段值
+        updated = client.patch(
+            f"/api/v1/supply/materials/products/{product_id}",
+            json={"is_centralized": True, "remark": "改备注"},
+        ).json()
+        assert updated["is_delivery_standard"] is True
+        assert updated["is_centralized"] is True
+        assert updated["remark"] == "改备注"
+
+        # 显式传 null 清空
+        cleared = client.patch(
+            f"/api/v1/supply/materials/products/{product_id}",
+            json={"is_delivery_standard": None, "remark": None},
+        ).json()
+        assert cleared["is_delivery_standard"] is None
+        assert cleared["is_centralized"] is True
+        assert cleared["remark"] is None
+
     def test_delete_product_cascades_live_skus(self, client: TestClient):
         category_id = _create_leaf_category(client, "P-CAT-DELETE", "Delete Cat")
         product_id = client.post(

@@ -1,5 +1,5 @@
 import type { components } from "../../../../packages/api-client/src/generated/schema";
-import { apiRequest } from "./client";
+import { apiRequest, apiUpload } from "./client";
 
 type CategoryResponse = components["schemas"]["CategoryResponse"];
 type BrandResponse = components["schemas"]["BrandResponse"];
@@ -19,6 +19,7 @@ export type TagCreateInput = components["schemas"]["TagCreate"];
 export type TagUpdateInput = components["schemas"]["TagUpdate"];
 export type ProductCreateInput = components["schemas"]["ProductCreate"];
 export type ProductUpdateInput = components["schemas"]["ProductUpdate"];
+export type ProductImportItemInput = components["schemas"]["ProductImportItem"];
 
 export interface CategoryItem extends Omit<CategoryResponse, "children"> {
   parent_id: string | null;
@@ -40,9 +41,13 @@ export interface MaterialTagGroupItem extends Omit<TagGroupResponse, "tags"> {
   tags: MaterialTagItem[];
 }
 
-export interface ProductItem extends Omit<ProductResponse, "brand_id" | "tags"> {
+export interface ProductItem extends Omit<ProductResponse, "brand_id" | "tags" | "category_id"> {
+  category_id: string | null;
   brand_id: string | null;
   description: string | null;
+  is_delivery_standard: boolean | null;
+  is_centralized: boolean | null;
+  remark: string | null;
   tags: MaterialTagItem[];
   product_id?: string;
   image_url?: string | null;
@@ -117,8 +122,12 @@ function normalizeTagGroup(group: TagGroupResponse): MaterialTagGroupItem {
 function normalizeProduct(product: ProductResponse): ProductItem {
   return {
     ...product,
+    category_id: product.category_id ?? null,
     brand_id: product.brand_id ?? null,
     description: product.description ?? null,
+    is_delivery_standard: product.is_delivery_standard ?? null,
+    is_centralized: product.is_centralized ?? null,
+    remark: product.remark ?? null,
     tags: (product.tags ?? []).map(normalizeTag),
   };
 }
@@ -292,10 +301,13 @@ export async function searchMaterials(
       product_id: item.product.id,
       code: item.code,
       name: item.name,
-      category_id: item.category_path?.[item.category_path.length - 1]?.id ?? "",
+      category_id: item.category_path?.[item.category_path.length - 1]?.id ?? null,
       brand_id: item.brand?.id ?? null,
       brand_name: item.brand?.name ?? null,
       description: null,
+      is_delivery_standard: null,
+      is_centralized: null,
+      remark: null,
       status: item.status,
       tags: [],
       image_url: item.primary_image_url ?? null,
@@ -336,10 +348,13 @@ export async function getMaterialSku(skuId: string): Promise<ProductItem> {
     product_id: response.product.id,
     code: response.code,
     name: response.name,
-    category_id: response.category_path?.[response.category_path.length - 1]?.id ?? "",
+    category_id: response.category_path?.[response.category_path.length - 1]?.id ?? null,
     brand_id: response.brand?.id ?? null,
     brand_name: response.brand?.name ?? null,
     description: null,
+    is_delivery_standard: null,
+    is_centralized: null,
+    remark: null,
     status: response.status,
     tags: [],
     model: response.spec ?? null,
@@ -374,5 +389,51 @@ export function deleteMaterialProduct(productId: string): Promise<void> {
   return apiRequest({
     method: "DELETE",
     path: `/api/v1/supply/materials/products/${encodeURIComponent(productId)}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Product import (p1-ext-01)
+// ---------------------------------------------------------------------------
+export type ProductImportRow = components["schemas"]["ProductImportRow"];
+export type ProductImportSkippedRow = components["schemas"]["ProductImportSkippedRow"];
+export type ProductImportPreview =
+  components["schemas"]["ProductImportPreviewResponse"];
+export type ProductImportResponse = components["schemas"]["ProductImportResponse"];
+export type ProductImportRowResult = components["schemas"]["ProductImportRowResult"];
+
+export function previewProductImport(file: File): Promise<ProductImportPreview> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiUpload<ProductImportPreview>({
+    body: form,
+    method: "POST",
+    path: "/api/v1/supply/materials/products/import/preview",
+  });
+}
+
+export function importMaterialProducts(
+  items: ProductImportItemInput[],
+): Promise<ProductImportResponse> {
+  return apiRequest({
+    body: { items },
+    method: "POST",
+    path: "/api/v1/supply/materials/products/import",
+  });
+}
+
+export type ProductBatchCategoryResponse =
+  components["schemas"]["ProductBatchCategoryResponse"];
+export type ProductBatchCategoryRowResult =
+  components["schemas"]["ProductBatchCategoryRowResult"];
+
+export function batchUpdateProductCategory(
+  productIds: string[],
+  categoryId: string,
+): Promise<ProductBatchCategoryResponse> {
+  return apiRequest({
+    body: { product_ids: productIds, category_id: categoryId },
+    method: "POST",
+    path: "/api/v1/supply/materials/products/batch-category",
   });
 }

@@ -33,6 +33,12 @@ dependencies = [
   "pypinyin>=0.54,<1",
   "ortools>=9.15,<10",
   "shapely>=2.1,<3",
+  # 产品导入(物料域 p1-ext-01):FastAPI UploadFile 需要 python-multipart
+  # 解析 multipart/form-data;xlrd 负责解析交付清单使用的旧版 .xls 格式
+  # (.xlsx 复用已有 openpyxl)。python-multipart 锁定已验证的 0.0.32,
+  # 升级补丁版本需人工 bump。
+  "python-multipart>=0.0.20,<0.0.33",
+  "xlrd>=2.0.1,<3",
 ]
 
 [dependency-groups]
@@ -40,6 +46,8 @@ dev = [
   "pytest>=8.3.3",
   "pytest-xdist>=3.6.1",
   "ruff>=0.6.8",
+  # 测试工具:在内存中生成旧版 .xls  fixtures,验证产品导入对 .xls 的解析
+  "xlwt>=1.3.0,<2",
 ]
 
 [tool.pytest.ini_options]

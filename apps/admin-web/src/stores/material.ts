@@ -28,6 +28,16 @@ export const useMaterialStore = defineStore("material", () => {
   const productsLoading = ref(false);
   const productDetailLoading = ref(false);
 
+  // 产品管理列表筛选/分页状态(进入详情页返回后保留)
+  const productListKeyword = ref("");
+  const productListPrimaryCategoryId = ref("");
+  const productListSecondaryCategoryId = ref("");
+  const productListBrandId = ref("");
+  const productListTagId = ref("");
+  const productListStatusFilter = ref("");
+  const productListCurrentPage = ref(1);
+  const productListPageSize = ref(20);
+
   const error = ref("");
 
   // ---- Categories ----
@@ -185,6 +195,30 @@ export const useMaterialStore = defineStore("material", () => {
     await loadProducts();
   }
 
+  // ---- Product import ----
+  async function previewImport(file: File) {
+    return materialRepository.previewProductImport(file);
+  }
+
+  async function importProducts(
+    items: Parameters<typeof materialRepository.importProducts>[0],
+  ) {
+    const result = await materialRepository.importProducts(items);
+    if (result.created > 0) {
+      await loadProducts();
+      await loadBrands();
+    }
+    return result;
+  }
+
+  async function batchUpdateCategory(productIds: string[], categoryId: string) {
+    const result = await materialRepository.batchUpdateCategory(productIds, categoryId);
+    if (result.updated > 0) {
+      await loadProducts();
+    }
+    return result;
+  }
+
   function clearError() { error.value = ""; }
 
   return {
@@ -192,6 +226,9 @@ export const useMaterialStore = defineStore("material", () => {
     brands, brandsLoading,
     tagGroups, tagsLoading,
     products, currentProduct, productsLoading, productDetailLoading,
+    productListKeyword, productListPrimaryCategoryId, productListSecondaryCategoryId,
+    productListBrandId, productListTagId, productListStatusFilter,
+    productListCurrentPage, productListPageSize,
     error,
     loadCategories, addCategory, editCategory, removeCategory,
     loadBrands, addBrand, editBrand, removeBrand,
@@ -199,6 +236,7 @@ export const useMaterialStore = defineStore("material", () => {
     addTag, editTag, removeTag,
     loadProducts, searchProducts, loadProduct, listProductSkus,
     addProduct, editProduct, removeProduct,
+    previewImport, importProducts, batchUpdateCategory,
     clearError,
   };
 });

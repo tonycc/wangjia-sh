@@ -969,6 +969,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supply/materials/products/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Product Import */
+        post: operations["preview_product_import_api_v1_supply_materials_products_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/materials/products/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Products */
+        post: operations["import_products_api_v1_supply_materials_products_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/materials/products/batch-category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch Update Product Category */
+        post: operations["batch_update_product_category_api_v1_supply_materials_products_batch_category_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/materials/products/{product_id}": {
         parameters: {
             query?: never;
@@ -2699,6 +2750,11 @@ export interface components {
              * @default false
              */
             phone_bound: boolean;
+        };
+        /** Body_preview_product_import_api_v1_supply_materials_products_import_preview_post */
+        Body_preview_product_import_api_v1_supply_materials_products_import_preview_post: {
+            /** File */
+            file: string;
         };
         /** BrandCreate */
         BrandCreate: {
@@ -4624,6 +4680,39 @@ export interface components {
             /** Target Room Id */
             target_room_id: string;
         };
+        /** ProductBatchCategoryResponse */
+        ProductBatchCategoryResponse: {
+            /** Total */
+            total: number;
+            /** Updated */
+            updated: number;
+            /** Failed */
+            failed: number;
+            /** Results */
+            results?: components["schemas"]["ProductBatchCategoryRowResult"][];
+        };
+        /** ProductBatchCategoryRowResult */
+        ProductBatchCategoryRowResult: {
+            /** Product Id */
+            product_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "updated" | "failed";
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * ProductBatchCategoryUpdate
+         * @description 批量维护产品类目;category_id 必须是二级类目。
+         */
+        ProductBatchCategoryUpdate: {
+            /** Product Ids */
+            product_ids: string[];
+            /** Category Id */
+            category_id: string;
+        };
         /** ProductCatalogFilterOptionsResponse */
         ProductCatalogFilterOptionsResponse: {
             /** Categories */
@@ -4672,6 +4761,12 @@ export interface components {
             brand_id?: string | null;
             /** Description */
             description?: string | null;
+            /** Is Delivery Standard */
+            is_delivery_standard?: boolean | null;
+            /** Is Centralized */
+            is_centralized?: boolean | null;
+            /** Remark */
+            remark?: string | null;
             /**
              * Price
              * @description 首个 SKU 的初始价格，按人民币写入系统生成的初始价目表
@@ -4680,6 +4775,118 @@ export interface components {
             /** Tag Ids */
             tag_ids?: string[];
             initial_sku: components["schemas"]["InitialSkuCreate"];
+        };
+        /**
+         * ProductImportItem
+         * @description 确认导入的一行;导入时类目保持为空,后续在列表中批量维护。
+         */
+        ProductImportItem: {
+            /** Row No */
+            row_no: number;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Brand Name */
+            brand_name?: string | null;
+            /** Sku Name */
+            sku_name?: string | null;
+            /** Spec */
+            spec?: string | null;
+            /**
+             * Unit
+             * @default piece
+             */
+            unit: string;
+            /** Usage */
+            usage?: string | null;
+            /** Remark */
+            remark?: string | null;
+            /** Is Delivery Standard */
+            is_delivery_standard?: boolean | null;
+            /** Is Centralized */
+            is_centralized?: boolean | null;
+        };
+        /** ProductImportPreviewResponse */
+        ProductImportPreviewResponse: {
+            /** File Name */
+            file_name: string;
+            /** Sheet Name */
+            sheet_name: string;
+            /** Rows */
+            rows?: components["schemas"]["ProductImportRow"][];
+            /** Skipped */
+            skipped?: components["schemas"]["ProductImportSkippedRow"][];
+            /** Total */
+            total: number;
+        };
+        /** ProductImportRequest */
+        ProductImportRequest: {
+            /** Items */
+            items: components["schemas"]["ProductImportItem"][];
+        };
+        /** ProductImportResponse */
+        ProductImportResponse: {
+            /** Total */
+            total: number;
+            /** Created */
+            created: number;
+            /** Failed */
+            failed: number;
+            /** Results */
+            results?: components["schemas"]["ProductImportRowResult"][];
+        };
+        /**
+         * ProductImportRow
+         * @description 导入预览中的一条物料行,row_no 为 Excel 原始行号(1 起)。
+         */
+        ProductImportRow: {
+            /** Row No */
+            row_no: number;
+            /** Source Code */
+            source_code?: string | null;
+            /** Section */
+            section?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Usage */
+            usage?: string | null;
+            /** Brand Name */
+            brand_name?: string | null;
+            /** Spec */
+            spec?: string | null;
+            /** Is Delivery Standard */
+            is_delivery_standard?: boolean | null;
+            /** Is Centralized */
+            is_centralized?: boolean | null;
+            /** Remark */
+            remark?: string | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** ProductImportRowResult */
+        ProductImportRowResult: {
+            /** Row No */
+            row_no: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "created" | "failed";
+            /** Product Id */
+            product_id?: string | null;
+            /** Code */
+            code?: string | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** ProductImportSkippedRow */
+        ProductImportSkippedRow: {
+            /** Row No */
+            row_no: number;
+            /** Reason */
+            reason: string;
         };
         /** ProductResponse */
         ProductResponse: {
@@ -4690,11 +4897,17 @@ export interface components {
             /** Name */
             name: string;
             /** Category Id */
-            category_id: string;
+            category_id?: string | null;
             /** Brand Id */
             brand_id?: string | null;
             /** Description */
             description?: string | null;
+            /** Is Delivery Standard */
+            is_delivery_standard?: boolean | null;
+            /** Is Centralized */
+            is_centralized?: boolean | null;
+            /** Remark */
+            remark?: string | null;
             /** Status */
             status: string;
             /** Tags */
@@ -4719,6 +4932,12 @@ export interface components {
             brand_id?: string | null;
             /** Description */
             description?: string | null;
+            /** Is Delivery Standard */
+            is_delivery_standard?: boolean | null;
+            /** Is Centralized */
+            is_centralized?: boolean | null;
+            /** Remark */
+            remark?: string | null;
             /** Status */
             status?: ("active" | "discontinued") | null;
             /** Tag Ids */
@@ -9175,6 +9394,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_product_import_api_v1_supply_materials_products_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_product_import_api_v1_supply_materials_products_import_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductImportPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_products_api_v1_supply_materials_products_import_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_update_product_category_api_v1_supply_materials_products_batch_category_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductBatchCategoryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductBatchCategoryResponse"];
                 };
             };
             /** @description Validation Error */

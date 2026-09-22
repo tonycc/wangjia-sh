@@ -1,13 +1,18 @@
 import { createPinia, setActivePinia } from "pinia";
-import ElementPlus, { ElSelect } from "element-plus";
+import ElementPlus, { ElCascader, ElSelect, ElTable, ElUpload, type UploadFile } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ProductList from "./ProductList.vue";
 
 const push = vi.fn();
+const listProducts = vi.hoisted(() => vi.fn());
 const createProduct = vi.hoisted(() => vi.fn());
+const updateProduct = vi.hoisted(() => vi.fn());
 const listSkus = vi.hoisted(() => vi.fn());
 const deleteProduct = vi.hoisted(() => vi.fn());
+const previewProductImport = vi.hoisted(() => vi.fn());
+const importProducts = vi.hoisted(() => vi.fn());
+const batchUpdateCategory = vi.hoisted(() => vi.fn());
 vi.mock("vue-router", () => ({ useRouter: () => ({ push }) }));
 vi.mock("../../material/materialRepository", () => ({
   materialRepository: {
@@ -57,7 +62,30 @@ vi.mock("../../material/materialRepository", () => ({
         status: "active",
       }],
     }]),
-    listProducts: vi.fn(async () => ({
+    listProducts,
+    createProduct,
+    updateProduct,
+    listSkus,
+    deleteProduct,
+    previewProductImport,
+    importProducts,
+    batchUpdateCategory,
+  },
+}));
+
+describe("ProductList", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    push.mockReset();
+    listProducts.mockReset();
+    createProduct.mockReset();
+    updateProduct.mockReset();
+    listSkus.mockReset();
+    deleteProduct.mockReset();
+    previewProductImport.mockReset();
+    importProducts.mockReset();
+    batchUpdateCategory.mockReset();
+    listProducts.mockResolvedValue({
       products: [{
         id: "product-fridge",
         code: "fridge-001",
@@ -65,6 +93,9 @@ vi.mock("../../material/materialRepository", () => ({
         category_id: "fridge",
         brand_id: "brand",
         description: null,
+        is_delivery_standard: null,
+        is_centralized: null,
+        remark: null,
         price: "¥128.00",
         created_at: "2026-07-30T10:00:00Z",
         updated_at: "2026-07-31T12:30:00Z",
@@ -79,20 +110,8 @@ vi.mock("../../material/materialRepository", () => ({
           status: "active",
         }],
       }],
-    })),
-    createProduct,
-    listSkus,
-    deleteProduct,
-  },
-}));
-
-describe("ProductList", () => {
-  beforeEach(() => {
-    setActivePinia(createPinia());
-    push.mockReset();
-    createProduct.mockReset();
-    listSkus.mockReset();
-    deleteProduct.mockReset();
+    });
+    updateProduct.mockResolvedValue({ id: "product-fridge" });
     createProduct.mockResolvedValue({
       id: "product-created",
       code: "prod_123456789A",
@@ -249,6 +268,9 @@ describe("ProductList", () => {
       category_id: "fridge",
       brand_id: null,
       description: null,
+      is_delivery_standard: null,
+      is_centralized: null,
+      remark: null,
       price: "128.00",
       tag_ids: [],
       initial_sku: {
@@ -257,5 +279,311 @@ describe("ProductList", () => {
         unit: "piece",
       },
     });
+  });
+
+  it("edits an uncategorized product without sending category_id", async () => {
+    listProducts.mockResolvedValue({
+      products: [{
+        id: "product-uncat",
+        code: "prod_ABC123",
+        name: "未分类石材",
+        category_id: null,
+        brand_id: "brand",
+        description: null,
+        is_delivery_standard: true,
+        is_centralized: null,
+        remark: null,
+        price: null,
+        created_at: null,
+        updated_at: null,
+        status: "active",
+        tags: [],
+      }],
+    });
+    const wrapper = mount(ProductList, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDialog: {
+            template: "<div><slot /><slot name=\"footer\" /></div>",
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    const editButton = wrapper.findAll("button").find((button) => button.text() === "编辑");
+    expect(editButton).toBeDefined();
+    await editButton!.trigger("click");
+    await flushPromises();
+
+    const nameInput = wrapper.get('input[data-field="product-name"]');
+    expect((nameInput.element as HTMLInputElement).value).toBe("未分类石材");
+    await nameInput.setValue("改名石材");
+
+    const saveButton = wrapper.findAll("button")
+      .find((button) => button.text().trim() === "保存");
+    expect(saveButton).toBeDefined();
+    await saveButton?.trigger("click");
+    await flushPromises();
+
+    expect(updateProduct).toHaveBeenCalledTimes(1);
+    const [productId, payload] = updateProduct.mock.calls[0];
+    expect(productId).toBe("product-uncat");
+    expect(payload).toMatchObject({ name: "改名石材", brand_id: "brand" });
+    expect("category_id" in payload).toBe(false);
+  });
+
+  it("filters uncategorized products via the 未设置 option", async () => {
+    listProducts.mockResolvedValue({
+      products: [
+        {
+          id: "product-fridge",
+          code: "fridge-001",
+          name: "进口双门冰箱",
+          category_id: "fridge",
+          brand_id: "brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: "¥128.00",
+          created_at: null,
+          updated_at: null,
+          status: "active",
+          tags: [],
+        },
+        {
+          id: "product-uncat",
+          code: "prod_ABC123",
+          name: "未分类石材",
+          category_id: null,
+          brand_id: "brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: null,
+          created_at: null,
+          updated_at: null,
+          status: "active",
+          tags: [],
+        },
+      ],
+    });
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("进口双门冰箱");
+    expect(wrapper.text()).toContain("未分类石材");
+
+    const selects = wrapper.findAllComponents(ElSelect);
+    const secondarySelect = selects.find(
+      (select) => select.attributes("data-field") === "filter-secondary-category",
+    );
+    expect(secondarySelect).toBeDefined();
+    await secondarySelect?.setValue("__uncategorized__");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("未分类石材");
+    expect(wrapper.text()).not.toContain("进口双门冰箱");
+
+    const primarySelect = selects.find(
+      (select) => select.attributes("data-field") === "filter-primary-category",
+    );
+    expect(primarySelect?.props("modelValue")).toBe("__uncategorized__");
+  });
+
+  it("keeps filter conditions after remounting (detail page round-trip)", async () => {
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    const secondarySelect = wrapper.findAllComponents(ElSelect).find(
+      (select) => select.attributes("data-field") === "filter-secondary-category",
+    );
+    await secondarySelect?.setValue("__uncategorized__");
+    await wrapper.get('input[placeholder="搜索产品名称或产品编号"]').setValue("石材");
+    await flushPromises();
+    wrapper.unmount();
+
+    // 模拟从详情页返回:同一 Pinia 下重新挂载,筛选条件保留
+    const remounted = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    const remountedSelects = remounted.findAllComponents(ElSelect);
+    const primarySelect = remountedSelects.find(
+      (select) => select.attributes("data-field") === "filter-primary-category",
+    );
+    const remountedSecondary = remountedSelects.find(
+      (select) => select.attributes("data-field") === "filter-secondary-category",
+    );
+    expect(primarySelect?.props("modelValue")).toBe("__uncategorized__");
+    expect(remountedSecondary?.props("modelValue")).toBe("__uncategorized__");
+    expect(
+      (remounted.get('input[placeholder="搜索产品名称或产品编号"]').element as HTMLInputElement).value,
+    ).toBe("石材");
+  });
+
+  it("parses an Excel file and imports named rows with empty category", async () => {
+    previewProductImport.mockResolvedValue({
+      file_name: "清单.xlsx",
+      sheet_name: "公区",
+      total: 2,
+      rows: [
+        {
+          row_no: 4,
+          source_code: "ST.01",
+          section: "石材（ST）",
+          name: "石材",
+          usage: "电梯门套线",
+          brand_name: "云山石业",
+          spec: "LM705A",
+          is_delivery_standard: true,
+          is_centralized: true,
+          remark: null,
+          error: null,
+        },
+        {
+          row_no: 5,
+          source_code: "ST.02",
+          section: "石材（ST）",
+          name: null,
+          usage: null,
+          brand_name: null,
+          spec: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          error: "缺少名称",
+        },
+      ],
+      skipped: [{ row_no: 8, reason: "非物料行（缺少编号和名称）" }],
+    });
+    importProducts.mockResolvedValue({
+      total: 1,
+      created: 1,
+      failed: 0,
+      results: [
+        { row_no: 4, status: "created", product_id: "prod-1", code: "prod_ABC", error: null },
+      ],
+    });
+
+    const wrapper = mount(ProductList, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDialog: {
+            template: "<div><slot /><slot name=\"footer\" /></div>",
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    const importButton = wrapper.findAll("button")
+      .find((button) => button.text() === "导入产品");
+    expect(importButton).toBeDefined();
+    await importButton!.trigger("click");
+    await flushPromises();
+
+    const upload = wrapper.findComponent(ElUpload);
+    expect(upload.exists()).toBe(true);
+    const uploadFile: UploadFile = {
+      raw: new File(["x"], "清单.xlsx") as UploadFile["raw"],
+      name: "清单.xlsx",
+      status: "ready",
+      uid: 1,
+    };
+    upload.props("onChange")!(uploadFile, [uploadFile]);
+    await flushPromises();
+
+    const parseButton = wrapper.findAll("button")
+      .find((button) => button.text().includes("解析文件"));
+    expect(parseButton).toBeDefined();
+    await parseButton!.trigger("click");
+    await flushPromises();
+
+    expect(previewProductImport).toHaveBeenCalled();
+    expect(wrapper.text()).toContain("已解析 2 条物料行");
+    expect(wrapper.text()).toContain("石材（ST）");
+    expect(wrapper.text()).toContain("1 / 2 行可导入");
+
+    const confirmButton = wrapper.findAll("button")
+      .find((button) => button.text().includes("确认导入"));
+    expect(confirmButton).toBeDefined();
+    expect(confirmButton!.text()).toContain("确认导入（1）");
+    await confirmButton!.trigger("click");
+    await flushPromises();
+
+    // 导入不再要求类目:请求体不含 category_id,缺名称行被过滤
+    expect(importProducts).toHaveBeenCalledWith([
+      {
+        row_no: 4,
+        name: "石材",
+        brand_name: "云山石业",
+        sku_name: "石材",
+        spec: "LM705A",
+        unit: "piece",
+        usage: "电梯门套线",
+        remark: null,
+        is_delivery_standard: true,
+        is_centralized: true,
+      },
+    ]);
+    expect(wrapper.text()).toContain("导入完成：成功 1 条，失败 0 条");
+  });
+
+  it("batch-assigns a second-level category to selected products", async () => {
+    batchUpdateCategory.mockResolvedValue({
+      total: 1,
+      updated: 1,
+      failed: 0,
+      results: [{ product_id: "product-fridge", status: "updated", error: null }],
+    });
+
+    const wrapper = mount(ProductList, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDialog: {
+            template: "<div><slot /><slot name=\"footer\" /></div>",
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    const batchButton = wrapper.findAll("button")
+      .find((button) => button.text().includes("批量设置类目"));
+    expect(batchButton).toBeDefined();
+    expect(batchButton!.attributes("disabled")).toBeDefined();
+
+    const table = wrapper.findComponent(ElTable);
+    table.vm.$emit("selection-change", [
+      { id: "product-fridge", name: "进口双门冰箱", category_id: null },
+    ]);
+    await flushPromises();
+
+    const batchButtonAfter = wrapper.findAll("button")
+      .find((button) => button.text().includes("批量设置类目"));
+    await batchButtonAfter!.trigger("click");
+    await flushPromises();
+
+    const cascader = wrapper.findAllComponents(ElCascader)
+      .find((item) => item.props("placeholder") === "一级类目 / 二级类目");
+    expect(cascader).toBeDefined();
+    cascader!.vm.$emit("update:modelValue", ["appliance", "fridge"]);
+    await flushPromises();
+
+    const confirmButton = wrapper.findAll("button")
+      .find((button) => button.text().trim() === "确定");
+    expect(confirmButton).toBeDefined();
+    await confirmButton!.trigger("click");
+    await flushPromises();
+
+    expect(batchUpdateCategory).toHaveBeenCalledWith(["product-fridge"], "fridge");
   });
 });

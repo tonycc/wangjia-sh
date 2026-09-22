@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -13,6 +14,7 @@ from app.domains.material.errors import (
     CategoryNotFoundError,
     CodeExistsError,
     MaterialInUseError,
+    ProductImportRowError,
     ProductNotFoundError,
     SkuNotFoundError,
     TagGroupNotFoundError,
@@ -43,7 +45,13 @@ from app.domains.material.schemas import (
     MaterialDetailResponse,
     MaterialSearchItem,
     MaterialSearchResponse,
+    ProductBatchCategoryResponse,
+    ProductBatchCategoryRowResult,
+    ProductBatchCategoryUpdate,
     ProductCreate,
+    ProductImportItem,
+    ProductImportResponse,
+    ProductImportRowResult,
     ProductResponse,
     ProductUpdate,
     SearchBrandInfo,
@@ -60,6 +68,8 @@ from app.domains.material.schemas import (
     TagUpdate,
 )
 from app.domains.outbox.service import OutboxService
+
+logger = logging.getLogger(__name__)
 
 
 def _make_audit_data(subject, action: str, target_type: str, target_id: str) -> dict:
@@ -619,6 +629,17 @@ class MaterialService:
         return [self._to_product_response(product, prices.get(product.id)) for product in products]
 
     def create_product(self, tenant_id: str, data: ProductCreate, subject) -> ProductResponse:
+        return self._to_product_response(
+            self._create_product_record(tenant_id, data, subject)
+        )
+
+    def _create_product_record(
+        self,
+        tenant_id: str,
+        data: ProductCreate,
+        subject,
+    ) -> MaterialProduct:
+        """插入产品 + 初始 SKU 记录,返回 ORM 对象。"""
         cat = self._require_second_level_category(data.category_id, tenant_id)
         brand = (
             self._get_brand_or_raise(data.brand_id, tenant_id)
@@ -640,14 +661,21 @@ class MaterialService:
             category_id=cat.id,
             brand_id=brand.id if brand is not None else None,
             description=data.description,
+            is_delivery_standard=data.is_delivery_standard,
+            is_centralized=data.is_centralized,
+            remark=data.remark,
             status="active",
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
         )
         self.db_session.add(product)
         self.db_session.flush()
-        self._set_product_tags(tenant_id, product.id, data.tag_ids, subject.identity_user_id)
-        initial_sku = self.create_sku(
+        # 新产品必然没有既有标签关联,tag_ids 为空时无需先删再插
+        if data.tag_ids:
+            self._set_product_tags(
+                tenant_id, product.id, data.tag_ids, subject.identity_user_id
+            )
+        initial_sku = self._insert_sku(
             tenant_id,
             SkuCreate(
                 name=data.initial_sku.name or data.name,
@@ -668,7 +696,176 @@ class MaterialService:
         self._audit.record_event(
             **_make_audit_data(subject, "product.create", "material_product", product.id),
         )
-        return self._to_product_response(product)
+        return product
+
+    # ------------------------------------------------------------------
+    # Product import (p1-ext-01)
+    # ------------------------------------------------------------------
+    def import_products(
+        self,
+        tenant_id: str,
+        items: list[ProductImportItem],
+        subject,
+    ) -> ProductImportResponse:
+        """逐行创建产品,行级失败互不影响并回执原始 Excel 行号。"""
+        results: list[ProductImportRowResult] = []
+        created = 0
+        # 批量导入内的租户级品牌缓存:相同品牌名只按名查询/创建一次。
+        # 新建品牌的 id 需等该行 savepoint 提交成功后再写入缓存,
+        # 避免行回滚后缓存指向未落库的品牌。
+        brand_cache: dict[str, str] = {}
+        for item in items:
+            new_brands: dict[str, str] = {}
+            try:
+                with self.db_session.begin_nested():
+                    product = self._create_imported_product(
+                        tenant_id,
+                        item,
+                        subject,
+                        brand_cache=brand_cache,
+                        new_brands=new_brands,
+                    )
+                brand_cache.update(new_brands)
+                results.append(
+                    ProductImportRowResult(
+                        row_no=item.row_no,
+                        status="created",
+                        product_id=product.id,
+                        code=product.code,
+                    )
+                )
+                created += 1
+            except (
+                CategoryHierarchyError,
+                CategoryNotFoundError,
+                BrandNotFoundError,
+                ProductImportRowError,
+                TagNotFoundError,
+            ) as error:
+                results.append(
+                    ProductImportRowResult(
+                        row_no=item.row_no,
+                        status="failed",
+                        error=str(error),
+                    )
+                )
+            except Exception as error:
+                # 行级隔离:单行异常(如并发唯一约束冲突)不拖垮整批导入
+                logger.exception(
+                    "产品导入行失败 row_no=%s tenant=%s", item.row_no, tenant_id
+                )
+                results.append(
+                    ProductImportRowResult(
+                        row_no=item.row_no,
+                        status="failed",
+                        error=f"导入失败:{str(error)[:180]}",
+                    )
+                )
+        return ProductImportResponse(
+            total=len(items),
+            created=created,
+            failed=len(items) - created,
+            results=results,
+        )
+
+    def _create_imported_product(
+        self,
+        tenant_id: str,
+        item: ProductImportItem,
+        subject,
+        *,
+        brand_cache: dict[str, str],
+        new_brands: dict[str, str],
+    ) -> MaterialProduct:
+        # 行级字段校验:任何一行字段非法只影响该行,不导致整单 422
+        name = item.name.strip()
+        if not name:
+            raise ProductImportRowError("缺少产品名称")
+        if len(name) > 128:
+            raise ProductImportRowError("产品名称超过 128 字符")
+        sku_name = (item.sku_name or "").strip() or name
+        if len(sku_name) > 128:
+            raise ProductImportRowError("SKU 名称超过 128 字符")
+        brand_name = (item.brand_name or "").strip()
+        if len(brand_name) > 128:
+            raise ProductImportRowError("品牌名称超过 128 字符")
+        spec = (item.spec or "").strip() or None
+        if spec is not None and len(spec) > 128:
+            raise ProductImportRowError("型号规格超过 128 字符")
+        unit = item.unit.strip()
+        if not unit:
+            raise ProductImportRowError("缺少单位")
+        if len(unit) > 16:
+            raise ProductImportRowError("单位超过 16 字符")
+        if item.usage and len(item.usage.strip()) > 256:
+            raise ProductImportRowError("使用部位超过 256 字符")
+        remark = (item.remark or "").strip() or None
+        if remark is not None and len(remark) > 500:
+            raise ProductImportRowError("备注超过 500 字符")
+        brand_id = None
+        if brand_name:
+            brand_key = brand_name.lower()
+            brand_id = brand_cache.get(brand_key)
+            if brand_id is None:
+                brand_id = self.db_session.scalar(
+                    select(MaterialBrand.id).where(
+                        MaterialBrand.tenant_id == tenant_id,
+                        MaterialBrand.deleted_at.is_(None),
+                        func.lower(MaterialBrand.name) == brand_key,
+                    )
+                )
+                if brand_id is not None:
+                    brand_cache[brand_key] = brand_id
+                else:
+                    brand_id = self.create_brand(
+                        tenant_id, BrandCreate(name=brand_name), subject
+                    ).id
+                    new_brands[brand_key] = brand_id
+        # 导入的产品类目保持为空,后续在产品列表中批量维护;
+        # 直接插库而不走 _create_product_record,避免强制的二级类目校验。
+        product = MaterialProduct(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            code=self._generate_internal_code(
+                MaterialProduct,
+                tenant_id,
+                "prod",
+                random_length=10,
+                uppercase=True,
+            ),
+            name=name,
+            category_id=None,
+            brand_id=brand_id,
+            description=self._compose_import_description(item),
+            is_delivery_standard=item.is_delivery_standard,
+            is_centralized=item.is_centralized,
+            remark=remark,
+            status="active",
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        self.db_session.add(product)
+        self.db_session.flush()
+        self._insert_sku(
+            tenant_id,
+            SkuCreate(
+                name=sku_name,
+                product_id=product.id,
+                spec=spec,
+                unit=unit,
+            ),
+            subject,
+        )
+        self._audit.record_event(
+            **_make_audit_data(subject, "product.create", "material_product", product.id),
+        )
+        return product
+
+    @staticmethod
+    def _compose_import_description(item: ProductImportItem) -> str | None:
+        # 交付标准/集采/备注已升级为结构化列,描述只保留使用部位
+        usage = (item.usage or "").strip()
+        return f"使用部位:{usage}" if usage else None
 
     def _create_initial_price_list(
         self,
@@ -749,6 +946,77 @@ class MaterialService:
         )
         return self._to_product_response(product)
 
+    def batch_update_product_category(
+        self,
+        tenant_id: str,
+        data: ProductBatchCategoryUpdate,
+        subject,
+    ) -> ProductBatchCategoryResponse:
+        """批量维护产品类目;类目整体校验一次,产品逐行隔离失败。"""
+        category = self._require_second_level_category(data.category_id, tenant_id)
+        product_ids = list(dict.fromkeys(data.product_ids))
+        # 一次查询取回全部候选产品,避免逐行 SELECT;缺失的 id 记为行级失败
+        products_by_id = {
+            product.id: product
+            for product in self.db_session.scalars(
+                select(MaterialProduct).where(
+                    MaterialProduct.id.in_(product_ids),
+                    MaterialProduct.tenant_id == tenant_id,
+                    MaterialProduct.deleted_at.is_(None),
+                )
+            ).all()
+        }
+        results: list[ProductBatchCategoryRowResult] = []
+        updated = 0
+        for product_id in product_ids:
+            product = products_by_id.get(product_id)
+            if product is None:
+                results.append(
+                    ProductBatchCategoryRowResult(
+                        product_id=product_id,
+                        status="failed",
+                        error=str(ProductNotFoundError(product_id)),
+                    )
+                )
+                continue
+            try:
+                with self.db_session.begin_nested():
+                    product.category_id = category.id
+                    product.updated_by = subject.identity_user_id
+                    product.version += 1
+                    self.db_session.flush()
+                    self._audit.record_event(
+                        **_make_audit_data(
+                            subject, "product.update", "material_product", product.id
+                        ),
+                    )
+                results.append(
+                    ProductBatchCategoryRowResult(
+                        product_id=product.id,
+                        status="updated",
+                    )
+                )
+                updated += 1
+            except Exception as error:
+                logger.exception(
+                    "批量设置类目行失败 product_id=%s tenant=%s",
+                    product_id,
+                    tenant_id,
+                )
+                results.append(
+                    ProductBatchCategoryRowResult(
+                        product_id=product_id,
+                        status="failed",
+                        error=f"更新失败:{str(error)[:180]}",
+                    )
+                )
+        return ProductBatchCategoryResponse(
+            total=len(product_ids),
+            updated=updated,
+            failed=len(product_ids) - updated,
+            results=results,
+        )
+
     def delete_product(self, tenant_id: str, product_id: str, subject) -> None:
         product = self._get_product_or_raise(product_id, tenant_id)
         # A product is created together with an initial SKU, and the admin UI
@@ -806,6 +1074,9 @@ class MaterialService:
             category_id=product.category_id,
             brand_id=product.brand_id,
             description=product.description,
+            is_delivery_standard=product.is_delivery_standard,
+            is_centralized=product.is_centralized,
+            remark=product.remark,
             status=product.status,
             tags=self._get_product_tags(product.tenant_id, product.id),
             price=price if price is not None else self._get_current_product_prices(
@@ -990,6 +1261,10 @@ class MaterialService:
 
     def create_sku(self, tenant_id: str, data: SkuCreate, subject) -> SkuResponse:
         self._get_product_or_raise(data.product_id, tenant_id)
+        return self._to_sku_response(self._insert_sku(tenant_id, data, subject))
+
+    def _insert_sku(self, tenant_id: str, data: SkuCreate, subject) -> MaterialSku:
+        """插入 SKU 记录;调用方需保证 product_id 有效(导入路径刚建好的产品)。"""
         sku = MaterialSku(
             id=str(uuid4()),
             tenant_id=tenant_id,
@@ -1013,7 +1288,7 @@ class MaterialService:
         self._audit.record_event(
             **_make_audit_data(subject, "sku.create", "material_sku", sku.id),
         )
-        return self._to_sku_response(sku)
+        return sku
 
     def update_sku(self, tenant_id: str, sku_id: str, data: SkuUpdate, subject) -> SkuResponse:
         sku = self._get_sku_or_raise(sku_id, tenant_id)
@@ -1102,17 +1377,21 @@ class MaterialService:
                     MaterialBrand.deleted_at.is_(None),
                 ),
             )
-            .join(
+            # 类目允许为空(导入产品暂未维护类目),用 outerjoin 避免漏行;
+            # 租户/删除条件必须放进 ON 子句,否则 outerjoin 形同 inner join
+            .outerjoin(
                 MaterialCategory,
-                MaterialProduct.category_id == MaterialCategory.id,
+                and_(
+                    MaterialProduct.category_id == MaterialCategory.id,
+                    MaterialCategory.tenant_id == tenant_id,
+                    MaterialCategory.deleted_at.is_(None),
+                ),
             )
             .where(
                 MaterialSku.tenant_id == tenant_id,
                 MaterialSku.deleted_at.is_(None),
                 MaterialProduct.tenant_id == tenant_id,
                 MaterialProduct.deleted_at.is_(None),
-                MaterialCategory.tenant_id == tenant_id,
-                MaterialCategory.deleted_at.is_(None),
             )
         )
 
@@ -1155,7 +1434,7 @@ class MaterialService:
             ).all()
             cat_map = {c.id: c for c in all_cats}
 
-        def _build_cat_path(cat_id: str) -> list[SearchCategoryPathItem]:
+        def _build_cat_path(cat_id: str | None) -> list[SearchCategoryPathItem]:
             path: list[SearchCategoryPathItem] = []
             current_id: str | None = cat_id
             while current_id is not None:
@@ -1210,10 +1489,17 @@ class MaterialService:
             if product.brand_id is not None
             else None
         )
-        category = self._get_category_or_raise(product.category_id, tenant_id)
-
-        # Build category path
-        category_path = self._build_category_path(category, tenant_id)
+        # 类目允许为空(导入产品暂未维护类目)
+        category = (
+            self._get_category_or_raise(product.category_id, tenant_id)
+            if product.category_id is not None
+            else None
+        )
+        category_path = (
+            self._build_category_path(category, tenant_id)
+            if category is not None
+            else []
+        )
 
         return MaterialDetailResponse(
             sku_id=sku.id,

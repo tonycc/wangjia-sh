@@ -1,21 +1,35 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
+import { storeToRefs } from "pinia";
 import { useRouter } from "vue-router";
+import type { UploadFile } from "element-plus";
 import { getErrorMessage } from "../../api/client";
-import type { CategoryItem, ProductItem, SkuItem } from "../../api/material";
+import type {
+  CategoryItem,
+  ProductBatchCategoryResponse,
+  ProductImportResponse,
+  ProductImportRowResult,
+  ProductImportSkippedRow,
+  ProductItem,
+  SkuItem,
+} from "../../api/material";
 import { useMaterialStore } from "../../stores/material";
 
 const router = useRouter();
 const store = useMaterialStore();
 const errorMsg = ref("");
-const keyword = ref("");
-const primaryCategoryId = ref("");
-const secondaryCategoryId = ref("");
-const brandId = ref("");
-const tagId = ref("");
-const statusFilter = ref("");
-const currentPage = ref(1);
-const pageSize = ref(20);
+// 筛选/分页状态放在 store,跳转详情页返回后保留
+const {
+  productListKeyword: keyword,
+  productListPrimaryCategoryId: primaryCategoryId,
+  productListSecondaryCategoryId: secondaryCategoryId,
+  productListBrandId: brandId,
+  productListTagId: tagId,
+  productListStatusFilter: statusFilter,
+  productListCurrentPage: currentPage,
+  productListPageSize: pageSize,
+} = storeToRefs(store);
+const UNCATEGORIZED_VALUE = "__uncategorized__";
 const submitting = ref(false);
 
 const dialogVisible = ref(false);
@@ -26,6 +40,9 @@ const dialogPrimaryCategoryId = ref("");
 const dialogCategoryId = ref("");
 const dialogBrandId = ref("");
 const dialogDescription = ref("");
+const dialogIsDeliveryStandard = ref<boolean | null>(null);
+const dialogIsCentralized = ref<boolean | null>(null);
+const dialogRemark = ref("");
 const dialogPrice = ref("");
 const dialogStatus = ref<"active" | "discontinued">("active");
 const dialogTagIds = ref<string[]>([]);
@@ -41,6 +58,49 @@ const deleteSkusLoading = ref(false);
 const deleteSkusError = ref("");
 const deleteSubmitting = ref(false);
 
+// ---- 产品导入 ----
+interface ImportRowState {
+  row_no: number;
+  source_code: string | null;
+  section: string | null;
+  name: string;
+  usage: string | null;
+  brand_name: string | null;
+  spec: string | null;
+  is_delivery_standard: boolean | null;
+  is_centralized: boolean | null;
+  remark: string | null;
+  error: string | null;
+  unit: string;
+}
+
+const importDialogVisible = ref(false);
+const importStep = ref<"upload" | "preview" | "result">("upload");
+const importFile = ref<File | null>(null);
+const importFileName = ref("");
+const importParsing = ref(false);
+const importSubmitting = ref(false);
+const importError = ref("");
+const importRows = ref<ImportRowState[]>([]);
+const importSkipped = ref<ProductImportSkippedRow[]>([]);
+const importResult = ref<ProductImportResponse | null>(null);
+
+// ---- 批量设置类目 ----
+const productSelection = ref<ProductItem[]>([]);
+const batchDialogVisible = ref(false);
+const batchCategoryPath = ref<string[]>([]);
+const batchSubmitting = ref(false);
+const batchError = ref("");
+const batchResult = ref<ProductBatchCategoryResponse | null>(null);
+const cascaderProps = { value: "id", label: "name" };
+const importUnitOptions = [
+  { label: "件", value: "piece" },
+  { label: "套", value: "set" },
+  { label: "米", value: "m" },
+  { label: "平方米", value: "m2" },
+  { label: "箱", value: "box" },
+];
+
 const primaryCategories = computed(() => store.categoryTree);
 const secondaryCategories = computed(() => {
   if (!primaryCategoryId.value) {
@@ -48,6 +108,10 @@ const secondaryCategories = computed(() => {
   }
   return store.categoryTree.find((category) => category.id === primaryCategoryId.value)?.children ?? [];
 });
+// 二级筛选的"未设置"选项:一级为全部或未设置时可筛未维护类目的产品;一级为具体类目时不可能存在空类目产品,不展示该项
+const secondaryHasUncategorizedOption = computed(
+  () => !primaryCategoryId.value || primaryCategoryId.value === UNCATEGORIZED_VALUE,
+);
 const allSecondaryCategories = computed(() => store.categoryTree.flatMap((category) => category.children));
 const dialogSecondaryCategories = computed(
   () => store.categoryTree.find(
@@ -67,6 +131,14 @@ const categoryParentById = computed(() => {
   return result;
 });
 const brandById = computed(() => new Map(store.brands.map((brand) => [brand.id, brand])));
+
+function categoryPathLabel(categoryId: string | null) {
+  if (!categoryId) return "未设置";
+  const parent = categoryParentById.value.get(categoryId);
+  const child = categoryById.value.get(categoryId);
+  if (!parent && !child) return "—";
+  return `${parent?.name || "—"} / ${child?.name || "—"}`;
+}
 
 function getBrandName(brandIdValue: string | null) {
   if (!brandIdValue) return "未设置品牌";
@@ -102,12 +174,18 @@ const filteredProducts = computed(() => {
     primaryCategories.value.find((category) => category.id === primaryCategoryId.value)
       ?.children.map((category) => category.id) ?? [],
   );
+  const uncategorizedOnly = primaryCategoryId.value === UNCATEGORIZED_VALUE
+    || secondaryCategoryId.value === UNCATEGORIZED_VALUE;
   return store.products.filter((product) => {
     if (normalizedKeyword
       && !product.name.toLocaleLowerCase().includes(normalizedKeyword)
       && !product.code.toLocaleLowerCase().includes(normalizedKeyword)) return false;
-    if (secondaryCategoryId.value && product.category_id !== secondaryCategoryId.value) return false;
-    if (primaryCategoryId.value && !primaryLeafIds.has(product.category_id)) return false;
+    if (uncategorizedOnly) {
+      if (product.category_id !== null) return false;
+    } else {
+      if (secondaryCategoryId.value && product.category_id !== secondaryCategoryId.value) return false;
+      if (primaryCategoryId.value && !primaryLeafIds.has(product.category_id ?? "")) return false;
+    }
     if (brandId.value && product.brand_id !== brandId.value) return false;
     if (tagId.value && !product.tags.some((tag) => tag.id === tagId.value)) return false;
     if (statusFilter.value && product.status !== statusFilter.value) return false;
@@ -137,7 +215,15 @@ watch(
 
 function selectPrimaryCategory(value: string) {
   primaryCategoryId.value = value;
-  secondaryCategoryId.value = "";
+  secondaryCategoryId.value = value === UNCATEGORIZED_VALUE ? UNCATEGORIZED_VALUE : "";
+}
+
+function selectSecondaryCategory(value: string) {
+  secondaryCategoryId.value = value;
+  // 二级选择"未设置"时同步一级为"未设置",保持筛选状态一致
+  if (value === UNCATEGORIZED_VALUE) {
+    primaryCategoryId.value = UNCATEGORIZED_VALUE;
+  }
 }
 
 function selectDialogPrimaryCategory(value: string) {
@@ -149,11 +235,17 @@ function openCreate() {
   dialogIsEdit.value = false;
   dialogId.value = "";
   const selectedParent = categoryParentById.value.get(secondaryCategoryId.value);
-  dialogPrimaryCategoryId.value = selectedParent?.id || primaryCategoryId.value;
+  const filterPrimaryId = primaryCategoryId.value === UNCATEGORIZED_VALUE
+    ? ""
+    : primaryCategoryId.value;
+  dialogPrimaryCategoryId.value = selectedParent?.id || filterPrimaryId;
   dialogName.value = "";
   dialogCategoryId.value = selectedParent ? secondaryCategoryId.value : "";
   dialogBrandId.value = brandId.value;
   dialogDescription.value = "";
+  dialogIsDeliveryStandard.value = null;
+  dialogIsCentralized.value = null;
+  dialogRemark.value = "";
   dialogPrice.value = "";
   dialogStatus.value = "active";
   dialogTagIds.value = [];
@@ -168,10 +260,15 @@ function openEdit(product: ProductItem) {
   dialogIsEdit.value = true;
   dialogId.value = product.id;
   dialogName.value = product.name;
-  dialogPrimaryCategoryId.value = categoryParentById.value.get(product.category_id)?.id || "";
-  dialogCategoryId.value = product.category_id;
+  dialogPrimaryCategoryId.value = product.category_id
+    ? categoryParentById.value.get(product.category_id)?.id || ""
+    : "";
+  dialogCategoryId.value = product.category_id || "";
   dialogBrandId.value = product.brand_id || "";
   dialogDescription.value = product.description || "";
+  dialogIsDeliveryStandard.value = product.is_delivery_standard;
+  dialogIsCentralized.value = product.is_centralized;
+  dialogRemark.value = product.remark || "";
   dialogStatus.value = product.status === "discontinued" ? "discontinued" : "active";
   dialogTagIds.value = product.tags.map((tag) => tag.id);
   dialogVisible.value = true;
@@ -179,18 +276,23 @@ function openEdit(product: ProductItem) {
 
 async function submitProduct() {
   errorMsg.value = "";
-  if (
-    !dialogName.value.trim()
-    || !dialogPrimaryCategoryId.value
-    || !dialogCategoryId.value
-    || (
-      !dialogIsEdit.value
-      && (!dialogSkuName.value.trim() || !dialogSkuUnit.value.trim())
-    )
-  ) {
-    errorMsg.value = dialogIsEdit.value
-      ? "请填写产品名称、一级类目和二级类目"
-      : "请填写产品名称、一级类目、二级类目以及首个 SKU 的名称和单位";
+  if (!dialogName.value.trim()) {
+    errorMsg.value = "请填写产品名称";
+    return;
+  }
+  if (!dialogIsEdit.value) {
+    if (
+      !dialogPrimaryCategoryId.value
+      || !dialogCategoryId.value
+      || !dialogSkuName.value.trim()
+      || !dialogSkuUnit.value.trim()
+    ) {
+      errorMsg.value = "请填写产品名称、一级类目、二级类目以及首个 SKU 的名称和单位";
+      return;
+    }
+  } else if (dialogPrimaryCategoryId.value && !dialogCategoryId.value) {
+    // 编辑时类目可保持为空(导入产品暂未维护);选择了一级类目则必须选二级类目
+    errorMsg.value = "请选择二级类目";
     return;
   }
   const normalizedPrice = dialogPrice.value.trim();
@@ -201,20 +303,30 @@ async function submitProduct() {
   submitting.value = true;
   try {
     if (dialogIsEdit.value) {
-      await store.editProduct(dialogId.value, {
+      const payload: Parameters<typeof store.editProduct>[1] = {
         name: dialogName.value,
-        category_id: dialogCategoryId.value,
         brand_id: dialogBrandId.value || null,
         description: dialogDescription.value || null,
+        is_delivery_standard: dialogIsDeliveryStandard.value,
+        is_centralized: dialogIsCentralized.value,
+        remark: dialogRemark.value || null,
         status: dialogStatus.value,
         tag_ids: dialogTagIds.value,
-      });
+      };
+      // 空类目时省略 category_id,保留后端既有值;不允许通过编辑清空类目
+      if (dialogCategoryId.value) {
+        payload.category_id = dialogCategoryId.value;
+      }
+      await store.editProduct(dialogId.value, payload);
     } else {
       await store.addProduct({
         name: dialogName.value,
         category_id: dialogCategoryId.value,
         brand_id: dialogBrandId.value || null,
         description: dialogDescription.value || null,
+        is_delivery_standard: dialogIsDeliveryStandard.value,
+        is_centralized: dialogIsCentralized.value,
+        remark: dialogRemark.value || null,
         price: normalizedPrice || null,
         tag_ids: dialogTagIds.value,
         initial_sku: {
@@ -273,6 +385,147 @@ function skuStatusLabel(status: string) {
   return status === "active" ? "启用" : "已停用";
 }
 
+// ---- 产品导入 ----
+function openImport() {
+  importDialogVisible.value = true;
+  importStep.value = "upload";
+  importFile.value = null;
+  importFileName.value = "";
+  importError.value = "";
+  importRows.value = [];
+  importSkipped.value = [];
+  importResult.value = null;
+}
+
+function onImportFileChange(uploadFile: UploadFile) {
+  if (uploadFile.raw) {
+    importFile.value = uploadFile.raw;
+    importFileName.value = uploadFile.name;
+  }
+  importError.value = "";
+}
+
+async function parseImportFile() {
+  if (!importFile.value) {
+    importError.value = "请先选择要导入的 Excel 文件";
+    return;
+  }
+  importParsing.value = true;
+  importError.value = "";
+  try {
+    const preview = await store.previewImport(importFile.value);
+    importRows.value = (preview.rows ?? []).map((row) => ({
+      row_no: row.row_no,
+      source_code: row.source_code ?? null,
+      section: row.section ?? null,
+      name: row.name ?? "",
+      usage: row.usage ?? null,
+      brand_name: row.brand_name ?? null,
+      spec: row.spec ?? null,
+      is_delivery_standard: row.is_delivery_standard ?? null,
+      is_centralized: row.is_centralized ?? null,
+      remark: row.remark ?? null,
+      error: row.error ?? null,
+      unit: "piece",
+    }));
+    importSkipped.value = preview.skipped ?? [];
+    importStep.value = "preview";
+  } catch (error) {
+    importError.value = getErrorMessage(error);
+  } finally {
+    importParsing.value = false;
+  }
+}
+
+// 导入时类目保持为空,后续在列表中批量维护;可导入行只需有名称
+const importReadyCount = computed(
+  () => importRows.value.filter((row) => row.name.trim()).length,
+);
+const failedImportRows = computed<ProductImportRowResult[]>(
+  () => (importResult.value?.results ?? []).filter((result) => result.status === "failed"),
+);
+
+function importRowName(rowNo: number) {
+  return importRows.value.find((row) => row.row_no === rowNo)?.name ?? "";
+}
+
+async function submitImport() {
+  importError.value = "";
+  const readyRows = importRows.value.filter((row) => row.name.trim());
+  if (!readyRows.length) {
+    importError.value = "请至少填写一行的产品名称";
+    return;
+  }
+  const items = readyRows.map((row) => ({
+    row_no: row.row_no,
+    name: row.name.trim(),
+    brand_name: row.brand_name || null,
+    sku_name: row.name.trim() || null,
+    spec: row.spec || null,
+    unit: row.unit || "piece",
+    usage: row.usage || null,
+    remark: row.remark || null,
+    is_delivery_standard: row.is_delivery_standard ?? null,
+    is_centralized: row.is_centralized ?? null,
+  }));
+  importSubmitting.value = true;
+  try {
+    importResult.value = await store.importProducts(items);
+    importStep.value = "result";
+  } catch (error) {
+    importError.value = getErrorMessage(error);
+  } finally {
+    importSubmitting.value = false;
+  }
+}
+
+// ---- 批量设置类目 ----
+function onProductSelectionChange(rows: ProductItem[]) {
+  productSelection.value = rows;
+}
+
+function openBatchCategoryDialog() {
+  if (!productSelection.value.length) return;
+  batchDialogVisible.value = true;
+  batchCategoryPath.value = [];
+  batchError.value = "";
+  batchResult.value = null;
+}
+
+const failedBatchRows = computed(
+  () => (batchResult.value?.results ?? []).filter((result) => result.status === "failed"),
+);
+
+function batchProductName(productId: string) {
+  return store.products.find((product) => product.id === productId)?.name ?? productId;
+}
+
+async function submitBatchCategory() {
+  batchError.value = "";
+  batchResult.value = null;
+  if (batchCategoryPath.value.length < 2) {
+    batchError.value = "请选择一级类目和二级类目";
+    return;
+  }
+  const categoryId = batchCategoryPath.value[batchCategoryPath.value.length - 1];
+  batchSubmitting.value = true;
+  try {
+    const result = await store.batchUpdateCategory(
+      productSelection.value.map((product) => product.id),
+      categoryId,
+    );
+    if (result.failed > 0) {
+      batchResult.value = result;
+    } else {
+      batchDialogVisible.value = false;
+    }
+  } catch (error) {
+    batchError.value = getErrorMessage(error);
+  } finally {
+    batchSubmitting.value = false;
+  }
+}
+
 function openDetail(product: ProductItem) {
   void router.push(`/supply/materials/products/${encodeURIComponent(product.id)}`);
 }
@@ -303,13 +556,23 @@ onMounted(async () => {
         <el-select
           :model-value="primaryCategoryId"
           clearable
+          data-field="filter-primary-category"
           placeholder="一级类目"
           style="width: 160px"
           @update:model-value="selectPrimaryCategory"
         >
+          <el-option label="未设置" :value="UNCATEGORIZED_VALUE" />
           <el-option v-for="category in primaryCategories" :key="category.id" :label="category.name" :value="category.id" />
         </el-select>
-        <el-select v-model="secondaryCategoryId" clearable placeholder="二级类目" style="width: 160px">
+        <el-select
+          :model-value="secondaryCategoryId"
+          clearable
+          data-field="filter-secondary-category"
+          placeholder="二级类目"
+          style="width: 160px"
+          @update:model-value="selectSecondaryCategory"
+        >
+          <el-option v-if="secondaryHasUncategorizedOption" label="未设置" :value="UNCATEGORIZED_VALUE" />
           <el-option v-for="category in secondaryCategories" :key="category.id" :label="category.name" :value="category.id" />
         </el-select>
         <el-select v-model="brandId" clearable placeholder="品牌" style="width: 150px">
@@ -325,6 +588,14 @@ onMounted(async () => {
           <el-option label="已停用" value="discontinued" />
         </el-select>
         <el-button type="primary" class="create-button" @click="openCreate">新建产品</el-button>
+        <el-button class="import-button" @click="openImport">导入产品</el-button>
+        <el-button
+          :disabled="productSelection.length === 0"
+          data-action="batch-category"
+          @click="openBatchCategoryDialog"
+        >
+          批量设置类目{{ productSelection.length ? `（${productSelection.length}）` : "" }}
+        </el-button>
       </div>
     </section>
 
@@ -336,16 +607,15 @@ onMounted(async () => {
         empty-text="暂无产品"
         row-key="id"
         style="width: 100%"
+        @selection-change="onProductSelectionChange"
       >
+        <el-table-column type="selection" width="40" />
         <el-table-column label="产品编号" width="170">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
         </el-table-column>
         <el-table-column prop="name" label="产品名称" min-width="210" />
         <el-table-column label="类目" min-width="180">
-          <template #default="{ row }">
-            {{ categoryParentById.get(row.category_id)?.name || "—" }}
-            / {{ categoryById.get(row.category_id)?.name || "—" }}
-          </template>
+          <template #default="{ row }">{{ categoryPathLabel(row.category_id) }}</template>
         </el-table-column>
         <el-table-column label="品牌" min-width="130">
           <template #default="{ row }">{{ getBrandName(row.brand_id) }}</template>
@@ -458,8 +728,37 @@ onMounted(async () => {
             <span v-if="activeTagGroups.length === 0">请先在标签管理中创建可用标签</span>
           </div>
         </el-form-item>
+        <div class="form-grid">
+          <el-form-item label="是否交付标准">
+            <el-select
+              v-model="dialogIsDeliveryStandard"
+              clearable
+              :value-on-clear="null"
+              placeholder="未设置"
+              style="width: 100%"
+            >
+              <el-option label="是" :value="true" />
+              <el-option label="否" :value="false" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="是否集采">
+            <el-select
+              v-model="dialogIsCentralized"
+              clearable
+              :value-on-clear="null"
+              placeholder="未设置"
+              style="width: 100%"
+            >
+              <el-option label="是" :value="true" />
+              <el-option label="否" :value="false" />
+            </el-select>
+          </el-form-item>
+        </div>
         <el-form-item label="描述（选填)">
           <el-input v-model="dialogDescription" type="textarea" :rows="3" />
+        </el-form-item>
+        <el-form-item label="备注（选填)">
+          <el-input v-model="dialogRemark" type="textarea" :rows="2" />
         </el-form-item>
         <section v-if="!dialogIsEdit" class="initial-sku-section" data-section="initial-sku">
           <div>
@@ -567,6 +866,221 @@ onMounted(async () => {
         </el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="importDialogVisible"
+      title="导入产品"
+      width="min(1280px, 94vw)"
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        v-if="importError"
+        :title="importError"
+        type="error"
+        show-icon
+        class="form-error"
+        @close="importError = ''"
+      />
+
+      <div v-if="importStep === 'upload'" class="import-upload-step">
+        <el-upload
+          drag
+          :auto-upload="false"
+          :show-file-list="false"
+          accept=".xls,.xlsx"
+          :on-change="onImportFileChange"
+        >
+          <div class="import-dropzone">
+            <p v-if="importFileName" class="import-file-name">{{ importFileName }}</p>
+            <p v-else>拖拽 Excel 文件到此处，或点击选择文件</p>
+            <p class="muted">支持 .xls / .xlsx，与「交标物料清单」格式一致</p>
+          </div>
+        </el-upload>
+        <p class="muted import-hint">
+          模板列：编号、使用部位、名称、品牌/供应商、型号（规格）及颜色、是否交付标准、是否集采、备注；
+          「石材（ST）」这类分组行用于标注物料所在分组，不会导入。导入后产品类目为空，请在列表中批量维护。
+        </p>
+      </div>
+
+      <template v-if="importStep === 'preview'">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          :title="`已解析 ${importRows.length} 条物料行${importSkipped.length ? `，跳过 ${importSkipped.length} 行非物料行` : ''}。导入后类目为空，可在产品列表中批量维护。`"
+        />
+        <div class="import-batch-bar">
+          <span class="muted import-ready-count">
+            {{ importReadyCount }} / {{ importRows.length }} 行可导入（需有名称）
+          </span>
+        </div>
+        <el-table
+          :data="importRows"
+          class="import-table"
+          height="480"
+          row-key="row_no"
+        >
+          <el-table-column prop="row_no" label="行号" width="64" />
+          <el-table-column label="编号" width="90">
+            <template #default="{ row }">{{ row.source_code || "—" }}</template>
+          </el-table-column>
+          <el-table-column label="分组" width="110" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.section || "—" }}</template>
+          </el-table-column>
+          <el-table-column label="名称" min-width="150">
+            <template #default="{ row }">
+              <el-input v-model="row.name" size="small" placeholder="必填" />
+            </template>
+          </el-table-column>
+          <el-table-column label="使用部位" width="120" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.usage || "—" }}</template>
+          </el-table-column>
+          <el-table-column label="品牌" width="110" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.brand_name || "—" }}</template>
+          </el-table-column>
+          <el-table-column label="型号（规格）及颜色" min-width="160" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.spec || "—" }}</template>
+          </el-table-column>
+          <el-table-column label="交付/集采" width="90">
+            <template #default="{ row }">
+              {{ row.is_delivery_standard === null ? "—" : row.is_delivery_standard ? "是" : "否" }}
+              / {{ row.is_centralized === null ? "—" : row.is_centralized ? "是" : "否" }}
+            </template>
+          </el-table-column>
+          <el-table-column label="单位" width="100">
+            <template #default="{ row }">
+              <el-select v-model="row.unit" size="small" allow-create filterable>
+                <el-option
+                  v-for="option in importUnitOptions"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="问题" width="90">
+            <template #default="{ row }">
+              <span class="import-error-text">{{ row.error || "" }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+        <p v-if="importSkipped.length" class="muted import-hint">
+          已跳过行号：{{ importSkipped.map((row) => row.row_no).join("、") }}
+        </p>
+      </template>
+
+      <template v-if="importStep === 'result' && importResult">
+        <el-alert
+          :type="importResult.failed ? 'warning' : 'success'"
+          :closable="false"
+          show-icon
+          :title="`导入完成：成功 ${importResult.created} 条，失败 ${importResult.failed} 条（共 ${importResult.total} 条）`"
+        />
+        <el-table
+          v-if="failedImportRows.length"
+          :data="failedImportRows"
+          class="import-table"
+          height="300"
+          row-key="row_no"
+        >
+          <el-table-column prop="row_no" label="行号" width="70" />
+          <el-table-column label="名称" min-width="160">
+            <template #default="{ row }">{{ importRowName(row.row_no) || "—" }}</template>
+          </el-table-column>
+          <el-table-column prop="error" label="失败原因" min-width="240" />
+        </el-table>
+      </template>
+
+      <template #footer>
+        <el-button v-if="importStep !== 'result'" @click="importDialogVisible = false">
+          取消
+        </el-button>
+        <el-button
+          v-if="importStep === 'upload'"
+          type="primary"
+          :loading="importParsing"
+          :disabled="!importFile"
+          @click="parseImportFile"
+        >
+          解析文件
+        </el-button>
+        <el-button v-if="importStep === 'preview'" @click="importStep = 'upload'">
+          上一步
+        </el-button>
+        <el-button
+          v-if="importStep === 'preview'"
+          type="primary"
+          :loading="importSubmitting"
+          :disabled="!importRows.length || importReadyCount === 0"
+          @click="submitImport"
+        >
+          确认导入（{{ importReadyCount }}）
+        </el-button>
+        <el-button v-if="importStep === 'result'" type="primary" @click="importDialogVisible = false">
+          完成
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="batchDialogVisible"
+      title="批量设置类目"
+      width="520px"
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        v-if="batchError"
+        :title="batchError"
+        type="error"
+        show-icon
+        class="form-error"
+        @close="batchError = ''"
+      />
+      <p class="muted">
+        将为已选的 {{ productSelection.length }} 个产品设置类目：
+      </p>
+      <el-cascader
+        v-model="batchCategoryPath"
+        :options="store.categoryTree"
+        :props="cascaderProps"
+        placeholder="一级类目 / 二级类目"
+        clearable
+        style="width: 100%"
+      />
+      <template v-if="batchResult">
+        <el-alert
+          type="warning"
+          :closable="false"
+          show-icon
+          class="batch-result-alert"
+          :title="`已更新 ${batchResult.updated} 条，失败 ${batchResult.failed} 条`"
+        />
+        <el-table
+          v-if="failedBatchRows.length"
+          :data="failedBatchRows"
+          class="import-table"
+          height="220"
+          row-key="product_id"
+        >
+          <el-table-column label="产品" min-width="160">
+            <template #default="{ row }">{{ batchProductName(row.product_id) }}</template>
+          </el-table-column>
+          <el-table-column prop="error" label="失败原因" min-width="200" />
+        </el-table>
+      </template>
+      <template #footer>
+        <el-button @click="batchDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="batchSubmitting"
+          :disabled="batchCategoryPath.length < 2"
+          @click="submitBatchCategory"
+        >
+          确定
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -599,6 +1113,55 @@ onMounted(async () => {
 
 .create-button {
   margin-left: auto;
+}
+
+.import-upload-step {
+  display: grid;
+  gap: 14px;
+}
+
+.import-dropzone {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+}
+
+.import-dropzone p {
+  margin: 0;
+}
+
+.import-file-name {
+  color: var(--color-text-heading);
+  font-weight: 600;
+}
+
+.batch-result-alert {
+  margin: 12px 0;
+}
+
+.import-hint {
+  margin: 0;
+  font-size: var(--font-size-caption);
+}
+
+.import-batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.import-ready-count {
+  margin-left: auto;
+}
+
+.import-table {
+  margin-top: 4px;
+}
+
+.import-error-text {
+  color: var(--color-danger);
+  font-size: var(--font-size-caption);
 }
 
 .tag-cell {

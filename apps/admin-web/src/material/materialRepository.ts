@@ -1,4 +1,5 @@
 import {
+  batchUpdateProductCategory,
   createMaterialBrand,
   createMaterialCategory,
   createMaterialProduct,
@@ -11,11 +12,13 @@ import {
   deleteMaterialTagGroup,
   getMaterialProduct,
   getMaterialSku,
+  importMaterialProducts,
   listMaterialBrands,
   listMaterialCategories,
   listMaterialProducts,
   listMaterialSkus,
   listMaterialTagGroups,
+  previewProductImport,
   searchMaterials,
   updateMaterialBrand,
   updateMaterialCategory,
@@ -48,4 +51,7 @@ export const materialRepository = {
   createProduct: createMaterialProduct,
   updateProduct: updateMaterialProduct,
   deleteProduct: deleteMaterialProduct,
+  previewProductImport,
+  importProducts: importMaterialProducts,
+  batchUpdateCategory: batchUpdateProductCategory,
 };

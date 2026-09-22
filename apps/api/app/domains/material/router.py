@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db_session
@@ -21,6 +21,11 @@ from app.domains.material.errors import (
     TagGroupNotFoundError,
     TagNotFoundError,
 )
+from app.domains.material.product_import import (
+    MAX_IMPORT_FILE_BYTES,
+    ImportParseError,
+    parse_product_import,
+)
 from app.domains.material.schemas import (
     BrandCreate,
     BrandResponse,
@@ -31,7 +36,12 @@ from app.domains.material.schemas import (
     CategoryUpdate,
     MaterialDetailResponse,
     MaterialSearchResponse,
+    ProductBatchCategoryResponse,
+    ProductBatchCategoryUpdate,
     ProductCreate,
+    ProductImportPreviewResponse,
+    ProductImportRequest,
+    ProductImportResponse,
     ProductResponse,
     ProductUpdate,
     SkuCreate,
@@ -634,6 +644,91 @@ def create_product(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "TAG_NOT_FOUND", "message": str(error)},
+        ) from error
+    except CategoryHierarchyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "INVALID_CATEGORY_HIERARCHY",
+                "message": str(error),
+            },
+        ) from error
+
+
+# ---------------------------------------------------------------------------
+# Product import (p1-ext-01).  The literal paths must be registered BEFORE
+# /api/v1/supply/materials/products/{product_id} so they are not captured as
+# a product id.
+# ---------------------------------------------------------------------------
+@router.post(
+    "/api/v1/supply/materials/products/import/preview",
+    response_model=ProductImportPreviewResponse,
+)
+async def preview_product_import(
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    file: Annotated[UploadFile, File()],
+) -> ProductImportPreviewResponse:
+    # 分块读取并按上限截断:避免超大上传先把完整内容读入内存
+    content = bytearray()
+    remaining = MAX_IMPORT_FILE_BYTES + 1
+    while remaining > 0:
+        chunk = await file.read(min(65536, remaining))
+        if not chunk:
+            break
+        content.extend(chunk)
+        remaining -= len(chunk)
+    try:
+        parsed = parse_product_import(file.filename or "", bytes(content))
+    except ImportParseError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "IMPORT_PARSE_FAILED", "message": str(error)},
+        ) from error
+    return ProductImportPreviewResponse(**parsed)
+
+
+@router.post(
+    "/api/v1/supply/materials/products/import",
+    response_model=ProductImportResponse,
+)
+def import_products(
+    data: ProductImportRequest,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> ProductImportResponse:
+    result = service.import_products(subject.tenant_id, data.items, subject)
+    db.commit()
+    return result
+
+
+@router.post(
+    "/api/v1/supply/materials/products/batch-category",
+    response_model=ProductBatchCategoryResponse,
+)
+def batch_update_product_category(
+    data: ProductBatchCategoryUpdate,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> ProductBatchCategoryResponse:
+    try:
+        result = service.batch_update_product_category(subject.tenant_id, data, subject)
+        db.commit()
+        return result
+    except CategoryNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "CATEGORY_NOT_FOUND", "message": str(error)},
         ) from error
     except CategoryHierarchyError as error:
         raise HTTPException(

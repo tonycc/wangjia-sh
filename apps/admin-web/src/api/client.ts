@@ -179,6 +179,43 @@ export async function apiRequest<TResponse>(options: ApiRequestOptions): Promise
   return data as TResponse;
 }
 
+interface ApiUploadOptions {
+  method: HttpMethod;
+  path: string;
+  body: FormData;
+  query?: Record<string, string | undefined>;
+}
+
+// multipart 上传:不设置 content-type,由浏览器生成 boundary
+export async function apiUpload<TResponse>(options: ApiUploadOptions): Promise<TResponse> {
+  const response = await fetchWithAuth(buildUrl(options.path, options.query), {
+    method: options.method,
+    headers: {},
+    body: options.body,
+  }, true, false);
+  const data = await parseResponse(response);
+
+  if (!response.ok) {
+    throw new ApiClientError(formatApiError(response.status, data), response.status);
+  }
+
+  return data as TResponse;
+}
+
+export async function apiDownload(path: string): Promise<Blob> {
+  const response = await fetchWithAuth(buildUrl(path), {
+    method: "GET",
+    headers: {},
+  }, true, false);
+
+  if (!response.ok) {
+    const data = await parseResponse(response);
+    throw new ApiClientError(formatApiError(response.status, data), response.status);
+  }
+
+  return response.blob();
+}
+
 // ---------------------------------------------------------------------------
 // Auth API
 // ---------------------------------------------------------------------------

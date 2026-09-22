@@ -1,6 +1,16 @@
 from decimal import Decimal
 
-from sqlalchemy import Date, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    Date,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domains.identity.base import TenantScopedBase
@@ -38,8 +48,9 @@ class MaterialBrand(TenantScopedBase):
 class MaterialProduct(TenantScopedBase):
     __tablename__ = "materials_products"
 
-    category_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("materials_categories.id"), nullable=False
+    # 导入的产品先入库存储、类目为空,后续在产品管理中批量维护
+    category_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("materials_categories.id"), nullable=True
     )
     brand_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("materials_brands.id"), nullable=True
@@ -47,6 +58,9 @@ class MaterialProduct(TenantScopedBase):
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_delivery_standard: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    is_centralized: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    remark: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="active")
 
     __table_args__ = (

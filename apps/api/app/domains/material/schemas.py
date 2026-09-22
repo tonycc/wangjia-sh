@@ -149,6 +149,9 @@ class ProductCreate(BaseModel):
     category_id: str
     brand_id: str | None = None
     description: str | None = None
+    is_delivery_standard: bool | None = None
+    is_centralized: bool | None = None
+    remark: str | None = Field(default=None, max_length=500)
     price: Decimal | None = Field(
         default=None,
         ge=0,
@@ -165,6 +168,10 @@ class ProductUpdate(BaseModel):
     category_id: str | None = None
     brand_id: str | None = None
     description: str | None = None
+    # 三态语义:字段缺省=不修改,显式传 null=清空
+    is_delivery_standard: bool | None = None
+    is_centralized: bool | None = None
+    remark: str | None = Field(default=None, max_length=500)
     status: ProductStatus | None = None
     tag_ids: list[str] | None = None
 
@@ -183,9 +190,13 @@ class ProductResponse(BaseModel):
     id: str
     code: str
     name: str
-    category_id: str
+    # 导入的产品允许暂不设置类目,后续在产品列表中批量维护
+    category_id: str | None = None
     brand_id: str | None = None
     description: str | None = None
+    is_delivery_standard: bool | None = None
+    is_centralized: bool | None = None
+    remark: str | None = None
     status: str
     tags: list[TagResponse] = Field(default_factory=list)
     price: str | None = Field(
@@ -194,6 +205,94 @@ class ProductResponse(BaseModel):
     )
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+# ---------------------------------------------------------------------------
+# Product import (p1-ext-01)
+# ---------------------------------------------------------------------------
+class ProductImportRow(BaseModel):
+    """导入预览中的一条物料行,row_no 为 Excel 原始行号(1 起)。"""
+
+    row_no: int
+    source_code: str | None = None
+    section: str | None = None
+    name: str | None = None
+    usage: str | None = None
+    brand_name: str | None = None
+    spec: str | None = None
+    is_delivery_standard: bool | None = None
+    is_centralized: bool | None = None
+    remark: str | None = None
+    error: str | None = None
+
+
+class ProductImportSkippedRow(BaseModel):
+    row_no: int
+    reason: str
+
+
+class ProductImportPreviewResponse(BaseModel):
+    file_name: str
+    sheet_name: str
+    rows: list[ProductImportRow] = Field(default_factory=list)
+    skipped: list[ProductImportSkippedRow] = Field(default_factory=list)
+    total: int
+
+
+class ProductImportItem(BaseModel):
+    """确认导入的一行;导入时类目保持为空,后续在列表中批量维护。"""
+
+    row_no: int = Field(ge=1)
+    # 字段空值/长度校验在 service 层逐行进行:单行非法输入记为该行失败
+    # 并回执行号,而非让整单 422
+    name: str = ""
+    brand_name: str | None = None
+    sku_name: str | None = None
+    spec: str | None = None
+    unit: str = "piece"
+    usage: str | None = None
+    remark: str | None = None
+    is_delivery_standard: bool | None = None
+    is_centralized: bool | None = None
+
+
+class ProductImportRequest(BaseModel):
+    items: list[ProductImportItem] = Field(min_length=1, max_length=1000)
+
+
+class ProductImportRowResult(BaseModel):
+    row_no: int
+    status: Literal["created", "failed"]
+    product_id: str | None = None
+    code: str | None = None
+    error: str | None = None
+
+
+class ProductBatchCategoryUpdate(BaseModel):
+    """批量维护产品类目;category_id 必须是二级类目。"""
+
+    product_ids: list[str] = Field(min_length=1, max_length=500)
+    category_id: str = Field(min_length=1)
+
+
+class ProductBatchCategoryRowResult(BaseModel):
+    product_id: str
+    status: Literal["updated", "failed"]
+    error: str | None = None
+
+
+class ProductBatchCategoryResponse(BaseModel):
+    total: int
+    updated: int
+    failed: int
+    results: list[ProductBatchCategoryRowResult] = Field(default_factory=list)
+
+
+class ProductImportResponse(BaseModel):
+    total: int
+    created: int
+    failed: int
+    results: list[ProductImportRowResult] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
