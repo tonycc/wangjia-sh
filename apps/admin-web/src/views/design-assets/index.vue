@@ -102,6 +102,7 @@
         <el-table-column label="资产">
           <template #default="{ row }">
             <el-popover
+              :key="row.id"
               :visible="previewAssetId === row.id"
               placement="right-start"
               :width="720"
