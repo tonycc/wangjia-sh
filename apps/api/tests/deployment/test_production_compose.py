@@ -26,7 +26,7 @@ def test_production_compose_requires_immutable_images_and_migration_gate() -> No
     assert "migration-expand:" in source
     assert '"scripts/run_production_expand.py"' in source
     runner = PRODUCTION_EXPAND.read_text(encoding="utf-8")
-    assert 'TARGET_REVISION = "260914_asset_room_types"' in runner
+    assert 'TARGET_REVISION = "260922_product_category_nullable"' in runner
     assert "LEGACY_CONTRACT_COLUMN" in runner
     # 应用部署链路 depends_on 只能依赖 expand 服务
     assert "migration-expand:" in source
@@ -53,7 +53,7 @@ def test_migration_targets_are_fixed_and_not_overridable() -> None:
     assert "ALEMBIC_UPGRADE_TARGET" not in source
     runner = PRODUCTION_EXPAND.read_text(encoding="utf-8")
     # expand runner 固定已审核目标、contract 固定删列 revision、head 供 restore
-    assert 'TARGET_REVISION = "260914_asset_room_types"' in runner
+    assert 'TARGET_REVISION = "260922_product_category_nullable"' in runner
     assert "ALEMBIC_UPGRADE_TARGET" not in runner
     assert '"upgrade", "260823_drop_legacy_cover_fk"' in source
     assert '"upgrade", "head"' in source  # 仅 migration-head（restore 专用）
@@ -123,7 +123,7 @@ def test_contract_migration_is_separate_post_drain_step() -> None:
     # 应用部署路径不会直接调用删列服务；runner 必须在前进前检查旧列已删除。
     assert '"scripts/run_production_expand.py"' in compose
     runner = PRODUCTION_EXPAND.read_text(encoding="utf-8")
-    assert 'TARGET_REVISION = "260914_asset_room_types"' in runner
+    assert 'TARGET_REVISION = "260922_product_category_nullable"' in runner
     assert "contract_gate_state" in runner
     assert "run-contract-migration.sh" in runner
     script = ROOT / "infra/production/scripts/run-contract-migration.sh"
