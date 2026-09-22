@@ -891,6 +891,10 @@ watch(
   },
 );
 
+watch(pagedAssets, () => {
+  resetPreview();
+});
+
 function viewAllCategories() {
   categoryLookupKeyword.value = "";
   roomLookup.value = "";

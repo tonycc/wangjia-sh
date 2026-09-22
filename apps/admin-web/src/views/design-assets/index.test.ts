@@ -545,6 +545,60 @@ describe("DesignAssetList", () => {
     expect(wrapper.text()).toContain("资产 0");
   });
 
+  it("翻页后资产名称仍可打开模型预览", async () => {
+    clientMocks.listDesignAssets.mockResolvedValue(
+      Array.from({ length: 21 }, (_, index) => ({
+        ...createdAsset,
+        id: `asset-${index}`,
+        name: `资产 ${index}`,
+        updated_at: `2026-08-${String(index + 1).padStart(2, "0")}T00:00:00Z`,
+      })),
+    );
+    clientMocks.getDesignAsset.mockImplementation((id: string) => Promise.resolve({
+      ...createdAsset,
+      id,
+      source_ready: true,
+      derivation_status: "completed",
+      version: {
+        id: `version-${id}`,
+        artifacts: [{
+          id: `artifact-${id}`,
+          derivation_job_id: "job-1",
+          purpose: "preview_lod1",
+          variant: "default",
+          format: "glb",
+          mime_type: "model/gltf-binary",
+          object_path: `design-assets/${id}.glb`,
+          preview_url: `https://assets.test/${id}.glb?expires=600`,
+          content_hash: `hash-${id}`,
+          byte_size: 2048,
+          profile_version: "v1",
+          profile_hash: "hash-profile",
+          quality_status: "passed",
+          created_at: "2026-08-14T00:00:00Z",
+        }],
+      },
+    } as DesignAsset));
+
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('[data-action="preview"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="list-model-viewer"]').text()).toContain("asset-20");
+
+    await wrapper.find(".btn-next").trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="list-model-viewer"]').exists()).toBe(false);
+
+    await wrapper.get('[data-action="preview"]').trigger("click");
+    await flushPromises();
+
+    expect(clientMocks.getDesignAsset).toHaveBeenLastCalledWith("asset-0");
+    expect(wrapper.get('[data-testid="list-model-viewer"]').text()).toContain("asset-0");
+    wrapper.unmount();
+  });
+
   it("distinguishes filtered empty state and offers filter reset", async () => {
     clientMocks.listDesignAssets.mockResolvedValue([createdAsset]);
 
