@@ -71,7 +71,7 @@ else
   "${compose[@]}" stop model-derivation-worker
   "${compose[@]}" rm --stop --force model-derivation-worker
 fi
-if ! "${compose[@]}" up -d --no-deps --wait --wait-timeout 180 \
+if ! "${compose[@]}" up -d --no-deps --wait --wait-timeout 600 \
   "${rollback_services[@]}"; then
   echo "ERROR: previous application may be incompatible with the current schema; manual intervention is required" >&2
   exit 1

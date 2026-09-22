@@ -153,7 +153,7 @@ def test_release_scripts_define_atomic_switch_and_safe_deployment_user() -> None
     assert ".env.production" in deploy_source
     assert ".release.env" in deploy_source
     assert "run --rm migration" in deploy_source
-    assert '"${compose[@]}" pull --quiet api admin-web model-derivation-worker' in deploy_source
+    assert '"${compose[@]}" pull --policy missing --quiet api admin-web model-derivation-worker' in deploy_source
     assert "--entrypoint /opt/blender/blender" in deploy_source
     assert "model-derivation-worker --version" in deploy_source
     assert '"MODEL_DERIVATION_ENABLED=true"' in deploy_source
@@ -294,7 +294,7 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
     )
     docker_commands = docker_log.read_text(encoding="utf-8")
     assert "--project-name wangjia-isolated" in docker_commands
-    assert "pull --quiet api admin-web model-derivation-worker" in docker_commands
+    assert "pull --policy missing --quiet api admin-web model-derivation-worker" in docker_commands
     smoke_requests = curl_log.read_text(encoding="utf-8")
     assert "http://127.0.0.1:8000/healthz" in smoke_requests
     assert "http://127.0.0.1:8000/readyz" in smoke_requests
@@ -440,7 +440,7 @@ def test_rollback_disables_model_worker_for_legacy_two_image_release(tmp_path: P
     assert "stop model-derivation-worker" in docker_commands
     assert "rm --stop --force model-derivation-worker" in docker_commands
     assert (
-        "up -d --no-deps --wait --wait-timeout 180 "
+        "up -d --no-deps --wait --wait-timeout 600 "
         "api admin-web celery-worker celery-beat"
     ) in docker_commands
 

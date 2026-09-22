@@ -88,7 +88,7 @@ if [[ "$(grep -c ":$GIT_SHA$" "$CANDIDATE")" -ne 3 ]]; then
 fi
 compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$COMPOSE_FILE" \
   --env-file "$ENV_FILE" --env-file "$CANDIDATE")
-"${compose[@]}" pull --quiet api admin-web model-derivation-worker
+"${compose[@]}" pull --policy missing --quiet api admin-web model-derivation-worker
 "${compose[@]}" run --rm --no-deps --entrypoint /opt/blender/blender \
   model-derivation-worker --version
 "${compose[@]}" up -d postgres redis minio
@@ -101,7 +101,7 @@ if [[ -f "$CURRENT" ]]; then
   chmod 600 "$PREVIOUS"
 fi
 application_switch_started=1
-"${compose[@]}" up -d --no-deps --wait --wait-timeout 180 \
+"${compose[@]}" up -d --no-deps --wait --wait-timeout 600 \
   api admin-web celery-worker celery-beat model-derivation-worker
 API_HOST_PORT=$(get_env_value API_HOST_PORT || printf '8000')
 ADMIN_HOST_PORT=$(get_env_value ADMIN_HOST_PORT || printf '8080')

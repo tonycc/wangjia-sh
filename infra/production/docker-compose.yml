@@ -174,7 +174,7 @@ services:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/admin/"]
       interval: 15s
       timeout: 5s
-      retries: 10
+      retries: 40
 
   celery-worker:
     image: ${API_IMAGE:?API_IMAGE is required}
