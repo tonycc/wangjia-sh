@@ -153,7 +153,10 @@ def test_release_scripts_define_atomic_switch_and_safe_deployment_user() -> None
     assert ".env.production" in deploy_source
     assert ".release.env" in deploy_source
     assert "run --rm migration" in deploy_source
-    assert '"${compose[@]}" pull --policy missing --quiet api admin-web model-derivation-worker' in deploy_source
+    assert (
+        '"${compose[@]}" pull --policy missing --quiet api admin-web model-derivation-worker'
+        in deploy_source
+    )
     assert "--entrypoint /opt/blender/blender" in deploy_source
     assert "model-derivation-worker --version" in deploy_source
     assert '"MODEL_DERIVATION_ENABLED=true"' in deploy_source
