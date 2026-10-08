@@ -7,6 +7,12 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.21.0 本地候选合同（M1，未发布）
+
+新增方案文档读取、整份写入、列表和删除接口，文档以 `PlanDocument` 为准，写入返回确认修订号与当前修订号。`revision_conflict`、`instance_conflict` 和永久墓碑（410）分别处理。本次不删除或修改现有 API 路径与 schema。
+
+小程序通过本地 `vendor/tonycc-api-client-0.21.0.tgz` 固定消费；该包由本仓库 OpenAPI 导出、类型生成和 `npm pack` 产生。尚未发布到 registry，不代表生产端已提供新接口。
+
 ## 使用方式
 
 微信小程序等外部消费方在 `devDependencies` 中固定**精确版本**：

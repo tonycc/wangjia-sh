@@ -30,6 +30,7 @@ from app.domains.identity.seed import seed_identity
 from app.domains.leads.router import router as leads_router
 from app.domains.material.router import router as material_router
 from app.domains.material.seed import seed_default_material_catalog
+from app.domains.plan_documents.router import router as plan_documents_router
 from app.domains.projects.router import router as projects_router
 from app.domains.quantity.router import router as quantity_router
 from app.domains.quotas.router import router as quotas_router
@@ -160,6 +161,7 @@ def create_app() -> FastAPI:
     app.include_router(users_router)
     app.include_router(quotas_router)
     app.include_router(floorplans_router)
+    app.include_router(plan_documents_router)
     app.include_router(material_router)
     app.include_router(styles_router)
     app.include_router(platform_styles_router)

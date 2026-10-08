@@ -2855,6 +2855,349 @@
         }
       }
     },
+    "/api/v1/users/me/plan-documents": {
+      "get": {
+        "tags": [
+          "plan-documents"
+        ],
+        "summary": "List Plans",
+        "operationId": "list_plans_api_v1_users_me_plan_documents_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlanDocumentListItem"
+                  },
+                  "title": "Response List Plans Api V1 Users Me Plan Documents Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/floorplans/{plan_id}/plan-document": {
+      "get": {
+        "tags": [
+          "plan-documents"
+        ],
+        "summary": "Get Plan",
+        "operationId": "get_plan_api_v1_floorplans__plan_id__plan_document_get",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentError"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-documents/{instance_id}": {
+      "put": {
+        "tags": [
+          "plan-documents"
+        ],
+        "summary": "Put Plan",
+        "operationId": "put_plan_api_v1_plan_documents__instance_id__put",
+        "parameters": [
+          {
+            "name": "instance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Instance Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePlanDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanWriteResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentError"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "plan-documents"
+        ],
+        "summary": "Delete Plan",
+        "operationId": "delete_plan_api_v1_plan_documents__instance_id__delete",
+        "parameters": [
+          {
+            "name": "instance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Instance Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDocumentError"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/supply/materials": {
       "get": {
         "tags": [
@@ -18129,6 +18472,689 @@
         ],
         "title": "PermissionListResponse"
       },
+      "PlanDocument": {
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schemaversion"
+          },
+          "catalogVersion": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Catalogversion"
+          },
+          "generatorVersion": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Generatorversion"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PlanSource"
+          },
+          "nodes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanPoint"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 5000,
+            "title": "Nodes"
+          },
+          "walls": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanWall"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 5000,
+            "title": "Walls"
+          },
+          "openings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanOpening"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 1000,
+            "title": "Openings"
+          },
+          "structuralElements": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanStructuralElement"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 1000,
+            "title": "Structuralelements"
+          },
+          "rooms": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanRoom"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Rooms"
+          },
+          "furniture": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanFurniture"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 2000,
+            "title": "Furniture"
+          },
+          "measurements": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanMeasurement"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 500,
+            "title": "Measurements"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "catalogVersion",
+          "generatorVersion",
+          "name",
+          "source",
+          "nodes",
+          "walls",
+          "openings",
+          "structuralElements",
+          "rooms",
+          "furniture",
+          "measurements"
+        ],
+        "title": "PlanDocument"
+      },
+      "PlanDocumentError": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/PlanDocumentErrorDetail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "PlanDocumentError"
+      },
+      "PlanDocumentErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "revision_conflict",
+              "instance_conflict",
+              "instance_deleted",
+              "not_found",
+              "source_mismatch",
+              "snapshot_required"
+            ],
+            "title": "Code"
+          },
+          "current_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Revision"
+          },
+          "instance_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "PlanDocumentErrorDetail"
+      },
+      "PlanDocumentListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "community_name": {
+            "type": "string",
+            "title": "Community Name"
+          },
+          "area_square_meters": {
+            "type": "number",
+            "title": "Area Square Meters"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "plan_id",
+          "name",
+          "community_name",
+          "area_square_meters",
+          "revision",
+          "updated_at"
+        ],
+        "title": "PlanDocumentListItem"
+      },
+      "PlanDocumentResult": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "document": {
+            "$ref": "#/components/schemas/PlanDocument"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "document",
+          "updated_at"
+        ],
+        "title": "PlanDocumentResult"
+      },
+      "PlanFurniture": {
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Categoryid"
+          },
+          "presetId": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Presetid"
+          },
+          "x": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Y"
+          },
+          "rotation": {
+            "type": "number",
+            "maximum": 360.0,
+            "minimum": -360.0,
+            "title": "Rotation"
+          },
+          "width": {
+            "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width"
+          },
+          "depth": {
+            "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Depth"
+          },
+          "height": {
+            "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Height"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "user"
+            ],
+            "title": "Origin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "categoryId",
+          "presetId",
+          "x",
+          "y",
+          "rotation",
+          "width",
+          "depth",
+          "height",
+          "locked",
+          "origin"
+        ],
+        "title": "PlanFurniture"
+      },
+      "PlanMeasurement": {
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/PlanPoint"
+          },
+          "b": {
+            "$ref": "#/components/schemas/PlanPoint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "a",
+          "b"
+        ],
+        "title": "PlanMeasurement"
+      },
+      "PlanOpening": {
+        "properties": {
+          "wallId": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Wallid"
+          },
+          "offset": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Offset"
+          },
+          "width": {
+            "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width"
+          },
+          "sill": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Sill"
+          },
+          "head": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Head"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "swing_door",
+              "sliding_door",
+              "opening",
+              "window"
+            ],
+            "title": "Kind"
+          },
+          "hinge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "start",
+                  "end"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hinge"
+          },
+          "swingSide": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Swingside"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wallId",
+          "offset",
+          "width",
+          "sill",
+          "head",
+          "kind"
+        ],
+        "title": "PlanOpening"
+      },
+      "PlanPoint": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Y"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "PlanPoint"
+      },
+      "PlanRoom": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Type"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Name"
+          },
+          "floorMaterialId": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Floormaterialid"
+          },
+          "floorElevation": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Floorelevation",
+            "default": 0
+          },
+          "ceilingHeight": {
+            "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Ceilingheight",
+            "default": 2800
+          },
+          "anchor": {
+            "$ref": "#/components/schemas/PlanPoint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "name",
+          "floorMaterialId",
+          "anchor"
+        ],
+        "title": "PlanRoom"
+      },
+      "PlanSource": {
+        "properties": {
+          "kujialePlanId": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Kujialeplanid"
+          },
+          "structureSnapshotId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Structuresnapshotid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kujialePlanId",
+          "structureSnapshotId"
+        ],
+        "title": "PlanSource"
+      },
+      "PlanStructuralElement": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pillar",
+              "floor_hole",
+              "beam"
+            ],
+            "title": "Kind"
+          },
+          "polygon": {
+            "items": {
+              "$ref": "#/components/schemas/PlanPoint"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "minItems": 3,
+            "title": "Polygon"
+          },
+          "bottom": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": -1000000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom"
+          },
+          "top": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": -1000000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "polygon"
+        ],
+        "title": "PlanStructuralElement"
+      },
+      "PlanWall": {
+        "properties": {
+          "a": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "A"
+          },
+          "b": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "B"
+          },
+          "thickness": {
+            "type": "number",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Thickness"
+          },
+          "bottom": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Bottom"
+          },
+          "top": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Top"
+          },
+          "structure": {
+            "type": "string",
+            "enum": [
+              "load_bearing",
+              "partition",
+              "unknown",
+              "virtual"
+            ],
+            "title": "Structure"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "a",
+          "b",
+          "thickness",
+          "bottom",
+          "top",
+          "structure"
+        ],
+        "title": "PlanWall"
+      },
+      "PlanWriteResult": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "acknowledged_revision": {
+            "type": "integer",
+            "title": "Acknowledged Revision"
+          },
+          "current_revision": {
+            "type": "integer",
+            "title": "Current Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "acknowledged_revision",
+          "current_revision"
+        ],
+        "title": "PlanWriteResult"
+      },
       "PrepareRenderRequest": {
         "properties": {
           "style_template_id": {
@@ -22594,6 +23620,51 @@
         },
         "type": "object",
         "title": "SaveLayoutOverrideRequest"
+      },
+      "SavePlanDocument": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Plan Id"
+          },
+          "document": {
+            "$ref": "#/components/schemas/PlanDocument"
+          },
+          "base_revision": {
+            "type": "integer",
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Base Revision"
+          },
+          "upload_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Upload Id"
+          },
+          "structure_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure Snapshot Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan_id",
+          "document",
+          "base_revision",
+          "upload_id"
+        ],
+        "title": "SavePlanDocument"
       },
       "SearchBrandInfo": {
         "properties": {

@@ -754,6 +754,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/plan-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Plans */
+        get: operations["list_plans_api_v1_users_me_plan_documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/floorplans/{plan_id}/plan-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan */
+        get: operations["get_plan_api_v1_floorplans__plan_id__plan_document_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-documents/{instance_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Plan */
+        put: operations["put_plan_api_v1_plan_documents__instance_id__put"];
+        post?: never;
+        /** Delete Plan */
+        delete: operations["delete_plan_api_v1_plan_documents__instance_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/materials": {
         parameters: {
             query?: never;
@@ -4566,6 +4618,239 @@ export interface components {
             /** Permissions */
             permissions: components["schemas"]["PermissionInfo"][];
         };
+        /** PlanDocument */
+        PlanDocument: {
+            /**
+             * Schemaversion
+             * @constant
+             */
+            schemaVersion: 1;
+            /** Catalogversion */
+            catalogVersion: string;
+            /** Generatorversion */
+            generatorVersion: string;
+            /** Name */
+            name: string;
+            source: components["schemas"]["PlanSource"];
+            /** Nodes */
+            nodes: {
+                [key: string]: components["schemas"]["PlanPoint"];
+            };
+            /** Walls */
+            walls: {
+                [key: string]: components["schemas"]["PlanWall"];
+            };
+            /** Openings */
+            openings: {
+                [key: string]: components["schemas"]["PlanOpening"];
+            };
+            /** Structuralelements */
+            structuralElements: {
+                [key: string]: components["schemas"]["PlanStructuralElement"];
+            };
+            /** Rooms */
+            rooms: {
+                [key: string]: components["schemas"]["PlanRoom"];
+            };
+            /** Furniture */
+            furniture: {
+                [key: string]: components["schemas"]["PlanFurniture"];
+            };
+            /** Measurements */
+            measurements: {
+                [key: string]: components["schemas"]["PlanMeasurement"];
+            };
+        };
+        /** PlanDocumentError */
+        PlanDocumentError: {
+            detail: components["schemas"]["PlanDocumentErrorDetail"];
+        };
+        /** PlanDocumentErrorDetail */
+        PlanDocumentErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "revision_conflict" | "instance_conflict" | "instance_deleted" | "not_found" | "source_mismatch" | "snapshot_required";
+            /** Current Revision */
+            current_revision?: number | null;
+            /** Instance Id */
+            instance_id?: string | null;
+            source?: components["schemas"]["PlanSource"] | null;
+        };
+        /** PlanDocumentListItem */
+        PlanDocumentListItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Plan Id */
+            plan_id: string;
+            /** Name */
+            name: string;
+            /** Community Name */
+            community_name: string;
+            /** Area Square Meters */
+            area_square_meters: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PlanDocumentResult */
+        PlanDocumentResult: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            document: components["schemas"]["PlanDocument"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PlanFurniture */
+        PlanFurniture: {
+            /** Categoryid */
+            categoryId: string;
+            /** Presetid */
+            presetId: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Rotation */
+            rotation: number;
+            /** Width */
+            width: number;
+            /** Depth */
+            depth: number;
+            /** Height */
+            height: number;
+            /** Locked */
+            locked: boolean;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "auto" | "user";
+        };
+        /** PlanMeasurement */
+        PlanMeasurement: {
+            a: components["schemas"]["PlanPoint"];
+            b: components["schemas"]["PlanPoint"];
+        };
+        /** PlanOpening */
+        PlanOpening: {
+            /** Wallid */
+            wallId: string;
+            /** Offset */
+            offset: number;
+            /** Width */
+            width: number;
+            /** Sill */
+            sill: number;
+            /** Head */
+            head: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "swing_door" | "sliding_door" | "opening" | "window";
+            /** Hinge */
+            hinge?: ("start" | "end") | null;
+            /** Swingside */
+            swingSide?: ("left" | "right") | null;
+        };
+        /** PlanPoint */
+        PlanPoint: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** PlanRoom */
+        PlanRoom: {
+            /** Type */
+            type: string;
+            /** Name */
+            name: string;
+            /** Floormaterialid */
+            floorMaterialId: string;
+            /**
+             * Floorelevation
+             * @default 0
+             */
+            floorElevation: number;
+            /**
+             * Ceilingheight
+             * @default 2800
+             */
+            ceilingHeight: number;
+            anchor: components["schemas"]["PlanPoint"];
+        };
+        /** PlanSource */
+        PlanSource: {
+            /** Kujialeplanid */
+            kujialePlanId: string;
+            /**
+             * Structuresnapshotid
+             * Format: uuid
+             */
+            structureSnapshotId: string;
+        };
+        /** PlanStructuralElement */
+        PlanStructuralElement: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pillar" | "floor_hole" | "beam";
+            /** Polygon */
+            polygon: components["schemas"]["PlanPoint"][];
+            /** Bottom */
+            bottom?: number | null;
+            /** Top */
+            top?: number | null;
+        };
+        /** PlanWall */
+        PlanWall: {
+            /** A */
+            a: string;
+            /** B */
+            b: string;
+            /** Thickness */
+            thickness: number;
+            /** Bottom */
+            bottom: number;
+            /** Top */
+            top: number;
+            /**
+             * Structure
+             * @enum {string}
+             */
+            structure: "load_bearing" | "partition" | "unknown" | "virtual";
+        };
+        /** PlanWriteResult */
+        PlanWriteResult: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Acknowledged Revision */
+            acknowledged_revision: number;
+            /** Current Revision */
+            current_revision: number;
+        };
         /**
          * PrepareRenderRequest
          * @description 渲染绑定 prepare（BINDING-CONTEXT-001-B，规格 §5）。
@@ -6028,6 +6313,21 @@ export interface components {
             expected_structure_hash?: string | null;
             /** Rooms */
             rooms?: components["schemas"]["RoomLayoutOverrideInput"][];
+        };
+        /** SavePlanDocument */
+        SavePlanDocument: {
+            /** Plan Id */
+            plan_id: string;
+            document: components["schemas"]["PlanDocument"];
+            /** Base Revision */
+            base_revision: number;
+            /**
+             * Upload Id
+             * Format: uuid
+             */
+            upload_id: string;
+            /** Structure Snapshot Id */
+            structure_snapshot_id?: string | null;
         };
         /** SearchBrandInfo */
         SearchBrandInfo: {
@@ -8619,6 +8919,222 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LayoutSolverErrorResponse"];
+                };
+            };
+        };
+    };
+    list_plans_api_v1_users_me_plan_documents_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_api_v1_floorplans__plan_id__plan_document_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentError"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentError"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_plan_api_v1_plan_documents__instance_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePlanDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanWriteResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentError"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentError"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_plan_api_v1_plan_documents__instance_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentError"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDocumentError"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
