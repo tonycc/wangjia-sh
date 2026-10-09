@@ -27,10 +27,8 @@ from app.core.storage import StorageObject
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.ai_models.models import AiModelConfig
-from app.domains.floorplans.service import FloorPlanService
 from app.domains.outbox.models import OutboxEvent
 from app.domains.outbox.service import OutboxService
-from app.domains.quotas.service import QuotaService
 from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.prompt import planned_control_figures_from_spec
@@ -44,11 +42,8 @@ from app.domains.rendering.schemas import (
     RenderJobStatus,
     RenderSceneStatus,
 )
-from app.domains.rendering.service import RenderJobService
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
-from app.integrations.kujiale.cache import KujialeCache
-from app.integrations.kujiale.mock import MockKujialeAdapter
 from tests.helpers.rendering import frozen_pipeline_kwargs
 
 TENANT_ID = "tenant-quality-backfill"
@@ -81,9 +76,7 @@ class RejectingQualityChecker(QualityChecker):
     def check_render_result(self, scene_id: str, result: AiRenderResult) -> None:
         return None
 
-    def check_asset(
-        self, scene_id: str, image_url: str, width: int, height: int
-    ) -> None:
+    def check_asset(self, scene_id: str, image_url: str, width: int, height: int) -> None:
         raise QualityCheckError(
             [QualityIssue(scene_id=scene_id, code="blank_or_solid_image", message="blank")]
         )
@@ -172,47 +165,15 @@ def user(db_session: Session) -> db_models.User:
     return user
 
 
-def _create_job(
-    db_session: Session,
-    user: db_models.User,
-    room_types: tuple[str, ...] = ("living_room",),
-) -> str:
-    service = RenderJobService(
-        db_session=db_session,
-        floorplan_service=FloorPlanService(
-            db_session=db_session,
-            adapter=MockKujialeAdapter(),
-            cache=KujialeCache(db_session),
-        ),
-        quota_service=QuotaService(db_session=db_session, daily_limit=3),
-        queue=FakeRenderJobQueue(),
-    )
-    from tests.domains.test_render_job_creation import prepared_create_request
+def _create_job(db_session, user, room_types=("living_room",)):
+    from tests.helpers.rendering import seed_history_job
 
-    request = prepared_create_request(
-        db_session, service, user.id, tenant_id=TENANT_ID
-    )
-    job = service.create_render_job(
-        user.id,
-        request,
-        tenant_id=TENANT_ID,
-    )
-    existing_scenes = db_session.scalars(
-        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
-    ).all()
-    if room_types != ("living_room",):
-        raise AssertionError("当前夹具只支持一个已冻结场景")
-    for scene in existing_scenes[1:]:
-        db_session.delete(scene)
-    db_session.commit()
-    return job.id
+    return seed_history_job(db_session, user, tenant_id=TENANT_ID, room_types=room_types).id
 
 
 def _quality_events(db_session: Session) -> list[OutboxEvent]:
     return db_session.scalars(
-        select(OutboxEvent).where(
-            OutboxEvent.event_type == "render_asset.quality_requested"
-        )
+        select(OutboxEvent).where(OutboxEvent.event_type == "render_asset.quality_requested")
     ).all()
 
 

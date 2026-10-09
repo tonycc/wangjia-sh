@@ -675,85 +675,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/structure-snapshots/{snapshot_id}/wall-edit-capabilities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Wall Edit Capabilities */
-        get: operations["get_wall_edit_capabilities_api_v1_structure_snapshots__snapshot_id__wall_edit_capabilities_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/structure-snapshots/{snapshot_id}/wall-edits": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Apply Wall Edits */
-        post: operations["apply_wall_edits_api_v1_structure_snapshots__snapshot_id__wall_edits_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/structure-snapshots/{snapshot_id}/layout-version": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Structure Layout Version
-         * @description 只检查当前可访问结构的依赖版本，不运行布局求解器。
-         */
-        get: operations["get_structure_layout_version_api_v1_structure_snapshots__snapshot_id__layout_version_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/structure-snapshots/{snapshot_id}/layout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Structure Layout
-         * @description LI-1/LI-2:读取结构快照的家具布局；部分成功必须显式 opt-in。
-         */
-        get: operations["get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get"];
-        /**
-         * Save Structure Layout
-         * @description LI-2:保存用户拖拽后的家具布局覆盖(校验非法→422,乐观锁冲突→409),
-         *     返回钉住重排后的完整布局。
-         */
-        put: operations["save_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/users/me/plan-documents": {
         parameters: {
             query?: never;
@@ -1235,40 +1156,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/structure-snapshots/{snapshot_id}/render-bindings/prepare": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Prepare Render */
-        post: operations["prepare_render_api_v1_structure_snapshots__snapshot_id__render_bindings_prepare_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/render-jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Render Job */
-        post: operations["create_render_job_api_v1_render_jobs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/render-jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1357,43 +1244,6 @@ export interface paths {
         get: operations["get_user_render_space_task_summary_api_v1_users_me_render_jobs_space_summary_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/preview-artifact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Preview Artifact */
-        put: operations["put_preview_artifact_api_v1_render_jobs__job_id__scenes__scene_id__preview_artifact_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/structure-snapshots/{structure_snapshot_id}/preview-artifact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Post Room Preview Artifact
-         * @description 免费 3D 预览：不创建 RenderJob、不扣额度、不触发 AI。
-         */
-        post: operations["post_room_preview_artifact_api_v1_structure_snapshots__structure_snapshot_id__preview_artifact_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2770,27 +2620,6 @@ export interface components {
             /** Consult Lead Enabled */
             consult_lead_enabled: boolean;
         };
-        /** ApplyWallEditsRequest */
-        ApplyWallEditsRequest: {
-            /** Operations */
-            operations: (components["schemas"]["MoveWallOperation"] | components["schemas"]["DeleteWallOperation"])[];
-        };
-        /** ApplyWallEditsResponse */
-        ApplyWallEditsResponse: {
-            /** Source Structure Snapshot Id */
-            source_structure_snapshot_id: string;
-            structure_snapshot: components["schemas"]["StructureSnapshot"];
-            /** Edit Revision */
-            edit_revision: number;
-            /** Changed Room Ids */
-            changed_room_ids?: string[];
-            /** Removed Room Ids */
-            removed_room_ids?: string[];
-            /** Removed Opening Ids */
-            removed_opening_ids?: string[];
-            /** Warnings */
-            warnings?: string[];
-        };
         /** AuthSession */
         AuthSession: {
             /** User Id */
@@ -2965,47 +2794,6 @@ export interface components {
             /** Description */
             description?: string | null;
         };
-        /** CompileIssue */
-        CompileIssue: {
-            /** Code */
-            code: string;
-            severity: components["schemas"]["CompileIssueSeverity"];
-            /** Message */
-            message: string;
-            /** Subject Id */
-            subject_id?: string | null;
-        };
-        /**
-         * CompileIssueSeverity
-         * @enum {string}
-         */
-        CompileIssueSeverity: "warning" | "error";
-        /** CompiledPreviewArtifactResponse */
-        CompiledPreviewArtifactResponse: {
-            /** Artifact Id */
-            artifact_id: string;
-            /** Artifact Kind */
-            artifact_kind: string;
-            /** Compiler Version */
-            compiler_version: string;
-            /** Scene Spec Snapshot Id */
-            scene_spec_snapshot_id: string;
-            /** Scene Spec Content Hash */
-            scene_spec_content_hash: string;
-            /** Compile Input Hash */
-            compile_input_hash: string;
-            /** Glb Content Hash */
-            glb_content_hash: string;
-            /** Glb Byte Size */
-            glb_byte_size: number;
-            /** Glb Url */
-            glb_url: string;
-            manifest: components["schemas"]["PreviewManifestV1"];
-            /** Reused */
-            reused: boolean;
-            /** Dependency Hash */
-            dependency_hash?: string | null;
-        };
         /** ConsultLead */
         ConsultLead: {
             /** Id */
@@ -3116,23 +2904,6 @@ export interface components {
             identity_user_id: string;
             /** Role Ids */
             role_ids?: string[];
-        };
-        /** CreateRenderJobRequest */
-        CreateRenderJobRequest: {
-            /** Plan Id */
-            plan_id: string;
-            /** Style Template Id */
-            style_template_id: string;
-            /** Room Name Overrides */
-            room_name_overrides?: components["schemas"]["RenderRoomNameOverride"][];
-            /** Structure Room Ids */
-            structure_room_ids?: string[] | null;
-            /** Room Cameras */
-            room_cameras?: components["schemas"]["RoomCameraOverride"][];
-            /** Structure Snapshot Id */
-            structure_snapshot_id?: string | null;
-            /** Binding Preparation Token */
-            binding_preparation_token: string;
         };
         /** CreateRoleRequest */
         CreateRoleRequest: {
@@ -3286,23 +3057,6 @@ export interface components {
             /** Recent Leads */
             recent_leads: components["schemas"]["ConsultLead"][];
         };
-        /** DeleteWallOperation */
-        DeleteWallOperation: {
-            /** Operation Id */
-            operation_id: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "DELETE_WALL";
-            /** Wall Id */
-            wall_id: string;
-            /**
-             * Remove Hosted Openings
-             * @default false
-             */
-            remove_hosted_openings: boolean;
-        };
         /** DesignAssetArtifactProfileView */
         DesignAssetArtifactProfileView: {
             /**
@@ -3394,48 +3148,6 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-        };
-        /** DesignAssetBinding */
-        DesignAssetBinding: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "resolved" | "unresolved";
-            /** Slot Id */
-            slot_id: string;
-            /** Reason Code */
-            reason_code?: string | null;
-            /** Design Asset Id */
-            design_asset_id?: string | null;
-            /** Design Asset Code */
-            design_asset_code?: string | null;
-            /** Content Version */
-            content_version?: string | null;
-            /** Required Category */
-            required_category?: string | null;
-            /** Semantic Category */
-            semantic_category?: string | null;
-            /** Width Mm */
-            width_mm?: number | null;
-            /** Depth Mm */
-            depth_mm?: number | null;
-            /** Height Mm */
-            height_mm?: number | null;
-            /** Default Orientation Deg */
-            default_orientation_deg?: number | null;
-            preview_lod?: components["schemas"]["LodBinding"] | null;
-            render_lod?: components["schemas"]["LodBinding"] | null;
-            plan_2d?: components["schemas"]["LodBinding"] | null;
-            preview_lod1?: components["schemas"]["LodBinding"] | null;
-            preview_lod2?: components["schemas"]["LodBinding"] | null;
-            /**
-             * Match Rule Version
-             * @default scene-asset-match-v9
-             */
-            match_rule_version: string;
-            /** Derivation Job Id */
-            derivation_job_id?: string | null;
         };
         /** DesignAssetCreateRequest */
         DesignAssetCreateRequest: {
@@ -4128,56 +3840,6 @@ export interface components {
             /** Raw Snapshot Url */
             raw_snapshot_url?: string | null;
         };
-        /** FurnitureItemView */
-        FurnitureItemView: {
-            /** Group Id */
-            group_id?: string | null;
-            /** Parent Slot Id */
-            parent_slot_id?: string | null;
-            /** Seat Index */
-            seat_index?: number | null;
-            /** Dining Rule Version */
-            dining_rule_version?: string | null;
-            sofa_geometry?: components["schemas"]["SofaGeometry"] | null;
-            /** Slot Id */
-            slot_id: string;
-            /** Name */
-            name: string;
-            /** Role */
-            role: string;
-            /** X Mm */
-            x_mm: number;
-            /** Y Mm */
-            y_mm: number;
-            /** Width Mm */
-            width_mm: number;
-            /** Depth Mm */
-            depth_mm: number;
-            /** Height Mm */
-            height_mm: number;
-            /** Orientation Deg */
-            orientation_deg: number;
-            /** Required Category */
-            required_category?: string | null;
-            /** Room Type Code */
-            room_type_code?: string | null;
-            /** Zone Id */
-            zone_id?: string | null;
-            /** Zone Type Code */
-            zone_type_code?: string | null;
-            /** Spatial Context Hash */
-            spatial_context_hash?: string | null;
-            /** Mounting Mode */
-            mounting_mode?: string | null;
-            /** Base Elevation Mm */
-            base_elevation_mm?: number | null;
-            /** Support Slot Id */
-            support_slot_id?: string | null;
-            /** Placement Profile */
-            placement_profile?: string | null;
-            /** Placement Rule Version */
-            placement_rule_version?: string | null;
-        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -4221,112 +3883,6 @@ export interface components {
             /** Unit */
             unit: string;
         };
-        /**
-         * LayoutAssetBinding
-         * @description layout 时点按 slot 的资产绑定(无 style_kit 口径,仅供 2D 展示)。
-         */
-        LayoutAssetBinding: {
-            /** Slot Id */
-            slot_id: string;
-            /** Status */
-            status: string;
-            /** Reason Code */
-            reason_code?: string | null;
-            /** Design Asset Id */
-            design_asset_id?: string | null;
-            /** Content Version */
-            content_version?: string | null;
-            plan_2d?: components["schemas"]["LayoutAssetLod"] | null;
-            preview_lod2?: components["schemas"]["LayoutAssetLod"] | null;
-            /** Derivation Job Id */
-            derivation_job_id?: string | null;
-        };
-        /**
-         * LayoutAssetLod
-         * @description layout 下发的单个资产产物(签名 URL,出参边界翻译)。
-         */
-        LayoutAssetLod: {
-            /** Purpose */
-            purpose: string;
-            /** Uri */
-            uri: string;
-            /** Content Hash */
-            content_hash: string;
-            /** Content Version */
-            content_version: string;
-            /** Format */
-            format: string;
-            /** Byte Size */
-            byte_size: number;
-        };
-        /** LayoutSkippedItemView */
-        LayoutSkippedItemView: {
-            /** Slot Id */
-            slot_id: string;
-            /** Name */
-            name: string;
-            /** Reason */
-            reason: string;
-        };
-        /**
-         * LayoutSolverErrorDetail
-         * @description CP-SAT/Shapely 布局失败的统一公开契约。
-         */
-        LayoutSolverErrorDetail: {
-            /** Code */
-            code: string;
-            /** Message */
-            message: string;
-            /** Room Id */
-            room_id: string | null;
-            /** Retryable */
-            retryable: boolean;
-        };
-        /** LayoutSolverErrorResponse */
-        LayoutSolverErrorResponse: {
-            detail: components["schemas"]["LayoutSolverErrorDetail"];
-        };
-        /** LayoutValidationErrorDetail */
-        LayoutValidationErrorDetail: {
-            /** Message */
-            message: string;
-            /** Violations */
-            violations: components["schemas"]["LayoutValidationViolationView"][];
-        };
-        /** LayoutValidationErrorResponse */
-        LayoutValidationErrorResponse: {
-            detail: components["schemas"]["LayoutValidationErrorDetail"];
-        };
-        /** LayoutValidationViolationView */
-        LayoutValidationViolationView: {
-            /** Slot Id */
-            slot_id: string;
-            /** Kind */
-            kind: string;
-            /** Message */
-            message: string;
-        };
-        /** LodBinding */
-        LodBinding: {
-            /** Lod Id */
-            lod_id: string;
-            /** Purpose */
-            purpose: string;
-            /** Uri */
-            uri: string;
-            /** Content Hash */
-            content_hash: string;
-            /** Content Version */
-            content_version: string;
-            /** Format */
-            format: string;
-            /** Byte Size */
-            byte_size: number;
-            /** License Id */
-            license_id: string;
-            /** Quality Version */
-            quality_version: string;
-        };
         /** LoginRequest */
         LoginRequest: {
             /** Username */
@@ -4347,41 +3903,6 @@ export interface components {
             /** Expires In */
             expires_in: number;
             subject: components["schemas"]["TokenSubject"];
-        };
-        /** ManifestNodeRef */
-        ManifestNodeRef: {
-            /** Group Id */
-            group_id?: string | null;
-            /** Parent Slot Id */
-            parent_slot_id?: string | null;
-            /** Seat Index */
-            seat_index?: number | null;
-            /** Dining Rule Version */
-            dining_rule_version?: string | null;
-            /** Semantic Id */
-            semantic_id: string;
-            /** Kind */
-            kind: string;
-            /** Glb Node Name */
-            glb_node_name: string;
-            /** World X Mm */
-            world_x_mm: number;
-            /** World Y Mm */
-            world_y_mm: number;
-            /** World Z Mm */
-            world_z_mm: number;
-            /** Width Mm */
-            width_mm?: number | null;
-            /** Depth Mm */
-            depth_mm?: number | null;
-            /** Height Mm */
-            height_mm?: number | null;
-            /** Orientation Deg */
-            orientation_deg?: number | null;
-            /** Extras */
-            extras?: {
-                [key: string]: unknown;
-            };
         };
         /** MaterialDetailResponse */
         MaterialDetailResponse: {
@@ -4508,14 +4029,6 @@ export interface components {
             /** Members */
             members: components["schemas"]["MemberInfo"][];
         };
-        /**
-         * MessageErrorResponse
-         * @description 仅含安全提示文字的标准 HTTP 错误响应。
-         */
-        MessageErrorResponse: {
-            /** Detail */
-            detail: string;
-        };
         /** ModuleAccessItem */
         ModuleAccessItem: {
             /** Module Code */
@@ -4531,22 +4044,6 @@ export interface components {
         ModuleAccessListResponse: {
             /** Modules */
             modules: components["schemas"]["ModuleAccessItem"][];
-        };
-        /** MoveWallOperation */
-        MoveWallOperation: {
-            /** Operation Id */
-            operation_id: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "MOVE_WALL";
-            /** Wall Id */
-            wall_id: string;
-            /** Delta X Mm */
-            delta_x_mm: number;
-            /** Delta Y Mm */
-            delta_y_mm: number;
         };
         /** OperationVersionCreate */
         OperationVersionCreate: {
@@ -4850,120 +4347,6 @@ export interface components {
             acknowledged_revision: number;
             /** Current Revision */
             current_revision: number;
-        };
-        /**
-         * PrepareRenderRequest
-         * @description 渲染绑定 prepare（BINDING-CONTEXT-001-B，规格 §5）。
-         *
-         *     结构快照由路径参数提供（权威）；body 只携带风格与房间范围。
-         */
-        PrepareRenderRequest: {
-            /** Style Template Id */
-            style_template_id: string;
-            /** Structure Room Ids */
-            structure_room_ids?: string[] | null;
-        };
-        /** PrepareRenderResponse */
-        PrepareRenderResponse: {
-            /** Binding Preparation Token */
-            binding_preparation_token: string;
-            /** Expires At */
-            expires_at: string;
-            /** Structure Snapshot Id */
-            structure_snapshot_id: string;
-            /** Layout Revision */
-            layout_revision: number;
-            /** Style Template Id */
-            style_template_id: string;
-            /** Slot Bindings */
-            slot_bindings?: components["schemas"]["PrepareSlotBinding"][];
-        };
-        /**
-         * PrepareSlotBinding
-         * @description prepare 返回的公开 slot 绑定（只含展示字段与签名预览 URL；不含内部 hash）。
-         */
-        PrepareSlotBinding: {
-            /** Group Id */
-            group_id?: string | null;
-            /** Parent Slot Id */
-            parent_slot_id?: string | null;
-            /** Seat Index */
-            seat_index?: number | null;
-            /** Dining Rule Version */
-            dining_rule_version?: string | null;
-            /** Slot Id */
-            slot_id: string;
-            /** Room Id */
-            room_id: string;
-            /** Status */
-            status: string;
-            /** Reason Code */
-            reason_code?: string | null;
-            /** Design Asset Id */
-            design_asset_id?: string | null;
-            /** Design Asset Code */
-            design_asset_code?: string | null;
-            /**
-             * Default Orientation Deg
-             * @default 0
-             */
-            default_orientation_deg: number;
-            /** Preview Lod Url */
-            preview_lod_url?: string | null;
-        };
-        /** PreviewManifestV1 */
-        PreviewManifestV1: {
-            /**
-             * Schema Version
-             * @default 1
-             * @constant
-             */
-            schema_version: 1;
-            /**
-             * Artifact Kind
-             * @default preview
-             * @constant
-             */
-            artifact_kind: "preview";
-            /** Compiler Version */
-            compiler_version: string;
-            /**
-             * Geometry Rules Version
-             * @default scene-geometry-v3
-             */
-            geometry_rules_version: string;
-            /**
-             * Asset Match Rules Version
-             * @default scene-asset-match-v9
-             */
-            asset_match_rules_version: string;
-            /**
-             * Glb Writer Version
-             * @default scene-glb-writer-v2
-             */
-            glb_writer_version: string;
-            /** Scene Spec Content Hash */
-            scene_spec_content_hash: string;
-            /** Compile Input Hash */
-            compile_input_hash: string;
-            /** Glb Content Hash */
-            glb_content_hash: string;
-            /** Glb Byte Size */
-            glb_byte_size: number;
-            /** Asset Bindings Hash */
-            asset_bindings_hash: string;
-            /** Furniture Bindings */
-            furniture_bindings: components["schemas"]["DesignAssetBinding"][];
-            /** Nodes */
-            nodes: components["schemas"]["ManifestNodeRef"][];
-            /** Issues */
-            issues?: components["schemas"]["CompileIssue"][];
-            /** Camera */
-            camera: {
-                [key: string]: unknown;
-            };
-            /** Target Room Id */
-            target_room_id: string;
         };
         /** ProductBatchCategoryResponse */
         ProductBatchCategoryResponse: {
@@ -6023,13 +5406,6 @@ export interface components {
             /** Created At */
             created_at?: string | null;
         };
-        /** RenderRoomNameOverride */
-        RenderRoomNameOverride: {
-            /** Room Id */
-            room_id: string;
-            /** Name */
-            name: string;
-        };
         /** RenderScene */
         RenderScene: {
             /** Id */
@@ -6195,28 +5571,6 @@ export interface components {
             /** Permissions */
             permissions?: string[];
         };
-        /**
-         * RoomCameraOverride
-         * @description 用户逐房选择的完整相机；平面坐标为世界毫米。
-         */
-        RoomCameraOverride: {
-            /** Room Id */
-            room_id: string;
-            /** Eye X Mm */
-            eye_x_mm: number;
-            /** Eye Y Mm */
-            eye_y_mm: number;
-            /** Target X Mm */
-            target_x_mm: number;
-            /** Target Y Mm */
-            target_y_mm: number;
-            /** Eye Height Mm */
-            eye_height_mm: number;
-            /** Target Height Mm */
-            target_height_mm: number;
-            /** Fov Horizontal Deg */
-            fov_horizontal_deg: number;
-        };
         /** RoomCeiling */
         RoomCeiling: {
             /** Room Id */
@@ -6241,78 +5595,6 @@ export interface components {
              * @constant
              */
             rule_version: "room-ceiling-v1";
-        };
-        /**
-         * RoomLayoutFailureView
-         * @description 显式部分成功模式下，单个空间已证明无解时的非阻断诊断。
-         */
-        RoomLayoutFailureView: {
-            /** Room Id */
-            room_id: string;
-            /** Room Label */
-            room_label: string;
-            /** Code */
-            code: string;
-            /** Message */
-            message: string;
-            /**
-             * Retryable
-             * @default false
-             */
-            retryable: boolean;
-        };
-        /** RoomLayoutOverrideInput */
-        RoomLayoutOverrideInput: {
-            /** Room Id */
-            room_id: string;
-            /** Items */
-            items: components["schemas"]["FurnitureItemView"][];
-        };
-        /** RoomLayoutView */
-        RoomLayoutView: {
-            /** Room Id */
-            room_id: string;
-            /** Room Label */
-            room_label: string;
-            /** Origin World X */
-            origin_world_x: number;
-            /** Origin World Y */
-            origin_world_y: number;
-            /** Polygon */
-            polygon?: number[][];
-            /** Items */
-            items: components["schemas"]["FurnitureItemView"][];
-            /** Skipped */
-            skipped?: string[];
-            /** Skipped Details */
-            skipped_details?: components["schemas"]["LayoutSkippedItemView"][];
-            /** Actual Coverage */
-            actual_coverage: number;
-            /** Target Coverage */
-            target_coverage: number;
-            /** Quality Warnings */
-            quality_warnings?: string[];
-        };
-        /** RoomPreviewArtifactRequest */
-        RoomPreviewArtifactRequest: {
-            /** Room Id */
-            room_id: string;
-            /** Expected Dependency Hash */
-            expected_dependency_hash?: string | null;
-        };
-        /** SaveLayoutOverrideRequest */
-        SaveLayoutOverrideRequest: {
-            /**
-             * Expected Revision
-             * @default 0
-             */
-            expected_revision: number;
-            /** Expected Ruleset Version */
-            expected_ruleset_version?: number | null;
-            /** Expected Structure Hash */
-            expected_structure_hash?: string | null;
-            /** Rooms */
-            rooms?: components["schemas"]["RoomLayoutOverrideInput"][];
         };
         /** SavePlanDocument */
         SavePlanDocument: {
@@ -6466,101 +5748,6 @@ export interface components {
             /** Status */
             status?: ("active" | "discontinued") | null;
         };
-        /** SofaGeometry */
-        SofaGeometry: {
-            /**
-             * Version
-             * @default sofa-geometry-v1
-             * @constant
-             */
-            version: "sofa-geometry-v1";
-            /**
-             * Shape
-             * @default l_shaped
-             * @constant
-             */
-            shape: "l_shaped";
-            /**
-             * Chaise Side
-             * @enum {string}
-             */
-            chaise_side: "left" | "right";
-            /** Source Ref */
-            source_ref: string;
-            /** Revision */
-            revision: string;
-            /**
-             * Confirmed
-             * @constant
-             */
-            confirmed: true;
-            /** Width Mm */
-            width_mm: number;
-            /** Depth Mm */
-            depth_mm: number;
-            /** Height Mm */
-            height_mm: number;
-            /** Main Depth Mm */
-            main_depth_mm: number;
-            /** Chaise Width Mm */
-            chaise_width_mm: number;
-            /**
-             * Default Orientation Deg
-             * @default 0
-             */
-            default_orientation_deg: number;
-        };
-        /** StructureLayoutResponse */
-        StructureLayoutResponse: {
-            /** Structure Snapshot Id */
-            structure_snapshot_id: string;
-            /** Structure Hash */
-            structure_hash: string;
-            /** Schema Version */
-            schema_version: number;
-            /** Solver Type */
-            solver_type: string;
-            /** Catalog Version */
-            catalog_version: number;
-            /** Ruleset Version */
-            ruleset_version: number;
-            /** Rooms */
-            rooms: components["schemas"]["RoomLayoutView"][];
-            /** Dependency Hash */
-            dependency_hash?: string | null;
-            /** Failed Rooms */
-            failed_rooms?: components["schemas"]["RoomLayoutFailureView"][];
-            /**
-             * Layout Revision
-             * @default 0
-             */
-            layout_revision: number;
-            /**
-             * Override Stale
-             * @default false
-             */
-            override_stale: boolean;
-            /** Asset Bindings */
-            asset_bindings?: components["schemas"]["LayoutAssetBinding"][];
-        };
-        /**
-         * StructureLayoutVersion
-         * @description 不求解布局的版本探测；摘要覆盖结构、覆盖、资产和规则依赖。
-         */
-        StructureLayoutVersion: {
-            /** Structure Snapshot Id */
-            structure_snapshot_id: string;
-            /** Structure Hash */
-            structure_hash: string;
-            /** Edit Revision */
-            edit_revision: number;
-            /** Layout Revision */
-            layout_revision: number;
-            /** Override Stale */
-            override_stale: boolean;
-            /** Dependency Hash */
-            dependency_hash: string;
-        };
         /** StructureSnapshot */
         StructureSnapshot: {
             /** Id */
@@ -6585,37 +5772,8 @@ export interface components {
             }[];
             /** Raw Snapshot Url */
             raw_snapshot_url?: string | null;
-            /** Source Structure Snapshot Id */
-            source_structure_snapshot_id?: string | null;
-            /** Created By User Id */
-            created_by_user_id?: string | null;
-            /**
-             * Edit Revision
-             * @default 0
-             */
-            edit_revision: number;
-            /** Edit Request Id */
-            edit_request_id?: string | null;
-            /** Edit Operations */
-            edit_operations?: {
-                [key: string]: unknown;
-            }[] | null;
             /** Room Ceilings */
             room_ceilings?: components["schemas"]["RoomCeiling"][] | null;
-        };
-        /**
-         * StructuredErrorDetail
-         * @description 带稳定错误码的通用响应明细。
-         */
-        StructuredErrorDetail: {
-            /** Code */
-            code: string;
-            /** Message */
-            message: string;
-        };
-        /** StructuredErrorResponse */
-        StructuredErrorResponse: {
-            detail: components["schemas"]["StructuredErrorDetail"];
         };
         /**
          * StyleCoverResponse
@@ -7205,48 +6363,6 @@ export interface components {
             /** Height */
             height: number;
         };
-        /**
-         * WallEditBlockedReason
-         * @enum {string}
-         */
-        WallEditBlockedReason: "EXTERIOR_WALL" | "CURVED_OR_UNSUPPORTED_WALL" | "LOAD_BEARING_WALL" | "UNKNOWN_LOAD_BEARING" | "INVALID_ADJACENCY" | "STRUCTURAL_ELEMENT_CONFLICT" | "WALL_GEOMETRY_INVALID" | "WALL_TOO_SHORT" | "INVALID_ENDPOINT_SUPPORT";
-        /** WallEditCapabilitiesResponse */
-        WallEditCapabilitiesResponse: {
-            /** Structure Snapshot Id */
-            structure_snapshot_id: string;
-            /** Walls */
-            walls?: components["schemas"]["WallEditCapability"][];
-        };
-        /** WallEditCapability */
-        WallEditCapability: {
-            /** Wall Id */
-            wall_id: string;
-            /** Editable */
-            editable: boolean;
-            /** Allowed Operations */
-            allowed_operations: components["schemas"]["WallEditOperationType"][];
-            blocked_reason?: components["schemas"]["WallEditBlockedReason"] | null;
-            /** Adjacent Room Ids */
-            adjacent_room_ids?: string[];
-        };
-        /**
-         * WallEditErrorCode
-         * @enum {string}
-         */
-        WallEditErrorCode: "EXTERIOR_WALL" | "CURVED_OR_UNSUPPORTED_WALL" | "LOAD_BEARING_WALL" | "UNKNOWN_LOAD_BEARING" | "INVALID_ADJACENCY" | "STRUCTURAL_ELEMENT_CONFLICT" | "WALL_GEOMETRY_INVALID" | "WALL_TOO_SHORT" | "INVALID_ENDPOINT_SUPPORT" | "IDEMPOTENCY_PAYLOAD_CONFLICT" | "IDEMPOTENCY_KEY_INVALID" | "COORDINATE_OUT_OF_RANGE" | "HOSTED_OPENING_CONFIRMATION_REQUIRED" | "MOVE_VECTOR_INVALID" | "MOVE_VECTOR_NOT_NORMAL" | "OPENING_GEOMETRY_INVALID" | "OPENING_HOST_MISSING" | "OPENING_OUTSIDE_HOST_WALL" | "OPERATION_ID_INVALID" | "OPERATION_TYPE_UNSUPPORTED" | "ROOM_AREA_TOO_SMALL" | "ROOM_BOUNDARY_NOT_CLOSED" | "ROOM_CURVE_UNSUPPORTED" | "ROOM_MERGE_TOPOLOGY_INVALID" | "ROOM_OVERLAP" | "ROOM_SELF_INTERSECTION" | "TOO_MANY_OPERATIONS" | "WALL_NOT_EDITABLE" | "WALL_NOT_FOUND" | "WALL_OVERLAP";
-        /** WallEditErrorDetail */
-        WallEditErrorDetail: {
-            code: components["schemas"]["WallEditErrorCode"];
-        };
-        /** WallEditErrorResponse */
-        WallEditErrorResponse: {
-            detail: components["schemas"]["WallEditErrorDetail"];
-        };
-        /**
-         * WallEditOperationType
-         * @enum {string}
-         */
-        WallEditOperationType: "MOVE_WALL" | "DELETE_WALL";
         /** WechatLoginRequest */
         WechatLoginRequest: {
             /**
@@ -8715,210 +7831,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_wall_edit_capabilities_api_v1_structure_snapshots__snapshot_id__wall_edit_capabilities_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                snapshot_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WallEditCapabilitiesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    apply_wall_edits_api_v1_structure_snapshots__snapshot_id__wall_edits_post: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key": string;
-                Authorization?: string | null;
-            };
-            path: {
-                snapshot_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApplyWallEditsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApplyWallEditsResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WallEditErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WallEditErrorResponse"];
-                };
-            };
-        };
-    };
-    get_structure_layout_version_api_v1_structure_snapshots__snapshot_id__layout_version_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                snapshot_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructureLayoutVersion"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get: {
-        parameters: {
-            query?: {
-                /** @description 是否在单个房间已证明无解时返回其余成功房间；默认 false 以保持整户失败语义 */
-                allow_partial?: boolean;
-            };
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                snapshot_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructureLayoutResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-        };
-    };
-    save_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                snapshot_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveLayoutOverrideRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructureLayoutResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LayoutValidationErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
                 };
             };
         };
@@ -10559,97 +9471,6 @@ export interface operations {
             };
         };
     };
-    prepare_render_api_v1_structure_snapshots__snapshot_id__render_bindings_prepare_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                snapshot_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PrepareRenderRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PrepareRenderResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructuredErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-        };
-    };
-    create_render_job_api_v1_render_jobs_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string | null;
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateRenderJobRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderJob"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MessageErrorResponse"] | components["schemas"]["StructuredErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MessageErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-        };
-    };
     get_render_job_api_v1_render_jobs__job_id__get: {
         parameters: {
             query?: never;
@@ -10813,104 +9634,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    put_preview_artifact_api_v1_render_jobs__job_id__scenes__scene_id__preview_artifact_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                job_id: string;
-                scene_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompiledPreviewArtifactResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructuredErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-        };
-    };
-    post_room_preview_artifact_api_v1_structure_snapshots__structure_snapshot_id__preview_artifact_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                structure_snapshot_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RoomPreviewArtifactRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompiledPreviewArtifactResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructuredErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructuredErrorResponse"] | components["schemas"]["LayoutSolverErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LayoutSolverErrorResponse"];
                 };
             };
         };

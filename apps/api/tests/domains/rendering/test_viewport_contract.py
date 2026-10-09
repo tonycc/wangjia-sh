@@ -1,7 +1,7 @@
 import pytest
 
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import CameraPlacementError
 from app.domains.rendering.viewport_contract import (
     CameraViewportContractV2,

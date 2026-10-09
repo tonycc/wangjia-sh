@@ -77,37 +77,9 @@ def user_auth_headers(session: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['session_token']}"}
 
 
-def create_render_job(
-    client: TestClient,
-    session: dict,
-    plan_id: str = "kjl-sz-sunshine-a2",
-) -> dict:
-    from tests.api.test_render_job_routes import prepare_render_binding
-
-    structure_snapshot_id, token = prepare_render_binding(client, session, plan_id=plan_id)
-    response = client.post(
-        "/api/v1/render-jobs",
-        headers=user_auth_headers(session),
-        json={
-            "plan_id": plan_id,
-            "style_template_id": "style-modern-minimal",
-            "structure_snapshot_id": structure_snapshot_id,
-            "binding_preparation_token": token,
-            "structure_room_ids": ["843"],
-            "room_cameras": [{
-                "room_id": "843",
-                "eye_x_mm": -17800,
-                "eye_y_mm": -1700,
-                "target_x_mm": -14500,
-                "target_y_mm": 500,
-                "eye_height_mm": 1600,
-                "target_height_mm": 1000,
-                "fov_horizontal_deg": 65,
-            }],
-        },
-    )
-    assert response.status_code == 201
-    return response.json()
+def create_render_job(client, session, plan_id="kjl-sz-sunshine-a2"):
+    from tests.api.test_render_job_routes import create_render_job as seed_history
+    return seed_history(client, session, plan_id)
 
 
 def test_list_user_render_jobs_requires_wechat_session(client: TestClient) -> None:

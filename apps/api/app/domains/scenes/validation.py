@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
-from app.domains.rendering.placement_rules import (
+from app.domains.rendering.placement_contract import (
     PlacementResolutionError,
     allows_support_contact,
     validate_resolved_placement,

@@ -20,30 +20,12 @@ from app.domains.rendering.prompt import (
     planned_control_figures,
     planned_model_input_map_ids_from_spec,
 )
-from app.domains.scenes.builder import SlotArtifactRef, SlotAssetResolution
 from tests.domains.rendering.test_appearance_ref import (
     _CAM,
     _bundle_model,
     _ref,
     _size_contract,
 )
-
-
-def test_unresolved_cannot_carry_ai_control() -> None:
-    ai_control = SlotArtifactRef(
-        purpose="ai_control",
-        content_hash="a" * 64,
-        object_path="assets/ai_control.glb",
-        mime_type="model/gltf-binary",
-        byte_size=10,
-    )
-    with pytest.raises(ValueError, match="ai_control"):
-        SlotAssetResolution(
-            asset_id="asset-1",
-            design_asset_version_id="version-1",
-            resolved=False,
-            artifacts=(ai_control,),
-        )
 
 
 def test_contact_sheet_provenance_keeps_plural_source_fields() -> None:
@@ -132,9 +114,7 @@ def test_prompt_figure_roles_match_materialized_model_input() -> None:
                             (),
                             {
                                 "map_id": asset.map_id,
-                                "delivery_kind": dict(asset.parameters).get(
-                                    "delivery_kind"
-                                ),
+                                "delivery_kind": dict(asset.parameters).get("delivery_kind"),
                             },
                         )()
                         for asset in delivery.control_maps

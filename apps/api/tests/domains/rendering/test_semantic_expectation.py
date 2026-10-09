@@ -13,12 +13,12 @@ from app.domains.rendering.control_maps import (
     RoomGeometry,
     SpatialModel,
 )
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.instance_map import (
     InstanceMapResult,
     InstanceRecord,
     render_instance_map,
 )
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import CameraXY, visible_openings
 from app.domains.rendering.semantic_expectation import (
     ALLOWED_CHANGES_V1,

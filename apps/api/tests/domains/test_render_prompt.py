@@ -6,7 +6,7 @@ from app.domains.rendering.control_maps import (
     RoomGeometry,
     SpatialModel,
 )
-from app.domains.rendering.furniture_layout import FurnitureItem
+from app.domains.rendering.layout_model import FurnitureItem
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.prompt import (
     _GEOMETRY_CONTROL_FIGURE_SIGNATURE,

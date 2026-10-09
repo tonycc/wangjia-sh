@@ -18,7 +18,6 @@ def test_metadata_contains_core_tables() -> None:
         "render_quality_reports",
         "scene_spec_snapshots",
         "design_assets",
-        "compiled_scene_artifacts",
         "consult_leads",
         "consult_lead_followups",
         "projects_projects",
@@ -57,48 +56,13 @@ def test_style_templates_include_style_kit_columns() -> None:
     assert "style_kit_content_hash" in style_templates.columns
 
 
-def test_structure_snapshots_include_wall_edit_lineage_contract() -> None:
-    snapshots = Base.metadata.tables["structure_snapshots"]
-
-    assert {
-        "source_structure_snapshot_id",
-        "created_by_user_id",
-        "edit_revision",
-        "edit_request_id",
-        "edit_operations",
-    }.issubset(snapshots.columns.keys())
-    assert snapshots.columns["source_structure_snapshot_id"].nullable is True
-    assert snapshots.columns["created_by_user_id"].nullable is True
-    assert snapshots.columns["edit_revision"].nullable is False
-    assert snapshots.columns["edit_request_id"].nullable is True
-    assert snapshots.columns["edit_operations"].nullable is True
-
-    unique_columns = {
-        tuple(column.name for column in constraint.columns)
-        for constraint in snapshots.constraints
-        if isinstance(constraint, UniqueConstraint)
-    }
-    assert ("created_by_user_id", "edit_request_id") in unique_columns
-
-    foreign_key_targets = {
-        foreign_key.parent.name: (
-            f"{foreign_key.column.table.name}.{foreign_key.column.name}"
-        )
-        for foreign_key in snapshots.foreign_keys
-    }
-    assert foreign_key_targets["source_structure_snapshot_id"] == "structure_snapshots.id"
-    assert foreign_key_targets["created_by_user_id"] == "users.id"
-
-    indexes = {
-        index.name: tuple(column.name for column in index.columns)
-        for index in snapshots.indexes
-    }
-    assert indexes["ix_structure_snapshots_source_structure_snapshot_id"] == (
-        "source_structure_snapshot_id",
-    )
-    assert indexes["ix_structure_snapshots_created_by_user_id"] == (
-        "created_by_user_id",
-    )
+def test_retired_layout_tables_and_lineage_are_absent():
+    assert {"compiled_scene_artifacts", "furniture_layout_overrides",
+            "preview_computation_cache", "render_binding_preparation_snapshots"}.isdisjoint(
+                Base.metadata.tables)
+    assert {"source_structure_snapshot_id", "created_by_user_id", "edit_revision",
+            "edit_request_id", "edit_operations"}.isdisjoint(
+                Base.metadata.tables["structure_snapshots"].columns.keys())
 
 
 def test_style_reference_assets_include_versioned_review_contract() -> None:
@@ -215,11 +179,7 @@ def test_core_foreign_keys_are_declared() -> None:
 
     expected_foreign_keys = {
         "daily_quota_ledger": {"users.id", "render_jobs.id"},
-        "structure_snapshots": {
-            "floor_plan_snapshots.id",
-            "structure_snapshots.id",
-            "users.id",
-        },
+        "structure_snapshots": {"floor_plan_snapshots.id"},
         "render_jobs": {
             "users.id",
             "floor_plan_snapshots.id",

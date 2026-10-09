@@ -9,7 +9,7 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
     WallGeometry,
 )
-from app.domains.rendering.furniture_layout import FurnitureLayout
+from app.domains.rendering.layout_model import FurnitureLayout
 from app.domains.rendering.perspective import CameraPlacementError
 from app.domains.rendering.viewport_contract import build_camera_viewport_contract
 

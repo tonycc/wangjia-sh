@@ -30,7 +30,7 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
     select_target_room,
 )
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout, _item_polygon
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout, item_polygon
 from app.domains.rendering.perspective import (
     Camera,
     CameraXY,
@@ -199,7 +199,7 @@ def _raster_furniture(
     if item.sofa_geometry is not None:
         foot = [
             Point2D(x + origin_x, y + origin_y)
-            for x, y in list(_item_polygon(item).exterior.coords)[:-1]
+            for x, y in list(item_polygon(item).exterior.coords)[:-1]
         ]
     base_elevation_m = float(item.base_elevation_mm or 0.0) / 1000.0
     base = [_to_world(p, base_elevation_m) for p in foot]

@@ -3,27 +3,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
-from uuid import uuid4
 
 from sqlalchemy import desc, func, select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.logging import log_event
 from app.core.storage import Storage
 from app.db import models as db_models
-from app.domains.ai_models.errors import AiModelNotFoundError
-from app.domains.ai_models.service import AiModelService
 from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
 from app.domains.floorplans.service import FloorPlanService
-from app.domains.outbox.service import OutboxService
-from app.domains.quotas.service import QuotaExceededError, QuotaService
+from app.domains.quotas.service import QuotaService
 from app.domains.rendering.attempt_fencing import interrupt_running_attempts
-from app.domains.rendering.config_freeze import build_renderer_config_snapshot
-from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.schemas import (
     AdminRenderJobDetail,
-    CreateRenderJobRequest,
     RenderAsset,
     RenderAttemptDetail,
     RenderControlMapArtifact,
@@ -46,17 +37,8 @@ from app.domains.rendering.state_machine import (
     ACTIVE_RENDER_JOB_STATUSES,
     ensure_render_job_transition_allowed,
 )
-from app.domains.rendering.structure_validation import (
-    structure_snapshot_source,
-    validate_spatial_model,
-)
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
-from app.domains.scenes.freezing import SceneSpecFreezeError, freeze_job_scenes
 from app.domains.styles.schemas import StyleTemplate
-from app.domains.styles.seed import seed_default_style_templates
-
-FALLBACK_RENDER_SCENE_ROOM_TYPE = "空间 1"
-UNKNOWN_ROOM_TYPE_VALUES = {"unknown", "未命名空间", ""}
 
 
 class RenderJobNotFoundError(Exception):
@@ -79,51 +61,6 @@ class RenderSceneRetryLimitError(Exception):
         self.retry_count = retry_count
         self.limit = limit
         super().__init__(f"scene {scene_id} retry limit reached ({retry_count}/{limit})")
-
-
-class StyleTemplateUnavailableError(Exception):
-    pass
-
-
-class StructureSemanticInvalidError(Exception):
-    """结构语义校验不过(OPT1-14):构建后无任何有效房间,拒绝在扣配额前建 job。"""
-
-    def __init__(self, issue_codes: list[str]) -> None:
-        self.issue_codes = issue_codes
-        super().__init__(f"structure semantically invalid: {issue_codes}")
-
-
-class NoRenderableRoomsError(Exception):
-    """逐空间渲染:指定的 structure_room_ids 在结构快照中无任何匹配房间。"""
-
-    def __init__(self, requested: list[str]) -> None:
-        self.requested = requested
-        super().__init__(f"no renderable rooms matched selection: {requested}")
-
-
-class StructureSnapshotNotFoundError(Exception):
-    """create 指定的 structure_snapshot_id 不存在。"""
-
-    def __init__(self, snapshot_id: str) -> None:
-        self.snapshot_id = snapshot_id
-        super().__init__(f"structure snapshot not found: {snapshot_id}")
-
-
-class StructureSnapshotPlanMismatchError(Exception):
-    """structure_snapshot_id 与 plan_id 不匹配(防串户型出图)。"""
-
-    def __init__(self, snapshot_id: str, plan_id: str) -> None:
-        self.snapshot_id = snapshot_id
-        self.plan_id = plan_id
-        super().__init__(
-            f"structure snapshot {snapshot_id} does not belong to plan {plan_id}"
-        )
-
-
-class DefaultAiModelNotConfiguredError(Exception):
-    def __init__(self, tenant_id: str) -> None:
-        self.tenant_id = tenant_id
-        super().__init__(f"Default AI model is not configured for tenant: {tenant_id}")
 
 
 @dataclass(frozen=True)
@@ -215,158 +152,6 @@ class RenderJobService:
         self.scene_max_retries = scene_max_retries
         self.storage = storage
 
-    def create_render_job(
-        self,
-        user_id: str,
-        request: CreateRenderJobRequest,
-        *,
-        tenant_id: str,
-        idempotency_key: str | None = None,
-    ) -> RenderJob:
-        idempotency_key = self._normalize_idempotency_key(idempotency_key)
-        if idempotency_key is not None:
-            existing_job = self._find_job_by_idempotency_key(user_id, idempotency_key)
-            if existing_job is not None:
-                return self.get_render_job(user_id=user_id, job_id=existing_job.id)
-
-        self._require_default_ai_model(tenant_id)
-        quota = self.quota_service.get_today_quota(user_id)
-        if quota.remaining <= 0:
-            raise QuotaExceededError(user_id)
-
-        style_template = self._get_available_style_template(request.style_template_id)
-        floorplan_snapshot, structure_snapshot = self._resolve_snapshots(
-            request.plan_id,
-            structure_snapshot_id=request.structure_snapshot_id,
-            user_id=user_id,
-        )
-        self._require_usable_structure(structure_snapshot, plan_id=request.plan_id)
-
-        # 逐空间渲染:解析+校验选中房间前置于建 job(拒绝时不建 job、不扣配额)
-        room_name_overrides = self._resolve_room_name_overrides(request)
-        room_cameras = self._resolve_room_cameras(request)
-        selected_room_ids = self._normalize_selected_room_ids(request.structure_room_ids)
-        scene_rooms = self._resolve_initial_scene_rooms(
-            structure_snapshot,
-            room_name_overrides,
-            selected_room_ids,
-        )
-        if selected_room_ids is not None and not scene_rooms:
-            raise NoRenderableRoomsError(sorted(selected_room_ids))
-        missing_camera_room_ids = [
-            room_id
-            for room_id, _room_type in scene_rooms
-            if room_id is None or room_id not in room_cameras
-        ]
-        if missing_camera_room_ids:
-            raise SceneSpecFreezeError(
-                "input_camera_required",
-                "缺少待渲空间的完整用户相机: "
-                + ", ".join(str(room_id) for room_id in missing_camera_room_ids),
-            )
-
-        # 原则 #10「配置变更只影响新任务」:建单前读取与 worker 同源的 effective 配置,
-        # 冻结链路/模型(非密钥)/质量/尺寸契约进 job;创建后再改运营配置不影响本任务。
-        renderer_config_snapshot = build_renderer_config_snapshot(
-            self.db_session, tenant_id
-        )
-
-        # 创建事务由本方法负责：job/scenes/冻结/配额/outbox 任一失败都显式回滚，
-        # 避免调用方捕获异常后继续 commit 写出残缺任务。
-        outbox_event = None
-        try:
-            job = db_models.RenderJob(
-                id=str(uuid4()),
-                tenant_id=tenant_id,
-                user_id=user_id,
-                floor_plan_snapshot_id=floorplan_snapshot.id,
-                structure_snapshot_id=structure_snapshot.id,
-                style_template_id=style_template.id,
-                idempotency_key=idempotency_key,
-                status=self._creation_ready_status().value,
-                renderer_config_snapshot_json=renderer_config_snapshot,
-            )
-            self.db_session.add(job)
-            self.db_session.flush()
-
-            scenes: list[db_models.RenderScene] = []
-            for structure_room_id, room_type in scene_rooms:
-                scene = db_models.RenderScene(
-                    id=str(uuid4()),
-                    render_job_id=job.id,
-                    room_type=room_type,
-                    structure_room_id=structure_room_id,
-                    camera_params=room_cameras.get(structure_room_id or ""),
-                    status=RenderSceneStatus.PENDING.value,
-                )
-                self.db_session.add(scene)
-                scenes.append(scene)
-            self.db_session.flush()
-
-            # SCENE-002:逐场景冻结 SceneSpecSnapshot（扣配额/outbox 之前）
-            # BINDING-CONTEXT-001-C：binding_preparation_token 必填，服务端装载持久化
-            # prepare 快照冻结（不重解析）；不存在 None/asset_bindings 兼容路径。
-            from app.domains.rendering.binding_preparation import (
-                BindingPreparationService,
-            )
-
-            preparation_snapshot = BindingPreparationService(
-                self.db_session
-            ).load_for_submit(
-                token=request.binding_preparation_token,
-                user_id=user_id,
-                tenant_id=tenant_id,
-                structure_snapshot_id=structure_snapshot.id,
-                structure_room_ids=request.structure_room_ids,
-                style_template_id=request.style_template_id,
-            )
-            freeze_job_scenes(
-                self.db_session,
-                job=job,
-                structure_snapshot=structure_snapshot,
-                style_template=style_template,
-                scenes=scenes,
-                preparation_snapshot=preparation_snapshot,
-            )
-            BindingPreparationService(self.db_session).mark_consumed(
-                preparation_snapshot, job.id
-                )
-
-            self.quota_service.deduct_for_render_job(
-                user_id=user_id, render_job_id=job.id, commit=False
-            )
-
-            outbox = OutboxService(self.db_session)
-            outbox_event = outbox.write_event(
-                tenant_id=tenant_id,
-                event_type="render.job.enqueue",
-                aggregate_id=job.id,
-                payload={"job_id": job.id},
-            )
-
-            self.db_session.commit()
-        except IntegrityError:
-            self.db_session.rollback()
-            if idempotency_key is not None:
-                existing_job = self._find_job_by_idempotency_key(user_id, idempotency_key)
-                if existing_job is not None:
-                    return self.get_render_job(user_id=user_id, job_id=existing_job.id)
-            raise
-        except Exception:
-            self.db_session.rollback()
-            raise
-
-        try:
-            self.queue.enqueue_render_job(job.id)
-            assert outbox_event is not None
-            outbox_event.status = "published"
-            outbox_event.published_at = datetime.now(UTC)
-            self.db_session.commit()
-        except Exception:
-            log_event("render.job.enqueue_deferred", render_job_id=job.id)
-
-        self.db_session.expire_all()
-        return self.get_render_job(user_id=user_id, job_id=job.id)
 
     def get_render_job(self, user_id: str, job_id: str) -> RenderJob:
         job = self._find_render_job_with_details(
@@ -699,44 +484,6 @@ class RenderJobService:
             retry_count=scene.retry_count,
         )
 
-    def _creation_ready_status(self) -> RenderJobStatus:
-        ensure_render_job_transition_allowed(
-            RenderJobStatus.CREATED,
-            RenderJobStatus.PLAN_RESOLVED,
-        )
-        ensure_render_job_transition_allowed(
-            RenderJobStatus.PLAN_RESOLVED,
-            RenderJobStatus.STRUCTURE_READY,
-        )
-        ensure_render_job_transition_allowed(
-            RenderJobStatus.STRUCTURE_READY,
-            RenderJobStatus.QUEUED,
-        )
-        return RenderJobStatus.QUEUED
-
-    def _normalize_idempotency_key(self, idempotency_key: str | None) -> str | None:
-        if idempotency_key is None:
-            return None
-        normalized = idempotency_key.strip()
-        return normalized or None
-
-    def _require_default_ai_model(self, tenant_id: str) -> None:
-        try:
-            AiModelService(self.db_session).get_default_entity(tenant_id=tenant_id)
-        except AiModelNotFoundError as error:
-            raise DefaultAiModelNotConfiguredError(tenant_id) from error
-
-    def _find_job_by_idempotency_key(
-        self,
-        user_id: str,
-        idempotency_key: str,
-    ) -> db_models.RenderJob | None:
-        return self.db_session.scalar(
-            select(db_models.RenderJob).where(
-                db_models.RenderJob.user_id == user_id,
-                db_models.RenderJob.idempotency_key == idempotency_key,
-            )
-        )
 
     def _find_render_job_with_details(
         self,
@@ -1048,124 +795,6 @@ class RenderJobService:
             created_at=decision.created_at,
         )
 
-    def _get_available_style_template(self, template_id: str) -> db_models.StyleTemplate:
-        seed_default_style_templates(self.db_session)
-        style_template = self.db_session.get(db_models.StyleTemplate, template_id)
-        if style_template is None or not style_template.enabled:
-            raise StyleTemplateUnavailableError(template_id)
-        return style_template
-
-    def _require_usable_structure(
-        self,
-        structure_snapshot: db_models.StructureSnapshot,
-        *,
-        plan_id: str,
-    ) -> None:
-        """扣配额前的硬闸(OPT1-14):构建 SpatialModel 后须至少一个语义有效房间。
-
-        拦住 OPT1-2 原始层校验漏过的洞——复用快照 rooms 非空但轮廓全解析失败、
-        坐标 NaN/退化等,否则管线会静默产出与户型无关的纯文生图并照常扣费。
-        """
-        model = SpatialModelBuilder().build(structure_snapshot_source(structure_snapshot))
-        validation = validate_spatial_model(model)
-        # 结构完整度记录(观测数据,不固化 DB 列——OPT3-2 失败归因体系再考虑)
-        log_event(
-            "render.job.structure_completeness",
-            plan_id=plan_id,
-            structure_snapshot_id=structure_snapshot.id,
-            total_rooms=validation.total_rooms,
-            valid_rooms=len(validation.valid_room_ids),
-            issue_codes=sorted(set(validation.issues.values())),
-        )
-        if not validation.is_usable:
-            raise StructureSemanticInvalidError(sorted(set(validation.issues.values())))
-
-    def _resolve_snapshots(
-        self,
-        plan_id: str,
-        *,
-        structure_snapshot_id: str | None = None,
-        user_id: str,
-    ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot]:
-        if structure_snapshot_id is not None:
-            normalized_id = structure_snapshot_id.strip()
-            if not normalized_id:
-                raise StructureSnapshotNotFoundError(structure_snapshot_id)
-            return self._resolve_explicit_structure_snapshot(
-                plan_id,
-                normalized_id,
-                user_id=user_id,
-            )
-
-        reusable_snapshots = self._find_reusable_snapshots(plan_id)
-        if reusable_snapshots is not None:
-            return reusable_snapshots
-
-        created = self.floorplan_service.create_snapshots(plan_id)
-        floorplan_snapshot = self.db_session.get(
-            db_models.FloorPlanSnapshot,
-            created.floor_plan_snapshot.id,
-        )
-        structure_snapshot = self.db_session.get(
-            db_models.StructureSnapshot,
-            created.structure_snapshot.id,
-        )
-        if floorplan_snapshot is None or structure_snapshot is None:
-            raise RuntimeError("created snapshots are missing from the current session")
-        return floorplan_snapshot, structure_snapshot
-
-    def _resolve_explicit_structure_snapshot(
-        self,
-        plan_id: str,
-        structure_snapshot_id: str,
-        *,
-        user_id: str,
-    ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot]:
-        structure_snapshot = self.db_session.scalar(
-            select(db_models.StructureSnapshot)
-            .where(db_models.StructureSnapshot.id == structure_snapshot_id)
-            .options(selectinload(db_models.StructureSnapshot.floor_plan_snapshot))
-        )
-        if structure_snapshot is None:
-            raise StructureSnapshotNotFoundError(structure_snapshot_id)
-        if (
-            structure_snapshot.created_by_user_id is not None
-            and structure_snapshot.created_by_user_id != user_id
-        ):
-            raise StructureSnapshotNotFoundError(structure_snapshot_id)
-        floorplan_snapshot = structure_snapshot.floor_plan_snapshot
-        if floorplan_snapshot is None:
-            raise StructureSnapshotNotFoundError(structure_snapshot_id)
-        if floorplan_snapshot.source_plan_id != plan_id:
-            raise StructureSnapshotPlanMismatchError(structure_snapshot_id, plan_id)
-        return floorplan_snapshot, structure_snapshot
-
-    def _find_reusable_snapshots(
-        self,
-        plan_id: str,
-    ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot] | None:
-        floorplan_snapshot = self.db_session.scalar(
-            select(db_models.FloorPlanSnapshot)
-            .where(db_models.FloorPlanSnapshot.source_plan_id == plan_id)
-            .order_by(desc(db_models.FloorPlanSnapshot.created_at))
-        )
-        if floorplan_snapshot is None:
-            return None
-
-        structure_snapshot = self.db_session.scalar(
-            select(db_models.StructureSnapshot)
-            .where(
-                db_models.StructureSnapshot.floor_plan_snapshot_id == floorplan_snapshot.id,
-                db_models.StructureSnapshot.source_structure_snapshot_id.is_(None),
-                db_models.StructureSnapshot.created_by_user_id.is_(None),
-            )
-            .order_by(desc(db_models.StructureSnapshot.created_at))
-        )
-        if structure_snapshot is None:
-            return None
-        if not structure_snapshot.rooms:
-            return None
-        return floorplan_snapshot, structure_snapshot
 
     def _to_render_job_schema(
         self,
@@ -1262,124 +891,8 @@ class RenderJobService:
             openings=structure.openings,
             element_mesh_summary=structure.element_mesh_summary,
             raw_snapshot_url=structure.raw_snapshot_url,
-            source_structure_snapshot_id=structure.source_structure_snapshot_id,
-            created_by_user_id=structure.created_by_user_id,
-            edit_revision=structure.edit_revision,
-            edit_request_id=structure.edit_request_id,
-            edit_operations=structure.edit_operations,
         )
 
-    def _resolve_initial_scene_rooms(
-        self,
-        structure_snapshot: db_models.StructureSnapshot,
-        room_name_overrides: Mapping[str, str],
-        selected_room_ids: set[str] | None = None,
-    ) -> list[tuple[str | None, str]]:
-        rooms: list[tuple[str | None, str]] = []
-        for index, room in enumerate(structure_snapshot.rooms or []):
-            room_type = self._room_type_from_structure_room(
-                room,
-                index,
-                room_name_overrides,
-            )
-            if room_type is None:
-                continue
-            room_id = (
-                self._room_id_from_structure_room(room, index)
-                if isinstance(room, Mapping)
-                else None
-            )
-            # 逐空间渲染:仅保留被选中的房间
-            if selected_room_ids is not None and room_id not in selected_room_ids:
-                continue
-            rooms.append((room_id, room_type))
-        if selected_room_ids is not None:
-            # 指定模式不兜底(空 → 上层报 NoRenderableRoomsError,不建空 job/不扣配额)
-            return rooms
-        return rooms or [(None, FALLBACK_RENDER_SCENE_ROOM_TYPE)]
-
-    def _resolve_room_name_overrides(
-        self,
-        request: CreateRenderJobRequest,
-    ) -> dict[str, str]:
-        return {
-            override.room_id.strip(): override.name.strip()
-            for override in request.room_name_overrides
-            if override.room_id.strip() and override.name.strip()
-        }
-
-    def _resolve_room_cameras(
-        self,
-        request: CreateRenderJobRequest,
-    ) -> dict[str, dict]:
-        """机位覆盖收敛为 structure_room_id → camera_params(scene JSON 列格式)。
-
-        此处只做字段归一化；几何合法性及 R3 camera hash 在扣额事务内的
-        SceneSpec 冻结阶段硬校验，禁止陈旧/出界机位静默回退。
-        """
-        return {
-            override.room_id.strip(): {
-                "v": 3,
-                "eye": [override.eye_x_mm, override.eye_y_mm],
-                "target": [override.target_x_mm, override.target_y_mm],
-                "eye_height_mm": override.eye_height_mm,
-                "target_height_mm": override.target_height_mm,
-                "fov_horizontal_deg": override.fov_horizontal_deg,
-                "selection_mode": "user",
-            }
-            for override in request.room_cameras
-            if override.room_id.strip()
-        }
-
-    @staticmethod
-    def _normalize_selected_room_ids(raw: list[str] | None) -> set[str] | None:
-        """逐空间渲染:None → 整户(不过滤);列表 → 去空白后的 id 集合(空集将无匹配→报错)。"""
-        if raw is None:
-            return None
-        return {room_id.strip() for room_id in raw if room_id and room_id.strip()}
-
-    def _room_type_from_structure_room(
-        self,
-        room: object,
-        index: int,
-        room_name_overrides: Mapping[str, str],
-    ) -> str | None:
-        if not isinstance(room, Mapping):
-            return None
-
-        room_id = self._room_id_from_structure_room(room, index)
-        if room_id in room_name_overrides:
-            return room_name_overrides[room_id]
-
-        room_type = self._clean_room_value(
-            room.get("roomType") or room.get("room_type") or room.get("type")
-        )
-        room_name = self._clean_room_value(room.get("name") or room.get("roomName"))
-
-        if room_type and room_type.casefold() not in UNKNOWN_ROOM_TYPE_VALUES:
-            return room_type
-        if room_name:
-            return room_name
-        if room_type:
-            return room_type
-        return f"空间 {index + 1}"
-
-    def _room_id_from_structure_room(
-        self,
-        room: Mapping,
-        index: int,
-    ) -> str:
-        return (
-            self._clean_room_value(room.get("roomId"))
-            or self._clean_room_value(room.get("id"))
-            or f"room-{index}"
-        )
-
-    def _clean_room_value(self, value: object) -> str | None:
-        if not isinstance(value, str):
-            return None
-        cleaned = value.strip()
-        return cleaned or None
 
     def _to_style_template_schema(
         self,

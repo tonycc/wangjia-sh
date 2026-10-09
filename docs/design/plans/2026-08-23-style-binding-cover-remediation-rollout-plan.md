@@ -1,10 +1,12 @@
 # #5 绑定上下文与 #8 全局封面治理总plans
 
+> 部分内容已由[户型编辑器重构方案](../specs/2026-10-05-floorplan-editor-rebuild-design.md)取代：旧布局求解、改墙、prepare、在线场景编译与旧相机页面在 M3 删除；资产治理、历史冻结渲染及无关内容仍保留。原文作为历史记录，不再作为被取代功能的实施入口。
+
 状态：进行中
 
 权威设计：
 
-- [绑定解析上下文与渲染 token 身份贯通设计（#5）](../specs/2026-08-23-style-binding-context-propagation-design.md)
+- [绑定解析上下文与渲染 token 身份贯通设计（#5）](../../history/superseded-specs/2026-08-23-style-binding-context-propagation-design.md)
 - [风格模板全局封面资产与平台治理设计（#8）](../specs/2026-08-23-style-cover-global-asset-design.md)
 
 ## 1. 计划目标

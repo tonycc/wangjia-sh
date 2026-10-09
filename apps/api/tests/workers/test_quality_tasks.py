@@ -45,18 +45,15 @@ from app.core.storage import StorageDownload, StorageObject
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.ai_models.models import AiModelConfig
-from app.domains.floorplans.service import FloorPlanService
 from app.domains.identity.models import Tenant
 from app.domains.outbox import dispatcher as outbox_dispatcher
 from app.domains.outbox.models import OutboxEvent
-from app.domains.quotas.service import QuotaService
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import (
     Q3_SEMANTIC_POLICY_VERSION,
     QUALITY_VLM_CONFIG_V1,
     QUALITY_VLM_READY,
 )
-from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.pipeline import RenderPipeline, _layout_from_spec
 from app.domains.rendering.quality_report import (
     DECISION_FAIL,
@@ -79,8 +76,6 @@ from app.domains.rendering.schemas import (
     RenderSceneStatus,
 )
 from app.domains.rendering.semantic_quality import SemanticQualityReportV1
-from app.domains.rendering.service import RenderJobService
-from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.rendering.viewport_contract import (
     CAMERA_VIEWPORT_OUTPUT_SIZE,
     build_camera_viewport_contract,
@@ -89,8 +84,6 @@ from app.domains.scenes.canonical import with_content_hash
 from app.domains.scenes.schemas_v2 import SceneSpecV2
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
-from app.integrations.kujiale.cache import KujialeCache
-from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.integrations.quality_vlm.base import (
     Q3_PROMPT_TEMPLATE_VERSION,
     QualityVlmError,
@@ -276,26 +269,8 @@ def _render_one_asset(
     model_protocol 在建单后改写冻结快照与模型配置的 protocol——单图协议
     变体用它把整条链路(pipeline 降级 + worker 回放)切到同一协议。
     """
-    service = RenderJobService(
-        db_session=db_session,
-        floorplan_service=FloorPlanService(
-            db_session=db_session,
-            adapter=MockKujialeAdapter(),
-            cache=KujialeCache(db_session),
-        ),
-        quota_service=QuotaService(db_session=db_session, daily_limit=3),
-        queue=FakeRenderJobQueue(),
-    )
-    from tests.domains.test_render_job_creation import prepared_create_request
-
-    request = prepared_create_request(
-        db_session, service, user.id, tenant_id=TENANT_ID
-    )
-    job = service.create_render_job(
-        user.id,
-        request,
-        tenant_id=TENANT_ID,
-    )
+    from tests.helpers.rendering import seed_history_job
+    job = seed_history_job(db_session, user, tenant_id=TENANT_ID)
     existing_scenes = db_session.scalars(
         select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
     ).all()
@@ -1093,9 +1068,8 @@ def test_worker_stale_content_hash_skips_provenance_attach(
     assert old_viewport is not None
     layout = _layout_from_spec(old_spec)
     assert layout is not None
-    spatial_model = SpatialModelBuilder().build(
-        structure_snapshot_source(job.structure_snapshot)
-    )
+    from app.domains.scenes.rehydration import spatial_model_from_scene_spec_v2
+    spatial_model = spatial_model_from_scene_spec_v2(old_spec)
     room = next(item for item in spatial_model.rooms if item.id == scene.structure_room_id)
     rerender_fov = old_viewport.fov_horizontal_deg + 1
     new_viewport = build_camera_viewport_contract(

@@ -804,25 +804,6 @@ def dispatch_outbox_events() -> int:
 
 
 @celery_app.task(queue="default")
-def cleanup_binding_preparation_snapshots() -> dict:
-    """P2-3：定期清理超过保留期的 prepare 短期快照（幂等、可重入、分批）。"""
-    from app.domains.rendering.binding_preparation import cleanup_preparation_snapshots
-
-    db_session = SessionLocal()
-    try:
-        report = cleanup_preparation_snapshots(db_session, now=datetime.now(UTC))
-        log_event(
-            "worker.binding_preparation.cleanup",
-            expired_deleted=report["expired_deleted"],
-            consumed_deleted=report["consumed_deleted"],
-            batches=report["batches"],
-        )
-        return report
-    finally:
-        db_session.close()
-
-
-@celery_app.task(queue="default")
 def collect_style_cover_garbage() -> dict:
     """P2：定期回收封面 retired 资产与 object-only 孤儿（幂等、可重入）。
 

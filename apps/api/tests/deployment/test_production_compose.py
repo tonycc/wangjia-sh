@@ -1,19 +1,8 @@
-import re
 from pathlib import Path
-
-from app.domains.rendering.cp_sat_layout import LAYOUT_REQUEST_DEADLINE_SECONDS
 
 ROOT = Path(__file__).resolve().parents[4]
 COMPOSE = ROOT / "infra/production/docker-compose.yml"
 PRODUCTION_EXPAND = ROOT / "apps/api/scripts/run_production_expand.py"
-
-
-def test_layout_solver_deadline_precedes_reverse_proxy_timeout() -> None:
-    nginx = (ROOT / "infra/production/nginx/default.conf").read_text(encoding="utf-8")
-    match = re.search(r"proxy_read_timeout\s+(\d+)s;", nginx)
-
-    assert match is not None
-    assert LAYOUT_REQUEST_DEADLINE_SECONDS + 10 < int(match.group(1))
 
 
 def test_production_compose_requires_immutable_images_and_migration_gate() -> None:
@@ -152,9 +141,7 @@ def test_layout_solver_column_stays_on_non_destructive_expand_branch() -> None:
 
 def test_contract_script_drain_confirmation_precedes_final_preflight() -> None:
     """P1-b：排空确认必须早于最终 preflight，且 preflight 紧邻 migration。"""
-    body = (ROOT / "infra/production/scripts/run-contract-migration.sh").read_text(
-        encoding="utf-8"
-    )
+    body = (ROOT / "infra/production/scripts/run-contract-migration.sh").read_text(encoding="utf-8")
     drain_idx = body.index("Type 'drained' to confirm")
     preflight_idx = body.index("contract_preflight.py --require-clean")
     migration_idx = body.index("run --rm migration-contract")

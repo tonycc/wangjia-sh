@@ -15,13 +15,10 @@ from app.core.storage import (
 )
 from app.core.storage_s3 import S3Storage
 from app.core.storage_signing import verify_storage_signature
-from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
-from app.domains.quotas.service import QuotaService
 from app.domains.rendering.pipeline import RenderPipeline
-from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -468,28 +465,10 @@ def test_render_pipeline_stores_real_renderer_bytes_to_s3(
     db_session.add(user)
     db_session.commit()
     seed_default_ai_model(db_session)
-    service = RenderJobService(
-        db_session=db_session,
-        floorplan_service=FloorPlanService(
-            db_session=db_session,
-            adapter=MockKujialeAdapter(),
-            cache=KujialeCache(db_session),
-        ),
-        quota_service=QuotaService(db_session=db_session, daily_limit=3),
-        queue=FakeRenderJobQueue(),
-    )
-    from tests.domains.test_render_job_creation import prepared_create_request
-
-    request = prepared_create_request(
-        db_session, service, user.id, tenant_id=DEFAULT_TENANT_ID
-    )
-    job = service.create_render_job(
-        user.id,
-        request,
-        tenant_id=DEFAULT_TENANT_ID,
-    )
-    frozen_job = db_session.get(db_models.RenderJob, job.id)
-    assert frozen_job is not None
+    from app.core.tenancy import DEFAULT_TENANT_ID
+    from tests.helpers.rendering import seed_history_job
+    frozen_job = seed_history_job(db_session, user, tenant_id=DEFAULT_TENANT_ID)
+    job = frozen_job
     client = FakeS3Client()
     storage = S3Storage(
         bucket="ai-interior-test",

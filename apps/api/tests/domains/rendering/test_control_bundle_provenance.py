@@ -28,8 +28,8 @@ from app.domains.rendering.control_bundle import (
     build_control_bundle,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.instance_map import InstanceMapResult, render_instance_map
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.preflight import run_preflight
 from app.domains.rendering.size_contract import SizeContract
@@ -84,8 +84,14 @@ def _layout(
 ) -> FurnitureLayout:
     items = [
         FurnitureItem(
-            slot_id=slot_id, name=name, role=role, x_mm=x_mm, y_mm=y_mm,
-            width_mm=width_mm, depth_mm=depth_mm, height_mm=height_mm,
+            slot_id=slot_id,
+            name=name,
+            role=role,
+            x_mm=x_mm,
+            y_mm=y_mm,
+            width_mm=width_mm,
+            depth_mm=depth_mm,
+            height_mm=height_mm,
             orientation_deg=0.0,
         )
         for slot_id, name, role, x_mm, y_mm, width_mm, depth_mm, height_mm in items_spec
@@ -316,9 +322,7 @@ class TestBundleHashTraceability:
         moved_spec = [
             ("room-living:storage:0", "高柜", "storage", 2000.0, 2400.0, 1600, 600, 2200),
         ]
-        moved = _build_bundle(
-            furniture_layout=_layout(moved_spec)
-        )
+        moved = _build_bundle(furniture_layout=_layout(moved_spec))
         assert moved.bundle_hash != base.bundle_hash
 
     def test_changes_with_camera_xy(self) -> None:

@@ -9,7 +9,7 @@ from app.domains.rendering.control_maps import (
     RoomGeometry,
     SpatialModel,
 )
-from app.domains.rendering.furniture_layout import FurnitureItem, solve_room_layout
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.semantic_map import (
     PALETTE,
     SEMANTIC_PALETTE_V2,
@@ -51,7 +51,10 @@ def render_room_semantic(*args: object, **kwargs: object) -> bytes | None:
 
 def _square_room(size: float = 4000.0) -> RoomGeometry:
     return RoomGeometry(
-        id="r", name="客厅", room_type="living_room", area=16.0,
+        id="r",
+        name="客厅",
+        room_type="living_room",
+        area=16.0,
         polygon=[Point2D(0, 0), Point2D(size, 0), Point2D(size, size), Point2D(0, size)],
     )
 
@@ -96,7 +99,7 @@ def test_render_room_semantic_none_when_no_room() -> None:
 def test_semantic_furniture_control_paints_furniture_palette() -> None:
     model = _model_with_far_wall_openings()
     room = model.rooms[0]
-    layout = solve_room_layout(room, "layout-hash", room_label=room.name)
+    layout = _explicit_layout(room)
     canvas = build_semantic_canvas(
         model,
         "living_room",
@@ -106,10 +109,7 @@ def test_semantic_furniture_control_paints_furniture_palette() -> None:
         furniture_style="semantic_footprint_v1",
     )
     assert canvas is not None
-    furniture_colors = [
-        bytearray(_semantic_furniture_color(item.name))
-        for item in layout.items
-    ]
+    furniture_colors = [bytearray(_semantic_furniture_color(item.name)) for item in layout.items]
     assert any(
         canvas.pixels[index : index + 3] in furniture_colors
         for index in range(0, len(canvas.pixels), 3)
@@ -130,9 +130,7 @@ def test_bathroom_fixture_semantic_colors_are_distinct() -> None:
 
 def test_current_palette_distinguishes_bedroom_furniture() -> None:
     model = _model_with_far_wall_openings()
-    layout = solve_room_layout(
-        model.rooms[0], "layout-hash", room_label="主卧"
-    )
+    layout = _explicit_layout(model.rooms[0], bedroom=True)
     current = build_semantic_canvas(
         model,
         "living_room",
@@ -158,7 +156,7 @@ def test_current_palette_distinguishes_bedroom_furniture() -> None:
 
 def test_semantic_footprint_uses_category_outlines() -> None:
     model = _model_with_far_wall_openings()
-    layout = solve_room_layout(model.rooms[0], "layout-hash", room_label="客餐厅")
+    layout = _explicit_layout(model.rooms[0])
     footprint = build_semantic_canvas(
         model,
         "living_room",
@@ -170,12 +168,9 @@ def test_semantic_footprint_uses_category_outlines() -> None:
     )
     assert footprint is not None
     furniture_colors = {
-        _semantic_furniture_color(item.name, SEMANTIC_PALETTE_V2)
-        for item in layout.items
+        _semantic_furniture_color(item.name, SEMANTIC_PALETTE_V2) for item in layout.items
     }
-    footprint_pixels = sum(
-        len(_color_pixels(footprint, color)) for color in furniture_colors
-    )
+    footprint_pixels = sum(len(_color_pixels(footprint, color)) for color in furniture_colors)
     assert footprint_pixels > 0
 
 
@@ -207,10 +202,7 @@ def test_semantic_dining_footprint_separates_table_and_four_chairs() -> None:
     table = bounds[0]
     for chair in bounds[1:]:
         assert (
-            chair[2] < table[0]
-            or chair[0] > table[2]
-            or chair[3] < table[1]
-            or chair[1] > table[3]
+            chair[2] < table[0] or chair[0] > table[2] or chair[3] < table[1] or chair[1] > table[3]
         )
 
 
@@ -218,27 +210,44 @@ def test_semantic_dining_footprint_separates_table_and_four_chairs() -> None:
 def test_grouped_dining_never_synthesizes_chairs(category: str) -> None:
     # 故意保留旧名称，证明新行为由组身份决定，不依赖改名。
     item = FurnitureItem(
-        slot_id="dining:0", name="餐桌", role="central",
-        x_mm=2000, y_mm=1500, width_mm=1400, depth_mm=800,
-        height_mm=750, orientation_deg=37, required_category=category,
-        group_id="group-1", dining_rule_version="dining-group-v1",
+        slot_id="dining:0",
+        name="餐桌",
+        role="central",
+        x_mm=2000,
+        y_mm=1500,
+        width_mm=1400,
+        depth_mm=800,
+        height_mm=750,
+        orientation_deg=37,
+        required_category=category,
+        group_id="group-1",
+        dining_rule_version="dining-group-v1",
     )
-    assert _semantic_footprints(item, 100, 200) == (
-        _furniture_footprint(item, 100, 200),
-    )
+    assert _semantic_footprints(item, 100, 200) == (_furniture_footprint(item, 100, 200),)
     assert len(_semantic_footprints(replace(item, group_id=None), 100, 200)) == 5
 
 
 @pytest.mark.parametrize("mixed", [False, True])
 def test_grouped_dining_legend_has_no_synthetic_chair_boundaries(mixed: bool) -> None:
     item = FurnitureItem(
-        slot_id="table", name="餐桌", role="central", x_mm=0, y_mm=0,
-        width_mm=1400, depth_mm=800, height_mm=750, orientation_deg=0,
-        group_id="group-1", required_category="dining_table",
+        slot_id="table",
+        name="餐桌",
+        role="central",
+        x_mm=0,
+        y_mm=0,
+        width_mm=1400,
+        depth_mm=800,
+        height_mm=750,
+        orientation_deg=0,
+        group_id="group-1",
+        required_category="dining_table",
     )
     kwargs = {"real_geometry_names": ["沙发"], "footprint_names": ["餐桌"]} if mixed else {}
     legend = semantic_palette_legend(
-        ["餐桌"], furniture_marker_style="footprint", furniture_items=[item], **kwargs,
+        ["餐桌"],
+        furniture_marker_style="footprint",
+        furniture_items=[item],
+        **kwargs,
     )
     assert "配套餐椅" not in legend
     legacy = semantic_palette_legend(["餐桌"], furniture_marker_style="footprint", **kwargs)
@@ -311,10 +320,17 @@ def test_floor_renders_below_ceiling_in_image() -> None:
 def test_l_shape_floor_triangulates_and_renders() -> None:
     # 凹口在左下(耳切必须正确,扇形会画错)
     l_room = RoomGeometry(
-        id="L", name="客厅", room_type="living_room", area=27.0,
+        id="L",
+        name="客厅",
+        room_type="living_room",
+        area=27.0,
         polygon=[
-            Point2D(3000, 0), Point2D(6000, 0), Point2D(6000, 6000),
-            Point2D(0, 6000), Point2D(0, 3000), Point2D(3000, 3000),
+            Point2D(3000, 0),
+            Point2D(6000, 0),
+            Point2D(6000, 6000),
+            Point2D(0, 6000),
+            Point2D(0, 3000),
+            Point2D(3000, 3000),
         ],
     )
     model = SpatialModel(rooms=[l_room], walls=[], openings=[], structural_elements=[])
@@ -333,7 +349,10 @@ def test_opening_on_wall_centerline_renders_after_inset() -> None:
     # 真实数据形态:开口线段在墙中心线,落在房间内壁多边形之外(约半墙厚)。
     # 门在 y=4120(顶墙 y=4000 外 120mm);内插至内壁面后须显蓝色门(否则被墙遮挡)。
     room = RoomGeometry(
-        id="r", name="客厅", room_type="living_room", area=24.0,
+        id="r",
+        name="客厅",
+        room_type="living_room",
+        area=24.0,
         polygon=[Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 4000), Point2D(0, 4000)],
     )
     door = OpeningGeometry(
@@ -374,8 +393,12 @@ def test_triangulate_square_is_two_triangles() -> None:
 
 def test_triangulate_l_shape_conserves_vertices() -> None:
     l_polygon = [
-        Point2D(3000, 0), Point2D(6000, 0), Point2D(6000, 6000),
-        Point2D(0, 6000), Point2D(0, 3000), Point2D(3000, 3000),
+        Point2D(3000, 0),
+        Point2D(6000, 0),
+        Point2D(6000, 6000),
+        Point2D(0, 6000),
+        Point2D(0, 3000),
+        Point2D(3000, 3000),
     ]
     tris = _triangulate(l_polygon)
     assert len(tris) == 4  # n-2 for a 6-gon
@@ -401,3 +424,27 @@ def test_clip_near_segment_one_endpoint_behind() -> None:
 
 def test_clip_near_segment_fully_behind_is_none() -> None:
     assert _clip_near_segment((0.0, 0.0, -1.0), (0.0, 0.0, -2.0), 0.05) is None
+
+
+def _explicit_layout(room, bedroom=False):
+    items = [
+        FurnitureItem(
+            "test:primary:0",
+            "床" if bedroom else "沙发",
+            "primary",
+            2000,
+            2000,
+            1500 if bedroom else 2200,
+            2000 if bedroom else 900,
+            800,
+            0,
+            required_category="bed" if bedroom else "sofa",
+        )
+    ]
+    return FurnitureLayout(
+        room_id=room.id,
+        items=items,
+        structure_hash="layout-hash",
+        origin_world_x=0,
+        origin_world_y=0,
+    )

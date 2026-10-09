@@ -92,7 +92,7 @@ from app.domains.rendering.control_bundle import (
     ControlBundle,
 )
 from app.domains.rendering.control_maps import SpatialModel
-from app.domains.rendering.furniture_layout import (
+from app.domains.rendering.layout_model import (
     FurnitureLayout,
     layout_structure_hash,
 )

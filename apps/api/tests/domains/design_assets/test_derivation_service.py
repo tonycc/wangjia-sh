@@ -32,7 +32,6 @@ from app.domains.design_assets.models import (
     DesignAssetVersion,
 )
 from app.domains.design_assets.operations import DesignAssetOperationsService
-from app.domains.scene_compiler.catalog import load_ready_design_assets
 from tests.domains.rendering.test_glb_rasterizer import _minimal_glb
 
 VALID_BINARY_FBX = b"Kaydara FBX Binary  \x00\x1a\x00" + b"\x01\x02\x03\x04"
@@ -235,9 +234,7 @@ class OnceFailingConverter(FixtureConverter):
                 "DERIVATION_STATIC_MESH_REQUIRED",
                 "animated-chair-fbx must be rejected",
             )
-        return super().convert(
-            request_path=request_path, request=request, workspace=workspace
-        )
+        return super().convert(request_path=request_path, request=request, workspace=workspace)
 
 
 class RecordingDerivationQueue:
@@ -360,9 +357,7 @@ def test_run_derives_uploads_and_atomically_records_artifacts(tmp_path: Path) ->
         assert job.status == "awaiting_review"
         assert job.current_stage == "awaiting_review"
         assert job.attempt_count == 1
-        assert job.result_manifest_json["schema_version"] == (
-            "design-asset-derivation-result-v1"
-        )
+        assert job.result_manifest_json["schema_version"] == ("design-asset-derivation-result-v1")
         assert version.width_mm == 1000
         assert version.depth_mm == 800
         assert version.height_mm == 1200
@@ -397,8 +392,7 @@ def test_run_derives_uploads_and_atomically_records_artifacts(tmp_path: Path) ->
             "appearance_ref",
         }
         assert all(
-            item.preview_url
-            == f"https://assets.test/{item.object_path}?expires=600"
+            item.preview_url == f"https://assets.test/{item.object_path}?expires=600"
             for item in detail.version.artifacts
         )
         assert all(report.status == "passed" for report in detail.version.validation_reports)
@@ -427,21 +421,15 @@ def test_run_writes_artifacts_without_catalog_lod_projection(tmp_path: Path) -> 
     workspaces.mkdir()
 
     with Session() as db:
-        DesignAssetDerivationService(
-            db, storage, converter, workspace_root=workspaces
-        ).run("job")
+        DesignAssetDerivationService(db, storage, converter, workspace_root=workspaces).run("job")
 
         artifact_purposes = {
             a.purpose
             for a in db.scalars(
-                select(DesignAssetArtifact).where(
-                    DesignAssetArtifact.design_asset_id == "asset"
-                )
+                select(DesignAssetArtifact).where(DesignAssetArtifact.design_asset_id == "asset")
             ).all()
         }
-        assert {"canonical", "preview_lod1", "preview_lod2"}.issubset(
-            artifact_purposes
-        )
+        assert {"canonical", "preview_lod1", "preview_lod2"}.issubset(artifact_purposes)
         # ASSET-ROOT-001 P2/P3：派生不再投影 catalog LOD，design_asset_lods 模型已移除。
         assert "design_asset_lods" not in Base.metadata.tables
 
@@ -601,54 +589,6 @@ def test_run_rejects_symlink_workspace_root(tmp_path: Path) -> None:
     assert list(actual_workspace.iterdir()) == []
 
 
-def test_derived_asset_enters_scene_compiler_catalog_after_activation(
-    tmp_path: Path,
-) -> None:
-    """端到端：派生 → review(passed) → activate → 场景编译 catalog 收录该资产。
-
-    验证路线 B 的核心闭环：派生产物（artifacts）直接作为编译读侧来源，资产能通过
-    场景编译完整性闸（load_ready_design_assets），preview_lod.uri 为
-    storage:// 句柄（编译进 manifest 后由 SceneCompilerService 翻译成签名 URL）。
-    """
-    Session, source_path = _session_and_job(tmp_path)
-    storage = MemoryStorage()
-    storage.objects[source_path] = VALID_BINARY_FBX
-    storage.content_types[source_path] = "application/octet-stream"
-    converter = FixtureConverter()
-    workspaces = tmp_path / "workspaces"
-    workspaces.mkdir()
-
-    with Session() as db:
-        DesignAssetDerivationService(db, storage, converter, workspace_root=workspaces).run(
-            "job"
-        )
-
-        ops = DesignAssetOperationsService(db, storage)
-        ops.review(
-            tenant_id="tenant",
-            asset_id="asset",
-            version_id="version",
-            review_type="quality",
-            decision="passed",
-            note=None,
-            policy_version=None,
-            actor_id="reviewer",
-        )
-
-        ready = load_ready_design_assets(db, tenant_id="tenant")
-        by_id = {asset.id: asset for asset in ready}
-        assert "asset" in by_id, (
-            "派生资产激活后应进入场景编译 catalog；"
-            f"实际收录: {sorted(by_id)}"
-        )
-        bound = by_id["asset"]
-        assert bound.preview_lod.uri.startswith("storage://")
-        assert bound.render_lod.uri == bound.preview_lod.uri
-        assert bound.preview_lod.format == "glb"
-        assert bound.render_lod.format == "glb"
-        assert "/canonical/" not in bound.render_lod.uri
-
-
 def test_catalog_sample_job_retry_records_attempt_and_clears_workspace(
     tmp_path: Path,
 ) -> None:
@@ -667,9 +607,9 @@ def test_catalog_sample_job_retry_records_attempt_and_clears_workspace(
     queue = RecordingDerivationQueue()
 
     with Session() as db:
-        first = DesignAssetDerivationService(
-            db, storage, converter, workspace_root=workspaces
-        ).run("job")
+        first = DesignAssetDerivationService(db, storage, converter, workspace_root=workspaces).run(
+            "job"
+        )
         job = db.get(DesignAssetDerivationJob, "job")
         assert first.status == "failed"
         assert first.error_code == "DERIVATION_STATIC_MESH_REQUIRED"
@@ -729,8 +669,7 @@ def test_catalog_sample_job_retry_records_attempt_and_clears_workspace(
             "appearance_ref",
         }
         keys = {
-            report.report_key
-            for report in db.scalars(select(DesignAssetValidationReport)).all()
+            report.report_key for report in db.scalars(select(DesignAssetValidationReport)).all()
         }
         assert "retry-evidence:1" in keys
 

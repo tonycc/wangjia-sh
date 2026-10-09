@@ -7,7 +7,7 @@ from typing import Any
 
 from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
-from app.domains.rendering.furniture_layout import FurnitureItem
+from app.domains.rendering.layout_model import FurnitureItem
 from app.domains.rendering.materialized_input import source_from_parameters
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.room_openings import openings_for_room

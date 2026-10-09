@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from sqlalchemy import create_engine, func, select, update
@@ -12,8 +12,6 @@ from app.core.storage import StorageObject
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.ai_models.models import AiModelConfig
-from app.domains.floorplans.service import FloorPlanService
-from app.domains.quotas.service import QuotaService
 from app.domains.rendering import error_codes
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
@@ -21,7 +19,6 @@ from app.domains.rendering.schemas import (
     RenderJobStatus,
     RenderSceneStatus,
 )
-from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import (
     AiRenderCapacityError,
     AiRenderError,
@@ -30,8 +27,6 @@ from app.integrations.ai_render.base import (
 )
 from app.integrations.ai_render.factory import RendererConfigError
 from app.integrations.ai_render.provider_guard import GuardedAiRenderAdapter
-from app.integrations.kujiale.cache import KujialeCache
-from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers import tasks as worker_tasks
 from app.workers.celery_app import WORKER_QUEUE_NAMES, celery_app
 from tests.helpers.rendering import freeze_scene_for_test
@@ -169,58 +164,10 @@ def _stub_guarded_renderer(
     )
 
 
-def create_render_job(
-    db_session: Session,
-    user: db_models.User,
-    room_types: tuple[str, ...] = ("living_room", "master_bedroom"),
-    tenant_id: str = "tenant-worker-default",
-) -> str:
-    from tests.domains.test_render_job_creation import prepared_create_request
-
-    service = RenderJobService(
-        db_session=db_session,
-        floorplan_service=FloorPlanService(
-            db_session=db_session,
-            adapter=MockKujialeAdapter(),
-            cache=KujialeCache(db_session),
-        ),
-        quota_service=QuotaService(db_session=db_session, daily_limit=3),
-        queue=FakeRenderJobQueue(),
-    )
-    request = prepared_create_request(
-        db_session, service, user.id, tenant_id=tenant_id
-    )
-    job = service.create_render_job(
-        user.id,
-        request,
-        tenant_id=tenant_id,
-    )
-    existing_scenes = db_session.scalars(
-        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
-    ).all()
-    for scene in existing_scenes:
-        db_session.delete(scene)
-    db_session.flush()
-    for room_type in room_types:
-        scene = db_models.RenderScene(
-            id=str(uuid4()),
-            render_job_id=job.id,
-            room_type=room_type,
-            structure_room_id="843",
-            status=RenderSceneStatus.PENDING.value,
-        )
-        db_session.add(scene)
-        db_session.flush()
-        orm_job = db_session.get(db_models.RenderJob, job.id)
-        assert orm_job is not None
-        freeze_scene_for_test(
-            db_session,
-            orm_job,
-            scene,
-            camera_xy=None,
-            render_mode="edit",
-        )
-    return job.id
+def create_render_job(db_session, user, room_types=("living_room", "master_bedroom"),
+                      tenant_id="tenant-worker-default"):
+    from tests.helpers.rendering import seed_history_job
+    return seed_history_job(db_session, user, tenant_id=tenant_id, room_types=room_types).id
 
 
 def seed_default_ai_model(
@@ -1047,7 +994,6 @@ def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
         worker_tasks._run_render_job_pipeline("job-1", Settings())
 
     assert close_calls == 1
-
 
 
 def test_process_render_job_sends_subscribe_message_when_job_succeeds(

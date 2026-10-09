@@ -10,7 +10,7 @@ from app.domains.rendering.control_maps import (
     StructuralElementGeometry,
     WallGeometry,
 )
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.scenes.schemas_v2 import SceneSpecV2
 
 

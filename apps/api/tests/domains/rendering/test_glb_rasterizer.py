@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.glb_rasterizer import (
     GEOMETRY_CONTROL_RECIPE_VERSION,
     GlbMesh,
@@ -23,6 +22,7 @@ from app.domains.rendering.glb_rasterizer import (
     rasterize_geometry_control_maps,
     transform_vertices,
 )
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.semantic_map import (
     SEMANTIC_PALETTE_VERSION,
     _semantic_furniture_color,

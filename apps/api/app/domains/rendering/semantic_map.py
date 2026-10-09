@@ -15,7 +15,7 @@ from app.domains.rendering.control_maps import (
     opening_height_range_m,
     select_target_room,
 )
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import (
     Camera,
     CameraXY,

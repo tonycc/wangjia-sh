@@ -106,8 +106,8 @@ from app.domains.rendering.control_bundle import (
     load_style_reference_input,
 )
 from app.domains.rendering.control_maps import select_target_room
-from app.domains.rendering.furniture_layout import layout_structure_hash
 from app.domains.rendering.instance_map import render_instance_map
+from app.domains.rendering.layout_model import layout_structure_hash
 from app.domains.rendering.preflight import check_camera
 from app.domains.rendering.quality_gate import (
     QUALITY_MODE_OFF,

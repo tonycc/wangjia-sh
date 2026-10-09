@@ -1,0 +1,569 @@
+{
+  "metadata": {
+    "schema_version": 4,
+    "structure_snapshot_id": "snap-rect",
+    "structure_hash": "struct-hash-1",
+    "layout_revision": 0,
+    "style_template_id": "style-1",
+    "style_template_code": "modern_minimal",
+    "style_config_version": "a29a074abbcf982c",
+    "style_kit_revision": null,
+    "style_kit_content_hash": null,
+    "content_hash": "c0d3c8d0cabf2ba796cd62090a5eb9a20f54460b05746b80b69bc9d30866f8df",
+    "hash_algorithm": "sha256",
+    "canonical_rules_version": "scene-canonical-v4",
+    "rule_versions": {
+      "builder": "scene-builder-v4",
+      "defaults": "scene-defaults-v1",
+      "opening_heights": "scene-opening-heights-v1",
+      "canonical": "scene-canonical-v4"
+    },
+    "input_contract": {
+      "structure_parser_version": "kujiale-opening-parser-v2",
+      "layout_schema_version": 1,
+      "layout_catalog_version": 16,
+      "layout_ruleset_version": 45,
+      "camera_contract_version": "camera-contract-v2",
+      "viewport_contract_version": "camera-viewport-v2",
+      "control_bundle_schema_version": "control-bundle-v3",
+      "control_renderer_version": "control-renderer-v5",
+      "geometry_control_recipe_version": null,
+      "semantic_palette_version": "semantic-palette-v2",
+      "control_map_style": "solid",
+      "furniture_control_style": "semantic_footprint_v1",
+      "render_mode": "edit",
+      "prompt_template_version": "render-prompt-v14",
+      "prompt_template_hash": "b3bfa7baddc8d88a42d103b0ba41371e232ebcef577d8ca457287149a4ad2519",
+      "size_contract": {
+        "logical_viewport": [
+          960,
+          1280
+        ],
+        "provider_input": [
+          960,
+          1280
+        ],
+        "requested_output": [
+          960,
+          1280
+        ],
+        "resize_policy_version": "resize-policy-v1"
+      },
+      "size_contract_hash": "809100d16179ffa96d499d1388f07e3196c88fa5617017e834e960d714a30463",
+      "style_reference_mode": "dual_fallback",
+      "style_reference_recipe_version": null
+    }
+  },
+  "structure": {
+    "coordinate_system": {
+      "unit": "mm",
+      "axis_x": "plan_east",
+      "axis_y": "up",
+      "axis_z": "plan_north",
+      "rotation_positive": "ccw_looking_down",
+      "plan_y_maps_to": "world_z"
+    },
+    "rooms": [
+      {
+        "id": "room-living",
+        "name": "客厅",
+        "room_type": "living_room",
+        "area_m2": 20.0,
+        "polygon": [
+          {
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "x": 5000.0,
+            "y": 0.0
+          },
+          {
+            "x": 5000.0,
+            "y": 4000.0
+          },
+          {
+            "x": 0.0,
+            "y": 4000.0
+          }
+        ],
+        "is_target": true,
+        "ceiling": null
+      }
+    ],
+    "walls": [
+      {
+        "id": "wall-s",
+        "curve_type": "line",
+        "points": [
+          {
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "x": 5000.0,
+            "y": 0.0
+          }
+        ],
+        "thickness_mm": {
+          "value": 120.0,
+          "source": "source_snapshot",
+          "confidence": 0.9,
+          "user_confirmed": false,
+          "rule_version": "scene-builder-v1"
+        },
+        "bottom_mm": null,
+        "top_mm": null
+      },
+      {
+        "id": "wall-e",
+        "curve_type": "line",
+        "points": [
+          {
+            "x": 5000.0,
+            "y": 0.0
+          },
+          {
+            "x": 5000.0,
+            "y": 4000.0
+          }
+        ],
+        "thickness_mm": {
+          "value": 120.0,
+          "source": "source_snapshot",
+          "confidence": 0.9,
+          "user_confirmed": false,
+          "rule_version": "scene-builder-v1"
+        },
+        "bottom_mm": null,
+        "top_mm": null
+      },
+      {
+        "id": "wall-n",
+        "curve_type": "line",
+        "points": [
+          {
+            "x": 5000.0,
+            "y": 4000.0
+          },
+          {
+            "x": 0.0,
+            "y": 4000.0
+          }
+        ],
+        "thickness_mm": {
+          "value": 120.0,
+          "source": "source_snapshot",
+          "confidence": 0.9,
+          "user_confirmed": false,
+          "rule_version": "scene-builder-v1"
+        },
+        "bottom_mm": null,
+        "top_mm": null
+      },
+      {
+        "id": "wall-w",
+        "curve_type": "line",
+        "points": [
+          {
+            "x": 0.0,
+            "y": 4000.0
+          },
+          {
+            "x": 0.0,
+            "y": 0.0
+          }
+        ],
+        "thickness_mm": {
+          "value": 120.0,
+          "source": "source_snapshot",
+          "confidence": 0.9,
+          "user_confirmed": false,
+          "rule_version": "scene-builder-v1"
+        },
+        "bottom_mm": null,
+        "top_mm": null
+      }
+    ],
+    "openings": [
+      {
+        "id": "door-1",
+        "kind": "door",
+        "subtype": "door",
+        "raw_type": null,
+        "host_wall_ids": [
+          "wall-s"
+        ],
+        "segment_xy": [
+          {
+            "x": 500.0,
+            "y": 0.0
+          },
+          {
+            "x": 1400.0,
+            "y": 0.0
+          }
+        ],
+        "bottom_z_m": 0.0,
+        "top_z_m": 2.1,
+        "vertical_source": "system_default",
+        "vertical_confidence": 0.6,
+        "vertical_rule_version": "scene-opening-heights-v1",
+        "source_snapshot_hash": "struct-hash-1",
+        "parser_version": "kujiale-opening-parser-v2"
+      },
+      {
+        "id": "window-1",
+        "kind": "window",
+        "subtype": "window",
+        "raw_type": null,
+        "host_wall_ids": [
+          "wall-n"
+        ],
+        "segment_xy": [
+          {
+            "x": 3000.0,
+            "y": 4000.0
+          },
+          {
+            "x": 4500.0,
+            "y": 4000.0
+          }
+        ],
+        "bottom_z_m": 0.9,
+        "top_z_m": 2.2,
+        "vertical_source": "system_default",
+        "vertical_confidence": 0.55,
+        "vertical_rule_version": "scene-opening-heights-v1",
+        "source_snapshot_hash": "struct-hash-1",
+        "parser_version": "kujiale-opening-parser-v2"
+      }
+    ],
+    "structural_elements": [
+      {
+        "id": "pillar-1",
+        "kind": "pillar",
+        "polygon": [
+          {
+            "x": 100.0,
+            "y": 100.0
+          },
+          {
+            "x": 300.0,
+            "y": 100.0
+          },
+          {
+            "x": 300.0,
+            "y": 300.0
+          },
+          {
+            "x": 100.0,
+            "y": 300.0
+          }
+        ]
+      }
+    ],
+    "ceiling_height_mm": {
+      "value": 2800.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "wall_height_mm": {
+      "value": 2800.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    }
+  },
+  "design": {
+    "furniture_instances": [
+      {
+        "group_id": null,
+        "parent_slot_id": null,
+        "seat_index": null,
+        "dining_rule_version": null,
+        "sofa_geometry": null,
+        "slot_id": "room-living:primary:0",
+        "name": "沙发",
+        "role": "primary",
+        "required_category": null,
+        "room_type_code": null,
+        "zone_id": null,
+        "zone_type_code": null,
+        "spatial_context_hash": null,
+        "mounting_mode": null,
+        "base_elevation_mm": null,
+        "support_slot_id": null,
+        "placement_profile": null,
+        "placement_rule_version": null,
+        "asset_id": null,
+        "resolution_status": "unresolved",
+        "x_mm": 2000.0,
+        "y_mm": 800.0,
+        "world_x_mm": 2000.0,
+        "world_z_mm": 800.0,
+        "width_mm": 2200.0,
+        "depth_mm": 900.0,
+        "height_mm": 800.0,
+        "orientation_deg": 90.0,
+        "default_orientation_deg": 0.0,
+        "source": "layout_solver"
+      },
+      {
+        "group_id": null,
+        "parent_slot_id": null,
+        "seat_index": null,
+        "dining_rule_version": null,
+        "sofa_geometry": null,
+        "slot_id": "room-living:central:0",
+        "name": "茶几",
+        "role": "central",
+        "required_category": null,
+        "room_type_code": null,
+        "zone_id": null,
+        "zone_type_code": null,
+        "spatial_context_hash": null,
+        "mounting_mode": null,
+        "base_elevation_mm": null,
+        "support_slot_id": null,
+        "placement_profile": null,
+        "placement_rule_version": null,
+        "asset_id": null,
+        "resolution_status": "unresolved",
+        "x_mm": 2000.0,
+        "y_mm": 1800.0,
+        "world_x_mm": 2000.0,
+        "world_z_mm": 1800.0,
+        "width_mm": 1200.0,
+        "depth_mm": 600.0,
+        "height_mm": 450.0,
+        "orientation_deg": 90.0,
+        "default_orientation_deg": 0.0,
+        "source": "layout_solver"
+      }
+    ],
+    "layout_schema_version": 1,
+    "layout_catalog_version": 16,
+    "layout_ruleset_version": 45,
+    "layout_revision": 0,
+    "layout_structure_hash": "struct-hash-1",
+    "layout_origin_world_x_mm": 0.0,
+    "layout_origin_world_y_mm": 0.0,
+    "style_keywords": [
+      "现代",
+      "简约",
+      "明亮"
+    ],
+    "style_prompt_config": {
+      "keywords": [
+        "现代",
+        "简约"
+      ],
+      "mood": "明亮"
+    },
+    "style_source": "style_template",
+    "style_kit": null,
+    "style_name": "现代简约",
+    "frozen_prompt": "为客厅生成一张写实室内设计效果图。风格：现代简约。空间信息：约5.0m×4.0m，面积约20㎡，含1处门。输入按顺序共2张图：图1是白模结构控制图；图2是同机位语义分区图。图1和图2表达同一房间、同一机位，必须同时遵守。约束优先级：控制图中的房间结构、门窗、家具数量与布局、机位及裁切关系优先级最高，风格文字、风格图和家具外观图均不得改变这些内容。只渲染当前布局已有的家具及软装，不得为营造风格额外添加、删除或替换物件。参考图为室内空间的语义分区图，颜色仅用于标注各部分的位置：浅棕色=地面、浅灰色=天花、中灰色=墙面、蓝色=门、天蓝色=窗（玻璃窗/开口，不是挂画或装饰）、粉红色=马桶、绿色=洗手台、橙色=淋浴区。请据此理解房间结构与门窗位置；实际效果图中门、窗及各表面应采用自然、常见的材质与颜色，不要把这些标注色当作材质本身的颜色（例如不要把门画成蓝色）。以下家具在图2中以彩色平面落位轮廓表示，当前场景颜色对应关系：靛紫色=沙发、青绿色=茶几；每个轮廓的位置、占地尺寸和旋转方向就是对应家具的落位约束，不得互换或移动；轮廓不是家具外观。机位与构图硬约束：图1和图2使用同一最终出图机位，其像素坐标就是最终画面的取景基准；必须保持相机位置、朝向、水平线、透视消失点、可见墙面及画面裁切关系与控制图一致。不得旋转、镜像、反向取景、切换到房间另一侧或重新选择主墙；门、窗、墙角和家具占位必须留在控制图对应的画面位置与相对大小。控制图中已有的近景、俯仰角、遮挡与边缘裁切关系必须保留，不得拉远镜头、扩展取景范围、缩小家具或补全画外部分。图1白模和图2语义图是房间的结构参考图。请将其重绘为写实的室内设计效果图，严格保持墙体、门、窗的位置与房间结构不变，不要增加或删减任何门窗；客厅内布置以下家具：沙发沿墙摆放；茶几居中摆放；家具之间留出通行动线，不遮挡门窗。图1中的黑色门洞与图2中的蓝色门区是同一个门，门区必须保持为门，不得改成衣柜、橱柜、储物柜或其他家具。画面中部的黑色实心矩形是门洞（不是窗户、画框、格栅或黑色家具），请在这些位置绘制门，不得画成窗或装饰线条。当前视角范围内没有可见窗户，但目标房间存在位于画外的真实窗户：可以表现来自画外窗的间接自然采光，不得在画面内补画窗、窗框或百叶窗。图2中的彩色粗线矩形仅是家具平面落位标记，不是家具外观、材质或实体几何：颜色按图例标识家具类别，轮廓表示占地位置、尺寸和旋转方向。请在每个轮廓位置生成对应类别的真实家具，保留其占地与画面可见范围；最终效果图中不得保留彩色线、纯色方块、占位盒或其他代理几何。图1只约束墙地顶和门窗结构。各家具占位框的对应位置：沙发在画面左侧近处、茶几在画面中部近处。以画面左上角为(0%,0%)，各家具地面落位中心约为：沙发=(32%,50%)、茶几=(49%,53%)。请严格按图2轮廓及上述中心坐标生成家具，不得调换彼此的位置，也不得平移、合并或让彼此占地范围发生重叠。茶几位于沙发正前方，茶几中心与沙发中心线对齐，茶几和沙发前沿之间保留正常通行间距；两者不得左右错位、贴合、穿插或占地重叠。渲染质量：保持所选风格与已有家具的材质特征，准确表现材质纹理、光照、阴影和物体接触关系，形成写实、清晰的室内效果图。",
+    "frozen_negative_prompt": "文字、水印、人物、变形、低质量、畸变透视、切换视角、反向视角、镜像构图、相机旋转、机位漂移、重新选择主墙、门窗屏幕位置漂移、彩色方块、纯色方块家具、家具占位盒、几何代理块、彩色地面标记、未实体化家具、家具移位、家具遮挡门窗、门洞变成柜体、额外门、新增门洞、门数量错误",
+    "style_reference": null,
+    "furniture_artifacts": {},
+    "appearance_delivery_plan": []
+  },
+  "presentation": {
+    "camera": {
+      "eye_mm": {
+        "x": 4500.0,
+        "y": 1600.0,
+        "z": 3500.0
+      },
+      "target_mm": {
+        "x": 3000.0,
+        "y": 1000.0,
+        "z": 2500.0
+      },
+      "up": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "eye_height_mm": {
+        "value": 1600.0,
+        "source": "user_override",
+        "confidence": 1.0,
+        "user_confirmed": true,
+        "rule_version": "camera-viewport-v2"
+      },
+      "target_height_mm": {
+        "value": 1000.0,
+        "source": "user_override",
+        "confidence": 1.0,
+        "user_confirmed": true,
+        "rule_version": "camera-viewport-v2"
+      },
+      "fov_horizontal_deg": {
+        "value": 65.0,
+        "source": "user_override",
+        "confidence": 1.0,
+        "user_confirmed": true,
+        "rule_version": "camera-viewport-v2"
+      },
+      "near_mm": {
+        "value": 50.0,
+        "source": "system_default",
+        "confidence": 0.8,
+        "user_confirmed": false,
+        "rule_version": "scene-defaults-v1"
+      },
+      "far_mm": {
+        "value": 50000.0,
+        "source": "system_default",
+        "confidence": 0.8,
+        "user_confirmed": false,
+        "rule_version": "scene-defaults-v1"
+      },
+      "plan_eye": {
+        "x": 4500.0,
+        "y": 3500.0
+      },
+      "plan_target": {
+        "x": 3000.0,
+        "y": 2500.0
+      },
+      "source": "user_override"
+    },
+    "output_size": {
+      "width": 1280,
+      "height": 1280,
+      "source": "system_default"
+    },
+    "viewport_contract": {
+      "version": "camera-viewport-v2",
+      "hash_version": "camera-viewport-hash-v1",
+      "camera_preset_id": "user-selected",
+      "camera_hash": "f7ab20e72940166e166e77df4f72124a8be42441dc9939081ecadd779294f767",
+      "eye_mm": {
+        "x": 4500.0,
+        "y": 1600.0,
+        "z": 3500.0
+      },
+      "target_mm": {
+        "x": 3000.0,
+        "y": 1000.0,
+        "z": 2500.0
+      },
+      "up": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "fov_horizontal_deg": 65.0,
+      "near_mm": 50.0,
+      "far_mm": 50000.0,
+      "logical_viewport": {
+        "width": 960,
+        "height": 1280
+      },
+      "provider_input": {
+        "width": 960,
+        "height": 1280
+      },
+      "requested_output": {
+        "width": 960,
+        "height": 1280
+      },
+      "display_size": {
+        "width": 750,
+        "height": 1000
+      },
+      "resize_policy_version": "resize-policy-v1",
+      "crop_policy": "none",
+      "structure_hash": "struct-hash-1",
+      "layout_revision": 0,
+      "preview_asset_id": null,
+      "preview_content_hash": null
+    }
+  },
+  "assumptions": {
+    "ceiling_height_mm": {
+      "value": 2800.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "wall_height_mm": {
+      "value": 2800.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "door_sill_mm": {
+      "value": 0.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-opening-heights-v1"
+    },
+    "door_head_mm": {
+      "value": 2100.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-opening-heights-v1"
+    },
+    "window_sill_mm": {
+      "value": 900.0,
+      "source": "system_default",
+      "confidence": 0.55,
+      "user_confirmed": false,
+      "rule_version": "scene-opening-heights-v1"
+    },
+    "window_head_mm": {
+      "value": 2200.0,
+      "source": "system_default",
+      "confidence": 0.55,
+      "user_confirmed": false,
+      "rule_version": "scene-opening-heights-v1"
+    },
+    "eye_height_mm": {
+      "value": 1500.0,
+      "source": "system_default",
+      "confidence": 0.7,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "target_height_mm": {
+      "value": 1200.0,
+      "source": "system_default",
+      "confidence": 0.7,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "fov_horizontal_deg": {
+      "value": 60.0,
+      "source": "system_default",
+      "confidence": 0.7,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "near_mm": {
+      "value": 50.0,
+      "source": "system_default",
+      "confidence": 0.8,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "far_mm": {
+      "value": 50000.0,
+      "source": "system_default",
+      "confidence": 0.8,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    }
+  }
+}

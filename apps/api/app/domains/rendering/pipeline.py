@@ -32,16 +32,16 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
     select_target_room,
 )
-from app.domains.rendering.furniture_layout import (
-    FurnitureLayout,
-    layout_structure_hash,
-)
 from app.domains.rendering.glb_rasterizer import (
     GeometryControlMaps,
     GlbMesh,
     GlbRasterizeError,
     parse_glb_mesh,
     rasterize_geometry_control_maps,
+)
+from app.domains.rendering.layout_model import (
+    FurnitureLayout,
+    layout_structure_hash,
 )
 from app.domains.rendering.materialized_input import (
     CONTROL_MAPS_SENT_SCHEMA_V3,

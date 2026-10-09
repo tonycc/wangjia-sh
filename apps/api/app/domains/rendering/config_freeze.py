@@ -35,16 +35,16 @@ from app.domains.rendering.control_bundle import (
     freeze_control_renderer_version,
     uses_geometry_control_maps,
 )
-from app.domains.rendering.furniture_layout import (
+from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
+from app.domains.rendering.layout_model import (
     CATALOG_VERSION as LAYOUT_CATALOG_VERSION,
 )
-from app.domains.rendering.furniture_layout import (
+from app.domains.rendering.layout_model import (
     RULESET_VERSION as LAYOUT_RULESET_VERSION,
 )
-from app.domains.rendering.furniture_layout import (
+from app.domains.rendering.layout_model import (
     SCHEMA_VERSION as LAYOUT_SCHEMA_VERSION,
 )
-from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
 from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
 from app.domains.rendering.prompt import (
     RENDER_PROMPT_TEMPLATE_HASH,

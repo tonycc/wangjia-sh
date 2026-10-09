@@ -51,8 +51,8 @@ from app.domains.rendering.control_maps import (
     RoomGeometry,
     SpatialModel,
 )
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.instance_map import render_instance_map
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.prompt import (
@@ -66,13 +66,8 @@ from app.domains.rendering.viewport_contract import (
     build_camera_viewport_contract,
     render_size_contract,
 )
-from app.domains.scenes.builder import (
-    SceneSpecBuildInput,
-    SlotArtifactRef,
-    SlotAssetResolution,
-)
-from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.schemas_v2 import (
+    ArtifactRefSnapshotV1,
     FrozenInputContractV2,
     SceneSpecV2,
     StyleReferenceSnapshotV1,
@@ -110,9 +105,7 @@ def db_session() -> Session:
 
 
 def _model() -> SpatialModel:
-    room = RoomGeometry(
-        id=ROOM_ID, name="客厅", room_type="living_room", area=16.0, polygon=SQUARE
-    )
+    room = RoomGeometry(id=ROOM_ID, name="客厅", room_type="living_room", area=16.0, polygon=SQUARE)
     return SpatialModel(rooms=[room], walls=[], openings=[], structural_elements=[])
 
 
@@ -214,18 +207,6 @@ def _persist_spec_v2(
         semantic_palette_version=semantic_palette_version,
         control_renderer_version=control_renderer_version,
     )
-    build_input = SceneSpecBuildInput(
-            structure_snapshot_id=structure_snapshot.id,
-            structure_hash=layout.structure_hash,
-            spatial_model=_model(),
-            target_room_id=ROOM_ID,
-            furniture_layout=layout,
-            style_template_id="st-frozen",
-            style_template_code="modern_minimal",
-            style_prompt_config={"style_keywords": ["冻结风格"]},
-            camera_xy=camera_xy,
-            slot_bindings=slot_bindings or {},
-        )
     viewport_contract = build_camera_viewport_contract(
         room=_model().rooms[0],
         spatial_model=_model(),
@@ -238,13 +219,53 @@ def _persist_spec_v2(
         target_height_mm=1000.0,
         fov_horizontal_deg=65.0,
     )
-    spec = build_scene_spec_v2(
-        replace(build_input, viewport_contract=viewport_contract),
-        input_contract=contract,
+    from app.domains.rendering.prompt_preview import build_frozen_scene_prompt_preview
+    from app.domains.scenes.schemas import SceneRoom
+    from app.domains.scenes.schemas_v2 import AppearanceDeliveryItemV1
+    from tests.helpers.frozen_scene import frozen_scene, rehash, set_camera, set_layout
+
+    spec = frozen_scene()
+    spec.metadata.structure_snapshot_id = structure_snapshot.id
+    spec.metadata.style_template_id = "st-frozen"
+    spec.metadata.input_contract = contract
+    spec.structure.rooms = [
+        SceneRoom(
+            id=ROOM_ID,
+            name="客厅",
+            room_type="living_room", area_m2=16,
+            polygon=[{"x": p.x, "y": p.y} for p in SQUARE],
+            is_target=True,
+        )
+    ]
+    spec.structure.walls = []
+    spec.structure.openings = []
+    spec.structure.structural_elements = []
+    set_layout(spec, layout)
+    set_camera(spec, viewport_contract)
+    spec.design.style_reference = style_reference
+    spec.design.style_prompt_config = {"style_keywords": ["冻结风格"]}
+    spec.design.furniture_artifacts = slot_bindings or {}
+    for slot, artifacts in spec.design.furniture_artifacts.items():
+        item = next(item for item in spec.design.furniture_instances if item.slot_id == slot)
+        item.asset_id = artifacts[0].asset_id
+        item.resolution_status = type(item.resolution_status)("resolved")
+        spec.design.appearance_delivery_plan.append(
+            AppearanceDeliveryItemV1(
+                map_id="appearance_ref:primary:" + slot,
+                delivery_kind="primary",
+                slot_ids=[slot],
+                furniture_names=[item.name],
+            )
+        )
+    preview = build_frozen_scene_prompt_preview(
+        spec,
         style_name="现代简约",
-        room_type="客厅",
-        style_reference=style_reference,
+        style_prompt_config=spec.design.style_prompt_config,
+        style_kit_config=None,
     )
+    spec.design.frozen_prompt = preview.prompt
+    spec.design.frozen_negative_prompt = preview.negative_prompt
+    rehash(spec)
     row = SceneSpecSnapshotService(db_session).create(tenant_id=TENANT, spec=spec)
     scene.scene_spec_snapshot_id = row.id
     scene.render_job.renderer_config_snapshot_json = {
@@ -261,21 +282,37 @@ def _frozen_layout(*, structure_hash: str, with_user_sofa: bool) -> FurnitureLay
     求解器默认摆位不同,据此可区分 pipeline 用的是冻结布局还是重解结果。"""
     items = [
         FurnitureItem(
-            slot_id="A:primary:0", name="沙发", role="primary",
-            x_mm=1700.0, y_mm=1200.0, width_mm=2200, depth_mm=900,
-            height_mm=800, orientation_deg=90.0,
+            slot_id="A:primary:0",
+            name="沙发",
+            role="primary",
+            x_mm=1700.0,
+            y_mm=1200.0,
+            width_mm=2200,
+            depth_mm=900,
+            height_mm=800,
+            orientation_deg=90.0,
         ),
         FurnitureItem(
-            slot_id="A:secondary:0", name="茶几", role="secondary",
-            x_mm=2050.0, y_mm=2000.0, width_mm=1200, depth_mm=600,
-            height_mm=450, orientation_deg=180.0,
+            slot_id="A:secondary:0",
+            name="茶几",
+            role="secondary",
+            x_mm=2050.0,
+            y_mm=2000.0,
+            width_mm=1200,
+            depth_mm=600,
+            height_mm=450,
+            orientation_deg=180.0,
         ),
     ]
     if not with_user_sofa:
         items = items[1:]
     return FurnitureLayout(
-        room_id=ROOM_ID, items=items, structure_hash=structure_hash,
-        origin_world_x=0.0, origin_world_y=0.0, layout_revision=3,
+        room_id=ROOM_ID,
+        items=items,
+        structure_hash=structure_hash,
+        origin_world_x=0.0,
+        origin_world_y=0.0,
+        layout_revision=3,
     )
 
 
@@ -292,24 +329,30 @@ def _job_with_scene(
     if db_session.get(db_models.StyleTemplate, "st-frozen") is None:
         db_session.add(
             db_models.StyleTemplate(
-                id="st-frozen", code="modern_minimal", name="现代简约",
-                description="d", enabled=True, prompt_config={},
+                id="st-frozen",
+                code="modern_minimal",
+                name="现代简约",
+                description="d",
+                enabled=True,
+                prompt_config={},
             )
         )
     job = db_models.RenderJob(
-        id=f"job-frozen{id_suffix}", tenant_id=TENANT, user_id="user-frozen",
-        structure_snapshot_id=(
-            structure_snapshot.id if structure_snapshot is not None else None
-        ),
-        style_template_id="st-frozen", status=RenderJobStatus.QUEUED.value,
+        id=f"job-frozen{id_suffix}",
+        tenant_id=TENANT,
+        user_id="user-frozen",
+        structure_snapshot_id=(structure_snapshot.id if structure_snapshot is not None else None),
+        style_template_id="st-frozen",
+        status=RenderJobStatus.QUEUED.value,
         renderer_config_snapshot_json=renderer_config_snapshot,
     )
     scene = db_models.RenderScene(
-        id=f"scene-frozen{id_suffix}", render_job_id=job.id, room_type="客厅",
-        structure_room_id=ROOM_ID, status=RenderSceneStatus.PENDING.value,
-        camera_params=(
-            dict(USER_CAMERA_PARAMS) if camera_params is None else camera_params
-        ),
+        id=f"scene-frozen{id_suffix}",
+        render_job_id=job.id,
+        room_type="客厅",
+        structure_room_id=ROOM_ID,
+        status=RenderSceneStatus.PENDING.value,
+        camera_params=(dict(USER_CAMERA_PARAMS) if camera_params is None else camera_params),
     )
     db_session.add_all([job, scene])
     db_session.commit()
@@ -319,13 +362,22 @@ def _job_with_scene(
 def _structure_snapshot(db_session: Session) -> db_models.StructureSnapshot:
     db_session.add(
         db_models.FloorPlanSnapshot(
-            id="fp-frozen", source_plan_id="p", city="c", community_name="cc",
-            name="n", area_square_meters=50, room_summary="s",
+            id="fp-frozen",
+            source_plan_id="p",
+            city="c",
+            community_name="cc",
+            name="n",
+            area_square_meters=50,
+            room_summary="s",
         )
     )
     snapshot = db_models.StructureSnapshot(
-        id="snap-frozen", floor_plan_snapshot_id="fp-frozen",
-        rooms=[{"id": ROOM_ID}], walls=[], openings=[], element_mesh_summary=[],
+        id="snap-frozen",
+        floor_plan_snapshot_id="fp-frozen",
+        rooms=[{"id": ROOM_ID}],
+        walls=[],
+        openings=[],
+        element_mesh_summary=[],
     )
     db_session.add(snapshot)
     db_session.commit()
@@ -358,6 +410,7 @@ def _frozen_job_with_scene(
     )
     return job, scene_id
 
+
 class _MemStorage:
     """记录 put_bytes;signed_url 返回 https 公网 URL。"""
 
@@ -376,8 +429,10 @@ class _MemStorage:
         self.puts.append((path, content_type, data))
         self.objects[path] = data
         return StorageObject(
-            path=path, url=f"https://assets.test/{path}",
-            content_type=content_type, size_bytes=len(data),
+            path=path,
+            url=f"https://assets.test/{path}",
+            content_type=content_type,
+            size_bytes=len(data),
         )
 
     def open_object(self, path: str) -> StorageDownload:
@@ -401,8 +456,10 @@ class _RecordingRenderer:
         self.requests.append(request)
         return AiRenderResult(
             image_url=f"{self.protocol}://images/{request.scene_id}",
-            image_bytes=b"rendered-image", mime_type="image/png",
-            width=1280, height=1280,
+            image_bytes=b"rendered-image",
+            mime_type="image/png",
+            width=1280,
+            height=1280,
             provider_request_id=f"req-{request.scene_id}",
         )
 
@@ -447,6 +504,7 @@ def test_v2_pipeline_and_retry_use_frozen_structure_prompt_and_style(
     template.name = "事后修改"
     template.prompt_config = {"style_keywords": ["事后修改"]}
     db_session.commit()
+
     class _FailOnceRenderer(_RecordingRenderer):
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             if not self.requests:
@@ -514,20 +572,17 @@ def test_v2_pipeline_overlays_appearance_region_on_sent_prompt(
     sofa_png = appearance_bytes.getvalue()
     sofa_path = "assets/A-primary-0.png"
     slot_bindings = {
-        "A:primary:0": SlotAssetResolution(
-            asset_id="asset-sofa",
-            design_asset_version_id="ver-sofa",
-            resolved=True,
-            artifacts=(
-                SlotArtifactRef(
-                    purpose="appearance_ref",
-                    content_hash=hashlib.sha256(sofa_png).hexdigest(),
-                    object_path=sofa_path,
-                    mime_type="image/png",
-                    byte_size=len(sofa_png),
-                ),
-            ),
-        )
+        "A:primary:0": [
+            ArtifactRefSnapshotV1(
+                asset_id="asset-sofa",
+                design_asset_version_id="ver-sofa",
+                purpose="appearance_ref",
+                content_hash=hashlib.sha256(sofa_png).hexdigest(),
+                object_path=sofa_path,
+                mime_type="image/png",
+                byte_size=len(sofa_png),
+            )
+        ]
     }
     _row, frozen_prompt = _persist_spec_v2(
         db_session,
@@ -574,11 +629,7 @@ def test_v2_pipeline_overlays_appearance_region_on_sent_prompt(
         camera_fov_horizontal_deg=USER_CAMERA_PARAMS["fov_horizontal_deg"],
     )
     assert instance is not None
-    bbox = next(
-        record.bbox
-        for record in instance.instances
-        if record.slot_id == "A:primary:0"
-    )
+    bbox = next(record.bbox for record in instance.instances if record.slot_id == "A:primary:0")
     assert bbox is not None
     sent_prompt = renderer.requests[0].prompt
     assert "该家具约在画面区域" in sent_prompt
@@ -614,20 +665,17 @@ def test_v2_pipeline_keeps_v6_sent_prompt_without_region(
     sofa_png = appearance_bytes.getvalue()
     sofa_path = "assets/A-primary-0-v6.png"
     slot_bindings = {
-        "A:primary:0": SlotAssetResolution(
-            asset_id="asset-sofa-v6",
-            design_asset_version_id="ver-sofa-v6",
-            resolved=True,
-            artifacts=(
-                SlotArtifactRef(
-                    purpose="appearance_ref",
-                    content_hash=hashlib.sha256(sofa_png).hexdigest(),
-                    object_path=sofa_path,
-                    mime_type="image/png",
-                    byte_size=len(sofa_png),
-                ),
-            ),
-        )
+        "A:primary:0": [
+            ArtifactRefSnapshotV1(
+                asset_id="asset-sofa-v6",
+                design_asset_version_id="ver-sofa-v6",
+                purpose="appearance_ref",
+                content_hash=hashlib.sha256(sofa_png).hexdigest(),
+                object_path=sofa_path,
+                mime_type="image/png",
+                byte_size=len(sofa_png),
+            )
+        ]
     }
     _row, frozen_prompt = _persist_spec_v2(
         db_session,
@@ -805,7 +853,9 @@ def test_pipeline_uses_frozen_layout_without_resolving(
 
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=renderer, storage=_MemStorage(),
+        db_session=db_session,
+        renderer=renderer,
+        storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
         furniture_control_style="semantic_footprint_v1",
     )
@@ -838,16 +888,17 @@ def test_pipeline_uses_frozen_camera_from_scene_spec(
     scene = db_session.get(db_models.RenderScene, scene_id)
     layout = _frozen_layout(structure_hash="struct-hash-frozen", with_user_sofa=True)
     spec_row = _persist_spec(
-        db_session, scene, structure_snapshot=snapshot, layout=layout,
+        db_session,
+        scene,
+        structure_snapshot=snapshot,
+        layout=layout,
         camera_xy=USER_CAMERA_XY,
     )
 
     from app.domains.rendering import pipeline as pipeline_mod
     from app.domains.scenes.service import SceneSpecSnapshotService
 
-    spec = SceneSpecSnapshotService(db_session).load_spec(
-        tenant_id=TENANT, snapshot_id=spec_row.id
-    )
+    spec = SceneSpecSnapshotService(db_session).load_spec(tenant_id=TENANT, snapshot_id=spec_row.id)
     # pipeline 对冻结机位取整到毫米(canonical 3 位小数往返的浮点抖动抹平)
     frozen_eye = (
         round(spec.presentation.camera.plan_eye.x),
@@ -868,7 +919,9 @@ def test_pipeline_uses_frozen_camera_from_scene_spec(
     monkeypatch.setattr(pipeline_mod, "build_control_bundle", spy_build_bundle)
 
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=_RecordingRenderer(), storage=_MemStorage(),
+        db_session=db_session,
+        renderer=_RecordingRenderer(),
+        storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
         furniture_control_style="semantic_footprint_v1",
     )
@@ -889,7 +942,9 @@ def test_pipeline_sends_control_bundle_with_real_roles_and_trace_fields(
     storage = _MemStorage()
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=renderer, storage=storage,
+        db_session=db_session,
+        renderer=renderer,
+        storage=storage,
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
     pipeline.run(job.id)
@@ -901,9 +956,7 @@ def test_pipeline_sends_control_bundle_with_real_roles_and_trace_fields(
     assert roles == [ROLE_WHITEBOX, ROLE_SEMANTIC]
     # §7.1 字段:object_path / signed_url / delivery 全部落齐；未消费的 strength 已删除
     for control in request.control_maps:
-        assert control.object_path.startswith(
-            f"render-jobs/{job.id}/control-maps/"
-        )
+        assert control.object_path.startswith(f"render-jobs/{job.id}/control-maps/")
         # v3 路径 {attempt}-{order:02d}-{role}-{map_hash}.png：含 role 段、以 map_hash 收尾。
         assert f"-{control.role}-" in control.object_path
         assert control.object_path.endswith(".png")
@@ -920,9 +973,7 @@ def test_pipeline_sends_control_bundle_with_real_roles_and_trace_fields(
     attempt = db_session.scalar(select(db_models.RenderAttempt))
     assert attempt is not None
     assert attempt.input_hash
-    bundle_hashes = {
-        hashlib.sha256(put[2]).hexdigest() for put in control_puts
-    }
+    bundle_hashes = {hashlib.sha256(put[2]).hexdigest() for put in control_puts}
     assert attempt.control_image_hash in bundle_hashes
 
 
@@ -944,7 +995,9 @@ def test_capability_blocked_when_multi_role_unsupported(
     job, scene_id = _frozen_job_with_scene(db_session)
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=renderer, storage=_MemStorage(),
+        db_session=db_session,
+        renderer=renderer,
+        storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
     # 模拟能力矩阵收紧:ali_multimodal 不再声明 semantic → preflight 必拦
@@ -954,14 +1007,16 @@ def test_capability_blocked_when_multi_role_unsupported(
         pipeline_mod,
         "get_capabilities",
         lambda protocol: ProtocolCapabilities(
-            roles=frozenset({"whitebox"}), supports_multi_image=True,
+            roles=frozenset({"whitebox"}),
+            supports_multi_image=True,
             max_control_images=9,
         ),
     )
     monkeypatch.setattr(
         "app.domains.rendering.preflight.get_capabilities",
         lambda protocol: ProtocolCapabilities(
-            roles=frozenset({"whitebox"}), supports_multi_image=True,
+            roles=frozenset({"whitebox"}),
+            supports_multi_image=True,
             max_control_images=9,
         ),
     )
@@ -972,24 +1027,20 @@ def test_capability_blocked_when_multi_role_unsupported(
     assert scene.status == RenderSceneStatus.FAILED.value
     assert scene.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
     assert scene.failure_origin == "system"
-    assert scene.failure_reason.startswith(
-        error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
-    )
+    assert scene.failure_reason.startswith(error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED)
     # preflight 失败无 HTTP 调用 → 无 attempt 留痕(与结构闸同语义)
-    attempt_count = db_session.scalar(
-        select(func.count()).select_from(db_models.RenderAttempt)
-    )
+    attempt_count = db_session.scalar(select(func.count()).select_from(db_models.RenderAttempt))
     assert attempt_count == 0
-    assert db_session.get(db_models.RenderJob, job.id).status == (
-        RenderJobStatus.FAILED.value
-    )
+    assert db_session.get(db_models.RenderJob, job.id).status == (RenderJobStatus.FAILED.value)
 
 
 def test_preflight_passes_ali_multimodal_bundle(db_session: Session) -> None:
     job, scene_id = _frozen_job_with_scene(db_session)
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=renderer, storage=_MemStorage(),
+        db_session=db_session,
+        renderer=renderer,
+        storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
     pipeline.run(job.id)
@@ -1021,13 +1072,21 @@ def test_pipeline_sends_only_model_input_maps_to_provider(
         width, height = size_contract.provider_input
         extras = (
             ControlMapAsset(
-                map_id="instance", role="instance", delivery=DELIVERY_QUALITY_ONLY,
-                png_bytes=b"instance-png", width=width, height=height,
+                map_id="instance",
+                role="instance",
+                delivery=DELIVERY_QUALITY_ONLY,
+                png_bytes=b"instance-png",
+                width=width,
+                height=height,
                 content_hash="hash-instance",
             ),
             ControlMapAsset(
-                map_id="depth", role="depth", delivery=DELIVERY_ARCHIVE_ONLY,
-                png_bytes=b"depth-png", width=width, height=height,
+                map_id="depth",
+                role="depth",
+                delivery=DELIVERY_ARCHIVE_ONLY,
+                png_bytes=b"depth-png",
+                width=width,
+                height=height,
                 content_hash="hash-depth",
             ),
         )
@@ -1036,7 +1095,9 @@ def test_pipeline_sends_only_model_input_maps_to_provider(
     monkeypatch.setattr(pipeline_mod, "build_control_bundle", build_with_extra_deliveries)
 
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=renderer, storage=storage,
+        db_session=db_session,
+        renderer=renderer,
+        storage=storage,
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
     pipeline.run(job.id)
@@ -1054,9 +1115,7 @@ def test_pipeline_sends_only_model_input_maps_to_provider(
     control_puts = [put for put in storage.puts if "/control-maps/" in put[0]]
     assert len(control_puts) == 5
     # v3 路径 {attempt}-{order:02d}-{role}-{map_hash}.png：role 在倒数第二段。
-    uploaded_roles = {
-        put[0].removesuffix(".png").rsplit("-", 2)[-2] for put in control_puts
-    }
+    uploaded_roles = {put[0].removesuffix(".png").rsplit("-", 2)[-2] for put in control_puts}
     assert uploaded_roles == {ROLE_WHITEBOX, ROLE_SEMANTIC, "instance", "depth"}
 
 
@@ -1075,7 +1134,9 @@ def test_provider_exception_class_names_land_grouped(db_session: Session) -> Non
             raise AiRenderTimeoutError("poll timeout")
 
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=_TimeoutRenderer(), storage=_MemStorage(),
+        db_session=db_session,
+        renderer=_TimeoutRenderer(),
+        storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
     pipeline.run(job.id)
@@ -1101,7 +1162,9 @@ def test_unknown_provider_error_lands_provider_error_not_raw_name(
             raise _WeirdError("strange provider failure")
 
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=_WeirdRenderer(), storage=_MemStorage(),
+        db_session=db_session,
+        renderer=_WeirdRenderer(),
+        storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
     pipeline.run(job.id)
@@ -1138,12 +1201,12 @@ def test_frozen_layout_survives_pipeline_when_solver_would_differ(
         semantic_layouts.append(kwargs.get("furniture_layout"))
         return real_semantic(model_arg, room_type, **kwargs)
 
-    monkeypatch.setattr(
-        "app.domains.rendering.control_bundle.render_room_semantic", spy_semantic
-    )
+    monkeypatch.setattr("app.domains.rendering.control_bundle.render_room_semantic", spy_semantic)
 
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=_RecordingRenderer(), storage=_MemStorage(),
+        db_session=db_session,
+        renderer=_RecordingRenderer(),
+        storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
         furniture_control_style="semantic_footprint_v1",
     )
@@ -1170,13 +1233,13 @@ def test_control_map_build_failure_lands_input_grouped_code(
     def _broken_solid(*args, **kwargs):
         return None  # 渲染器返回 None → ControlMapBuildError
 
-    monkeypatch.setattr(
-        "app.domains.rendering.control_bundle.render_room_solid", _broken_solid
-    )
+    monkeypatch.setattr("app.domains.rendering.control_bundle.render_room_solid", _broken_solid)
 
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=renderer, storage=_MemStorage(),
+        db_session=db_session,
+        renderer=renderer,
+        storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
     pipeline.run(job.id)

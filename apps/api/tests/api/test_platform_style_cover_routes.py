@@ -23,8 +23,6 @@ from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.identity.models import TenantModuleAccess
-from app.domains.scenes.builder import SceneSpecBuildInput
-from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.styles.cover_service import StyleCoverService
 from app.domains.styles.platform_router import (
     _get_cover_service,
@@ -34,13 +32,6 @@ from app.domains.styles.router import get_style_template_service as public_style
 from app.domains.styles.seed import seed_default_style_templates
 from app.domains.styles.service import StyleTemplateService
 from app.main import app
-from tests.domains.scenes.conftest import (
-    current_v2_contract,
-    current_v2_input,
-    rect_room,
-    rect_spatial_model,
-    sample_layout,
-)
 
 
 class _MemoryStorage:
@@ -334,15 +325,11 @@ def test_platform_cover_requires_permission(db_session_factory, storage):
     assert client2.get("/api/v1/platform/style-templates").status_code == 403
     preview = {"style_name": "现代简约", "prompt_config": {}}
     assert (
-        client.post(
-            "/api/v1/platform/style-templates/prompt-preview", json=preview
-        ).status_code
+        client.post("/api/v1/platform/style-templates/prompt-preview", json=preview).status_code
         == 403
     )
     assert (
-        client2.post(
-            "/api/v1/platform/style-templates/prompt-preview", json=preview
-        ).status_code
+        client2.post("/api/v1/platform/style-templates/prompt-preview", json=preview).status_code
         == 403
     )
 
@@ -431,9 +418,7 @@ def _template_audit_events(factory):
         ]
 
 
-def test_platform_style_template_exposes_config_identity_and_warnings(
-    db_session_factory, storage
-):
+def test_platform_style_template_exposes_config_identity_and_warnings(db_session_factory, storage):
     client = _build_client(db_session_factory, storage, _make_platform_subject)
     template = client.get("/api/v1/platform/style-templates").json()[0]
 
@@ -444,9 +429,7 @@ def test_platform_style_template_exposes_config_identity_and_warnings(
     ]
 
 
-def test_platform_style_prompt_preview_reuses_production_compiler(
-    db_session_factory, storage
-):
+def test_platform_style_prompt_preview_reuses_production_compiler(db_session_factory, storage):
     client = _build_client(db_session_factory, storage, _make_platform_subject)
     template = client.get("/api/v1/platform/style-templates").json()[0]
     prompt_config = dict(template["prompt_config"])
@@ -493,25 +476,9 @@ def test_platform_style_prompt_preview_rejects_invalid_frozen_scene_payload(
 def test_platform_style_prompt_preview_accepts_caller_supplied_frozen_scene(
     db_session_factory, storage
 ):
-    room = rect_room()
-    inp = current_v2_input(
-        SceneSpecBuildInput(
-            structure_snapshot_id="preview-structure",
-            structure_hash="preview-structure-hash",
-            spatial_model=rect_spatial_model(room=room),
-            target_room_id=room.id,
-            furniture_layout=sample_layout(room, "preview-structure-hash"),
-            style_template_id="style-1",
-            style_template_code="modern_minimal",
-            style_prompt_config={"style_keywords": ["简洁"]},
-        )
-    )
-    spec = build_scene_spec_v2(
-        inp,
-        input_contract=current_v2_contract(inp),
-        style_name="现代简约",
-        room_type="客厅",
-    )
+    from tests.helpers.frozen_scene import frozen_scene
+
+    spec = frozen_scene()
     client = _build_client(db_session_factory, storage, _make_platform_subject)
 
     response = client.post(
@@ -533,9 +500,7 @@ def test_platform_style_prompt_preview_accepts_caller_supplied_frozen_scene(
     assert "机位与构图硬约束" in payload["prompt"]
 
 
-def test_platform_style_write_rejects_unconsumable_prompt_field(
-    db_session_factory, storage
-):
+def test_platform_style_write_rejects_unconsumable_prompt_field(db_session_factory, storage):
     client = _build_client(db_session_factory, storage, _make_platform_subject)
     tid = _first_template_id(db_session_factory)
 

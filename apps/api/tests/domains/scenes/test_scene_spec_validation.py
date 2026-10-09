@@ -2,183 +2,20 @@
 
 from __future__ import annotations
 
-import math
-
 import pytest
 
-from app.domains.rendering.control_maps import Point2D, StructuralElementGeometry
-from app.domains.rendering.furniture_layout import FurnitureItem
-from app.domains.rendering.placement_rules import PlacementEvidence, resolve_item_placement
-from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.schemas import ValueSource
 from app.domains.scenes.validation import SceneSpecValidationError, validate_scene_spec
-from tests.domains.scenes.conftest import rect_room, rect_spatial_model, sample_layout
+from tests.helpers.frozen_scene import frozen_scene
 
 
 def _valid_spec(**kwargs):
-    room = rect_room()
-    return build_scene_spec(
-        SceneSpecBuildInput(
-            structure_snapshot_id="snap-1",
-            structure_hash="struct-hash-1",
-            spatial_model=rect_spatial_model(room=room),
-            target_room_id=room.id,
-            furniture_layout=sample_layout(room),
-            **kwargs,
-        )
-    )
+    return frozen_scene("rect_room_current")
 
 
 def test_validate_accepts_builder_output() -> None:
     spec = _valid_spec()
     validate_scene_spec(spec)  # 不应抛
-
-
-def test_scene_spec_rejects_tabletop_item_without_horizontal_support() -> None:
-    room = rect_room()
-    support = resolve_item_placement(
-        FurnitureItem(
-            slot_id=f"{room.id}:fixture:0",
-            name="书桌",
-            role="fixture",
-            x_mm=1000,
-            y_mm=1000,
-            width_mm=500,
-            depth_mm=500,
-            height_mm=750,
-            orientation_deg=0,
-            required_category="desk",
-        ),
-        PlacementEvidence(
-            mounting_mode="floor",
-            confirmed_conditions=frozenset({"user_clearance", "passage_clearance"}),
-        ),
-    )
-    lamp = resolve_item_placement(
-        FurnitureItem(
-            slot_id=f"{room.id}:fixture:1",
-            name="台灯",
-            role="fixture",
-            x_mm=1250,
-            y_mm=1000,
-            width_mm=500,
-            depth_mm=500,
-            height_mm=300,
-            orientation_deg=0,
-            required_category="table_lamp",
-        ),
-        PlacementEvidence(
-            installation_confirmed=True,
-            support_slot_id=support.slot_id,
-            support_top_elevation_mm=750,
-        ),
-    )
-
-    with pytest.raises(SceneSpecValidationError) as exc:
-        build_scene_spec(
-            SceneSpecBuildInput(
-                structure_snapshot_id="snap-1",
-                structure_hash="struct-hash-1",
-                spatial_model=rect_spatial_model(room=room),
-                target_room_id=room.id,
-                furniture_layout=sample_layout(room, items=[support, lamp]),
-            )
-        )
-
-    assert exc.value.code == "invalid_placement_support"
-
-
-def test_non_finite_furniture_coordinate_rejected() -> None:
-    room = rect_room()
-    items = [
-        FurnitureItem(
-            slot_id=f"{room.id}:primary:0",
-            name="沙发",
-            role="primary",
-            x_mm=math.nan,
-            y_mm=1000,
-            width_mm=2200,
-            depth_mm=900,
-            height_mm=800,
-            orientation_deg=90,
-        )
-    ]
-    with pytest.raises(SceneSpecValidationError) as exc:
-        build_scene_spec(
-            SceneSpecBuildInput(
-                structure_snapshot_id="snap-1",
-                structure_hash="struct-hash-1",
-                spatial_model=rect_spatial_model(room=room),
-                target_room_id=room.id,
-                furniture_layout=sample_layout(room, items=items),
-            )
-        )
-    assert exc.value.code == "non_finite_coordinate"
-
-
-def test_non_positive_dimension_rejected() -> None:
-    room = rect_room()
-    items = [
-        FurnitureItem(
-            slot_id=f"{room.id}:primary:0",
-            name="沙发",
-            role="primary",
-            x_mm=2000,
-            y_mm=1000,
-            width_mm=0,
-            depth_mm=900,
-            height_mm=800,
-            orientation_deg=90,
-        )
-    ]
-    with pytest.raises(SceneSpecValidationError) as exc:
-        build_scene_spec(
-            SceneSpecBuildInput(
-                structure_snapshot_id="snap-1",
-                structure_hash="struct-hash-1",
-                spatial_model=rect_spatial_model(room=room),
-                target_room_id=room.id,
-                furniture_layout=sample_layout(room, items=items),
-            )
-        )
-    assert exc.value.code == "non_positive_dimension"
-
-
-def test_duplicate_slot_id_rejected() -> None:
-    room = rect_room()
-    item = FurnitureItem(
-        slot_id="dup",
-        name="沙发",
-        role="primary",
-        x_mm=2000,
-        y_mm=1000,
-        width_mm=2200,
-        depth_mm=900,
-        height_mm=800,
-        orientation_deg=90,
-    )
-    dup = FurnitureItem(
-        slot_id="dup",
-        name="茶几",
-        role="central",
-        x_mm=2000,
-        y_mm=1800,
-        width_mm=1200,
-        depth_mm=600,
-        height_mm=450,
-        orientation_deg=90,
-    )
-    with pytest.raises(SceneSpecValidationError) as exc:
-        build_scene_spec(
-            SceneSpecBuildInput(
-                structure_snapshot_id="snap-1",
-                structure_hash="struct-hash-1",
-                spatial_model=rect_spatial_model(room=room),
-                target_room_id=room.id,
-                furniture_layout=sample_layout(room, items=[item, dup]),
-            )
-        )
-    assert exc.value.code == "duplicate_slot_id"
 
 
 def test_coinciding_camera_rejected_via_manual_mutation() -> None:
@@ -255,130 +92,11 @@ def test_default_vs_snapshot_sources_differ() -> None:
 def test_tampered_content_hash_rejected() -> None:
     spec = _valid_spec()
     broken = spec.model_copy(
-        update={
-            "metadata": spec.metadata.model_copy(update={"content_hash": "deadbeef" * 8})
-        }
+        update={"metadata": spec.metadata.model_copy(update={"content_hash": "deadbeef" * 8})}
     )
     with pytest.raises(SceneSpecValidationError) as exc:
         validate_scene_spec(broken)
     assert exc.value.code == "content_hash_mismatch"
-
-
-def test_duplicate_wall_id_rejected() -> None:
-    room = rect_room()
-    model = rect_spatial_model(room=room)
-    dup_walls = list(model.walls) + [
-        type(model.walls[0])(
-            id=model.walls[0].id,
-            curve_type=model.walls[0].curve_type,
-            points=list(model.walls[0].points),
-            thickness=model.walls[0].thickness,
-        )
-    ]
-    model = type(model)(
-        rooms=model.rooms,
-        walls=dup_walls,
-        openings=model.openings,
-        structural_elements=model.structural_elements,
-    )
-    with pytest.raises(SceneSpecValidationError) as exc:
-        build_scene_spec(
-            SceneSpecBuildInput(
-                structure_snapshot_id="snap-1",
-                structure_hash="struct-hash-1",
-                spatial_model=model,
-                target_room_id=room.id,
-                furniture_layout=sample_layout(room),
-            )
-        )
-    assert exc.value.code == "duplicate_wall_id"
-
-
-def test_duplicate_opening_and_element_ids_rejected() -> None:
-    room = rect_room()
-    model = rect_spatial_model(room=room)
-    openings = list(model.openings) + [
-        type(model.openings[0])(
-            id=model.openings[0].id,
-            kind=model.openings[0].kind,
-            points=list(model.openings[0].points),
-            host_ids=list(model.openings[0].host_ids),
-        )
-    ]
-    model_dup_opening = type(model)(
-        rooms=model.rooms,
-        walls=model.walls,
-        openings=openings,
-        structural_elements=model.structural_elements,
-    )
-    with pytest.raises(SceneSpecValidationError) as exc:
-        build_scene_spec(
-            SceneSpecBuildInput(
-                structure_snapshot_id="snap-1",
-                structure_hash="struct-hash-1",
-                spatial_model=model_dup_opening,
-                target_room_id=room.id,
-                furniture_layout=sample_layout(room),
-            )
-        )
-    assert exc.value.code == "duplicate_opening_id"
-
-    elements = list(model.structural_elements) + [
-        StructuralElementGeometry(
-            id=model.structural_elements[0].id,
-            kind="pillar",
-            polygon=[Point2D(0, 0), Point2D(1, 0), Point2D(1, 1)],
-        )
-    ]
-    model_dup_el = type(model)(
-        rooms=model.rooms,
-        walls=model.walls,
-        openings=model.openings,
-        structural_elements=elements,
-    )
-    with pytest.raises(SceneSpecValidationError) as exc:
-        build_scene_spec(
-            SceneSpecBuildInput(
-                structure_snapshot_id="snap-1",
-                structure_hash="struct-hash-1",
-                spatial_model=model_dup_el,
-                target_room_id=room.id,
-                furniture_layout=sample_layout(room),
-            )
-        )
-    assert exc.value.code == "duplicate_structural_element_id"
-
-
-def test_structural_element_non_finite_rejected() -> None:
-    room = rect_room()
-    model = rect_spatial_model(room=room)
-    model = type(model)(
-        rooms=model.rooms,
-        walls=model.walls,
-        openings=model.openings,
-        structural_elements=[
-            StructuralElementGeometry(
-                id="bad-pillar",
-                kind="pillar",
-                polygon=[
-                    Point2D(math.nan, 0),
-                    Point2D(100, 0),
-                    Point2D(100, 100),
-                ],
-            )
-        ],
-    )
-    with pytest.raises(SceneSpecValidationError) as exc:
-        build_scene_spec(
-            SceneSpecBuildInput(
-                structure_snapshot_id="snap-1",
-                structure_hash="struct-hash-1",
-                spatial_model=model,
-                target_room_id=room.id,
-                furniture_layout=sample_layout(room),
-            )
-        )
-    assert exc.value.code == "non_finite_coordinate"
 
 
 def test_canonical_rules_version_and_rule_versions_enforced() -> None:
@@ -646,11 +364,7 @@ def test_invalid_camera_fov_up_and_eye_height_rejected() -> None:
         spec.model_copy(
             update={
                 "presentation": spec.presentation.model_copy(
-                    update={
-                        "camera": cam.model_copy(
-                            update={"up": Vec3Mm(x=0.0, y=0.0, z=0.0)}
-                        )
-                    }
+                    update={"camera": cam.model_copy(update={"up": Vec3Mm(x=0.0, y=0.0, z=0.0)})}
                 ),
                 "metadata": spec.metadata.model_copy(update={"content_hash": None}),
             }
@@ -675,9 +389,7 @@ def test_invalid_camera_fov_up_and_eye_height_rejected() -> None:
     parallel_broken = with_content_hash(
         spec.model_copy(
             update={
-                "presentation": spec.presentation.model_copy(
-                    update={"camera": parallel_cam}
-                ),
+                "presentation": spec.presentation.model_copy(update={"camera": parallel_cam}),
                 "metadata": spec.metadata.model_copy(update={"content_hash": None}),
             }
         )
@@ -709,31 +421,13 @@ def test_invalid_camera_fov_up_and_eye_height_rejected() -> None:
     assert exc.value.code == "camera_eye_height_mismatch"
 
 
-def test_unknown_override_slot_ids_rejected() -> None:
-    room = rect_room()
-    with pytest.raises(SceneSpecValidationError) as exc:
-        build_scene_spec(
-            SceneSpecBuildInput(
-                structure_snapshot_id="snap-1",
-                structure_hash="struct-hash-1",
-                spatial_model=rect_spatial_model(room=room),
-                target_room_id=room.id,
-                furniture_layout=sample_layout(room),
-                user_override_slot_ids=frozenset({"missing-slot"}),
-            )
-        )
-    assert exc.value.code == "unknown_override_slot_ids"
-
-
 def test_camera_and_wall_thickness_empty_rule_version_rejected() -> None:
     spec = _valid_spec()
     wall = next(w for w in spec.structure.walls if w.thickness_mm is not None)
     walls = [
         (
             w.model_copy(
-                update={
-                    "thickness_mm": w.thickness_mm.model_copy(update={"rule_version": ""})
-                }
+                update={"thickness_mm": w.thickness_mm.model_copy(update={"rule_version": ""})}
             )
             if w.id == wall.id
             else w
@@ -769,3 +463,23 @@ def test_camera_and_wall_thickness_empty_rule_version_rejected() -> None:
     with pytest.raises(SceneSpecValidationError) as exc:
         validate_scene_spec(broken_cam)
     assert exc.value.code == "missing_rule_version"
+
+
+@pytest.mark.parametrize("change", ["width", "coordinate", "slot", "wall", "opening", "element"])
+def test_corrupt_frozen_geometry_is_rejected(change):
+    spec = _valid_spec()
+    spec.metadata.content_hash = None
+    if change == "width":
+        spec.design.furniture_instances[0].width_mm = 0
+    elif change == "coordinate":
+        spec.design.furniture_instances[0].x_mm = float("nan")
+    elif change == "slot":
+        spec.design.furniture_instances.append(spec.design.furniture_instances[0])
+    elif change == "wall":
+        spec.structure.walls.append(spec.structure.walls[0])
+    elif change == "opening":
+        spec.structure.openings.append(spec.structure.openings[0])
+    else:
+        spec.structure.structural_elements.append(spec.structure.structural_elements[0])
+    with pytest.raises(SceneSpecValidationError):
+        validate_scene_spec(spec)

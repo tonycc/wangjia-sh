@@ -1,6 +1,6 @@
 # 户型编辑器重构清理清单
 
-- 状态：**待审（2026-10-05 工作区快照；2026-10-07 补录保留项）**
+- 状态：**M3 本地实施与验证完成（2026-10-08）；未提交、未推送、未发布；生产迁移另行确认**
 - 配套设计：[户型编辑器重构设计](2026-10-05-floorplan-editor-rebuild-design.md) §12
 - 快照基准：平台仓库 HEAD `837a38a5b0197441e910dbaf5411b977bb93e41a`；小程序仓库 HEAD `a53904a198908885a4e62b62dba9da8a12cc2242`
 
@@ -275,7 +275,7 @@ M0 基线检查另发现两项必要适配，均仅在新分支执行：`apps/ap
 - `apps/api/app/domains/scenes/preview_contract.py`（只被 scene_compiler 领域使用）
 - `apps/api/scripts/audit_semantic_layout_categories.py`
 
-### 4.2 改写的源码（28 个）
+### 4.2 改写的源码（29 个）
 
 | 路径 | 改写内容 |
 | --- | --- |
@@ -284,6 +284,7 @@ M0 基线检查另发现两项必要适配，均仅在新分支执行：`apps/ap
 | `apps/api/app/workers/celery_app.py` | 删除定时配置中投递 `app.workers.tasks.cleanup_binding_preparation_snapshots` 的条目 |
 | `apps/api/app/workers/tasks.py` | 删除准备快照清理任务及相关调用 |
 | `apps/api/app/domains/floorplans/service.py` | 删除改墙、布局、布局版本逻辑和对改墙谱系字段的读写；保留户型检索、快照创建、结构快照读取和 M1 新增的方案逻辑 |
+| `apps/api/app/domains/plan_documents/service.py` | M1 新增的首次保存仍读取 `created_by_user_id`；须与第 6 节迁移前置检查同步切换，禁止直接移除检查并保留私有派生快照 |
 | `apps/api/app/domains/floorplans/router.py` | 删除改墙、布局、布局版本接口 |
 | `apps/api/app/domains/floorplans/schemas.py` | 删除上述接口的模型（含其中的 SofaGeometry 字段）和结构快照响应中的改墙谱系字段；`DiningIdentityFields`、`validate_dining_members` 迁到 `apps/api/app/domains/scenes/schemas.py` |
 | `apps/api/app/domains/rendering/service.py` | 删除 prepare 与创建渲染任务；删除派生快照归属检查、查询条件和任务详情转换中对改墙谱系字段的读取；保留读取、重试、额度回退和列表 |
@@ -352,7 +353,7 @@ M0 基线检查另发现两项必要适配，均仅在新分支执行：`apps/ap
 
 ### 4.5 改写的测试与脚本（28 项）
 
-被保留功能的测试改用 `apps/api/tests/domains/scenes/golden/` 下冻结的 SceneSpec v2 样本作为夹具，不再经由已删除的构建与冻结路径生成。`apps/api/tests/db/test_models.py` 删除对改墙谱系字段、约束和索引的断言；`apps/api/tests/domains/rendering/test_sofa_and_rug.py` 只保留 L 形沙发轮廓凹口和实例图凹口两类用例，删除依赖求解和保存校验的用例。
+被保留功能的测试改用 `apps/api/tests/domains/scenes/golden/` 下冻结的 SceneSpec v2 样本作为夹具，不再经由已删除的构建与冻结路径生成。2026-10-08 复核发现既有 `*_current.canonical.json` 仍是旧版契约，不能直接充当 V2；现已补充 `rect_room_v2.scene.json`、`l_room_v2.scene.json` 及各自的内容哈希，后续迁移测试使用这两份静态输入。新增 `tests/domains/rendering/test_layout_model.py` 验证抽取模块独立导入、冻结回放、方向轴及支撑接触。`apps/api/tests/db/test_models.py` 删除对改墙谱系字段、约束和索引的断言；`apps/api/tests/domains/rendering/test_sofa_and_rug.py` 只保留 L 形沙发轮廓凹口和实例图凹口两类用例，删除依赖求解和保存校验的用例。
 
 - `apps/api/tests/db/test_models.py`
 - `apps/api/tests/domains/rendering/test_sofa_and_rug.py`
@@ -427,12 +428,12 @@ M0 基线检查另发现两项必要适配，均仅在新分支执行：`apps/ap
 
 ### 5.2 改写
 
-- `miniprogram/app.json`：`pkg-design` 页面登记改为 `plan-editor/index`、`my-plans/index`。
+- `miniprogram/app.json`：`pkg-design` 页面登记改为 `plan-editor/index`（“我的方案”页面已取消，不登记）。
 - `miniprogram/services/api.ts`：删除接口函数 `getWallEditCapabilities`、`applyWallEdits`、`getStructureLayout`、`getStructureLayoutVersion`、`saveLayoutOverride`、`prepareRenderBindings`、`createRenderJob`，错误辅助 `isLayoutSolverError`、`getWallEditErrorCode`，以及只服务旧流程的本地存储辅助 `saveSelectedStructureSnapshot`、`getSelectedStructureSnapshot`、`clearSelectedStructureSnapshot`、`saveSelectedRoomNameOverrides`、`getSelectedRoomNameOverrides` 和其中带改墙谱系字段的本地快照类型（保留页面均未使用这些辅助函数）。
 - `miniprogram/pages/plan-search/index.ts`：选中户型后进入 `plan-editor`（M1 已改）。
 - `miniprogram/pages/style-select/index.ts`：删除跳转 `layout-confirm` 的逻辑。
 - `miniprogram/pages/render-result/index.ts`：删除跳转 `render-space` 的入口。
-- `miniprogram/pages/profile/`：新增"我的方案"入口（M2 已加）。
+- `miniprogram/pages/profile/`：保持 M2 已取消“我的方案”入口的范围，不重新添加。
 - `scripts/validate-project-config.mjs`、`scripts/validate-ui-contract.mjs`：删除旧页面和组件的检查，补充新页面检查。
 - `scripts/check-ai-render-retired-paths.mjs`：把旧布局、改墙、prepare、预览产物接口路径加入退役路径扫描，只增加扫描项，不增加例外。
 - `tests/api-errors.test.ts`：删除 `isLayoutSolverError` 相关用例。
@@ -450,6 +451,7 @@ M0 基线检查另发现两项必要适配，均仅在新分支执行：`apps/ap
 
 - 删除表：`furniture_layout_overrides`、`compiled_scene_artifacts`、`preview_computation_cache`、`render_binding_preparation_snapshots`。
 - `structure_snapshots` 删除字段 `source_structure_snapshot_id`、`created_by_user_id`、`edit_revision`、`edit_request_id`、`edit_operations`；删除唯一约束 `uq_structure_snapshots_user_edit_request`，以及索引 `ix_structure_snapshots_source_structure_snapshot_id`、`ix_structure_snapshots_created_by_user_id`。
+- 删除归属字段前必须检查现存快照：存在非空 `created_by_user_id` / `source_structure_snapshot_id`、非零 `edit_revision` 或改墙请求/操作记录时，迁移须在任何破坏性操作之前失败。不能把旧私有派生快照自动变为公共酷家乐快照，也不在迁移中自动删除或改写关联的方案、任务。此检查落实主设计 D7 的“无旧数据迁移”前提；若实际数据库不满足前提，先另行确认数据处置。
 - 降级迁移只恢复结构，不恢复数据。生产库执行前单独确认。
 
 ## 7. 文档
@@ -476,7 +478,7 @@ M0 基线检查另发现两项必要适配，均仅在新分支执行：`apps/ap
 ### 7.4 更新
 
 - `docs/design/specs/README.md`：M3 删除已取代条目，更新归档链接。
-- 小程序仓库 `docs/design/final-ui/`：M2 补充编辑器与"我的方案"页面设计稿。
+- 小程序仓库 `docs/design/final-ui/`：沿用 M2 编辑器设计稿；“我的方案”、改墙、导出与手动测量均已取消，不新增相应设计稿或入口。
 
 ## 8. 契约
 
@@ -495,3 +497,61 @@ M0 基线检查另发现两项必要适配，均仅在新分支执行：`apps/ap
 7. 合并新分支后、原工作区切换到合并结果前：确认"带入新分支"的保留项与新分支内容一致，再在原工作区恢复或删除这些副本，然后切换。"留在原工作区"的文件始终不动。
 8. 生产库迁移单独确认后执行。
 9. 备份保留到 M4 验收通过并经确认后再删除。
+
+## 10. M3 执行记录（2026-10-08）
+
+本轮按用户“继续下一步”进入 M3；M2 本地交付基线为平台 `7855e2fdf6c710aed866f81b933d99b04ee624ee`、小程序 `915789914f99f66541726de04c51afa09f62c262`。未推送、未发布、未执行数据库迁移。
+
+### 10.1 原工作区清理完成
+
+- 两仓 HEAD 与第 0 节基准一致，`git status --porcelain -z --untracked-files=all` 与第 1–3 节逐项匹配，无清单外改动。第 2.2 节目录中额外存在一个已忽略的 Python 缓存文件，也一并纳入备份与哈希，未将其误报成 Git 差异。
+- 备份位置：`/Users/max/.codex/backups/floorplan-editor-m3-20261008/`，权限 0700。每仓保存 `tracked.patch`、`index.patch`、`untracked.tar.gz`、`inventory.json`、`restore-result.json` 和 `cleanup-result.json`；根目录保存执行脚本与校验清单。备份保留到 M4 通过并经用户确认后再删除。
+- 恢复演练从各自基准 HEAD 导出临时目录、校验并应用二进制补丁、解压未跟踪文件，平台 **105** 个、小程序 **38** 个文件的存在性/内容哈希全部一致。
+- 仅恢复第 2.1/3.1/3.2 节合计 **77** 个跟踪文件，删除第 2.2/3.3 节展开后的 **66** 个文件。执行前再次校验状态和原文件哈希；执行后只剩第 1 节保留项：平台 **6** 项、小程序 **27** 项。保留文件内容哈希一致；`0` 仅检查路径状态，未读取。
+- “带入新分支”的原工作区副本仍保留；没有执行第 9.7 步的合并后副本处理，也未合并或切换原工作区。
+
+### 10.2 渲染合同拆分完成，整链删除待继续
+
+- 新增 `layout_model.py` 与 `placement_contract.py`，保留布局数据、轮廓、提示词、历史版本及安装校验；保留的渲染消费者已改从新模块导入。逐个对比抽取前后的 AST，**16** 个类/函数语义相同。
+- 旧 `furniture_layout.py` / `placement_rules.py` 暂时导入同一份类型和函数，保持尚未移除链路可运行；这只是 M3 分步施工状态，不是最终兼容承诺。后续按第 4.1 节删除它们。
+- 新增静态 V2 冻结夹具及 5 项回归（含两份样本参数化），不在新回归运行时调用构建器或求解器。既有旧版 golden 未改写。
+- 验证：几何/安装/冻结输入与 V2 测试 **61 通过**；新增合同回归、控制图、安装来源、冻结投影、输入一致性、Q0、提示词与透视相关测试 **268 通过**，合计 **329 通过**。抽取过程引起的导入排序已修复。
+- 依赖复核补录：M1 方案服务的快照归属读取、V2 静态夹具缺口；清单同步删除“我的方案”等已取消范围的旧表述。数据库前置保护写入第 6 节，代码和迁移尚未实施。
+- 尚未完成：小程序旧页面/调用删除、后端旧 API/构建器/求解器/编译器删除、管理端字段移除、迁移与隔离 PostgreSQL 验证、契约 0.22.0、旧文档归档及 §13.4 全量检查。**M3 仍在实施中，不能据本轮回归标为验收完成。**
+
+
+### 10.3 M3 本地清理与验证完成
+
+本节取代 §10.2 的施工中状态；依据用户“继续，完成 M3”执行，M2 布局规则及已批准性能基线未改动。
+
+- 后端按 §4.1 删除整条旧链路：旧布局/改墙/prepare/建单/预览 API、求解器、场景编译器和构建/冻结入口；清单路径逐项复核均不存在。渲染读取、历史任务重试与额度退回、控制图、质检、SceneSpec V2 读取及重建保留。`DiningIdentityFields` 与成员校验移入 scenes，沙发几何保留冻结形状合同。
+- 小程序删除旧三页、三组件和旧库/测试；风格页进入新编辑器，结果页移除跳转旧渲染页面的“重新生成”。主入口、移动/替换/旋转、云端文档与固定 SVG 的 M2 实现保持不变。
+- ORM 删除四张旧表及结构谱系关系；Celery 旧缓存清理任务和配置删除。迁移 `261008_retire_layout` 在 PostgreSQL 锁定结构表后，先拒绝私有归属、派生来源、非零修订及任何改墙记录，再执行删表/删列。启动先检查旧列，未迁移时拒绝启动，避免删权限检查后直接暴露旧私有快照。降级仅恢复结构，不恢复旧数据。
+- 管理端任务详情、测试和 UI 校验移除谱系展示。OpenAPI 从后端导出，类型通过生成脚本产生；契约为 **0.22.0**，小程序精确引用对应本地 tgz，包内 OpenAPI/类型与平台逐字节一致。旧客户端不能混用；发布须遵循 §8 顺序。
+- §7 的两份规格和一份计划完成归档，四份文档标注部分取代；索引和主计划引用同步修正。
+
+**依赖分析补录（清单外必要连带调整）**：
+
+| 影响面 | 处理与理由 |
+| --- | --- |
+| `packages/shared-contracts/src/wall-editing.ts`、`scripts/check-openapi-drift.mjs` | 删除无消费者的改墙常量；原漂移检查只核对已删除的改墙枚举，改为实际后端 OpenAPI 与文件深比较、重新生成临时类型并逐字节比较；不跳过漂移检查 |
+| `apps/api/pyproject.toml`、`uv.lock` | 删除只服务旧求解器的 OR-Tools 及其独占传递依赖；其余版本不变 |
+| 额外退役测试 | 删除 `test_living_group_layout.py`、`test_living_space_adaptation.py`、`test_dining_candidate_review.py`、`test_service_freeze_config.py` 和旧跨仓布局集成用例；它们只验证已退役的生成/建单行为。小程序额外删除 `structure-flow-storage.test.ts`，其全部对象已退役 |
+| 保留 API/worker/存储/质检测试 | 历史任务改为直接播种 ORM 和静态冻结场景；保留读取鉴权、重试、费用退回、渲染、质检与哈希校验。删除旧构建器专用断言，冻结数据损坏、几何和排序哈希回归仍保留 |
+| `tests/helpers/frozen_scene.py` 及 golden | 矩形/L 形、5 种顶面和 3 种投影场景使用静态 V2 数据；从 M2 提交一次性导出，不在测试运行时求解或绑定。旧版 golden 文件未改写 |
+| `scripts/eval_lib.py` 与 sample-convex-01 | 离线评测读取 `frozen_scene_specs`，不再 prepare；缺失、结构/相机陈旧或同任务配方不一致时在模型调用前拒绝。样例补齐冻结输入，旧几何 corpus 须补充冻结输入后才能重新渲染；文档已说明 |
+| 退役扫描 | 两仓运行时调用和生成契约新增旧页面、布局、改墙、prepare、预览路径扫描；平台生产代码另扫描旧模块导入。历史说明/反例测试不作为运行时调用扫描对象，既有例外表未新增条目。隔离负例证明后端旧导入和小程序旧调用均会非零退出 |
+
+**验证结果**：
+
+| 检查 | 结果 |
+| --- | --- |
+| 后端完整回归 | `uv run pytest -q -n 4`：**2582 通过、5 跳过**。跳过是既有语义类别历史迁移的显式 PostgreSQL 验收（要求独立库及历史 revision），不是 M3 失败；未冒用主库或当前 M3 库 |
+| 最后评测输入保护 | 全量回归后补充 3 个缺失/陈旧输入负例；受影响 `test_eval_lib.py` **22 通过**；Ruff 全仓通过 |
+| 数据库 | 新迁移/启动保护 **7 项通过**；独立临时 PostgreSQL 17 空库完整升级至 `261008_retire_layout`，降至 `261007_plan_documents` 后再次升级通过。系统主数据库未读取或修改 |
+| 契约 | OpenAPI 导出、类型生成、API client/shared-contracts typecheck、真实后端/类型漂移检查、包内容检查及 0.22.0 tgz 字节一致性通过 |
+| 管理端 | typecheck、lint、UI 契约通过；**37 个文件、172 项测试通过** |
+| 小程序 | typecheck、lint、项目配置、UI 契约、退役扫描通过；**34 个文件、307 项测试通过**；微信 npm 打包准备通过 |
+| 安全与原工作区 | 两仓退役扫描、Git 空白检查通过；原仓仍分别只有 **6 / 27** 项保留改动。M3 全部变更位于原隔离分支，未合并、未切换原仓 |
+
+**交付边界**：M3 的本地实现与检查完成；改动未提交、未推送、未发布。未进行生产迁移；旧库若含私有/改墙快照会被迁移明确阻断，须另行确认处置。下一阶段为 M4 验收；真机性能和发布状态不由上述单测替代。备份继续保留至 M4 通过并明确确认删除。

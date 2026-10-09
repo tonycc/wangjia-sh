@@ -40,11 +40,11 @@ from app.domains.rendering.control_bundle import (
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.error_codes import INPUT_CONTROL_MAP_FAILED
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.glb_rasterizer import (
     GEOMETRY_CONTROL_RECIPE_VERSION,
     GeometryControlMaps,
 )
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.size_contract import SizeContract, build_size_contract
 

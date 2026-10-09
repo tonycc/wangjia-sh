@@ -606,32 +606,6 @@
             <el-descriptions-item label="结构快照 ID">
               <span class="code-text">{{ job.structure_snapshot?.id || "未返回" }}</span>
             </el-descriptions-item>
-            <el-descriptions-item label="结构版本">
-              <template v-if="job.structure_snapshot">
-                <el-tag
-                  :type="job.structure_snapshot.source_structure_snapshot_id ? 'warning' : 'info'"
-                  effect="plain"
-                >
-                  {{ job.structure_snapshot.source_structure_snapshot_id ? "用户派生快照" : "原始快照" }}
-                </el-tag>
-                <span class="structure-revision">
-                  修订 {{ job.structure_snapshot.edit_revision ?? 0 }}
-                </span>
-              </template>
-              <span v-else>未返回</span>
-            </el-descriptions-item>
-            <el-descriptions-item
-              v-if="job.structure_snapshot?.source_structure_snapshot_id"
-              label="父结构快照"
-            >
-              <span class="code-text">{{ job.structure_snapshot.source_structure_snapshot_id }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item
-              v-if="job.structure_snapshot?.source_structure_snapshot_id"
-              label="墙体编辑操作"
-            >
-              {{ job.structure_snapshot.edit_operations?.length ?? 0 }} 项
-            </el-descriptions-item>
           </el-descriptions>
         </div>
         <div class="content-panel">
@@ -1922,11 +1896,6 @@ dd {
   gap: 16px;
 }
 
-.structure-revision {
-  margin-left: 10px;
-  color: #6B7280;
-  font-size: 12px;
-}
 
 @media (max-width: 1360px) {
   .flow-step {

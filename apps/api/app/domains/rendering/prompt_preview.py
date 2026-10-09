@@ -8,7 +8,7 @@ from app.domains.rendering.control_bundle import (
     uses_ai_control_renderer,
     uses_geometry_control_maps,
 )
-from app.domains.rendering.furniture_layout import layout_to_prompt_text
+from app.domains.rendering.layout_model import layout_to_prompt_text
 from app.domains.rendering.perspective import furniture_screen_spots, visible_openings
 from app.domains.rendering.prompt import RenderPrompt, RenderPromptBuilder
 from app.domains.rendering.semantic_map import control_camera_for_room

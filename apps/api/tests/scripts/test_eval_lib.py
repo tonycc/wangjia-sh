@@ -257,3 +257,21 @@ def test_run_eval_batch_fake_smoke(tmp_path) -> None:
     engineering = summarize_attempts(result.attempts)
     assert engineering["success_rate"] == 1.0
     assert engineering["mean_cost"] == pytest.approx(0.04)
+
+
+@pytest.mark.parametrize("change", ["missing", "structure", "camera"])
+def test_eval_rejects_missing_or_stale_frozen_input_before_render(tmp_path, change):
+    fixture = load_fixture(SAMPLE_FIXTURE)
+    if change == "missing":
+        fixture.pop("frozen_scene_specs")
+    elif change == "structure":
+        fixture["rooms"][0]["area"] += 1
+    else:
+        fixture["cameras"]["living"]["fov_horizontal_deg"] += 1
+
+    class MustNotRender:
+        def render_scene(self, request):
+            raise AssertionError("不一致的冻结输入不得提交模型")
+
+    with pytest.raises(ValueError, match="frozen_scene_specs|不一致"):
+        run_eval_batch([fixture], MustNotRender(), LocalDirStorage(tmp_path))

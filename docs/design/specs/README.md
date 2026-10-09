@@ -1,6 +1,6 @@
 # Superpowers specs索引
 
-2026-10-05 更新：[户型编辑器重构设计](2026-10-05-floorplan-editor-rebuild-design.md)（修订 4，M2 普通平层阶段评审通过、交付固化（2026-10-08），M3 未开始）从需求出发重建户型布局模块：小程序端 2D/3D 编辑、参数化家具、云端保存，AI 渲染作为二期。先完成新架构闭环验证（M1），再按[清理清单](2026-10-05-floorplan-editor-rebuild-cleanup-manifest.md)删除旧布局求解、服务端改墙、旧 3D 预览和 prepare/冻结入口，下列相关规格与计划随之删除或归档。
+2026-10-05 更新：[户型编辑器重构设计](2026-10-05-floorplan-editor-rebuild-design.md)（修订 4，M2 普通平层阶段评审通过、交付固化（2026-10-08），M3 执行中（备份清理与渲染合同拆分完成））从需求出发重建户型布局模块：小程序端 2D/3D 编辑、参数化家具、云端保存，AI 渲染作为二期。先完成新架构闭环验证（M1），再按[清理清单](2026-10-05-floorplan-editor-rebuild-cleanup-manifest.md)删除旧布局求解、服务端改墙、旧 3D 预览和 prepare/冻结入口，下列相关规格与计划随之删除或归档。
 
 2026-09-08 更新：[剩余 28 类物品生成能力专项盘点](../../history/reports/2026-09-08-semantic-layout-remaining-category-audit.md)后的六类生成、书桌净空及保存模型身份保护已实施，最终工程审核及 1268 项扩大回归通过。用户确认模型停用/删除后的重新选模确认场景暂缓，不作为本轮阻断项；005 按用户确认只使用独立桌椅，新布局不再使用完整套组，历史冻结读取保留。004/005 工程部分通过，仍待 006 统一实模/性能验收。
 
@@ -25,16 +25,14 @@
 - [阶段 C 针对性重试、局部修复与候选裁决设计](2026-07-26-ai-render-stage-c-retry-local-repair-design.md) — **已确认（2026-07-26，2026-07-28 补充质量门禁模式）**；冻结 `off/plan_only/execute`、Q2/Q3 `off/shadow/enforce`、候选优先质量闸、单 bbox 修复、保护区漂移硬闸、一次全局重生成和生产准入边界
 - [AI 渲染评审维度清单](2026-07-05-ai-render-review-dimensions-checklist.md) — 渲染方案评审维度与检查项
 - [渲染效果真实感与构图优化方案](2026-09-14-render-visual-quality-optimization-design.md) — **v1，文档已整理、实施未开始**：外窗、分表面材质、光照、用户可选构图建议、视觉评价与运营配置；复用现有 AI 链和冻结契约
-- [户型编辑器重构设计](2026-10-05-floorplan-editor-rebuild-design.md) — **修订 4，M2 普通平层阶段评审通过、交付固化（2026-10-08），M3 未开始（2026-10-07）**：方案文档为唯一事实、墙图推导房间与身份继承、模板化默认布置与客餐厅联合比较、Canvas 2D 编辑、three.js 参数化 3D 查看与替换、2D/3D 过渡、云端保存与同步状态机；先验证闭环再清理旧链路；AI 渲染二期接入
-- [户型编辑器重构清理清单](2026-10-05-floorplan-editor-rebuild-cleanup-manifest.md) — **待审（2026-10-05 工作区快照）**：逐文件列出保留、丢弃、删除、改写项，备份与恢复演练步骤
+- [户型编辑器重构设计](2026-10-05-floorplan-editor-rebuild-design.md) — **修订 4，M2 普通平层阶段评审通过、交付固化（2026-10-08），M3 执行中（备份清理与渲染合同拆分完成）（2026-10-07）**：方案文档为唯一事实、墙图推导房间与身份继承、模板化默认布置与客餐厅联合比较、Canvas 2D 编辑、three.js 参数化 3D 查看与替换、2D/3D 过渡、云端保存与同步状态机；先验证闭环再清理旧链路；AI 渲染二期接入
+- [户型编辑器重构清理清单](2026-10-05-floorplan-editor-rebuild-cleanup-manifest.md) — **M3 执行中（2026-10-08）**：逐文件列出保留、丢弃、删除、改写项，备份与恢复演练步骤
 - [效果图页面用户自主相机设计](2026-08-03-render-space-user-camera-design.md) — **当前已实施方案**：用户在 3D 空间中提交完整相机，预览、SceneSpec 和三类控制图使用同一冻结相机；系统最佳视角和 2D 机位双轨已退出。取景方式由户型编辑器重构设计二期修订，冻结相机契约保留
-- [户型确认页墙体编辑设计](2026-07-28-floorplan-wall-editing-design.md) — **已被户型编辑器重构设计取代，待归档**：原确认页墙体编辑与派生快照方案（已实施于 2026-08-03）
 - [设计资产运营管理设计](2026-08-02-design-asset-operations-management-design.md) — **实施中（阶段 A）**：资产身份、版本、审核、生命周期和运营权限基线；模型输入与派生规则已由 ASSET-MODEL-001 覆盖
 - [设计模型自动派生优化设计](2026-08-14-design-model-derivation-optimization-design.md) — **已确认（M0–M3 已完成；M4 未开始）**：FBX 单源上传、COS 自动入库、`preview_lod1/lod2` 小程序交付、`ai_control` 与外观参考分离；明确不生成 `preview_lod0`
-- [绑定解析上下文与渲染 token 身份贯通设计](2026-08-23-style-binding-context-propagation-design.md) — **已被户型编辑器重构设计取代，待归档**：原 `BindingResolverContextV2`、风格感知 prepare 接口与 `bnd2` token 方案（#5），prepare 链路随重构删除
 - [统一物品类别与布局规则优化方案](2026-09-07-semantic-layout-category-optimization-design.md) — **布局规则部分已被户型编辑器重构设计取代；类别目录与管理端维护部分仍有效**：原统一物品类别 + 空间/功能区上下文 + 可复用布局规则方案（修订 4）
-- 户型布局算法与二维表达优化方案（`2026-09-23-floorplan-layout-quality-optimization-design.md`）— **已被户型编辑器重构设计取代**；未提交文件仅保留在原工作区，按清理清单在 M3 处理，不带入本分支。
-- 户型布局功能分区与家具组合重构优化方案（`2026-09-28-floorplan-functional-layout-refactor-design.md`）— **已被户型编辑器重构设计取代**；未提交文件仅保留在原工作区，按清理清单在 M3 处理，不带入本分支。
+- 户型布局算法与二维表达优化方案（`2026-09-23-floorplan-layout-quality-optimization-design.md`）— **已被户型编辑器重构设计取代**；旧未提交文件已于 M3 按清单备份并清理，不带入本分支。
+- 户型布局功能分区与家具组合重构优化方案（`2026-09-28-floorplan-functional-layout-refactor-design.md`）— **已被户型编辑器重构设计取代**；旧未提交文件已于 M3 按清单备份并清理，不带入本分支。
 - [风格模板全局封面资产与平台治理设计](2026-08-23-style-cover-global-asset-design.md) — **已定案，任务计划已创建（#8；阶段 0 为第一项）**：全局封面独立资产、平台权限治理、COS/MinIO 可重入迁移及 C 端稳定缓存身份
 
 ## 当前plans入口
@@ -56,7 +54,6 @@
 - [AI-RENDER-600 D6-C 公开生产质量准入](../plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md) — C0-C1 完成，C2-C3 延期
 - [AI-RENDER-610 受控生产环境上线](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — L0 `BLOCKED` 为历史快照；用户确认 production 已有真实流量，精确 SHA/config 待 AI-RENDER-620 R0 补证
 - [AI-RENDER-620 真实户型输入保真与三图风格控制整改](../plans/2026-07-29-task-ai-render-620-input-fidelity-style-ref-implementation-plan.md) — 已完成（2026-08-20；R8 体验版任务 b374eb0c 人工验收通过，非统计质量准入）
-- [W9.6 户型墙体编辑plans](../plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md) — 已完成（2026-08-03）；对应设计已被户型编辑器重构设计取代，待归档
 - WX-REPO-001 微信小程序独立仓库迁移plans — 已完成（2026-08-11），原文随小程序仓库迁移删除，通过 Git 历史追溯
 - [ASSET-MODEL-001 派生产物配置契约plans](../plans/2026-08-14-task-ASSET-MODEL-001-artifact-profile-contract-implementation-plan.md) — 已完成；设计模型自动派生 M0
 - [ASSET-MODEL-002 FBX/OBJ 源文件直传与加工任务plans](../plans/2026-08-14-task-ASSET-MODEL-002-fbx-source-ingestion-implementation-plan.md) — 已完成；设计模型自动派生 M1
@@ -107,3 +104,9 @@
 - 当供应链扩展文档与基础规格或当前代码实现存在差异时，应先在任务级plans中明确前置改造、影响范围和验证方式。
 - 当文档路径发生变化时，以 `docs/design/specs/` 下的文档作为当前实施依据。
 - 历史迁移副本不作为新的开发实施入口；如出现旧路径引用，应更新到本索引列出的权威路径。
+
+### 户型编辑器 M3 历史归档
+
+- [2026-07-28-floorplan-wall-editing-design](../../history/superseded-specs/2026-07-28-floorplan-wall-editing-design.md)（已取代，历史记录）
+- [2026-08-23-style-binding-context-propagation-design](../../history/superseded-specs/2026-08-23-style-binding-context-propagation-design.md)（已取代，历史记录）
+- [2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan](../../history/completed-plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md)（已取代，历史记录）

@@ -1,5 +1,7 @@
 # 统一物品类别与布局规则优化方案
 
+> 部分内容已由[户型编辑器重构方案](2026-10-05-floorplan-editor-rebuild-design.md)取代：旧布局求解、改墙、prepare、在线场景编译与旧相机页面在 M3 删除；资产治理、历史冻结渲染及无关内容仍保留。原文作为历史记录，不再作为被取代功能的实施入口。
+
 日期: 2026-09-07
 
 方案编号: SEM-LAYOUT
@@ -28,7 +30,7 @@
 
 修订 4 将已确认的运营设计纳入实施范围：统一名称与入口，高级关联保留原字段合同；系统推荐关系可用于录入查找，但查找条件与实际空间上下文严格隔离。本文“标准类别”是系统内置物品类别的技术简称，不是另一个可编辑业务维度。
 
-本方案沿用[设计资产运营管理设计](2026-08-02-design-asset-operations-management-design.md)的资产生命周期、权限和不可变版本要求，沿用[绑定解析上下文设计](2026-08-23-style-binding-context-propagation-design.md)的统一上下文及 prepare 快照机制。仅在类别识别、匹配兼容性、摆放和组合关系上细化或取代旧规则。
+本方案沿用[设计资产运营管理设计](2026-08-02-design-asset-operations-management-design.md)的资产生命周期、权限和不可变版本要求，沿用[绑定解析上下文设计](../../history/superseded-specs/2026-08-23-style-binding-context-propagation-design.md)的统一上下文及 prepare 快照机制。仅在类别识别、匹配兼容性、摆放和组合关系上细化或取代旧规则。
 
 [AI 唯一生产渲染链](2026-07-24-ai-only-production-rendering-design.md)保持不变。相机继续使用当前用户确认的同一相机合同；本方案不增加多视角、自动重选相机、PBR 在线链或新的计费规则。小程序源码以独立仓库 `wangjia-sh-app` 为准，不沿用旧规格中的本仓小程序路径。
 

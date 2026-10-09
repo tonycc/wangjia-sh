@@ -10,21 +10,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import models as db_models
 from app.db.base import Base
-from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
-from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.canonical import canonical_json
 from app.domains.scenes.service import (
     SceneSpecSnapshotNotFoundError,
     SceneSpecSnapshotService,
 )
 from app.domains.scenes.validation import SceneSpecValidationError
-from tests.domains.scenes.conftest import (
-    current_v2_contract,
-    current_v2_input,
-    rect_room,
-    rect_spatial_model,
-    sample_layout,
-)
+from tests.helpers.frozen_scene import frozen_scene, rehash
 
 
 @pytest.fixture
@@ -64,42 +56,16 @@ def structure_row(db_session: Session) -> db_models.StructureSnapshot:
     return row
 
 
-def _build_spec(structure_snapshot_id: str = "struct-1"):
-    room = rect_room()
-    inp = current_v2_input(
-        SceneSpecBuildInput(
-            structure_snapshot_id=structure_snapshot_id,
-            structure_hash="struct-hash-1",
-            spatial_model=rect_spatial_model(room=room),
-            target_room_id=room.id,
-            furniture_layout=sample_layout(room),
-            style_template_id="style-1",
-            style_template_code="modern_minimal",
-            style_prompt_config={"keywords": ["现代"]},
-        )
-    )
-    return build_scene_spec_v2(
-        inp,
-        input_contract=current_v2_contract(inp),
-        style_name="现代简约",
-        room_type="客厅",
-    )
+def _build_spec(structure_snapshot_id="struct-1"):
+    spec = frozen_scene()
+    spec.metadata.structure_snapshot_id = structure_snapshot_id
+    return rehash(spec)
 
 
-def _build_internal_v1(structure_snapshot_id: str = "struct-1"):
-    room = rect_room()
-    return build_scene_spec(
-        SceneSpecBuildInput(
-            structure_snapshot_id=structure_snapshot_id,
-            structure_hash="struct-hash-1",
-            spatial_model=rect_spatial_model(room=room),
-            target_room_id=room.id,
-            furniture_layout=sample_layout(room),
-            style_template_id="style-1",
-            style_template_code="modern_minimal",
-            style_prompt_config={"keywords": ["现代"]},
-        )
-    )
+def _build_internal_v1(structure_snapshot_id="struct-1"):
+    spec = frozen_scene("rect_room_current")
+    spec.metadata.structure_snapshot_id = structure_snapshot_id
+    return rehash(spec)
 
 
 def test_scene_spec_snapshots_table_has_no_updated_at(db_session: Session) -> None:

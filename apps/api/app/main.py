@@ -19,6 +19,7 @@ from app.core.storage import (
     normalize_storage_path,
 )
 from app.core.storage_signing import verify_storage_signature
+from app.db.schema_guard import require_current_structure_schema
 from app.db.session import SessionLocal
 from app.domains.admin.router import router as admin_router
 from app.domains.ai_models.router import router as ai_models_router
@@ -35,7 +36,6 @@ from app.domains.projects.router import router as projects_router
 from app.domains.quantity.router import router as quantity_router
 from app.domains.quotas.router import router as quotas_router
 from app.domains.rendering.router import router as rendering_router
-from app.domains.scene_compiler.router import router as scene_compiler_router
 from app.domains.styles.platform_router import router as platform_styles_router
 from app.domains.styles.router import router as styles_router
 from app.domains.styles.seed import seed_default_style_templates
@@ -47,6 +47,7 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     db = SessionLocal()
     try:
+        require_current_structure_schema(db)
         seed_identity(db, environment=settings.environment)
         seed_default_material_catalog(db)
         seed_default_style_templates(db)
@@ -166,7 +167,6 @@ def create_app() -> FastAPI:
     app.include_router(styles_router)
     app.include_router(platform_styles_router)
     app.include_router(rendering_router)
-    app.include_router(scene_compiler_router)
     app.include_router(quantity_router)
     app.include_router(projects_router)
     app.include_router(leads_router)

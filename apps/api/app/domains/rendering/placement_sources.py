@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.domains.design_assets.category_registry import MountingMode
-from app.domains.rendering.placement_rules import (
+from app.domains.rendering.placement_contract import (
     PlacementEvidence,
     PlacementResolutionError,
     validate_resolved_placement,
@@ -18,7 +18,7 @@ from app.domains.rendering.placement_rules import (
 )
 
 if TYPE_CHECKING:
-    from app.domains.rendering.furniture_layout import FurnitureItem
+    from app.domains.rendering.layout_model import FurnitureItem
 
 
 class _Facts(BaseModel):

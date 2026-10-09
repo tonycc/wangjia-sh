@@ -118,8 +118,6 @@ class Settings(BaseSettings):
     model_derivation_dispatch_interval_seconds: int = Field(default=60, ge=10, le=3600)
     model_derivation_dispatch_batch_size: int = Field(default=50, ge=1, le=500)
 
-    # P2-3：prepare 短期快照清理任务调度间隔（默认每小时）
-    binding_preparation_cleanup_interval_seconds: int = Field(default=3600, ge=300, le=86400)
     style_cover_gc_interval_seconds: int = Field(default=3600, ge=300, le=86400)
 
     # `.env` 中已移除的旧渲染变量不参与加载，显式传入的未知配置仍须报错。

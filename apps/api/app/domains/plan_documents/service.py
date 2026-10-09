@@ -122,10 +122,7 @@ class PlanDocumentService:
             if request.structure_snapshot_id is None:
                 fail(422, "snapshot_required")
             snapshot = self.db.get(StructureSnapshot, str(request.structure_snapshot_id))
-            if snapshot is None or (
-                snapshot.created_by_user_id is not None
-                and snapshot.created_by_user_id != self.user_id
-            ):
+            if snapshot is None:
                 fail(404, "not_found")
             floorplan = self.db.get(FloorPlanSnapshot, snapshot.floor_plan_snapshot_id)
             if floorplan is None or floorplan.source_plan_id != request.plan_id:

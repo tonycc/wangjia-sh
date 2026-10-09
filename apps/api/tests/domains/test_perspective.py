@@ -3,7 +3,7 @@ import math
 import pytest
 
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import (
     Camera,
     CameraObstacle,

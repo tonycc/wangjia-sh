@@ -36,9 +36,9 @@ from PIL import Image, ImageFilter, ImageOps
 from app.core.storage import Storage
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_maps import SpatialModel
-from app.domains.rendering.furniture_layout import FurnitureLayout
 from app.domains.rendering.glb_rasterizer import GeometryControlMaps
 from app.domains.rendering.instance_map import render_instance_map
+from app.domains.rendering.layout_model import FurnitureLayout
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.semantic_map import (
     SEMANTIC_PALETTE_VERSION,

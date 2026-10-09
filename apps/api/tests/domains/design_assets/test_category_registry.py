@@ -6,7 +6,6 @@ from app.domains.design_assets.category_registry import (
     CATEGORY_BY_CODE,
     CATEGORY_REGISTRY,
     LEGACY_CONTROLLED_CATEGORY_CODES,
-    LEGACY_FURNITURE_NAME_TO_CATEGORY,
     registry_codes,
     registry_seed_rows,
     validate_category_registry,
@@ -16,7 +15,6 @@ from app.domains.design_assets.semantic_categories import (
     GLOBAL_CATEGORY_SEED,
     LAYOUT_CATEGORIES,
 )
-from app.domains.rendering.furniture_layout import FURNITURE_CATALOG
 
 
 def test_registry_has_frozen_baseline_shape() -> None:
@@ -27,13 +25,6 @@ def test_registry_has_frozen_baseline_shape() -> None:
     assert CATEGORY_BY_CODE["wall_lamp"].placement_profile == "wall_mount"
     assert len(registry_seed_rows()) == len(CATEGORY_REGISTRY)
     assert all(row[2] == row[0] for row in registry_seed_rows())
-
-
-def test_existing_furniture_catalog_is_fully_mapped_for_audit() -> None:
-    catalog_names = {name for entries in FURNITURE_CATALOG.values() for name, _ in entries}
-
-    assert catalog_names
-    assert catalog_names <= LEGACY_FURNITURE_NAME_TO_CATEGORY.keys()
 
 
 def test_legacy_projection_is_explicit_and_rejects_drift() -> None:

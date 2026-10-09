@@ -48,7 +48,7 @@ from app.domains.rendering.control_bundle import (
     build_control_bundle,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.furniture_layout import (
+from app.domains.rendering.layout_model import (
     FurnitureItem,
     FurnitureLayout,
     layout_structure_hash,
@@ -228,11 +228,7 @@ def _v3_provenance(
     *,
     roles: tuple[str, ...] | None = None,
 ) -> dict[str, object]:
-    assets = [
-        asset
-        for asset in bundle.control_maps
-        if roles is None or asset.role in roles
-    ]
+    assets = [asset for asset in bundle.control_maps if roles is None or asset.role in roles]
     return {
         "control_maps_sent_schema_version": "control-maps-sent-v3",
         "control_maps_sent": [
@@ -292,9 +288,7 @@ def _seed_render_graph(
     缺失冻结数据场景。
     """
     if provenance is None:
-        sent_assets = [
-            asset for asset in bundle.control_maps if asset.role in sent_roles
-        ]
+        sent_assets = [asset for asset in bundle.control_maps if asset.role in sent_roles]
         provenance = {
             "generator": "q0-test-fixture",
             "control_maps_sent_schema_version": "control-maps-sent-v3",
@@ -316,9 +310,10 @@ def _seed_render_graph(
         else _renderer_config_snapshot()
     )
     config_hash = canonical_json_sha256(snapshot)
-    sent_assets = tuple(
-        asset for asset in bundle.control_maps if asset.role in sent_roles
-    ) or bundle.control_maps[:1]
+    sent_assets = (
+        tuple(asset for asset in bundle.control_maps if asset.role in sent_roles)
+        or bundle.control_maps[:1]
+    )
     input_hash = _derive_bundle_hash(
         scene_spec_hash=bundle.scene_spec_hash,
         camera_hash=bundle.camera_hash,
@@ -525,9 +520,9 @@ class TestConsistentReportPasses:
         assert report.report_type == REPORT_TYPE_DETERMINISTIC
         assert report.mode == MODE_SHADOW
         assert report.rule_versions == {"q0_reconciliation": "q0-reconciliation-v1"}
-        assert not [
-            issue for issue in report.issues if issue.severity == SEVERITY_ERROR
-        ], f"PASS 报告不得携带 error issue: {_issue_codes(report)}"
+        assert not [issue for issue in report.issues if issue.severity == SEVERITY_ERROR], (
+            f"PASS 报告不得携带 error issue: {_issue_codes(report)}"
+        )
 
     def test_input_hashes_block(self, db_session: Session) -> None:
         bundle = _build_bundle()
@@ -671,9 +666,7 @@ class TestInputHashReconciliation:
         """对照组:单图降级链路(留痕与重建同按 whitebox 子集)→ PASS。"""
         full_bundle = _build_bundle()
         sent_bundle = _sent_subset_bundle(full_bundle)
-        graph = _seed_render_graph(
-            db_session, bundle=full_bundle, sent_roles=("whitebox",)
-        )
+        graph = _seed_render_graph(db_session, bundle=full_bundle, sent_roles=("whitebox",))
 
         report = _evaluate(
             graph,
@@ -692,9 +685,7 @@ class TestInputHashReconciliation:
         """
         full_bundle = _build_bundle()
         sent_bundle = _sent_subset_bundle(full_bundle)
-        graph = _seed_render_graph(
-            db_session, bundle=full_bundle, sent_roles=("whitebox",)
-        )
+        graph = _seed_render_graph(db_session, bundle=full_bundle, sent_roles=("whitebox",))
         graph["attempt"].input_hash = "66" * 32
         graph["asset"].render_input_hash = "66" * 32
 
@@ -710,9 +701,7 @@ class TestInputHashReconciliation:
         assert issue.evidence["reconstructed_input_hash"] == sent_bundle.bundle_hash
         assert issue.evidence["sent_control_map_roles"] == ["whitebox"]
 
-    def test_single_image_blank_subset_hash_is_call_site_bug(
-        self, db_session: Session
-    ) -> None:
+    def test_single_image_blank_subset_hash_is_call_site_bug(self, db_session: Session) -> None:
         """P2-8 装配闸:裁剪 bundle 带置空 bundle_hash → 显式 FAIL(不回退全量包)。
 
         空 bundle_hash 会同时污染(a') 对账基准与报告 control_bundle_hash
@@ -725,9 +714,7 @@ class TestInputHashReconciliation:
             control_maps=full_bundle.control_maps[:1],
             bundle_hash="",
         )
-        graph = _seed_render_graph(
-            db_session, bundle=full_bundle, sent_roles=("whitebox",)
-        )
+        graph = _seed_render_graph(db_session, bundle=full_bundle, sent_roles=("whitebox",))
 
         report = _evaluate(
             graph,
@@ -768,9 +755,7 @@ class TestRendererConfigReconciliation:
         assert report.decision == DECISION_FAIL
         _issue(report, error_codes.QUALITY_INPUT_CONFIG_MISMATCH)
 
-    def test_expected_hash_mismatch_flags_call_site_bug(
-        self, db_session: Session
-    ) -> None:
+    def test_expected_hash_mismatch_flags_call_site_bug(self, db_session: Session) -> None:
         """worker 声明的期望 hash 与 job 快照重算不符 = 装配 bug,Q0 显式 FAIL。"""
         bundle = _build_bundle()
         graph = _seed_render_graph(db_session, bundle=bundle)
@@ -850,9 +835,7 @@ class TestControlMapReconciliation:
         assert issue.evidence["field"] == "role"
         assert issue.evidence["map_id"] == bundle.control_maps[0].map_id
 
-    def test_explicit_v1_schema_still_reconciles_by_role(
-        self, db_session: Session
-    ) -> None:
+    def test_explicit_v1_schema_still_reconciles_by_role(self, db_session: Session) -> None:
         bundle = _build_bundle()
         provenance = {
             "control_maps_sent_schema_version": "control-maps-sent-v1",
@@ -936,15 +919,11 @@ class TestControlMapReconciliation:
         assert len(appearance) == 2  # 两张同 role，map_id 不同
 
         # 完整留痕（按 map_id + order）→ PASS 控制图对账
-        graph = _seed_render_graph(
-            db_session, bundle=bundle, provenance=_v3_provenance(bundle)
-        )
+        graph = _seed_render_graph(db_session, bundle=bundle, provenance=_v3_provenance(bundle))
         report = _evaluate(graph, bundle=bundle)
         assert error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH not in _issue_codes(report)
 
-    def test_same_role_collapsed_provenance_detected(
-        self, db_session: Session
-    ) -> None:
+    def test_same_role_collapsed_provenance_detected(self, db_session: Session) -> None:
         """P1：留痕只报一张 appearance_ref（被折叠）→ 集合不一致 FAIL。"""
         import hashlib as _hl
 
@@ -992,9 +971,7 @@ class TestControlMapReconciliation:
         issue = _issue(report, error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH)
         assert issue.evidence["field"] == "map_id"
 
-    def test_swapped_appearance_ref_order_fails(
-        self, db_session: Session
-    ) -> None:
+    def test_swapped_appearance_ref_order_fails(self, db_session: Session) -> None:
         """交换两张 appearance_ref 的 order 仍集合相同，但图序错位 → FAIL。"""
         import hashlib as _hl
 
@@ -1103,9 +1080,7 @@ class TestFrozenInputHashConsistency:
     def test_layout_hash_mismatch(self, db_session: Session) -> None:
         bundle = _build_bundle()
         graph = _seed_render_graph(db_session, bundle=bundle)
-        drifted_bundle = _build_bundle(
-            layout_hash=layout_structure_hash({"tampered": True})
-        )
+        drifted_bundle = _build_bundle(layout_hash=layout_structure_hash({"tampered": True}))
 
         report = _evaluate(graph, bundle=drifted_bundle)
 
@@ -1207,9 +1182,7 @@ class TestLinkageReconciliation:
         issue = _issue(report, error_codes.QUALITY_INPUT_HASH_MISMATCH)
         assert issue.evidence["field"] == "attempt_scene_id"
 
-    def test_selected_asset_mismatch_is_warning_not_fail(
-        self, db_session: Session
-    ) -> None:
+    def test_selected_asset_mismatch_is_warning_not_fail(self, db_session: Session) -> None:
         """selected 指向被评测资产之外:重渲染中的合法中间态,warning 观察项。"""
         bundle = _build_bundle()
         graph = _seed_render_graph(db_session, bundle=bundle)
@@ -1272,9 +1245,7 @@ class TestMissingFrozenData:
         issue = _issue(report, error_codes.QUALITY_INPUT_PROVENANCE_MISSING)
         assert "asset.renderer_config_hash" in issue.evidence["missing_fields"]
 
-    def test_missing_provenance_skips_control_map_check(
-        self, db_session: Session
-    ) -> None:
+    def test_missing_provenance_skips_control_map_check(self, db_session: Session) -> None:
         """provenance 缺失:控制图对账无从谈起 → 缺失 issue,不得误判 mismatch。"""
         bundle = _build_bundle()
         graph = _seed_render_graph(db_session, bundle=bundle, provenance={})
@@ -1283,8 +1254,8 @@ class TestMissingFrozenData:
 
         assert report.decision == DECISION_FAIL
         issue = _issue(report, error_codes.QUALITY_INPUT_PROVENANCE_MISSING)
-        assert "asset.provenance_manifest_json.control_maps_sent" in (
-            issue.evidence["missing_fields"]
+        assert (
+            "asset.provenance_manifest_json.control_maps_sent" in (issue.evidence["missing_fields"])
         )
         assert error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH not in _issue_codes(report)
 
@@ -1350,17 +1321,13 @@ class TestSchemaVersionDrift:
         assert report.decision == DECISION_FAIL
         issue = _issue(report, error_codes.QUALITY_INPUT_SCHEMA_VERSION_DRIFT)
         assert issue.evidence["field"] == "control_bundle_schema_version"
-        assert issue.evidence["expected"] == sorted(
-            SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS
-        )
+        assert issue.evidence["expected"] == sorted(SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS)
 
     def test_quality_config_version_drift(self, db_session: Session) -> None:
         bundle = _build_bundle()
         snapshot = _renderer_config_snapshot()
         snapshot["quality"] = {**_quality_snapshot(), "config_version": "quality-v0"}
-        graph = _seed_render_graph(
-            db_session, bundle=bundle, renderer_config_snapshot=snapshot
-        )
+        graph = _seed_render_graph(db_session, bundle=bundle, renderer_config_snapshot=snapshot)
 
         report = _evaluate(graph, bundle=bundle)
 
@@ -1419,9 +1386,7 @@ class TestPreflightReplay:
         assert issue.decision == DECISION_PASS
         assert issue.evidence["failure_code"] == error_codes.CAPABILITY_PROTOCOL_UNKNOWN
 
-    def test_replay_short_circuits_structure_before_camera(
-        self, db_session: Session
-    ) -> None:
+    def test_replay_short_circuits_structure_before_camera(self, db_session: Session) -> None:
         """结构失败时相机错误不掩盖归因(run_preflight 短路语义,§6.2)。"""
         bundle = _build_bundle()
         graph = _seed_render_graph(db_session, bundle=bundle)
@@ -1463,9 +1428,7 @@ class TestPreflightReplay:
 
 
 class TestPurity:
-    def test_no_session_writes_and_orm_state_untouched(
-        self, db_session: Session
-    ) -> None:
+    def test_no_session_writes_and_orm_state_untouched(self, db_session: Session) -> None:
         bundle = _build_bundle()
         graph = _seed_render_graph(db_session, bundle=bundle)
         # 制造不一致:Q0 只许产出 issue,不得"顺手修"任何 ORM 字段。
@@ -1547,6 +1510,4 @@ class TestPersistenceRoundTrip:
 
         rebuilt = report_from_row(service.get_report(row.id, tenant_id=DEFAULT_TENANT_ID))
         assert compute_report_hash(rebuilt) == row.report_hash
-        assert _issue(rebuilt, error_codes.QUALITY_INPUT_HASH_MISMATCH).severity == (
-            SEVERITY_ERROR
-        )
+        assert _issue(rebuilt, error_codes.QUALITY_INPUT_HASH_MISMATCH).severity == (SEVERITY_ERROR)

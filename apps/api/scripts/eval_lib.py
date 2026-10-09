@@ -835,12 +835,12 @@ def _eval_renderer_snapshot(
         freeze_control_renderer_version,
         uses_geometry_control_maps,
     )
-    from app.domains.rendering.furniture_layout import (
+    from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
+    from app.domains.rendering.layout_model import (
         CATALOG_VERSION,
         RULESET_VERSION,
         SCHEMA_VERSION,
     )
-    from app.domains.rendering.glb_rasterizer import GEOMETRY_CONTROL_RECIPE_VERSION
     from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
     from app.domains.rendering.prompt import (
         RENDER_PROMPT_TEMPLATE_HASH,
@@ -909,9 +909,7 @@ def _seed_eval_job(
     control_map_style: str,
     render_mode: str,
 ) -> None:
-    from app.domains.rendering.binding_preparation import BindingPreparationService
     from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
-    from app.domains.scenes.freezing import freeze_job_scenes
 
     structure = db_models.StructureSnapshot(
         id=f"struct-{job_id}",
@@ -945,23 +943,47 @@ def _seed_eval_job(
         scenes.append(scene)
         session.add(scene)
     session.flush()
-    style = session.get(db_models.StyleTemplate, style_id)
-    assert style is not None
-    # BINDING-CONTEXT-001-C：freeze 需 prepare 持久化快照；评测先 prepare 再冻结
-    prep_snapshot, _ = BindingPreparationService(session).prepare(
-        user_id="eval",
-        tenant_id="eval",
-        structure_snapshot_id=structure.id,
-        style_template_id=style_id,
-        structure_room_ids=None,
-    )
-    session.flush()
-    freeze_job_scenes(
-        session,
-        job=job,
-        structure_snapshot=structure,
-        style_template=style,
-        scenes=scenes,
-        preparation_snapshot=prep_snapshot,
-    )
+    from app.domains.rendering.layout_model import layout_structure_hash
+    from app.domains.scenes.canonical import content_hash
+    from app.domains.scenes.schemas_v2 import SceneSpecV2
+    from app.domains.scenes.service import SceneSpecSnapshotService
+    from app.domains.scenes.validation import validate_scene_spec
+
+    frozen = fixture.get("frozen_scene_specs") or {}
+    expected_hash = layout_structure_hash(structure_snapshot_source(structure))
+    shared_contract = None
+    for scene in scenes:
+        payload = frozen.get(scene.structure_room_id)
+        if payload is None:
+            raise ValueError("评测夹具必须提供每个房间的 frozen_scene_specs；旧布局生成已退役")
+        spec = SceneSpecV2.model_validate(payload)
+        validate_scene_spec(spec)
+        if spec.metadata.structure_hash != expected_hash:
+            raise ValueError("冻结场景与评测夹具结构不一致")
+        camera = spec.presentation.viewport_contract
+        params = scene.camera_params
+        if (list(camera.camera_xy[0]) != params["eye"]
+                or list(camera.camera_xy[1]) != params["target"]
+                or camera.eye_mm.y != params["eye_height_mm"]
+                or camera.target_mm.y != params["target_height_mm"]
+                or camera.fov_horizontal_deg != params["fov_horizontal_deg"]):
+            raise ValueError("冻结场景与评测夹具相机不一致")
+        targets = [room.id for room in spec.structure.rooms if room.is_target]
+        if targets != [scene.structure_room_id]:
+            raise ValueError("冻结场景目标房间与评测夹具不一致")
+        contract = spec.metadata.input_contract
+        if shared_contract is not None and shared_contract != contract:
+            raise ValueError("同一评测任务的冻结输入配方不一致")
+        shared_contract = contract
+        if contract.control_map_style != control_map_style or contract.render_mode != render_mode:
+            raise ValueError("冻结场景配方与评测参数不一致")
+        # 仅重建临时数据库外键；几何、摆位、相机和冻结提示词保持原样。
+        spec.metadata.structure_snapshot_id = structure.id
+        spec.metadata.content_hash = content_hash(spec)
+        row = SceneSpecSnapshotService(session).create(tenant_id="eval", spec=spec)
+        scene.scene_spec_snapshot_id = row.id
+        snapshot = dict(job.renderer_config_snapshot_json)
+        snapshot["input_contract"] = contract.model_dump(mode="json")
+        snapshot["size_contract"] = contract.size_contract.model_dump(mode="json")
+        job.renderer_config_snapshot_json = snapshot
     session.commit()

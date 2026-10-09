@@ -31,7 +31,6 @@ dependencies = [
   "gunicorn>=22.0.0",
   "uvicorn[standard]>=0.30.6",
   "pypinyin>=0.54,<1",
-  "ortools>=9.15,<10",
   "shapely>=2.1,<3",
   # 产品导入(物料域 p1-ext-01):FastAPI UploadFile 需要 python-multipart
   # 解析 multipart/form-data;xlrd 负责解析交付清单使用的旧版 .xls 格式

@@ -21,23 +21,18 @@ from app.core.storage import StorageObject
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.ai_models.models import AiModelConfig
-from app.domains.floorplans.service import FloorPlanService
-from app.domains.quotas.service import QuotaService
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import QUALITY_CONFIG_V1
 from app.domains.rendering.schemas import (
     RenderJobStatus,
     RenderSceneStatus,
 )
-from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import (
     AiRenderAdapter,
     AiRenderRequest,
     AiRenderResult,
 )
 from app.integrations.ai_render.factory import RendererConfigError
-from app.integrations.kujiale.cache import KujialeCache
-from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers import tasks as worker_tasks
 
 TENANT = "tenant-frozen-a9"
@@ -138,50 +133,12 @@ class FakeRenderJobQueue:
         pass
 
 
-def create_render_job(
-    db_session: Session,
-    room_types: tuple[str, ...] = ("living_room",),
-) -> str:
-    """经 service 建单(A7 在建单事务内冻结配置),再替换成指定房间集。"""
+def create_render_job(db_session, room_types=("living_room",)):
+    from tests.helpers.rendering import seed_history_job
     user = db_models.User(id=f"user-a9-{uuid4()}", openid="openid-a9")
     db_session.add(user)
     db_session.commit()
-    service = RenderJobService(
-        db_session=db_session,
-        floorplan_service=FloorPlanService(
-            db_session=db_session,
-            adapter=MockKujialeAdapter(),
-            cache=KujialeCache(db_session),
-        ),
-        quota_service=QuotaService(db_session=db_session, daily_limit=10),
-        queue=FakeRenderJobQueue(),
-    )
-    from tests.domains.test_render_job_creation import prepared_create_request
-
-    request = prepared_create_request(
-        db_session, service, user.id, tenant_id=TENANT
-    )
-    job = service.create_render_job(
-        user.id,
-        request,
-        tenant_id=TENANT,
-    )
-    for scene in db_session.scalars(
-        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
-    ).all():
-        db_session.delete(scene)
-    db_session.flush()
-    for room_type in room_types:
-        db_session.add(
-            db_models.RenderScene(
-                id=str(uuid4()),
-                render_job_id=job.id,
-                room_type=room_type,
-                status=RenderSceneStatus.PENDING.value,
-            )
-        )
-    db_session.commit()
-    return job.id
+    return seed_history_job(db_session, user, tenant_id=TENANT, room_types=room_types).id
 
 
 class StubStorage:

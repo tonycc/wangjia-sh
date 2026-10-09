@@ -49,10 +49,6 @@ class User(TimestampMixin, Base):
     quota_entries: Mapped[list["DailyQuotaLedger"]] = relationship(back_populates="user")
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="user")
     consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="user")
-    created_structure_snapshots: Mapped[list["StructureSnapshot"]] = relationship(
-        back_populates="created_by_user",
-        foreign_keys="StructureSnapshot.created_by_user_id",
-    )
 
 
 class PlanDocumentRecord(TimestampMixin, Base):
@@ -130,21 +126,6 @@ class FloorPlanSnapshot(TimestampMixin, Base):
 
 class StructureSnapshot(TimestampMixin, Base):
     __tablename__ = "structure_snapshots"
-    __table_args__ = (
-        UniqueConstraint(
-            "created_by_user_id",
-            "edit_request_id",
-            name="uq_structure_snapshots_user_edit_request",
-        ),
-        Index(
-            "ix_structure_snapshots_source_structure_snapshot_id",
-            "source_structure_snapshot_id",
-        ),
-        Index(
-            "ix_structure_snapshots_created_by_user_id",
-            "created_by_user_id",
-        ),
-    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     floor_plan_snapshot_id: Mapped[str] = mapped_column(
@@ -156,74 +137,11 @@ class StructureSnapshot(TimestampMixin, Base):
     openings: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     element_mesh_summary: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     raw_snapshot_url: Mapped[str | None] = mapped_column(Text)
-    source_structure_snapshot_id: Mapped[str | None] = mapped_column(
-        ForeignKey("structure_snapshots.id"),
-        nullable=True,
-    )
-    created_by_user_id: Mapped[str | None] = mapped_column(
-        ForeignKey("users.id"),
-        nullable=True,
-    )
-    edit_revision: Mapped[int] = mapped_column(
-        Integer,
-        nullable=False,
-        default=0,
-        server_default="0",
-    )
-    edit_request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    edit_operations: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
 
     floor_plan_snapshot: Mapped[FloorPlanSnapshot] = relationship(
         back_populates="structure_snapshots"
     )
-    source_structure_snapshot: Mapped["StructureSnapshot | None"] = relationship(
-        back_populates="derived_structure_snapshots",
-        foreign_keys=[source_structure_snapshot_id],
-        remote_side="StructureSnapshot.id",
-    )
-    derived_structure_snapshots: Mapped[list["StructureSnapshot"]] = relationship(
-        back_populates="source_structure_snapshot",
-        foreign_keys=[source_structure_snapshot_id],
-    )
-    created_by_user: Mapped["User | None"] = relationship(
-        back_populates="created_structure_snapshots",
-        foreign_keys=[created_by_user_id],
-    )
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="structure_snapshot")
-
-
-class FurnitureLayoutOverride(TimestampMixin, Base):
-    """用户对某结构快照的家具摆位覆盖(LI-2)。
-
-    资源身份 = (tenant, user, structure_snapshot):一个用户对一个快照存一份布局。
-    overrides 存用户显式设定的家具(按 room_id 分组的 FurnitureItem dict),渲染/读取
-    时作 solve 的 fixed_items 做钉住重排。structure_hash 绑结构指纹——快照结构变更后
-    旧覆盖失效,需重新校验/迁移。layout_revision 手动乐观锁:写入需匹配当前版本。
-    """
-
-    __tablename__ = "furniture_layout_overrides"
-    __table_args__ = (
-        UniqueConstraint(
-            "tenant_id",
-            "user_id",
-            "structure_snapshot_id",
-            name="uq_furniture_layout_override_scope",
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(
-        String(64), nullable=False, default=DEFAULT_TENANT_ID
-    )
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
-    structure_snapshot_id: Mapped[str] = mapped_column(
-        ForeignKey("structure_snapshots.id"), nullable=False
-    )
-    structure_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    # 用户覆盖只对创建它的求解器目录/规则版本有效；升级后保留行但不再钉住旧布局。
-    solver_version: Mapped[str] = mapped_column(String(64), nullable=False, default="")
-    layout_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    overrides: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
 class StyleTemplate(TimestampMixin, Base):
@@ -351,53 +269,6 @@ class StyleReferenceAsset(TimestampMixin, Base):
         back_populates="style_reference_assets",
         foreign_keys=[style_template_id],
     )
-
-
-class RenderBindingPreparationSnapshot(TimestampMixin, Base):
-    """渲染绑定 prepare 短期快照（BINDING-CONTEXT-001-B，规格 §5.3）。
-
-    prepare 创建一份不可变快照：完整 slot 集、每 slot 内部 binding_result_hash、
-    整包 binding_set_hash 与过期时间。提交渲染只回传 binding_preparation_token，
-    服务端不重解析，仅校验快照。slot_bindings_json 只存 storage:// 句柄与内部 hash，
-    不存签名 URL。consumed_render_job_id 标记已被哪个任务消费（幂等）。
-    """
-
-    __tablename__ = "render_binding_preparation_snapshots"
-    __table_args__ = (
-        Index(
-            "ix_render_binding_prep_tenant",
-            "tenant_id",
-            "structure_snapshot_id",
-        ),
-        # P2-3：清理任务按 expires_at / updated_at 范围谓词批量扫描，需索引避免全表扫描。
-        # P2-1：consumed 谓词为范围条件 updated_at < cutoff，updated_at 置首列。
-        Index("ix_render_binding_prep_expires_at", "expires_at"),
-        Index(
-            "ix_render_binding_prep_consumed_updated",
-            "updated_at",
-            "consumed_render_job_id",
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    identity_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    structure_snapshot_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    structure_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    layout_revision: Mapped[int] = mapped_column(Integer, nullable=False)
-    solver_version: Mapped[str] = mapped_column(String(64), nullable=False)
-    style_template_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    style_kit_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    resolver_context_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    # [{slot_id, room_id, status, reason_code, design_asset_id,
-    #   design_asset_version_id, derivation_job_id, profile_hash,
-    #   asset_width_mm, asset_depth_mm, asset_height_mm, default_orientation_deg,
-    #   binding_result_hash, artifact_hashes{purpose/variant: hash}}]
-    slot_bindings_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
-    structure_room_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
-    binding_set_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    consumed_render_job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
 
 class AdminConfig(TimestampMixin, Base):
@@ -957,10 +828,4 @@ from app.domains.quantity.models import (  # noqa: E402, F401
     QuantityPart,
     QuantitySheet,
     QuantitySyncFailure,
-)
-
-# Scene compiler artifacts (COMPILER-001)
-from app.domains.scene_compiler.models import (  # noqa: E402, F401
-    CompiledSceneArtifact,
-    PreviewComputationCache,
 )

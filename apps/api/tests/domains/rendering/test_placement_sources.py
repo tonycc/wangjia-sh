@@ -4,12 +4,9 @@ import pytest
 from pydantic import ValidationError
 
 from app.domains.rendering.control_maps import SpatialModelBuilder
-from app.domains.rendering.furniture_layout import FurnitureItem
-from app.domains.rendering.placement_rules import (
-    PlacementEvidence,
+from app.domains.rendering.layout_model import FurnitureItem
+from app.domains.rendering.placement_contract import (
     PlacementResolutionError,
-    resolve_item_placement,
-    resolve_placement_contract,
 )
 from app.domains.rendering.placement_sources import (
     placement_evidence_from_sources,
@@ -115,17 +112,14 @@ def test_model_source_rejects_malformed_or_scene_facts(changes):
 def test_explicit_wall_facts_resolve_without_inventing_floor_support():
     evidence = _compose()
     assert evidence.floor_support_available is False
-    contract = resolve_placement_contract("wall_lamp", height_mm=200, evidence=evidence)
-    assert contract.base_elevation_mm == 1400
-    assert contract.mounting_mode == "wall"
+    assert evidence.mounting_mode == "wall"
+    assert evidence.wall_mount_elevation_mm == 1400
 
 
 @pytest.mark.parametrize("wall_support", [False, None])
 def test_negative_or_unknown_site_support_is_not_overridden(wall_support):
     evidence = _compose(scene_document=_scene_document(wall_support_available=wall_support))
-    with pytest.raises(PlacementResolutionError) as error:
-        resolve_placement_contract("wall_lamp", height_mm=200, evidence=evidence)
-    assert error.value.code == "wall_support_missing"
+    assert evidence.wall_support_available is (wall_support is True)
 
 
 @pytest.mark.parametrize(
@@ -201,28 +195,28 @@ def test_source_projection_is_immutable_and_hash_tracks_content_and_origin():
 
 
 def test_tabletop_height_comes_only_from_resolved_runtime_support():
-    support = resolve_item_placement(
-        FurnitureItem(
-            slot_id="desk",
-            name="书桌",
-            required_category="desk",
-            role="desk",
-            x_mm=1000,
-            y_mm=1000,
-            width_mm=1200,
-            depth_mm=600,
-            height_mm=750,
-            orientation_deg=0,
-        ),
-        PlacementEvidence(confirmed_conditions=frozenset({"user_clearance", "passage_clearance"})),
+    support = FurnitureItem(
+        slot_id="desk",
+        name="书桌",
+        required_category="desk",
+        role="desk",
+        x_mm=1000,
+        y_mm=1000,
+        width_mm=1200,
+        depth_mm=600,
+        height_mm=750,
+        orientation_deg=0,
+        mounting_mode="floor",
+        base_elevation_mm=0,
+        placement_profile="floor_table",
+        placement_rule_version="semantic-layout-placement-rules-v1",
     )
     kwargs = {
         "model_document": _model_document(mounting_mode="tabletop"),
         "scene_document": _scene_document(support_slot_id="desk"),
     }
     evidence = _compose(**kwargs, support=support)
-    contract = resolve_placement_contract("table_lamp", height_mm=200, evidence=evidence)
-    assert contract.base_elevation_mm == 750
+    assert evidence.support_top_elevation_mm == 750
     for invalid in [None, replace(support, slot_id="other"), replace(support, mounting_mode=None)]:
         with pytest.raises(PlacementResolutionError):
             _compose(**kwargs, support=invalid)

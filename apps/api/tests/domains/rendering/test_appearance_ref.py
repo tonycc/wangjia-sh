@@ -20,12 +20,12 @@ from app.domains.rendering.control_bundle import (
     build_control_bundle,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.glb_rasterizer import (
     GEOMETRY_CONTROL_RECIPE_VERSION,
     GeometryControlMaps,
 )
 from app.domains.rendering.instance_map import render_instance_map
+from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.materialized_input import source_from_parameters
 from app.domains.rendering.prompt import (
     RenderPromptBuilder,

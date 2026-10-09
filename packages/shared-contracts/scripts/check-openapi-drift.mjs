@@ -1,134 +1,28 @@
-import fs from "node:fs";
-import path from "node:path";
+// M3：改墙合同已退役；直接核对当前后端 OpenAPI 与生成类型，防止检查退化为空操作。
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import ts from "typescript";
-
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const packageRoot = path.resolve(scriptDir, "..");
-const wallEditingPath = path.join(packageRoot, "src", "wall-editing.ts");
-const openapiPath = path.resolve(packageRoot, "..", "api-client", "openapi.json");
-
-function readJson(filePath) {
-  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const schema = join(root, "packages/api-client/openapi.json");
+const actual = execFileSync("uv", ["run", "python", "-c",
+  "import json; from app.main import app; print(json.dumps(app.openapi(), ensure_ascii=False))"],
+  { cwd: join(root, "apps/api"), encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+assert.deepEqual(JSON.parse(readFileSync(schema, "utf8")), JSON.parse(actual),
+  "后端 OpenAPI 已变化，请重新导出契约");
+const temporary = mkdtempSync(join(tmpdir(), "openapi-drift-"));
+try {
+  const generated = join(temporary, "schema.d.ts");
+  execFileSync("npm",
+    ["exec", "--offline", "--workspace", "packages/api-client", "--",
+      "openapi-typescript", schema, "-o", generated], { cwd: root, stdio: "pipe" });
+  assert.equal(readFileSync(generated, "utf8"),
+    readFileSync(join(root, "packages/api-client/src/generated/schema.d.ts"), "utf8"),
+    "生成类型与 OpenAPI 不一致，请重新生成");
+} finally {
+  rmSync(temporary, { recursive: true, force: true });
 }
-
-function unwrapExpression(expression) {
-  if (ts.isAsExpression(expression) || ts.isSatisfiesExpression(expression)) {
-    return unwrapExpression(expression.expression);
-  }
-  return expression;
-}
-
-function extractStringArrayConst(sourcePath, exportName) {
-  const sourceText = fs.readFileSync(sourcePath, "utf8");
-  const sourceFile = ts.createSourceFile(
-    sourcePath,
-    sourceText,
-    ts.ScriptTarget.ES2022,
-    true,
-    ts.ScriptKind.TS,
-  );
-
-  for (const statement of sourceFile.statements) {
-    if (!ts.isVariableStatement(statement)) {
-      continue;
-    }
-    for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== exportName) {
-        continue;
-      }
-      if (!declaration.initializer) {
-        throw new Error(`${exportName} has no initializer`);
-      }
-      const initializer = unwrapExpression(declaration.initializer);
-      if (!ts.isArrayLiteralExpression(initializer)) {
-        throw new Error(`${exportName} must be a string literal array`);
-      }
-      return initializer.elements.map((element) => {
-        if (!ts.isStringLiteral(element)) {
-          throw new Error(`${exportName} must contain only string literals`);
-        }
-        return element.text;
-      });
-    }
-  }
-
-  throw new Error(`Cannot find exported const ${exportName} in ${sourcePath}`);
-}
-
-function getOpenApiEnum(openapi, schemaName) {
-  const schema = openapi.components?.schemas?.[schemaName];
-  if (!schema || !Array.isArray(schema.enum)) {
-    throw new Error(`OpenAPI schema ${schemaName} must define an enum`);
-  }
-  return schema.enum;
-}
-
-function assertSubset({ sourceName, sourceValues, targetName, targetValues }) {
-  const targetSet = new Set(targetValues);
-  const missing = sourceValues.filter((value) => !targetSet.has(value));
-  if (missing.length > 0) {
-    throw new Error(
-      `${sourceName} contains values not present in ${targetName}: ${missing.join(", ")}`,
-    );
-  }
-}
-
-function assertSameValues({ sourceName, sourceValues, targetName, targetValues }) {
-  assertSubset({ sourceName, sourceValues, targetName, targetValues });
-  assertSubset({
-    sourceName: targetName,
-    sourceValues: targetValues,
-    targetName: sourceName,
-    targetValues: sourceValues,
-  });
-}
-
-const openapi = readJson(openapiPath);
-// 风格 code 已放开为自由字符串（见 style-codes.ts），不再与 OpenAPI 枚举做漂移校验。
-const wallEditOperationTypes = extractStringArrayConst(
-  wallEditingPath,
-  "WALL_EDIT_OPERATION_TYPES",
-);
-const wallEditBlockedReasons = extractStringArrayConst(
-  wallEditingPath,
-  "WALL_EDIT_BLOCKED_REASONS",
-);
-const wallEditErrorCodes = extractStringArrayConst(
-  wallEditingPath,
-  "WALL_EDIT_ERROR_CODES",
-);
-const openapiWallEditErrorCodes = getOpenApiEnum(openapi, "WallEditErrorCode");
-const openapiWallEditOperationTypes = getOpenApiEnum(openapi, "WallEditOperationType");
-const openapiWallEditBlockedReasons = getOpenApiEnum(openapi, "WallEditBlockedReason");
-
-assertSameValues({
-  sourceName: "WALL_EDIT_OPERATION_TYPES",
-  sourceValues: wallEditOperationTypes,
-  targetName: "OpenAPI WallEditOperationType",
-  targetValues: openapiWallEditOperationTypes,
-});
-
-assertSameValues({
-  sourceName: "WALL_EDIT_BLOCKED_REASONS",
-  sourceValues: wallEditBlockedReasons,
-  targetName: "OpenAPI WallEditBlockedReason",
-  targetValues: openapiWallEditBlockedReasons,
-});
-
-assertSubset({
-  sourceName: "WALL_EDIT_BLOCKED_REASONS",
-  sourceValues: wallEditBlockedReasons,
-  targetName: "OpenAPI WallEditErrorCode",
-  targetValues: openapiWallEditErrorCodes,
-});
-
-assertSameValues({
-  sourceName: "WALL_EDIT_ERROR_CODES",
-  sourceValues: wallEditErrorCodes,
-  targetName: "OpenAPI WallEditErrorCode",
-  targetValues: openapiWallEditErrorCodes,
-});
-
-console.log("shared-contracts OpenAPI drift check passed");
+console.log("OpenAPI 与生成类型漂移检查通过");

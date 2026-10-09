@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domains.rendering.control_maps import RoomGeometry, SpatialModel
-from app.domains.rendering.furniture_layout import FurnitureLayout
+from app.domains.rendering.layout_model import FurnitureLayout
 from app.domains.rendering.perspective import (
     CameraPlacementError,
     CameraXY,

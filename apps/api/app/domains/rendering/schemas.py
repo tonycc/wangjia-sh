@@ -2,10 +2,9 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.domains.floorplans.schemas import (
-    DiningIdentityFields,
     FloorPlanSnapshot,
     StructureSnapshot,
 )
@@ -53,119 +52,6 @@ class StructuredErrorResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     detail: StructuredErrorDetail
-
-
-class LayoutSolverErrorDetail(StructuredErrorDetail):
-    """CP-SAT/Shapely 布局失败的统一公开契约。"""
-
-    room_id: str | None
-    retryable: bool
-
-
-class LayoutSolverErrorResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    detail: LayoutSolverErrorDetail
-
-
-class RenderRoomNameOverride(BaseModel):
-    room_id: str = Field(min_length=1, max_length=128)
-    name: str = Field(min_length=1, max_length=64)
-
-
-class RoomCameraOverride(BaseModel):
-    """用户逐房选择的完整相机；平面坐标为世界毫米。"""
-
-    room_id: str = Field(min_length=1, max_length=128)
-    eye_x_mm: float
-    eye_y_mm: float
-    target_x_mm: float
-    target_y_mm: float
-    eye_height_mm: float = Field(ge=1200, le=2300)
-    target_height_mm: float = Field(ge=300, le=1800)
-    fov_horizontal_deg: float = Field(ge=50, le=74)
-    @model_validator(mode="after")
-    def validate_heights(self) -> "RoomCameraOverride":
-        if self.target_height_mm > self.eye_height_mm:
-            raise ValueError("target_height_mm must not exceed eye_height_mm")
-        return self
-
-
-class PrepareRenderRequest(BaseModel):
-    """渲染绑定 prepare（BINDING-CONTEXT-001-B，规格 §5）。
-
-    结构快照由路径参数提供（权威）；body 只携带风格与房间范围。
-    """
-
-    style_template_id: str
-    # 逐空间渲染:None=整户所有房间；非空=只 prepare 这些 structure_room_id。
-    structure_room_ids: list[str] | None = None
-
-    @model_validator(mode="after")
-    def validate_unique_room_ids(self) -> "PrepareRenderRequest":
-        # P2-6：去空白 + 重复校验，与 CreateRenderJobRequest 一致
-        selected = [
-            room_id.strip()
-            for room_id in (self.structure_room_ids or [])
-            if room_id.strip()
-        ]
-        if len(selected) != len(set(selected)):
-            raise ValueError("structure_room_ids must not contain duplicates")
-        return self
-
-
-class PrepareSlotBinding(DiningIdentityFields):
-    """prepare 返回的公开 slot 绑定（只含展示字段与签名预览 URL；不含内部 hash）。"""
-
-    slot_id: str
-    room_id: str
-    status: str
-    reason_code: str | None = None
-    design_asset_id: str | None = None
-    design_asset_code: str | None = None
-    # 资产模型默认朝向偏移；客户端加载 preview_lod 时与 layout orientation 叠加。
-    default_orientation_deg: float = 0.0
-    # 客户端安全的签名预览 LOD（mesh 视图）；无产物/未解析为 None。不含内部 hash/path。
-    preview_lod_url: str | None = None
-
-
-class PrepareRenderResponse(BaseModel):
-    binding_preparation_token: str
-    expires_at: str
-    # prepare 实际解析出的渲染上下文（供小程序绑定/展示，避免再回查）。
-    structure_snapshot_id: str
-    layout_revision: int
-    style_template_id: str
-    slot_bindings: list[PrepareSlotBinding] = Field(default_factory=list)
-
-
-class CreateRenderJobRequest(BaseModel):
-    plan_id: str
-    style_template_id: str
-    room_name_overrides: list[RenderRoomNameOverride] = Field(default_factory=list)
-    # 逐空间渲染:None=整户所有房间；非空=只渲这些 structure_room_id。
-    structure_room_ids: list[str] | None = None
-    # 所见即所得机位：每个待渲房间必须提交完整用户相机。
-    room_cameras: list[RoomCameraOverride] = Field(default_factory=list)
-    # 绑定布局确认页快照:有值时出图必须用该结构快照(含家具覆盖),禁止静默取最新快照
-    structure_snapshot_id: str | None = None
-    # BINDING-CONTEXT-001-C：prepare 下发的单个 binding-set token（必填，R2 干净切换）。
-    # 服务端装载持久化 prepare 快照冻结，不存在 None 重解析或逐 slot asset_bindings 提交。
-    binding_preparation_token: str
-
-    @model_validator(mode="after")
-    def validate_unique_room_inputs(self) -> "CreateRenderJobRequest":
-        selected = [
-            room_id.strip()
-            for room_id in (self.structure_room_ids or [])
-            if room_id.strip()
-        ]
-        if len(selected) != len(set(selected)):
-            raise ValueError("structure_room_ids must not contain duplicates")
-        camera_room_ids = [camera.room_id.strip() for camera in self.room_cameras]
-        if len(camera_room_ids) != len(set(camera_room_ids)):
-            raise ValueError("room_cameras must not contain duplicate room_id values")
-        return self
 
 
 class RenderAsset(BaseModel):

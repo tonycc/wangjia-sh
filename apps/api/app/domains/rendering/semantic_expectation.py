@@ -18,8 +18,8 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
     select_target_room,
 )
-from app.domains.rendering.furniture_layout import FurnitureLayout
 from app.domains.rendering.instance_map import InstanceMapResult
+from app.domains.rendering.layout_model import FurnitureLayout
 from app.domains.rendering.perspective import (
     Camera,
     CameraXY,

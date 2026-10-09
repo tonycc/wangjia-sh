@@ -73,24 +73,9 @@ def build_service(db_session: Session) -> tuple[RenderJobService, FakeRenderJobQ
     return service, queue
 
 
-def create_render_job(
-    db_session: Session,
-    service: RenderJobService,
-    user: db_models.User,
-) -> db_models.RenderJob:
-    from tests.domains.test_render_job_creation import prepared_create_request
-
-    request = prepared_create_request(
-        db_session, service, user.id, tenant_id=DEFAULT_TENANT_ID
-    )
-    created = service.create_render_job(
-        user.id,
-        request,
-        tenant_id=DEFAULT_TENANT_ID,
-    )
-    job = db_session.get(db_models.RenderJob, created.id)
-    assert job is not None
-    return job
+def create_render_job(db_session, service, user):
+    from tests.helpers.rendering import seed_history_job
+    return seed_history_job(db_session, user, tenant_id=DEFAULT_TENANT_ID)
 
 
 def mark_job_partial_ready_with_one_failed_scene(

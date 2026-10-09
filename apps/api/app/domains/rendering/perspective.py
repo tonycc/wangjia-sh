@@ -13,7 +13,7 @@ from app.domains.rendering.control_maps import (
     opening_height_range_m,
     select_target_room,
 )
-from app.domains.rendering.placement_rules import vertical_interval_mm
+from app.domains.rendering.placement_contract import vertical_interval_mm
 from app.domains.rendering.room_openings import (
     distance_to_boundary,
     openings_for_room,
@@ -21,7 +21,7 @@ from app.domains.rendering.room_openings import (
 )
 
 if TYPE_CHECKING:
-    from app.domains.rendering.furniture_layout import FurnitureLayout
+    from app.domains.rendering.layout_model import FurnitureLayout
 
 # 相机内点采样(OPT1-12):bbox 上固定网格,取到边界最深的内点。固定分辨率保证
 # 同房间恒同相机——正式 L1 基线可复现的前提(随代码版本冻结,不进 settings)。

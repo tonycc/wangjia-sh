@@ -1583,10 +1583,10 @@ uv run alembic revision --autogenerate -m "create core tables"
 状态: 已完成（2026-08-03）
 
 任务级plans:
-[W9.6 户型墙体编辑plans](2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md)
+[W9.6 户型墙体编辑plans](../../history/completed-plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md)
 
 设计文档:
-[户型确认页墙体编辑设计](../specs/2026-07-28-floorplan-wall-editing-design.md)
+[户型确认页墙体编辑设计](../../history/superseded-specs/2026-07-28-floorplan-wall-editing-design.md)
 
 目标: 在确认户型页为符合条件的室内直墙增加移动和删除能力，并通过派生结构快照保证
 房间、墙体、门窗、2D、3D、布局、机位和渲染主链路使用同一份编辑结果。
@@ -2087,7 +2087,7 @@ glTF（与派生 byte_size 一致）。后端全量 `2342 passed`、Ruff、OpenA
 
 权威规格：
 
-- [绑定解析上下文与渲染 token 身份贯通设计](../specs/2026-08-23-style-binding-context-propagation-design.md)
+- [绑定解析上下文与渲染 token 身份贯通设计](../../history/superseded-specs/2026-08-23-style-binding-context-propagation-design.md)
 - [风格模板全局封面资产与平台治理设计](../specs/2026-08-23-style-cover-global-asset-design.md)
 
 总plans：

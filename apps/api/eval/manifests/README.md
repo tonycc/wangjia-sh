@@ -71,3 +71,7 @@ expected_issue_code / content_sha256):线框全图、线框局部、过曝、欠
 生成器确定性产出,写 git-ignore 的 `../negatives/runs/`——仓库只存清单与
 hash(§6.4)。expected_issue_code 全部引用 `error_codes` 稳定常量,供 B1.8
 统计规则命中率(误杀/漏检)作 ground truth。
+
+## M3 冻结输入要求
+
+离线渲染评测不再调用旧布局求解、prepare 或 SceneSpec 构建器。夹具必须通过 `frozen_scene_specs` 按房间 ID 提供完整、哈希有效的 SceneSpec V2；缺少时明确失败，不做自动生成回退。`../fixtures/sample-convex-01.json` 是可离线回放的脱敏样本；仅含几何的旧 corpus 需要补充冻结输入后再渲染。
