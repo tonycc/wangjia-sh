@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.db import models as db_models
@@ -70,34 +74,17 @@ class KujialeCache:
     def save_communities(
         self, communities: list[FloorPlanCommunitySearchResult]
     ) -> None:
+        insert = pg_insert if self._db.get_bind().dialect.name == "postgresql" else sqlite_insert
         for c in communities:
-            existing = self._db.scalars(
-                select(db_models.KujialeCommunity).where(
-                    db_models.KujialeCommunity.community_id == c.community_id
-                )
-            ).first()
-            if existing:
-                existing.name = c.name
-                existing.province_id = c.province_id
-                existing.province_name = c.province_name
-                existing.city_id = c.city_id
-                existing.city_name = c.city_name
-                existing.region_id = c.region_id
-                existing.region_name = c.region_name
-            else:
-                self._db.add(
-                    db_models.KujialeCommunity(
-                        community_id=c.community_id,
-                        name=c.name,
-                        province_id=c.province_id,
-                        province_name=c.province_name,
-                        city_id=c.city_id,
-                        city_name=c.city_name,
-                        region_id=c.region_id,
-                        region_name=c.region_name,
-                    )
-                )
+            values = c.model_dump()
+            statement = insert(db_models.KujialeCommunity).values(**values)
+            self._db.execute(statement.on_conflict_do_update(
+                index_elements=["community_id"],
+                set_={**{k: v for k, v in values.items() if k != "community_id"},
+                      "updated_at": datetime.now(UTC)},
+            ))
         self._db.flush()
+        self._db.expire_all()
 
     # ------------------------------------------------------------------
     # Floorplans
@@ -160,36 +147,22 @@ class KujialeCache:
         return community_id if known else None
 
     def save_floorplans(self, floorplans: list[KujialeFloorPlan]) -> None:
+        insert = pg_insert if self._db.get_bind().dialect.name == "postgresql" else sqlite_insert
         for fp in floorplans:
             safe_community_id = self._known_community_id(fp.community_id)
-            existing = self._db.scalars(
-                select(db_models.KujialeFloorplan).where(
-                    db_models.KujialeFloorplan.plan_id == fp.plan_id
-                )
-            ).first()
-            if existing:
-                existing.name = fp.name
-                existing.area_square_meters = fp.area_square_meters
-                existing.room_summary = fp.room_summary
-                existing.thumbnail_url = fp.thumbnail_url
-                existing.province = fp.province
-                existing.city = fp.city
-                if safe_community_id:
-                    existing.community_id = safe_community_id
-            else:
-                self._db.add(
-                    db_models.KujialeFloorplan(
-                        plan_id=fp.plan_id,
-                        community_id=safe_community_id,
-                        name=fp.name,
-                        area_square_meters=fp.area_square_meters,
-                        room_summary=fp.room_summary,
-                        thumbnail_url=fp.thumbnail_url,
-                        province=fp.province,
-                        city=fp.city,
-                    )
-                )
+            values = {"plan_id": fp.plan_id, "community_id": safe_community_id,
+                      "name": fp.name, "area_square_meters": fp.area_square_meters,
+                      "room_summary": fp.room_summary, "thumbnail_url": fp.thumbnail_url,
+                      "province": fp.province, "city": fp.city}
+            update = {k: v for k, v in values.items() if k != "plan_id"}
+            if not safe_community_id:
+                update.pop("community_id")
+            statement = insert(db_models.KujialeFloorplan).values(**values)
+            self._db.execute(statement.on_conflict_do_update(
+                index_elements=["plan_id"], set_={**update, "updated_at": datetime.now(UTC)},
+            ))
         self._db.flush()
+        self._db.expire_all()
 
     # ------------------------------------------------------------------
     # Design ID
@@ -204,23 +177,16 @@ class KujialeCache:
         return row.design_id if row else None
 
     def save_design_id(self, plan_id: str, design_id: str) -> None:
-        row = self._db.scalars(
-            select(db_models.KujialeFloorplan).where(
-                db_models.KujialeFloorplan.plan_id == plan_id
-            )
-        ).first()
-        if row:
-            row.design_id = design_id
-        else:
-            self._db.add(
-                db_models.KujialeFloorplan(
-                    plan_id=plan_id,
-                    name="",
-                    area_square_meters=0,
-                    design_id=design_id,
-                )
-            )
+        insert = pg_insert if self._db.get_bind().dialect.name == "postgresql" else sqlite_insert
+        statement = insert(db_models.KujialeFloorplan).values(
+            plan_id=plan_id, name="", area_square_meters=0, design_id=design_id,
+        )
+        self._db.execute(statement.on_conflict_do_update(
+            index_elements=["plan_id"],
+            set_={"design_id": design_id, "updated_at": datetime.now(UTC)},
+        ))
         self._db.flush()
+        self._db.expire_all()
 
     # ------------------------------------------------------------------
     # Structure
@@ -232,7 +198,7 @@ class KujialeCache:
                 db_models.KujialeStructure.plan_id == plan_id
             )
         ).first()
-        if not row:
+        if not row or row.updated_at.replace(tzinfo=UTC) < datetime.now(UTC) - timedelta(hours=24):
             return None
         return KujialeStructureMesh(
             plan_id=plan_id,
@@ -249,6 +215,7 @@ class KujialeCache:
             )
         ).first()
         if existing:
+            existing.updated_at = datetime.now(UTC)
             existing.rooms = mesh.roomInfoList
             existing.walls = mesh.wallProfile
             existing.openings = mesh.holeInfoList

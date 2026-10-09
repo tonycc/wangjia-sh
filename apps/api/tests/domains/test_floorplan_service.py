@@ -180,7 +180,7 @@ def test_create_snapshots_raises_when_mesh_unavailable(
     service = FloorPlanService(
         db_session=db_session, adapter=AdapterThatRaisesOnMesh(), cache=KujialeCache(db_session)
     )
-    with pytest.raises(StructureResolutionError, match="无法获取户型"):
+    with pytest.raises(StructureResolutionError, match="无法获取有效户型结构"):
         service.create_snapshots("missing-mesh")
 
 
@@ -375,3 +375,68 @@ def test_search_floorplans_returns_paginated_page(db_session: Session) -> None:
     assert len(first_page.items) == 20
     assert second_page.total == 25
     assert len(second_page.items) == 5
+
+
+@pytest.mark.parametrize("bad", ["empty", "invalid_contour", "invalid_wall"])
+def test_invalid_structure_is_not_cached_and_retry_recovers(db_session, bad):
+    from app.integrations.kujiale.schemas import KujialeStructureMesh
+    adapter = MockKujialeAdapter()
+    valid = adapter.get_structure_mesh("kjl-sz-sunshine-a2")
+    invalid = KujialeStructureMesh(plan_id="bad") if bad == "empty" else valid.model_copy(deep=True)
+    if bad == "invalid_contour":
+        invalid.roomInfoList[0]["roomContour"] = {"curves": []}
+    if bad == "invalid_wall":
+        invalid.wallProfile[0]["thickness"] = -10
+    adapter.get_structure_mesh = lambda _: invalid
+    service = FloorPlanService(db_session, adapter, KujialeCache(db_session))
+    with pytest.raises(StructureResolutionError):
+        service.create_snapshots("kjl-sz-sunshine-a2")
+    assert service.cache.get_structure("kjl-sz-sunshine-a2") is None
+    assert db_session.scalar(select(func.count()).select_from(db_models.StructureSnapshot)) == 0
+    adapter.get_structure_mesh = lambda _: valid
+    assert service.create_snapshots("kjl-sz-sunshine-a2").structure_snapshot.rooms
+
+
+def test_empty_old_cache_and_expired_cache_are_refreshed(db_session):
+    from datetime import UTC, datetime, timedelta
+
+    from app.integrations.kujiale.schemas import KujialeStructureMesh
+    adapter = MockKujialeAdapter()
+    service = FloorPlanService(db_session, adapter, KujialeCache(db_session))
+    plan = "kjl-sz-sunshine-a2"
+    service.cache.save_structure(plan, KujialeStructureMesh(plan_id=plan))
+    service.create_snapshots(plan)
+    row = db_session.scalar(select(db_models.KujialeStructure))
+    row.updated_at = datetime.now(UTC) - timedelta(days=2)
+    db_session.flush()
+    assert service.cache.get_structure(plan) is None
+    valid = adapter.get_structure_mesh(plan)
+    calls = []
+    adapter.get_structure_mesh = lambda design: calls.append(design) or valid
+    service.create_snapshots(plan)
+    assert len(calls) == 1
+    assert service.cache.get_structure(plan) is not None
+
+
+def test_empty_metadata_cannot_create_degraded_snapshot(db_session):
+    from app.domains.floorplans.schemas import CreateSnapshotRequest
+    adapter = MockKujialeAdapter()
+    def missing(_):
+        raise KeyError("missing")
+    adapter.get_floorplan = missing
+    service = FloorPlanService(db_session, adapter, KujialeCache(db_session))
+    with pytest.raises(StructureResolutionError, match="摘要不完整"):
+        service.create_snapshots("kjl-sz-sunshine-a2", CreateSnapshotRequest())
+    assert db_session.scalar(select(func.count()).select_from(db_models.FloorPlanSnapshot)) == 0
+
+
+def test_existing_design_failure_does_not_create_another_design(db_session):
+    adapter = MockKujialeAdapter()
+    service = FloorPlanService(db_session, adapter, KujialeCache(db_session))
+    service.cache.save_design_id("kjl-sz-sunshine-a2", "existing")
+    def fail(_):
+        raise RuntimeError("transient")
+    adapter.get_structure_mesh = fail
+    adapter.create_design = lambda _: pytest.fail("不能因临时错误重复创建供应商方案")
+    with pytest.raises(StructureResolutionError):
+        service.create_snapshots("kjl-sz-sunshine-a2")

@@ -43,6 +43,7 @@ def client() -> Generator[TestClient, None, None]:
 def test_search_floorplans_route_returns_stable_mock_results(client: TestClient) -> None:
     response = client.get(
         "/api/v1/floorplans/search",
+        headers=consumer_auth_headers(),
         params={"city": "深圳", "community": "阳光花园"},
     )
 
@@ -58,6 +59,7 @@ def test_search_floorplans_route_returns_stable_mock_results(client: TestClient)
 def test_search_floorplans_route_supports_area_id_keyword(client: TestClient) -> None:
     response = client.get(
         "/api/v1/floorplans/search",
+        headers=consumer_auth_headers(),
         params={"area_id": 440300, "keyword": "阳光"},
     )
 
@@ -107,7 +109,7 @@ def test_get_structure_snapshot_route_requires_auth(client: TestClient) -> None:
 
 
 def test_list_floorplan_areas_route_returns_mock_catalog(client: TestClient) -> None:
-    response = client.get("/api/v1/floorplans/areas")
+    response = client.get("/api/v1/floorplans/areas", headers=consumer_auth_headers())
     assert response.status_code == 200
     assert response.json()["provinces"]
 
@@ -115,7 +117,19 @@ def test_list_floorplan_areas_route_returns_mock_catalog(client: TestClient) -> 
 def test_search_floorplan_communities_route_returns_results(client: TestClient) -> None:
     response = client.get(
         "/api/v1/floorplans/communities/search",
+        headers=consumer_auth_headers(),
         params={"area_id": 440300, "keyword": "阳光"},
     )
     assert response.status_code == 200
     assert response.json()[0]["community_id"]
+
+
+@pytest.mark.parametrize("path", [
+    "search?area_id=440300&keyword=测试", "areas",
+    "communities/search?area_id=440300&keyword=测试",
+])
+def test_supplier_routes_reject_anonymous_before_adapter(client, monkeypatch, path):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("未鉴权请求不应构建供应商适配器")
+    monkeypatch.setattr("app.domains.floorplans.router.build_kujiale_adapter", forbidden)
+    assert client.get("/api/v1/floorplans/" + path).status_code == 401

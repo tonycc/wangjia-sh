@@ -30,7 +30,7 @@ from app.integrations.kujiale.factory import (
     build_kujiale_adapter,
 )
 
-router = APIRouter(tags=["floorplans"])
+router = APIRouter(tags=["floorplans"], dependencies=[Depends(get_current_user_id)])
 
 
 def get_kujiale_adapter(

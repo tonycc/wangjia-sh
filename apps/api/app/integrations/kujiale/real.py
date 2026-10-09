@@ -48,8 +48,15 @@ class RealKujialeAdapter:
         self._app_key = app_key
         self._app_secret = app_secret
         self._appuid = appuid
-        self._client = client or httpx.Client(timeout=15)
+        self._client = client
         self._plan_cache: dict[str, KujialeFloorPlan] = {}
+
+    def _request(self, method: str, url: str, **kwargs) -> httpx.Response:
+        # 注入的客户端由调用方管理；自建连接在每次请求结束后确定性释放。
+        if self._client is not None:
+            return self._client.request(method, url, **kwargs)
+        with httpx.Client(timeout=15) as client:
+            return client.request(method, url, **kwargs)
 
     @classmethod
     def from_settings(cls, settings: object) -> RealKujialeAdapter:
@@ -85,7 +92,7 @@ class RealKujialeAdapter:
     # ------------------------------------------------------------------
 
     def list_areas(self) -> FloorPlanAreaCatalog:
-        resp = self._client.get(self.AREA_CATALOG_URL)
+        resp = self._request("GET", self.AREA_CATALOG_URL)
         resp.raise_for_status()
         raw_provinces = resp.json()
         provinces: list[FloorPlanProvince] = []
@@ -107,7 +114,7 @@ class RealKujialeAdapter:
         self, area_id: int, keyword: str
     ) -> list[FloorPlanCommunitySearchResult]:
         params = {**self._auth_params(), "area_id": str(area_id), "keyword": keyword}
-        resp = self._client.get(
+        resp = self._request("GET",
             f"{self.BASE_URL}/v2/community/search", params=params
         )
         resp.raise_for_status()
@@ -158,7 +165,7 @@ class RealKujialeAdapter:
         if area_type is not None:
             params["area_type"] = str(area_type)
 
-        resp = self._client.get(
+        resp = self._request("GET",
             f"{self.BASE_URL}/v2/floorplan/image/search", params=params
         )
         resp.raise_for_status()
@@ -213,7 +220,7 @@ class RealKujialeAdapter:
 
     def get_structure_mesh(self, plan_id: str) -> KujialeStructureMesh:
         params = {**self._auth_params(appuid=self._appuid), "plan_id": plan_id}
-        resp = self._client.get(
+        resp = self._request("GET",
             f"{self.BASE_URL}/v2/floorplanstructure/data", params=params
         )
         resp.raise_for_status()
@@ -287,7 +294,7 @@ class RealKujialeAdapter:
         if not self._appuid:
             raise RuntimeError("appuid is required for create_design")
         params = {**self._auth_params(appuid=self._appuid), "plan_id": plan_id}
-        resp = self._client.post(
+        resp = self._request("POST",
             f"{self.BASE_URL}/v2/design/creation", params=params
         )
         resp.raise_for_status()

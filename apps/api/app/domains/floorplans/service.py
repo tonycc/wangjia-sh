@@ -1,7 +1,9 @@
+import hashlib
+import math
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.logging import log_event
@@ -138,6 +140,12 @@ class FloorPlanService:
         plan_id: str,
         plan_metadata: CreateSnapshotRequest | None = None,
     ) -> CreateSnapshotResponse:
+        # 在任何供应商调用或缓存写入前锁定逻辑户型，首次创建也不依赖主行已存在。
+        if self.db_session.get_bind().dialect.name == "postgresql":
+            key = int.from_bytes(hashlib.blake2b(
+                ("kujiale-snapshot:" + plan_id).encode(), digest_size=8,
+            ).digest(), "big", signed=True)
+            self.db_session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
         floorplan = self._resolve_floorplan(plan_id, plan_metadata)
         mesh = self._resolve_structure(plan_id)
 
@@ -312,65 +320,92 @@ class FloorPlanService:
             cached is not None
             and cached.name.strip()
             and cached.city.strip()
-            and cached.community_name.strip()
+            and math.isfinite(cached.area_square_meters)
             and cached.area_square_meters > 0
         ):
             return cached
         try:
-            return self.adapter.get_floorplan(plan_id)
-        except (KeyError, Exception) as error:
-            if plan_metadata is None:
-                self.db_session.rollback()
-                raise FloorPlanNotFoundError(plan_id) from error
-            log_event(
-                "floorplan.get_floorplan.fallback_to_metadata",
-                plan_id=plan_id,
-                reason=str(error),
-            )
-            return KujialeFloorPlanDetail(
-                plan_id=plan_id,
-                city=plan_metadata.city,
-                community_name=plan_metadata.community_name,
-                name=plan_metadata.name,
-                area_square_meters=plan_metadata.area_square_meters,
-                room_summary=plan_metadata.room_summary,
-                thumbnail_url=plan_metadata.thumbnail_url,
-                community_id=plan_metadata.community_id,
-                province=plan_metadata.province,
-            )
+            detail = self.adapter.get_floorplan(plan_id)
+        except Exception as error:
+            log_event("floorplan.metadata.lookup_failed", plan_id=plan_id,
+                      error_type=type(error).__name__)
+            detail = cached
+        # 补充调用方已选中的摘要，但空值不能覆盖已有有效信息。
+        values = detail.model_dump() if detail else {"plan_id": plan_id}
+        if plan_metadata is not None:
+            for key, value in plan_metadata.model_dump().items():
+                if value and not values.get(key):
+                    values[key] = value
+        if not detail and plan_metadata is None:
+            raise FloorPlanNotFoundError(plan_id)
+        if (not all(str(values.get(key) or "").strip() for key in ("city", "name"))
+                or not math.isfinite(values.get("area_square_meters", 0))
+                or values.get("area_square_meters", 0) <= 0):
+            raise StructureResolutionError("户型摘要不完整，请返回搜索页重新选择户型")
+        values.setdefault("community_name", "")
+        values.setdefault("room_summary", "")
+        return KujialeFloorPlanDetail(**values)
+
+    @staticmethod
+    def _usable_structure(mesh: KujialeStructureMesh) -> bool:
+        # 只检查来源几何，不补造房间；更严格的拓扑验证仍由客户端导入承担。
+        from shapely.geometry import Polygon
+
+        from app.domains.rendering.control_maps import SpatialModelBuilder
+
+        if not mesh.roomInfoList or not mesh.wallProfile:
+            return False
+        try:
+            builder = SpatialModelBuilder()
+            source = mesh.model_dump()
+            rooms = builder._mock_rooms_from_room_contours(source)
+            if len(rooms) != len(mesh.roomInfoList):
+                return False
+            for room in rooms:
+                points = [(p.x, p.y) for p in room.polygon]
+                if not all(math.isfinite(v) for p in points for v in p):
+                    return False
+                shape = Polygon(points)
+                if not shape.is_valid or shape.area <= 1:
+                    return False
+            model = builder.build(source)
+            return bool(model.walls) and all(
+                len(w.points) >= 2
+                and all(math.isfinite(v) for p in w.points for v in (p.x, p.y))
+                and (w.thickness is None or math.isfinite(w.thickness) and w.thickness > 0)
+                and all(v is None or math.isfinite(v) for v in (w.bottom_mm, w.top_mm))
+                and (w.bottom_mm is None or w.top_mm is None or w.top_mm > w.bottom_mm)
+                and any(a != b for a, b in zip(w.points, w.points[1:], strict=False))
+                for w in model.walls
+            ) and len(model.walls) == len(mesh.wallProfile)
+        except (TypeError, ValueError, KeyError, OverflowError):
+            return False
 
     def _resolve_structure(self, plan_id: str) -> KujialeStructureMesh:
-        # Layer 1: local structure cache
         cached = self.cache.get_structure(plan_id)
-        if cached:
+        if cached is not None and self._usable_structure(cached):
             return cached
-
-        # Layer 2: local design_id → call structure API directly
+        # 旧空缓存与过期缓存均重拉；已有方案失败不自动另建方案或覆盖有效缓存。
         design_id = self.cache.get_design_id(plan_id)
-        if design_id:
-            try:
-                mesh = self.adapter.get_structure_mesh(design_id)
-                self.cache.save_structure(plan_id, mesh)
-                return mesh
-            except Exception:
-                pass
-
-        # Layer 3: create_design → get structure → save both
         try:
-            design_id = self.adapter.create_design(plan_id)
-            self.cache.save_design_id(plan_id, design_id)
+            if not design_id:
+                design_id = self.adapter.create_design(plan_id)
+                if self.db_session.get_bind().dialect.name == "postgresql":
+                    # 外部创建不可回滚；独立提交映射，后续拉取失败也不重复创建供应商方案。
+                    with Session(self.db_session.get_bind()) as mapping_session:
+                        KujialeCache(mapping_session).save_design_id(plan_id, design_id)
+                        mapping_session.commit()
+                else:
+                    self.cache.save_design_id(plan_id, design_id)
             mesh = self.adapter.get_structure_mesh(design_id)
+            if not self._usable_structure(mesh):
+                raise ValueError("empty_or_invalid_structure")
             self.cache.save_structure(plan_id, mesh)
             return mesh
         except Exception as error:
-            log_event(
-                "floorplan.resolve_structure.failed",
-                plan_id=plan_id,
-                reason=str(error),
-            )
-            raise StructureResolutionError(
-                f"无法获取户型 {plan_id} 的结构数据，请稍后重试"
-            ) from error
+            log_event("floorplan.resolve_structure.failed", plan_id=plan_id,
+                      error_type=type(error).__name__)
+            raise StructureResolutionError("无法获取有效户型结构，请稍后重试") from error
 
     def _to_search_result(self, floorplan: KujialeFloorPlan) -> FloorPlanSearchResult:
         return FloorPlanSearchResult(
@@ -400,11 +435,11 @@ class FloorPlanService:
             raw_snapshot_url=floorplan.raw_snapshot_url,
         )
 
-    def _get_accessible_structure_snapshot(
+    def _get_public_structure_snapshot(
         self,
         snapshot_id: str,
-        user_id: str | None,
     ) -> db_models.StructureSnapshot:
+        # M3 后仅保留共享的供应商结构；私有编辑正文由 PlanDocument 校验归属。
         row = self.db_session.get(db_models.StructureSnapshot, snapshot_id)
         if row is None:
             raise FloorPlanNotFoundError(snapshot_id)
@@ -416,7 +451,7 @@ class FloorPlanService:
         user_id: str | None = None,
     ) -> StructureSnapshot:
         """按 id 读取结构快照本体(供效果页 3D 预览复用 layout-confirm 同一份几何)。"""
-        row = self._get_accessible_structure_snapshot(snapshot_id, user_id)
+        row = self._get_public_structure_snapshot(snapshot_id)
         return self._to_structure_snapshot(row)
 
 

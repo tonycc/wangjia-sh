@@ -7687,7 +7687,9 @@ export interface operations {
                 start?: number;
                 num?: number;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7716,7 +7718,9 @@ export interface operations {
     list_floorplan_areas_api_v1_floorplans_areas_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7731,6 +7735,15 @@ export interface operations {
                     "application/json": components["schemas"]["FloorPlanAreaCatalog"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     search_floorplan_communities_api_v1_floorplans_communities_search_get: {
@@ -7739,7 +7752,9 @@ export interface operations {
                 area_id: number;
                 keyword: string;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

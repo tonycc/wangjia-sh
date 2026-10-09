@@ -640,3 +640,32 @@ class TestFromSettings:
 
         assert adapter._app_key == "key-from-settings"
         assert adapter._app_secret == "secret-from-settings"
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_owned_http_client_is_closed_even_on_request_error(monkeypatch, fail):
+    created = []
+    original = httpx.Client
+    def handler(request):
+        if fail:
+            raise httpx.ReadTimeout("测试超时")
+        return _ok_response([])
+    def factory(**kwargs):
+        client = original(transport=httpx.MockTransport(handler), **kwargs)
+        created.append(client)
+        return client
+    monkeypatch.setattr(httpx, "Client", factory)
+    adapter = RealKujialeAdapter(app_key=APP_KEY, app_secret=APP_SECRET)
+    if fail:
+        with pytest.raises(httpx.ReadTimeout):
+            adapter.search_floorplans(keyword="测试")
+    else:
+        adapter.search_floorplans(keyword="测试")
+    assert len(created) == 1 and created[0].is_closed
+
+
+def test_injected_http_client_remains_caller_owned():
+    with httpx.Client(transport=httpx.MockTransport(lambda _: _ok_response([]))) as client:
+        adapter = RealKujialeAdapter(app_key=APP_KEY, app_secret=APP_SECRET, client=client)
+        adapter.search_floorplans(keyword="测试")
+        assert not client.is_closed
