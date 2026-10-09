@@ -173,11 +173,7 @@ configure_mode() {
   storage_endpoint="$(setting_value AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL)"
 
   if [ "$with_minio" = "auto" ]; then
-    if [ "$storage_backend" = "s3" ] && {
-      [ -z "$storage_endpoint" ] ||
-        [ "$storage_endpoint" = "http://localhost:9000" ] ||
-        [ "$storage_endpoint" = "http://127.0.0.1:9000" ];
-    }; then
+    if [ "$storage_backend" = "s3" ] && minio_endpoint_is_local "$storage_endpoint"; then
       with_minio="true"
     else
       with_minio="false"
@@ -210,6 +206,13 @@ replace_local_service_address() {
   printf "%s" "$value"
 }
 
+minio_endpoint_is_local() {
+  local endpoint="$1"
+  [ -z "$endpoint" ] ||
+    [ "$endpoint" = "http://localhost:9000" ] ||
+    [ "$endpoint" = "http://127.0.0.1:9000" ]
+}
+
 configure_model_derivation_environment() {
   export AI_INTERIOR_MODEL_WORKER_DATABASE_URL
   AI_INTERIOR_MODEL_WORKER_DATABASE_URL="$(
@@ -220,7 +223,11 @@ configure_model_derivation_environment() {
     replace_local_service_address "$AI_INTERIOR_REDIS_URL" "$local_redis_port" "redis:6379"
   )"
 
-  if [ "$with_minio" = "true" ]; then
+  # worker 业务存储端点与 API 保持一致:仅当业务端点是本地 MinIO 时改写为
+  # 容器网络地址;外部端点(如 COS)原样透传,容器内直连。
+  if minio_endpoint_is_local "${AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL:-}" && {
+    [ -n "${AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL:-}" ] || [ "$with_minio" = "true" ];
+  }; then
     export AI_INTERIOR_MODEL_WORKER_OBJECT_STORAGE_ENDPOINT_URL="http://minio:9000"
     export AI_INTERIOR_MODEL_WORKER_OBJECT_STORAGE_ADDRESSING_STYLE="path"
   else
@@ -230,7 +237,7 @@ configure_model_derivation_environment() {
 
   local design_model_endpoint="${AI_INTERIOR_DESIGN_MODEL_STORAGE_ENDPOINT_URL:-}"
   local design_model_style="${AI_INTERIOR_DESIGN_MODEL_STORAGE_ADDRESSING_STYLE:-}"
-  if [ "$with_minio" = "true" ] && [ -n "$design_model_endpoint" ]; then
+  if [ -n "$design_model_endpoint" ] && minio_endpoint_is_local "$design_model_endpoint"; then
     design_model_endpoint="$(
       replace_local_service_address "$design_model_endpoint" 9000 "minio:9000"
     )"
@@ -347,41 +354,71 @@ ensure_minio_bucket() {
     return
   fi
 
-  log "确认 MinIO bucket"
+  # 业务对象存储为外部端点(如 COS)时,本地 MinIO 只承载设计模型桶;
+  # 各 bucket 按自身 endpoint 判断是否需要本地创建。
+  local buckets=""
+  local public_bucket=""
+  if minio_endpoint_is_local "$(setting_value AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL)"; then
+    buckets="$AI_INTERIOR_OBJECT_STORAGE_BUCKET"
+    public_bucket="$AI_INTERIOR_OBJECT_STORAGE_BUCKET"
+  else
+    log "业务对象存储使用外部端点,跳过本地业务 bucket 创建"
+  fi
+
+  local design_bucket="${AI_INTERIOR_DESIGN_MODEL_STORAGE_BUCKET:-}"
+  local design_endpoint="${AI_INTERIOR_DESIGN_MODEL_STORAGE_ENDPOINT_URL:-}"
+  if [ -n "$design_bucket" ] && [ -n "$design_endpoint" ] && minio_endpoint_is_local "$design_endpoint"; then
+    buckets="${buckets:+$buckets,}$design_bucket"
+    # 显式配置的设计模型桶不能由启动脚本设置为公开读取。
+    if [ "$public_bucket" = "$design_bucket" ]; then
+      public_bucket=""
+    fi
+  fi
+
+  if [ -z "$buckets" ]; then
+    return
+  fi
+
+  log "确认 MinIO bucket: $buckets"
   (
     cd "$API_DIR"
-    uv run python -c '
-from app.core.config import get_settings
+    AI_INTERIOR_LOCAL_MINIO_ENSURE_BUCKETS="$buckets" \
+      AI_INTERIOR_LOCAL_MINIO_PUBLIC_BUCKET="$public_bucket" uv run python - <<'PY'
 import json
+import os
+
 import boto3
 import botocore
 
-s = get_settings()
 c = boto3.client(
     "s3",
-    aws_access_key_id=s.object_storage_access_key_id,
-    aws_secret_access_key=s.object_storage_secret_access_key,
-    endpoint_url=s.object_storage_endpoint_url,
-    region_name=s.object_storage_region,
+    aws_access_key_id=os.environ.get("AI_INTERIOR_LOCAL_MINIO_ACCESS_KEY", "minioadmin"),
+    aws_secret_access_key=os.environ.get("AI_INTERIOR_LOCAL_MINIO_SECRET_KEY", "minioadmin"),
+    endpoint_url="http://127.0.0.1:9000",
+    region_name="us-east-1",
 )
-try:
-    c.head_bucket(Bucket=s.object_storage_bucket)
-except botocore.exceptions.ClientError:
-    c.create_bucket(Bucket=s.object_storage_bucket)
-
-policy = {
-    "Version": "2012-10-17",
-    "Statement": [
-        {
-            "Effect": "Allow",
-            "Principal": "*",
-            "Action": ["s3:GetObject"],
-            "Resource": ["arn:aws:s3:::%s/*" % s.object_storage_bucket],
-        }
-    ],
-}
-c.put_bucket_policy(Bucket=s.object_storage_bucket, Policy=json.dumps(policy))
-'
+for bucket in dict.fromkeys(os.environ["AI_INTERIOR_LOCAL_MINIO_ENSURE_BUCKETS"].split(",")):
+    try:
+        c.head_bucket(Bucket=bucket)
+    except botocore.exceptions.ClientError as error:
+        if error.response.get("Error", {}).get("Code") not in {"404", "NoSuchBucket", "NotFound"}:
+            raise
+        c.create_bucket(Bucket=bucket)
+    if bucket != os.environ["AI_INTERIOR_LOCAL_MINIO_PUBLIC_BUCKET"]:
+        continue
+    policy = {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Principal": "*",
+                "Action": ["s3:GetObject"],
+                "Resource": ["arn:aws:s3:::%s/*" % bucket],
+            }
+        ],
+    }
+    c.put_bucket_policy(Bucket=bucket, Policy=json.dumps(policy))
+PY
   )
 }
 
