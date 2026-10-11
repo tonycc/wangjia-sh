@@ -26,6 +26,8 @@ from app.domains.rendering.plan_render import (
 from app.domains.rendering.schemas import (
     CreatePlanRenderJobRequest,
     MessageErrorResponse,
+    PlanRenderCameraPreview,
+    PlanRenderCameraPreviewRequest,
     RenderJob,
     RenderJobListItem,
     RenderJobStatus,
@@ -146,6 +148,36 @@ def create_plan_render_job(
             ) from error
         raise HTTPException(
             status_code=status_code,
+            detail={"code": error.code, "message": error.message},
+        ) from error
+
+
+@router.post(
+    "/api/v1/plan-render-cameras",
+    response_model=PlanRenderCameraPreview,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": StructuredErrorResponse},
+        status.HTTP_404_NOT_FOUND: {"model": StructuredErrorResponse},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": StructuredErrorResponse},
+    },
+)
+def preview_plan_render_cameras(
+    request: PlanRenderCameraPreviewRequest,
+    service: Annotated[RenderJobService, Depends(get_render_job_service)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> PlanRenderCameraPreview:
+    """预览方案各房间的自动机位（与建单缺省取景一致），供绘制视角缩略图；不建单、不扣额。"""
+    plan_service = PlanRenderJobService(
+        service.db_session,
+        quota_service=service.quota_service,
+        queue=service.queue,
+        render_jobs=service,
+    )
+    try:
+        return plan_service.preview_cameras(request)
+    except PlanRenderError as error:
+        raise HTTPException(
+            status_code=_PLAN_RENDER_STATUS.get(error.code, status.HTTP_422_UNPROCESSABLE_CONTENT),
             detail={"code": error.code, "message": error.message},
         ) from error
 

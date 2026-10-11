@@ -20,10 +20,15 @@ from app.db import models as db_models
 from app.domains.ai_models.errors import AiModelNotFoundError
 from app.domains.ai_models.service import AiModelService
 from app.domains.outbox.service import OutboxService
+from app.domains.plan_documents.schemas import PlanPoint
 from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.config_freeze import build_renderer_config_snapshot
 from app.domains.rendering.schemas import (
     CreatePlanRenderJobRequest,
+    PlanRenderCamera,
+    PlanRenderCameraPreview,
+    PlanRenderCameraPreviewRequest,
+    PlanRoomCameraPreview,
     RenderJob,
     RenderJobStatus,
     RenderSceneStatus,
@@ -194,6 +199,29 @@ class PlanRenderJobService:
             log_event("render.job.enqueue_deferred", render_job_id=job.id)
         self.db_session.expire_all()
         return self.render_jobs.get_render_job(user_id, job.id)
+
+    def preview_cameras(self, request: PlanRenderCameraPreviewRequest) -> PlanRenderCameraPreview:
+        """逐房间计算建单缺省时将使用的自动机位；单个房间失败不影响其余房间。"""
+        document = request.document
+        if document.source.kujialePlanId != request.plan_id:
+            raise PlanRenderError("plan_mismatch", "方案文档与户型不一致")
+        structure = self._structure(str(document.source.structureSnapshotId), request.plan_id)
+        room_ids = request.room_ids if request.room_ids is not None else list(document.rooms)
+        cameras: list[PlanRoomCameraPreview] = []
+        for room_id in dict.fromkeys(room_ids):
+            try:
+                params = auto_camera_params(resolve_document_room(structure, document, room_id))
+            except DocumentFreezeError as error:
+                cameras.append(PlanRoomCameraPreview(room_id=room_id, error_code=error.code))
+                continue
+            cameras.append(PlanRoomCameraPreview(room_id=room_id, camera=PlanRenderCamera(
+                eye=PlanPoint(x=params["eye"][0], y=params["eye"][1]),
+                target=PlanPoint(x=params["target"][0], y=params["target"][1]),
+                eye_height_mm=params["eye_height_mm"],
+                target_height_mm=params["target_height_mm"],
+                fov_horizontal_deg=params["fov_horizontal_deg"],
+            )))
+        return PlanRenderCameraPreview(cameras=cameras)
 
     def _find_by_idempotency_key(
         self, user_id: str, idempotency_key: str

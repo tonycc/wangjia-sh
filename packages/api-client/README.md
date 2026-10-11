@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.25.0 本地候选合同（房间机位预览，未发布）
+
+新增 `POST /api/v1/plan-render-cameras`：提交户型方案文档与可选的房间 ID 列表（缺省为全部房间），逐房间返回服务端自动取景的机位（`PlanRenderCamera`，文档世界毫米），与 `/plan-render-jobs` 不传 `camera` 时使用的机位一致；不建单、不扣额。单个房间无法取景时 `camera` 为空并给出 `error_code`（如 `document_room_missing`、`document_room_unrenderable`、`no_safe_camera`），不影响其余房间。小程序据此在本机绘制各房间视角缩略图。纯新增，旧接口不变；小程序精确消费本地 `vendor/tonycc-api-client-0.25.0.tgz`，不发布 registry。
+
 ## 0.24.0 本地候选合同（方案效果图，未发布）
 
 新增 `POST /api/v1/plan-render-jobs`：提交户型方案文档、房间 ID、风格与可选机位，为单个房间建一个效果图任务（扣 1 次额度，支持 `Idempotency-Key`），响应沿用 `RenderJob`。机位缺省时服务端自动取景。错误响应 `detail` 为 `{code, message}`，稳定错误码见平台计划 RENDER-DOC §5.1。`RenderScene` 新增可选字段 `plan_room_id`，供小程序把任务映射回编辑器房间。均为新增，旧接口不变；小程序精确消费本地 `vendor/tonycc-api-client-0.24.0.tgz`，不发布 registry。

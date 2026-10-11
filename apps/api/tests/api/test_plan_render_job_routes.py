@@ -206,3 +206,49 @@ def test_create_plan_render_job_rejects_bad_input(ctx: Context) -> None:
 
 def test_create_plan_render_job_requires_login(ctx: Context) -> None:
     assert ctx.client.post("/api/v1/plan-render-jobs", json={}).status_code == 401
+
+
+def test_preview_plan_render_cameras_matches_job_auto_camera(ctx: Context) -> None:
+    headers = _login(ctx.client)
+    document, _ = _document(ctx, headers)
+
+    preview = ctx.client.post(
+        "/api/v1/plan-render-cameras",
+        json={"plan_id": PLAN_ID, "document": document, "room_ids": ["r-main", "r-none"]},
+        headers=headers,
+    )
+
+    assert preview.status_code == 200, preview.text
+    main, missing = preview.json()["cameras"]
+    assert main["room_id"] == "r-main" and main["error_code"] is None
+    assert missing == {"room_id": "r-none", "camera": None, "error_code": "document_room_missing"}
+    with ctx.session_factory() as db:
+        assert db.scalar(select(db_models.RenderJob.id)) is None
+        assert db.scalar(select(db_models.DailyQuotaLedger.id)) is None
+
+    job = ctx.client.post("/api/v1/plan-render-jobs", json=_payload(document), headers=headers)
+    assert job.status_code == 201, job.text
+    params = job.json()["scenes"][0]["camera_params"]
+    camera = main["camera"]
+    assert [camera["eye"]["x"], camera["eye"]["y"]] == params["eye"]
+    assert [camera["target"]["x"], camera["target"]["y"]] == params["target"]
+    assert camera["eye_height_mm"] == params["eye_height_mm"]
+    assert camera["target_height_mm"] == params["target_height_mm"]
+    assert camera["fov_horizontal_deg"] == params["fov_horizontal_deg"]
+
+    all_rooms = ctx.client.post(
+        "/api/v1/plan-render-cameras", json={"plan_id": PLAN_ID, "document": document},
+        headers=headers,
+    )
+    assert [item["room_id"] for item in all_rooms.json()["cameras"]] == ["r-main"]
+
+    mismatch = ctx.client.post(
+        "/api/v1/plan-render-cameras", json={"plan_id": "other", "document": document},
+        headers=headers,
+    )
+    assert mismatch.status_code == 400
+    assert mismatch.json()["detail"]["code"] == "plan_mismatch"
+
+
+def test_preview_plan_render_cameras_requires_login(ctx: Context) -> None:
+    assert ctx.client.post("/api/v1/plan-render-cameras", json={}).status_code == 401

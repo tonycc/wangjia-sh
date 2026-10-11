@@ -1176,6 +1176,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan-render-cameras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Plan Render Cameras
+         * @description 预览方案各房间的自动机位（与建单缺省取景一致），供绘制视角缩略图；不建单、不扣额。
+         */
+        post: operations["preview_plan_render_cameras_api_v1_plan_render_cameras_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/render-jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -4330,6 +4350,22 @@ export interface components {
             /** Fov Horizontal Deg */
             fov_horizontal_deg: number;
         };
+        /** PlanRenderCameraPreview */
+        PlanRenderCameraPreview: {
+            /** Cameras */
+            cameras?: components["schemas"]["PlanRoomCameraPreview"][];
+        };
+        /**
+         * PlanRenderCameraPreviewRequest
+         * @description 按方案文档预先计算房间自动机位，供小程序绘制视角缩略图；不建单、不扣额。
+         */
+        PlanRenderCameraPreviewRequest: {
+            /** Plan Id */
+            plan_id: string;
+            document: components["schemas"]["PlanDocument"];
+            /** Room Ids */
+            room_ids?: string[] | null;
+        };
         /** PlanRoom */
         PlanRoom: {
             /** Type */
@@ -4349,6 +4385,14 @@ export interface components {
              */
             ceilingHeight: number;
             anchor: components["schemas"]["PlanPoint"];
+        };
+        /** PlanRoomCameraPreview */
+        PlanRoomCameraPreview: {
+            /** Room Id */
+            room_id: string;
+            camera?: components["schemas"]["PlanRenderCamera"] | null;
+            /** Error Code */
+            error_code?: string | null;
         };
         /** PlanSource */
         PlanSource: {
@@ -9621,6 +9665,59 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_plan_render_cameras_api_v1_plan_render_cameras_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRenderCameraPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRenderCameraPreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

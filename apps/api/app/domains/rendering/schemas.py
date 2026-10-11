@@ -265,6 +265,28 @@ class CreatePlanRenderJobRequest(BaseModel):
     camera: PlanRenderCamera | None = None
 
 
+class PlanRenderCameraPreviewRequest(BaseModel):
+    """按方案文档预先计算房间自动机位，供小程序绘制视角缩略图；不建单、不扣额。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(min_length=1, max_length=128)
+    document: PlanDocument
+    # 缺省为文档中的全部房间；附属区域等无法出图的房间在结果中带错误码。
+    room_ids: list[str] | None = Field(default=None, max_length=64)
+
+
+class PlanRoomCameraPreview(BaseModel):
+    room_id: str
+    # 与建单缺省（不传 camera）时服务端自动取景结果一致；无法取景时为空并给出错误码。
+    camera: PlanRenderCamera | None = None
+    error_code: str | None = None
+
+
+class PlanRenderCameraPreview(BaseModel):
+    cameras: list[PlanRoomCameraPreview] = Field(default_factory=list)
+
+
 class RenderSpaceTaskJob(BaseModel):
     """效果页恢复所需的任务与最新空间，不重复传输整户结构和执行配置。"""
 

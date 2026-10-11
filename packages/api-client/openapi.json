@@ -5694,6 +5694,86 @@
         }
       }
     },
+    "/api/v1/plan-render-cameras": {
+      "post": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Preview Plan Render Cameras",
+        "description": "预览方案各房间的自动机位（与建单缺省取景一致），供绘制视角缩略图；不建单、不扣额。",
+        "operationId": "preview_plan_render_cameras_api_v1_plan_render_cameras_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRenderCameraPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRenderCameraPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/render-jobs/{job_id}": {
       "get": {
         "tags": [
@@ -17281,6 +17361,55 @@
         "title": "PlanRenderCamera",
         "description": "可选的用户机位，文档世界毫米坐标；缺省时服务端自动取景。"
       },
+      "PlanRenderCameraPreview": {
+        "properties": {
+          "cameras": {
+            "items": {
+              "$ref": "#/components/schemas/PlanRoomCameraPreview"
+            },
+            "type": "array",
+            "title": "Cameras"
+          }
+        },
+        "type": "object",
+        "title": "PlanRenderCameraPreview"
+      },
+      "PlanRenderCameraPreviewRequest": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Plan Id"
+          },
+          "document": {
+            "$ref": "#/components/schemas/PlanDocument"
+          },
+          "room_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan_id",
+          "document"
+        ],
+        "title": "PlanRenderCameraPreviewRequest",
+        "description": "按方案文档预先计算房间自动机位，供小程序绘制视角缩略图；不建单、不扣额。"
+      },
       "PlanRoom": {
         "properties": {
           "type": {
@@ -17327,6 +17456,40 @@
           "anchor"
         ],
         "title": "PlanRoom"
+      },
+      "PlanRoomCameraPreview": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "camera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanRenderCamera"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id"
+        ],
+        "title": "PlanRoomCameraPreview"
       },
       "PlanSource": {
         "properties": {
