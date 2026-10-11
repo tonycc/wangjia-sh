@@ -352,6 +352,9 @@ class RenderJob(TimestampMixin, Base):
     renderer_config_snapshot_json: Mapped[dict[str, Any] | None] = mapped_column(
         JSON, nullable=True
     )
+    # RENDER-DOC：方案出图任务冻结提交时的方案文档原文及摘要，重试与审计只读此副本。
+    plan_document_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    plan_document_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # ROLLOUT-001: 完成通知通过条件更新原子领取；避免重复 worker 消息造成重复发送。
     # 保持 NULL 表示尚未领取，历史任务升级后可按当前通知配置正常领取一次。
     render_done_notified_at: Mapped[datetime | None] = mapped_column(
@@ -386,6 +389,8 @@ class RenderScene(TimestampMixin, Base):
     render_job_id: Mapped[str] = mapped_column(ForeignKey("render_jobs.id"), nullable=False)
     room_type: Mapped[str] = mapped_column(String(64), nullable=False)
     structure_room_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # RENDER-DOC：方案文档内的房间 ID，供小程序把任务映射回编辑器房间。
+    plan_room_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     # 用户选定的完整 v3 相机（小程序 3D 预览），坐标单位为世界毫米；
     # 新建任务应用层强制非空且不提供系统推导。
     camera_params: Mapped[dict | None] = mapped_column(JSON, nullable=True)

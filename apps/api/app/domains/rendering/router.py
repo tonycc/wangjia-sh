@@ -1,24 +1,36 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
 from app.core.storage import build_storage
+from app.core.tenancy import TenantContext, get_default_tenant_context
 from app.db.session import get_db_session
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.schemas import QuotaSummary
 from app.domains.quotas.service import (
+    QuotaExceededError,
     QuotaReversalError,
     QuotaService,
 )
+from app.domains.rendering.config_freeze import RecoveryConfigError
+from app.domains.rendering.plan_render import (
+    CLIENT_PLAN_RENDER_CODES,
+    PlanRenderError,
+    PlanRenderJobService,
+)
 from app.domains.rendering.schemas import (
+    CreatePlanRenderJobRequest,
+    MessageErrorResponse,
     RenderJob,
     RenderJobListItem,
     RenderJobStatus,
     RenderSpaceTaskSummary,
+    StructuredErrorResponse,
 )
 from app.domains.rendering.service import (
     RenderJobNotFoundError,
@@ -61,6 +73,81 @@ def get_render_job_service(
         queue=CeleryRenderJobQueue(),
         scene_max_retries=settings.render_scene_max_retries,
     )
+
+
+# 建单拒绝码 → HTTP 状态；未列出的客户端码统一 422。
+_PLAN_RENDER_STATUS = {
+    "structure_snapshot_not_found": status.HTTP_404_NOT_FOUND,
+    "style_template_unavailable": status.HTTP_404_NOT_FOUND,
+    "plan_mismatch": status.HTTP_400_BAD_REQUEST,
+    "room_render_in_progress": status.HTTP_409_CONFLICT,
+    "ai_model_not_configured": status.HTTP_503_SERVICE_UNAVAILABLE,
+}
+
+
+@router.post(
+    "/api/v1/plan-render-jobs",
+    response_model=RenderJob,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": StructuredErrorResponse},
+        status.HTTP_404_NOT_FOUND: {"model": StructuredErrorResponse},
+        status.HTTP_409_CONFLICT: {"model": StructuredErrorResponse | MessageErrorResponse},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": StructuredErrorResponse},
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"model": StructuredErrorResponse},
+    },
+)
+def create_plan_render_job(
+    request: CreatePlanRenderJobRequest,
+    service: Annotated[RenderJobService, Depends(get_render_job_service)],
+    tenant_context: Annotated[TenantContext, Depends(get_default_tenant_context)],
+    idempotency_key: Annotated[
+        str | None,
+        Header(alias="Idempotency-Key", max_length=128),
+    ] = None,
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> RenderJob:
+    """按户型方案文档为单个房间生成效果图；一个房间一次生成扣 1 次额度。"""
+    plan_service = PlanRenderJobService(
+        service.db_session,
+        quota_service=service.quota_service,
+        queue=service.queue,
+        render_jobs=service,
+    )
+    try:
+        return plan_service.create(
+            current_user_id,
+            request,
+            tenant_id=tenant_context.tenant_id,
+            idempotency_key=idempotency_key,
+        )
+    except QuotaExceededError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="今日免费生成次数已用完，请明天再试。",
+        ) from error
+    except RecoveryConfigError as error:
+        log_event("render.job.recovery_preflight_failed", error_code=error.error_code)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "recovery_config_invalid", "message": "自动恢复配置未通过准入校验"},
+        ) from error
+    except PlanRenderError as error:
+        log_event("render.plan_job.rejected", error_code=error.code, message=error.message)
+        if error.code in _PLAN_RENDER_STATUS:
+            status_code = _PLAN_RENDER_STATUS[error.code]
+        elif error.code in CLIENT_PLAN_RENDER_CODES:
+            status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+        else:
+            # 冻结或 SceneSpec 构建失败属服务端问题，不把内部细节透给小程序。
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail={"code": "scene_spec_build_failed", "message": "效果图任务创建失败"},
+            ) from error
+        raise HTTPException(
+            status_code=status_code,
+            detail={"code": error.code, "message": error.message},
+        ) from error
 
 
 @router.get("/api/v1/render-jobs/{job_id}", response_model=RenderJob)

@@ -968,6 +968,7 @@ class RenderJobService:
             failure_code=scene.failure_code,
             failure_origin=scene.failure_origin,
             structure_room_id=scene.structure_room_id,
+            plan_room_id=scene.plan_room_id,
             camera_params=scene.camera_params,
             camera_viewport=camera_viewport,
             selected_asset_id=selected_asset.id if selected_asset is not None else None,

@@ -5569,6 +5569,131 @@
         }
       }
     },
+    "/api/v1/plan-render-jobs": {
+      "post": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Create Plan Render Job",
+        "description": "按户型方案文档为单个房间生成效果图；一个房间一次生成扣 1 次额度。",
+        "operationId": "create_plan_render_job_api_v1_plan_render_jobs_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlanRenderJobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderJob"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StructuredErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MessageErrorResponse"
+                    }
+                  ],
+                  "title": "Response 409 Create Plan Render Job Api V1 Plan Render Jobs Post"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/render-jobs/{job_id}": {
       "get": {
         "tags": [
@@ -12832,6 +12957,51 @@
         ],
         "title": "CreateMembershipRequest"
       },
+      "CreatePlanRenderJobRequest": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Plan Id"
+          },
+          "document": {
+            "$ref": "#/components/schemas/PlanDocument"
+          },
+          "room_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Room Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Style Template Id"
+          },
+          "camera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanRenderCamera"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan_id",
+          "document",
+          "room_id",
+          "style_template_id"
+        ],
+        "title": "CreatePlanRenderJobRequest",
+        "description": "按户型方案文档为单个房间生成效果图；家具布局以文档为准，服务端不重新求解。"
+      },
       "CreateRoleRequest": {
         "properties": {
           "name": {
@@ -16305,6 +16475,21 @@
         ],
         "title": "MembershipsResponse"
       },
+      "MessageErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "MessageErrorResponse",
+        "description": "仅含安全提示文字的标准 HTTP 错误响应。"
+      },
       "ModuleAccessItem": {
         "properties": {
           "module_code": {
@@ -17056,6 +17241,45 @@
           "y"
         ],
         "title": "PlanPoint"
+      },
+      "PlanRenderCamera": {
+        "properties": {
+          "eye": {
+            "$ref": "#/components/schemas/PlanPoint"
+          },
+          "target": {
+            "$ref": "#/components/schemas/PlanPoint"
+          },
+          "eye_height_mm": {
+            "type": "number",
+            "maximum": 2300.0,
+            "minimum": 1200.0,
+            "title": "Eye Height Mm"
+          },
+          "target_height_mm": {
+            "type": "number",
+            "maximum": 1800.0,
+            "minimum": 300.0,
+            "title": "Target Height Mm"
+          },
+          "fov_horizontal_deg": {
+            "type": "number",
+            "maximum": 74.0,
+            "minimum": 50.0,
+            "title": "Fov Horizontal Deg"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "eye",
+          "target",
+          "eye_height_mm",
+          "target_height_mm",
+          "fov_horizontal_deg"
+        ],
+        "title": "PlanRenderCamera",
+        "description": "可选的用户机位，文档世界毫米坐标；缺省时服务端自动取景。"
       },
       "PlanRoom": {
         "properties": {
@@ -20677,6 +20901,17 @@
             ],
             "title": "Structure Room Id"
           },
+          "plan_room_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Room Id"
+          },
           "camera_params": {
             "anyOf": [
               {
@@ -21700,6 +21935,39 @@
           "floor_plan_snapshot_id"
         ],
         "title": "StructureSnapshot"
+      },
+      "StructuredErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "StructuredErrorDetail",
+        "description": "带稳定错误码的通用响应明细。"
+      },
+      "StructuredErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/StructuredErrorDetail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "StructuredErrorResponse"
       },
       "StyleCoverResponse": {
         "properties": {

@@ -41,6 +41,7 @@
 干净切换取代。当前只保留仍可作为实施入口或准入证据的文档：
 
 - [AI 装修渲染平台 MVP plans](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
+- [户型方案效果图生成实施计划](../plans/2026-10-11-task-render-doc-plan-document-rendering-implementation-plan.md) — RENDER-DOC-000–007，方案待确认；小程序入口与渲染页骨架已先行完成；方案文档构建 SceneSpec 复用现有渲染 worker，按房间自动取景
 - [渲染效果真实感与构图优化实施计划](../plans/2026-09-14-render-visual-quality-optimization-implementation-plan.md) — RENDER-VIS-000–007，均未开始实施；按基线、输入表现、构图、评价、运营和联合验收推进
 - [统一物品类别与布局规则优化总plans](../plans/2026-09-07-semantic-layout-category-optimization-implementation-plan.md) — **布局规则相关任务（含 005/006 及后续 LQ/FLR 入口）已被户型编辑器重构设计取代，不再推进**；原 SEM-LAYOUT-001–004 记录保留备查
 - [#5 绑定上下文与 #8 全局封面治理总plans](../plans/2026-08-23-style-binding-cover-remediation-rollout-plan.md) — 7 个任务计划已创建；第一项为 STYLE-COVER-001-P0 权限止血。#5 绑定上下文部分已被户型编辑器重构设计取代，#8 全局封面仍有效

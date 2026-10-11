@@ -1156,6 +1156,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan-render-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Plan Render Job
+         * @description 按户型方案文档为单个房间生成效果图；一个房间一次生成扣 1 次额度。
+         */
+        post: operations["create_plan_render_job_api_v1_plan_render_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/render-jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -2905,6 +2925,20 @@ export interface components {
             /** Role Ids */
             role_ids?: string[];
         };
+        /**
+         * CreatePlanRenderJobRequest
+         * @description 按户型方案文档为单个房间生成效果图；家具布局以文档为准，服务端不重新求解。
+         */
+        CreatePlanRenderJobRequest: {
+            /** Plan Id */
+            plan_id: string;
+            document: components["schemas"]["PlanDocument"];
+            /** Room Id */
+            room_id: string;
+            /** Style Template Id */
+            style_template_id: string;
+            camera?: components["schemas"]["PlanRenderCamera"] | null;
+        };
         /** CreateRoleRequest */
         CreateRoleRequest: {
             /** Name */
@@ -4029,6 +4063,14 @@ export interface components {
             /** Members */
             members: components["schemas"]["MemberInfo"][];
         };
+        /**
+         * MessageErrorResponse
+         * @description 仅含安全提示文字的标准 HTTP 错误响应。
+         */
+        MessageErrorResponse: {
+            /** Detail */
+            detail: string;
+        };
         /** ModuleAccessItem */
         ModuleAccessItem: {
             /** Module Code */
@@ -4273,6 +4315,20 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+        };
+        /**
+         * PlanRenderCamera
+         * @description 可选的用户机位，文档世界毫米坐标；缺省时服务端自动取景。
+         */
+        PlanRenderCamera: {
+            eye: components["schemas"]["PlanPoint"];
+            target: components["schemas"]["PlanPoint"];
+            /** Eye Height Mm */
+            eye_height_mm: number;
+            /** Target Height Mm */
+            target_height_mm: number;
+            /** Fov Horizontal Deg */
+            fov_horizontal_deg: number;
         };
         /** PlanRoom */
         PlanRoom: {
@@ -5425,6 +5481,8 @@ export interface components {
             failure_origin?: string | null;
             /** Structure Room Id */
             structure_room_id?: string | null;
+            /** Plan Room Id */
+            plan_room_id?: string | null;
             /** Camera Params */
             camera_params?: {
                 [key: string]: unknown;
@@ -5774,6 +5832,20 @@ export interface components {
             raw_snapshot_url?: string | null;
             /** Room Ceilings */
             room_ceilings?: components["schemas"]["RoomCeiling"][] | null;
+        };
+        /**
+         * StructuredErrorDetail
+         * @description 带稳定错误码的通用响应明细。
+         */
+        StructuredErrorDetail: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** StructuredErrorResponse */
+        StructuredErrorResponse: {
+            detail: components["schemas"]["StructuredErrorDetail"];
         };
         /**
          * StyleCoverResponse
@@ -9482,6 +9554,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_plan_render_job_api_v1_plan_render_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlanRenderJobRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderJob"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredErrorResponse"] | components["schemas"]["MessageErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredErrorResponse"];
                 };
             };
         };

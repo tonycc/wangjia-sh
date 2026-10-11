@@ -8,6 +8,7 @@ from app.domains.floorplans.schemas import (
     FloorPlanSnapshot,
     StructureSnapshot,
 )
+from app.domains.plan_documents.schemas import PlanDocument, PlanPoint
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
 from app.domains.styles.schemas import StyleTemplate
 
@@ -97,6 +98,8 @@ class RenderScene(BaseModel):
     failure_origin: str | None = None
     # 逐空间渲染状态恢复(小程序重进页面把任务映射回空间):房间关联与出图机位
     structure_room_id: str | None = None
+    # 方案出图任务对应的编辑器房间；旧任务为空
+    plan_room_id: str | None = None
     camera_params: dict | None = None
     camera_viewport: CameraViewportContractV2 | None = None
     selected_asset_id: str | None = None
@@ -236,6 +239,30 @@ class RenderJobListItem(BaseModel):
     failure_summary: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class PlanRenderCamera(BaseModel):
+    """可选的用户机位，文档世界毫米坐标；缺省时服务端自动取景。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    eye: PlanPoint
+    target: PlanPoint
+    eye_height_mm: float = Field(ge=1200, le=2300, allow_inf_nan=False)
+    target_height_mm: float = Field(ge=300, le=1800, allow_inf_nan=False)
+    fov_horizontal_deg: float = Field(ge=50, le=74, allow_inf_nan=False)
+
+
+class CreatePlanRenderJobRequest(BaseModel):
+    """按户型方案文档为单个房间生成效果图；家具布局以文档为准，服务端不重新求解。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(min_length=1, max_length=128)
+    document: PlanDocument
+    room_id: str = Field(min_length=1, max_length=128)
+    style_template_id: str = Field(min_length=1, max_length=64)
+    camera: PlanRenderCamera | None = None
 
 
 class RenderSpaceTaskJob(BaseModel):
