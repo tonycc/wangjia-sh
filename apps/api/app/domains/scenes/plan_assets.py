@@ -11,7 +11,8 @@
 4. 资产 code 字典序兜底。
 排序前先做比例校验：网格分轴缩放到家具尺寸后变形过大的资产不参与（例如 87mm 厚的电视机
 被当成电视柜、5m 高的沙发整套场景），外形敏感的家具（沙发、床、椅子等）限得更严。
-本类别没有合格资产时按 FALLBACK_CATEGORIES 借用外形相近类别的网格（例如水槽借橱柜）；
+本类别没有合格资产时按 FALLBACK_CATEGORIES 借用外形相近类别的网格（例如边几借茶几）；
+厨房台面件与冰箱不绑定，控制图画长方体体量；
 仍然没有就不绑定，退回地面足迹。
 同一房间内同类别、同尺寸的家具得到同一资产（例如一对床头柜）。
 """
@@ -34,6 +35,7 @@ from app.domains.design_assets.converter_version import has_orientation_fix
 from app.domains.design_assets.integrity import design_asset_integrity_issue
 from app.domains.design_assets.models import DesignAsset, DesignAssetStyleBinding
 from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
+from app.domains.rendering.semantic_map import BOX_VOLUME_CATEGORIES
 from app.domains.scenes.plan_scene_builder import SlotBinding
 from app.domains.scenes.schemas_v2 import ArtifactRefSnapshotV1
 
@@ -44,11 +46,8 @@ from app.domains.scenes.schemas_v2 import ArtifactRefSnapshotV1
 FREEZE_APPEARANCE_REFS = True
 
 # 本类别没有可用资产时借用外形相近的类别（只借网格体积，名称与语义色不变）。
-# 首轮出图中没有体积的水槽/灶台被画成地面上的水池和炉架，冰箱被漏画。
+# 厨房台面件与冰箱不绑定资产，由控制图画长方体体量（见 semantic_map.BOX_VOLUME_CATEGORIES）。
 FALLBACK_CATEGORIES: dict[str, str] = {
-    "kitchen_sink": "kitchen_cabinet",
-    "cooktop": "kitchen_cabinet",
-    "refrigerator": "storage_cabinet",
     "sideboard": "storage_cabinet",
     "side_table": "coffee_table",
 }
@@ -212,6 +211,8 @@ def bind_layout_assets(
     bindings: dict[str, SlotBinding] = {}
     for item in layout.items:
         category = item.required_category or ""
+        if category in BOX_VOLUME_CATEGORIES:
+            continue
         for code, borrowed in ((category, False), (FALLBACK_CATEGORIES.get(category), True)):
             if not code:
                 continue

@@ -1,7 +1,8 @@
 """派生器版本判断：读派生任务结果清单里的 toolchain.converter_version。
 
 模型派生器 `fbx-obj-derivation-v6`（2026-10-11）起把反绕的三角面翻成朝外；更早版本产出的
-外观图约一半三角渲成黑色（碎片状黑白花纹），控制网格的三角绕序也不一致。
+外观图约一半三角渲成黑色（碎片状黑白花纹），控制网格的三角绕序也不一致。v7（2026-10-12）
+起修整跨硬边平滑的拐角法线，消除柜门等平板上的大块斜向明暗。
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ from sqlalchemy.orm import Session
 from app.domains.design_assets.models import DesignAssetDerivationJob
 
 ORIENTATION_FIX_GENERATION = 6
+# 当前派生器代数（v7 起修整跨硬边平滑的拐角法线）；存量重新派生以此为目标。
+CURRENT_GENERATION = 7
 _CONVERTER_VERSION = re.compile(r"^fbx-obj-derivation-v(\d+)$")
 
 
@@ -31,4 +34,9 @@ def has_orientation_fix(db_session: Session, derivation_job_id: str | None) -> b
     return generation is not None and generation >= ORIENTATION_FIX_GENERATION
 
 
-__all__ = ["ORIENTATION_FIX_GENERATION", "converter_generation", "has_orientation_fix"]
+__all__ = [
+    "CURRENT_GENERATION",
+    "ORIENTATION_FIX_GENERATION",
+    "converter_generation",
+    "has_orientation_fix",
+]

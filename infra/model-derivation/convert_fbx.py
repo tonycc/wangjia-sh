@@ -30,7 +30,7 @@ from converter_protocol import (  # noqa: E402 - Blender script directory is exp
     write_manifest,
 )
 
-CONVERTER_VERSION = "fbx-obj-derivation-v6"
+CONVERTER_VERSION = "fbx-obj-derivation-v7"
 OPTIMIZER_VERSION = "blender-mobile-budget-v3"
 CANONICAL_TEXTURE_EDGE = 4096
 MIN_TEXTURE_EDGE = 128
@@ -39,6 +39,9 @@ APPEARANCE_SAMPLES = 32
 # 朝向判定：每个三角面两侧各发 1 条法线方向 + 4 条斜 35° 的射线，统计逃出模型的条数。
 ORIENTATION_TILT_DEG = 35.0
 ORIENTATION_TILTED_RAYS = 4
+# 拐角法线修整：按 30° 分界重算平滑法线，原法线偏离超过 15° 才替换（保留曲面上的作者法线）。
+NORMAL_SMOOTH_ANGLE_DEG = 30.0
+NORMAL_KEEP_ANGLE_DEG = 15.0
 APPEARANCE_VARIANTS = (
     ("front", Vector((0.0, -1.0, 0.15))),
     ("right", Vector((1.0, 0.0, 0.15))),
@@ -315,6 +318,8 @@ def _validate_and_normalize_scene(
         for key in list(obj.keys()):
             del obj[key]
     _orient_faces_outward(objects)
+    for obj in objects:
+        _repair_corner_normals(obj)
     return objects, source_images
 
 
@@ -360,6 +365,49 @@ def _orient_faces_outward(objects: list[bpy.types.Object]) -> None:
         indices = flips.get(obj.name)
         if indices:
             _flip_polygons(obj, indices)
+
+
+def _repair_corner_normals(obj: bpy.types.Object) -> None:
+    """修整跨越硬边平滑的拐角法线。
+
+    柜门、台面等平板的拐角法线常被源模型与相邻侧面平均（偏离面法线 25°–55°），两个三角各自
+    插值后呈大块斜向明暗。对每个拐角按同一位置上、与本面夹角不超过 30° 的面面积加权求平滑
+    法线（等同按角度分界的平滑着色），原法线与之相差超过 15° 时替换；曲面上作者给的平滑法线
+    与重算结果接近，保持不变。
+    """
+    mesh = obj.data
+    smooth_limit = math.cos(math.radians(NORMAL_SMOOTH_ANGLE_DEG))
+    keep_limit = math.cos(math.radians(NORMAL_KEEP_ANGLE_DEG))
+    quantum = 1e-5
+    positions = [
+        (round(v.co.x / quantum), round(v.co.y / quantum), round(v.co.z / quantum))
+        for v in mesh.vertices
+    ]
+    faces_at: dict[tuple[int, int, int], list[tuple[Vector, float]]] = {}
+    for polygon in mesh.polygons:
+        weighted = (polygon.normal.copy(), polygon.area)
+        for index in polygon.vertices:
+            faces_at.setdefault(positions[index], []).append(weighted)
+    normals = mesh.corner_normals
+    values: list[tuple[float, float, float]] = [tuple(n.vector) for n in normals]
+    changed = 0
+    for polygon in mesh.polygons:
+        face_normal = polygon.normal
+        if face_normal.length < 0.5:
+            continue
+        for loop_index in polygon.loop_indices:
+            target = Vector((0.0, 0.0, 0.0))
+            for normal, area in faces_at[positions[mesh.loops[loop_index].vertex_index]]:
+                if normal.dot(face_normal) >= smooth_limit:
+                    target += normal * area
+            target = target.normalized() if target.length > 0 else face_normal.copy()
+            current = normals[loop_index].vector
+            if current.length < 0.5 or current.normalized().dot(target) < keep_limit:
+                values[loop_index] = tuple(target)
+                changed += 1
+    if changed:
+        mesh.normals_split_custom_set(values)
+        mesh.update()
 
 
 def _escaping_rays(

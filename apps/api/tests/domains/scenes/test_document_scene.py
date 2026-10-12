@@ -346,9 +346,10 @@ def _seed_asset(
     size: tuple,
     geometry: bool = True,
     appearance_converter: str | None = None,
+    category: str = "sofa",
 ) -> None:
     seed_ready_asset(
-        db, tenant_id=TENANT, asset_id=asset_id, code=asset_id, semantic_category="sofa",
+        db, tenant_id=TENANT, asset_id=asset_id, code=asset_id, semantic_category=category,
         width_mm=size[0], depth_mm=size[1], height_mm=size[2],
     )
     if appearance_converter is not None:
@@ -467,6 +468,28 @@ def test_bind_assets_freezes_appearance_only_from_fixed_converter(
     )
     artifacts = bindings["room-living:f-sofa"].artifacts
     assert [a.purpose for a in artifacts] == purposes
+
+
+def test_bind_assets_leaves_kitchen_pieces_as_box_volumes(db_session: Session) -> None:
+    from dataclasses import replace
+
+    from app.domains.rendering.layout_model import FurnitureLayout
+
+    _, context = _context()
+    sofa = next(i for i in context.layout.items if i.required_category == "sofa")
+    pieces = [
+        replace(sofa, slot_id=f"room-living:{category}", required_category=category)
+        for category in ("kitchen_cabinet", "kitchen_sink", "cooktop")
+    ]
+    layout = replace(context.layout, items=pieces)
+    assert isinstance(layout, FurnitureLayout)
+    # 尺寸完全吻合、带控制网格的橱柜资产也不绑定
+    _seed_asset(db_session, "cabinet", size=(2400, 950, 850), category="kitchen_cabinet")
+    bindings = bind_layout_assets(
+        db_session, tenant_id=TENANT, style_template_id="style-1",
+        room_type_code="kitchen", layout=layout,
+    )
+    assert bindings == {}
 
 
 def test_freeze_document_scene_persists_spec(db_session: Session) -> None:

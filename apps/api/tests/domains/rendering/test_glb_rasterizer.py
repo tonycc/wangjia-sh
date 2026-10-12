@@ -1239,3 +1239,27 @@ def test_triangle_normal_is_oriented_toward_camera_regardless_of_winding() -> No
     assert a is not None and b is not None
     assert a == pytest.approx(b)
     assert a[2] == pytest.approx(1.0)
+
+
+def test_unbound_kitchen_piece_is_drawn_as_box_volume() -> None:
+    """无模型的厨房台面件按长方体体量填充，而不是只描地面轮廓。"""
+    from dataclasses import replace
+
+    model, layout = _semantic_model_and_layout()
+    base = replace(layout.items[0], name="橱柜", width_mm=900, depth_mm=600, height_mm=850)
+    color = _semantic_furniture_color("橱柜", SEMANTIC_PALETTE_VERSION)
+
+    def pixels(category: str | None) -> int:
+        item = replace(base, required_category=category)
+        canvas = build_semantic_canvas(
+            model, "living_room", 640, 640, room_id="room-living",
+            furniture_layout=replace(layout, items=[item]),
+            semantic_palette_version=SEMANTIC_PALETTE_VERSION, **_CAM,
+        )
+        assert canvas is not None
+        return _count_color(canvas, color)
+
+    outline = pixels(None)
+    box = pixels("kitchen_cabinet")
+    assert box > outline
+    assert box > 100

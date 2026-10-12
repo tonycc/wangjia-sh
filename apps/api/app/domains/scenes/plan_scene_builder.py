@@ -29,7 +29,7 @@ from app.domains.rendering.control_maps import (
 from app.domains.rendering.layout_model import FurnitureLayout, layout_to_prompt_text
 from app.domains.rendering.perspective import furniture_screen_spots, visible_openings
 from app.domains.rendering.prompt import RenderPromptBuilder
-from app.domains.rendering.semantic_map import control_camera_for_room
+from app.domains.rendering.semantic_map import BOX_VOLUME_CATEGORIES, control_camera_for_room
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
 from app.domains.scenes.canonical import CanonicalError, with_content_hash
 from app.domains.scenes.schemas import (
@@ -366,6 +366,12 @@ def build_plan_scene_spec(inp: PlanSceneInput) -> SceneSpecV2:
     geometry_slots = {
         slot for slot, b in inp.bindings.items() if online and b.has_geometry
     }
+    # 控制图里画成实体的家具：绑定网格的，以及按长方体体量绘制的厨房台面件与冰箱。
+    solid_slots = geometry_slots | {
+        item.slot_id
+        for item in layout.items
+        if online and item.required_category in BOX_VOLUME_CATEGORIES
+    }
     prompt = RenderPromptBuilder().build(
         model=inp.spatial_model,
         room_type=inp.room_type,
@@ -396,8 +402,8 @@ def build_plan_scene_spec(inp: PlanSceneInput) -> SceneSpecV2:
             len(it.slot_ids) for it in plan if it.delivery_kind == "contact_sheet"
         ),
         include_geometry_maps=uses_geometry_control_maps(contract.control_renderer_version),
-        real_geometry_names=[i.name for i in layout.items if i.slot_id in geometry_slots],
-        footprint_names=[i.name for i in layout.items if i.slot_id not in geometry_slots],
+        real_geometry_names=[i.name for i in layout.items if i.slot_id in solid_slots],
+        footprint_names=[i.name for i in layout.items if i.slot_id not in solid_slots],
     )
 
     style = inp.style

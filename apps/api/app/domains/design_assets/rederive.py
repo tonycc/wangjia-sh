@@ -1,4 +1,4 @@
-"""已上架资产按新版派生器原地重新派生（2026-10-11，派生器 v6 修正三角朝向）。
+"""已上架资产按当前派生器原地重新派生（v6 修正三角朝向，v7 修整拐角法线）。
 
 做法最简：不建新版本，把资产生效版本的派生任务删掉旧产物记录后重新排队，Worker 用同一份源模型
 重跑；完成后资产自动使用新产物。重跑期间该资产没有可用产物，出图会退回地面足迹。
@@ -19,7 +19,7 @@ from app.domains.design_assets.artifact_profiles import (
     derivation_profile_hash,
 )
 from app.domains.design_assets.converter_version import (
-    ORIENTATION_FIX_GENERATION,
+    CURRENT_GENERATION,
     converter_generation,
 )
 from app.domains.design_assets.models import (
@@ -56,7 +56,7 @@ class RederiveItem:
             return "deriving"
         if self.job.status not in _SUCCESS:
             return "failed"
-        if (self.generation or 0) >= ORIENTATION_FIX_GENERATION:
+        if (self.generation or 0) >= CURRENT_GENERATION:
             return "up_to_date"
         return "needed"
 

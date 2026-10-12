@@ -463,6 +463,32 @@ def _draw_zline(
                         canvas.set_pixel(nx, ny, color)
 
 
+# 无模型的厨房台面件与冰箱按长方体体量绘制（2026-10-12）。资产库里的「橱柜」是整套 L 形
+# 橱柜（带灶具与摆件），借给每个水槽、灶台位后各复制一份台面与灶具，出图出现重复水槽和灶台；
+# 平面轮廓又会被画成地面上的水池和炉架。长方体只表达体量，外观由类别与风格决定。
+BOX_VOLUME_CATEGORIES = frozenset(
+    {"kitchen_cabinet", "kitchen_sink", "cooktop", "refrigerator"}
+)
+_BOX_TRIANGLES = (
+    (0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7),
+    (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5),
+    (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7),
+)
+
+
+def _box_volume(item: FurnitureItem, origin_x: float, origin_y: float):
+    """家具占地矩形拉伸到家具高度的长方体（世界米坐标顶点, 三角索引）。"""
+    import numpy as np
+
+    base = float(item.base_elevation_mm or 0.0) / 1000.0
+    top = base + item.height_mm / 1000.0
+    corners = _furniture_footprint(item, origin_x, origin_y)
+    bottom = [_to_world(point, base) for point in corners]
+    upper = [_to_world(point, top) for point in corners]
+    vertices = np.array(bottom + upper, dtype=np.float64)
+    return vertices, np.array(_BOX_TRIANGLES, dtype=np.int64)
+
+
 def _furniture_footprint(
     item: FurnitureItem, origin_x: float, origin_y: float
 ) -> list[Point2D]:
@@ -564,7 +590,8 @@ def _draw_furniture(
     write_furniture: bool = False,
     fill_footprint: bool = False,
 ) -> None:
-    """家具层：有真几何网格的 slot 实体填充（M4-2/B1），无的回退 footprint。
+    """家具层：有真几何网格的 slot 实体填充（M4-2/B1），无网格的厨房台面件与冰箱画长方体
+    （BOX_VOLUME_CATEGORIES），其余回退 footprint。
 
     默认 footprint 为语义轮廓描边（D4 混绘）。几何控制图传入 fill_footprint=True
     时改为占地三角填充，并写入 normals / furniture_mask。
@@ -623,6 +650,24 @@ def _draw_furniture(
                 zbuffer,
                 world_vertices,
                 mesh.triangles,
+                color,
+                camera,
+                basis,
+                width,
+                height,
+                bias=_FURNITURE_DEPTH_BIAS,
+                normals=normals,
+                furniture_mask=furniture_mask,
+                write_furniture=write_furniture,
+            )
+            continue
+        if item.required_category in BOX_VOLUME_CATEGORIES and item.height_mm > 0:
+            box_vertices, box_triangles = _box_volume(item, origin_x, origin_y)
+            rasterize_mesh_solid(
+                canvas,
+                zbuffer,
+                box_vertices,
+                box_triangles,
                 color,
                 camera,
                 basis,
