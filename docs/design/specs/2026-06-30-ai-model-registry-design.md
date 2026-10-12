@@ -103,7 +103,7 @@
 `ali_multimodal` 对应 Alibaba Multimodal Generation，请求路径：
 
 ```text
-/../development/api-integration/v1/services/aigc/multimodal-generation/generation
+/api/v1/services/aigc/multimodal-generation/generation
 ```
 
 `openai_images` 对应 OpenAI Images API，请求路径：
@@ -179,15 +179,15 @@
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| GET | `/../development/api-integration/v1/admin/ai-model-presets` | 获取协议与供应商预设定义 |
-| GET | `/../development/api-integration/v1/admin/ai-models` | 获取当前租户模型列表 |
-| POST | `/../development/api-integration/v1/admin/ai-models` | 新增模型配置 |
-| GET | `/../development/api-integration/v1/admin/ai-models/{id}` | 获取模型详情，不返回明文密钥 |
-| PATCH | `/../development/api-integration/v1/admin/ai-models/{id}` | 修改模型配置 |
-| DELETE | `/../development/api-integration/v1/admin/ai-models/{id}` | 删除非默认模型 |
-| POST | `/../development/api-integration/v1/admin/ai-models/{id}/test-connection` | 基础连接测试 |
-| POST | `/../development/api-integration/v1/admin/ai-models/{id}/test-generation` | 实际生成测试，可能计费 |
-| POST | `/../development/api-integration/v1/admin/ai-models/{id}/set-default` | 将已验证模型设为默认 |
+| GET | `/api/v1/admin/ai-model-presets` | 获取协议与供应商预设定义 |
+| GET | `/api/v1/admin/ai-models` | 获取当前租户模型列表 |
+| POST | `/api/v1/admin/ai-models` | 新增模型配置 |
+| GET | `/api/v1/admin/ai-models/{id}` | 获取模型详情，不返回明文密钥 |
+| PATCH | `/api/v1/admin/ai-models/{id}` | 修改模型配置 |
+| DELETE | `/api/v1/admin/ai-models/{id}` | 删除非默认模型 |
+| POST | `/api/v1/admin/ai-models/{id}/test-connection` | 基础连接测试 |
+| POST | `/api/v1/admin/ai-models/{id}/test-generation` | 实际生成测试，可能计费 |
+| POST | `/api/v1/admin/ai-models/{id}/set-default` | 将已验证模型设为默认 |
 
 响应只返回 `api_key_configured` 与脱敏值。PATCH 请求中的 `api_key` 为空或缺失表示保持不变；清除密钥使用显式 `clear_api_key: true`。
 
@@ -199,7 +199,7 @@
 - `503`：渲染时未配置默认模型；
 - 连接测试与实际生成的供应商失败返回结构化测试结果，不在响应中泄露密钥、完整供应商响应或内部网络信息。
 
-旧 `/../development/api-integration/v1/admin/config/ai-providers*` 接口在新页面切换后移除，不保留兼容桥接。
+旧 `/api/v1/admin/config/ai-providers*` 接口在新页面切换后移除，不保留兼容桥接。
 
 ## 9. 状态流转
 

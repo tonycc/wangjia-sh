@@ -1,6 +1,6 @@
 # 管理端本地验收清单
 
-本清单用于 Web 管理端本地人工验收和发布前自查。执行前请先阅读 [本地开发环境](local-development.md)，并确认所有真实密钥只保存在本地 `apps/../development/api-integration/.env`、当前 shell 环境变量或管理端配置中心，不写入仓库、截图、录屏或报告。
+本清单用于 Web 管理端本地人工验收和发布前自查。执行前请先阅读 [本地开发环境](local-development.md)，并确认所有真实密钥只保存在本地 `apps/api/.env`、当前 shell 环境变量或管理端配置中心，不写入仓库、截图、录屏或报告。
 
 ## 1. 验收准备
 
@@ -153,7 +153,7 @@ http://127.0.0.1:8001/docs
 - [ ] AI 供应商配置页可正常加载。
 - [ ] 页面展示当前 AI 渲染模式和密钥配置状态。
 - [ ] API Key 输入框仅用于重置，不回显已有密钥明文。
-- [ ] openai 模式必须先在本地 `apps/../development/api-integration/.env`、当前 shell 环境变量或配置中心录入测试密钥。
+- [ ] openai 模式必须先在本地 `apps/api/.env`、当前 shell 环境变量或配置中心录入测试密钥。
 - [ ] 真实密钥保存后页面只展示已配置状态，不展示密钥明文。
 - [ ] 点击测试连接后展示成功或失败结果。
 - [ ] 保存和测试连接均产生供应商配置审计记录，审计元数据只记录密钥配置状态。
@@ -218,16 +218,16 @@ git diff --check
 
 ```sh
 cd apps/api
-uv run pytest tests/../development/api-integration/test_admin_auth_routes.py -v
-uv run pytest tests/../development/api-integration/test_admin_config_routes.py -v
-uv run pytest tests/../development/api-integration/test_admin_dashboard_routes.py -v
-uv run pytest tests/../development/api-integration/test_admin_provider_config_routes.py -v
-uv run pytest tests/../development/api-integration/test_lead_routes.py -v
-uv run pytest tests/../development/api-integration/test_render_job_routes.py -v
-uv run pytest tests/../development/api-integration/test_scene_retry_routes.py -v
-uv run pytest tests/../development/api-integration/test_style_template_routes.py -v
-uv run pytest tests/../development/api-integration/test_user_quota_routes.py -v
-uv run pytest tests/../development/api-integration/test_openapi_contract.py -v
+uv run pytest tests/api/test_admin_auth_routes.py -v
+uv run pytest tests/api/test_admin_config_routes.py -v
+uv run pytest tests/api/test_admin_dashboard_routes.py -v
+uv run pytest tests/api/test_admin_provider_config_routes.py -v
+uv run pytest tests/api/test_lead_routes.py -v
+uv run pytest tests/api/test_render_job_routes.py -v
+uv run pytest tests/api/test_scene_retry_routes.py -v
+uv run pytest tests/api/test_style_template_routes.py -v
+uv run pytest tests/api/test_user_quota_routes.py -v
+uv run pytest tests/api/test_openapi_contract.py -v
 uv run ruff check app tests
 cd ../..
 npm --prefix packages/api-client run typecheck

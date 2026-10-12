@@ -73,24 +73,6 @@ class CandidateVerdict:
     new_blocking_issue: bool  # 相对源候选是否新增同级/更高严重度阻断 issue
 
 
-@dataclass(frozen=True)
-class CandidateAction:
-    """编排结果：pipeline 据此外化 scene 终态（不直接写 scene）。"""
-
-    outcome: Literal[
-        "accept_primary",
-        "repair_accepted",
-        "regenerate",
-        "use_backup_model",
-        "fail",
-        "defer",
-    ]
-    reason_code: str
-    failure_code: str | None = None
-    decision_id: str | None = None
-    comparison_decision: str | None = None
-
-
 class CandidateOrchestrator:
     """execute candidate-first 编排器。
 

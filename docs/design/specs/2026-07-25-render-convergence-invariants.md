@@ -1,7 +1,7 @@
 # 渲染异常收敛路径不变量规格
 
 > 日期：2026-07-25
-> 范围：`apps/../development/api-integration/app/workers/tasks.py`、`_converge_invalid_snapshot_scenes`、renderer 装配、pipeline 失败收敛。
+> 范围：`apps/api/app/workers/tasks.py`、`_converge_invalid_snapshot_scenes`、renderer 装配、pipeline 失败收敛。
 > 目的：把"冻结配置失效/异常"路径的不变量写成单一事实源，作为后续维护锚点，替代"修一条引入一条"的打补丁模式。
 > 关联：[AI 唯一生产渲染链设计](2026-07-24-ai-only-production-rendering-design.md) §4/§6/§14。
 

@@ -49,10 +49,6 @@ class SessionsResponse(BaseModel):
     sessions: list[SessionItem]
 
 
-class RevokeSessionRequest(BaseModel):
-    reason: str | None = "user_action"
-
-
 class ModuleAccessItem(BaseModel):
     module_code: str
     enabled: bool

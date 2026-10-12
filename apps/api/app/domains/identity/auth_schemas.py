@@ -27,12 +27,6 @@ class TenantOption(BaseModel):
     roles: list[str] = Field(default_factory=list)
 
 
-class AvailableTenantsResponse(BaseModel):
-    code: str = "TENANT_SELECTION_REQUIRED"
-    message: str = "Please select a tenant"
-    available_tenants: list[TenantOption]
-
-
 class TokenSubject(BaseModel):
     identity_user_id: str
     tenant_id: str | None = None
@@ -49,7 +43,3 @@ class LoginResponse(BaseModel):
     expires_in: int
     subject: TokenSubject
 
-
-class ErrorResponse(BaseModel):
-    code: str
-    message: str

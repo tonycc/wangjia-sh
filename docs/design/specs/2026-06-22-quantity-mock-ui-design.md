@@ -26,7 +26,7 @@ QuantityRepository（统一出口）
 - `src/quantity/quantity.types.ts` 定义算量单、详情、筛选、SKU 候选、导出、失败项和 repository 方法签名，长期保留。
 - `src/quantity/mockQuantityRepository.ts` 保存内置样例、内存状态与完整交互实现。
 - `src/quantity/quantityRepository.ts` 是唯一的数据访问出口，本期导出 mock 实现。
-- 现有 `src/../development/api-integration/quantity.ts` 保留作为未来 `ApiQuantityRepository` 的底层调用，不再由页面和 store 直接依赖。
+- 现有 `src/api/quantity.ts` 保留作为未来 `ApiQuantityRepository` 的底层调用，不再由页面和 store 直接依赖。
 - 未来真实 API 接入时新增 `apiQuantityRepository.ts`，实现同一接口，并只修改统一出口。
 
 ## 3. 内置样例与交互

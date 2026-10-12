@@ -732,7 +732,6 @@ export type AiModelTestResult = components["schemas"]["AiModelTestResult"];
 export type AiModelUpdate = components["schemas"]["AiModelUpdate"];
 export type AdminUser = components["schemas"]["CurrentUser"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
-export interface RetryRenderSceneResponse { scene_id: string; status: string; retry_count: number; }
 export interface UpdateAdminFeatureFlagsConfigRequest {
   consult_lead_enabled?: boolean;
   render_retry_enabled?: boolean;
@@ -871,7 +870,6 @@ export function getAdminUser(userId: string): Promise<UserDetail> { return apiRe
 // Admin Render Jobs
 export function listAdminRenderJobs(): Promise<RenderJob[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/render-jobs" }); }
 export function getAdminRenderJob(jobId: string): Promise<AdminRenderJobDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/render-jobs/${encodeURIComponent(jobId)}` }); }
-export function retryRenderScene(sceneId: string): Promise<RetryRenderSceneResponse> { return apiRequest({ method: "POST", path: `/api/v1/admin/render-scenes/${encodeURIComponent(sceneId)}/retry` }); }
 
 // Admin Leads
 export function listAdminLeads(query: Record<string, string | undefined> = {}): Promise<ConsultLead[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/leads", query }); }

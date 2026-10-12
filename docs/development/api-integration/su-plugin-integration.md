@@ -17,10 +17,10 @@ https://<PRODUCTION_DOMAIN>
 插件调用时按路径拼接：
 
 ```text
-https://<PRODUCTION_DOMAIN>/../development/api-integration/v1/auth/login
-https://<PRODUCTION_DOMAIN>/../development/api-integration/v1/auth/refresh
-https://<PRODUCTION_DOMAIN>/../development/api-integration/v1/su/materials
-https://<PRODUCTION_DOMAIN>/../development/api-integration/v1/su/quantities
+https://<PRODUCTION_DOMAIN>/api/v1/auth/login
+https://<PRODUCTION_DOMAIN>/api/v1/auth/refresh
+https://<PRODUCTION_DOMAIN>/api/v1/su/materials
+https://<PRODUCTION_DOMAIN>/api/v1/su/quantities
 ```
 
 不要在正式环境让插件直连容器端口、内网端口或 `127.0.0.1:8000`。生产部署中 API 容器只监听宿主机本地端口，公网入口由 Nginx 通过 `80/443` 反向代理。
@@ -28,7 +28,7 @@ https://<PRODUCTION_DOMAIN>/../development/api-integration/v1/su/quantities
 临时联调可以使用服务器公网 IP，例如：
 
 ```text
-http://<SERVER_IP>/../development/api-integration/v1/su/quantities
+http://<SERVER_IP>/api/v1/su/quantities
 ```
 
 但只要涉及真实账号、真实项目或正式发布，必须切换为 HTTPS 域名。
@@ -45,7 +45,7 @@ client_id = su-plugin
 
 ### 1.3 权限要求
 
-调用 `POST /../development/api-integration/v1/su/quantities` 必须同时满足：
+调用 `POST /api/v1/su/quantities` 必须同时满足：
 
 - access token 有效；
 - token 中的 `client_id` 为 `su-plugin`；
@@ -55,7 +55,7 @@ client_id = su-plugin
 
 如果用户能登录但推送返回 `403 PERMISSION_DENIED`，通常说明该用户所在租户角色没有绑定 `quantity:ingest`。
 
-调用 `GET /../development/api-integration/v1/su/materials` 必须同时满足：
+调用 `GET /api/v1/su/materials` 必须同时满足：
 
 - access token 有效；
 - token 中的 `client_id` 为 `su-plugin`；
@@ -69,30 +69,30 @@ SU 插件项目按接入优先级分为以下接口：
 
 | 优先级 | 方法 | 接口 | 用途 | 插件是否建议接入 |
 | --- | --- | --- | --- | --- |
-| 必接 | `POST` | `/../development/api-integration/v1/auth/login` | 插件登录，获取 access token 和 refresh token | 是 |
-| 必接 | `POST` | `/../development/api-integration/v1/su/quantities` | 推送 SU v2 算量数据 | 是 |
-| 建议 | `POST` | `/../development/api-integration/v1/auth/refresh` | access token 过期后续期 | 是 |
-| 建议 | `POST` | `/../development/api-integration/v1/auth/logout` | 插件主动退出登录 | 是 |
-| 建议 | `GET` | `/../development/api-integration/v1/identity/me` | 登录后检查当前账号、租户和权限 | 是 |
-| 建议 | `GET` | `/../development/api-integration/v1/su/materials` | 查询供应链产品/SKU 信息、产品编码和 SKU 编码 | 是 |
-| 可选 | `GET` | `/../development/api-integration/v1/identity/me/sessions` | 查看当前用户所有会话，辅助排查多端登录 | 按插件 UI 需要 |
-| 可选 | `POST` | `/../development/api-integration/v1/su/quantities/failures/{failure_id}/retry` | 使用平台侧失败记录 ID 重放失败推送 | 通常不作为首期必接 |
+| 必接 | `POST` | `/api/v1/auth/login` | 插件登录，获取 access token 和 refresh token | 是 |
+| 必接 | `POST` | `/api/v1/su/quantities` | 推送 SU v2 算量数据 | 是 |
+| 建议 | `POST` | `/api/v1/auth/refresh` | access token 过期后续期 | 是 |
+| 建议 | `POST` | `/api/v1/auth/logout` | 插件主动退出登录 | 是 |
+| 建议 | `GET` | `/api/v1/identity/me` | 登录后检查当前账号、租户和权限 | 是 |
+| 建议 | `GET` | `/api/v1/su/materials` | 查询供应链产品/SKU 信息、产品编码和 SKU 编码 | 是 |
+| 可选 | `GET` | `/api/v1/identity/me/sessions` | 查看当前用户所有会话，辅助排查多端登录 | 按插件 UI 需要 |
+| 可选 | `POST` | `/api/v1/su/quantities/failures/{failure_id}/retry` | 使用平台侧失败记录 ID 重放失败推送 | 通常不作为首期必接 |
 
 以下管理端算量接口不建议 SU 插件首期直接接入，除非产品明确要求插件内展示平台算量单详情、运营版本、导出或材料匹配：
 
 | 方法 | 接口 | 说明 |
 | --- | --- | --- |
-| `GET` | `/../development/api-integration/v1/supply/quantities` | 算量单列表，管理端使用 |
-| `GET` | `/../development/api-integration/v1/supply/quantities/{sheet_id}` | 算量单详情，管理端使用 |
-| `GET` | `/../development/api-integration/v1/supply/quantities/sync-records` | 同步记录列表，支持项目编号/设计名称和状态筛选，并返回同步设计师账号 |
-| `GET` | `/../development/api-integration/v1/supply/quantities/sync-records/{record_id}` | 同步记录详情、同步设计师账号及已保存的组件、面、部品数据 |
-| `GET` | `/../development/api-integration/v1/supply/quantities/{sheet_id}/sync-failures` | 同步失败记录列表，管理端使用 |
-| `POST` | `/../development/api-integration/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry` | 管理端按算量单重试失败记录 |
-| `POST` | `/../development/api-integration/v1/supply/quantities/{sheet_id}/operation-versions` | 创建运营版本 |
-| `PATCH` | `/../development/api-integration/v1/supply/quantities/{sheet_id}/operation-versions/{operation_version_id}/parts/{part_id}` | 匹配 SKU 或调整部品 |
-| `GET` | `/../development/api-integration/v1/supply/quantities/{sheet_id}/compare` | 版本对比 |
-| `GET` | `/../development/api-integration/v1/supply/quantities/{sheet_id}/exports` | 导出记录 |
-| `POST` | `/../development/api-integration/v1/supply/quantities/{sheet_id}/exports` | 创建导出任务 |
+| `GET` | `/api/v1/supply/quantities` | 算量单列表，管理端使用 |
+| `GET` | `/api/v1/supply/quantities/{sheet_id}` | 算量单详情，管理端使用 |
+| `GET` | `/api/v1/supply/quantities/sync-records` | 同步记录列表，支持项目编号/设计名称和状态筛选，并返回同步设计师账号 |
+| `GET` | `/api/v1/supply/quantities/sync-records/{record_id}` | 同步记录详情、同步设计师账号及已保存的组件、面、部品数据 |
+| `GET` | `/api/v1/supply/quantities/{sheet_id}/sync-failures` | 同步失败记录列表，管理端使用 |
+| `POST` | `/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry` | 管理端按算量单重试失败记录 |
+| `POST` | `/api/v1/supply/quantities/{sheet_id}/operation-versions` | 创建运营版本 |
+| `PATCH` | `/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_version_id}/parts/{part_id}` | 匹配 SKU 或调整部品 |
+| `GET` | `/api/v1/supply/quantities/{sheet_id}/compare` | 版本对比 |
+| `GET` | `/api/v1/supply/quantities/{sheet_id}/exports` | 导出记录 |
+| `POST` | `/api/v1/supply/quantities/{sheet_id}/exports` | 创建导出任务 |
 
 ## 2. 调用流程
 
@@ -102,13 +102,13 @@ sequenceDiagram
   participant API as 平台 API
   participant DB as 平台数据库
 
-  Plugin->>API: POST /../development/api-integration/v1/auth/login(client_id=su-plugin)
+  Plugin->>API: POST /api/v1/auth/login(client_id=su-plugin)
   API-->>Plugin: access_token + refresh_token
   Plugin->>Plugin: 安全保存 refresh_token
-  Plugin->>API: POST /../development/api-integration/v1/su/quantities(Bearer access_token)
+  Plugin->>API: POST /api/v1/su/quantities(Bearer access_token)
   API->>DB: 创建/复用算量单和模型版本
   API-->>Plugin: sheet_id + model_version_id
-  Plugin->>API: POST /../development/api-integration/v1/auth/refresh(refresh_token)
+  Plugin->>API: POST /api/v1/auth/refresh(refresh_token)
   API-->>Plugin: 新 access_token + 新 refresh_token
 ```
 
@@ -126,7 +126,7 @@ sequenceDiagram
 ### 3.1 登录
 
 ```http
-POST /../development/api-integration/v1/auth/login
+POST /api/v1/auth/login
 Content-Type: application/json
 ```
 
@@ -190,7 +190,7 @@ Content-Type: application/json
 ### 3.2 刷新 token
 
 ```http
-POST /../development/api-integration/v1/auth/refresh
+POST /api/v1/auth/refresh
 Content-Type: application/json
 ```
 
@@ -207,7 +207,7 @@ Content-Type: application/json
 ### 3.3 登出
 
 ```http
-POST /../development/api-integration/v1/auth/logout
+POST /api/v1/auth/logout
 Authorization: Bearer <access_token>
 ```
 
@@ -216,7 +216,7 @@ Authorization: Bearer <access_token>
 ### 3.4 当前登录信息
 
 ```http
-GET /../development/api-integration/v1/identity/me
+GET /api/v1/identity/me
 Authorization: Bearer <access_token>
 ```
 
@@ -225,7 +225,7 @@ Authorization: Bearer <access_token>
 ### 3.5 当前用户会话列表
 
 ```http
-GET /../development/api-integration/v1/identity/me/sessions
+GET /api/v1/identity/me/sessions
 Authorization: Bearer <access_token>
 ```
 
@@ -236,7 +236,7 @@ Authorization: Bearer <access_token>
 ### 4.1 接口
 
 ```http
-POST /../development/api-integration/v1/su/quantities
+POST /api/v1/su/quantities
 Authorization: Bearer <access_token>
 Content-Type: application/json
 ```
@@ -253,13 +253,13 @@ Content-Type: application/json
 ### 4.2 失败记录重试接口
 
 ```http
-POST /../development/api-integration/v1/su/quantities/failures/{failure_id}/retry
+POST /api/v1/su/quantities/failures/{failure_id}/retry
 Authorization: Bearer <access_token>
 ```
 
-该接口用于按平台侧失败记录 ID 重放失败 payload，鉴权要求与 `POST /../development/api-integration/v1/su/quantities` 一致。
+该接口用于按平台侧失败记录 ID 重放失败 payload，鉴权要求与 `POST /api/v1/su/quantities` 一致。
 
-首期插件通常不必依赖该接口，因为插件在本地已经持有原始 payload 时，可以直接用同一个 `idempotency_key` 重新调用 `POST /../development/api-integration/v1/su/quantities`。只有当插件 UI 能拿到平台返回或管理端提供的 `failure_id` 时，才需要接入本接口。
+首期插件通常不必依赖该接口，因为插件在本地已经持有原始 payload 时，可以直接用同一个 `idempotency_key` 重新调用 `POST /api/v1/su/quantities`。只有当插件 UI 能拿到平台返回或管理端提供的 `failure_id` 时，才需要接入本接口。
 
 ### 4.3 Payload 顶层结构
 
@@ -419,7 +419,7 @@ HTTP `422`，错误码为 `INVALID_PROJECT_PRODUCT`。
 ### 5.1 接口
 
 ```http
-GET /../development/api-integration/v1/su/materials
+GET /api/v1/su/materials
 Authorization: Bearer <access_token>
 ```
 
@@ -495,7 +495,7 @@ curl -sS \
     "client_id": "su-plugin",
     "tenant_id": "tenant-id"
   }' \
-  "$BASE_URL/../development/api-integration/v1/auth/login"
+  "$BASE_URL/api/v1/auth/login"
 ```
 
 ### 6.2 查询供应链产品/SKU
@@ -506,7 +506,7 @@ ACCESS_TOKEN="<access_token>"
 
 curl -sS \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
-  "$BASE_URL/../development/api-integration/v1/su/materials?keyword=SKU-SU&page=1&page_size=20"
+  "$BASE_URL/api/v1/su/materials?keyword=SKU-SU&page=1&page_size=20"
 ```
 
 ### 6.3 推送
@@ -529,7 +529,7 @@ curl -sS \
     "source_version": "v001",
     "components": []
   }' \
-  "$BASE_URL/../development/api-integration/v1/su/quantities"
+  "$BASE_URL/api/v1/su/quantities"
 ```
 
 ## 7. Ruby 插件调用骨架
@@ -573,7 +573,7 @@ module WangjiaSuClient
     }
     body[:tenant_id] = tenant_id if tenant_id
 
-    status, result = post_json("/../development/api-integration/v1/auth/login", body)
+    status, result = post_json("/api/v1/auth/login", body)
     raise "登录失败: #{status} #{result}" unless status == 200
 
     result
@@ -581,7 +581,7 @@ module WangjiaSuClient
 
   def self.push_quantities(access_token:, payload:)
     status, result = post_json(
-      "/../development/api-integration/v1/su/quantities",
+      "/api/v1/su/quantities",
       payload,
       access_token: access_token
     )
@@ -677,10 +677,10 @@ su-<project_code>-<model_guid>-<source_version>
 
 ## 11. 当前实现边界
 
-当前后端实际接收的 SU payload 以 `apps/../development/api-integration/app/domains/quantity/su_schemas.py` 为准。历史 SU v1 quote 协议已删除，不再支持以下入口或结构：
+当前后端实际接收的 SU payload 以 `apps/api/app/domains/quantity/su_schemas.py` 为准。历史 SU v1 quote 协议已删除，不再支持以下入口或结构：
 
-- `/../development/api-integration/v1/su/quotes`
-- `/../development/api-integration/v1/supply/quotes`
+- `/api/v1/su/quotes`
+- `/api/v1/supply/quotes`
 - 旧 BoM 数组式 payload
 - 旧 quote 域表和响应模型
 

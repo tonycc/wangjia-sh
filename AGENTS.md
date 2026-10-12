@@ -4,10 +4,8 @@
 
 本仓库包含 AI 装修渲染平台的产品文档、后端 API、管理端 Web、共享契约包、生成的 API client，以及供应链扩展相关规格和实施计划。微信小程序源码已迁移至独立仓库 `tonycc/wangjia-sh-app`（WX-REPO-001），本仓库仅通过版本化契约包 `@tonycc/api-client` 向小程序交付 API 类型。
 
-- `docs/design/specs/` 存放需求、产品设计、技术架构等规格文档。
-- `docs/design/plans/` 存放当前仍作为实施入口的 MVP、供应链扩展与优化总计划；已完成的逐任务级计划归档至 `docs/history/completed-plans/`。
-- `docs/design/prototypes/` 存放当前仍有效的原型说明文档；历史原型与 MVP 阶段方案归档至 `docs/history/legacy-prototypes/`。
-- C 端小程序高保真 UI 设计稿维护在小程序独立仓库 `wangjia-sh-app` 的 `docs/design/final-ui/`，本仓库不再保留副本。
+- `docs/design/specs/` 存放当前有效的设计规格；已过期的规格直接删除，通过 Git 历史追溯。
+- `docs/design/plans/` 只存放进行中的实施计划；完成或放弃的计划直接删除，不设归档目录。
 - `apps/api/` 存放 FastAPI 后端服务、SQLAlchemy models、Alembic migrations、Celery worker、集成适配与 pytest 测试。
 - `apps/admin-web/` 存放 Vue 3 + TypeScript 管理端应用。
 - 微信小程序源码位于独立仓库 `tonycc/wangjia-sh-app`，本仓库不再包含小程序目录。
@@ -15,7 +13,7 @@
 - `packages/shared-contracts/` 存放前后端共享的业务常量、契约校验脚本和漂移检查。
 - `scripts/` 存放本地联调脚本，例如 `scripts/start-local.sh`。
 
-新增文档应放在相关规格、计划或原型目录下。新增应用源码目录、领域模块、数据库表或 API 契约时，应先确认当前请求或对应实施计划确实覆盖该范围。
+新增文档应放在相关规格或计划目录下。新增应用源码目录、领域模块、数据库表或 API 契约时，应先确认当前请求或对应实施计划确实覆盖该范围。
 
 ## 构建、测试与本地开发命令
 
@@ -79,10 +77,9 @@ Pull Request 应包含变更摘要、影响路径、已执行的验证步骤。�
 
 实施计划作为中大型任务、里程碑任务和用户明确要求规划时的执行依据：
 
-- [AI 装修渲染平台 MVP 实施计划](docs/design/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 - [供应链能力扩展设计文档](docs/design/specs/2026-06-05-supply-chain-extension-design.md)
 - [供应链能力扩展 L3 Reference](docs/design/specs/2026-06-05-supply-chain-extension-l3-reference.md)
-- 各 Phase 阶段级实施计划入口见 [Superpowers specs索引](docs/design/specs/README.md)，活跃计划文件位于 `docs/design/plans/`，已完成逐任务级计划归档至 `docs/history/completed-plans/`。
+- 实施计划入口见 [规格与计划索引](docs/design/specs/README.md)，进行中的计划文件位于 `docs/design/plans/`。
 
 供应链扩展以已提交的 v3.0 文档基线为准；Phase 0（IAM 基础）、Phase 1（物料域）已落地，原 Phase 2（报价/BOM/导出）已被智能算量 v2 干净切换取代、无兼容入口，后续 Phase 的推进顺序与计划入口以 specs/README 索引为准。供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
 
@@ -91,7 +88,7 @@ Pull Request 应包含变更摘要、影响路径、已执行的验证步骤。�
 - 按用户当前授权连续完成实现、相关验证和失败修复。执行已确认计划时遵循依赖顺序，可连续推进授权覆盖的多个任务，不因单个任务完成而自动停下。
 - 普通功能调整、缺陷修复、样式或文案修改直接实现并验证；仅在用户要求规划时新建实施计划。执行现有计划优先更新原计划，不为每个子任务再生成独立文件。
 - 涉及 API、数据库、权限、计费或渲染主链路时检查上下游影响；已被请求覆盖的必要修改不重复确认。额外改变产品范围、安全策略或破坏性兼容决策且授权不明确时，说明具体选择并等待确认。用户明确要求先审设计或计划时保留该确认点。
-- 已使用计划时，在有实际进展或阻塞时更新状态；未实现、未验证的步骤不标为完成。新建活跃计划放在 `docs/design/plans/`，已完成逐任务计划按现有归档约定放入 `docs/history/completed-plans/`，同步修正引用。
+- 已使用计划时，在有实际进展或阻塞时更新状态；未实现、未验证的步骤不标为完成。新建活跃计划放在 `docs/design/plans/`；计划完成后把仍有效的结论写回对应规格，再删除计划文件并同步修正引用。
 - 独立任务计划仅在用户明确要求时创建，包含范围、步骤、上下游影响和验证方式，并从主计划链接。常规实施细节调整可说明后同步更新计划并继续；范围扩展遵循本节确认边界。
 - 只处理当前请求范围，保留已有改动；无关优化作为建议。检查失败时修复本次修改造成的问题，再运行受影响检查；无新变化不重复已通过检查。
 

@@ -156,7 +156,7 @@ def test_start_local_configures_minio_bucket_policy_and_global_cors() -> None:
 
     assert "put_bucket_policy" in source
     assert '"s3:GetObject"' in source
-    assert '"arn:aws:s3:::%s/*" % s.object_storage_bucket' in source
+    assert '"arn:aws:s3:::%s/*" % bucket' in source
     assert "put_bucket_cors" not in source
     assert "MINIO_API_CORS_ALLOW_ORIGIN" in compose_source
     assert "http://localhost:5173,http://localhost:5174" in compose_source

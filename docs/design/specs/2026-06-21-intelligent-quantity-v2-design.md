@@ -94,7 +94,7 @@
 
 ## 5. SU v2 同步协议
 
-SU 插件仅使用 `/../development/api-integration/v1/su/quantities`，并在 payload 中声明 `protocol_version=2`。一次请求包含：
+SU 插件仅使用 `/api/v1/su/quantities`，并在 payload 中声明 `protocol_version=2`。一次请求包含：
 
 - 项目编号、模型唯一标识、模型版本标识、设计师和同步时间；
 - 户型/面积/楼栋/空间范围等模型元数据；
@@ -109,13 +109,13 @@ SU 插件仅使用 `/../development/api-integration/v1/su/quantities`，并在 p
 
 管理端使用 `/supply/quantities` 路由：
 
-- `GET /../development/api-integration/v1/supply/quantities`：算量单列表和筛选。
-- `GET /../development/api-integration/v1/supply/quantities/{id}`：按权限返回算量单、版本、树、部品、汇总和价格字段。
-- `POST /../development/api-integration/v1/supply/quantities/{id}/operation-versions`：创建/复制运营版本。
-- `PATCH /../development/api-integration/v1/supply/quantities/{id}/operation-versions/{version_id}/parts/{part_id}`：匹配 SKU、调整数量与备注。
-- `GET /../development/api-integration/v1/supply/quantities/{id}/compare`：返回两个模型/运营版本差异。
-- `POST /../development/api-integration/v1/supply/quantities/{id}/exports`：按权限生成含价或不含价 Excel/PDF。
-- `POST /../development/api-integration/v1/supply/quantities/{id}/sync-retries`：记录并发起同步重试。
+- `GET /api/v1/supply/quantities`：算量单列表和筛选。
+- `GET /api/v1/supply/quantities/{id}`：按权限返回算量单、版本、树、部品、汇总和价格字段。
+- `POST /api/v1/supply/quantities/{id}/operation-versions`：创建/复制运营版本。
+- `PATCH /api/v1/supply/quantities/{id}/operation-versions/{version_id}/parts/{part_id}`：匹配 SKU、调整数量与备注。
+- `GET /api/v1/supply/quantities/{id}/compare`：返回两个模型/运营版本差异。
+- `POST /api/v1/supply/quantities/{id}/exports`：按权限生成含价或不含价 Excel/PDF。
+- `POST /api/v1/supply/quantities/{id}/sync-retries`：记录并发起同步重试。
 
 API response 不得向无 `quantity:price:read` 的 subject 返回单价、小计、总价、价格表或任何可反推价格的汇总字段。OpenAPI 导出、`packages/api-client` 生成类型、管理端调用和 SU 插件契约必须同步更新。
 

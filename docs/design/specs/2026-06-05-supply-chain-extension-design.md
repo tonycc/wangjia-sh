@@ -248,7 +248,7 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
 ### 2.4 后端目录结构
 
 ```
-apps/../development/api-integration/app/
+apps/api/app/
 ├── core/                        (已有)
 │   ├── security.py              ← 重构:JWT 校验、refresh、permission/scope dependency
 │   ├── tenancy.py               ← 重构:从 token/membership 解析 tenant context
@@ -258,8 +258,8 @@ apps/../development/api-integration/app/
 │   ├── leads / render_jobs / admin / quotas / style_templates  (已有,不动)
 │   ├── identity/                ← 新增
 │   │   ├── models / schemas / service
-│   │   ├── auth_router.py       ← /../development/api-integration/v1/auth/*
-│   │   ├── router.py            ← /../development/api-integration/v1/identity/*
+│   │   ├── auth_router.py       ← /api/v1/auth/*
+│   │   ├── router.py            ← /api/v1/identity/*
 │   │   ├── permissions.py       ← permission code 与角色映射
 │   │   └── tokens.py            ← JWT / refresh token 签发与校验
 │   ├── material/                ← 新增
@@ -267,7 +267,7 @@ apps/../development/api-integration/app/
 │   ├── quantity/                ← 智能算量
 │   │   ├── models / schemas / service
 │   │   ├── su_schemas.py        ← SU v2 payload schema
-│   │   ├── router.py            ← /../development/api-integration/v1/su/quantities + /../development/api-integration/v1/supply/quantities/*
+│   │   ├── router.py            ← /api/v1/su/quantities + /api/v1/supply/quantities/*
 │   │   ├── export.py            ← Excel / PDF 导出
 │   │   └── templates/
 │   └── analytics/               ← 新增
@@ -293,7 +293,7 @@ apps/../development/api-integration/app/
 - SU 插件由我方开发,已成型
 - 插件**仅推送智能算量 v2 结构化 JSON**,不推送 3D 模型文件
 - 主功能:根据 SU 模型生成"组件 / 面级明细 / 部品 / 材料标签 / 数量"清单
-- 当前唯一有效协议为 `/../development/api-integration/v1/su/quantities` + `protocol_version=2`;历史 SU quote 协议和场景/BoM 数组式 payload 已删除,不得用于后续设计
+- 当前唯一有效协议为 `/api/v1/su/quantities` + `protocol_version=2`;历史 SU quote 协议和场景/BoM 数组式 payload 已删除,不得用于后续设计
 
 ### 3.2 同步数据内容
 
@@ -311,7 +311,7 @@ apps/../development/api-integration/app/
 - 多 membership 用户登录流程:**未传 tenant_id 时返回 400 + 候选列表,插件让用户选完后重试 login 一步完成绑定**(与 Web 入口共用统一模式)
 - 会话可在供应链后台独立识别(`client_id='su-plugin'`)与吊销
 
-> SU payload 以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md#5-su-v2-同步协议) 和当前 `apps/../development/api-integration/app/domains/quantity/su_schemas.py` 为准。
+> SU payload 以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md#5-su-v2-同步协议) 和当前 `apps/api/app/domains/quantity/su_schemas.py` 为准。
 
 ### 3.4 推送幂等与版本
 
@@ -413,7 +413,7 @@ apps/../development/api-integration/app/
 **新成员零默认权限**:
 - 加入 tenant(创建 `tenant_memberships` 行)后,成员默认 **0 个 role**
 - 必须由 tenant-admin 显式绑定 role(通过 `tenant_membership_roles`)才能访问任何业务数据
-- 登录后 `GET /../development/api-integration/v1/identity/me` 返回 `permissions: []`;supply-web 菜单全空,提示"请联系管理员授予权限"
+- 登录后 `GET /api/v1/identity/me` 返回 `permissions: []`;supply-web 菜单全空,提示"请联系管理员授予权限"
 
 **典型租户初始化流程**:
 1. 平台管理员开通租户 → tenant + 1 个 `tenant_module_access(supply_chain, enabled=true)`
@@ -448,7 +448,7 @@ apps/../development/api-integration/app/
 
 - 入参:Pydantic v2 schema
 - 出参:Response model 显式声明
-- OpenAPI 自动产出,admin-web 用 `apps/admin-web/src/../development/api-integration/` 现有 client 工具消费
+- OpenAPI 自动产出,admin-web 用 `apps/admin-web/src/api/` 现有 client 工具消费
 
 ### 4.7 可观测性
 
@@ -533,7 +533,7 @@ apps/../development/api-integration/app/
 
 ### 5.4 数据库迁移
 
-- 使用现有 Alembic（`apps/../development/api-integration/alembic.ini`）。
+- 使用现有 Alembic（`apps/api/alembic.ini`）。
 - 数据库结构变更必须同时更新 SQLAlchemy model、migration 和测试。
 - 生产 migration 通过发布流程显式执行，严禁直接修改生产数据库。
 
@@ -560,7 +560,7 @@ Phase 3 尚未冻结。当前规格不声明 Outbox、Analytics 表、事件、�
 - `/platform/*` 路由 → `client_id='platform-admin-web'`,展示平台级管理(本期 UI 不落地)
 - `/supply/*` 路由 → `client_id='supply-web'`,展示供应链业务能力
 - 前端 meta 使用 `permission`(tenant 级)或 `platformPermission`(平台级)
-- 已登录后切换入口必须调用 `POST /../development/api-integration/v1/auth/switch-entry` 重签 token,不允许前端自报 `client_id` 覆盖 token claim
+- 已登录后切换入口必须调用 `POST /api/v1/auth/switch-entry` 重签 token,不允许前端自报 `client_id` 覆盖 token claim
 
 沿用现有 Vue 3 + Vite 5 + TS + Element Plus + Pinia + ECharts + vue-router 技术栈与目录约定。
 
@@ -568,7 +568,7 @@ Phase 3 尚未冻结。当前规格不声明 Outbox、Analytics 表、事件、�
 
 供应链能力已落在现有管理端工程：
 
-- `src/../development/api-integration/material.ts`、`src/../development/api-integration/quantity.ts`；
+- `src/api/material.ts`、`src/api/quantity.ts`；
 - `src/stores/auth.ts`、`src/stores/identity.ts`、`src/stores/material.ts`、`src/stores/quantity.ts`；
 - `src/views/auth/`、`src/views/identity/`、`src/views/tenant-admin/`、`src/views/material/`、`src/views/quantity/`。
 
@@ -582,7 +582,7 @@ Analytics 目录和路由未冻结，不作为当前实现入口。
 
 ### 6.5 API 客户端
 
-每个 domain 一个 `src/../development/api-integration/<domain>.ts`,沿用现有 admin-web 风格(不引入 openapi-fetch 等新工具)。
+每个 domain 一个 `src/api/<domain>.ts`,沿用现有 admin-web 风格(不引入 openapi-fetch 等新工具)。
 
 ### 6.6 设计系统
 
@@ -708,7 +708,7 @@ Phase 3 未冻结，当前不保留历史 Quote 指标、看板组件或功能�
 
 **plan**:
 - **p0-01 identity-foundation**:identity 域当前 13 张表(后续增加 `platform_user_roles`;含 `tenant_membership_roles`、`identity_audit_events`)+ migration + seed 默认租户/当前系统 role/permission/模块授权 + C 端占位;TenantScopedBase/PlatformBase 基类;identity-aware audit service
-- **p0-02 auth-token-permission**:所有 `/../development/api-integration/v1/auth/*` 与 `/../development/api-integration/v1/identity/*` 接口(含租户自定义 role CRUD + membership-role 绑定);JWT 签发/校验;refresh token 轮换;4 个 dependency scope 校验;permission_version bump 机制(6 个本期场景 + 1 个预留场景);租户模块授权 CRUD;防提权与"最少 1 个 tenant-admin"约束;SU 鉴权链路 smoke test
+- **p0-02 auth-token-permission**:所有 `/api/v1/auth/*` 与 `/api/v1/identity/*` 接口(含租户自定义 role CRUD + membership-role 绑定);JWT 签发/校验;refresh token 轮换;4 个 dependency scope 校验;permission_version bump 机制(6 个本期场景 + 1 个预留场景);租户模块授权 CRUD;防提权与"最少 1 个 tenant-admin"约束;SU 鉴权链路 smoke test
 - **p0-03 supply-auth-ui-shell**:supply-web 登录页(Login/TenantSelect/EntrySelect)、`stores/auth.ts` + `stores/identity.ts`、`MySessions.vue`、基于 permission 的菜单过滤;**零权限新成员场景**(空菜单 + 引导提示)
 - **p0-04 tenant-role-management-ui**(**P1 启动前置**):tenant-admin 在 supply-web 内的"角色管理"与"用户管理"页(`views/tenant-admin/RoleManagement.vue` + `UserManagement.vue`)— 创建/编辑/删除自建 role(含 permission 多选 + 防提权前端校验)、列出和新增本租户用户、整体覆盖式绑定 role;**作为 P1 启动前置条件**:若 p0-04 未完成,Phase 1 实施时算量员/材料管理员等业务角色没法在租户内被创建,等于业务功能无法验证。本 plan 不允许跳过
 
@@ -775,12 +775,12 @@ Phase 3 尚未进入实施。历史基于 Quote 事件和指标的方案已删�
 
 ### 10.2 技术栈与依赖
 
-**后端新增依赖**(`apps/../development/api-integration/pyproject.toml`):
+**后端新增依赖**(`apps/api/pyproject.toml`):
 - `openpyxl >= 3.1.5` (Excel 导出)
 - `weasyprint >= 63.0` (智能算量 PDF 生成)
 - `jinja2 >= 3.1.4` (PDF 模板)
 - `python-multipart >= 0.0.12` (文件上传)
-- JWT / refresh token 依赖以当前 `apps/../development/api-integration/pyproject.toml` 为准
+- JWT / refresh token 依赖以当前 `apps/api/pyproject.toml` 为准
 
 **部署与搜索：** WeasyPrint 系统库以当前 Dockerfile 和生产部署资产为准；材料搜索默认使用 PostgreSQL，扩展方案必须以实际压测为触发条件。
 
@@ -834,19 +834,19 @@ Phase 0–1 的任务级计划已随落地归档清理，不再作为开发入�
 - `client_type` 取值扩展:`web` / `plugin` / `wechat` / `browser` / `mobile`
 
 **鉴权与 API**(C 端入口 spec):
-- 登录:`POST /../development/api-integration/v1/consumer/auth/wx-login`(后端用 wx code 换 openid + 可选解密 phone → upsert consumer_users → 创建 consumer_session → 返回 short-lived session_token)
-- 业务 API:`/../development/api-integration/v1/consumer/*` 走 `require_consumer_subject()` 依赖,自动注入 tenant 上下文
-- C 端用户**不能**调 `/../development/api-integration/v1/supply/*` 或 `/../development/api-integration/v1/identity/*`,反向同理(IAM 用户不能调 `/../development/api-integration/v1/consumer/*` 业务 API)
+- 登录:`POST /api/v1/consumer/auth/wx-login`(后端用 wx code 换 openid + 可选解密 phone → upsert consumer_users → 创建 consumer_session → 返回 short-lived session_token)
+- 业务 API:`/api/v1/consumer/*` 走 `require_consumer_subject()` 依赖,自动注入 tenant 上下文
+- C 端用户**不能**调 `/api/v1/supply/*` 或 `/api/v1/identity/*`,反向同理(IAM 用户不能调 `/api/v1/consumer/*` 业务 API)
 - 不需要 IAM 风格的 refresh token 复用检测(C 端安全级别低);session 过期直接重新 wx.login
 
 **权限模型简化**:
 - C 端不引入 role + permission;所有 consumer_users 默认能力相同
 - 业务能力差异通过 `consumer_users.tier`(`normal` / `vip`)字段控制(预留,本期不实现)
-- API 路由代码内嵌权限判断(`/../development/api-integration/v1/consumer/*` 默认只读 + 受限写)
+- API 路由代码内嵌权限判断(`/api/v1/consumer/*` 默认只读 + 受限写)
 
 **与 IAM 边界**:
 - audit subject 第四态(`consumer`):`identity_user_id=null`,用独立 `consumer_audit_events` 表
-- 后台管理 C 端用户:tenant-admin 通过新接口 `/../development/api-integration/v1/identity/tenants/{tid}/consumers`(查列表、封禁等)— 留 C 端入口 spec
+- 后台管理 C 端用户:tenant-admin 通过新接口 `/api/v1/identity/tenants/{tid}/consumers`(查列表、封禁等)— 留 C 端入口 spec
 
 #### Phase 0 占位实施(本期必做)
 

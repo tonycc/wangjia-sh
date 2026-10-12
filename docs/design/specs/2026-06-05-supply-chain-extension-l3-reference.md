@@ -52,7 +52,7 @@
 | 域职责、依赖关系、技术选型 | spec | "identity 域负责统一 IAM" |
 | 表的归属域 + scope 分类 | spec | "`materials_skus` 属 material 域,scope=tenant" |
 | 表的具体字段、索引、约束 SQL | **L3 ref** | `code: String(64), UniqueConstraint(tenant_id, code)` |
-| API 风格(URL 前缀、auth 方式) | spec | "供应链 API 用 `/../development/api-integration/v1/supply/*`" |
+| API 风格(URL 前缀、auth 方式) | spec | "供应链 API 用 `/api/v1/supply/*`" |
 | API 完整规格(req/resp/error) | **L3 ref** | 完整 OpenAPI 风格规格 |
 | 权限点清单 + 默认角色 | spec | 当前 25 个 permission code + 3 个系统 role |
 | Permission_version bump 触发的具体场景代码 | **L3 ref** | "角色绑定变化时执行 SQL UPDATE..." |
@@ -110,7 +110,7 @@ class PlatformBase(_AuditedBase):
 |---|---|---|---|
 | `AUTH_INVALID` | 401 | Token 无效 / 过期 | identity, 所有需鉴权域 |
 | `PERMISSION_VERSION_MISMATCH` | 401 | JWT claim 的 `permission_version` 与 DB 当前值不一致;客户端 refresh 或重新登录拿新 token(详 §2.5) | identity (refresh / require_subject) |
-| `WRONG_SCOPE` | 403 | Token scope 与路由 scope 不匹配(如 platform token 调 `/../development/api-integration/v1/supply/*`) | identity, supply, su |
+| `WRONG_SCOPE` | 403 | Token scope 与路由 scope 不匹配(如 platform token 调 `/api/v1/supply/*`) | identity, supply, su |
 | `WRONG_CLIENT` | 403 | client_id 不符合接口约束(如 SU 推送要求 `client_id='su-plugin'`) | quantity |
 | `PERMISSION_DENIED` | 403 | 缺权限点 | 所有 |
 | `NO_MEMBERSHIP` | 403 | 用户在目标 tenant 无 active membership | identity (login/switch-entry) |
@@ -442,7 +442,7 @@ class IdentityAuditEvent(PlatformBase):
 **业务断言**:做 SU 推送权限校验时**统一用 `client_id='su-plugin'`**(更严格),不用 `client_type='plugin'`。
 
 **C 端入口预案**(实施留 C 端入口 spec):
-- C 端用户登录路径不是 `/../development/api-integration/v1/auth/login`,而是 `/../development/api-integration/v1/consumer/auth/wx-login`(用 wx code 换 openid)
+- C 端用户登录路径不是 `/api/v1/auth/login`,而是 `/api/v1/consumer/auth/wx-login`(用 wx code 换 openid)
 - C 端 token 不进 `user_sessions`,走独立 `consumer_sessions` 表
 - C 端不签 `subject_scope='tenant'` 的 IAM JWT;它有独立的 `subject_scope='consumer'` 的 token(session cookie 或短期 JWT)
 - 本期 Phase 0:`app_clients` seed 加这 2 条占位,但**不实现** `wx-login` 链路;且 IAM dependency(`require_subject` 等)遇到 `client_id ∈ {wechat-mini-app, wechat-h5}` 的 token 一律 401(因为本期 IAM 流程根本不会签发这种 token,但加防御)
@@ -481,11 +481,11 @@ class IdentityAuditEvent(PlatformBase):
 | `require_client_id(*client_ids)` | token 的 `client_id` 在允许列表中 | `403 WRONG_CLIENT` |
 
 **业务路由约定**:
-- `/../development/api-integration/v1/supply/*` → `require_permission(*tenant_codes)`
-- `/../development/api-integration/v1/identity/tenants/{tenant_id}/modules*` → `require_platform_permission('platform:module:manage')`
-- `/../development/api-integration/v1/identity/tenants/{tenant_id}/roles*` → tenant subject 使用 `require_permission('tenant:role:manage')`;platform subject 仅允许 bootstrap / 兜底 membership 操作,不直接维护租户自定义 role
-- `/../development/api-integration/v1/identity/tenants/{tenant_id}/memberships*` → tenant subject 使用 `require_permission('tenant:member:manage')` 或 `tenant:role:manage`;platform bootstrap / 兜底使用 `require_platform_permission('platform:membership:manage')`
-- `/../development/api-integration/v1/su/*` → `require_permission('quantity:ingest')` + `require_client_id('su-plugin')` + 模块授权校验
+- `/api/v1/supply/*` → `require_permission(*tenant_codes)`
+- `/api/v1/identity/tenants/{tenant_id}/modules*` → `require_platform_permission('platform:module:manage')`
+- `/api/v1/identity/tenants/{tenant_id}/roles*` → tenant subject 使用 `require_permission('tenant:role:manage')`;platform subject 仅允许 bootstrap / 兜底 membership 操作,不直接维护租户自定义 role
+- `/api/v1/identity/tenants/{tenant_id}/memberships*` → tenant subject 使用 `require_permission('tenant:member:manage')` 或 `tenant:role:manage`;platform bootstrap / 兜底使用 `require_platform_permission('platform:membership:manage')`
+- `/api/v1/su/*` → `require_permission('quantity:ingest')` + `require_client_id('su-plugin')` + 模块授权校验
 
 ### 2.5 permission_version bump 规则与实现
 
@@ -541,7 +541,7 @@ audit 记录字段:
 
 ### 2.7 API 完整规格
 
-#### `POST /../development/api-integration/v1/auth/login`
+#### `POST /api/v1/auth/login`
 
 **请求体**:
 ```json
@@ -595,7 +595,7 @@ audit 记录字段:
 **特殊行为**:
 - 平台账号(`client_id='platform-admin-web'`):忽略请求体 `tenant_id`,签发 `subject_scope='platform'` token
 
-#### `POST /../development/api-integration/v1/auth/refresh`
+#### `POST /api/v1/auth/refresh`
 
 **请求体**:`{ "refresh_token": "<opaque>" }`
 
@@ -607,13 +607,13 @@ audit 记录字段:
 
 **轮换规则**:旧 refresh token 标 `used_at`,新 refresh token 的 `parent_token_id` 指向旧 token。重用旧 token → 检测到 token 复用攻击 → 吊销整条 session 链。
 
-#### `POST /../development/api-integration/v1/auth/logout`
+#### `POST /api/v1/auth/logout`
 
 **请求体**:无(从 Authorization header 拿 token)
 **响应 204**:
 **行为**:吊销当前 user_session + 所有关联 refresh_token
 
-#### `POST /../development/api-integration/v1/auth/select-tenant`
+#### `POST /api/v1/auth/select-tenant`
 
 **用途**:**已登录用户**在同 client_id 内换 tenant(不改 client)
 **请求**:`{ "tenant_id": "<target>" }`
@@ -621,7 +621,7 @@ audit 记录字段:
 **响应 200**:同 login,新 access+refresh token 绑定目标 tenant
 **错误**:`403 NO_MEMBERSHIP` / `403 MODULE_DISABLED`
 
-#### `POST /../development/api-integration/v1/auth/switch-entry`
+#### `POST /api/v1/auth/switch-entry`
 
 **用途**:**已登录 Web 用户**切换 `/platform/*` ↔ `/supply/*` 入口(可同时换 tenant)
 **请求**:`{ "target_client_id": "platform-admin-web|supply-web", "target_tenant_id": "<optional>" }`
@@ -637,7 +637,7 @@ audit 记录字段:
 
 **其他错误**:`403 PERMISSION_DENIED`(目标 client 无相应权限)
 
-#### `GET /../development/api-integration/v1/identity/me`
+#### `GET /api/v1/identity/me`
 
 **鉴权**:需有效 session
 **响应 200**:
@@ -661,7 +661,7 @@ audit 记录字段:
 
 **用途**:供应链后台初始化、菜单过滤、按钮显隐的**唯一后端来源**。
 
-#### `GET /../development/api-integration/v1/identity/sessions`
+#### `GET /api/v1/identity/sessions`
 
 **鉴权**:需有效 session
 **响应 200**:
@@ -695,13 +695,13 @@ audit 记录字段:
 }
 ```
 
-#### `GET /../development/api-integration/v1/identity/members/{member_id}/sessions`
+#### `GET /api/v1/identity/members/{member_id}/sessions`
 
 **鉴权**:`require_permission('tenant:member:manage')`
 **响应**:同上格式,返回该 member 的所有 sessions(仅限当前 tenant 范围内)
 **错误**:`404 NOT_FOUND` member 不属于当前 tenant
 
-#### `POST /../development/api-integration/v1/identity/sessions/{session_id}/revoke`
+#### `POST /api/v1/identity/sessions/{session_id}/revoke`
 
 **鉴权**:本人会话或 `require_permission('tenant:member:manage')`
 **请求**:无 body 或 `{ "reason": "user_action" }`
@@ -709,33 +709,33 @@ audit 记录字段:
 **行为**:同步吊销 session 及其下所有有效 refresh_token
 **租户边界**:若不是吊销本人会话,则目标 session 必须属于当前 token 的 `tenant_id`;否则返回 `404 NOT_FOUND`,禁止跨租户枚举或吊销。
 
-#### `GET /../development/api-integration/v1/identity/tenants/{tenant_id}/modules`
+#### `GET /api/v1/identity/tenants/{tenant_id}/modules`
 
 **鉴权**:`require_platform_permission('platform:module:manage')`
 **响应**:返回该 tenant 的所有 module access 记录
 
 #### 平台租户与统一身份管理接口
 
-- `GET /../development/api-integration/v1/identity/tenants`：`platform:tenant:manage`，列出租户及已启用模块。
-- `POST /../development/api-integration/v1/identity/tenants`：`platform:tenant:manage`，创建租户并设置初始 `supply` / `render` / `ops` 模块。
-- `PATCH /../development/api-integration/v1/identity/tenants/{tenant_id}`：`platform:tenant:manage`，更新名称、描述或 `active/suspended` 状态；状态变化 bump 全租户 membership permission_version。
-- `GET /../development/api-integration/v1/identity/users` / `POST /../development/api-integration/v1/identity/users` / `PATCH /../development/api-integration/v1/identity/users/{user_id}`：`platform:user:manage`，维护统一身份及启停状态。
-- `GET /../development/api-integration/v1/identity/permissions`：`platform:user:manage`，返回只读权限目录、可分配性以及系统/自定义角色引用情况。
-- `GET /../development/api-integration/v1/identity/platform-roles` / `PUT /../development/api-integration/v1/identity/users/{user_id}/platform-roles`：`platform:user:manage`，维护平台角色并 bump `platform_permission_version`；禁止移除或禁用最后一个 platform-admin。
-- `POST /../development/api-integration/v1/identity/tenants/{tenant_id}/memberships`：`platform:membership:manage`，为已有 identity user 创建 membership，可同时绑定首批 role；未传 role 时保持零权限。
+- `GET /api/v1/identity/tenants`：`platform:tenant:manage`，列出租户及已启用模块。
+- `POST /api/v1/identity/tenants`：`platform:tenant:manage`，创建租户并设置初始 `supply` / `render` / `ops` 模块。
+- `PATCH /api/v1/identity/tenants/{tenant_id}`：`platform:tenant:manage`，更新名称、描述或 `active/suspended` 状态；状态变化 bump 全租户 membership permission_version。
+- `GET /api/v1/identity/users` / `POST /api/v1/identity/users` / `PATCH /api/v1/identity/users/{user_id}`：`platform:user:manage`，维护统一身份及启停状态。
+- `GET /api/v1/identity/permissions`：`platform:user:manage`，返回只读权限目录、可分配性以及系统/自定义角色引用情况。
+- `GET /api/v1/identity/platform-roles` / `PUT /api/v1/identity/users/{user_id}/platform-roles`：`platform:user:manage`，维护平台角色并 bump `platform_permission_version`；禁止移除或禁用最后一个 platform-admin。
+- `POST /api/v1/identity/tenants/{tenant_id}/memberships`：`platform:membership:manage`，为已有 identity user 创建 membership，可同时绑定首批 role；未传 role 时保持零权限。
 
-#### `PUT /../development/api-integration/v1/identity/tenants/{tenant_id}/modules/{module_code}`
+#### `PUT /api/v1/identity/tenants/{tenant_id}/modules/{module_code}`
 
 **鉴权**:`require_platform_permission('platform:module:manage')`
 **请求**:`{ "enabled": true }`
 **行为**:启用某模块;若状态变化,bump 该 tenant 所有 membership 的 `permission_version`
 
-#### `DELETE /../development/api-integration/v1/identity/tenants/{tenant_id}/modules/{module_code}`
+#### `DELETE /api/v1/identity/tenants/{tenant_id}/modules/{module_code}`
 
 **鉴权**:`require_platform_permission('platform:module:manage')`
 **行为**:禁用某模块;若状态变化,bump 该 tenant 所有 membership 的 `permission_version`
 
-#### `GET /../development/api-integration/v1/identity/tenants/{tenant_id}/roles`
+#### `GET /api/v1/identity/tenants/{tenant_id}/roles`
 
 **鉴权**:`require_permission('tenant:role:manage')`(且 token 的 `tenant_id` 必须等于 URL `tenant_id`,否则 403)
 **响应 200**:返回该租户可见的全部 role(平台预设 `is_system=true` + 该租户自建)
@@ -765,7 +765,7 @@ audit 记录字段:
 }
 ```
 
-#### `GET /../development/api-integration/v1/identity/tenants/{tenant_id}/permissions`
+#### `GET /api/v1/identity/tenants/{tenant_id}/permissions`
 
 **鉴权**:`require_permission('tenant:role:manage')` 且 URL tenant 必须等于 token tenant。
 **响应**:动态返回当前可授予给租户自定义 role 的 permission；自动排除所有 `platform:*` 和 `tenant:role:manage` / `tenant:member:manage` / `tenant:invite`，管理端不得维护静态权限清单。
@@ -773,7 +773,7 @@ audit 记录字段:
 **管理端入口**:`/supply/permissions`，位于“系统设置 → 权限目录”；页面结合租户角色列表展示系统角色和自定义角色引用情况。
 租户端角色引用展示角色名称，单类超过 2 个时折叠为 `+N` 并通过悬浮查看完整列表；平台端因跨租户引用可能较多，系统角色与自定义角色均只展示引用数量。
 
-#### `GET /../development/api-integration/v1/identity/permissions`
+#### `GET /api/v1/identity/permissions`
 
 **鉴权**:`require_platform_permission('platform:user:manage')`
 **用途**:平台管理端“权限目录”只读列表。
@@ -787,7 +787,7 @@ audit 记录字段:
 权限 Code 仍由代码清单注册；权限目录不提供新增、修改 Code 或删除能力。
 权限分类以管理端一级目录为准：`overview`（概览）、`business`（业务管理）、`project`（项目管理）、`quantity`（智能算量）、`material`（物料中心）、`system`（系统设置）；平台权限使用 `platform`（平台管理）。
 
-#### `POST /../development/api-integration/v1/identity/tenants/{tenant_id}/roles`
+#### `POST /api/v1/identity/tenants/{tenant_id}/roles`
 
 **鉴权**:`require_permission('tenant:role:manage')`
 **请求**:
@@ -808,7 +808,7 @@ audit 记录字段:
 - 生成结果最长 64 字符，并避开本租户 active 自定义角色及 active 系统模板的 Code；重名时依次追加 `-2`、`-3` 等后缀
 - 角色名称后续可以修改，但已生成的 `code` 保持不变；不同租户可复用相同的自定义 Code
 
-#### `PATCH /../development/api-integration/v1/identity/tenants/{tenant_id}/roles/{role_id}`
+#### `PATCH /api/v1/identity/tenants/{tenant_id}/roles/{role_id}`
 
 **鉴权**:`require_permission('tenant:role:manage')`
 **请求**:可选字段 `name` / `description` / `permissions[]`
@@ -818,18 +818,18 @@ audit 记录字段:
 - `permissions[]` 同样走防提权校验
 - 修改后 bump 所有绑定该 role 的 membership 的 `permission_version`
 
-#### `DELETE /../development/api-integration/v1/identity/tenants/{tenant_id}/roles/{role_id}`
+#### `DELETE /api/v1/identity/tenants/{tenant_id}/roles/{role_id}`
 
 **鉴权**:`require_permission('tenant:role:manage')`
 **行为**:软删 role(deleted_at);自动解绑 `tenant_membership_roles` 该 role 的所有绑定;bump 受影响 membership permission_version
 **校验**:`is_system=true` → 403
 
-#### `GET /../development/api-integration/v1/identity/tenants/{tenant_id}/memberships`
+#### `GET /api/v1/identity/tenants/{tenant_id}/memberships`
 
 **鉴权**:`require_permission('tenant:member:manage')`(或 `tenant:role:manage`);平台兜底查看可用 `require_platform_permission('platform:membership:manage')`
 **响应**:返回本租户全部 memberships(含 user info + 已绑定 role 列表)
 
-#### `PUT /../development/api-integration/v1/identity/tenants/{tenant_id}/memberships/{member_id}/roles`
+#### `PUT /api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/roles`
 
 **鉴权**:`require_permission('tenant:member:manage')`;平台 bootstrap / 兜底操作可用 `require_platform_permission('platform:membership:manage')`
 **用途**:重设某成员的 role 绑定(整体覆盖,不是增量)
@@ -840,7 +840,7 @@ audit 记录字段:
 - tenant subject 调用时 URL `tenant_id` 必须等于 token `tenant_id`;platform subject 调用时仅允许管理 tenant membership 绑定,不能维护租户自定义 role CRUD
 - bump 该 membership 的 `permission_version`
 
-#### `POST /../development/api-integration/v1/identity/tenants/{tenant_id}/users`
+#### `POST /api/v1/identity/tenants/{tenant_id}/users`
 
 **鉴权**:`require_permission('tenant:invite')`;URL `tenant_id` 必须等于 token `tenant_id`
 **请求**:`{ "email": "...", "username": "...", "display_name": "...", "password": "...", "role_ids": [...] }`;`username`、`display_name` 与 `role_ids` 可选
@@ -857,7 +857,7 @@ audit 记录字段:
 
 ### 2.9 SU 插件鉴权流程详细 step
 
-1. 用户在 SU 插件输入账号密码,调 `POST /../development/api-integration/v1/auth/login`
+1. 用户在 SU 插件输入账号密码,调 `POST /api/v1/auth/login`
 2. 请求带 `client_id='su-plugin'` + `X-Client: su-plugin/<version>`,按场景提交 `tenant_id`:
    - 单 membership 用户:可不传,后端自动绑定
    - 多 membership 用户:必须传;若未传后端返回 `400 TENANT_SELECTION_REQUIRED`,插件 UI 让用户选完后重试 login
@@ -867,12 +867,12 @@ audit 记录字段:
    - Windows:Credential Manager
    - macOS:Keychain
    - Linux:libsecret(若有 DE 环境)
-6. 后续 SU 推送 `POST /../development/api-integration/v1/su/quantities` 用 `Authorization: Bearer <access_token>`;过期时调 `POST /../development/api-integration/v1/auth/refresh`
+6. 后续 SU 推送 `POST /api/v1/su/quantities` 用 `Authorization: Bearer <access_token>`;过期时调 `POST /api/v1/auth/refresh`
 7. 用户或管理员可在供应链后台"我的会话"/"用户会话"按 `client_id='su-plugin'` 独立吊销
 
 ### 2.10 SU 推送鉴权 5 项断言
 
-`POST /../development/api-integration/v1/su/quantities` 必须同时满足:
+`POST /api/v1/su/quantities` 必须同时满足:
 1. JWT 有效(`require_subject` 通过)
 2. `client_id='su-plugin'`(`require_client_id('su-plugin')` 通过)
 3. membership active(从 token 解析后查 DB 验证)
@@ -948,7 +948,7 @@ Phase 0 migration 必须 seed:
 | `tenant-admin` | tenant | `tenant:member:manage` + `tenant:role:manage` + `tenant:invite` |
 | `ops-admin` | tenant | 当前全部租户业务 permission，不含租户管理类 permission |
 
-> 注:除跨域运营所需的受控 `ops-admin` 外，算量员、材料管理员、看板查看者等业务岗位 role 不 seed；由 tenant-admin 在租户内通过 `/../development/api-integration/v1/identity/tenants/{tid}/roles` POST 创建。
+> 注:除跨域运营所需的受控 `ops-admin` 外，算量员、材料管理员、看板查看者等业务岗位 role 不 seed；由 tenant-admin 在租户内通过 `/api/v1/identity/tenants/{tid}/roles` POST 创建。
 
 **默认 tenant**:1 个 `system_default` tenant(沿用现有 `DEFAULT_TENANT_ID` 取值)
 **默认 tenant_module_access**:`system_default` 默认启用 `supply` / `render` / `ops`
@@ -987,7 +987,7 @@ Phase 0 实施时采用干净切换，不做旧 `admin_users` / `admin_sessions`
 - [ ] 首位后台用户在 `identity_users` 中创建,并在 default tenant 内绑定 `tenant-admin` role
 
 #### p0-02 退出(v3.0 调整)
-- [ ] 所有 `/../development/api-integration/v1/auth/*` 和 `/../development/api-integration/v1/identity/*` 接口实现并通过 OpenAPI 校验
+- [ ] 所有 `/api/v1/auth/*` 和 `/api/v1/identity/*` 接口实现并通过 OpenAPI 校验
 - [ ] JWT 签发/校验/refresh 轮换通过 pytest;refresh token 复用攻击检测有 e2e 测试
 - [ ] `require_subject` / `require_permission` / `require_platform_permission` / `require_client_id` 四个 dependency 通过 unit test,跨 scope 调用返回 `403 WRONG_SCOPE`
 - [ ] `permission_version` bump 6 个本期场景全部覆盖测试(含**租户 role permission 组合变化**、**role 删除**、模块授权变化等);permission 禁用为预留场景,本期不测
@@ -1164,7 +1164,7 @@ class MaterialMediaAsset(TenantScopedBase):
 
 ### 3.2 material API 详细规格
 
-#### `GET /../development/api-integration/v1/supply/materials`
+#### `GET /api/v1/supply/materials`
 
 **鉴权**:`require_permission('material:read')`
 **Query params**:
@@ -1199,7 +1199,7 @@ class MaterialMediaAsset(TenantScopedBase):
 }
 ```
 
-#### `GET /../development/api-integration/v1/supply/materials/{sku_id}`
+#### `GET /api/v1/supply/materials/{sku_id}`
 
 **鉴权**:`require_permission('material:read')`
 **响应 200**:完整 SKU 详情(含所有 media、所有有效价格、产品/品牌/类目完整信息)
@@ -1211,27 +1211,27 @@ class MaterialMediaAsset(TenantScopedBase):
 **状态**:P1 正式 CRUD 以以下拆分 endpoint 为准,不使用单一聚合创建入口。
 
 **P1 定稿 endpoint**:
-- `GET /../development/api-integration/v1/supply/materials/categories`
-- `POST /../development/api-integration/v1/supply/materials/categories`
-- `PATCH /../development/api-integration/v1/supply/materials/categories/{category_id}`
-- `DELETE /../development/api-integration/v1/supply/materials/categories/{category_id}`(软删)
-- `GET /../development/api-integration/v1/supply/materials/brands`
-- `POST /../development/api-integration/v1/supply/materials/brands`
-- `PATCH /../development/api-integration/v1/supply/materials/brands/{brand_id}`
-- `DELETE /../development/api-integration/v1/supply/materials/brands/{brand_id}`(软删)
-- `GET /../development/api-integration/v1/supply/materials/products`
-- `POST /../development/api-integration/v1/supply/materials/products`
-- `POST /../development/api-integration/v1/supply/materials/products/batch-category`(p1-ext-01:批量设置产品类目;`category_id` 必须为二级类目,行级隔离返回逐行结果)
-- `PATCH /../development/api-integration/v1/supply/materials/products/{product_id}`
-- `DELETE /../development/api-integration/v1/supply/materials/products/{product_id}`(软删;同步软删该产品下所有未删除 SKU,保留历史价格/算量引用)
-- `GET /../development/api-integration/v1/supply/materials/skus`
-- `POST /../development/api-integration/v1/supply/materials/skus`
-- `PATCH /../development/api-integration/v1/supply/materials/skus/{sku_id}`
-- `DELETE /../development/api-integration/v1/supply/materials/skus/{sku_id}`(软删或 `status='discontinued'`)
+- `GET /api/v1/supply/materials/categories`
+- `POST /api/v1/supply/materials/categories`
+- `PATCH /api/v1/supply/materials/categories/{category_id}`
+- `DELETE /api/v1/supply/materials/categories/{category_id}`(软删)
+- `GET /api/v1/supply/materials/brands`
+- `POST /api/v1/supply/materials/brands`
+- `PATCH /api/v1/supply/materials/brands/{brand_id}`
+- `DELETE /api/v1/supply/materials/brands/{brand_id}`(软删)
+- `GET /api/v1/supply/materials/products`
+- `POST /api/v1/supply/materials/products`
+- `POST /api/v1/supply/materials/products/batch-category`(p1-ext-01:批量设置产品类目;`category_id` 必须为二级类目,行级隔离返回逐行结果)
+- `PATCH /api/v1/supply/materials/products/{product_id}`
+- `DELETE /api/v1/supply/materials/products/{product_id}`(软删;同步软删该产品下所有未删除 SKU,保留历史价格/算量引用)
+- `GET /api/v1/supply/materials/skus`
+- `POST /api/v1/supply/materials/skus`
+- `PATCH /api/v1/supply/materials/skus/{sku_id}`
+- `DELETE /api/v1/supply/materials/skus/{sku_id}`(软删或 `status='discontinued'`)
 
 **写接口响应**:`201` 或 `200`,返回对应实体;所有写操作记录 audit。
 
-#### `POST /../development/api-integration/v1/supply/price-lists`
+#### `POST /api/v1/supply/price-lists`
 
 **鉴权**:`require_permission('material:price:write')`
 **请求**:
@@ -1249,12 +1249,12 @@ class MaterialMediaAsset(TenantScopedBase):
 **响应 201**
 
 **价格表定稿 endpoint**:
-- `GET /../development/api-integration/v1/supply/price-lists`
-- `GET /../development/api-integration/v1/supply/price-lists/{price_list_id}`
-- `POST /../development/api-integration/v1/supply/price-lists`
-- `PATCH /../development/api-integration/v1/supply/price-lists/{price_list_id}`(仅 draft 可改基础信息与 items)
-- `POST /../development/api-integration/v1/supply/price-lists/{price_list_id}/publish`
-- `POST /../development/api-integration/v1/supply/price-lists/{price_list_id}/archive`
+- `GET /api/v1/supply/price-lists`
+- `GET /api/v1/supply/price-lists/{price_list_id}`
+- `POST /api/v1/supply/price-lists`
+- `PATCH /api/v1/supply/price-lists/{price_list_id}`(仅 draft 可改基础信息与 items)
+- `POST /api/v1/supply/price-lists/{price_list_id}/publish`
+- `POST /api/v1/supply/price-lists/{price_list_id}/archive`
 
 **当前生效价规则**:
 1. 只考虑 `status='published'` 且 `effective_from <= today` 且 (`effective_to IS NULL` 或 `effective_to >= today`) 的价格表。
@@ -1352,7 +1352,7 @@ interface MaterialStore {
 
 #### p1-01 退出
 - [ ] 6 张 material 表 migration 通过
-- [ ] 所有 `/../development/api-integration/v1/supply/materials/*` 和 `/../development/api-integration/v1/supply/price-lists` 接口实现并通过 OpenAPI 校验
+- [ ] 所有 `/api/v1/supply/materials/*` 和 `/api/v1/supply/price-lists` 接口实现并通过 OpenAPI 校验
 - [ ] 搜索接口在 1000+ SKU 数据下 P95 < 200ms(默认 ILIKE);若启用 pg_trgm,P95 < 100ms
 - [ ] 价格表 CRUD 支持多版本;查询接口正确返回当前生效价
 - [ ] 类目树 CRUD;支持多级嵌套与 sort_order
@@ -1367,7 +1367,7 @@ interface MaterialStore {
 
 #### P1-ext(可选)
 - **p1-ext-01** ✅ 已实现:批量导入产品(Excel 模板上传),错误行返回详细位置(Excel 行号);成功率统计。管理端入口为产品管理「导入产品」;API:`POST .../products/import/preview`(上传解析预览)、`POST .../products/import`(确认导入,行级隔离);支持 .xls/.xlsx 与交标物料清单的类目分组行格式;导入后产品 `category_id` 为空,需在产品管理列表中通过「批量设置类目」(`POST .../products/batch-category`)维护一级/二级类目。
-- **p1-ext-02**:产品图片上传(`POST /../development/api-integration/v1/supply/materials/{sku_id}/media` + 品牌 Logo 上传);走预签名 URL,前端不直传 API;`materials_media_assets` 表完整投入使用
+- **p1-ext-02**:产品图片上传(`POST /api/v1/supply/materials/{sku_id}/media` + 品牌 Logo 上传);走预签名 URL,前端不直传 API;`materials_media_assets` 表完整投入使用
 
 ### 3.7 P1 监控指标
 
@@ -1381,15 +1381,15 @@ interface MaterialStore {
 
 ## 4. 智能算量 v2
 
-原 Phase 2 Quote 域已干净切换删除，不保留 `quotes_*` 表、`/../development/api-integration/v1/su/quotes`、`/../development/api-integration/v1/supply/quotes*`、`quote:*` 权限或前端兼容入口。当前算量契约统一以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md)、`apps/../development/api-integration/app/domains/quantity/` 和生成的 OpenAPI 为准。
+原 Phase 2 Quote 域已干净切换删除，不保留 `quotes_*` 表、`/api/v1/su/quotes`、`/api/v1/supply/quotes*`、`quote:*` 权限或前端兼容入口。当前算量契约统一以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md)、`apps/api/app/domains/quantity/` 和生成的 OpenAPI 为准。
 
 当前有效边界：
 
-- SU 接口：`POST /../development/api-integration/v1/su/quantities`，`protocol_version=2`；
+- SU 接口：`POST /api/v1/su/quantities`，`protocol_version=2`；
 - 鉴权：JWT、`client_id=su-plugin`、租户启用 `supply`、`quantity:ingest`；
 - 数据：`quantities_*` 表承载算量单、模型版本、组件、面、部品、运营版本、材料快照、导出和同步失败；
 - 管理端：`/supply/quantities`，使用 `quantity:read/write/export/price:read` 权限；
-- 导出：`apps/../development/api-integration/app/workers/quantity_export_tasks.py` 生成含价或不含价 Excel/PDF；
+- 导出：`apps/api/app/workers/quantity_export_tasks.py` 生成含价或不含价 Excel/PDF；
 - 租户隔离、幂等、版本继承、价格脱敏和导出验收以智能算量 v2 规格与测试为准。
 
 ## 5. Phase 3 Analytics
@@ -1402,7 +1402,7 @@ Phase 3 尚未进入实施，当前不冻结 analytics 表、Outbox 事件、指
 
 ## 7. Settings 配置
 
-Identity、Material 与 Quantity 的运行配置以 `apps/../development/api-integration/app/core/config.py`、管理端运行时配置和 `.env.example` 为准。本 reference 不重复维护默认值，避免与代码漂移；新增配置必须同步 schema、部署样例、管理端入口和测试。
+Identity、Material 与 Quantity 的运行配置以 `apps/api/app/core/config.py`、管理端运行时配置和 `.env.example` 为准。本 reference 不重复维护默认值，避免与代码漂移；新增配置必须同步 schema、部署样例、管理端入口和测试。
 
 ## 8. 待 plan 阶段决定的细节
 

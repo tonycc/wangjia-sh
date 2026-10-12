@@ -2,11 +2,11 @@
 
 状态：已定案，P0/P1 已完成，P2/P3 代码级进行中（R1/R2 发布与跨仓验收待外部环境）
 
-总plans：[两项改造总plans](../plans/2026-08-23-style-binding-cover-remediation-rollout-plan.md)
+总plans：两项改造总plans
 
 ## 1. 背景
 
-风格模板 `StyleTemplate` 是全局目录，公开接口 `GET /../development/api-integration/v1/style-templates` 在没有租户上下文的情况下向小程序返回全部启用模板。当前封面却通过 `cover_reference_asset_id` 指向带 `tenant_id` 的 `StyleReferenceAsset`，形成以下冲突：
+风格模板 `StyleTemplate` 是全局目录，公开接口 `GET /api/v1/style-templates` 在没有租户上下文的情况下向小程序返回全部启用模板。当前封面却通过 `cover_reference_asset_id` 指向带 `tenant_id` 的 `StyleReferenceAsset`，形成以下冲突：
 
 1. 任一租户管理员都可以把本租户参考图写入全局模板，后写租户覆盖先写租户。
 2. C 端读取的是某个具体租户对象路径的签名 URL，但无法判断该租户。
@@ -67,7 +67,7 @@ platform:style:manage
 - 租户管理员可以上传、启停和删除本租户参考图；
 - 参考图继续供 AI 渲染按 `tenant_id + style_template_id + room_family` 选择；
 - 租户页面只能只读查看全局模板基础信息，不能设置全局封面；
-- 删除 `POST/DELETE /../development/api-integration/v1/admin/style-reference-assets/{asset_id}/cover` 的租户写能力。
+- 删除 `POST/DELETE /api/v1/admin/style-reference-assets/{asset_id}/cover` 的租户写能力。
 
 现有全局 StyleTemplate 的 tenant 写路由也必须一并迁移到 platform scope，不能只修复封面而保留同类越权入口。
 
@@ -147,9 +147,9 @@ style-covers/{style_template_id}/{content_hash}.png
 新增或迁移到：
 
 ```http
-GET   /../development/api-integration/v1/platform/style-templates
-POST  /../development/api-integration/v1/platform/style-templates
-PATCH /../development/api-integration/v1/platform/style-templates/{template_id}
+GET   /api/v1/platform/style-templates
+POST  /api/v1/platform/style-templates
+PATCH /api/v1/platform/style-templates/{template_id}
 ```
 
 全部要求 `platform:style:manage`。租户侧可以保留只读 option/list 接口供选择风格，但不能暴露写操作。
@@ -159,7 +159,7 @@ PATCH /../development/api-integration/v1/platform/style-templates/{template_id}
 推荐默认入口：
 
 ```http
-PUT /../development/api-integration/v1/platform/style-templates/{template_id}/cover
+PUT /api/v1/platform/style-templates/{template_id}/cover
 Authorization: Bearer <platform token>
 Content-Type: application/json
 ```
@@ -190,7 +190,7 @@ Content-Type: application/json
 ### 6.3 清除封面
 
 ```http
-DELETE /../development/api-integration/v1/platform/style-templates/{template_id}/cover
+DELETE /api/v1/platform/style-templates/{template_id}/cover
 If-Match: <current-cover-content-hash>
 ```
 
@@ -201,7 +201,7 @@ If-Match: <current-cover-content-hash>
 如运营确需从租户参考图复用图片，可以后续增加平台专用入口：
 
 ```http
-POST /../development/api-integration/v1/platform/style-templates/{template_id}/cover/promote
+POST /api/v1/platform/style-templates/{template_id}/cover/promote
 ```
 
 请求必须显式包含 `source_tenant_id`、`source_reference_asset_id` 和 `expected_cover_content_hash`。服务端以 platform 权限跨租户读取源资产，校验 active、模板归属、对象 hash 和授权信息后复制。该能力不能恢复到租户管理员页面，也不是首期必需条件。
@@ -229,7 +229,7 @@ COS/MinIO 与数据库不存在分布式事务，运行时必须采用“不可�
 
 ## 8. C 端公开契约与缓存
 
-`GET /../development/api-integration/v1/style-templates` 仍不需要租户上下文，并返回：
+`GET /api/v1/style-templates` 仍不需要租户上下文，并返回：
 
 ```json
 {
@@ -358,7 +358,7 @@ expand 和 contract migration 不能出现在同一次部署的 Alembic upgrade 
 
 ### 阶段 0：权限止血
 
-任务级plans：[STYLE-COVER-001-P0](../plans/2026-08-23-task-STYLE-COVER-001-P0-permission-containment-implementation-plan.md)
+任务级plans：STYLE-COVER-001-P0
 
 状态：已完成
 
@@ -368,7 +368,7 @@ expand 和 contract migration 不能出现在同一次部署的 Alembic upgrade 
 
 ### 阶段 1：平台能力与 expand
 
-任务级plans：[STYLE-COVER-001-P1](../plans/2026-08-23-task-STYLE-COVER-001-P1-global-cover-foundation-implementation-plan.md)
+任务级plans：STYLE-COVER-001-P1
 
 状态：已完成
 
@@ -378,7 +378,7 @@ expand 和 contract migration 不能出现在同一次部署的 Alembic upgrade 
 
 ### 阶段 2：backfill 与客户端切换
 
-任务级plans：[STYLE-COVER-001-P2](../plans/2026-08-23-task-STYLE-COVER-001-P2-backfill-client-cutover-implementation-plan.md)
+任务级plans：STYLE-COVER-001-P2
 
 状态：进行中（代码级完成，backfill 属 R1 分支提交 cae0e35；环境执行待外部）
 
@@ -388,7 +388,7 @@ expand 和 contract migration 不能出现在同一次部署的 Alembic upgrade 
 
 ### 阶段 3：contract 清理
 
-任务级plans：[STYLE-COVER-001-P3](../plans/2026-08-23-task-STYLE-COVER-001-P3-legacy-contract-cleanup-implementation-plan.md)
+任务级plans：STYLE-COVER-001-P3
 
 状态：进行中（代码级清理完成，R2 发布与环境排空门禁待外部）
 
@@ -431,7 +431,7 @@ expand 和 contract migration 不能出现在同一次部署的 Alembic upgrade 
 建议验证命令：
 
 ```sh
-cd apps/api && uv run pytest tests/domains/test_style_templates.py tests/domains/test_style_reference_assets.py tests/../development/api-integration/test_style_template_routes.py tests/db
+cd apps/api && uv run pytest tests/domains/test_style_templates.py tests/domains/test_style_reference_assets.py tests/api/test_style_template_routes.py tests/db
 cd apps/api && uv run ruff check .
 cd apps/api && uv run alembic upgrade head
 cd apps/api && uv run python scripts/export_openapi.py

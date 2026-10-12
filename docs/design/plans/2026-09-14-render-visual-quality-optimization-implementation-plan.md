@@ -6,7 +6,7 @@
 
 配套方案：[渲染效果真实感与构图优化方案](../specs/2026-09-14-render-visual-quality-optimization-design.md)。
 
-平台入口：[MVP 总计划](2026-05-02-ai-interior-platform-mvp-implementation-plan.md)。
+平台入口：MVP 总计划。
 
 ## 1. 执行方式与完成口径
 

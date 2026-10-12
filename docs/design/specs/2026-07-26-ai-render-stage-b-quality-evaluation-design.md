@@ -1,13 +1,13 @@
 # 阶段 B：AI 渲染质量评测与结构语义裁决设计
 
 - 日期：2026-07-26
-- 状态：已确认（2026-07-26，完成设计评审修订）
+- 状态：已确认（2026-07-26，完成设计评审修订）；线上质量报告契约有效。离线评测语料与跑批 / 打分脚本已于 2026-10-12 删除，契约 schema 保留在 `apps/api/eval/schemas/`。
 - 上位设计：[AI 唯一生产渲染链优化设计](2026-07-24-ai-only-production-rendering-design.md)
 - 前置基线：[AI 唯一生产渲染链设计](2026-07-24-ai-only-production-rendering-design.md)
 - 对应范围：上位设计 §10、§13、§17、§18 阶段 B1/B2
 - plans：
-  - [AI-RENDER-300 B1 评测报告](../plans/2026-07-26-ai-render-300-b1-evaluation-report.md)
-  - [AI-RENDER-400 Q3 Pilot 准入记录](../plans/2026-07-26-ai-render-400-q3-pilot-admission-record.md)
+  - AI-RENDER-300 B1 评测报告
+  - AI-RENDER-400 Q3 Pilot 准入记录
 
 ## 1. 决策结论
 
@@ -427,34 +427,30 @@ B2 的最终交付是评测证据和 `GO | EXTEND | NO_GO` 决策记录，不自
 建议新增：
 
 ```text
-apps/../development/api-integration/app/domains/rendering/quality_report.py
-apps/../development/api-integration/app/domains/rendering/quality_rules/
+apps/api/app/domains/rendering/quality_report.py
+apps/api/app/domains/rendering/quality_rules/
   q0_input.py
   q1_technical.py
   q2_artifacts.py
   q3_semantic.py
-apps/../development/api-integration/app/domains/rendering/quality_service.py
-apps/../development/api-integration/app/integrations/quality_vlm/
+apps/api/app/domains/rendering/quality_service.py
+apps/api/app/integrations/quality_vlm/
   base.py
   openai_compatible.py
   factory.py
-apps/../development/api-integration/app/workers/quality_tasks.py
-apps/../development/api-integration/eval/manifests/
-apps/../development/api-integration/eval/schemas/
-apps/../development/api-integration/eval/annotations/
+apps/api/app/workers/quality_tasks.py
+apps/api/eval/manifests/
+apps/api/eval/schemas/
+apps/api/eval/annotations/
 ```
 
 建议改造：
 
 ```text
-apps/../development/api-integration/app/domains/rendering/quality.py
-apps/../development/api-integration/app/domains/rendering/pipeline.py
-apps/../development/api-integration/app/domains/rendering/config_freeze.py
-apps/../development/api-integration/app/db/models.py
-apps/../development/api-integration/scripts/eval_lib.py
-apps/../development/api-integration/scripts/run_eval.py
-apps/../development/api-integration/scripts/score_eval.py
-apps/../development/api-integration/scripts/score_eval_vlm.py
+apps/api/app/domains/rendering/quality.py
+apps/api/app/domains/rendering/pipeline.py
+apps/api/app/domains/rendering/config_freeze.py
+apps/api/app/db/models.py
 ```
 
 现有 `quality.py` 不立即删除。B1 先让它成为新报告引擎的兼容适配器，待回归证明旧硬门槛无漂移后再收敛重复代码。

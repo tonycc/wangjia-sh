@@ -2,11 +2,9 @@ import logging
 import math
 import struct
 import zlib
-from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Any
 
-from app.core.storage import Storage
 from app.domains.floorplans.openings import (
     normalize_opening_kind as canonical_opening_kind,
 )
@@ -110,22 +108,6 @@ class SpatialModel:
     walls: list[WallGeometry]
     openings: list[OpeningGeometry]
     structural_elements: list[StructuralElementGeometry]
-
-
-@dataclass(frozen=True)
-class ControlMap:
-    name: str
-    content_type: str
-    data: bytes
-
-
-@dataclass(frozen=True)
-class StoredControlMap:
-    name: str
-    path: str
-    url: str
-    content_type: str
-    size_bytes: int
 
 
 class SpatialModelBuilder:
@@ -603,110 +585,6 @@ class SpatialModelBuilder:
         return abs(a.x - b.x) < 1e-6 and abs(a.y - b.y) < 1e-6
 
 
-class LayoutConstraintBuilder:
-    def build(self, model: SpatialModel, room_type: str) -> list[str]:
-        # 局部导入:room_openings 依赖本模块的几何数据类,顶层互引会成环
-        from app.domains.rendering.room_openings import openings_for_room
-
-        constraints: list[str] = []
-        target_room = self._target_room(model.rooms, room_type)
-        if target_room is not None:
-            constraints.append(self._room_constraint(target_room))
-        elif model.rooms:
-            constraints.append(
-                f"Floor plan contains {len(model.rooms)} room(s); "
-                f"use the room that best matches {room_type.replace('_', ' ')}."
-            )
-
-        if model.walls:
-            constraints.append(
-                f"Keep {len(model.walls)} structural wall segment(s) as hard room boundaries."
-            )
-        # 开口约束只描述目标房间贴边归属的开口,与 prompt 计数同口径(问题 #3)
-        scoped_openings = (
-            openings_for_room(target_room, model.openings)
-            if target_room is not None
-            else model.openings
-        )
-        if scoped_openings:
-            constraints.append(self._opening_constraint(scoped_openings))
-        if model.structural_elements:
-            constraints.append(self._structural_element_constraint(model.structural_elements))
-        return constraints
-
-    def _target_room(
-        self,
-        rooms: list[RoomGeometry],
-        requested_room_type: str,
-    ) -> RoomGeometry | None:
-        if not rooms:
-            return None
-
-        requested = self._normalize(requested_room_type)
-        for room in rooms:
-            if self._normalize(room.room_type) == requested:
-                return room
-
-        if requested in {"masterbedroom", "bedroom"}:
-            for room in rooms:
-                normalized_type = self._normalize(room.room_type)
-                normalized_name = self._normalize(room.name)
-                if (
-                    normalized_type == "bedroom"
-                    or "主卧" in room.name
-                    or "bedroom" in normalized_name
-                ):
-                    return room
-
-        return rooms[0]
-
-    def _room_constraint(self, room: RoomGeometry) -> str:
-        parts = [
-            f"Target room from floor plan: {room.name or room.id}, "
-            f"type {room.room_type or 'unknown'}"
-        ]
-        if room.area is not None:
-            parts.append(f"area {room.area:.1f} sqm")
-
-        footprint = self._footprint(room.polygon)
-        if footprint is not None:
-            width_m, depth_m = footprint
-            parts.append(f"approximate footprint {width_m:.1f}m x {depth_m:.1f}m")
-        return ", ".join(parts) + "."
-
-    def _opening_constraint(self, openings: list[OpeningGeometry]) -> str:
-        counts = Counter(opening.kind for opening in openings)
-        door_count = counts.get("door", 0)
-        window_count = counts.get("window", 0)
-        other_count = sum(
-            count for kind, count in counts.items() if kind not in {"door", "window"}
-        )
-        return (
-            "Preserve opening layout: "
-            f"{door_count} door(s), {window_count} window(s), {other_count} opening(s)."
-        )
-
-    def _structural_element_constraint(
-        self,
-        elements: list[StructuralElementGeometry],
-    ) -> str:
-        counts = Counter(element.kind for element in elements)
-        summary = ", ".join(f"{count} {kind}" for kind, count in sorted(counts.items()))
-        return f"Avoid covering fixed structural elements: {summary}."
-
-    def _footprint(self, polygon: list[Point2D]) -> tuple[float, float] | None:
-        if not polygon:
-            return None
-        width = max(point.x for point in polygon) - min(point.x for point in polygon)
-        depth = max(point.y for point in polygon) - min(point.y for point in polygon)
-        if width <= 0 or depth <= 0:
-            return None
-        return width / 1000, depth / 1000
-
-    def _normalize(self, value: str) -> str:
-        return value.replace("_", "").replace(" ", "").casefold()
-
-
 class CanvasTransform:
     def __init__(self, model: SpatialModel, width: int, height: int, margin: int = 32) -> None:
         points = self._all_points(model)
@@ -835,113 +713,6 @@ class RasterCanvas:
                 inside = not inside
             j = i
         return inside
-
-
-class ControlMapRenderer:
-    def __init__(self, width: int = 512, height: int = 512) -> None:
-        self.width = width
-        self.height = height
-
-    def render(self, model: SpatialModel) -> list[ControlMap]:
-        transform = CanvasTransform(model, self.width, self.height)
-        return [
-            ControlMap(
-                name="room-mask",
-                content_type="image/png",
-                data=self._render_room_mask(model, transform),
-            ),
-            ControlMap(
-                name="wall-lines",
-                content_type="image/png",
-                data=self._render_wall_lines(model, transform),
-            ),
-            ControlMap(
-                name="opening-overlay",
-                content_type="image/png",
-                data=self._render_opening_overlay(model, transform),
-            ),
-        ]
-
-    def _render_room_mask(self, model: SpatialModel, transform: CanvasTransform) -> bytes:
-        canvas = RasterCanvas(self.width, self.height, (255, 255, 255))
-        for room in model.rooms:
-            canvas.fill_polygon(
-                [transform.to_pixel(point) for point in room.polygon],
-                (40, 40, 40),
-            )
-        return canvas.to_png()
-
-    def _render_wall_lines(self, model: SpatialModel, transform: CanvasTransform) -> bytes:
-        canvas = RasterCanvas(self.width, self.height, (255, 255, 255))
-        self._draw_structural_elements(canvas, model, transform, fill_color=(225, 225, 225))
-        for wall in model.walls:
-            canvas.draw_polyline(
-                [transform.to_pixel(point) for point in wall.points],
-                (0, 0, 0),
-                thickness=3,
-            )
-        return canvas.to_png()
-
-    def _render_opening_overlay(self, model: SpatialModel, transform: CanvasTransform) -> bytes:
-        canvas = RasterCanvas(self.width, self.height, (255, 255, 255))
-        for wall in model.walls:
-            canvas.draw_polyline(
-                [transform.to_pixel(point) for point in wall.points],
-                (55, 55, 55),
-                thickness=2,
-            )
-        self._draw_structural_elements(canvas, model, transform, fill_color=(235, 235, 235))
-        for opening in model.openings:
-            canvas.draw_polyline(
-                [transform.to_pixel(point) for point in opening.points],
-                self._opening_color(opening.kind),
-                thickness=5,
-            )
-        return canvas.to_png()
-
-    def _draw_structural_elements(
-        self,
-        canvas: RasterCanvas,
-        model: SpatialModel,
-        transform: CanvasTransform,
-        fill_color: tuple[int, int, int],
-    ) -> None:
-        for element in model.structural_elements:
-            points = [transform.to_pixel(point) for point in element.polygon]
-            canvas.fill_polygon(points, fill_color)
-            canvas.draw_polyline(points, (120, 120, 120), thickness=1, closed=True)
-
-    def _opening_color(self, kind: str) -> tuple[int, int, int]:
-        if kind == "door":
-            return (40, 125, 255)
-        if kind == "window":
-            # 与 semantic_map.PALETTE["window"] 同源(天蓝/青,玻璃联想,防读成挂画)
-            return (80, 200, 235)
-        return (255, 130, 0)
-
-
-def store_control_maps(
-    storage: Storage,
-    job_id: str,
-    control_maps: list[ControlMap],
-) -> list[StoredControlMap]:
-    stored_maps: list[StoredControlMap] = []
-    for control_map in control_maps:
-        stored = storage.put_bytes(
-            f"render-jobs/{job_id}/control-maps/{control_map.name}.png",
-            control_map.content_type,
-            control_map.data,
-        )
-        stored_maps.append(
-            StoredControlMap(
-                name=control_map.name,
-                path=stored.path,
-                url=stored.url,
-                content_type=stored.content_type,
-                size_bytes=stored.size_bytes,
-            )
-        )
-    return stored_maps
 
 
 def encode_rgb_png(width: int, height: int, raw_rows: bytes) -> bytes:

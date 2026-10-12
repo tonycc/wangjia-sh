@@ -49,7 +49,7 @@
    v
 Nginx / HTTPS
    |-- /admin/   -> admin-web 容器
-   |-- /../development/api-integration/     -> api 容器
+   |-- /api/     -> api 容器
    |-- /storage/ -> api 对象代理（Nginx 缓存）
    `-- /healthz  -> api 容器
 
@@ -222,7 +222,7 @@ condition: service_completed_successfully
 docker compose run --rm migration
 ```
 
-Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建而重复执行可以接受。`apps/../development/api-integration/entrypoint.sh` 不再隐式执行迁移，只负责执行传入的应用进程命令。
+Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建而重复执行可以接受。`apps/api/entrypoint.sh` 不再隐式执行迁移，只负责执行传入的应用进程命令。
 
 ### 7.3 迁移兼容性
 
@@ -257,11 +257,11 @@ Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建
 - `/healthz`：只检查 API 进程存活，不访问外部依赖。
 - `/readyz`：检查 PostgreSQL、Redis，并执行能够证明必要表结构存在的只读查询；该运维端点不进入 OpenAPI 业务契约。
 - Admin 检查：访问 `/admin/` 并确认静态入口成功返回。
-- 认证冒烟：首次 bootstrap 使用 `ADMIN_LOCAL_USERNAME` / `ADMIN_LOCAL_PASSWORD` 创建的初始管理员，通过 Admin Web 的平台登录入口（`client_id=platform-admin-web`）登录并读取 `/../development/api-integration/v1/identity/me` 与 `/../development/api-integration/v1/identity/me/sessions`；首次部署通过后，由管理员创建默认租户下的专用 smoke 用户，后续发布通过 Admin Web 的租户登录入口（`client_id=supply-web`）登录该账号、读取 `/../development/api-integration/v1/identity/me`，并在测试结束后清理本次会话。
-- 关键业务冒烟：后续发布使用专用 smoke 用户的同一会话读取 `/../development/api-integration/v1/admin/dashboard/summary`，覆盖认证、权限、数据库查询与核心管理端响应序列化。首次平台管理员不具备租户侧 `analytics:dashboard:read`，因此使用会话列表查询覆盖平台权限与数据库读取链路。
+- 认证冒烟：首次 bootstrap 使用 `ADMIN_LOCAL_USERNAME` / `ADMIN_LOCAL_PASSWORD` 创建的初始管理员，通过 Admin Web 的平台登录入口（`client_id=platform-admin-web`）登录并读取 `/api/v1/identity/me` 与 `/api/v1/identity/me/sessions`；首次部署通过后，由管理员创建默认租户下的专用 smoke 用户，后续发布通过 Admin Web 的租户登录入口（`client_id=supply-web`）登录该账号、读取 `/api/v1/identity/me`，并在测试结束后清理本次会话。
+- 关键业务冒烟：后续发布使用专用 smoke 用户的同一会话读取 `/api/v1/admin/dashboard/summary`，覆盖认证、权限、数据库查询与核心管理端响应序列化。首次平台管理员不具备租户侧 `analytics:dashboard:read`，因此使用会话列表查询覆盖平台权限与数据库读取链路。
 - HTTPS 检查：从宿主机经正式域名访问，不只检查容器内部地址。
 
-专用 smoke 用户只授予 `/../development/api-integration/v1/admin/dashboard/summary` 所需的 `analytics:dashboard:read` 权限及 `render`、`ops` 模块访问，不授予写权限。其用户名和密码保存在 GitHub Production Environment Secrets，不进入 `.env.production`、部署包或 Git。若 smoke 脚本需要在服务器暂存凭据，必须使用权限为 `600` 的临时文件，并通过 `trap` 在脚本退出时删除。
+专用 smoke 用户只授予 `/api/v1/admin/dashboard/summary` 所需的 `analytics:dashboard:read` 权限及 `render`、`ops` 模块访问，不授予写权限。其用户名和密码保存在 GitHub Production Environment Secrets，不进入 `.env.production`、部署包或 Git。若 smoke 脚本需要在服务器暂存凭据，必须使用权限为 `600` 的临时文件，并通过 `trap` 在脚本退出时删除。
 
 冒烟测试只能发现被覆盖到的故障，不能证明全部业务正确。若新镜像启动成功但未覆盖的业务逻辑错误，自动回滚不会触发；此类问题依赖监控告警与人工回滚。
 
@@ -436,9 +436,9 @@ Docker 日志必须轮转，初始建议单文件 10 MB、最多 5 个文件。�
 - `infra/docker/docker-compose.prod.yml`：标记旧入口或收敛迁移说明，避免双生产入口。
 - `infra/nginx/default.conf`：与新生产 Nginx 配置职责对齐。
 - `scripts/deploy.sh`：替换或迁移为新的 bootstrap/deploy 职责。
-- `apps/../development/api-integration/entrypoint.sh`：移除隐式迁移。
-- `apps/../development/api-integration/app/main.py`：新增 readiness 与私有对象读取。
-- `apps/../development/api-integration/tests/`：健康、就绪、存储代理与启动顺序相关测试。
+- `apps/api/entrypoint.sh`：移除隐式迁移。
+- `apps/api/app/main.py`：新增 readiness 与私有对象读取。
+- `apps/api/tests/`：健康、就绪、存储代理与启动顺序相关测试。
 - `apps/admin-web/Dockerfile`：保留独立 Admin 静态镜像构建，按需加固依赖安装方式。
 - `docs/development/runbooks/`：本地开发、运行时替身、静态扫描与管理端验收清单。
 - `docs/release/runbooks/`：生产部署、发布、回滚、备份恢复和 A→B 演进手册。

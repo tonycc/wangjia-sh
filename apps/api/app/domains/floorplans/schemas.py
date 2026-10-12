@@ -99,12 +99,3 @@ class FloorPlanCommunitySearchResult(BaseModel):
     city_name: str
     region_id: int | None = None
     region_name: str | None = None
-
-
-# 布局读取(LI-1):求解器几何布局的对外投影,供结构图页家具图层 + 拖拽(LI-3)
-
-
-    # BINDING-CONTEXT-001-C：不再下发 binding_token；提交 token 只来自 prepare 快照。
-
-
-# 布局覆盖保存(LI-2):用户拖拽后的摆位 → 钉住重排 + 乐观锁持久化

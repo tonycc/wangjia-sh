@@ -1,18 +1,15 @@
 # AI 装修渲染平台
 
-本仓库用于构建由微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台。项目已在 MVP 基础上完成供应链能力扩展 Phase 0–1（原 Phase 2 报价域已被智能算量 v2 干净切换取代），并将渲染链收口为单一 AI 生产链。当前能力包括微信登录、手机号授权、渲染队列、多图 AI 渲染、质量评测与候选恢复、对象存储、管理端认证、材料库管理、智能算量与导出。完整现状以 [项目当前进度](docs/index/project-progress.md) 为准。
+本仓库用于构建由微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台。项目已在 MVP 基础上完成供应链能力扩展 Phase 0–1（原 Phase 2 报价域已被智能算量 v2 干净切换取代），并将渲染链收口为单一 AI 生产链。当前能力包括微信登录、手机号授权、户型导入与本机方案编辑（小程序）、按方案逐房间 AI 效果图、质量评测与候选恢复、设计资产派生、对象存储、管理端认证、材料库管理、智能算量与导出。完整现状以 [项目当前进度](docs/index/project-progress.md) 为准。
 
 ## 文档入口
 
 - [项目当前进度](docs/index/project-progress.md) —— 以代码仓库当前 `main` 实际落地为准的权威现状文档
 - [本地开发runbooks](docs/development/runbooks/local-development.md)
-- [Web 管理端产品方案](docs/history/legacy-prototypes/admin-web-product-solution.md)（MVP 阶段历史方案，当前以规格索引为准）
-- 微信小程序高保真 UI 基准：已迁移至小程序独立仓库 `wangjia-sh-app` 的 `docs/design/final-ui/`，本仓库不再保留副本
 - [OpenAPI 与 API Client 说明](docs/development/api-integration/openapi-notes.md)
 - [微信小程序api-integration文档](docs/development/api-integration/miniapp-integration.md)
 - [SU 算量插件api-integration文档](docs/development/api-integration/su-plugin-integration.md)
-- [MVP 主plans](docs/design/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- [Superpowers specs索引](docs/design/specs/README.md)
+- [规格与计划索引](docs/design/specs/README.md)
 - [供应链能力扩展设计文档](docs/design/specs/2026-06-05-supply-chain-extension-design.md)
 - [供应链能力扩展 L3 Reference](docs/design/specs/2026-06-05-supply-chain-extension-l3-reference.md)
 - [AI 唯一生产渲染链设计](docs/design/specs/2026-07-24-ai-only-production-rendering-design.md)
@@ -28,14 +25,14 @@
 
 ```text
 apps/
-  ../development/api-integration/              FastAPI 后端服务
+  api/              FastAPI 后端服务
   admin-web/        Vue 3 管理端
 packages/
   api-client/       OpenAPI 导出与生成的 TypeScript 类型（发布为 @tonycc/api-client）
   shared-contracts/ 前后端共享契约与漂移检查
 infra/docker/       本地开发依赖服务
 infra/production/   生产部署包、脚本、Nginx 与 systemd 工件
-docs/               产品、架构、计划和原型文档
+docs/               设计规格、进行中计划、对接说明与运维手册
 ```
 
 微信小程序源码已迁移至独立仓库

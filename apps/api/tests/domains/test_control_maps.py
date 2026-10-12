@@ -7,13 +7,9 @@ from pathlib import Path
 import pytest
 from shapely.geometry import Point, Polygon
 
-from app.core.storage import StorageObject
 from app.domains.rendering.control_maps import (
-    ControlMapRenderer,
-    LayoutConstraintBuilder,
     Point2D,
     SpatialModelBuilder,
-    store_control_maps,
 )
 from app.integrations.kujiale.mock import _load_mock_meshes
 
@@ -394,80 +390,6 @@ def test_spatial_model_builder_warns_when_host_geometry_does_not_match(
     assert len(model.openings) == 1
     assert "opening_host_mismatch" in caplog.text
     assert "off-wall" in caplog.text
-
-
-def test_control_map_renderer_generates_non_empty_pngs() -> None:
-    model = SpatialModelBuilder().build(load_structure_infos_sample())
-
-    maps = ControlMapRenderer(width=512, height=512).render(model)
-
-    assert [control_map.name for control_map in maps] == [
-        "room-mask",
-        "wall-lines",
-        "opening-overlay",
-    ]
-    for control_map in maps:
-        assert control_map.content_type == "image/png"
-        assert_png_has_drawn_pixels(control_map.data)
-
-
-def test_layout_constraint_builder_summarizes_structure_infos_sample() -> None:
-    model = SpatialModelBuilder().build(load_structure_infos_sample())
-
-    constraints = LayoutConstraintBuilder().build(model, room_type="living_room")
-
-    assert constraints[0] == (
-        "Target room from floor plan: 未命名, type 未命名, area 35.8 sqm, "
-        "approximate footprint 7.3m x 5.0m."
-    )
-    assert "Keep 5 structural wall segment(s) as hard room boundaries." in constraints
-    assert "Preserve opening layout: 1 door(s), 1 window(s), 1 opening(s)." in constraints
-    assert "Avoid covering fixed structural elements: 1 beam, 1 floorHole, 1 pillar." in constraints
-
-
-def test_store_control_maps_writes_stable_storage_paths() -> None:
-    model = SpatialModelBuilder().build(load_structure_infos_sample())
-    maps = ControlMapRenderer(width=512, height=512).render(model)
-    put_calls: list[tuple[str, str, bytes]] = []
-
-    class RecordingStorage:
-        def put_json(self, path: str, data: object) -> StorageObject:
-            raise AssertionError("control maps should be stored as bytes")
-
-        def put_bytes(
-            self,
-            path: str,
-            content_type: str,
-            data: bytes,
-            *,
-            public_read: bool = False,
-        ) -> StorageObject:
-            put_calls.append((path, content_type, data))
-            return StorageObject(
-                path=path,
-                url=f"http://assets.test/{path}",
-                content_type=content_type,
-                size_bytes=len(data),
-            )
-
-        def signed_url(self, path: str, expires_seconds: int) -> str:
-            return f"http://assets.test/{path}?expires={expires_seconds}"
-
-    stored = store_control_maps(
-        storage=RecordingStorage(),
-        job_id="job-001",
-        control_maps=maps,
-    )
-
-    assert [path for path, _, _ in put_calls] == [
-        "render-jobs/job-001/control-maps/room-mask.png",
-        "render-jobs/job-001/control-maps/wall-lines.png",
-        "render-jobs/job-001/control-maps/opening-overlay.png",
-    ]
-    assert all(content_type == "image/png" for _, content_type, _ in put_calls)
-    assert [control_map.url for control_map in stored] == [
-        f"http://assets.test/{path}" for path, _, _ in put_calls
-    ]
 
 
 def test_select_target_room_prefers_id_then_type_then_single() -> None:

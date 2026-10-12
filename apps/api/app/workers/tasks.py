@@ -208,22 +208,6 @@ def frozen_control_image_size(snapshot: dict, renderer: AiRenderAdapter) -> tupl
     return control_canvas_for_image_size(getattr(renderer, "size", None))
 
 
-def build_model_snapshot(db_session, tenant_id: str) -> dict | None:
-    """返回默认模型的非密钥观测快照；不参与渲染主链装配。"""
-    try:
-        cfg = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
-        params = cfg.parameters_json or {}
-        return {
-            "protocol": cfg.protocol,
-            "model": cfg.model_id,
-            "params": params,
-            "unit_price": params.get("unit_price"),
-        }
-    except Exception:
-        log_event("worker.render_job.model_snapshot_unavailable", render_job_tenant=tenant_id)
-        return None
-
-
 def renew_render_scene_execution(
     *,
     job_id: str,

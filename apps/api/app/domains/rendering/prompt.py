@@ -538,19 +538,6 @@ def _furniture_relation_sentence(furniture_names: list[str] | None) -> str | Non
     return "；".join(clauses) + "。"
 
 
-def _furniture_checklist(furniture_names: list[str]) -> str:
-    """家具清单(去重保序,重复计数):['床头柜','床头柜'] → '床头柜×2'。"""
-    counts: Counter[str] = Counter()
-    ordered: list[str] = []
-    for name in furniture_names:
-        if name not in counts:
-            ordered.append(name)
-        counts[name] += 1
-    return "、".join(
-        f"{name}×{counts[name]}" if counts[name] > 1 else name for name in ordered
-    )
-
-
 def _bathroom_fixture_sentence(furniture_names: list[str] | None) -> str | None:
     names = set(furniture_names or [])
     required = {"马桶", "洗手台", "淋浴"}

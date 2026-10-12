@@ -5,7 +5,7 @@
 后续如果单机资源不足，再参考[单机 A 方案向托管 B 方案演进](production-a-to-b-migration.md)。
 
 AI 渲染当前只允许按
-[受控生产环境上线](ai-render-controlled-production-launch.md)执行：首次部署和升级必须以
+受控生产环境上线执行：首次部署和升级必须以
 recovery `off` 启动，普通租户保持关闭；专用租户的真实供应商调用必须另行冻结批次并
 取得明确授权。D6-C C2/C3 已延期，不得把部署成功写成阶段 C `GO` 或公开自动交付完成。
 
@@ -135,7 +135,7 @@ COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](h
 发布 verify 会执行 `npm run check:ai-render-retired-paths`，确认部署依赖和跟踪文件中没有
 已删除的 Liblib、旧 Refiner、单图控制、PBR/Blender 在线渲染链或高置信度密钥。允许保留的
 历史 migration、负向测试、Q0-Q3 shadow、glTF PBR 和 UI shadow 边界见
-[AI 渲染旧链静态退出检查](ai-render-retired-path-static-scan.md)。该检查失败时不得构建或
+[AI 渲染旧链静态退出检查](../../development/runbooks/ai-render-retired-path-static-scan.md)。该检查失败时不得构建或
 发布镜像。`infra/model-derivation/` 中固定版本的 Blender 是隔离的离线设计资产转换器，不是
 上述退出检查所禁止的在线渲染回退。
 

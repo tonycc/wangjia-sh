@@ -69,7 +69,15 @@ def test_retired_editor_contract_is_absent_and_history_remains():
     schema = app.openapi()
     paths = schema["paths"]
     assert "post" not in paths.get("/api/v1/render-jobs", {})
-    assert "/api/v1/users/me/plan-documents" in paths
+    # 2026-10-12 取消云端同步：方案文档读写接口已删除，文档结构随方案出图请求携带。
+    for path in (
+        "/api/v1/users/me/plan-documents",
+        "/api/v1/floorplans/{plan_id}/plan-document",
+        "/api/v1/plan-documents/{instance_id}",
+    ):
+        assert path not in paths
+    assert "PlanDocument" in schema["components"]["schemas"]
+    assert "SavePlanDocument" not in schema["components"]["schemas"]
     for suffix in ("layout", "wall-edits", "wall-edit-capabilities", "render-bindings/prepare"):
         assert "/api/v1/structure-snapshots/{snapshot_id}/" + suffix not in paths
     assert not any("preview-artifact" in path for path in paths)

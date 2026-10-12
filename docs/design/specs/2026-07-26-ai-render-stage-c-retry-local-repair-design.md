@@ -6,7 +6,7 @@
 
 前置设计：[阶段 B：AI 渲染质量评测与结构语义裁决设计](2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 
-对应plans：[AI-RENDER-500 阶段 C plans](../plans/2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md)
+对应plans：AI-RENDER-500 阶段 C plans
 
 ## 1. 文档目的
 
@@ -68,7 +68,7 @@
 - `RenderAttempt` 已支持 write-ahead、`input_hash`、模型配置快照、用量、价格和耗时留痕。
 - `RenderAsset` 已支持 candidate、selected、rejected 状态和 provenance。
 - 阶段 B1 已实现 Q0-Q2 确定性报告、稳定 issue code 和 insert-only 审计表。
-- 阶段 B2 的 Q3 结构语义代码位于当前开发 worktree，[30 输出 pilot](../plans/2026-07-26-ai-render-400-q3-pilot-admission-record.md) 结论仍为 `EXTEND`：严格 JSON 有效率 20/30（66.67%，单侧 95% 下界 51.66%），不足以支持生产 hard gate；阶段 C 只能把它视为待准入依赖，不能视为已稳定交付物。
+- 阶段 B2 的 Q3 结构语义代码位于当前开发 worktree，30 输出 pilot 结论仍为 `EXTEND`：严格 JSON 有效率 20/30（66.67%，单侧 95% 下界 51.66%），不足以支持生产 hard gate；阶段 C 只能把它视为待准入依赖，不能视为已稳定交付物。
 - pipeline 已有 scene claim、心跳、fencing、异常回滚和 outbox 基础。
 
 ### 3.2 必须补齐的缺口
@@ -790,7 +790,7 @@ Q3 运行失败继续复用阶段 B2 已落地的 `quality_vlm_timeout`、`quali
 
 ### 16.1 数据集
 
-阶段 C 在阶段 B 已冻结的 `apps/../development/api-integration/eval/manifests/`、`schemas/`、`annotations/` 和 scoring 工具上扩展独立恢复评测集，不另建一套不兼容的方法学。继续遵循：
+阶段 C 在阶段 B 已冻结的 `apps/api/eval/manifests/`、`schemas/`、`annotations/` 和 scoring 工具上扩展独立恢复评测集，不另建一套不兼容的方法学。继续遵循：
 
 - 使用脱敏 manifest、schema、资产 hash 和 git-ignore run 目录。
 - 同一户型族不得跨 calibration/holdout，避免数据泄漏。

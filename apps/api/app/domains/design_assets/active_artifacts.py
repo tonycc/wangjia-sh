@@ -155,11 +155,10 @@ BINDING_TOKEN_PURPOSES: tuple[tuple[str, str], ...] = (
 
 @dataclass(frozen=True)
 class AssetBindingSnapshot:
-    """单 slot 资产绑定的完整不可变快照（layout/preview/freeze 共用唯一事实源）。
+    """单 slot 资产绑定的完整不可变快照（冻结 SceneSpec 的唯一事实源）。
 
-    同一次解析确定 version + derivation job + profile + 完整 artifact 集，供
-    binding_token 签发/校验与冻结落 SceneSpec——避免 layout/preview/freeze 三套
-    选 job 逻辑各自漂移。artifact 按 (purpose, variant) 索引，含缺失标记。
+    同一次解析确定 version + derivation job + profile + 完整 artifact 集，
+    artifact 按 (purpose, variant) 索引，含缺失标记。
     """
 
     resolved: bool

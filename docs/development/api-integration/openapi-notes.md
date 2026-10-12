@@ -43,31 +43,31 @@ npm --workspace packages/api-client run typecheck
 
 用户与额度:
 
-- `POST /../development/api-integration/v1/auth/wechat-login`
-- `POST /../development/api-integration/v1/users/me/phone/wechat`
-- `GET /../development/api-integration/v1/quotas/me/today`
-- `GET /../development/api-integration/v1/admin/users`
+- `POST /api/v1/auth/wechat-login`
+- `POST /api/v1/users/me/phone/wechat`
+- `GET /api/v1/quotas/me/today`
+- `GET /api/v1/admin/users`
 
 户型:
 
-- `GET /../development/api-integration/v1/floorplans/search`
-- `POST /../development/api-integration/v1/floorplans/{plan_id}/snapshots`
+- `GET /api/v1/floorplans/search`
+- `POST /api/v1/floorplans/{plan_id}/snapshots`
 
 风格:
 
-- `GET /../development/api-integration/v1/style-templates`
-- `PATCH /../development/api-integration/v1/admin/style-templates/{template_id}`
+- `GET /api/v1/style-templates`
+- `PATCH /api/v1/admin/style-templates/{template_id}`
 
 渲染:
 
-- `POST /../development/api-integration/v1/render-jobs`
-- `GET /../development/api-integration/v1/render-jobs/{job_id}`
-- `GET /../development/api-integration/v1/admin/render-jobs`
+- `POST /api/v1/render-jobs`
+- `GET /api/v1/render-jobs/{job_id}`
+- `GET /api/v1/admin/render-jobs`
 
 线索:
 
-- `POST /../development/api-integration/v1/leads`
-- `GET /../development/api-integration/v1/admin/leads`
+- `POST /api/v1/leads`
+- `GET /api/v1/admin/leads`
 
 运维:
 
@@ -92,7 +92,7 @@ npm --workspace packages/api-client run typecheck
 
 ```sh
 cd apps/api
-uv run pytest tests/../development/api-integration/test_openapi_contract.py
+uv run pytest tests/api/test_openapi_contract.py
 cd ../..
 npm --workspace packages/api-client run typecheck
 ```

@@ -15,7 +15,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -49,32 +48,6 @@ class User(TimestampMixin, Base):
     quota_entries: Mapped[list["DailyQuotaLedger"]] = relationship(back_populates="user")
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="user")
     consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="user")
-
-
-class PlanDocumentRecord(TimestampMixin, Base):
-    __tablename__ = "plan_documents"
-    __table_args__ = (
-        Index("uq_plan_documents_active", "tenant_id", "user_id", "source_plan_id",
-              unique=True, sqlite_where=text("deleted_at IS NULL"),
-              postgresql_where=text("deleted_at IS NULL")),
-        Index("ix_plan_documents_owner_updated", "tenant_id", "user_id", "updated_at"),
-    )
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    source_plan_id: Mapped[str | None] = mapped_column(String(128))
-    floor_plan_snapshot_id: Mapped[str | None] = mapped_column(
-        ForeignKey("floor_plan_snapshots.id")
-    )
-    structure_snapshot_id: Mapped[str | None] = mapped_column(ForeignKey("structure_snapshots.id"))
-    name: Mapped[str | None] = mapped_column(String(128))
-    schema_version: Mapped[int | None] = mapped_column(Integer)
-    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    recent_uploads: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    document: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    document_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class DailyQuotaLedger(TimestampMixin, Base):

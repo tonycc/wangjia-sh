@@ -1,47 +1,30 @@
-"""新增文档表的模型/迁移一致性与部分唯一索引行为。"""
+"""云端方案文档表：261007 建表、261012 删表（取消云端同步）往返一致。"""
 
 from importlib import import_module
-from uuid import uuid4
 
-import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from app.db.models import PlanDocumentRecord, utcnow
+from app.db.base import Base
 
 
-def test_plan_document_migration_roundtrip(monkeypatch):
-    migration = import_module("app.db.migrations.versions.261007_plan_documents")
+def test_plan_documents_table_is_dropped_and_restorable(monkeypatch):
+    create = import_module("app.db.migrations.versions.261007_plan_documents")
+    drop = import_module("app.db.migrations.versions.261012_drop_plan_documents")
     engine = sa.create_engine("sqlite://")
     with engine.begin() as connection:
-        monkeypatch.setattr(migration, "op", Operations(MigrationContext.configure(connection)))
-        migration.upgrade()
-        assert {c["name"] for c in sa.inspect(connection).get_columns("plan_documents")} == set(
-            PlanDocumentRecord.__table__.columns.keys()
-        )
-        values = dict(
-            tenant_id="tenant",
-            user_id="user",
-            source_plan_id="plan",
-            revision=1,
-            recent_uploads=[],
-            document={},
-            document_bytes=2,
-            created_at=utcnow(),
-            updated_at=utcnow(),
-        )
-        first = str(uuid4())
-        connection.execute(PlanDocumentRecord.__table__.insert().values(id=first, **values))
-        with pytest.raises(sa.exc.IntegrityError):
-            connection.execute(
-                PlanDocumentRecord.__table__.insert().values(id=str(uuid4()), **values)
-            )
-        connection.execute(
-            PlanDocumentRecord.__table__.update()
-            .where(PlanDocumentRecord.id == first)
-            .values(deleted_at=utcnow())
-        )
-        connection.execute(PlanDocumentRecord.__table__.insert().values(id=str(uuid4()), **values))
-        migration.downgrade()
+        Base.metadata.create_all(connection)
+        ops = Operations(MigrationContext.configure(connection))
+        monkeypatch.setattr(create, "op", ops)
+        monkeypatch.setattr(drop, "op", ops)
+        create.upgrade()
+        assert "plan_documents" in sa.inspect(connection).get_table_names()
+        drop.upgrade()
         assert "plan_documents" not in sa.inspect(connection).get_table_names()
+        drop.downgrade()
+        assert "plan_documents" in sa.inspect(connection).get_table_names()
+
+
+def test_orm_no_longer_maps_plan_documents():
+    assert "plan_documents" not in Base.metadata.tables

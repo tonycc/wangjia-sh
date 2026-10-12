@@ -595,11 +595,6 @@ LEGACY_RAW_CATEGORY_COMPATIBILITY: dict[str, tuple[str, ...]] = {
 
 # 当前 FURNITURE_CATALOG 的中文名称只在盘点和复现报告中使用；001 不把它接入运行时
 # matcher。餐桌/座椅的独立组合语义由 005 冻结，当前名称映射不能视为生产切换。
-LEGACY_FURNITURE_NAME_TO_CATEGORY: dict[str, str] = {
-    item.legacy_furniture_name: item.code
-    for item in CATEGORY_REGISTRY
-    if item.legacy_furniture_name is not None
-}
 
 LEGACY_CONTROLLED_CATEGORY_CODES = frozenset(
     {
@@ -642,23 +637,6 @@ def normalize_registry_category(value: str | None) -> str | None:
     if normalized in CATEGORY_BY_CODE:
         return normalized
     return _CATEGORY_CODE_BY_ALIAS.get(normalized)
-
-
-def registry_category_for_furniture_name(name: str | None) -> str | None:
-    """仅用于旧布局输入边界的中文名称转换，不作为运行时猜测。"""
-
-    normalized = str(name or "").strip()
-    return LEGACY_FURNITURE_NAME_TO_CATEGORY.get(normalized)
-
-
-def registry_category_codes() -> frozenset[str]:
-    """返回标准类别编码集合，供候选过滤区分自定义 raw code。"""
-
-    return CATEGORY_CODES
-
-
-def legacy_raw_category_codes(required_category: str) -> tuple[str, ...]:
-    return LEGACY_RAW_CATEGORY_COMPATIBILITY.get(required_category, ())
 
 
 def registry_codes() -> tuple[str, ...]:

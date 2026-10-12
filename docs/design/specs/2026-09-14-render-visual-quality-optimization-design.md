@@ -13,7 +13,7 @@
 本方案细化以下现有规格，不另建渲染主链：
 
 - [AI 唯一生产渲染链优化设计](2026-07-24-ai-only-production-rendering-design.md)：同源输入、模型能力、调用留痕与配置冻结。
-- [效果图页面用户自主相机设计](2026-08-03-render-space-user-camera-design.md)：最终采用用户确认的相机，不在服务端静默换机位。
+- 效果图页面用户自主相机设计：最终采用用户确认的相机，不在服务端静默换机位。
 - [阶段 B 质量评测设计](2026-07-26-ai-render-stage-b-quality-evaluation-design.md)：可追溯报告、置信度、质量规则校准。
 - [阶段 C 重试与局部修复设计](2026-07-26-ai-render-stage-c-retry-local-repair-design.md)：质量模式、恢复准入、预算和候选裁决。
 

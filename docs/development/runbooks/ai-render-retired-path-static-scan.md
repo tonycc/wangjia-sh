@@ -31,7 +31,7 @@ npm run check:ai-render-retired-paths
 - glTF 2.0 PBR 材质字段。
 - CSS、Element Plus 和 Three.js 的界面/光照 shadow。
 - `infra/model-derivation/` 中 ASSET-MODEL-003 使用的固定 Blender LTS，以及独立 Worker 的最小配置/部署装配。它只执行离线设计资产 ETL；API Dockerfile 和在线 rendering 领域仍禁止 Blender。
-- `apps/../development/api-integration/scripts/run_appearance_fidelity_eval.py` 仅允许说明文字中的 blender 一词；该脚本不内嵌真实 Blender 派生。
+- `apps/api/scripts/run_appearance_fidelity_eval.py` 仅允许说明文字中的 blender 一词；该脚本不内嵌真实 Blender 派生。
 
 高置信度密钥命中不允许通过历史文档、migration 或测试 allowlist 放行。新增允许项时应先收窄到单文件或最小目录，并补充回归测试。
 

@@ -21,7 +21,7 @@ npm install
 
 ## 2. 必要配置
 
-私密配置只写入本机未提交的 `apps/../development/api-integration/.env`、当前 shell 环境变量或管理端配置中心。API 和 worker 从 `apps/api` 目录启动，因此后端配置文件应放在 `apps/../development/api-integration/.env`；不要提交真实密钥、真实手机号、openid、session token 或生产账号信息。
+私密配置只写入本机未提交的 `apps/api/.env`、当前 shell 环境变量或管理端配置中心。API 和 worker 从 `apps/api` 目录启动，因此后端配置文件应放在 `apps/api/.env`；不要提交真实密钥、真实手机号、openid、session token 或生产账号信息。
 
 本地基础配置:
 
@@ -92,7 +92,7 @@ Compose Redis 默认映射到宿主机 `16379`，API 和通用 Worker 使用
 `AI_INTERIOR_LOCAL_TIMEZONE` 覆盖。通用 Worker 在本地使用单进程 `solo` 池，避免 macOS
 停止 `prefork` 子进程时产生清理异常；模型转换仍由独立 Docker Worker 执行，生产部署配置不受影响。
 
-如果 `apps/../development/api-integration/.env` 已配置腾讯云 COS endpoint，自动模式会继续使用 COS。需要强制切回本地
+如果 `apps/api/.env` 已配置腾讯云 COS endpoint，自动模式会继续使用 COS。需要强制切回本地
 MinIO 时，将对象存储 endpoint、public base URL、bucket、region 和 addressing style 分别设为
 `http://127.0.0.1:9000`、`http://127.0.0.1:9000/ai-interior-local`、
 `ai-interior-local`、`us-east-1` 和 `path`，访问密钥使用本地 Compose 的 MinIO 凭据，然后

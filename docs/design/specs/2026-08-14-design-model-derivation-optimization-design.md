@@ -8,7 +8,7 @@
 
 - [设计资产运营管理设计](./2026-08-02-design-asset-operations-management-design.md)
 - [AI 唯一生产渲染链优化设计](./2026-07-24-ai-only-production-rendering-design.md)
-- [效果图页面用户自主相机设计](./2026-08-03-render-space-user-camera-design.md)
+- 效果图页面用户自主相机设计
 
 ## 1. 决策摘要
 
@@ -316,7 +316,7 @@ scene_compiler preview-artifact 出参，不另开独立 manifest 端点。
 2026-08-21：C 端出参不再签发 `canonical`。目录与响应里的兼容字段 `render_lod` 改为与
 `preview_lod1` 同源；存量 compiled manifest 仍可能把 `render_lod` 存成 canonical 句柄，
 翻译边界会改写成 preview LOD，库内 JSON 与 hash 不变。
-实施细节见 [路线 B 任务级plans](../plans/2026-08-16-task-ASSET-MODEL-B-derived-preview-lod-implementation-plan.md)。
+实施细节见 路线 B 任务级plans。
 
 ### M4：AI 控制接入
 

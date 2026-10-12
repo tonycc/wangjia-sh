@@ -256,8 +256,8 @@ preflight 明确拒绝或按已评测的降级矩阵选择替代控制图。
 
 白模图、Semantic 图和家具实例图优先复用并扩展现有 Python 软光栅器：
 
-- `apps/../development/api-integration/app/domains/rendering/semantic_map.py` 已具备同源相机、近平面裁剪、逐三角形光栅化和 z-buffer；
-- `apps/../development/api-integration/app/domains/rendering/perspective.py` 继续作为相机与投影真源；
+- `apps/api/app/domains/rendering/semantic_map.py` 已具备同源相机、近平面裁剪、逐三角形光栅化和 z-buffer；
+- `apps/api/app/domains/rendering/perspective.py` 继续作为相机与投影真源；
 - 实例图在现有家具面片光栅化基础上改为逐实例稳定 ID 色，并同步统计 bbox、可见像素和遮挡率；
 - Semantic 图扩展家具类别色，不另建一套投影；
 - 白模图复用同一几何和 z-buffer，并增加版本化的简单法线着色与固定灯光。
@@ -867,11 +867,11 @@ Spike 至少验证：
 
 预计实施影响：
 
-- `apps/../development/api-integration/app/domains/rendering/`
-- `apps/../development/api-integration/app/integrations/ai_render/`
-- `apps/../development/api-integration/app/workers/`
-- `apps/../development/api-integration/app/domains/admin/`
-- `apps/../development/api-integration/app/db/models.py` 与必要 migration
+- `apps/api/app/domains/rendering/`
+- `apps/api/app/integrations/ai_render/`
+- `apps/api/app/workers/`
+- `apps/api/app/domains/admin/`
+- `apps/api/app/db/models.py` 与必要 migration
 - `apps/admin-web/src/views/config/`
 - `apps/wechat-miniapp/miniprogram/pages/render-result/`
 - `apps/wechat-miniapp/miniprogram/models/` 与 `services/`

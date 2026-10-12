@@ -12,7 +12,6 @@ from app.domains.rendering.perspective import (
     camera_for_room,
     camera_obstacles_for_layout,
     furniture_screen_spots,
-    preview_placeholder_camera_xy,
     project_point,
     render_room_wireframe,
     validate_user_camera,
@@ -378,16 +377,6 @@ def test_preview_placeholder_camera_falls_back_when_room_is_packed() -> None:
     except CameraPlacementError:
         pass
 
-    camera_xy, validated = preview_placeholder_camera_xy(
-        room,
-        width=960,
-        height=1280,
-        obstacles=[fixture],
-    )
-    assert validated is False
-    (eye_x, eye_y), (target_x, target_y) = camera_xy
-    assert point_in_polygon(Point2D(eye_x, eye_y), room.polygon)
-    assert point_in_polygon(Point2D(target_x, target_y), room.polygon)
 
 
 def test_camera_override_rejects_high_furniture_in_sightline() -> None:

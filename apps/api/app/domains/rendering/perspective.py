@@ -794,50 +794,6 @@ def camera_for_room(
     )
 
 
-def preview_placeholder_camera_xy(
-    room: RoomGeometry,
-    *,
-    width: int,
-    height: int,
-    eye_height_m: float = 1.6,
-    fov_deg: float = 65.0,
-    obstacles: list[CameraObstacle] | None = None,
-) -> tuple[CameraXY, bool]:
-    """免费 3D 预览占位机位：优先避开家具/结构；密铺房间退回无障碍启发式。
-
-    预览由客户端自由漫游，占位机位只为满足 SceneSpec 冻结契约。返回
-    ``(camera_xy_mm, placement_validated)``；``validated=False`` 时调用方必须
-    跳过出图用机位校验，否则卫生间等密铺房间会把预览打成 500。
-    """
-    if len(room.polygon) < 3:
-        raise CameraPlacementError("polygon needs >= 3 points")
-    try:
-        camera = camera_for_room(
-            room,
-            width,
-            height,
-            eye_height=eye_height_m,
-            fov_deg=fov_deg,
-            obstacles=obstacles,
-        )
-        validated = True
-    except CameraPlacementError:
-        camera = camera_for_room(
-            room,
-            width,
-            height,
-            eye_height=eye_height_m,
-            fov_deg=fov_deg,
-            obstacles=None,
-        )
-        validated = False
-    camera_xy: CameraXY = (
-        (camera.eye[0] * 1000.0, camera.eye[2] * 1000.0),
-        (camera.target[0] * 1000.0, camera.target[2] * 1000.0),
-    )
-    return camera_xy, validated
-
-
 def render_room_wireframe(
     model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
     ceiling_height: float = 2.8, room_id: str | None = None,

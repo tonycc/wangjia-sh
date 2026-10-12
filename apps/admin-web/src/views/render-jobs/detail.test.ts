@@ -6,7 +6,6 @@ import type { AdminRenderJobDetail } from "../../api/client";
 
 const clientMocks = vi.hoisted(() => ({
   getAdminRenderJob: vi.fn(),
-  retryRenderScene: vi.fn(),
 }));
 
 vi.mock("vue-router", () => ({
@@ -19,7 +18,6 @@ vi.mock("../../api/client", async () => {
     ...actual,
     getAdminRenderJob: clientMocks.getAdminRenderJob,
     getErrorMessage: (error: unknown) => (error instanceof Error ? error.message : "error"),
-    retryRenderScene: clientMocks.retryRenderScene,
   };
 });
 
@@ -165,13 +163,7 @@ function mountPage() {
 describe("render job detail", () => {
   beforeEach(() => {
     clientMocks.getAdminRenderJob.mockReset();
-    clientMocks.retryRenderScene.mockReset();
     clientMocks.getAdminRenderJob.mockResolvedValue(succeededJob);
-    clientMocks.retryRenderScene.mockResolvedValue({
-      scene_id: "scene-1",
-      status: "PENDING",
-      retry_count: 1,
-    });
   });
 
   it("shows the complete intermediate-product and decision flow", async () => {
@@ -188,48 +180,5 @@ describe("render job detail", () => {
     expect(wrapper.text()).toContain("接受主候选");
     expect(wrapper.text()).toContain("唯一 selected 已确认");
     expect(wrapper.text()).toContain("已交付小程序");
-  });
-
-  it("keeps explicit retry for a stably failed scene", async () => {
-    clientMocks.getAdminRenderJob.mockResolvedValueOnce({
-      ...succeededJob,
-      status: "FAILED",
-      completed_scene_count: 0,
-      failed_scene_count: 1,
-      scenes: [
-        {
-          ...succeededJob.scenes?.[0],
-          id: "scene-1",
-          job_id: "job-1",
-          room_type: "客厅",
-          status: "FAILED",
-          assets: [],
-          failure_code: "quality_no_qualified_candidate",
-          failure_origin: "system",
-          failure_reason: "没有合格候选",
-        },
-      ],
-      execution_details: [
-        {
-          ...succeededJob.execution_details?.[0],
-          scene_id: "scene-1",
-          selected_asset_id: null,
-          control_maps: [],
-          quality_reports: [],
-          recovery_decisions: [],
-        },
-      ],
-    });
-    clientMocks.getAdminRenderJob.mockResolvedValueOnce(succeededJob);
-    const wrapper = mountPage();
-    await flushPromises();
-
-    const retryButton = wrapper.findAll("button").find((button) => button.text().includes("重新生成"));
-    expect(retryButton).toBeDefined();
-    await retryButton?.trigger("click");
-    await flushPromises();
-
-    expect(clientMocks.retryRenderScene).toHaveBeenCalledWith("scene-1");
-    expect(clientMocks.getAdminRenderJob).toHaveBeenCalledTimes(2);
   });
 });

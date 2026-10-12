@@ -8,7 +8,6 @@
   uv run python scripts/render_doc_spike.py freeze --document ... --room room-142
   uv run python scripts/render_doc_spike.py render --document ... --room room-142 [--style CODE]
   uv run python scripts/render_doc_spike.py fetch --job <job_id>   # 下载已有任务的图
-  也可用 --plan-id 读取服务端 plan_documents 中该户型最近一次保存的文档。
 """
 
 from __future__ import annotations
@@ -50,16 +49,7 @@ OUTPUT_DIR = Path(__file__).resolve().parents[1] / "runs" / "render-doc"
 
 
 def _load_document(db: Session, args: argparse.Namespace) -> PlanDocument:
-    if args.document:
-        return PlanDocument.model_validate_json(Path(args.document).read_text("utf-8"))
-    query = select(db_models.PlanDocumentRecord).where(
-        db_models.PlanDocumentRecord.source_plan_id == args.plan_id,
-        db_models.PlanDocumentRecord.deleted_at.is_(None),
-    )
-    record = db.scalars(query.order_by(db_models.PlanDocumentRecord.updated_at.desc())).first()
-    if record is None or record.document is None:
-        sys.exit(f"服务端没有户型 {args.plan_id} 的方案文档，请改用 --document")
-    return PlanDocument.model_validate(record.document)
+    return PlanDocument.model_validate_json(Path(args.document).read_text("utf-8"))
 
 
 def _structure(db: Session, document: PlanDocument) -> db_models.StructureSnapshot:
@@ -381,9 +371,7 @@ def main() -> None:
     parser.add_argument(
         "mode", choices=["rooms", "freeze", "render", "fetch", "assets", "asset-files"]
     )
-    source = parser.add_mutually_exclusive_group()
-    source.add_argument("--document", help="方案文档 JSON 路径")
-    source.add_argument("--plan-id", help="从 plan_documents 读取该户型最近保存的文档")
+    parser.add_argument("--document", help="方案文档 JSON 路径")
     parser.add_argument("--room", help="方案文档中的房间 ID（rooms 模式可列出）")
     parser.add_argument("--style", help="风格 code 或 ID；缺省取第一个启用风格")
     parser.add_argument("--camera", help='覆盖自动机位：{"eye":[x,y],"target":[x,y],'
@@ -400,8 +388,8 @@ def main() -> None:
     elif args.mode == "fetch":
         if not args.job:
             parser.error("fetch 需要 --job")
-    elif not (args.document or args.plan_id):
-        parser.error("需要 --document 或 --plan-id")
+    elif not args.document:
+        parser.error("需要 --document")
     elif args.mode != "rooms" and not args.room:
         parser.error("freeze/render 需要 --room")
 

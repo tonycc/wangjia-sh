@@ -83,21 +83,6 @@
       "reason": "固定评测数据与说明保留历史对照和现行 Q0-Q3 质量语义。"
     },
     {
-      "path_pattern": "^apps/api/scripts/(run_q3_shadow_pilot|score_q3_shadow_pilot|export_q3_shadow_pilot|score_quality_rules|render_r8_production_preflight)\\.py$",
-      "terms": [
-        "shadow",
-        "wireframe"
-      ],
-      "reason": "Q3/Q0-Q2 评测与生产预检中的 shadow 和 wireframe 是保留的质量语义。"
-    },
-    {
-      "path_pattern": "^apps/api/scripts/(build_annotation_sheet|eval_corpus|stage_c_annotation)\\.py$",
-      "terms": [
-        "wireframe"
-      ],
-      "reason": "离线标注和评测语料仍需标识 wireframe 质量问题，不参与在线渲染装配。"
-    },
-    {
       "path_pattern": "^apps/api/app/(core/config|db/models|workers/(quality_tasks|celery_app)|domains/admin/(schemas|router)|domains/rendering/(pipeline|config_freeze|quality_gate|quality_service|quality_report|error_codes|recovery_[^/]+|quality_rules/[^/]+))\\.py$",
       "terms": [
         "shadow",
@@ -127,13 +112,6 @@
       "reason": "新 ControlBundle 保留的通用软光栅能力使用 wireframe 术语，不是旧 Refiner 或 PBR 链。"
     },
     {
-      "path_pattern": "^apps/api/app/domains/scenes/builder_v2\\.py$",
-      "terms": [
-        "wireframe"
-      ],
-      "reason": "SceneSpec V2 冻结现行家具控制配方名称，不是已删除的旧渲染链。"
-    },
-    {
       "path_pattern": "^infra/model-derivation/(Dockerfile|README\\.md|convert_fbx\\.py|converter_protocol\\.py|verify_smoke\\.py|generate_sample_library\\.py|run_sample_acceptance\\.py|sample_catalog\\.py)$",
       "terms": [
         "blender"
@@ -146,13 +124,6 @@
         "blender"
       ],
       "reason": "这些最小装配文件只配置和验证独立 model-derivation Worker；API Dockerfile与在线渲染领域仍不得包含 Blender。"
-    },
-    {
-      "path_pattern": "^apps/api/scripts/run_appearance_fidelity_eval\\.py$",
-      "terms": [
-        "blender"
-      ],
-      "reason": "商品保真评测 runner 仅在说明中写明真实 Blender 派生不在本脚本内嵌，不调用在线效果图 Blender 链。"
     },
     {
       "path_pattern": "^(infra/docker/docker-compose\\.local\\.yml|scripts/start-local\\.sh)$",

@@ -96,15 +96,6 @@
               <el-tag :type="getSceneStatusType(activeScene.status)" effect="plain">
                 {{ getSceneStatusText(activeScene.status) }}
               </el-tag>
-              <el-button
-                v-if="activeScene.status === 'FAILED'"
-                type="warning"
-                size="small"
-                :loading="retryingSceneId === activeScene.id"
-                @click="handleRetry(activeScene.id)"
-              >
-                重新生成
-              </el-button>
             </div>
           </div>
 
@@ -630,7 +621,6 @@ import { useRoute } from "vue-router";
 import {
   getAdminRenderJob,
   getErrorMessage,
-  retryRenderScene,
   type AdminRenderJobDetail,
   type RenderAsset,
   type RenderAttemptDetail,
@@ -658,7 +648,6 @@ const jobId = computed(() => String(route.params.id ?? ""));
 const job = ref<AdminRenderJobDetail | null>(null);
 const activeSceneId = ref("");
 const errorMessage = ref("");
-const retryingSceneId = ref("");
 const loading = ref(false);
 let currentRequestId = 0;
 
@@ -1046,20 +1035,6 @@ async function loadJob(): Promise<void> {
     errorMessage.value = getErrorMessage(error, "渲染任务详情加载失败");
   } finally {
     if (requestId === currentRequestId) loading.value = false;
-  }
-}
-
-async function handleRetry(sceneId: string): Promise<void> {
-  retryingSceneId.value = sceneId;
-  errorMessage.value = "";
-  try {
-    await retryRenderScene(sceneId);
-    ElMessage.success("失败场景已重新入队");
-    await loadJob();
-  } catch (error) {
-    errorMessage.value = getErrorMessage(error, "场景重试失败");
-  } finally {
-    retryingSceneId.value = "";
   }
 }
 

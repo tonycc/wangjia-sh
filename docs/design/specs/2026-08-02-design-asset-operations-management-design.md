@@ -332,7 +332,7 @@ draft ──发布闸通过──> active ──正常退出──> retired
 新建窗口只收集名称、受控语义类别和一个 FBX/OBJ/ZIP 源模型；独立 OBJ 仅保证几何导入，
 需要保留 MTL 与贴图时应上传包含一个 OBJ 主模型及其依赖的 ZIP：
 
-1. 管理端从 `GET /../development/api-integration/v1/admin/design-assets/semantic-categories` 读取版本化类别目录，只允许
+1. 管理端从 `GET /api/v1/admin/design-assets/semantic-categories` 读取版本化类别目录，只允许
    选择目录内的规范 code，不提供自由创建选项。
 2. 前端创建草稿时不提交 `code` 或长宽高；后端生成不可变编码，同时创建第一个 `draft`
    版本，初始尺寸为空。
@@ -407,8 +407,8 @@ design-assets/{tenant_id}/{asset_id}/{content_version}/manifests/{sha256}.json
 ### 8.1 列表与详情
 
 ```http
-GET /../development/api-integration/v1/admin/design-assets
-GET /../development/api-integration/v1/admin/design-assets/{asset_id}
+GET /api/v1/admin/design-assets
+GET /api/v1/admin/design-assets/{asset_id}
 ```
 
 列表查询参数：
@@ -450,11 +450,11 @@ GET /../development/api-integration/v1/admin/design-assets/{asset_id}
 ### 8.2 创建和编辑
 
 ```http
-GET   /../development/api-integration/v1/admin/design-assets/semantic-categories
-POST  /../development/api-integration/v1/admin/design-assets
-PATCH /../development/api-integration/v1/admin/design-assets/{asset_id}
-POST  /../development/api-integration/v1/admin/design-assets/{asset_id}/versions
-PATCH /../development/api-integration/v1/admin/design-assets/{asset_id}/versions/{version_id}
+GET   /api/v1/admin/design-assets/semantic-categories
+POST  /api/v1/admin/design-assets
+PATCH /api/v1/admin/design-assets/{asset_id}
+POST  /api/v1/admin/design-assets/{asset_id}/versions
+PATCH /api/v1/admin/design-assets/{asset_id}/versions/{version_id}
 ```
 
 - 类别目录是创建与编辑的服务端权威输入；历史 `closet`、`bathroom`、`lamp` 仅在兼容层
@@ -470,8 +470,8 @@ PATCH /../development/api-integration/v1/admin/design-assets/{asset_id}/versions
 ### 8.3 上传
 
 ```http
-POST /../development/api-integration/v1/admin/design-assets/{asset_id}/versions/{version_id}/upload-intents
-POST /../development/api-integration/v1/admin/design-assets/{asset_id}/versions/{version_id}/upload-completions
+POST /api/v1/admin/design-assets/{asset_id}/versions/{version_id}/upload-intents
+POST /api/v1/admin/design-assets/{asset_id}/versions/{version_id}/upload-completions
 ```
 
 上传意图请求：
@@ -492,10 +492,10 @@ POST /../development/api-integration/v1/admin/design-assets/{asset_id}/versions/
 ### 8.4 审核和生命周期
 
 ```http
-POST /../development/api-integration/v1/admin/design-assets/{asset_id}/versions/{version_id}/quality-reviews
-POST /../development/api-integration/v1/admin/design-assets/{asset_id}/retire
-POST /../development/api-integration/v1/admin/design-assets/{asset_id}/block
-DELETE /../development/api-integration/v1/admin/design-assets/{asset_id}
+POST /api/v1/admin/design-assets/{asset_id}/versions/{version_id}/quality-reviews
+POST /api/v1/admin/design-assets/{asset_id}/retire
+POST /api/v1/admin/design-assets/{asset_id}/block
+DELETE /api/v1/admin/design-assets/{asset_id}
 ```
 
 - 审核请求记录质量结论、备注、检查版本和审核人；质量通过后在同一事务内执行发布闸并自动激活。
@@ -506,9 +506,9 @@ DELETE /../development/api-integration/v1/admin/design-assets/{asset_id}
 ### 8.5 预览和任务
 
 ```http
-GET  /../development/api-integration/v1/admin/design-assets/{asset_id}/versions/{version_id}/lods/{purpose}/preview-url
-POST /../development/api-integration/v1/admin/design-assets/{asset_id}/versions/{version_id}/processing-jobs
-GET  /../development/api-integration/v1/admin/design-assets/{asset_id}/versions/{version_id}/processing-jobs
+GET  /api/v1/admin/design-assets/{asset_id}/versions/{version_id}/lods/{purpose}/preview-url
+POST /api/v1/admin/design-assets/{asset_id}/versions/{version_id}/processing-jobs
+GET  /api/v1/admin/design-assets/{asset_id}/versions/{version_id}/processing-jobs
 ```
 
 预览 URL 短时有效且只允许读取当前租户对象。加工任务只接受白名单 `job_type`，同一资产、

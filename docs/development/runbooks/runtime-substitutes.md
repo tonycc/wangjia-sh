@@ -7,17 +7,17 @@
 
 | 模块 | 位置 | 使用范围 |
 | --- | --- | --- |
-| 酷家乐 Mock adapter | `apps/../development/api-integration/app/integrations/kujiale/mock.py` | 自动化测试、本地演示 |
-| 酷家乐 Mock mesh | `apps/../development/api-integration/app/integrations/kujiale/mock_meshes.json` | 自动化测试、本地演示 |
-| 测试 fake client / fixture | `apps/../development/api-integration/tests/` | 单元与集成测试隔离外部网络 |
+| 酷家乐 Mock adapter | `apps/api/app/integrations/kujiale/mock.py` | 自动化测试、本地演示 |
+| 酷家乐 Mock mesh | `apps/api/app/integrations/kujiale/mock_meshes.json` | 自动化测试、本地演示 |
+| 测试 fake client / fixture | `apps/api/tests/` | 单元与集成测试隔离外部网络 |
 
 业务环境通过运行时配置选择 `RealKujialeAdapter`。Mock 不得被描述为生产唯一数据源，
 也不得在真实适配器配置错误时静默兜底。
 
 ## 当前运行要求
 
-- 用户登录走 `POST /../development/api-integration/v1/auth/wechat-login`。
-- 手机号绑定走 `POST /../development/api-integration/v1/users/me/phone/wechat`。
+- 用户登录走 `POST /api/v1/auth/wechat-login`。
+- 手机号绑定走 `POST /api/v1/users/me/phone/wechat`。
 - 管理端使用统一 Identity JWT 和 refresh token。
 - 渲染任务进入 Celery 队列。
 - 渲染 worker 使用已配置且通过能力预检的真实 AI 模型。

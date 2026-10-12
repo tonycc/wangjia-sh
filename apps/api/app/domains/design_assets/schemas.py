@@ -36,27 +36,6 @@ class DesignAssetCreate(BaseModel):
     canonical_forward_axis: str | None = None
 
 
-class DesignAssetView(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    tenant_id: str
-    code: str
-    name: str
-    semantic_category: str
-    applicable_room_type_codes: list[str] = Field(default_factory=list)
-    asset_kind: str
-    content_version: str
-    status: str
-    license_status: str
-    quality_status: str
-    width_mm: float | None = None
-    depth_mm: float | None = None
-    height_mm: float | None = None
-    default_orientation_deg: float
-    source_uri: str | None = None
-
-
 class DesignAssetCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -1,6 +1,5 @@
-"""一期编辑器文档合同；服务端只检查结构，不推导几何。"""
+"""户型方案文档结构（方案出图请求携带）；服务端只检查结构，不推导几何。"""
 
-from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -128,63 +127,3 @@ class PlanDocument(PlanValue):
         if len(self.model_dump_json().encode("utf-8")) > 1_048_576:
             raise ValueError("方案正文不能超过 1 MB")
         return self
-
-
-class SavePlanDocument(PlanValue):
-    plan_id: Identifier
-    document: PlanDocument
-    base_revision: int = Field(ge=0, le=2_147_483_646)
-    upload_id: UUID
-    structure_snapshot_id: UUID | None = None
-
-    @model_validator(mode="after")
-    def source_matches(self) -> Self:
-        if self.plan_id != self.document.source.kujialePlanId:
-            raise ValueError("请求户型与正文来源不一致")
-        # 墓碑判断先于数据库快照校验；只在这里校验请求自身的自洽性。
-        if self.structure_snapshot_id is not None and (
-            self.structure_snapshot_id != self.document.source.structureSnapshotId
-        ):
-            raise ValueError("请求快照与正文来源不一致")
-        return self
-
-
-class PlanWriteResult(PlanValue):
-    id: UUID
-    acknowledged_revision: int
-    current_revision: int
-
-
-class PlanDocumentResult(PlanValue):
-    id: UUID
-    revision: int
-    document: PlanDocument
-    updated_at: datetime
-
-
-class PlanDocumentListItem(PlanValue):
-    id: UUID
-    plan_id: str
-    name: str
-    community_name: str
-    area_square_meters: float
-    revision: int
-    updated_at: datetime
-
-
-class PlanDocumentErrorDetail(PlanValue):
-    code: Literal[
-        "revision_conflict",
-        "instance_conflict",
-        "instance_deleted",
-        "not_found",
-        "source_mismatch",
-        "snapshot_required",
-    ]
-    current_revision: int | None = None
-    instance_id: UUID | None = None
-    source: PlanSource | None = None
-
-
-class PlanDocumentError(PlanValue):
-    detail: PlanDocumentErrorDetail

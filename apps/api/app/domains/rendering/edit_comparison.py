@@ -53,10 +53,6 @@ _GRAYSCALE_FORMULA_V1 = "bt601-77-150-29-shift8"
 _EDGE_OPERATOR_V1 = "forward-diff-sum-v1"
 
 
-class EditComparisonError(ValueError):
-    """比较输入不合法（缺字节、非法区域等），对应稳定失败而非崩溃。"""
-
-
 @dataclass(frozen=True)
 class EditComparisonPolicyV1:
     """冻结比较阈值（C4 初值未经校准；execute 前必须经评测集校准后升版本）。
