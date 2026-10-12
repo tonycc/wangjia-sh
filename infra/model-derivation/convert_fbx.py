@@ -12,8 +12,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import bmesh
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -28,11 +30,15 @@ from converter_protocol import (  # noqa: E402 - Blender script directory is exp
     write_manifest,
 )
 
-CONVERTER_VERSION = "fbx-obj-derivation-v5"
+CONVERTER_VERSION = "fbx-obj-derivation-v6"
 OPTIMIZER_VERSION = "blender-mobile-budget-v3"
 CANONICAL_TEXTURE_EDGE = 4096
 MIN_TEXTURE_EDGE = 128
 APPEARANCE_RESOLUTION = 768
+APPEARANCE_SAMPLES = 32
+# 朝向判定：每个三角面两侧各发 1 条法线方向 + 4 条斜 35° 的射线，统计逃出模型的条数。
+ORIENTATION_TILT_DEG = 35.0
+ORIENTATION_TILTED_RAYS = 4
 APPEARANCE_VARIANTS = (
     ("front", Vector((0.0, -1.0, 0.15))),
     ("right", Vector((1.0, 0.0, 0.15))),
@@ -308,7 +314,100 @@ def _validate_and_normalize_scene(
             )
         for key in list(obj.keys()):
             del obj[key]
+    _orient_faces_outward(objects)
     return objects, source_images
+
+
+def _orient_faces_outward(objects: list[bpy.types.Object]) -> None:
+    """把绕序朝内的三角面翻成朝外，并让拐角法线与面朝向一致。
+
+    酷家乐等来源的 FBX 常有约一半三角反绕、导入的自定义法线也跟着反绕方向；Cycles 外观图里
+    这些面全黑，呈碎片状黑白花纹，控制图法线也随之错乱。逐面从两侧向外打射线（BVH，覆盖全部
+    物体），逃出模型更多的一侧为外侧；两侧相同（全封闭或两面都敞开的薄片）时取背离包围盒中心
+    的一侧。结果只取决于几何，转换可重复。
+    """
+    vertices: list[Vector] = []
+    polygons: list[list[int]] = []
+    owners: list[tuple[bpy.types.Object, int]] = []
+    for obj in objects:
+        offset = len(vertices)
+        vertices.extend(obj.matrix_world @ vertex.co for vertex in obj.data.vertices)
+        for polygon in obj.data.polygons:
+            polygons.append([offset + index for index in polygon.vertices])
+            owners.append((obj, polygon.index))
+    if not polygons:
+        return
+    tree = BVHTree.FromPolygons(vertices, polygons, all_triangles=True)
+    minimum, maximum = _bounds(objects)
+    center = (minimum + maximum) / 2.0
+    diagonal = max((maximum - minimum).length, 1e-6)
+    origin_offset = diagonal * 1e-5
+    reach = diagonal * 2.0
+    flips: dict[str, list[int]] = {}
+    for obj, index in owners:
+        polygon = obj.data.polygons[index]
+        normal = (obj.matrix_world.to_3x3() @ polygon.normal).normalized()
+        if normal.length < 0.5:
+            continue
+        position = obj.matrix_world @ polygon.center
+        outside = _escaping_rays(tree, position, normal, origin_offset, reach)
+        inside = _escaping_rays(tree, position, -normal, origin_offset, reach)
+        if outside < inside or (
+            outside == inside and normal.dot(position - center) < -origin_offset
+        ):
+            flips.setdefault(obj.name, []).append(index)
+    for obj in objects:
+        indices = flips.get(obj.name)
+        if indices:
+            _flip_polygons(obj, indices)
+
+
+def _escaping_rays(
+    tree: BVHTree, position: Vector, normal: Vector, origin_offset: float, reach: float
+) -> int:
+    tangent = normal.orthogonal().normalized()
+    bitangent = normal.cross(tangent)
+    tilt = math.radians(ORIENTATION_TILT_DEG)
+    directions = [normal]
+    for step in range(ORIENTATION_TILTED_RAYS):
+        angle = 2.0 * math.pi * step / ORIENTATION_TILTED_RAYS
+        sideways = tangent * math.cos(angle) + bitangent * math.sin(angle)
+        directions.append((normal * math.cos(tilt) + sideways * math.sin(tilt)).normalized())
+    origin = position + normal * origin_offset
+    return sum(1 for direction in directions if tree.ray_cast(origin, direction, reach)[0] is None)
+
+
+def _flip_polygons(obj: bpy.types.Object, indices: list[int]) -> None:
+    mesh = obj.data
+    flipped = set(indices)
+    corner_normals: dict[tuple[int, int], Vector] = {}
+    if mesh.has_custom_normals:
+        normals = mesh.corner_normals
+        for polygon in mesh.polygons:
+            for loop_index in polygon.loop_indices:
+                key = (polygon.index, mesh.loops[loop_index].vertex_index)
+                corner_normals[key] = normals[loop_index].vector.copy()
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        bm.faces.ensure_lookup_table()
+        bmesh.ops.reverse_faces(
+            bm, faces=[bm.faces[index] for index in sorted(flipped)], flip_multires=False
+        )
+        bm.to_mesh(mesh)
+    finally:
+        bm.free()
+    if corner_normals:
+        # 反绕后按（面, 顶点）对回原拐角法线，与面法线相背的取反（源自定义法线随错误绕序）。
+        values: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)] * len(mesh.loops)
+        for polygon in mesh.polygons:
+            for loop_index in polygon.loop_indices:
+                vector = corner_normals[(polygon.index, mesh.loops[loop_index].vertex_index)]
+                if vector.dot(polygon.normal) < 0.0:
+                    vector = -vector
+                values[loop_index] = tuple(vector)
+        mesh.normals_split_custom_set(values)
+    mesh.update()
 
 
 def _normalize_source_scale(
@@ -520,7 +619,8 @@ def _configure_cpu_renderer(
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 8
+    # 8 采样颗粒过重；不开降噪以保持构建期两次转换逐字节一致的确定性验收。
+    scene.cycles.samples = APPEARANCE_SAMPLES
     scene.cycles.use_denoising = False
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.adaptive_threshold = 0.08

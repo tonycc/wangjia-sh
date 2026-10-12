@@ -895,7 +895,11 @@ def _clip_near_polygon(camera_verts: list[Vec3], near: float) -> list[Vec3]:
 
 
 def _triangle_camera_normal(tri, basis) -> tuple[float, float, float] | None:
-    """世界空间三角几何法线 → 相机空间单位法线。退化三角返回 None。"""
+    """世界空间三角几何法线 → 相机空间单位法线（统一朝向相机）。退化三角返回 None。
+
+    资产网格与房间壳体的三角绕序不一致（酷家乐导出常见一半三角反绕），只按绕序取法线会在
+    法线图上出现碎片状翻色；可见面一律按「z ≥ 0 为朝向相机」的既有编码约定翻正。
+    """
     v0, v1, v2 = tri
     e1 = (v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2])
     e2 = (v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2])
@@ -915,7 +919,8 @@ def _triangle_camera_normal(tri, basis) -> tuple[float, float, float] | None:
     nlen = math.sqrt(n_cam[0] * n_cam[0] + n_cam[1] * n_cam[1] + n_cam[2] * n_cam[2])
     if nlen < 1e-12:
         return None
-    return (n_cam[0] / nlen, n_cam[1] / nlen, n_cam[2] / nlen)
+    sign = -1.0 if n_cam[2] < 0 else 1.0
+    return (sign * n_cam[0] / nlen, sign * n_cam[1] / nlen, sign * n_cam[2] / nlen)
 
 
 def _raster_triangle(

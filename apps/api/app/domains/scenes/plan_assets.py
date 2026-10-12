@@ -1,15 +1,18 @@
 """户型方案家具 → 设计资产绑定（RENDER-DOC，2026-10-11 新写）。
 
 按标准类别为每件家具挑一个已上架、完整性合格、带 ai_control 网格的设计资产，
-让控制图里的家具有真实体积（外观参考图按 FREEZE_APPEARANCE_REFS 开关）。挑不到时不绑定，
-渲染退回地面足迹。
+让控制图里的家具有真实体积；外观参考图只用新版派生器产出的（见 FREEZE_APPEARANCE_REFS）。
+挑不到时不绑定，渲染退回地面足迹。
 
 挑选顺序（确定性）：
 1. 绑定了当前风格的资产优先，其次通用资产（未绑定任何风格），只绑定其他风格的不选；
 2. 声明适用房型且包含当前房型的优先；
 3. 与家具宽、深、高的相对误差之和最小（网格按三轴缩放到家具尺寸，误差越小变形越小）；
 4. 资产 code 字典序兜底。
-本类别没有资产时按 FALLBACK_CATEGORIES 借用外形相近类别的网格（例如水槽借橱柜）。
+排序前先做比例校验：网格分轴缩放到家具尺寸后变形过大的资产不参与（例如 87mm 厚的电视机
+被当成电视柜、5m 高的沙发整套场景），外形敏感的家具（沙发、床、椅子等）限得更严。
+本类别没有合格资产时按 FALLBACK_CATEGORIES 借用外形相近类别的网格（例如水槽借橱柜）；
+仍然没有就不绑定，退回地面足迹。
 同一房间内同类别、同尺寸的家具得到同一资产（例如一对床头柜）。
 """
 
@@ -27,6 +30,7 @@ from app.domains.design_assets.active_artifacts import (
     PURPOSE_APPEARANCE_REF,
     resolve_asset_binding_snapshot,
 )
+from app.domains.design_assets.converter_version import has_orientation_fix
 from app.domains.design_assets.integrity import design_asset_integrity_issue
 from app.domains.design_assets.models import DesignAsset, DesignAssetStyleBinding
 from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
@@ -34,9 +38,10 @@ from app.domains.scenes.plan_scene_builder import SlotBinding
 from app.domains.scenes.schemas_v2 import ArtifactRefSnapshotV1
 
 # 冻结进 SceneSpec 的产物：控制网格必需；外观图只取正面一张（worker 按 slot 取第一张）。
-# 2026-10-11 首轮真实出图发现现有资产的外观图贴图错乱（碎片状黑白花纹、淋浴只拍到玻璃边），
-# 模型会照抄成花布沙发/花床品，因此默认只冻结控制网格；资产外观图修复后再开启。
-FREEZE_APPEARANCE_REFS = False
+# 外观图只采用三角朝向修正后（模型派生 fbx-obj-derivation-v6 起）产出的版本：2026-10-11 首轮
+# 真实出图发现旧版外观图约一半三角反绕成黑色，呈碎片状黑白花纹，模型会照抄成花布沙发/花床品。
+# 资产按新版重新派生后自动启用，旧版本仍只冻结控制网格。
+FREEZE_APPEARANCE_REFS = True
 
 # 本类别没有可用资产时借用外形相近的类别（只借网格体积，名称与语义色不变）。
 # 首轮出图中没有体积的水槽/灶台被画成地面上的水池和炉架，冰箱被漏画。
@@ -48,6 +53,26 @@ FALLBACK_CATEGORIES: dict[str, str] = {
     "side_table": "coffee_table",
 }
 _GEOMETRY_KEY = ("ai_control", "default")
+
+# 比例校验：家具尺寸 / 资产尺寸 的每轴缩放比例。箱体类拉伸后仍像箱体，放宽；
+# 其余类别（沙发、床、椅、茶几、洁具等）外形敏感，缩放和宽深两轴的比例差都要小。
+BOXY_CATEGORIES = frozenset(
+    {
+        "wardrobe",
+        "kitchen_cabinet",
+        "storage_cabinet",
+        "shoe_cabinet",
+        "bookshelf",
+        "sideboard",
+        "tv_stand",
+        "dresser",
+        "desk",
+    }
+)
+_BOXY_SCALE = (1 / 3, 3.0)
+_SHAPED_SCALE = (0.6, 1 / 0.6)
+_BOXY_MAX_DISTORTION = 3.0
+_SHAPED_MAX_DISTORTION = 1.5
 _APPEARANCE_KEY = (PURPOSE_APPEARANCE_REF, APPEARANCE_REF_DEFAULT_VARIANT)
 
 
@@ -61,6 +86,26 @@ def _size_error(asset: DesignAsset, item: FurnitureItem) -> float:
         + rel(asset.depth_mm, item.depth_mm)
         + rel(asset.height_mm, item.height_mm)
     )
+
+
+def asset_fits_item(asset: DesignAsset, item: FurnitureItem, *, boxy: bool) -> bool:
+    """资产网格分轴缩放到家具尺寸后是否仍保持外形（见 BOXY_CATEGORIES 上方说明）。"""
+    pairs = [(item.width_mm, asset.width_mm), (item.depth_mm, asset.depth_mm)]
+    if item.height_mm and item.height_mm > 0:
+        pairs.append((item.height_mm, asset.height_mm))
+    scales = []
+    for target, source in pairs:
+        size = float(source or 0)
+        if not math.isfinite(size) or size <= 0 or target <= 0:
+            return False
+        scales.append(float(target) / size)
+    low, high = _BOXY_SCALE if boxy else _SHAPED_SCALE
+    if any(scale < low or scale > high for scale in scales):
+        return False
+    # 宽深两轴缩放差决定俯视外形是否被拉变形（扶手椅拉成三人沙发）；高度只受上面的范围约束，
+    # 编辑器高度口径与模型不一（床头板、靠背是否计入）。
+    distortion = _BOXY_MAX_DISTORTION if boxy else _SHAPED_MAX_DISTORTION
+    return max(scales[:2]) / min(scales[:2]) <= distortion
 
 
 def _snapshot(asset: DesignAsset, artifact) -> ArtifactRefSnapshotV1:
@@ -126,7 +171,9 @@ def _candidates(
             continue
         artifacts = [_snapshot(asset, geometry)]
         appearance = snapshot.artifacts.get(_APPEARANCE_KEY) if with_appearance else None
-        if appearance is not None:
+        if appearance is not None and has_orientation_fix(
+            db_session, appearance.derivation_job_id
+        ):
             artifacts.append(_snapshot(asset, appearance))
         binding = SlotBinding(
             asset_id=asset.id,
@@ -165,10 +212,18 @@ def bind_layout_assets(
     bindings: dict[str, SlotBinding] = {}
     for item in layout.items:
         category = item.required_category or ""
-        options = pool.get(category) or pool.get(FALLBACK_CATEGORIES.get(category, ""), [])
-        if options:
-            best = min(options, key=lambda c, item=item: _rank(c, item, room_type_code))
-            bindings[item.slot_id] = best.binding
+        for code, borrowed in ((category, False), (FALLBACK_CATEGORIES.get(category), True)):
+            if not code:
+                continue
+            # 借来的网格只提供体积，按箱体标准校验。
+            boxy = borrowed or code in BOXY_CATEGORIES
+            options = [
+                c for c in pool.get(code, []) if asset_fits_item(c.asset, item, boxy=boxy)
+            ]
+            if options:
+                best = min(options, key=lambda c, item=item: _rank(c, item, room_type_code))
+                bindings[item.slot_id] = best.binding
+                break
     return bindings
 
 
@@ -183,4 +238,9 @@ def _rank(candidate: _Candidate, item: FurnitureItem, room_type_code: str) -> tu
     )
 
 
-__all__ = ["bind_layout_assets"]
+__all__ = [
+    "BOXY_CATEGORIES",
+    "FREEZE_APPEARANCE_REFS",
+    "asset_fits_item",
+    "bind_layout_assets",
+]

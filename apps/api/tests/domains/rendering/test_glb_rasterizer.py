@@ -1226,3 +1226,16 @@ def test_invalid_mesh_raises_glb_error_and_rasterize_skips_missing() -> None:
     assert shell_only is not None
     sil = _open_png(shell_only.silhouette_png)
     assert sil.getextrema() == ((0, 0), (0, 0), (0, 0))
+
+
+def test_triangle_normal_is_oriented_toward_camera_regardless_of_winding() -> None:
+    from app.domains.rendering.semantic_map import _triangle_camera_normal
+
+    basis = ((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))  # forward, right, up
+    facing = ((0.0, 2.0, 0.0), (0.0, 2.0, 1.0), (1.0, 2.0, 0.0))
+    reversed_winding = (facing[0], facing[2], facing[1])
+    a = _triangle_camera_normal(facing, basis)
+    b = _triangle_camera_normal(reversed_winding, basis)
+    assert a is not None and b is not None
+    assert a == pytest.approx(b)
+    assert a[2] == pytest.approx(1.0)

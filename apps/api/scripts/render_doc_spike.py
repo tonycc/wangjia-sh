@@ -304,11 +304,83 @@ def _download(db: Session, job_id: str, settings) -> Path:
     return folder
 
 
+def _assets(db: Session, args: argparse.Namespace) -> None:
+    """列出已上架设计资产：尺寸、风格绑定、是否有控制网格/外观图（排查资产问题用）。"""
+    from app.domains.design_assets.active_artifacts import resolve_asset_binding_snapshot
+    from app.domains.design_assets.models import DesignAsset, DesignAssetStyleBinding
+
+    query = select(DesignAsset).where(
+        DesignAsset.tenant_id == args.tenant,
+        DesignAsset.deleted_at.is_(None),
+        DesignAsset.status == "active",
+    )
+    if args.category:
+        query = query.where(DesignAsset.semantic_category == args.category)
+    rows = []
+    for asset in db.scalars(query.order_by(DesignAsset.semantic_category, DesignAsset.code)):
+        snapshot = resolve_asset_binding_snapshot(db, asset)
+        styles = db.scalars(
+            select(DesignAssetStyleBinding.style_template_id).where(
+                DesignAssetStyleBinding.design_asset_id == asset.id,
+                DesignAssetStyleBinding.deleted_at.is_(None),
+            )
+        ).all()
+        keys = sorted(f"{p}/{v}" for p, v in snapshot.artifacts)
+        rows.append({
+            "id": asset.id, "code": asset.code, "name": asset.name,
+            "category": asset.semantic_category,
+            "size_mm": [asset.width_mm, asset.depth_mm, asset.height_mm],
+            "default_orientation_deg": asset.default_orientation_deg,
+            "forward_axis": asset.canonical_forward_axis,
+            "canonical_bounds": asset.canonical_bounds_json,
+            "rooms": asset.applicable_room_type_codes_json, "styles": list(styles),
+            "artifacts": keys,
+        })
+        print(f"{asset.semantic_category:16} {asset.code:28} {asset.id} "
+              f"{asset.width_mm}×{asset.depth_mm}×{asset.height_mm} styles={len(styles)} "
+              f"{'网格' if 'ai_control/default' in keys else '无网格'}")
+    out = OUTPUT_DIR / "assets.json"
+    out.write_text(json.dumps(rows, ensure_ascii=False, indent=2, default=str), "utf-8")
+    print(f"共 {len(rows)} 个；明细：{out}")
+
+
+def _asset_files(db: Session, args: argparse.Namespace, settings) -> None:
+    """下载一个资产当前生效派生任务的全部产物（GLB 与外观图）。"""
+    from app.core.storage import build_design_model_storage
+    from app.domains.design_assets.active_artifacts import resolve_asset_binding_snapshot
+    from app.domains.design_assets.models import DesignAsset
+
+    asset = db.get(DesignAsset, args.asset)
+    if asset is None:
+        sys.exit(f"没有资产 {args.asset}")
+    storage = (
+        build_design_model_storage(settings)
+        if settings.design_model_storage_bucket
+        else build_storage(settings)
+    )
+    snapshot = resolve_asset_binding_snapshot(db, asset)
+    folder = OUTPUT_DIR / f"asset-{asset.code}"
+    folder.mkdir(parents=True, exist_ok=True)
+    for (purpose, variant), artifact in sorted(snapshot.artifacts.items()):
+        body = storage.open_object(artifact.object_path).body
+        try:
+            data = body.read() if hasattr(body, "read") else bytes(body)
+        finally:
+            close = getattr(body, "close", None)
+            if callable(close):
+                close()
+        suffix = Path(artifact.object_path).suffix or ".bin"
+        (folder / f"{purpose}-{variant}{suffix}").write_bytes(data)
+    print(f"已下载 {len(snapshot.artifacts)} 个产物到 {folder}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument("mode", choices=["rooms", "freeze", "render", "fetch"])
+    parser.add_argument(
+        "mode", choices=["rooms", "freeze", "render", "fetch", "assets", "asset-files"]
+    )
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--document", help="方案文档 JSON 路径")
     source.add_argument("--plan-id", help="从 plan_documents 读取该户型最近保存的文档")
@@ -319,8 +391,13 @@ def main() -> None:
     parser.add_argument("--user-id")
     parser.add_argument("--tenant", default=DEFAULT_TENANT_ID)
     parser.add_argument("--job", help="fetch 模式：下载该任务的效果图与控制图")
+    parser.add_argument("--category", help="assets 模式：只列该标准类别")
+    parser.add_argument("--asset", help="asset-files 模式：资产 ID")
     args = parser.parse_args()
-    if args.mode == "fetch":
+    if args.mode in {"assets", "asset-files"}:
+        if args.mode == "asset-files" and not args.asset:
+            parser.error("asset-files 需要 --asset")
+    elif args.mode == "fetch":
         if not args.job:
             parser.error("fetch 需要 --job")
     elif not (args.document or args.plan_id):
@@ -331,6 +408,12 @@ def main() -> None:
     settings = get_settings()
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     with SessionLocal() as db:
+        if args.mode == "assets":
+            _assets(db, args)
+            return
+        if args.mode == "asset-files":
+            _asset_files(db, args, settings)
+            return
         if args.mode == "fetch":
             _download(db, args.job, settings)
             return

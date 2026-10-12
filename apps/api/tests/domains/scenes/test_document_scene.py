@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from shapely.geometry import Polygon
@@ -15,7 +16,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.design_assets import constants as C
-from app.domains.design_assets.models import DesignAssetArtifact, DesignAssetStyleBinding
+from app.domains.design_assets.models import (
+    DesignAssetArtifact,
+    DesignAssetDerivationJob,
+    DesignAssetStyleBinding,
+)
 from app.domains.plan_documents.schemas import PlanDocument
 from app.domains.rendering.control_bundle import (
     CONTROL_BUNDLE_SCHEMA_VERSION,
@@ -49,7 +54,7 @@ from app.domains.scenes.document_layout import (
     document_room_layout,
     match_document_room,
 )
-from app.domains.scenes.plan_assets import bind_layout_assets
+from app.domains.scenes.plan_assets import asset_fits_item, bind_layout_assets
 from app.domains.scenes.plan_camera import FOV_HORIZONTAL_DEG, auto_camera
 from app.domains.scenes.plan_scene_builder import (
     PlanSceneInput,
@@ -306,6 +311,8 @@ def test_scene_spec_freezes_bound_assets_and_appearance_plan() -> None:
     assert [a.purpose for a in spec.design.furniture_artifacts["room-living:f-sofa"]] == [
         "ai_control", "appearance_ref",
     ]
+    # 用户决定（2026-10-12）：外观图只管外形，颜色材质以风格为准
+    assert "外观图的颜色材质与风格不一致时以风格为准" in spec.design.frozen_prompt
     (plan,) = spec.design.appearance_delivery_plan
     assert (plan.delivery_kind, plan.slot_ids) == ("primary", ["room-living:f-sofa"])
 
@@ -332,11 +339,30 @@ def db_session() -> Session:
         session.close()
 
 
-def _seed_asset(db: Session, asset_id: str, *, size: tuple, geometry: bool = True) -> None:
+def _seed_asset(
+    db: Session,
+    asset_id: str,
+    *,
+    size: tuple,
+    geometry: bool = True,
+    appearance_converter: str | None = None,
+) -> None:
     seed_ready_asset(
         db, tenant_id=TENANT, asset_id=asset_id, code=asset_id, semantic_category="sofa",
         width_mm=size[0], depth_mm=size[1], height_mm=size[2],
     )
+    if appearance_converter is not None:
+        job = db.get(DesignAssetDerivationJob, f"job-{asset_id}")
+        job.result_manifest_json = {"toolchain": {"converter_version": appearance_converter}}
+        db.add(DesignAssetArtifact(
+            id=f"artifact-{asset_id}-appearance_ref", tenant_id=TENANT, design_asset_id=asset_id,
+            design_asset_version_id=f"version-{asset_id}", derivation_job_id=f"job-{asset_id}",
+            purpose="appearance_ref", variant="front", format="webp",
+            object_path=f"assets/{asset_id}/front.webp", mime_type="image/webp",
+            content_hash="e" * 64, byte_size=1000, profile_version="p", profile_hash="h",
+            quality_status=C.QUALITY_STATUS_PASSED,
+        ))
+        db.commit()
     if geometry:
         db.add(DesignAssetArtifact(
             id=f"artifact-{asset_id}-ai_control", tenant_id=TENANT, design_asset_id=asset_id,
@@ -351,7 +377,7 @@ def _seed_asset(db: Session, asset_id: str, *, size: tuple, geometry: bool = Tru
 
 def test_bind_assets_prefers_style_then_size_and_requires_geometry(db_session: Session) -> None:
     _, context = _context()
-    _seed_asset(db_session, "sofa-far", size=(1600, 850, 850))
+    _seed_asset(db_session, "sofa-far", size=(1800, 850, 850))
     _seed_asset(db_session, "sofa-close", size=(2400, 950, 850))
     _seed_asset(db_session, "sofa-no-mesh", size=(2400, 950, 850), geometry=False)
     _seed_asset(db_session, "sofa-other-style", size=(2400, 950, 850))
@@ -378,6 +404,69 @@ def test_bind_assets_prefers_style_then_size_and_requires_geometry(db_session: S
         room_type_code="living", layout=context.layout,
     )
     assert bindings["room-living:f-sofa"].asset_id == "sofa-far"
+
+
+def _dims(width: float, depth: float, height: float) -> SimpleNamespace:
+    return SimpleNamespace(width_mm=width, depth_mm=depth, height_mm=height)
+
+
+def test_asset_fits_item_rejects_distorted_meshes() -> None:
+    slot = _dims(2000, 900, 850)
+    assert asset_fits_item(_dims(2295, 845, 745), slot, boxy=False)
+    # 单人沙发/扶手椅被拉成三人沙发：宽度放大 1.86 倍
+    assert not asset_fits_item(_dims(1075, 1420, 931), slot, boxy=False)
+    # 整套场景当成沙发：5m 高
+    assert not asset_fits_item(_dims(5562, 4132, 5035), slot, boxy=False)
+    # 各轴都在范围内但宽深比例差过大
+    assert not asset_fits_item(_dims(1300, 1300, 850), slot, boxy=False)
+    # 87mm 厚的电视机当成电视柜：箱体类也不放行
+    tv_cabinet = _dims(1800, 400, 500)
+    assert not asset_fits_item(_dims(1661, 87, 1119), tv_cabinet, boxy=True)
+    assert asset_fits_item(_dims(2000, 450, 600), tv_cabinet, boxy=True)
+    # 尺寸缺失的资产无法缩放
+    assert not asset_fits_item(_dims(0, 900, 850), slot, boxy=True)
+    # 编辑器没给高度时只校验宽深
+    assert asset_fits_item(_dims(2295, 845, 3000), _dims(2000, 900, 0), boxy=False)
+    # 高度只校验范围，不参与宽深比例：矮床头的单人床模型仍可用于 900 高的床位
+    assert asset_fits_item(_dims(1737, 1967, 634), _dims(1200, 2000, 900), boxy=False)
+
+
+def test_bind_assets_skips_distorted_assets(db_session: Session) -> None:
+    _, context = _context()
+    _seed_asset(db_session, "armchair", size=(1075, 1420, 931))
+    bindings = bind_layout_assets(
+        db_session, tenant_id=TENANT, style_template_id="style-1",
+        room_type_code="living", layout=context.layout,
+    )
+    assert bindings == {}
+
+    _seed_asset(db_session, "sofa-ok", size=(2295, 845, 745))
+    bindings = bind_layout_assets(
+        db_session, tenant_id=TENANT, style_template_id="style-1",
+        room_type_code="living", layout=context.layout,
+    )
+    assert bindings["room-living:f-sofa"].asset_id == "sofa-ok"
+
+
+@pytest.mark.parametrize(
+    ("converter", "purposes"),
+    [
+        ("fbx-obj-derivation-v5", ["ai_control"]),
+        ("fbx-obj-derivation-v6", ["ai_control", "appearance_ref"]),
+        ("unknown", ["ai_control"]),
+    ],
+)
+def test_bind_assets_freezes_appearance_only_from_fixed_converter(
+    db_session: Session, converter: str, purposes: list[str]
+) -> None:
+    _, context = _context()
+    _seed_asset(db_session, "sofa-1", size=(2400, 950, 850), appearance_converter=converter)
+    bindings = bind_layout_assets(
+        db_session, tenant_id=TENANT, style_template_id="style-1",
+        room_type_code="living", layout=context.layout,
+    )
+    artifacts = bindings["room-living:f-sofa"].artifacts
+    assert [a.purpose for a in artifacts] == purposes
 
 
 def test_freeze_document_scene_persists_spec(db_session: Session) -> None:
