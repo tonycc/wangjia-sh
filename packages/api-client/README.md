@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.26.0 本地候选合同（换个角度，未发布）
+
+`POST /api/v1/plan-render-cameras` 请求新增可选 `candidate_count`（1–4，缺省 1），响应每个房间新增 `candidates`：按自动取景得分排序、站位相距 ≥1.5 m 或视线朝向相差 ≥45° 的候选机位，第一个即 `camera`；眼高、注视高度与视场角沿用自动取景参数。小程序「换个角度」选中候选后将其作为 `/plan-render-jobs` 的 `camera` 提交。均为新增，旧字段不变；小程序精确消费本地 `vendor/tonycc-api-client-0.26.0.tgz`，不发布 registry。
+
 ## 0.25.0 本地候选合同（房间机位预览，未发布）
 
 新增 `POST /api/v1/plan-render-cameras`：提交户型方案文档与可选的房间 ID 列表（缺省为全部房间），逐房间返回服务端自动取景的机位（`PlanRenderCamera`，文档世界毫米），与 `/plan-render-jobs` 不传 `camera` 时使用的机位一致；不建单、不扣额。单个房间无法取景时 `camera` 为空并给出 `error_code`（如 `document_room_missing`、`document_room_unrenderable`、`no_safe_camera`），不影响其余房间。小程序据此在本机绘制各房间视角缩略图。纯新增，旧接口不变；小程序精确消费本地 `vendor/tonycc-api-client-0.25.0.tgz`，不发布 registry。

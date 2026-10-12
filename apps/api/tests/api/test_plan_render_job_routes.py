@@ -1,5 +1,6 @@
 """RENDER-DOC-002：按方案文档单房间建单的路由验收。"""
 
+import math
 from collections.abc import Generator
 from dataclasses import dataclass
 
@@ -221,7 +222,11 @@ def test_preview_plan_render_cameras_matches_job_auto_camera(ctx: Context) -> No
     assert preview.status_code == 200, preview.text
     main, missing = preview.json()["cameras"]
     assert main["room_id"] == "r-main" and main["error_code"] is None
-    assert missing == {"room_id": "r-none", "camera": None, "error_code": "document_room_missing"}
+    assert missing == {
+        "room_id": "r-none", "camera": None, "candidates": [],
+        "error_code": "document_room_missing",
+    }
+    assert main["candidates"] == [main["camera"]]
     with ctx.session_factory() as db:
         assert db.scalar(select(db_models.RenderJob.id)) is None
         assert db.scalar(select(db_models.DailyQuotaLedger.id)) is None
@@ -252,3 +257,49 @@ def test_preview_plan_render_cameras_matches_job_auto_camera(ctx: Context) -> No
 
 def test_preview_plan_render_cameras_requires_login(ctx: Context) -> None:
     assert ctx.client.post("/api/v1/plan-render-cameras", json={}).status_code == 401
+
+
+def test_preview_plan_render_cameras_returns_distinct_candidates(ctx: Context) -> None:
+    headers = _login(ctx.client)
+    document, _ = _document(ctx, headers)
+
+    response = ctx.client.post(
+        "/api/v1/plan-render-cameras",
+        json={"plan_id": PLAN_ID, "document": document, "candidate_count": 3},
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    (room,) = response.json()["cameras"]
+    candidates = room["candidates"]
+    assert 2 <= len(candidates) <= 3
+    assert candidates[0] == room["camera"]
+    for index, first in enumerate(candidates):
+        for second in candidates[index + 1:]:
+            eye_gap = math.dist(
+                (first["eye"]["x"], first["eye"]["y"]), (second["eye"]["x"], second["eye"]["y"])
+            )
+            headings = [
+                math.atan2(c["target"]["y"] - c["eye"]["y"], c["target"]["x"] - c["eye"]["x"])
+                for c in (first, second)
+            ]
+            delta = headings[0] - headings[1]
+            turn = abs(math.degrees(math.atan2(math.sin(delta), math.cos(delta))))
+            assert eye_gap >= 1500 or turn >= 45
+
+    # 选中非推荐候选作为用户机位建单，服务端按该机位冻结。
+    chosen = candidates[1]
+    job = ctx.client.post(
+        "/api/v1/plan-render-jobs", json=_payload(document, camera=chosen), headers=headers
+    )
+    assert job.status_code == 201, job.text
+    params = job.json()["scenes"][0]["camera_params"]
+    assert params["selection_mode"] == "user"
+    assert params["eye"] == [chosen["eye"]["x"], chosen["eye"]["y"]]
+
+    too_many = ctx.client.post(
+        "/api/v1/plan-render-cameras",
+        json={"plan_id": PLAN_ID, "document": document, "candidate_count": 9},
+        headers=headers,
+    )
+    assert too_many.status_code == 422

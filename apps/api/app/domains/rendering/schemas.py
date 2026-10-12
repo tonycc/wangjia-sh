@@ -274,12 +274,16 @@ class PlanRenderCameraPreviewRequest(BaseModel):
     document: PlanDocument
     # 缺省为文档中的全部房间；附属区域等无法出图的房间在结果中带错误码。
     room_ids: list[str] | None = Field(default=None, max_length=64)
+    # 每个房间至多返回的候选机位数（「换个角度」），1 表示只要自动取景结果。
+    candidate_count: int = Field(default=1, ge=1, le=4)
 
 
 class PlanRoomCameraPreview(BaseModel):
     room_id: str
     # 与建单缺省（不传 camera）时服务端自动取景结果一致；无法取景时为空并给出错误码。
     camera: PlanRenderCamera | None = None
+    # 按得分排序、站位或朝向差异明显的候选机位，第一个即 camera；无法取景时为空。
+    candidates: list[PlanRenderCamera] = Field(default_factory=list)
     error_code: str | None = None
 
 

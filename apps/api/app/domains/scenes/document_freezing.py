@@ -28,7 +28,7 @@ from app.domains.scenes.document_layout import (
     match_document_room,
 )
 from app.domains.scenes.plan_assets import bind_layout_assets
-from app.domains.scenes.plan_camera import NoCameraError, auto_camera
+from app.domains.scenes.plan_camera import NoCameraError, auto_camera, auto_cameras
 from app.domains.scenes.plan_scene_builder import (
     PlanSceneInput,
     PlanStyle,
@@ -95,6 +95,18 @@ def auto_camera_params(context: DocumentRoomContext) -> dict:
     except NoCameraError as exc:
         raise DocumentFreezeError("no_safe_camera", str(exc)) from exc
     return camera.params()
+
+
+def auto_camera_candidates(context: DocumentRoomContext, limit: int) -> list[dict]:
+    """「换个角度」候选机位参数；第一个与 auto_camera_params 相同。"""
+    try:
+        cameras = auto_cameras(
+            context.room, context.spatial_model, context.layout, context.room_type_code,
+            limit=limit,
+        )
+    except NoCameraError as exc:
+        raise DocumentFreezeError("no_safe_camera", str(exc)) from exc
+    return [camera.params() for camera in cameras]
 
 
 def _style(template: db_models.StyleTemplate) -> PlanStyle:

@@ -4365,6 +4365,11 @@ export interface components {
             document: components["schemas"]["PlanDocument"];
             /** Room Ids */
             room_ids?: string[] | null;
+            /**
+             * Candidate Count
+             * @default 1
+             */
+            candidate_count: number;
         };
         /** PlanRoom */
         PlanRoom: {
@@ -4391,6 +4396,8 @@ export interface components {
             /** Room Id */
             room_id: string;
             camera?: components["schemas"]["PlanRenderCamera"] | null;
+            /** Candidates */
+            candidates?: components["schemas"]["PlanRenderCamera"][];
             /** Error Code */
             error_code?: string | null;
         };

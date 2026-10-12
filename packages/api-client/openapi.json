@@ -17399,6 +17399,13 @@
               }
             ],
             "title": "Room Ids"
+          },
+          "candidate_count": {
+            "type": "integer",
+            "maximum": 4,
+            "minimum": 1,
+            "title": "Candidate Count",
+            "default": 1
           }
         },
         "additionalProperties": false,
@@ -17472,6 +17479,13 @@
                 "type": "null"
               }
             ]
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/PlanRenderCamera"
+            },
+            "type": "array",
+            "title": "Candidates"
           },
           "error_code": {
             "anyOf": [

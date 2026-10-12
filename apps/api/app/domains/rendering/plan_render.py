@@ -37,6 +37,7 @@ from app.domains.rendering.service import RenderJobQueue, RenderJobService
 from app.domains.rendering.state_machine import ACTIVE_RENDER_JOB_STATUSES
 from app.domains.scenes.document_freezing import (
     DocumentFreezeError,
+    auto_camera_candidates,
     auto_camera_params,
     freeze_document_scene,
     resolve_document_room,
@@ -62,6 +63,16 @@ class PlanRenderError(Exception):
         self.code = code
         self.message = message
         super().__init__(f"{code}: {message}")
+
+
+def _plan_camera(params: dict) -> PlanRenderCamera:
+    return PlanRenderCamera(
+        eye=PlanPoint(x=params["eye"][0], y=params["eye"][1]),
+        target=PlanPoint(x=params["target"][0], y=params["target"][1]),
+        eye_height_mm=params["eye_height_mm"],
+        target_height_mm=params["target_height_mm"],
+        fov_horizontal_deg=params["fov_horizontal_deg"],
+    )
 
 
 def document_sha256(document_json: dict) -> str:
@@ -210,17 +221,15 @@ class PlanRenderJobService:
         cameras: list[PlanRoomCameraPreview] = []
         for room_id in dict.fromkeys(room_ids):
             try:
-                params = auto_camera_params(resolve_document_room(structure, document, room_id))
+                context = resolve_document_room(structure, document, room_id)
+                candidates = auto_camera_candidates(context, request.candidate_count)
             except DocumentFreezeError as error:
                 cameras.append(PlanRoomCameraPreview(room_id=room_id, error_code=error.code))
                 continue
-            cameras.append(PlanRoomCameraPreview(room_id=room_id, camera=PlanRenderCamera(
-                eye=PlanPoint(x=params["eye"][0], y=params["eye"][1]),
-                target=PlanPoint(x=params["target"][0], y=params["target"][1]),
-                eye_height_mm=params["eye_height_mm"],
-                target_height_mm=params["target_height_mm"],
-                fov_horizontal_deg=params["fov_horizontal_deg"],
-            )))
+            options = [_plan_camera(params) for params in candidates]
+            cameras.append(
+                PlanRoomCameraPreview(room_id=room_id, camera=options[0], candidates=options)
+            )
         return PlanRenderCameraPreview(cameras=cameras)
 
     def _find_by_idempotency_key(
