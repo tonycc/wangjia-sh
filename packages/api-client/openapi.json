@@ -5431,6 +5431,66 @@
         }
       }
     },
+    "/api/v1/plan-furniture-models": {
+      "post": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Preview Plan Furniture Models",
+        "description": "编辑器 3D 预览的通用家具模型（preview_lod2 短时签名 URL）；只读、不扣额，不随风格变化。",
+        "operationId": "preview_plan_furniture_models_api_v1_plan_furniture_models_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanFurnitureModelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFurnitureModelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/render-jobs/{job_id}": {
       "get": {
         "tags": [
@@ -16709,6 +16769,180 @@
           "origin"
         ],
         "title": "PlanFurniture"
+      },
+      "PlanFurnitureModel": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "byte_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Byte Size"
+          },
+          "default_orientation_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Orientation Deg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "status"
+        ],
+        "title": "PlanFurnitureModel"
+      },
+      "PlanFurnitureModelItem": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "category_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Category Id"
+          },
+          "width_mm": {
+            "type": "number",
+            "maximum": 20000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "type": "number",
+            "maximum": 20000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "type": "number",
+            "maximum": 10000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Height Mm"
+          },
+          "room_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "category_id",
+          "width_mm",
+          "depth_mm",
+          "height_mm"
+        ],
+        "title": "PlanFurnitureModelItem",
+        "description": "编辑器中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。"
+      },
+      "PlanFurnitureModelRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanFurnitureModelItem"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PlanFurnitureModelRequest",
+        "description": "编辑器 3D 预览所需的通用家具模型；只读、不扣额，不随风格变化。"
+      },
+      "PlanFurnitureModelResponse": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/PlanFurnitureModel"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "url_expires_in_seconds": {
+            "type": "integer",
+            "title": "Url Expires In Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url_expires_in_seconds"
+        ],
+        "title": "PlanFurnitureModelResponse"
       },
       "PlanMeasurement": {
         "properties": {

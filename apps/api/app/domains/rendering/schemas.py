@@ -291,6 +291,47 @@ class PlanRenderCameraPreview(BaseModel):
     cameras: list[PlanRoomCameraPreview] = Field(default_factory=list)
 
 
+class PlanFurnitureModelItem(BaseModel):
+    """编辑器中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(min_length=1, max_length=128)
+    # 编辑器目录类别（如 bed、dining-set）；未登记的类别返回 unavailable。
+    category_id: str = Field(min_length=1, max_length=64)
+    width_mm: float = Field(gt=0, le=20000, allow_inf_nan=False)
+    depth_mm: float = Field(gt=0, le=20000, allow_inf_nan=False)
+    height_mm: float = Field(gt=0, le=10000, allow_inf_nan=False)
+    # 编辑器房间类型（如 bedroom、living），用于优先声明适用该房型的资产。
+    room_type: str | None = Field(default=None, max_length=32)
+
+
+class PlanFurnitureModelRequest(BaseModel):
+    """编辑器 3D 预览所需的通用家具模型；只读、不扣额，不随风格变化。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[PlanFurnitureModelItem] = Field(min_length=1, max_length=200)
+
+
+class PlanFurnitureModel(BaseModel):
+    key: str
+    # resolved：url 等字段齐全；unavailable：没有合格的通用资产，小程序保留参数化模型。
+    status: Literal["resolved", "unavailable"]
+    asset_id: str | None = None
+    # preview_lod2 产物内容哈希，小程序按此缓存与去重；签名 URL 不得持久化。
+    content_hash: str | None = None
+    url: str | None = None
+    byte_size: int | None = None
+    # 资产 canonical 正面朝 +Z；小程序按家具宽、深、高分轴缩放填满占地。
+    default_orientation_deg: float | None = None
+
+
+class PlanFurnitureModelResponse(BaseModel):
+    models: list[PlanFurnitureModel] = Field(default_factory=list)
+    url_expires_in_seconds: int
+
+
 class RenderSpaceTaskJob(BaseModel):
     """效果页恢复所需的任务与最新空间，不重复传输整户结构和执行配置。"""
 

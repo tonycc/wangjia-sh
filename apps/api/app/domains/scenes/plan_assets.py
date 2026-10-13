@@ -4,6 +4,9 @@
 让控制图里的家具有真实体积；外观参考图只用新版派生器产出的（见 FREEZE_APPEARANCE_REFS）。
 挑不到时不绑定，渲染退回地面足迹。
 
+编辑器 3D 预览（`select_generic_preview_models`）复用同一套比例校验与排序，但只取未绑定任何
+风格的通用资产，并以小程序轻量预览 `preview_lod2` 为网格；生成效果图时仍按所选风格重新挑选。
+
 挑选顺序（确定性）：
 1. 绑定了当前风格的资产优先，其次通用资产（未绑定任何风格），只绑定其他风格的不选；
 2. 声明适用房型且包含当前房型的优先；
@@ -20,7 +23,8 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -52,6 +56,7 @@ FALLBACK_CATEGORIES: dict[str, str] = {
     "side_table": "coffee_table",
 }
 _GEOMETRY_KEY = ("ai_control", "default")
+PREVIEW_GEOMETRY_KEY = ("preview_lod2", "default")
 
 # 比例校验：家具尺寸 / 资产尺寸 的每轴缩放比例。箱体类拉伸后仍像箱体，放宽；
 # 其余类别（沙发、床、椅、茶几、洁具等）外形敏感，缩放和宽深两轴的比例差都要小。
@@ -121,6 +126,18 @@ def _snapshot(asset: DesignAsset, artifact) -> ArtifactRefSnapshotV1:
     )
 
 
+@dataclass(frozen=True)
+class PreviewItem:
+    """编辑器 3D 预览请求的一件家具：key 由小程序给定，原样回传。"""
+
+    key: str
+    required_category: str | None
+    width_mm: float
+    depth_mm: float
+    height_mm: float
+    room_type_code: str | None = None
+
+
 class _Candidate:
     def __init__(self, asset: DesignAsset, binding: SlotBinding, style_rank: int) -> None:
         self.asset = asset
@@ -132,10 +149,13 @@ def _candidates(
     db_session: Session,
     *,
     tenant_id: str,
-    style_template_id: str,
+    style_template_id: str | None,
     categories: Iterable[str],
     with_appearance: bool,
+    geometry_key: tuple[str, str] = _GEOMETRY_KEY,
+    require_orientation_fix: bool = False,
 ) -> dict[str, list[_Candidate]]:
+    """style_template_id 为 None 时只取未绑定任何风格的通用资产。"""
     categories = sorted(set(categories))
     if not categories:
         return {}
@@ -160,13 +180,18 @@ def _candidates(
     result: dict[str, list[_Candidate]] = {}
     for asset in assets:
         bound_styles = styles.get(asset.id, set())
-        if bound_styles and style_template_id not in bound_styles:
+        if bound_styles and (style_template_id is None or style_template_id not in bound_styles):
             continue
         if design_asset_integrity_issue(db_session, asset) is not None:
             continue
         snapshot = resolve_asset_binding_snapshot(db_session, asset)
-        geometry = snapshot.artifacts.get(_GEOMETRY_KEY)
+        geometry = snapshot.artifacts.get(geometry_key)
         if not snapshot.resolved or geometry is None or snapshot.design_asset_version_id is None:
+            continue
+        # 派生器 v6 之前的网格三角绕序不一致，小程序单面材质下会出现破洞。
+        if require_orientation_fix and not has_orientation_fix(
+            db_session, geometry.derivation_job_id
+        ):
             continue
         artifacts = [_snapshot(asset, geometry)]
         appearance = snapshot.artifacts.get(_APPEARANCE_KEY) if with_appearance else None
@@ -200,35 +225,75 @@ def bind_layout_assets(
         db_session,
         tenant_id=tenant_id,
         style_template_id=style_template_id,
-        categories=(
-            code
-            for item in layout.items if item.required_category
-            for code in (item.required_category, FALLBACK_CATEGORIES.get(item.required_category))
-            if code
-        ),
+        categories=_category_codes(item.required_category for item in layout.items),
         with_appearance=with_appearance,
     )
     bindings: dict[str, SlotBinding] = {}
     for item in layout.items:
-        category = item.required_category or ""
-        if category in BOX_VOLUME_CATEGORIES:
-            continue
-        for code, borrowed in ((category, False), (FALLBACK_CATEGORIES.get(category), True)):
-            if not code:
-                continue
-            # 借来的网格只提供体积，按箱体标准校验。
-            boxy = borrowed or code in BOXY_CATEGORIES
-            options = [
-                c for c in pool.get(code, []) if asset_fits_item(c.asset, item, boxy=boxy)
-            ]
-            if options:
-                best = min(options, key=lambda c, item=item: _rank(c, item, room_type_code))
-                bindings[item.slot_id] = best.binding
-                break
+        best = _pick(pool, item, room_type_code)
+        if best is not None:
+            bindings[item.slot_id] = best.binding
     return bindings
 
 
-def _rank(candidate: _Candidate, item: FurnitureItem, room_type_code: str) -> tuple:
+def _category_codes(categories: Iterable[str | None]) -> list[str]:
+    return [
+        code
+        for category in categories if category
+        for code in (category, FALLBACK_CATEGORIES.get(category))
+        if code
+    ]
+
+
+def _pick(
+    pool: dict[str, list[_Candidate]],
+    item: FurnitureItem | PreviewItem,
+    room_type_code: str | None,
+) -> _Candidate | None:
+    category = item.required_category or ""
+    if category in BOX_VOLUME_CATEGORIES:
+        return None
+    for code, borrowed in ((category, False), (FALLBACK_CATEGORIES.get(category), True)):
+        if not code:
+            continue
+        # 借来的网格只提供体积，按箱体标准校验。
+        boxy = borrowed or code in BOXY_CATEGORIES
+        options = [c for c in pool.get(code, []) if asset_fits_item(c.asset, item, boxy=boxy)]
+        if options:
+            return min(options, key=lambda c: _rank(c, item, room_type_code))
+    return None
+
+
+def select_generic_preview_models(
+    db_session: Session,
+    *,
+    tenant_id: str,
+    items: Sequence[PreviewItem],
+) -> dict[str, tuple[DesignAsset, ArtifactRefSnapshotV1]]:
+    """返回 key → (通用资产, preview_lod2 产物)。
+
+    挑不到的家具不出现在结果里，小程序保留参数化模型。
+    """
+    pool = _candidates(
+        db_session,
+        tenant_id=tenant_id,
+        style_template_id=None,
+        categories=_category_codes(item.required_category for item in items),
+        with_appearance=False,
+        geometry_key=PREVIEW_GEOMETRY_KEY,
+        require_orientation_fix=True,
+    )
+    result: dict[str, tuple[DesignAsset, ArtifactRefSnapshotV1]] = {}
+    for item in items:
+        best = _pick(pool, item, item.room_type_code)
+        if best is not None:
+            result[item.key] = (best.asset, best.binding.artifacts[0])
+    return result
+
+
+def _rank(
+    candidate: _Candidate, item: FurnitureItem | PreviewItem, room_type_code: str | None
+) -> tuple:
     rooms = candidate.asset.applicable_room_type_codes_json or []
     error = _size_error(candidate.asset, item)
     return (
@@ -242,6 +307,9 @@ def _rank(candidate: _Candidate, item: FurnitureItem, room_type_code: str) -> tu
 __all__ = [
     "BOXY_CATEGORIES",
     "FREEZE_APPEARANCE_REFS",
+    "PREVIEW_GEOMETRY_KEY",
+    "PreviewItem",
     "asset_fits_item",
     "bind_layout_assets",
+    "select_generic_preview_models",
 ]

@@ -303,3 +303,59 @@ def test_preview_plan_render_cameras_returns_distinct_candidates(ctx: Context) -
         headers=headers,
     )
     assert too_many.status_code == 422
+
+
+class _SigningStorage:
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        return f"https://cdn.test/{path}?expires={expires_seconds}"
+
+
+def test_plan_furniture_models_requires_login(ctx: Context) -> None:
+    assert ctx.client.post("/api/v1/plan-furniture-models", json={}).status_code == 401
+
+
+def test_plan_furniture_models_returns_generic_preview_models(ctx: Context) -> None:
+    from app.domains.design_assets.models import DesignAssetDerivationJob
+    from app.domains.rendering.router import get_design_model_storage
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    with ctx.session_factory() as db:
+        seed_ready_asset(
+            db, tenant_id="system_default", asset_id="sofa-1", code="sofa-1",
+            semantic_category="sofa", width_mm=2400, depth_mm=950, height_mm=850,
+            with_optional=True,
+        )
+        db.get(DesignAssetDerivationJob, "job-sofa-1").result_manifest_json = {
+            "toolchain": {"converter_version": "fbx-obj-derivation-v7"}
+        }
+        db.commit()
+    app.dependency_overrides[get_design_model_storage] = lambda: _SigningStorage()
+    headers = _login(ctx.client)
+    item = {"key": "k1", "category_id": "sofa", "width_mm": 2400, "depth_mm": 950,
+            "height_mm": 850, "room_type": "living"}
+
+    response = ctx.client.post(
+        "/api/v1/plan-furniture-models",
+        json={"items": [item, {**item, "key": "k2", "category_id": "toilet"}]},
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["url_expires_in_seconds"] == 900
+    resolved, missing = body["models"]
+    assert resolved["key"] == "k1" and resolved["status"] == "resolved"
+    assert resolved["asset_id"] == "sofa-1"
+    assert resolved["url"] == "https://cdn.test/assets/preview_lod2.glb?expires=900"
+    assert missing == {
+        "key": "k2", "status": "unavailable", "asset_id": None, "content_hash": None,
+        "url": None, "byte_size": None, "default_orientation_deg": None,
+    }
+    # 只读接口不扣额度
+    with ctx.session_factory() as db:
+        assert db.scalar(select(db_models.DailyQuotaLedger.id)) is None
+
+    for invalid in ({"items": []}, {"items": [{**item, "width_mm": 0}]},
+                    {"items": [{**item, "extra": 1}]}):
+        rejected = ctx.client.post("/api/v1/plan-furniture-models", json=invalid, headers=headers)
+        assert rejected.status_code == 422

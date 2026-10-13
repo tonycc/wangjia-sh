@@ -1144,6 +1144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan-furniture-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Plan Furniture Models
+         * @description 编辑器 3D 预览的通用家具模型（preview_lod2 短时签名 URL）；只读、不扣额，不随风格变化。
+         */
+        post: operations["preview_plan_furniture_models_api_v1_plan_furniture_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/render-jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -4193,6 +4213,59 @@ export interface components {
              * @enum {string}
              */
             origin: "auto" | "user";
+        };
+        /** PlanFurnitureModel */
+        PlanFurnitureModel: {
+            /** Key */
+            key: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "unavailable";
+            /** Asset Id */
+            asset_id?: string | null;
+            /** Content Hash */
+            content_hash?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Byte Size */
+            byte_size?: number | null;
+            /** Default Orientation Deg */
+            default_orientation_deg?: number | null;
+        };
+        /**
+         * PlanFurnitureModelItem
+         * @description 编辑器中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。
+         */
+        PlanFurnitureModelItem: {
+            /** Key */
+            key: string;
+            /** Category Id */
+            category_id: string;
+            /** Width Mm */
+            width_mm: number;
+            /** Depth Mm */
+            depth_mm: number;
+            /** Height Mm */
+            height_mm: number;
+            /** Room Type */
+            room_type?: string | null;
+        };
+        /**
+         * PlanFurnitureModelRequest
+         * @description 编辑器 3D 预览所需的通用家具模型；只读、不扣额，不随风格变化。
+         */
+        PlanFurnitureModelRequest: {
+            /** Items */
+            items: components["schemas"]["PlanFurnitureModelItem"][];
+        };
+        /** PlanFurnitureModelResponse */
+        PlanFurnitureModelResponse: {
+            /** Models */
+            models?: components["schemas"]["PlanFurnitureModel"][];
+            /** Url Expires In Seconds */
+            url_expires_in_seconds: number;
         };
         /** PlanMeasurement */
         PlanMeasurement: {
@@ -9379,6 +9452,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StructuredErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_plan_furniture_models_api_v1_plan_furniture_models_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanFurnitureModelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

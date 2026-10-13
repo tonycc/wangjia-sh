@@ -7,7 +7,7 @@ from app.core.config import Settings, get_settings
 from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
-from app.core.storage import build_storage
+from app.core.storage import Storage, build_design_model_storage, build_storage
 from app.core.tenancy import TenantContext, get_default_tenant_context
 from app.db.session import get_db_session
 from app.domains.floorplans.service import FloorPlanService
@@ -26,6 +26,8 @@ from app.domains.rendering.plan_render import (
 from app.domains.rendering.schemas import (
     CreatePlanRenderJobRequest,
     MessageErrorResponse,
+    PlanFurnitureModelRequest,
+    PlanFurnitureModelResponse,
     PlanRenderCameraPreview,
     PlanRenderCameraPreviewRequest,
     RenderJob,
@@ -41,6 +43,7 @@ from app.domains.rendering.service import (
     RenderSceneNotRetryableError,
     RenderSceneRetryLimitError,
 )
+from app.domains.scenes.preview_models import preview_furniture_models
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.factory import (
     LazyKujialeAdapter,
@@ -180,6 +183,26 @@ def preview_plan_render_cameras(
             status_code=_PLAN_RENDER_STATUS.get(error.code, status.HTTP_422_UNPROCESSABLE_CONTENT),
             detail={"code": error.code, "message": error.message},
         ) from error
+
+
+def get_design_model_storage(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Storage:
+    return build_design_model_storage(settings)
+
+
+@router.post("/api/v1/plan-furniture-models", response_model=PlanFurnitureModelResponse)
+def preview_plan_furniture_models(
+    request: PlanFurnitureModelRequest,
+    db_session: Annotated[Session, Depends(get_db_session)],
+    storage: Annotated[Storage, Depends(get_design_model_storage)],
+    tenant_context: Annotated[TenantContext, Depends(get_default_tenant_context)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> PlanFurnitureModelResponse:
+    """编辑器 3D 预览的通用家具模型（preview_lod2 短时签名 URL）；只读、不扣额，不随风格变化。"""
+    return preview_furniture_models(
+        db_session, storage, tenant_id=tenant_context.tenant_id, request=request
+    )
 
 
 @router.get("/api/v1/render-jobs/{job_id}", response_model=RenderJob)
