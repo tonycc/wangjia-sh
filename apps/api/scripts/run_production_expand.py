@@ -4,6 +4,10 @@
 现有生产库只有在 STYLE-COVER contract migration 已完成、旧列已经删除后，才允许
 越过 ``260827_layout_solver_ver``。全新空库没有可被破坏的历史数据，可以直接重放
 完整迁移链。迁移目标固定在本文件中，避免环境变量把生产库意外推进到未审核 head。
+
+2026-10-13 起目标推进到 ``261012_drop_plan_documents``（户型编辑器 M3/RENDER-DOC 发布，生产仅内部
+测试，确认可放弃旧布局数据）：途经 ``261008_retire_layout`` 会删除旧布局覆盖与编译/预览缓存；
+存在私有或改墙派生快照时该迁移自行中止，应用不会切换。
 """
 
 from __future__ import annotations
@@ -27,9 +31,13 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "260922_product_category_nullable"
+TARGET_REVISION = "261012_drop_plan_documents"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
 DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
+PLAN_RENDER_COLUMNS = {
+    "render_jobs": ("plan_document_json", "plan_document_sha256"),
+    "render_scenes": ("plan_room_id",),
+}
 
 
 class ProductionExpandBlocked(RuntimeError):
@@ -127,7 +135,15 @@ def schema_errors(connection: Connection) -> list[str]:
     columns = {column["name"] for column in inspector.get_columns("design_assets")}
     if DESIGN_ASSET_ROOM_TYPE_COLUMN not in columns:
         return [f"missing design_assets column {DESIGN_ASSET_ROOM_TYPE_COLUMN}"]
-    return []
+    errors = []
+    # 方案出图（261011）：任务冻结提交文档，场景记录方案房间。
+    for table, required in PLAN_RENDER_COLUMNS.items():
+        if table not in table_names:
+            errors.append(f"missing table {table}")
+            continue
+        present = {column["name"] for column in inspector.get_columns(table)}
+        errors.extend(f"missing {table} column {name}" for name in required if name not in present)
+    return errors
 
 
 def _alembic_config() -> Config:

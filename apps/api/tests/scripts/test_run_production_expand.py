@@ -73,6 +73,18 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
                 "ADD COLUMN applicable_room_type_codes_json JSON NOT NULL DEFAULT '[]'"
             )
         )
+        connection.execute(text("CREATE TABLE render_jobs (id VARCHAR(36) PRIMARY KEY)"))
+        connection.execute(text("CREATE TABLE render_scenes (id VARCHAR(36) PRIMARY KEY)"))
+        assert schema_errors(connection) == [
+            "missing render_jobs column plan_document_json",
+            "missing render_jobs column plan_document_sha256",
+            "missing render_scenes column plan_room_id",
+        ]
+        connection.execute(text("ALTER TABLE render_jobs ADD COLUMN plan_document_json JSON"))
+        connection.execute(
+            text("ALTER TABLE render_jobs ADD COLUMN plan_document_sha256 VARCHAR(64)")
+        )
+        connection.execute(text("ALTER TABLE render_scenes ADD COLUMN plan_room_id VARCHAR(128)"))
         assert schema_errors(connection) == []
     engine.dispose()
 
