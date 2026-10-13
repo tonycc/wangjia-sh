@@ -146,11 +146,17 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      # 漂移检查直接用 uv 运行后端导出 OpenAPI，需要 Python 与 uv。
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: npm
       - run: npm ci
+      - run: cd apps/api && uv sync --frozen
       - run: npm run check:openapi-drift
 
   verify-policy:
