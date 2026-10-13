@@ -75,6 +75,9 @@ def test_model_image_separates_runtime_source_from_expensive_acceptance() -> Non
     assert "FROM runtime AS acceptance" in dockerfile
     assert "COPY apps/api/app/ ./app/" in dockerfile
     assert "COPY apps/api/ ./" not in dockerfile
+    # worker 以非 root 运行，源码必须对所有用户可读，不能依赖构建机的文件模式。
+    assert "chmod -R a+rX /app/app /app/infra" in dockerfile
+    assert dockerfile.index("chmod -R a+rX") < dockerfile.index("USER model-worker")
 
 
 def test_api_image_excludes_local_artifacts_and_dependency_caches() -> None:

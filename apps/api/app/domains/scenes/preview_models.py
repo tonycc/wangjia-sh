@@ -1,8 +1,8 @@
-"""编辑器 3D 预览的通用家具模型下发（小程序户型编辑器）。
+"""效果图结果页视角缩略图的家具模型下发（小程序）。
 
-编辑器阶段尚未选择风格，只下发未绑定任何风格的通用资产；生成效果图时由
-`plan_assets.bind_layout_assets` 按所选风格重新挑选，两者可以不同。
-网格为小程序轻量预览 `preview_lod2`，签名 URL 短时有效，小程序按 content_hash 缓存。
+按所选风格挑选，规则与 `plan_assets.bind_layout_assets` 出图绑定一致（所选风格的资产优先，
+其次通用资产）；户型编辑器不加载真实模型。网格为小程序轻量预览 `preview_lod2`，
+签名 URL 短时有效，小程序按 content_hash 缓存。
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from app.domains.rendering.schemas import (
     PlanFurnitureModelResponse,
 )
 from app.domains.scenes.document_layout import CATEGORY_MAPPINGS
-from app.domains.scenes.plan_assets import PreviewItem, select_generic_preview_models
+from app.domains.scenes.plan_assets import PreviewItem, select_preview_models
 
 PREVIEW_URL_EXPIRES_SECONDS = 900
 
@@ -41,7 +41,12 @@ def preview_furniture_models(
         for item in request.items
         if (mapping := CATEGORY_MAPPINGS.get(item.category_id)) is not None
     ]
-    selected = select_generic_preview_models(db_session, tenant_id=tenant_id, items=items)
+    selected = select_preview_models(
+        db_session,
+        tenant_id=tenant_id,
+        style_template_id=request.style_template_id,
+        items=items,
+    )
     models: list[PlanFurnitureModel] = []
     for item in request.items:
         picked = selected.get(item.key)

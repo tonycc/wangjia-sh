@@ -1155,7 +1155,7 @@ export interface paths {
         put?: never;
         /**
          * Preview Plan Furniture Models
-         * @description 编辑器 3D 预览的通用家具模型（preview_lod2 短时签名 URL）；只读、不扣额，不随风格变化。
+         * @description 结果页视角缩略图的家具模型（按所选风格，preview_lod2 短时签名 URL）；只读、不扣额。
          */
         post: operations["preview_plan_furniture_models_api_v1_plan_furniture_models_post"];
         delete?: never;
@@ -4236,7 +4236,7 @@ export interface components {
         };
         /**
          * PlanFurnitureModelItem
-         * @description 编辑器中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。
+         * @description 方案中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。
          */
         PlanFurnitureModelItem: {
             /** Key */
@@ -4254,9 +4254,11 @@ export interface components {
         };
         /**
          * PlanFurnitureModelRequest
-         * @description 编辑器 3D 预览所需的通用家具模型；只读、不扣额，不随风格变化。
+         * @description 效果图结果页视角缩略图所需的家具模型；按所选风格挑选，只读、不扣额。
          */
         PlanFurnitureModelRequest: {
+            /** Style Template Id */
+            style_template_id: string;
             /** Items */
             items: components["schemas"]["PlanFurnitureModelItem"][];
         };

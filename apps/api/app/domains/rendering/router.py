@@ -199,7 +199,7 @@ def preview_plan_furniture_models(
     tenant_context: Annotated[TenantContext, Depends(get_default_tenant_context)],
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> PlanFurnitureModelResponse:
-    """编辑器 3D 预览的通用家具模型（preview_lod2 短时签名 URL）；只读、不扣额，不随风格变化。"""
+    """结果页视角缩略图的家具模型（按所选风格，preview_lod2 短时签名 URL）；只读、不扣额。"""
     return preview_furniture_models(
         db_session, storage, tenant_id=tenant_context.tenant_id, request=request
     )

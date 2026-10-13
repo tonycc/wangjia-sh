@@ -4,8 +4,8 @@
 让控制图里的家具有真实体积；外观参考图只用新版派生器产出的（见 FREEZE_APPEARANCE_REFS）。
 挑不到时不绑定，渲染退回地面足迹。
 
-编辑器 3D 预览（`select_generic_preview_models`）复用同一套比例校验与排序，但只取未绑定任何
-风格的通用资产，并以小程序轻量预览 `preview_lod2` 为网格；生成效果图时仍按所选风格重新挑选。
+效果图结果页的视角缩略图（`select_preview_models`）按所选风格用同一套规则挑选，只把网格换成
+小程序轻量预览 `preview_lod2`，与该风格出图时绑定的资产一致（户型编辑器不加载真实模型）。
 
 挑选顺序（确定性）：
 1. 绑定了当前风格的资产优先，其次通用资产（未绑定任何风格），只绑定其他风格的不选；
@@ -264,20 +264,22 @@ def _pick(
     return None
 
 
-def select_generic_preview_models(
+def select_preview_models(
     db_session: Session,
     *,
     tenant_id: str,
+    style_template_id: str,
     items: Sequence[PreviewItem],
 ) -> dict[str, tuple[DesignAsset, ArtifactRefSnapshotV1]]:
-    """返回 key → (通用资产, preview_lod2 产物)。
+    """返回 key → (资产, preview_lod2 产物)，规则同 bind_layout_assets。
 
+    绑定所选风格的资产优先，其次通用资产，只绑定其他风格的不选。
     挑不到的家具不出现在结果里，小程序保留参数化模型。
     """
     pool = _candidates(
         db_session,
         tenant_id=tenant_id,
-        style_template_id=None,
+        style_template_id=style_template_id,
         categories=_category_codes(item.required_category for item in items),
         with_appearance=False,
         geometry_key=PREVIEW_GEOMETRY_KEY,
@@ -311,5 +313,5 @@ __all__ = [
     "PreviewItem",
     "asset_fits_item",
     "bind_layout_assets",
-    "select_generic_preview_models",
+    "select_preview_models",
 ]

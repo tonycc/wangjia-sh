@@ -1,4 +1,4 @@
-"""编辑器 3D 预览通用家具模型：只取通用资产、preview_lod2、派生器 v6 起的网格。"""
+"""结果页视角缩略图家具模型：按所选风格挑选（同出图绑定）、preview_lod2、派生器 v6 起的网格。"""
 
 from __future__ import annotations
 
@@ -76,8 +76,12 @@ def _seed(
     db.commit()
 
 
-def _request(*items: tuple[str, str, tuple[float, float, float]], room: str | None = None):
-    return PlanFurnitureModelRequest(items=[
+def _request(
+    *items: tuple[str, str, tuple[float, float, float]],
+    room: str | None = None,
+    style: str = "style-1",
+):
+    return PlanFurnitureModelRequest(style_template_id=style, items=[
         PlanFurnitureModelItem(
             key=key, category_id=category, width_mm=size[0], depth_mm=size[1],
             height_mm=size[2], room_type=room,
@@ -108,21 +112,21 @@ def test_resolves_generic_preview_lod2_with_signed_url(db_session: Session) -> N
     assert storage.signed == [("assets/preview_lod2.glb", PREVIEW_URL_EXPIRES_SECONDS)]
 
 
-def test_style_bound_assets_are_never_used_in_editor(db_session: Session) -> None:
-    # 绑定了风格的资产尺寸更贴合，也不能在选风格之前出现。
-    _seed(db_session, "sofa-styled", style="style-1")
-    _seed(db_session, "sofa-generic", size=(2200, 900, 800))
-    models = _models(db_session, _request(("s", "sofa", (2400, 950, 850))))
-    assert models["s"].asset_id == "sofa-generic"
+def test_prefers_assets_bound_to_the_selected_style(db_session: Session) -> None:
+    # 与出图绑定一致：所选风格的资产优先于尺寸更贴合的通用资产。
+    _seed(db_session, "sofa-styled", size=(2200, 900, 800), style="style-1")
+    _seed(db_session, "sofa-generic")
+    request = _request(("s", "sofa", (2400, 950, 850)), style="style-1")
+    assert _models(db_session, request)["s"].asset_id == "sofa-styled"
+    # 其他风格看不到 style-1 的资产，退回通用资产。
+    request = _request(("s", "sofa", (2400, 950, 850)), style="style-2")
+    assert _models(db_session, request)["s"].asset_id == "sofa-generic"
 
-    db_session.add(DesignAssetStyleBinding(
-        id="bind-generic", tenant_id=TENANT, design_asset_id="sofa-generic",
-        style_template_id="style-2", priority=0,
-    ))
-    db_session.commit()
-    assert _models(db_session, _request(("s", "sofa", (2400, 950, 850))))["s"].status == (
-        "unavailable"
-    )
+
+def test_assets_bound_only_to_other_styles_are_never_used(db_session: Session) -> None:
+    _seed(db_session, "sofa-styled", style="style-1")
+    request = _request(("s", "sofa", (2400, 950, 850)), style="style-2")
+    assert _models(db_session, request)["s"].status == "unavailable"
 
 
 @pytest.mark.parametrize(

@@ -69,7 +69,10 @@ ENV UV_NO_SYNC=1 \
 COPY apps/api/app/ ./app/
 COPY infra/model-derivation/ /app/infra/model-derivation/
 
-RUN groupadd --gid 10001 model-worker \
+# 源码权限随构建机文件模式复制；部分编辑工具会把文件写成 600，非 root 的 worker
+# 将无法导入。统一放开只读权限（目录可进入），不授予写权限。
+RUN chmod -R a+rX /app/app /app/infra \
+    && groupadd --gid 10001 model-worker \
     && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin model-worker \
     && mkdir -p /var/tmp/model-derivation \
     && chown model-worker:model-worker /var/tmp/model-derivation

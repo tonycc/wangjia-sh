@@ -173,14 +173,13 @@ configure_mode() {
   storage_endpoint="$(setting_value AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL)"
 
   if [ "$with_minio" = "auto" ]; then
-    if [ "$storage_backend" = "s3" ] && minio_endpoint_is_local "$storage_endpoint"; then
-      with_minio="true"
-    else
-      with_minio="false"
-    fi
+    with_minio="$(auto_minio_mode "$storage_backend" "$storage_endpoint" \
+      "$(setting_value AI_INTERIOR_DESIGN_MODEL_STORAGE_ENDPOINT_URL)")"
   fi
 
-  if [ "$with_minio" = "true" ]; then
+  # 业务存储为外部端点（如 COS）时，MinIO 只承载设计模型桶，不能把业务存储默认值指向 MinIO。
+  if [ "$with_minio" = "true" ] && [ "$storage_backend" = "s3" ] &&
+    minio_endpoint_is_local "$storage_endpoint"; then
     export AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL="${AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL:-http://127.0.0.1:9000}"
     export AI_INTERIOR_OBJECT_STORAGE_REGION="${AI_INTERIOR_OBJECT_STORAGE_REGION:-us-east-1}"
     export AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID="${AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID:-minioadmin}"
@@ -211,6 +210,18 @@ minio_endpoint_is_local() {
   [ -z "$endpoint" ] ||
     [ "$endpoint" = "http://localhost:9000" ] ||
     [ "$endpoint" = "http://127.0.0.1:9000" ]
+}
+
+# 业务存储或设计模型存储任一指向本机 MinIO 都要启动 MinIO；
+# 设计模型端点为空表示复用业务存储，不单独触发。
+auto_minio_mode() {
+  local backend="$1" business_endpoint="$2" design_endpoint="$3"
+  if { [ "$backend" = "s3" ] && minio_endpoint_is_local "$business_endpoint"; } ||
+    { [ -n "$design_endpoint" ] && minio_endpoint_is_local "$design_endpoint"; }; then
+    printf "true"
+  else
+    printf "false"
+  fi
 }
 
 configure_model_derivation_environment() {

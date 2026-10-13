@@ -34,6 +34,32 @@ def test_worker_storage_endpoint_respects_minio_configuration(endpoint, minio, e
 
 
 @pytest.mark.parametrize(
+    "backend,business,design,expected",
+    [
+        ("s3", "", "", "true"),
+        ("s3", "http://127.0.0.1:9000", "", "true"),
+        # 业务存储在 COS、设计模型在本机 MinIO：仍要启动 MinIO，否则模型无法下载。
+        ("s3", "https://cos.example", "http://127.0.0.1:9000", "true"),
+        ("s3", "https://cos.example", "http://localhost:9000", "true"),
+        ("s3", "https://cos.example", "", "false"),
+        ("s3", "https://cos.example", "https://models.example", "false"),
+        ("local", "", "", "false"),
+    ],
+)
+def test_auto_minio_mode_covers_design_model_storage(backend, business, design, expected):
+    script = (Path(__file__).resolve().parents[4] / "scripts/start-local.sh").read_text()
+    definitions = script[
+        script.index("replace_local_service_address() {"):script.index("run_checks() {")
+    ]
+    result = subprocess.run(
+        ["bash", "-s", "--", backend, business, design],
+        input=definitions + '\nauto_minio_mode "$1" "$2" "$3"\n',
+        check=True, text=True, capture_output=True, env={"PATH": os.defpath},
+    )
+    assert result.stdout == expected
+
+
+@pytest.mark.parametrize(
     "endpoint,style,expected_endpoint,expected_style",
     [
         ("", "", "", ""),

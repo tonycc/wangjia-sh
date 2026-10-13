@@ -314,7 +314,7 @@ def test_plan_furniture_models_requires_login(ctx: Context) -> None:
     assert ctx.client.post("/api/v1/plan-furniture-models", json={}).status_code == 401
 
 
-def test_plan_furniture_models_returns_generic_preview_models(ctx: Context) -> None:
+def test_plan_furniture_models_returns_style_preview_models(ctx: Context) -> None:
     from app.domains.design_assets.models import DesignAssetDerivationJob
     from app.domains.rendering.router import get_design_model_storage
     from tests.domains.design_assets._ready_asset import seed_ready_asset
@@ -336,7 +336,10 @@ def test_plan_furniture_models_returns_generic_preview_models(ctx: Context) -> N
 
     response = ctx.client.post(
         "/api/v1/plan-furniture-models",
-        json={"items": [item, {**item, "key": "k2", "category_id": "toilet"}]},
+        json={
+            "style_template_id": "style-1",
+            "items": [item, {**item, "key": "k2", "category_id": "toilet"}],
+        },
         headers=headers,
     )
 
@@ -355,7 +358,9 @@ def test_plan_furniture_models_returns_generic_preview_models(ctx: Context) -> N
     with ctx.session_factory() as db:
         assert db.scalar(select(db_models.DailyQuotaLedger.id)) is None
 
-    for invalid in ({"items": []}, {"items": [{**item, "width_mm": 0}]},
-                    {"items": [{**item, "extra": 1}]}):
+    for invalid in ({"style_template_id": "style-1", "items": []},
+                    {"style_template_id": "style-1", "items": [{**item, "width_mm": 0}]},
+                    {"style_template_id": "style-1", "items": [{**item, "extra": 1}]},
+                    {"items": [item]}):
         rejected = ctx.client.post("/api/v1/plan-furniture-models", json=invalid, headers=headers)
         assert rejected.status_code == 422

@@ -5437,7 +5437,7 @@
           "rendering"
         ],
         "summary": "Preview Plan Furniture Models",
-        "description": "编辑器 3D 预览的通用家具模型（preview_lod2 短时签名 URL）；只读、不扣额，不随风格变化。",
+        "description": "结果页视角缩略图的家具模型（按所选风格，preview_lod2 短时签名 URL）；只读、不扣额。",
         "operationId": "preview_plan_furniture_models_api_v1_plan_furniture_models_post",
         "parameters": [
           {
@@ -16902,10 +16902,16 @@
           "height_mm"
         ],
         "title": "PlanFurnitureModelItem",
-        "description": "编辑器中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。"
+        "description": "方案中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。"
       },
       "PlanFurnitureModelRequest": {
         "properties": {
+          "style_template_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Style Template Id"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PlanFurnitureModelItem"
@@ -16919,10 +16925,11 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "style_template_id",
           "items"
         ],
         "title": "PlanFurnitureModelRequest",
-        "description": "编辑器 3D 预览所需的通用家具模型；只读、不扣额，不随风格变化。"
+        "description": "效果图结果页视角缩略图所需的家具模型；按所选风格挑选，只读、不扣额。"
       },
       "PlanFurnitureModelResponse": {
         "properties": {

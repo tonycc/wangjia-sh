@@ -292,7 +292,7 @@ class PlanRenderCameraPreview(BaseModel):
 
 
 class PlanFurnitureModelItem(BaseModel):
-    """编辑器中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。"""
+    """方案中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。"""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -307,16 +307,18 @@ class PlanFurnitureModelItem(BaseModel):
 
 
 class PlanFurnitureModelRequest(BaseModel):
-    """编辑器 3D 预览所需的通用家具模型；只读、不扣额，不随风格变化。"""
+    """效果图结果页视角缩略图所需的家具模型；按所选风格挑选，只读、不扣额。"""
 
     model_config = ConfigDict(extra="forbid")
 
+    # 与 /plan-render-jobs 的 style_template_id 相同：所选风格的资产优先，其次通用资产。
+    style_template_id: str = Field(min_length=1, max_length=64)
     items: list[PlanFurnitureModelItem] = Field(min_length=1, max_length=200)
 
 
 class PlanFurnitureModel(BaseModel):
     key: str
-    # resolved：url 等字段齐全；unavailable：没有合格的通用资产，小程序保留参数化模型。
+    # resolved：url 等字段齐全；unavailable：没有比例合格的资产，小程序保留参数化模型。
     status: Literal["resolved", "unavailable"]
     asset_id: str | None = None
     # preview_lod2 产物内容哈希，小程序按此缓存与去重；签名 URL 不得持久化。
