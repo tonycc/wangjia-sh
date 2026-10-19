@@ -6268,6 +6268,73 @@
         }
       }
     },
+    "/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_version_id}/publish": {
+      "post": {
+        "tags": [
+          "quantity"
+        ],
+        "summary": "Publish Operation Version",
+        "operationId": "publish_operation_version_api_v1_supply_quantities__sheet_id__operation_versions__operation_version_id__publish_post",
+        "parameters": [
+          {
+            "name": "sheet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sheet Id"
+            }
+          },
+          {
+            "name": "operation_version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Operation Version Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuantityOperationVersionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/supply/quantities/{sheet_id}/exports": {
       "get": {
         "tags": [

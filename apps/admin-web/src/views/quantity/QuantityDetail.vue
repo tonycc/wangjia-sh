@@ -47,7 +47,7 @@ function formatMetric(value: number): string {
 }
 
 function metricKind(part: QuantityPart): "area" | "length" | "volume" | "count" {
-  if (part.unit === "㎡" || part.unit === "m²") return "area";
+  if (part.unit === "㎡" || part.unit === "m²" || part.unit === "m2") return "area";
   if (part.unit === "mm" || part.unit === "m") return "length";
   if (part.unit === "m³" || part.unit === "m3") return "volume";
   return "count";

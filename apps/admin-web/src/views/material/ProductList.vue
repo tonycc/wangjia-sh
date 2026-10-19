@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useRouter } from "vue-router";
 import type { UploadFile } from "element-plus";
+import { Picture } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
 import type {
   CategoryItem,
@@ -197,6 +198,22 @@ const pagedProducts = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value;
   return filteredProducts.value.slice(start, start + pageSize.value);
 });
+
+const productSpecs = ref<Record<string, string>>({});
+watch(pagedProducts, async (products, _previous, onCleanup) => {
+  let cancelled = false;
+  onCleanup(() => { cancelled = true; });
+  productSpecs.value = {};
+  await Promise.all(products.map(async (product) => {
+    try {
+      const skus = await store.listProductSkus(product.id);
+      const specs = [...new Set(skus.map((sku) => sku.spec?.trim()).filter(Boolean))];
+      if (!cancelled) productSpecs.value[product.id] = specs.join("；") || "-";
+    } catch {
+      if (!cancelled) productSpecs.value[product.id] = "加载失败";
+    }
+  }));
+}, { immediate: true });
 
 watch(
   [keyword, primaryCategoryId, secondaryCategoryId, brandId, tagId, statusFilter, pageSize],
@@ -614,6 +631,33 @@ onMounted(async () => {
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
         </el-table-column>
         <el-table-column prop="name" label="产品名称" min-width="210" />
+        <el-table-column label="产品图片" width="90">
+          <template #default="{ row }">
+            <el-image v-if="row.image_url" class="product-thumbnail" :src="row.image_url" :alt="row.name" fit="contain">
+              <template #placeholder>
+                <div class="product-image-placeholder" role="img" aria-label="产品图片加载中">
+                  <el-icon><Picture /></el-icon>
+                </div>
+              </template>
+              <template #error>
+                <div class="product-image-placeholder" role="img" aria-label="默认产品图片">
+                  <el-icon><Picture /></el-icon>
+                </div>
+              </template>
+            </el-image>
+            <div v-else class="product-thumbnail">
+              <div class="product-image-placeholder" role="img" aria-label="默认产品图片">
+                <el-icon><Picture /></el-icon>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="型号" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.model || "-" }}</template>
+        </el-table-column>
+        <el-table-column label="规格" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ productSpecs[row.id] ?? "加载中…" }}</template>
+        </el-table-column>
         <el-table-column label="类目" min-width="180">
           <template #default="{ row }">{{ categoryPathLabel(row.category_id) }}</template>
         </el-table-column>
@@ -1085,6 +1129,23 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.product-thumbnail {
+  width: calc(var(--spacing-card) * 3);
+  height: calc(var(--spacing-card) * 3);
+  display: block;
+  border-radius: var(--radius-tag);
+  background: var(--color-bg-subtle);
+}
+
+.product-image-placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--color-text-muted);
+  font-size: calc(var(--font-size-body) * 2);
+}
+
 .product-filter-bar {
   flex-wrap: wrap;
 }

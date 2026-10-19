@@ -440,6 +440,36 @@ def create_operation_version(
         ) from error
 
 
+@router.post(
+    "/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_version_id}/publish",
+    response_model=QuantityOperationVersionResponse,
+)
+def publish_operation_version(
+    sheet_id: str,
+    operation_version_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:write"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> QuantityOperationVersionResponse:
+    operations = service.get_operation_versions(subject.tenant_id, sheet_id)
+    operation = next((item for item in operations if item.id == operation_version_id), None)
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "QUANTITY_OPERATION_VERSION_NOT_FOUND"},
+        )
+    try:
+        service.publish_operation_version(subject.tenant_id, operation_version_id, subject)
+        db_session.commit()
+        return QuantityOperationVersionResponse.model_validate(operation, from_attributes=True)
+    except ValueError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_OPERATION_VERSION", "message": str(error)},
+        ) from error
+
+
 @router.get(
     "/api/v1/supply/quantities/{sheet_id}/exports",
     response_model=list[QuantityExportResponse],

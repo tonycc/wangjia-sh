@@ -354,6 +354,7 @@ const checks = [
   {
     file: "src/views/projects/ProjectDetail.vue",
     required: [
+      "<ProjectQuantityInfo",
       "项目基础信息",
       "项目产品库",
       "项目产品编码",
@@ -363,6 +364,11 @@ const checks = [
       "品牌",
       "标签",
     ],
+  },
+  {
+    file: "src/views/projects/ProjectQuantityInfo.vue",
+    required: ["同步信息", "算量单信息", "项目产品库", "<el-tabs", "data-action=\"project-sync-detail\"", "data-action=\"project-sheet-detail\"", "quantity:read", "quantity:price:read"],
+    forbidden: ["<table"],
   },
   {
     file: "src/views/projects/ProjectProductLibrary.vue",

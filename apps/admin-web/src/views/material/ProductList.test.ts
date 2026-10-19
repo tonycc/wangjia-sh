@@ -144,6 +144,11 @@ describe("ProductList", () => {
 
     expect(wrapper.text()).toContain("进口双门冰箱");
     expect(wrapper.text()).toContain("产品编号");
+    expect(wrapper.text()).toContain("产品图片");
+    expect(wrapper.text()).toContain("型号");
+    expect(wrapper.text()).toContain("规格");
+    expect(wrapper.text()).toContain("600mm");
+    expect(wrapper.find('[aria-label="默认产品图片"]').exists()).toBe(true);
     expect(wrapper.text()).not.toContain("产品 Code");
     expect(wrapper.text()).toContain("厨卫电器");
     expect(wrapper.text()).toContain("冰箱");

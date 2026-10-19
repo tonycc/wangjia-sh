@@ -1,3 +1,4 @@
+import { useQuantityStore } from "../../stores/quantity";
 import { createPinia, setActivePinia } from "pinia";
 import ElementPlus from "element-plus";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -12,6 +13,21 @@ vi.mock("../../quantity/syncRecordRepository", async () => {
 describe("QuantitySyncRecordDetail", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+  });
+
+  it("renders API m2 quantities in the area column", async () => {
+    const wrapper = mount(QuantitySyncRecordDetail, {
+      props: { recordId: "sync-001" }, global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
+    const record = useQuantityStore().currentSyncRecord!;
+    const component = record.payload.model![0];
+    component.parts = [{ ...component.parts![0], unit: "m2", quantity: "2.50" }];
+    await flushPromises();
+    const cells = wrapper.find("tr.component-row").findAll("td");
+    expect(cells[4].text()).toBe("2.50");
+    expect(cells[7].text()).toBe("-");
+    wrapper.unmount();
   });
 
   it("renders the summary header and raw payload table for a successful record", async () => {

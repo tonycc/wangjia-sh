@@ -10,14 +10,21 @@ const queryString = (value: unknown) => (typeof value === "string" ? value : und
 
 type RouteWithIdQuery = RouteWithIdParam & { query?: Record<string, unknown> };
 const detailBackFrom = (route: RouteWithIdQuery) => queryString(route.query?.from);
+const projectBackPath = (route: RouteWithIdQuery) => {
+  const projectId = queryString(route.query?.projectId);
+  return detailBackFrom(route) === "project" && projectId
+    ? `/supply/projects/${encodeURIComponent(projectId)}` : undefined;
+};
 const quantityDetailBackLabel = (route: RouteWithIdQuery) => {
   const from = detailBackFrom(route);
+  if (projectBackPath(route)) return "返回项目详情";
   if (from === "versions") return "返回版本管理";
   if (from === "sync-records") return "返回同步记录";
   return "返回算量列表";
 };
 const quantityDetailBackTo = (route: RouteWithIdQuery) => {
   const from = detailBackFrom(route);
+  if (projectBackPath(route)) return projectBackPath(route)!;
   if (from === "versions") return quantityVersionPath(route);
   if (from === "sync-records") return "/supply/quantities/sync-records";
   return "/supply/quantities";
@@ -126,7 +133,10 @@ const router = createRouter({
           meta: {
             title: "同步记录详情",
             permission: "quantity:read",
-            backTo: { label: "返回同步记录", to: "/supply/quantities/sync-records" },
+            backTo: {
+              label: (route: RouteWithIdQuery) => projectBackPath(route) ? "返回项目详情" : "返回同步记录",
+              to: (route: RouteWithIdQuery) => projectBackPath(route) || "/supply/quantities/sync-records",
+            },
           },
         },
         {

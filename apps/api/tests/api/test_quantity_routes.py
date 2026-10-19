@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -208,6 +209,31 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
         )
         assert sync_detail.status_code == 200
         assert sync_detail.json()["payload"]["model"][0]["name"] == "组件"
+
+        publish_url = (
+            f"/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_id}/publish"
+        )
+        subject.permissions.remove("quantity:write")
+        assert client.post(publish_url).status_code == 403
+        subject.permissions.append("quantity:write")
+        assert client.post(publish_url.replace(sheet_id, "other-sheet")).status_code == 404
+        app.dependency_overrides[require_subject] = lambda: replace(
+            subject, tenant_id="other-tenant"
+        )
+        assert client.post(publish_url).status_code in (403, 404)
+        app.dependency_overrides[require_subject] = lambda: subject
+        published = client.post(publish_url)
+        assert published.status_code == 200
+        assert published.json()["status"] == "published"
+        assert client.post(publish_url).status_code == 400
+        assert client.patch(
+            f"/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_id}/parts/{part_id}",
+            json={"quantity": 3},
+        ).status_code == 400
+        persisted = client.get(f"/api/v1/supply/quantities/{sheet_id}")
+        assert next(
+            item for item in persisted.json()["operation_versions"] if item["id"] == operation_id
+        )["status"] == "published"
 
         retried = client.post(
             f"/api/v1/supply/quantities/{sheet_id}/sync-failures/failure-route/retry"

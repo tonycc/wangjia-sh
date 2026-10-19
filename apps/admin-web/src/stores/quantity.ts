@@ -57,6 +57,8 @@ export const useQuantityStore = defineStore("quantity", () => {
       sheets.value = response.items;
       total.value = response.total;
     } catch (reason) {
+      sheets.value = [];
+      total.value = 0;
       error.value = reason instanceof Error ? reason.message : "加载算量单失败";
     } finally {
       listLoading.value = false;
@@ -100,10 +102,15 @@ export const useQuantityStore = defineStore("quantity", () => {
   }
 
   async function loadOperationProgress(sheetId: string): Promise<void> {
-    const list = await quantityRepository.listOperationVersionProgress(sheetId);
-    operationProgress.value = Object.fromEntries(
-      list.map((item) => [item.operation_version_id, item]),
-    );
+    operationProgress.value = {};
+    try {
+      const list = await quantityRepository.listOperationVersionProgress(sheetId);
+      operationProgress.value = Object.fromEntries(
+        list.map((item) => [item.operation_version_id, item]),
+      );
+    } catch (reason) {
+      error.value = reason instanceof Error ? reason.message : "加载版本匹配进度失败";
+    }
   }
 
   async function savePart(
@@ -131,7 +138,12 @@ export const useQuantityStore = defineStore("quantity", () => {
   }
 
   async function loadSupplementary(sheetId: string) {
-    exports.value = await quantityRepository.listExports(sheetId);
+    exports.value = [];
+    try {
+      exports.value = await quantityRepository.listExports(sheetId);
+    } catch (reason) {
+      error.value = reason instanceof Error ? reason.message : "加载导出记录失败";
+    }
   }
 
   async function loadSyncRecords(filters: QuantitySyncRecordFilters = {}) {

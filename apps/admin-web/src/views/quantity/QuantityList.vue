@@ -20,7 +20,7 @@ const statusTabs = [
   { key: "published", label: "已发布" },
 ] as const;
 
-// 按运营版本状态在前端二次过滤：keyword 仍走 mock 检索，切 tab/开关不重新请求，计数也更准。
+// 按运营版本状态在前端二次过滤：keyword 由真实数据仓库筛选，切 tab/开关不重新请求，计数也更准。
 // 同步失败是独立队列（按 project_code 索引、不挂在算量单下），不作为算量单列表的筛选维度。
 const displayedSheets = computed<QuantitySheetListItem[]>(() => {
   return store.sheets.filter((sheet) => {

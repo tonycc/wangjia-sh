@@ -54,6 +54,16 @@ export function createQuantityOperationVersion(
   });
 }
 
+export function publishQuantityOperationVersion(
+  sheetId: string,
+  operationVersionId: string,
+): Promise<QuantityOperationVersion> {
+  return apiRequest<QuantityOperationVersion>({
+    method: "POST",
+    path: `/api/v1/supply/quantities/${encodeURIComponent(sheetId)}/operation-versions/${encodeURIComponent(operationVersionId)}/publish`,
+  });
+}
+
 export function updateQuantityPart(
   sheetId: string,
   operationVersionId: string,

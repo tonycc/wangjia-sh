@@ -1,3 +1,8 @@
+// 样例仅作为组件测试夹具，运行时仓库始终调用真实 API。
+vi.mock("../../quantity/quantityRepository", async () => {
+  const { createMockQuantityRepository } = await import("../../quantity/mockQuantityRepository");
+  return { quantityRepository: createMockQuantityRepository() };
+});
 import { createPinia, setActivePinia } from "pinia";
 import ElementPlus, { ElCheckbox } from "element-plus";
 import { mount, flushPromises } from "@vue/test-utils";

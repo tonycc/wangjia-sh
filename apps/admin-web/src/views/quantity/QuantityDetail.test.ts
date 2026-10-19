@@ -1,3 +1,9 @@
+import { useQuantityStore } from "../../stores/quantity";
+// 样例仅作为组件测试夹具，运行时仓库始终调用真实 API。
+vi.mock("../../quantity/quantityRepository", async () => {
+  const { createMockQuantityRepository } = await import("../../quantity/mockQuantityRepository");
+  return { quantityRepository: createMockQuantityRepository() };
+});
 import { createPinia, setActivePinia } from "pinia";
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,6 +52,19 @@ describe("QuantityDetail", () => {
     expect(wrapper.text()).toContain("客厅墙面漆");
     expect(wrapper.text()).toContain("乳胶漆-暖白");
     expect(wrapper.text()).toContain("橡木餐桌");
+  });
+
+  it("renders API m2 quantities in the area column, not the count column", async () => {
+    const wrapper = shallowMount(QuantityDetail, { props: { sheetId: "quantity-sheet-001" } });
+    await flushPromises();
+    const store = useQuantityStore();
+    store.currentSheet!.parts = [{ ...store.currentSheet!.parts[0], unit: "m2", quantity: "2.50" }];
+    await flushPromises();
+    const cells = wrapper.find("tr.part-row").findAll("td");
+    expect(cells[4].text()).toBe("2.50");
+    expect(cells[7].text()).toBe("-");
+    expect(wrapper.find("tr.component-row").findAll("td")[4].text()).toBe("2.50");
+    wrapper.unmount();
   });
 
   it("renders operation version tabs and switches detail on tab click", async () => {

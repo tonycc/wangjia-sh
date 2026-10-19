@@ -125,6 +125,15 @@ describe("router permission fallback", () => {
       expect(back.to).toBe("/supply/quantities/sync-records");
     });
 
+    it("returns to the originating project from both detail pages", async () => {
+      for (const path of ["/supply/quantities/sheet-1", "/supply/quantities/sync-records/record-1"]) {
+        await router.push(`${path}?from=project&projectId=project-1`);
+        expect(resolveBack()).toEqual({ label: "返回项目详情", to: "/supply/projects/project-1" });
+      }
+      await router.push("/supply/quantities/sheet-1?from=project");
+      expect(resolveBack().to).toBe("/supply/quantities");
+    });
+
     it("exposes the sync records list route", async () => {
       await router.push("/supply/quantities/sync-records");
       expect(router.currentRoute.value.meta.title).toBe("同步记录");
