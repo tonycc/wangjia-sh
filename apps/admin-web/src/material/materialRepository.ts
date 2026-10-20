@@ -23,6 +23,7 @@ import {
   updateMaterialBrand,
   updateMaterialCategory,
   updateMaterialProduct,
+  uploadMaterialProductImage,
   updateMaterialTag,
   updateMaterialTagGroup,
 } from "../api/material";
@@ -50,6 +51,7 @@ export const materialRepository = {
   getSku: getMaterialSku,
   createProduct: createMaterialProduct,
   updateProduct: updateMaterialProduct,
+  uploadProductImage: uploadMaterialProductImage,
   deleteProduct: deleteMaterialProduct,
   previewProductImport,
   importProducts: importMaterialProducts,

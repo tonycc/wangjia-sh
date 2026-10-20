@@ -329,6 +329,17 @@ export async function getMaterialProduct(productId: string): Promise<ProductItem
   return normalizeProduct(response);
 }
 
+export async function uploadMaterialProductImage(productId: string, file: File): Promise<ProductItem> {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await apiUpload<ProductResponse>({
+    body,
+    method: "POST",
+    path: `/api/v1/supply/materials/products/${encodeURIComponent(productId)}/image`,
+  });
+  return normalizeProduct(response);
+}
+
 export async function listMaterialSkus(productId?: string): Promise<SkuItem[]> {
   const response = await apiRequest<SkuResponse[]>({
     method: "GET",

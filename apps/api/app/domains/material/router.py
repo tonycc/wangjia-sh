@@ -21,6 +21,11 @@ from app.domains.material.errors import (
     TagGroupNotFoundError,
     TagNotFoundError,
 )
+from app.domains.material.image_normalization import (
+    MAX_PRODUCT_IMAGE_BYTES,
+    ProductImageValidationError,
+)
+from app.domains.material.image_storage import ProductImageStorageError
 from app.domains.material.product_import import (
     MAX_IMPORT_FILE_BYTES,
     ImportParseError,
@@ -761,6 +766,61 @@ def get_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
         ) from error
+
+
+@router.post(
+    "/api/v1/supply/materials/products/{product_id}/image",
+    response_model=ProductResponse,
+)
+def upload_product_image(
+    product_id: str,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+    file: Annotated[UploadFile, File()],
+) -> ProductResponse:
+    try:
+        # 权限和产品归属校验先于读取图片、创建存储客户端或写入对象。
+        service._get_product_or_raise(product_id, subject.tenant_id)
+        content = bytearray()
+        remaining = MAX_PRODUCT_IMAGE_BYTES + 1
+        while remaining > 0:
+            chunk = file.file.read(min(65536, remaining))
+            if not chunk:
+                break
+            content.extend(chunk)
+            remaining -= len(chunk)
+        if len(content) > MAX_PRODUCT_IMAGE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail={"code": "IMAGE_TOO_LARGE", "message": "产品图片不能超过 10 MiB"},
+            )
+        result = service.set_product_image(
+            subject.tenant_id, product_id, bytes(content), file.content_type, subject,
+        )
+        db.commit()
+        return result
+    except ProductNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
+        ) from error
+    except ProductImageValidationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_PRODUCT_IMAGE", "message": str(error)},
+        ) from error
+    except ProductImageStorageError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "IMAGE_STORAGE_FAILED", "message": str(error)},
+        ) from error
+    finally:
+        file.file.close()
 
 
 @router.patch(

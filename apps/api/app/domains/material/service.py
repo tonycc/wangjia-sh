@@ -20,6 +20,8 @@ from app.domains.material.errors import (
     TagGroupNotFoundError,
     TagNotFoundError,
 )
+from app.domains.material.image_normalization import normalize_product_image
+from app.domains.material.image_storage import ProductImageStorage
 from app.domains.material.models import (
     MaterialBrand,
     MaterialCategory,
@@ -93,6 +95,7 @@ class MaterialService:
         self.db_session = db_session
         self._audit = IdentityAuditService(db_session)
         self._outbox = OutboxService(db_session)
+        self._product_images = ProductImageStorage()
 
     # ------------------------------------------------------------------
     # Category
@@ -1050,6 +1053,22 @@ class MaterialService:
             **_make_audit_data(subject, "product.delete", "material_product", product.id),
         )
 
+    def set_product_image(
+        self, tenant_id: str, product_id: str, content: bytes,
+        content_type: str | None, subject,
+    ) -> ProductResponse:
+        product = self._get_product_or_raise(product_id, tenant_id)
+        png, _width, _height = normalize_product_image(content, content_type)
+        key, image_url = self._product_images.save(tenant_id, product.id, png)
+        product.primary_image_key = key
+        product.updated_by = subject.identity_user_id
+        product.version += 1
+        self.db_session.flush()
+        self._audit.record_event(
+            **_make_audit_data(subject, "product.update_image", "material_product", product.id),
+        )
+        return self._to_product_response(product, image_url=image_url)
+
     def _get_product_or_raise(self, product_id: str, tenant_id: str) -> MaterialProduct:
         product = self.db_session.scalar(
             select(MaterialProduct).where(
@@ -1066,6 +1085,8 @@ class MaterialService:
         self,
         product: MaterialProduct,
         price: str | None = None,
+        *,
+        image_url: str | None = None,
     ) -> ProductResponse:
         return ProductResponse(
             id=product.id,
@@ -1077,6 +1098,9 @@ class MaterialService:
             is_delivery_standard=product.is_delivery_standard,
             is_centralized=product.is_centralized,
             remark=product.remark,
+            image_url=image_url or self._product_images.url(
+                product.tenant_id, product.id, product.primary_image_key,
+            ),
             status=product.status,
             tags=self._get_product_tags(product.tenant_id, product.id),
             price=price if price is not None else self._get_current_product_prices(
@@ -1362,6 +1386,7 @@ class MaterialService:
                 MaterialProduct.code.label("product_code"),
                 MaterialProduct.name.label("product_name"),
                 MaterialProduct.status.label("product_status"),
+                MaterialProduct.primary_image_key,
                 MaterialBrand.id.label("brand_id"),
                 MaterialBrand.name.label("brand_name"),
                 MaterialCategory.id.label("category_id"),
@@ -1469,7 +1494,9 @@ class MaterialService:
                     category_path=_build_cat_path(row.category_id),
                     spec=row.spec,
                     unit=row.unit,
-                    primary_image_url=None,
+                    primary_image_url=self._product_images.url(
+                        tenant_id, row.product_id, row.primary_image_key,
+                    ),
                     status=row.sku_status,
                 )
             )

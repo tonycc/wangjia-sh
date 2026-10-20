@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from "pinia";
 import ElementPlus, { ElCascader, ElSelect, ElTable, ElUpload, type UploadFile } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useMaterialStore } from "../../stores/material";
 import ProductList from "./ProductList.vue";
 
 const push = vi.fn();
@@ -166,6 +167,26 @@ describe("ProductList", () => {
 
     expect(wrapper.find(".product-pagination").exists()).toBe(true);
     expect(wrapper.find(".el-pagination__total").text()).toContain("1");
+  });
+
+  it.each([
+    { name: "zero prices", price: "¥0.00", expected: "¥0.00" },
+    { name: "SKU price ranges", price: "¥128.00 ~ ¥256.00", expected: "¥128.00 ~ ¥256.00" },
+    { name: "multiple currencies", price: "¥128.00 / USD 20.00", expected: "¥128.00 / USD 20.00" },
+    { name: "missing prices", price: null, expected: "—" },
+  ])("renders $name in the price column", async ({ price, expected }) => {
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    useMaterialStore().products[0].price = price;
+    await flushPromises();
+
+    const table = wrapper.get(".data-table");
+    const priceColumnIndex = table.findAll(".el-table__header th")
+      .findIndex((header) => header.text() === "价格");
+    expect(priceColumnIndex).toBeGreaterThanOrEqual(0);
+    expect(table.get(".el-table__row").findAll("td")[priceColumnIndex].text()).toBe(expected);
+    wrapper.unmount();
   });
 
   it("opens product detail", async () => {

@@ -92,6 +92,8 @@ class TestTableExistence:
         assert "category_id" in cols
         assert "brand_id" in cols
         assert cols["brand_id"]["nullable"] is True
+        assert cols["primary_image_key"]["nullable"] is True
+        assert cols["primary_image_key"]["type"].length == 512
         assert cols["code"]["nullable"] is False
 
     def test_materials_skus_schema(self, engine):
@@ -248,6 +250,19 @@ class TestDefaultValues:
         product = _create_product(db_session)
         db_session.flush()
         assert product.status == "active"
+
+    def test_product_primary_image_key_roundtrip(self, db_session: Session):
+        product = _create_product(db_session)
+        assert product.primary_image_key is None
+        key = f"material-products/{TENANT_ID}/{product.id}/image.png"
+        product.primary_image_key = key
+        db_session.flush()
+        db_session.expire(product)
+        assert product.primary_image_key == key
+        product.primary_image_key = None
+        db_session.flush()
+        db_session.expire(product)
+        assert product.primary_image_key is None
 
     def test_sku_status_default_active(self, db_session: Session):
         sku = _create_sku(db_session)

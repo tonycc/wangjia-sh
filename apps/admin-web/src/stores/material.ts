@@ -176,6 +176,13 @@ export const useMaterialStore = defineStore("material", () => {
     }
   }
 
+  async function uploadProductImage(id: string, file: File) {
+    const updated = await materialRepository.uploadProductImage(id, file);
+    if (currentProduct.value?.id === id) currentProduct.value = updated;
+    products.value = products.value.map((item) => item.id === id ? { ...item, ...updated } : item);
+    return updated;
+  }
+
   async function listProductSkus(productId: string) {
     return materialRepository.listSkus(productId);
   }
@@ -235,7 +242,7 @@ export const useMaterialStore = defineStore("material", () => {
     loadTagGroups, addTagGroup, editTagGroup, removeTagGroup,
     addTag, editTag, removeTag,
     loadProducts, searchProducts, loadProduct, listProductSkus,
-    addProduct, editProduct, removeProduct,
+    addProduct, editProduct, removeProduct, uploadProductImage,
     previewImport, importProducts, batchUpdateCategory,
     clearError,
   };

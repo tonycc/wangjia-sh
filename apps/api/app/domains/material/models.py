@@ -58,6 +58,7 @@ class MaterialProduct(TenantScopedBase):
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    primary_image_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
     is_delivery_standard: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     is_centralized: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     remark: Mapped[str | None] = mapped_column(Text, nullable=True)

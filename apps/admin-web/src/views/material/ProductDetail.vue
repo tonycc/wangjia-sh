@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
+import { ElMessage, type UploadFile } from "element-plus";
+import { Picture } from "@element-plus/icons-vue";
+import { getErrorMessage } from "../../api/client";
+import { useIdentityStore } from "../../stores/identity";
 import type { SkuItem } from "../../api/material";
 import { useMaterialStore } from "../../stores/material";
 
 const route = useRoute();
 const store = useMaterialStore();
+const identity = useIdentityStore();
+const canWrite = computed(() => identity.hasPermission("material:write"));
+const imageUploading = ref(false);
+const imageError = ref("");
 const product = computed(() => store.currentProduct);
 const skus = ref<SkuItem[]>([]);
 const skusLoading = ref(false);
@@ -60,6 +68,34 @@ function formatTime(value?: string | null) {
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
+async function uploadImage(upload: UploadFile) {
+  const file = upload.raw;
+  if (!file || !product.value || !canWrite.value || imageUploading.value) return;
+  imageError.value = "";
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+    imageError.value = "产品主图仅支持 PNG、JPEG 或 WebP，请重新选择图片。";
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    imageError.value = "产品主图不能超过 10 MB，请压缩图片后重新上传。";
+    return;
+  }
+  imageUploading.value = true;
+  try {
+    await store.uploadProductImage(product.value.id, file);
+    ElMessage.success("产品主图已更新");
+  } catch (error) {
+    imageError.value = `产品主图上传失败：${getErrorMessage(error)}。请重试。`;
+  } finally {
+    imageUploading.value = false;
+  }
+}
+
+function clearError() {
+  imageError.value = "";
+  store.clearError();
+}
+
 onMounted(async () => {
   const id = route.params.id;
   if (typeof id !== "string") return;
@@ -83,11 +119,11 @@ onMounted(async () => {
 <template>
   <div class="ops-page" v-loading="store.productDetailLoading">
     <el-alert
-      v-if="store.error"
-      :title="store.error"
+      v-if="imageError || store.error"
+      :title="imageError || store.error"
       type="error"
       show-icon
-      @close="store.clearError()"
+      @close="clearError"
     />
 
     <template v-if="product">
@@ -103,6 +139,44 @@ onMounted(async () => {
           <p>{{ product.description || "暂无产品说明" }}</p>
         </div>
         <span class="code-text">{{ product.code }}</span>
+      </section>
+
+      <section class="content-panel" aria-labelledby="product-image-heading">
+        <div class="panel-toolbar">
+          <h2 id="product-image-heading" class="product-image-title">产品主图</h2>
+          <el-upload
+            v-if="canWrite"
+            accept="image/png,image/jpeg,image/webp"
+            :auto-upload="false"
+            :show-file-list="false"
+            :disabled="imageUploading"
+            :on-change="uploadImage"
+          >
+            <el-button type="primary" :loading="imageUploading" :disabled="imageUploading">
+              {{ product.image_url ? "替换主图" : "上传主图" }}
+            </el-button>
+          </el-upload>
+        </div>
+        <div class="product-image-content">
+          <el-image
+            v-if="product.image_url"
+            class="product-image-preview"
+            :src="product.image_url"
+            :alt="`${product.name}主图`"
+            :preview-src-list="[product.image_url]"
+            preview-teleported
+            fit="contain"
+          >
+            <template #error><span class="product-image-placeholder">图片加载失败</span></template>
+          </el-image>
+          <div v-else class="product-image-preview product-image-placeholder">
+            <el-icon><Picture /></el-icon>
+            <span>暂无产品图片</span>
+          </div>
+          <p class="product-image-help">
+            用于产品管理和插件选品展示。<template v-if="canWrite">支持 PNG、JPEG、WebP，单张不超过 10 MB。</template>
+          </p>
+        </div>
       </section>
 
       <section class="content-panel">
@@ -204,5 +278,46 @@ h2 {
   margin-bottom: 16px;
   color: var(--color-text-heading);
   font-size: var(--font-size-title);
+}
+.product-image-title {
+  margin: 0;
+}
+
+.product-image-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-card);
+}
+
+.product-image-preview {
+  width: 160px;
+  height: 160px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-bg-subtle);
+}
+
+.product-image-placeholder {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--spacing-card) / 2);
+  color: var(--color-text-secondary);
+}
+
+.product-image-preview.product-image-placeholder {
+  width: 160px;
+  height: 160px;
+}
+
+.product-image-help {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
 }
 </style>

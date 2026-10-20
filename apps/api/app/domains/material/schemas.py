@@ -197,6 +197,7 @@ class ProductResponse(BaseModel):
     is_delivery_standard: bool | None = None
     is_centralized: bool | None = None
     remark: str | None = None
+    image_url: str | None = None
     status: str
     tags: list[TagResponse] = Field(default_factory=list)
     price: str | None = Field(
