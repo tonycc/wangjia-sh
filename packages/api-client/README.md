@@ -7,6 +7,22 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.30.0 本地候选合同（IAM 手机号登录与物料主图，未发布）
+
+后台登录请求改用 `account`（邮箱或手机号），服务端过渡期仍接受旧请求键 `username`，但用户名值不再可登录。新建 IAM 用户及租户用户时，邮箱与手机号至少提供一项，手机号全局唯一；响应不再返回用户名，邮箱允许为空并增加手机号。已有账号邀请支持邮箱或手机号。已有账号的邮箱和会话不迁移，旧用户名仅作为数据库遗留字段保留，不能用于登录。管理端已同步调用新契约；小程序当前消费的用户端接口未变。数据库回滚前须先处理手机号单独注册的账号，否则迁移会拒绝回滚。本版本尚未发布。
+
+物料产品新增主图读写：`PUT/DELETE /api/v1/supply/materials/products/{product_id}/image`（需物料写权限），产品响应增加可选 `primary_image_url`。纯新增字段与路径；旧客户端可忽略。
+
+租户用户管理新增 `POST /api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/reset-password`。需 `tenant:member:manage` 权限，且目标账号仅属于当前租户、没有平台角色；共享身份由平台管理员使用新增的 `POST /api/v1/identity/users/{user_id}/reset-password`（需 `platform:user:manage`）处理。两者成功后均更新密码、撤销该账号全部会话和刷新令牌；审计只记录目标用户 ID，不记录密码。这些接口仅用于管理端，小程序既有接口未变。
+
+租户用户编辑新增 `PUT /api/v1/identity/tenants/{tenant_id}/memberships/{member_id}`，一次提交邮箱、手机号、显示名称及角色。仅当前租户独有且没有平台角色的账号可更改统一身份资料；共享账号仍可更改本租户角色。邮箱或手机号至少保留一项，重复账号返回冲突错误。此接口仅用于管理端，小程序既有接口未变。
+
+平台用户编辑的既有 `PATCH /api/v1/identity/users/{user_id}` 增加可选 `email` 和 `phone` 字段，平台管理员可维护跨租户统一身份的登录账号。显式传 `null` 可清空其中一项，但必须保留至少一个登录标识。
+
+## 0.29.0 本地候选合同（租户已有账号邀请与成员状态，未发布）
+
+新增 `POST /api/v1/identity/tenants/{tenant_id}/memberships/invite`，租户管理员可按邮箱把已有的正常账号加入当前租户，并指定初始角色；不会修改该账号的密码或个人资料。成员响应新增可选 `identity_status`，供管理端同时判断全局账号与租户成员状态。原有新建账号、成员查询和角色绑定接口保持兼容；小程序现有精确版本无需升级。本版本尚未发布。
+
 ## 0.28.0 本地候选合同（结果页风格家具模型，未发布）
 
 新增 `POST /api/v1/plan-furniture-models`（需微信登录，只读、不扣额）：提交所选风格 `style_template_id` 与方案家具列表（`key`、编辑器类别 `category_id`、宽深高毫米、可选房间类型 `room_type`，1–200 项），逐项返回 `PlanFurnitureModel`。选型规则与 `/plan-render-jobs` 出图绑定一致：所选风格的资产优先，其次未绑定风格的通用资产，只绑定其他风格的资产不选，并复用比例校验与排序。`resolved` 时给出资产 ID、小程序轻量预览 `preview_lod2` 的 `content_hash`、短时签名 `url`（有效期见 `url_expires_in_seconds`，不得持久化）、`byte_size` 与 `default_orientation_deg`；没有比例合格的资产时为 `unavailable`，小程序保留参数化模型。小程序只在效果图结果页的视角缩略图中使用，户型编辑器的 3D 视图不加载真实模型。纯新增，旧接口不变；小程序精确消费本地 `vendor/tonycc-api-client-0.28.0.tgz`，不发布 registry。

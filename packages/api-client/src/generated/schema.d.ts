@@ -244,6 +244,23 @@ export interface paths {
         patch: operations["update_identity_user_api_v1_identity_users__user_id__patch"];
         trace?: never;
     };
+    "/api/v1/identity/users/{user_id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Identity User Password */
+        post: operations["reset_identity_user_password_api_v1_identity_users__user_id__reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/platform-roles": {
         parameters: {
             query?: never;
@@ -485,6 +502,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/tenants/{tenant_id}/memberships/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Invite Existing User */
+        post: operations["invite_existing_user_api_v1_identity_tenants__tenant_id__memberships_invite_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Tenant Member */
+        put: operations["update_tenant_member_api_v1_identity_tenants__tenant_id__memberships__member_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/roles": {
         parameters: {
             query?: never;
@@ -496,6 +547,23 @@ export interface paths {
         /** Set Member Roles */
         put: operations["set_member_roles_api_v1_identity_tenants__tenant_id__memberships__member_id__roles_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Tenant Member Password */
+        post: operations["reset_tenant_member_password_api_v1_identity_tenants__tenant_id__memberships__member_id__reset_password_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -958,6 +1026,23 @@ export interface paths {
         head?: never;
         /** Update Product */
         patch: operations["update_product_api_v1_supply_materials_products__product_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/supply/materials/products/{product_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Product Image */
+        post: operations["upload_product_image_api_v1_supply_materials_products__product_id__image_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/supply/materials/skus": {
@@ -2662,6 +2747,11 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_upload_product_image_api_v1_supply_materials_products__product_id__image_post */
+        Body_upload_product_image_api_v1_supply_materials_products__product_id__image_post: {
+            /** File */
+            file: string;
+        };
         /** BrandCreate */
         BrandCreate: {
             /** Name */
@@ -2915,9 +3005,9 @@ export interface components {
         /** CreateIdentityUserRequest */
         CreateIdentityUserRequest: {
             /** Email */
-            email: string;
-            /** Username */
-            username?: string | null;
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Display Name */
             display_name?: string | null;
             /** Password */
@@ -3054,9 +3144,9 @@ export interface components {
         /** CreateTenantUserRequest */
         CreateTenantUserRequest: {
             /** Email */
-            email: string;
-            /** Username */
-            username?: string | null;
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Display Name */
             display_name?: string | null;
             /** Password */
@@ -3889,9 +3979,9 @@ export interface components {
             /** Id */
             id: string;
             /** Email */
-            email: string;
-            /** Username */
-            username?: string | null;
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Display Name */
             display_name?: string | null;
             /** Status */
@@ -3922,10 +4012,17 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /** InviteExistingUserRequest */
+        InviteExistingUserRequest: {
+            /** Account */
+            account: string;
+            /** Role Ids */
+            role_ids?: string[];
+        };
         /** LoginRequest */
         LoginRequest: {
-            /** Username */
-            username: string;
+            /** Account */
+            account: string;
             /** Password */
             password: string;
             /** Client Id */
@@ -3998,8 +4095,10 @@ export interface components {
         MeResponse: {
             /** Identity User Id */
             identity_user_id: string;
-            /** Username */
-            username?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Display Name */
             display_name?: string | null;
             /** Subject Scope */
@@ -4030,14 +4129,16 @@ export interface components {
             membership_id: string;
             /** Identity User Id */
             identity_user_id: string;
-            /** Username */
-            username?: string | null;
             /** Display Name */
             display_name?: string | null;
             /** Email */
-            email: string;
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Status */
             status: string;
+            /** Identity Status */
+            identity_status?: string | null;
             /** Roles */
             roles?: string[];
             /**
@@ -4655,6 +4756,8 @@ export interface components {
             is_centralized?: boolean | null;
             /** Remark */
             remark?: string | null;
+            /** Image Url */
+            image_url?: string | null;
             /** Status */
             status: string;
             /** Tags */
@@ -4755,6 +4858,12 @@ export interface components {
             tag_names?: string[];
             /** Project Product Code */
             project_product_code: string;
+            /** Spec */
+            spec?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Primary Image Url */
+            primary_image_url?: string | null;
             /**
              * Added At
              * Format: date-time
@@ -4945,6 +5054,14 @@ export interface components {
             unit: string;
             /** Material Tag */
             material_tag: string;
+            /** Project Product Id */
+            project_product_id?: string | null;
+            /** Project Product Code */
+            project_product_code?: string | null;
+            /** Catalog Code */
+            catalog_code?: string | null;
+            /** Product Name */
+            product_name?: string | null;
             /** Mapped Sku Id */
             mapped_sku_id?: string | null;
             /** Mapped Sku Name */
@@ -5627,6 +5744,14 @@ export interface components {
         ResetConfigFieldsRequest: {
             /** Fields */
             fields: string[];
+        };
+        /** ResetMemberPasswordRequest */
+        ResetMemberPasswordRequest: {
+            /**
+             * New Password
+             * Format: password
+             */
+            new_password: string;
         };
         /** RoleListResponse */
         RoleListResponse: {
@@ -6323,6 +6448,10 @@ export interface components {
         };
         /** UpdateIdentityUserRequest */
         UpdateIdentityUserRequest: {
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Display Name */
             display_name?: string | null;
             /** Status */
@@ -6375,6 +6504,17 @@ export interface components {
             style_kit_config?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** UpdateTenantMemberRequest */
+        UpdateTenantMemberRequest: {
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Role Ids */
+            role_ids: string[];
         };
         /** UpdateTenantRequest */
         UpdateTenantRequest: {
@@ -6976,6 +7116,41 @@ export interface operations {
             };
         };
     };
+    reset_identity_user_password_api_v1_identity_users__user_id__reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetMemberPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_platform_roles_api_v1_identity_platform_roles_get: {
         parameters: {
             query?: never;
@@ -7555,6 +7730,81 @@ export interface operations {
             };
         };
     };
+    invite_existing_user_api_v1_identity_tenants__tenant_id__memberships_invite_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteExistingUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tenant_member_api_v1_identity_tenants__tenant_id__memberships__member_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTenantMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_member_roles_api_v1_identity_tenants__tenant_id__memberships__member_id__roles_put: {
         parameters: {
             query?: never;
@@ -7581,6 +7831,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MemberInfo"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_tenant_member_password_api_v1_identity_tenants__tenant_id__memberships__member_id__reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetMemberPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -8897,6 +9183,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProductUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_product_image_api_v1_supply_materials_products__product_id__image_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_product_image_api_v1_supply_materials_products__product_id__image_post"];
             };
         };
         responses: {
