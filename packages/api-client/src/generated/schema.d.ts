@@ -675,6 +675,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/floorplans/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Ops Floorplans */
+        get: operations["search_ops_floorplans_api_v1_ops_floorplans_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/floorplans/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ops Floorplan Areas */
+        get: operations["list_ops_floorplan_areas_api_v1_ops_floorplans_areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/floorplans/communities/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Ops Floorplan Communities */
+        get: operations["search_ops_floorplan_communities_api_v1_ops_floorplans_communities_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/floorplans/{plan_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Ops Floorplan Snapshot */
+        post: operations["create_ops_floorplan_snapshot_api_v1_ops_floorplans__plan_id__snapshots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-layout-seeds/{structure_snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Layout Seed */
+        get: operations["get_plan_layout_seed_api_v1_plan_layout_seeds__structure_snapshot_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/plan-layouts/{structure_snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ops Plan Layout */
+        get: operations["get_ops_plan_layout_api_v1_ops_plan_layouts__structure_snapshot_id__get"];
+        /** Put Ops Plan Layout */
+        put: operations["put_ops_plan_layout_api_v1_ops_plan_layouts__structure_snapshot_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/materials": {
         parameters: {
             query?: never;
@@ -4082,6 +4185,12 @@ export interface components {
             /** Source Operation Version Id */
             source_operation_version_id?: string | null;
         };
+        /** OpsPlanLayoutEnvelope */
+        OpsPlanLayoutEnvelope: {
+            seed: components["schemas"]["PlanLayoutSeed"] | null;
+            /** Version */
+            version: number | null;
+        };
         /** PartOperationUpdate */
         PartOperationUpdate: {
             /** Sku Id */
@@ -4268,6 +4377,22 @@ export interface components {
             models?: components["schemas"]["PlanFurnitureModel"][];
             /** Url Expires In Seconds */
             url_expires_in_seconds: number;
+        };
+        /** PlanLayoutSeed */
+        PlanLayoutSeed: {
+            /**
+             * Schemaversion
+             * @constant
+             */
+            schemaVersion: 1;
+            /** Catalogversion */
+            catalogVersion: string;
+            /** Generatorversion */
+            generatorVersion: string;
+            /** Furniture */
+            furniture: {
+                [key: string]: components["schemas"]["PlanFurniture"];
+            };
         };
         /** PlanMeasurement */
         PlanMeasurement: {
@@ -6442,6 +6567,17 @@ export interface components {
              */
             code: string;
         };
+        /** WritePlanLayoutResult */
+        WritePlanLayoutResult: {
+            /** Version */
+            version: number | null;
+        };
+        /** WritePlanLayoutSeed */
+        WritePlanLayoutSeed: {
+            /** Expected Version */
+            expected_version?: number | null;
+            seed: components["schemas"]["PlanLayoutSeed"];
+        };
     };
     responses: never;
     parameters: never;
@@ -7900,6 +8036,252 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StructureSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_ops_floorplans_api_v1_ops_floorplans_search_get: {
+        parameters: {
+            query?: {
+                city?: string | null;
+                community?: string | null;
+                keyword?: string | null;
+                area_id?: number | null;
+                community_id?: string | null;
+                spec_type?: number | null;
+                area_type?: number | null;
+                start?: number;
+                num?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanSearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ops_floorplan_areas_api_v1_ops_floorplans_areas_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanAreaCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_ops_floorplan_communities_api_v1_ops_floorplans_communities_search_get: {
+        parameters: {
+            query: {
+                area_id: number;
+                keyword: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanCommunitySearchResult"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ops_floorplan_snapshot_api_v1_ops_floorplans__plan_id__snapshots_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateSnapshotRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_layout_seed_api_v1_plan_layout_seeds__structure_snapshot_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                structure_snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanLayoutSeed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ops_plan_layout_api_v1_ops_plan_layouts__structure_snapshot_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                structure_snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsPlanLayoutEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_ops_plan_layout_api_v1_ops_plan_layouts__structure_snapshot_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                structure_snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WritePlanLayoutSeed"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WritePlanLayoutResult"];
                 };
             };
             /** @description Validation Error */

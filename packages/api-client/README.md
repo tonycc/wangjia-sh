@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.29.0 本地候选合同（运营户型布局，未发布）
+
+新增运营端户型检索与布局读写：`GET /api/v1/ops/floorplans/search`、`POST /api/v1/ops/floorplans/{plan_id}/snapshots`，以及 `GET/PUT /api/v1/ops/plan-layouts/{structure_snapshot_id}`（需运营身份与 `ops:plan_layout:write`）。新增 C 端只读 `GET /api/v1/plan-layout-seeds/{structure_snapshot_id}`（需微信登录）：结构匹配时返回运营已保存的布局种子，无种子或结构不匹配时 404，小程序首次组布局时优先用该种子，再对空房间跑算法默认布局。纯新增，旧接口不变；小程序精确消费本地 `vendor/tonycc-api-client-0.29.0.tgz`，不发布 registry。
+
 ## 0.28.0 本地候选合同（结果页风格家具模型，未发布）
 
 新增 `POST /api/v1/plan-furniture-models`（需微信登录，只读、不扣额）：提交所选风格 `style_template_id` 与方案家具列表（`key`、编辑器类别 `category_id`、宽深高毫米、可选房间类型 `room_type`，1–200 项），逐项返回 `PlanFurnitureModel`。选型规则与 `/plan-render-jobs` 出图绑定一致：所选风格的资产优先，其次未绑定风格的通用资产，只绑定其他风格的资产不选，并复用比例校验与排序。`resolved` 时给出资产 ID、小程序轻量预览 `preview_lod2` 的 `content_hash`、短时签名 `url`（有效期见 `url_expires_in_seconds`，不得持久化）、`byte_size` 与 `default_orientation_deg`；没有比例合格的资产时为 `unavailable`，小程序保留参数化模型。小程序只在效果图结果页的视角缩略图中使用，户型编辑器的 3D 视图不加载真实模型。纯新增，旧接口不变；小程序精确消费本地 `vendor/tonycc-api-client-0.28.0.tgz`，不发布 registry。
