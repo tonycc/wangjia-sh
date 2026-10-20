@@ -69,6 +69,16 @@ describe("router permission fallback", () => {
     expect(router.currentRoute.value.meta.title).toBe("用户管理");
   });
 
+  it("exposes plan layout editing to ops writers", async () => {
+    identity.hasPermission.mockImplementation(
+      (permission: string) => permission === "ops:plan_layout:write",
+    );
+
+    await router.push("/supply/admin/plan-layouts");
+
+    expect(router.currentRoute.value.meta.title).toBe("户型布局");
+  });
+
   it("exposes the permission catalog to tenant role managers", async () => {
     identity.hasPermission.mockImplementation(
       (permission: string) => permission === "tenant:role:manage",
