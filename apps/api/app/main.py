@@ -25,12 +25,15 @@ from app.domains.admin.router import router as admin_router
 from app.domains.ai_models.router import router as ai_models_router
 from app.domains.appconfig.router import router as app_config_router
 from app.domains.design_assets.router import router as design_assets_router
+from app.domains.floorplans.admin_router import router as floorplans_admin_router
 from app.domains.floorplans.router import router as floorplans_router
 from app.domains.identity.router import router as identity_router
 from app.domains.identity.seed import seed_identity
 from app.domains.leads.router import router as leads_router
 from app.domains.material.router import router as material_router
 from app.domains.material.seed import seed_default_material_catalog
+from app.domains.ops_plan_layouts.admin_router import router as ops_plan_layouts_admin_router
+from app.domains.ops_plan_layouts.router import router as ops_plan_layouts_router
 from app.domains.projects.router import router as projects_router
 from app.domains.quantity.router import router as quantity_router
 from app.domains.quotas.router import router as quotas_router
@@ -161,6 +164,9 @@ def create_app() -> FastAPI:
     app.include_router(users_router)
     app.include_router(quotas_router)
     app.include_router(floorplans_router)
+    app.include_router(floorplans_admin_router)
+    app.include_router(ops_plan_layouts_router)
+    app.include_router(ops_plan_layouts_admin_router)
     app.include_router(material_router)
     app.include_router(styles_router)
     app.include_router(platform_styles_router)

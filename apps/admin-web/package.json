@@ -12,6 +12,7 @@
     "validate:ui": "node scripts/validate-ui-contract.mjs"
   },
   "dependencies": {
+    "@tonycc/plan-editor": "*",
     "@element-plus/icons-vue": "^2.3.2",
     "@google/model-viewer": "^4.3.1",
     "echarts": "^5.5.1",

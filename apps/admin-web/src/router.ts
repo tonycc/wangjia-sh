@@ -226,6 +226,11 @@ const router = createRouter({
           meta: { title: "渲染任务", permission: "admin:read" },
         },
         {
+          path: "admin/plan-layouts",
+          component: () => import("./ops-layout/OpsLayoutPage.vue"),
+          meta: { title: "户型布局", permission: "ops:plan_layout:write" },
+        },
+        {
           path: "admin/render-jobs/:id",
           component: () => import("./views/render-jobs/detail.vue"),
           props: (route) => ({ jobId: route.params.id }),

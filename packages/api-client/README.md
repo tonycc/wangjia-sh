@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.31.0 本地候选合同（运营户型布局，未发布）
+
+新增运营端户型检索与布局读写：`GET /api/v1/ops/floorplans/search`、`POST /api/v1/ops/floorplans/{plan_id}/snapshots`，以及 `GET/PUT /api/v1/ops/plan-layouts/{structure_snapshot_id}`（需运营身份与 `ops:plan_layout:write`）。新增 C 端只读 `GET /api/v1/plan-layout-seeds/{structure_snapshot_id}`（需微信登录）：结构匹配时返回运营已保存的布局种子，无种子或结构不匹配时 404，小程序首次组布局时优先用该种子，再对空房间跑算法默认布局。纯新增，旧接口不变；小程序精确消费本地 `vendor/tonycc-api-client-0.31.0.tgz`，不发布 registry。
+
 ## 0.30.0 本地候选合同（IAM 手机号登录与物料主图，未发布）
 
 后台登录请求改用 `account`（邮箱或手机号），服务端过渡期仍接受旧请求键 `username`，但用户名值不再可登录。新建 IAM 用户及租户用户时，邮箱与手机号至少提供一项，手机号全局唯一；响应不再返回用户名，邮箱允许为空并增加手机号。已有账号邀请支持邮箱或手机号。已有账号的邮箱和会话不迁移，旧用户名仅作为数据库遗留字段保留，不能用于登录。管理端已同步调用新契约；小程序当前消费的用户端接口未变。数据库回滚前须先处理手机号单独注册的账号，否则迁移会拒绝回滚。本版本尚未发布。

@@ -22,6 +22,7 @@ def test_metadata_contains_core_tables() -> None:
         "consult_lead_followups",
         "projects_projects",
         "projects_project_products",
+        "ops_plan_layouts",
     }
 
 

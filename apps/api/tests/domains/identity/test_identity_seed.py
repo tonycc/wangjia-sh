@@ -158,6 +158,24 @@ class TestSeed:
         }
         assert bound_codes == _TENANT_ADMIN_PERMISSIONS
 
+    def test_plan_layout_write_is_bound_to_ops_admin(self, db_session: Session):
+        seed_identity(db_session)
+        permission = db_session.scalar(
+            select(Permission).where(Permission.code == "ops:plan_layout:write")
+        )
+        assert permission is not None
+        assert permission.scope == "tenant"
+        assert permission.category == "business"
+        assert permission.category_name == "业务管理"
+        role_codes = set(
+            db_session.scalars(
+                select(Role.code)
+                .join(RolePermission, RolePermission.role_id == Role.id)
+                .where(RolePermission.permission_id == permission.id)
+            ).all()
+        )
+        assert role_codes == {"ops-admin"}
+
     def test_existing_ops_admin_receives_newly_seeded_permissions(
         self, db_session: Session
     ):
