@@ -792,6 +792,7 @@ from app.domains.material.models import (  # noqa: E402, F401
     MaterialTag,
     MaterialTagGroup,
 )
+from app.domains.ops_plan_layouts.models import OpsPlanLayout  # noqa: E402, F401
 
 # Outbox model
 from app.domains.outbox.models import OutboxEvent  # noqa: E402, F401
