@@ -5,13 +5,14 @@ import { useIdentityStore } from "../../stores/identity";
 import { quantityRepository } from "../../quantity/quantityRepository";
 import { syncRecordRepository } from "../../quantity/syncRecordRepository";
 import type { QuantitySheetListItem, QuantitySyncRecord } from "../../quantity/quantity.types";
+import QuantityDetail from "../quantity/QuantityDetail.vue";
 import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const props = defineProps<{ projectId: string; projectCode: string }>();
 const router = useRouter();
 const identity = useIdentityStore();
 const canRead = computed(() => identity.hasPermission("quantity:read"));
-const canReadPrices = computed(() => identity.hasPermission("quantity:price:read"));
+const selectedSheetId = ref("");
 const activeTab = ref("sheets");
 watch(canRead, (allowed) => {
   if (!allowed) activeTab.value = "products";
@@ -25,8 +26,6 @@ const sheetsError = ref("");
 const recordsError = ref("");
 const error = computed(() => [recordsError.value, sheetsError.value].filter(Boolean).join("；"));
 const reloadKey = ref(0);
-const { currentPage: sheetPage, pageSize: sheetPageSize, total: sheetTotal, pagedItems: pagedSheets } =
-  useLocalPagination(sheets, [() => props.projectCode]);
 const { currentPage: recordPage, pageSize: recordPageSize, total: recordTotal, pagedItems: pagedRecords } =
   useLocalPagination(records, [() => props.projectCode]);
 
@@ -34,6 +33,7 @@ watch([() => props.projectCode, canRead, reloadKey], async ([code, allowed], _pr
   let stale = false;
   onCleanup(() => { stale = true; });
   sheets.value = [];
+  selectedSheetId.value = "";
   records.value = [];
   sheetsError.value = "";
   recordsError.value = "";
@@ -44,7 +44,10 @@ watch([() => props.projectCode, canRead, reloadKey], async ([code, allowed], _pr
   recordsLoading.value = true;
   await Promise.all([
     quantityRepository.listSheets({ keyword: code }).then((response) => {
-      if (!stale) sheets.value = response.items.filter((item) => item.project_code === code);
+      if (!stale) {
+        sheets.value = response.items.filter((item) => item.project_code === code);
+        selectedSheetId.value = sheets.value[0]?.id ?? "";
+      }
     }).catch(() => {
       if (!stale) sheetsError.value = "加载项目算量单失败";
     }).finally(() => {
@@ -70,10 +73,6 @@ function formatTime(value?: string | null) {
   }).format(date).replace(/\//g, "-");
 }
 
-function amount(sheet: QuantitySheetListItem) {
-  if (sheet.latest_operation_version_no == null) return "未生成版本";
-  return Number(sheet.total_amount) > 0 ? sheet.total_amount : "待计价";
-}
 </script>
 
 <template>
@@ -84,43 +83,17 @@ function amount(sheet: QuantitySheetListItem) {
     <el-tabs v-model="activeTab">
       <el-tab-pane v-if="canRead" label="算量单信息" name="sheets">
         <section data-section="project-quantity-sheets">
-          <el-table :data="pagedSheets" v-loading="sheetsLoading" class="data-table" row-key="id"
-            :empty-text="sheetsError ? '算量单加载失败，请重试' : '暂无该项目的算量单'">
-            <el-table-column prop="name" label="算量单名称" min-width="180" show-overflow-tooltip />
-            <el-table-column label="模型版本" width="120">
-              <template #default="{ row }">{{ row.latest_model_version_no == null ? '未生成' : `V${row.latest_model_version_no}` }}</template>
-            </el-table-column>
-            <el-table-column label="运营版本" width="120">
-              <template #default="{ row }">{{ row.latest_operation_version_no == null ? '未生成' : `V${row.latest_operation_version_no}` }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="100">
-              <template #default="{ row }">
-                <el-tag v-if="row.latest_operation_status" :type="row.latest_operation_status === 'published' ? 'success' : 'info'" size="small">
-                  {{ row.latest_operation_status === 'published' ? '已发布' : '草稿' }}
-                </el-tag>
-                <span v-else>未生成</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="物料匹配" min-width="140">
-              <template #default="{ row }">已匹配 {{ row.matched_part_count }}/{{ row.part_count }}</template>
-            </el-table-column>
-            <el-table-column v-if="canReadPrices" label="方案总价" min-width="130">
-              <template #default="{ row }">{{ amount(row) }}</template>
-            </el-table-column>
-            <el-table-column label="最近推送" min-width="160">
-              <template #default="{ row }">{{ formatTime(row.last_synced_at) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="100" fixed="right">
-              <template #default="{ row }">
-                <el-button link type="primary" size="small" data-action="project-sheet-detail"
-                  @click="router.push({ path: `/supply/quantities/${encodeURIComponent(row.id)}`, query: { from: 'project', projectId } })">详情</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <div v-if="sheetTotal" class="table-footer">
-            <el-pagination v-model:current-page="sheetPage" v-model:page-size="sheetPageSize"
-              :total="sheetTotal" :page-sizes="[10, 20, 50, 100]" layout="total, sizes, prev, pager, next" size="small" background />
-          </div>
+          <p v-if="sheetsLoading" class="muted">正在加载项目算量单…</p>
+          <template v-else-if="sheets.length">
+            <div v-if="sheets.length > 1" class="sheet-picker">
+              <label for="project-quantity-sheet">算量单</label>
+              <el-select id="project-quantity-sheet" v-model="selectedSheetId" aria-label="算量单">
+                <el-option v-for="sheet in sheets" :key="sheet.id" :label="sheet.name" :value="sheet.id" />
+              </el-select>
+            </div>
+            <QuantityDetail :key="selectedSheetId" :sheet-id="selectedSheetId" embedded />
+          </template>
+          <el-empty v-else :description="sheetsError ? '算量单加载失败，请重试' : '暂无该项目的算量单'" />
         </section>
       </el-tab-pane>
       <el-tab-pane v-if="canRead" label="同步信息" name="sync">
@@ -165,3 +138,13 @@ function amount(sheet: QuantitySheetListItem) {
     </el-tabs>
   </section>
 </template>
+
+<style scoped>
+.sheet-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-card);
+  margin-bottom: var(--spacing-card);
+}
+.sheet-picker .el-select { width: min(360px, 100%); }
+</style>

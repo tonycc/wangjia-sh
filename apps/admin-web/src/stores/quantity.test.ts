@@ -36,6 +36,7 @@ const detailWithPrices = {
   parts: [{
     id: "part-1", component_id: "component-1", code: "part", name: "地柜", quantity: "2",
     unit: "套", material_tag: "wood", unit_price: "99.00", subtotal: "198.00", price_list_name: "运营价目表",
+    project_product_id: "project-product-1", project_product_code: "ST-03", catalog_code: "P-001", product_name: "项目地柜",
   }],
   total_amount: "198.00",
 };
@@ -44,6 +45,19 @@ describe("quantity store", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+  });
+
+  it("ignores an earlier detail response after switching sheets", async () => {
+    let resolveOld!: (value: typeof detailWithPrices) => void;
+    vi.mocked(quantityRepository.getSheet).mockReturnValueOnce(new Promise((resolve) => { resolveOld = resolve; }));
+    const store = useQuantityStore();
+    const oldRequest = store.loadDetail("old", true);
+    vi.mocked(quantityRepository.getSheet).mockResolvedValueOnce({ ...detailWithPrices, id: "new" });
+    await store.loadDetail("new", true);
+    resolveOld(detailWithPrices);
+    await oldRequest;
+    expect(store.currentSheet?.id).toBe("new");
+    expect(store.detailLoading).toBe(false);
   });
 
   it("loads sheets through the repository with selected filters", async () => {
@@ -69,6 +83,9 @@ describe("quantity store", () => {
     expect(quantityRepository.getSheet).toHaveBeenCalledWith("quantity-sheet-001", undefined);
     expect(store.currentSheet?.parts[0].unit_price).toBeUndefined();
     expect(store.currentSheet?.total_amount).toBeUndefined();
+    expect(store.currentSheet?.parts[0]).toMatchObject({
+      project_product_id: "project-product-1", project_product_code: "ST-03", catalog_code: "P-001", product_name: "项目地柜",
+    });
   });
 
   it("loads detail for an explicit operation version", async () => {

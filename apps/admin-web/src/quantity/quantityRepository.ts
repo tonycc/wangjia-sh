@@ -21,7 +21,7 @@ export const quantityRepository: QuantityRepository = {
     return Promise.all(sheet.operation_versions.map(async (operation) => {
       const detail = await api.getQuantitySheet(sheetId, operation.id);
       const partCount = detail.parts.length;
-      const matched = detail.parts.filter((part) => part.mapped_sku_id).length;
+      const matched = detail.parts.filter((part) => part.project_product_id || part.mapped_sku_id).length;
       return {
         operation_version_id: operation.id,
         part_count: partCount,

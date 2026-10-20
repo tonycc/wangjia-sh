@@ -65,17 +65,22 @@ export const useQuantityStore = defineStore("quantity", () => {
     }
   }
 
+  let detailRequest = 0;
   async function loadDetail(sheetId: string, canReadPrices: boolean, operationVersionId?: string) {
+    const request = ++detailRequest;
+    currentSheet.value = null;
     detailLoading.value = true;
     error.value = "";
     try {
       const response = await quantityRepository.getSheet(sheetId, operationVersionId);
+      if (request !== detailRequest) return;
       currentSheet.value = canReadPrices ? response : stripPriceFields(response);
     } catch (reason) {
+      if (request !== detailRequest) return;
       currentSheet.value = null;
       error.value = reason instanceof Error ? reason.message : "加载算量详情失败";
     } finally {
-      detailLoading.value = false;
+      if (request === detailRequest) detailLoading.value = false;
     }
   }
 

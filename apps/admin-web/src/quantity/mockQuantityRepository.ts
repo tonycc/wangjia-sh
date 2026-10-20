@@ -57,7 +57,7 @@ const sampleSheets: QuantitySheetDetail[] = [
     parts: [
       { id: "part-tile", component_id: "component-living", face_id: "face-floor", code: "tile-living", name: "客厅地砖", quantity: "32.50", unit: "㎡", material_tag: "地砖-浅灰", mapped_sku_id: "sku-tile-gray", mapped_sku_name: "浅灰通体砖", unit_price: "128.00", subtotal: "4160.00", price_list_name: "2026 运营价目表", notes: "含损耗 5%" },
       { id: "part-paint", component_id: "component-living", face_id: "face-wall", code: "paint-living", name: "客厅墙面漆", quantity: "78.00", unit: "㎡", material_tag: "乳胶漆-暖白", notes: "待确认色号" },
-      { id: "part-table", component_id: "component-dining", code: "table-dining", name: "餐桌", quantity: "1", unit: "张", material_tag: "餐桌-橡木", mapped_sku_id: "sku-table-oak", mapped_sku_name: "橡木餐桌", unit_price: "2899.00", subtotal: "2899.00", price_list_name: "2026 运营价目表" },
+      { id: "part-table", component_id: "component-dining", code: "table-dining", name: "餐桌", quantity: "1", unit: "张", material_tag: "餐桌-橡木", project_product_id: "project-product-table", project_product_code: "DT-03", catalog_code: "P-TABLE-01", product_name: "橡木餐桌", mapped_sku_id: "sku-table-oak", mapped_sku_name: "橡木餐桌", unit_price: "2899.00", subtotal: "2899.00", price_list_name: "2026 运营价目表" },
     ],
     faces: [
       { id: "face-floor", component_id: "component-living", code: "living-floor", material_tag: "地砖-浅灰", area_m2: "30.95" },
@@ -570,7 +570,7 @@ function toListItem(
   const model = sheet.model_versions[0];
   const operation = sheet.operation_versions[0];
   const snapshots = operation ? snapshotsByOperation[operation.id] ?? {} : {};
-  const matchedPartCount = sheet.parts.filter((part) => snapshots[part.id]?.mapped_sku_id).length;
+  const matchedPartCount = sheet.parts.filter((part) => part.project_product_id || snapshots[part.id]?.mapped_sku_id).length;
   const partCount = sheet.parts.length;
   const meta = sheetListMeta[sheet.id] ?? { linked_design_name: null, last_synced_at: null, updated_at: null };
   return {
@@ -664,7 +664,7 @@ function computeProgress(
 ): OperationVersionProgress {
   const snapshots = snapshotsByOperation[operationVersionId] ?? {};
   const partCount = sheet.parts.length;
-  const matchedPartCount = sheet.parts.filter((part) => snapshots[part.id]?.mapped_sku_id).length;
+  const matchedPartCount = sheet.parts.filter((part) => part.project_product_id || snapshots[part.id]?.mapped_sku_id).length;
   return {
     operation_version_id: operationVersionId,
     part_count: partCount,

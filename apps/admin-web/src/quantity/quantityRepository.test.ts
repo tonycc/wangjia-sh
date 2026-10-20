@@ -22,10 +22,15 @@ describe("真实算量数据仓库", () => {
   });
   it("使用各运营版本的真实快照计算匹配进度", async () => {
     request.mockResolvedValueOnce({ operation_versions: [{ id: "v1" }, { id: "v2" }] })
-      .mockResolvedValueOnce({ parts: [{ mapped_sku_id: "sku" }, { mapped_sku_id: null }] })
+      .mockResolvedValueOnce({ parts: [
+        { project_product_id: "project-only", mapped_sku_id: null },
+        { project_product_id: "project-and-sku", mapped_sku_id: "sku-1" },
+        { mapped_sku_id: "sku-legacy" },
+        { project_product_id: null, mapped_sku_id: null },
+      ] })
       .mockResolvedValueOnce({ parts: [] });
     expect(await quantityRepository.listOperationVersionProgress("sheet")).toEqual([
-      { operation_version_id: "v1", part_count: 2, matched_part_count: 1, unmatched_part_count: 1, match_rate: 50 },
+      { operation_version_id: "v1", part_count: 4, matched_part_count: 3, unmatched_part_count: 1, match_rate: 75 },
       { operation_version_id: "v2", part_count: 0, matched_part_count: 0, unmatched_part_count: 0, match_rate: 0 },
     ]);
     expect(request).toHaveBeenCalledWith(expect.objectContaining({ query: { operation_version_id: "v1" } }));

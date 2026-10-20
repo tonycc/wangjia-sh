@@ -166,6 +166,10 @@ class QuantityPartResponse(BaseModel):
     quantity: Decimal
     unit: str
     material_tag: str
+    project_product_id: str | None = None
+    project_product_code: str | None = None
+    catalog_code: str | None = None
+    product_name: str | None = None
     mapped_sku_id: str | None = None
     mapped_sku_name: str | None = None
     notes: str | None = None

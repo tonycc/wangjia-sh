@@ -130,7 +130,7 @@ class PlatformBase(_AuditedBase):
 | `LAST_TENANT_ADMIN_REQUIRED` | 409 | 解绑后该 tenant 将没有任何 active tenant-admin(v3.0 委派规则,详 spec §4.3);仅持有 `platform:membership:manage` 的平台 subject 可强制操作 | identity (PUT memberships/.../roles, DELETE role) |
 | `LAST_PLATFORM_ADMIN_REQUIRED` | 409 | 撤销/禁用后将没有任何 active platform-admin | identity (platform role / user status update) |
 | `TENANT_CODE_EXISTS` | 409 | 租户 code 已存在 | identity (POST tenants) |
-| `IDENTITY_USER_EXISTS` | 409 | 邮箱或用户名已存在 | identity (POST users) |
+| `IDENTITY_USER_EXISTS` | 409 | 邮箱或手机号已存在 | identity (POST users) |
 | `MEMBERSHIP_EXISTS` | 409 | 用户已加入目标租户 | identity (POST memberships) |
 | `INVALID_ROLE_IDS` | 400 | role_ids 重复或请求格式无效 | identity (role binding) |
 | `INVALID_PERMISSIONS` | 400 | permissions 列表包含重复项或其他无效结构 | identity (role CRUD) |
@@ -176,8 +176,9 @@ class PlatformBase(_AuditedBase):
 ```python
 class IdentityUser(PlatformBase):
     __tablename__ = "identity_users"
-    email: Mapped[str] = mapped_column(String(255), nullable=False)
-    username: Mapped[str | None] = mapped_column(String(64), nullable=True)  # 可选
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)  # 遗留列，不再使用
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)  # argon2/bcrypt
     display_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")  # active|disabled|locked
@@ -188,9 +189,13 @@ class IdentityUser(PlatformBase):
 
     __table_args__ = (
         UniqueConstraint("email", name="uq_identity_users_email"),
+        UniqueConstraint("phone", name="uq_identity_users_phone"),
+        CheckConstraint("email IS NOT NULL OR phone IS NOT NULL", name="ck_identity_users_login_identifier"),
         Index("ix_identity_users_status", "status"),
     )
 ```
+
+邮箱和手机号至少保留一项，均可用于密码登录。旧 `username` 列仅保留遗留数据，不再用于建号、响应或登录；手机号单独建号后，回滚到邮箱必填版本前须先处理这些账号。
 
 #### 2.1.2 `tenants`(scope=platform)
 
@@ -531,7 +536,7 @@ audit 记录字段:
 **登录失败 / 匿名特例**(`subject_scope='anonymous'`):
 - `identity_user_id` 可为 null(账号不存在)或 best-effort 填入(账号存在但密码错误)
 - `tenant_id` / `membership_id` 必为 null
-- 必须记录:`client_id`、`X-Client` header、IP、尝试用户名(写入 `payload_diff.attempted_username`)
+- 应记录:`client_id`、`X-Client` header、IP 与登录账号的脱敏值；当前实现尚未写入尝试账号，不应将完整手机号写入审计载荷
 - 用于安全审计与暴力破解检测
 
 **C 端 audit 独立**(v3.0 预案,Phase 0 不实施):
@@ -546,7 +551,7 @@ audit 记录字段:
 **请求体**:
 ```json
 {
-  "username": "alice@example.com",  // 或 username
+  "account": "alice@example.com",  // 邮箱或手机号；旧请求键 username 仅作过渡兼容
   "password": "<plaintext-over-tls>",
   "client_id": "platform-admin-web|supply-web|su-plugin",
   "tenant_id": "<tenant_id>"  // optional;多 membership 时必传
@@ -644,7 +649,8 @@ audit 记录字段:
 ```json
 {
   "identity_user_id": "...",
-  "username": "...",
+  "email": "...",
+  "phone": null,
   "display_name": "...",
   "subject_scope": "tenant|platform",
   "tenant": {"id": "...", "name": "...", "code": "..."},  // tenant scope 时
@@ -719,7 +725,8 @@ audit 记录字段:
 - `GET /api/v1/identity/tenants`：`platform:tenant:manage`，列出租户及已启用模块。
 - `POST /api/v1/identity/tenants`：`platform:tenant:manage`，创建租户并设置初始 `supply` / `render` / `ops` 模块。
 - `PATCH /api/v1/identity/tenants/{tenant_id}`：`platform:tenant:manage`，更新名称、描述或 `active/suspended` 状态；状态变化 bump 全租户 membership permission_version。
-- `GET /api/v1/identity/users` / `POST /api/v1/identity/users` / `PATCH /api/v1/identity/users/{user_id}`：`platform:user:manage`，维护统一身份及启停状态。
+- `GET /api/v1/identity/users` / `POST /api/v1/identity/users` / `PATCH /api/v1/identity/users/{user_id}`：`platform:user:manage`，维护统一身份的邮箱、手机号、显示名称及启停状态；邮箱与手机号至少保留一项，显式传 `null` 可清空其中一项。
+- `POST /api/v1/identity/users/{user_id}/reset-password`：`platform:user:manage`，设置统一身份新密码并撤销该账号在平台和所有租户的会话及刷新令牌；允许处理跨租户或具有平台角色的账号。审计仅记录操作人与目标用户 ID，不记录密码。
 - `GET /api/v1/identity/permissions`：`platform:user:manage`，返回只读权限目录、可分配性以及系统/自定义角色引用情况。
 - `GET /api/v1/identity/platform-roles` / `PUT /api/v1/identity/users/{user_id}/platform-roles`：`platform:user:manage`，维护平台角色并 bump `platform_permission_version`；禁止移除或禁用最后一个 platform-admin。
 - `POST /api/v1/identity/tenants/{tenant_id}/memberships`：`platform:membership:manage`，为已有 identity user 创建 membership，可同时绑定首批 role；未传 role 时保持零权限。
@@ -843,8 +850,20 @@ audit 记录字段:
 #### `POST /api/v1/identity/tenants/{tenant_id}/users`
 
 **鉴权**:`require_permission('tenant:invite')`;URL `tenant_id` 必须等于 token `tenant_id`
-**请求**:`{ "email": "...", "username": "...", "display_name": "...", "password": "...", "role_ids": [...] }`;`username`、`display_name` 与 `role_ids` 可选
-**行为**:在同一事务内创建统一身份、当前租户 membership 并绑定初始 role;未传 role 时保持零权限。邮箱或用户名已存在返回 `409 IDENTITY_USER_EXISTS`,跨租户路径返回 `404 NOT_FOUND`。平台 bootstrap 已有统一身份到租户 membership 仍走 `POST /tenants/{tenant_id}/memberships`。
+**请求**:`{ "email": "...", "phone": null, "display_name": "...", "password": "...", "role_ids": [...] }`;`email` 与 `phone` 至少填写一项，`display_name` 与 `role_ids` 可选。
+**行为**:在同一事务内创建统一身份、当前租户 membership 并绑定初始 role;未传 role 时保持零权限。邮箱或手机号已存在返回 `409 IDENTITY_USER_EXISTS`,跨租户路径返回 `404 NOT_FOUND`。租户邀请已有账号可用邮箱或手机号，平台 bootstrap 已有统一身份到租户 membership 仍走 `POST /tenants/{tenant_id}/memberships`。
+
+#### `POST /api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/reset-password`
+
+**鉴权**：租户 subject 持有 `tenant:member:manage`，URL `tenant_id` 与 token 一致。
+**请求**：`{ "new_password": "..." }`，长度 8–255；生产环境经 TLS 传输，不进入审计载荷。
+**行为**：仅允许重置当前租户独有、没有平台角色的成员身份。更新密码哈希后撤销该账号所有会话与刷新令牌；审计记录操作人与目标用户 ID，不记录新密码。共享租户或平台角色账号返回 `403 GLOBAL_IDENTITY_PASSWORD_RESET_DENIED`，非当前租户成员返回 `404`。
+
+#### `PUT /api/v1/identity/tenants/{tenant_id}/memberships/{member_id}`
+
+**鉴权**：租户 subject 持有 `tenant:member:manage`，URL `tenant_id` 与 token 一致。
+**请求**：完整提交 `email`、`phone`、`display_name`、`role_ids`；邮箱和手机号至少保留一项，`display_name` 可为空。
+**行为**：在同一事务中更新统一身份资料及当前租户角色。共享租户或具有平台角色的账号可编辑当前租户角色，但资料有变化时返回 `403 GLOBAL_IDENTITY_PROFILE_EDIT_DENIED`；统一身份资料须由平台管理员处理。账号冲突返回 `409 IDENTITY_USER_EXISTS`，非当前租户成员返回 `404`。
 
 ### 2.8 入口选择 vs 租户选择 两步独立流程
 
@@ -1367,7 +1386,9 @@ interface MaterialStore {
 
 #### P1-ext(可选)
 - **p1-ext-01** ✅ 已实现:批量导入产品(Excel 模板上传),错误行返回详细位置(Excel 行号);成功率统计。管理端入口为产品管理「导入产品」;API:`POST .../products/import/preview`(上传解析预览)、`POST .../products/import`(确认导入,行级隔离);支持 .xls/.xlsx 与交标物料清单的类目分组行格式;导入后产品 `category_id` 为空,需在产品管理列表中通过「批量设置类目」(`POST .../products/batch-category`)维护一级/二级类目。
-- **p1-ext-02**:产品图片上传(`POST /api/v1/supply/materials/{sku_id}/media` + 品牌 Logo 上传);走预签名 URL,前端不直传 API;`materials_media_assets` 表完整投入使用
+- **产品单主图（2026-10-19）**：已补齐产品管理详情页上传/替换、产品列表缩略图及 SU 项目产品展示链路。`POST /api/v1/supply/materials/products/{product_id}/image` 接收 multipart `file`，沿用 `material:write`；仅接受 PNG/JPEG/WebP、最大 10 MiB，服务端解码校验并统一重编码 PNG。产品只存可空的 `primary_image_key`，使用通用业务对象存储的 `tenants/{tenant_id}/materials/products/{product_id}/images/` 前缀。替换仅更新引用，不删除旧对象，未上传的历史产品仍显示占位。
+- 产品列表/详情返回可选 `image_url`；项目产品列表返回可选 `primary_image_url`、`spec`、`unit`，保持 `project:read` 权限。规格/单位来自当前租户未删除且启用的 SKU，去重后用 ` / ` 汇总，不擅自选取首个 SKU；项目产品搜索同时覆盖规格、单位和标签。SU 材料搜索的 `primary_image_url` 使用同一产品主图。
+- **p1-ext-02 后续范围**：多图、排序、品牌 Logo、SKU 独立媒体和预签名直传仍待实施。当前单主图使用有体积上限的 API 上传以集中校验图片，不引入未落地的 `materials_media_assets` / `platform_file_objects` 通用媒体表。
 
 ### 3.7 P1 监控指标
 
@@ -1391,6 +1412,7 @@ interface MaterialStore {
 - 管理端：`/supply/quantities`，使用 `quantity:read/write/export/price:read` 权限；
 - 导出：`apps/api/app/workers/quantity_export_tasks.py` 生成含价或不含价 Excel/PDF；
 - 租户隔离、幂等、版本继承、价格脱敏和导出验收以智能算量 v2 规格与测试为准。
+- 算量明细读取和更新响应可选返回组件的 `project_product_id`、`project_product_code`、`catalog_code`、`product_name`；按所选模型解析同租户、同项目有效关联。列表和版本的匹配统计按有效项目产品或运营 SKU 任一存在计算，产品关联不自动生成 SKU/价格快照。现有数据直接可读，无需迁移或重新推送。
 
 ## 5. Phase 3 Analytics
 
@@ -1398,7 +1420,7 @@ Phase 3 尚未进入实施，当前不冻结 analytics 表、Outbox 事件、指
 
 ## 6. 对象存储
 
-当前智能算量导出复用 `app/core/storage.py`，对象 key 为 `tenants/{tenant_id}/exports/quantities/{export_id}.{xlsx|pdf}`。材料媒体上传仍属 P1-ext，未实施前不冻结路径或文件对象表。
+当前智能算量导出复用 `app/core/storage.py`，对象 key 为 `tenants/{tenant_id}/exports/quantities/{export_id}.{xlsx|pdf}`。产品单主图复用该业务存储，按租户及产品隔离对象 key，响应生成临时签名图片地址；不使用设计模型专用存储桶。多媒体文件对象表仍属后续 P1-ext，不从本次单主图实现推定已经落地。
 
 ## 7. Settings 配置
 

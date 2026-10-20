@@ -143,7 +143,7 @@ async function handleLogout() {
 }
 
 const username = computed(
-  () => identity.me?.display_name || identity.me?.username || "用户",
+  () => identity.me?.display_name || identity.me?.email || identity.me?.phone || "用户",
 );
 
 const userInitial = computed(() => username.value.charAt(0).toUpperCase());

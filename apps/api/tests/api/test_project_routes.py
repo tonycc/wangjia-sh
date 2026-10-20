@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -15,9 +15,12 @@ from app.domains.material.models import (
     MaterialCategory,
     MaterialProduct,
     MaterialProductTag,
+    MaterialSku,
     MaterialTag,
     MaterialTagGroup,
 )
+from app.domains.projects.models import ProjectProduct
+from app.domains.projects.service import ProjectService
 from app.main import app
 
 TENANT_ID = "project-test-tenant"
@@ -292,3 +295,137 @@ def test_project_product_code_is_unique_per_project(client: TestClient):
     )
     assert duplicate.status_code == 409
     assert duplicate.json()["detail"]["code"] == "PROJECT_PRODUCT_CODE_EXISTS"
+
+
+@pytest.fixture
+def project_db(client: TestClient):
+    sessions = app.dependency_overrides[get_db_session]()
+    try:
+        yield next(sessions)
+    finally:
+        sessions.close()
+
+
+def _project_with_products(client: TestClient) -> tuple[str, list[dict]]:
+    project = client.post("/api/v1/supply/projects", json={"name": "展示资料项目"}).json()
+    response = client.post(
+        f"/api/v1/supply/projects/{project['id']}/products/batch",
+        json={"items": [
+            {"product_id": "product-floor", "project_product_code": "ST-01"},
+            {"product_id": "product-wall", "project_product_code": "ST-02"},
+        ]},
+    )
+    assert response.status_code == 201
+    return project["id"], response.json()
+
+
+def _add_sku(session, code: str, spec: str | None, unit: str, **overrides):
+    values = {
+        "id": str(uuid4()), "tenant_id": TENANT_ID, "product_id": "product-floor",
+        "code": code, "name": code, "spec": spec, "unit": unit, "status": "active",
+    }
+    values.update(overrides)
+    session.add(MaterialSku(**values))
+
+
+def test_project_product_display_aggregates_active_skus_without_changing_identity(
+    client: TestClient, project_db,
+):
+    _add_sku(project_db, "SKU-01", " 1200 × 180 mm ", " box ")
+    _add_sku(project_db, "SKU-02", "1200 × 180 mm", "box")
+    _add_sku(project_db, "SKU-03", "900 × 150 mm", "m2")
+    _add_sku(project_db, "SKU-04", " ", " ")
+    project_db.commit()
+    project_id, mappings = _project_with_products(client)
+    floor = next(item for item in mappings if item["product_id"] == "product-floor")
+    assert floor["spec"] == "1200 × 180 mm / 900 × 150 mm"
+    assert floor["unit"] == "box / m2"
+    app.dependency_overrides[require_subject] = lambda: _make_subject(
+        permissions=["project:read"],
+    )
+    response = client.get(f"/api/v1/supply/projects/{project_id}/products")
+    assert response.status_code == 200
+    by_product = {item["product_id"]: item for item in response.json()}
+    assert by_product["product-floor"]["id"] == floor["id"]
+    assert by_product["product-floor"]["project_product_code"] == "ST-01"
+    assert by_product["product-floor"]["spec"] == floor["spec"]
+    assert by_product["product-floor"]["unit"] == floor["unit"]
+    assert by_product["product-floor"]["tag_names"] == ["木地板"]
+    assert by_product["product-wall"]["spec"] is None
+    assert by_product["product-wall"]["unit"] is None
+
+
+@pytest.mark.parametrize("keyword", ["1200", "m2", "木地板"])
+def test_project_product_search_includes_display_spec_unit_and_tags(
+    client: TestClient, project_db, keyword: str,
+):
+    _add_sku(project_db, "SKU-SEARCH", "1200 × 180 mm", "m2")
+    project_db.commit()
+    project_id, _ = _project_with_products(client)
+    response = client.get(
+        f"/api/v1/supply/projects/{project_id}/products", params={"keyword": keyword},
+    )
+    assert response.status_code == 200
+    assert [item["product_id"] for item in response.json()] == ["product-floor"]
+
+
+def test_project_product_display_and_search_exclude_unavailable_and_foreign_sku_data(
+    client: TestClient, project_db,
+):
+    _add_sku(project_db, "SKU-FOREIGN", "foreign-sku", "foreign-unit", tenant_id="other-tenant")
+    _add_sku(project_db, "SKU-INACTIVE", "inactive-sku", "inactive-unit", status="inactive")
+    _add_sku(project_db, "SKU-DELETED", "deleted-sku", "deleted-unit", deleted_at=datetime.now(UTC))
+    project_db.add(MaterialTag(
+        id="foreign-tag", tenant_id="other-tenant", group_id="tag-group-floor",
+        code="FOREIGN-TAG", name="foreign-tag-name",
+    ))
+    project_db.add(MaterialProductTag(
+        id=str(uuid4()), tenant_id=TENANT_ID, product_id="product-floor", tag_id="foreign-tag",
+    ))
+    project_db.commit()
+    project_id, mappings = _project_with_products(client)
+    floor = next(item for item in mappings if item["product_id"] == "product-floor")
+    assert floor["spec"] is None
+    assert floor["unit"] is None
+    assert floor["tag_names"] == ["木地板"]
+    for keyword in (
+        "foreign-sku", "foreign-unit", "inactive-sku", "inactive-unit",
+        "deleted-sku", "deleted-unit", "foreign-tag-name",
+    ):
+        response = client.get(
+            f"/api/v1/supply/projects/{project_id}/products", params={"keyword": keyword},
+        )
+        assert response.status_code == 200
+        assert response.json() == [], keyword
+
+
+def test_project_product_display_uses_one_sku_and_one_tag_query_for_the_list(
+    client: TestClient, project_db,
+):
+    project_id, _ = _project_with_products(client)
+    for index in range(8):
+        product_id = f"display-product-{index}"
+        project_db.add(MaterialProduct(
+            id=product_id, tenant_id=TENANT_ID, category_id="category-floor",
+            code=f"DISPLAY-{index}", name=f"展示产品 {index}",
+        ))
+        project_db.add(ProjectProduct(
+            id=f"display-mapping-{index}", tenant_id=TENANT_ID, project_id=project_id,
+            product_id=product_id,
+        ))
+        _add_sku(project_db, f"DISPLAY-SKU-{index}", "100 mm", "piece", product_id=product_id)
+    project_db.commit()
+    statements = []
+
+    def record_query(_connection, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement)
+
+    engine = project_db.get_bind()
+    event.listen(engine, "before_cursor_execute", record_query)
+    try:
+        result = ProjectService(project_db).list_project_products(TENANT_ID, project_id)
+    finally:
+        event.remove(engine, "before_cursor_execute", record_query)
+    assert len(result) == 10
+    assert sum("FROM materials_skus" in statement for statement in statements) == 1
+    assert sum("FROM materials_product_tags" in statement for statement in statements) == 1

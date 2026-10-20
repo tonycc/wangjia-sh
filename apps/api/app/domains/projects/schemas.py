@@ -51,6 +51,9 @@ class ProjectProductResponse(BaseModel):
     brand_name: str
     tag_names: list[str] = Field(default_factory=list)
     project_product_code: str
+    spec: str | None = None
+    unit: str | None = None
+    primary_image_url: str | None = None
     added_at: datetime
 
 

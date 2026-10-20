@@ -108,6 +108,24 @@ describe("mock quantity repository", () => {
       .toBe(2);
   });
 
+  it("keeps project product matching when an operation SKU is cleared", async () => {
+    const repository = createMockQuantityRepository();
+    await repository.updatePart("quantity-sheet-001", "operation-v2", "part-table", { sku_id: null });
+
+    const detail = await repository.getSheet("quantity-sheet-001", "operation-v2");
+    const part = detail.parts.find((item) => item.id === "part-table");
+    expect(part?.project_product_id).toBe("project-product-table");
+    expect(part?.project_product_code).toBe("DT-03");
+    expect(part?.product_name).toBe("橡木餐桌");
+    expect(part?.mapped_sku_id).toBeNull();
+    expect(part?.unit_price).toBeNull();
+    const progress = await repository.listOperationVersionProgress("quantity-sheet-001");
+    expect(progress.find((item) => item.operation_version_id === "operation-v2"))
+      .toMatchObject({ matched_part_count: 2, unmatched_part_count: 1, match_rate: 67 });
+    expect((await repository.listSheets()).items.find((item) => item.id === "quantity-sheet-001"))
+      .toMatchObject({ matched_part_count: 2, unmatched_part_count: 1, match_rate: 67 });
+  });
+
   it("publishes a draft operation version and rejects already published ones", async () => {
     const repository = createMockQuantityRepository();
     const published = await repository.publishOperationVersion("quantity-sheet-001", "operation-v2");

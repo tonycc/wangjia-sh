@@ -187,3 +187,19 @@ def test_new_model_inherits_mapping_and_compare_reports_changes():
         )
         assert comparison["changed"][0]["key"].endswith("cabinet-part-1:wood")
         assert "quantity" in comparison["changed"][0]["fields"]
+
+
+def test_operation_versions_sort_by_model_before_operation_number():
+    engine = create_engine("sqlite:///:memory:")
+    _AuditedBase.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine)
+    with Session() as db:
+        service = QuantityService(db)
+        first = service.ingest("tenant-op", _payload("sort-v1", "v1"))
+        old = service.get_initial_operation_version("tenant-op", first["model_version_id"])
+        old.version_no = 9
+        second = service.ingest("tenant-op", _payload("sort-v2", "v2"))
+        latest = service.get_initial_operation_version("tenant-op", second["model_version_id"])
+        db.flush()
+        versions = service.get_operation_versions("tenant-op", first["sheet_id"])
+        assert [version.id for version in versions] == [latest.id, old.id]

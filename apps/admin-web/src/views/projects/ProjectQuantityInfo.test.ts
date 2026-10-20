@@ -1,5 +1,5 @@
 import { mount, flushPromises } from "@vue/test-utils";
-import ElementPlus from "element-plus";
+import ElementPlus, { ElSelect } from "element-plus";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ProjectQuantityInfo from "./ProjectQuantityInfo.vue";
 
@@ -17,7 +17,7 @@ const sheet = (code: string) => ({ id: code, project_code: code, name: `算量-$
   matched_part_count: 1, part_count: 2 });
 const record = (code: string) => ({ id: `sync-${code}`, project_code: code,
   sheet_id: null, status: "failed", payload: { design_name: `同步-${code}` }, error_message: "模型数据错误" });
-const render = () => mount(ProjectQuantityInfo, { props: { projectCode: "P1", projectId: "project-1" }, global: { plugins: [ElementPlus] } });
+const render = () => mount(ProjectQuantityInfo, { props: { projectCode: "P1", projectId: "project-1" }, global: { plugins: [ElementPlus], stubs: { QuantityDetail: { name: "QuantityDetail", props: { sheetId: String, embedded: Boolean }, template: '<div data-test="inline-detail">算量-{{ sheetId }}</div>' } } } });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -40,8 +40,24 @@ describe("项目算量信息", () => {
     expect(wrapper.text()).not.toContain("123.45");
     await wrapper.get('[data-action="project-sync-detail"]').trigger("click");
     expect(mocks.push).toHaveBeenCalledWith({ path: "/supply/quantities/sync-records/sync-P1", query: { from: "project", projectId: "project-1" } });
-    await wrapper.get('[data-action="project-sheet-detail"]').trigger("click");
-    expect(mocks.push).toHaveBeenCalledWith({ path: "/supply/quantities/P1", query: { from: "project", projectId: "project-1" } });
+    expect(wrapper.getComponent({ name: "QuantityDetail" }).props()).toMatchObject({ sheetId: "P1", embedded: true });
+    expect(wrapper.find('[data-action="project-sheet-detail"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("多张算量单在页签内切换，空项目展示空态", async () => {
+    mocks.sheets.mockResolvedValueOnce({ items: [sheet("P1"), { ...sheet("P1"), id: "second", name: "第二张" }] });
+    const wrapper = render();
+    await flushPromises();
+    wrapper.findComponent(ElSelect).vm.$emit("update:modelValue", "second");
+    await flushPromises();
+    expect(wrapper.getComponent({ name: "QuantityDetail" }).props("sheetId")).toBe("second");
+    expect(mocks.push).not.toHaveBeenCalled();
+    mocks.sheets.mockResolvedValueOnce({ items: [] });
+    await wrapper.setProps({ projectCode: "empty" });
+    await flushPromises();
+    expect(wrapper.text()).toContain("暂无该项目的算量单");
+    expect(wrapper.find('[data-test="inline-detail"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -63,7 +79,7 @@ describe("项目算量信息", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("加载项目算量同步记录失败");
     expect(wrapper.text()).toContain("算量-P1");
-    expect(wrapper.text()).toContain("123.45");
+    expect(wrapper.find('[data-test="inline-detail"]').exists()).toBe(true);
     await wrapper.findAll("button").find((button) => button.text() === "重新加载")!.trigger("click");
     await flushPromises();
     expect(wrapper.text()).not.toContain("加载项目算量同步记录失败");

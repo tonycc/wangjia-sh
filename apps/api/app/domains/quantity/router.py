@@ -95,7 +95,7 @@ def _designer_account_for_subject(db_session: Session, subject: CurrentSubject) 
     user = db_session.get(IdentityUser, subject.identity_user_id)
     if user is None:
         return subject.identity_user_id
-    return user.username or user.email or subject.identity_user_id
+    return user.display_name or user.email or user.phone or subject.identity_user_id
 
 
 @router.post("/api/v1/su/quantities", status_code=status.HTTP_200_OK)
@@ -214,13 +214,20 @@ def list_quantity_sheets(
             if latest_operation
             else []
         )
+        component_products = (
+            service.get_model_project_product_mappings(
+                subject.tenant_id, latest_operation.model_version_id,
+            )
+            if latest_operation
+            else {}
+        )
         matched_part_count = 0
         if latest_operation:
             for part in parts:
                 snapshot = service.get_part_snapshot(
                     subject.tenant_id, latest_operation.id, part.id
                 )
-                if snapshot and snapshot.sku_id:
+                if part.component_id in component_products or (snapshot and snapshot.sku_id):
                     matched_part_count += 1
         part_count = len(parts)
         items.append(
@@ -332,6 +339,13 @@ def get_quantity_sheet(
         if active_operation
         else {}
     )
+    component_products = (
+        service.get_model_project_product_mappings(
+            subject.tenant_id, active_operation.model_version_id,
+        )
+        if active_operation
+        else {}
+    )
     parts = []
     for part in (
         service.get_model_parts(subject.tenant_id, active_operation.model_version_id)
@@ -356,6 +370,7 @@ def get_quantity_sheet(
                 material_tag=part.material_tag,
                 mapped_sku_id=snapshot.sku_id if snapshot else None,
                 mapped_sku_name=snapshot.sku_name if snapshot else None,
+                **component_products.get(part.component_id, {}),
                 notes=snapshot.notes if snapshot else None,
                 unit_price=snapshot.unit_price if snapshot and can_read_price else None,
                 subtotal=snapshot.subtotal if snapshot and can_read_price else None,
@@ -581,6 +596,9 @@ def update_quantity_part(
         component_names = service.get_model_component_names(
             subject.tenant_id, operation.model_version_id
         )
+        component_products = service.get_model_project_product_mappings(
+            subject.tenant_id, operation.model_version_id,
+        )
         db_session.commit()
         return QuantityPartResponse(
             id=selected.id,
@@ -594,6 +612,7 @@ def update_quantity_part(
             material_tag=selected.material_tag,
             mapped_sku_id=snapshot.sku_id,
             mapped_sku_name=snapshot.sku_name,
+            **component_products.get(selected.component_id, {}),
             notes=snapshot.notes,
         )
     except (StopIteration, ValueError) as error:

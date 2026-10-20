@@ -7,11 +7,13 @@ from sqlalchemy.orm import Session, aliased
 
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
+from app.domains.material.image_storage import ProductImageStorage
 from app.domains.material.models import (
     MaterialBrand,
     MaterialCategory,
     MaterialProduct,
     MaterialProductTag,
+    MaterialSku,
     MaterialTag,
 )
 from app.domains.projects.errors import (
@@ -62,6 +64,7 @@ class ProjectService:
     def __init__(self, db_session: Session) -> None:
         self.db_session = db_session
         self._audit = IdentityAuditService(db_session)
+        self._product_images = ProductImageStorage()
 
     # ------------------------------------------------------------------
     # Projects
@@ -218,12 +221,35 @@ class ProjectService:
                     MaterialProduct.name.ilike(pattern),
                     MaterialCategory.name.ilike(pattern),
                     MaterialBrand.name.ilike(pattern),
+                    select(MaterialSku.id).where(
+                        MaterialSku.product_id == MaterialProduct.id,
+                        MaterialSku.tenant_id == tenant_id,
+                        MaterialSku.deleted_at.is_(None),
+                        MaterialSku.status == "active",
+                        or_(MaterialSku.spec.ilike(pattern), MaterialSku.unit.ilike(pattern)),
+                    ).exists(),
+                    select(MaterialProductTag.id).join(
+                        MaterialTag, MaterialTag.id == MaterialProductTag.tag_id,
+                    ).where(
+                        MaterialProductTag.product_id == MaterialProduct.id,
+                        MaterialProductTag.tenant_id == tenant_id,
+                        MaterialProductTag.deleted_at.is_(None),
+                        MaterialTag.tenant_id == tenant_id,
+                        MaterialTag.deleted_at.is_(None),
+                        MaterialTag.name.ilike(pattern),
+                    ).exists(),
                 )
             )
         rows = self.db_session.execute(
             stmt.order_by(ProjectProduct.created_at.desc())
         ).all()
-        return [self._to_project_product_response(*row) for row in rows]
+        display_fields = self._project_product_display_fields(
+            tenant_id, [row[1].id for row in rows],
+        )
+        return [
+            self._to_project_product_response(*row, display_fields=display_fields[row[1].id])
+            for row in rows
+        ]
 
     def list_filter_options(
         self,
@@ -612,7 +638,13 @@ class ProjectService:
         product: MaterialProduct,
         category: MaterialCategory,
         brand: MaterialBrand | None,
+        *,
+        display_fields: dict | None = None,
     ) -> ProjectProductResponse:
+        if display_fields is None:
+            display_fields = self._project_product_display_fields(
+                product.tenant_id, [product.id],
+            )[product.id]
         return ProjectProductResponse(
             id=mapping.id,
             project_id=mapping.project_id,
@@ -621,10 +653,56 @@ class ProjectService:
             product_name=product.name,
             category_name=category.name,
             brand_name=brand.name if brand else "",
-            tag_names=self._get_tag_names(product.tenant_id, product.id),
+            tag_names=display_fields["tag_names"],
+            spec=display_fields["spec"],
+            unit=display_fields["unit"],
+            primary_image_url=self._product_images.url(
+                product.tenant_id, product.id, product.primary_image_key,
+            ),
             project_product_code=mapping.project_product_code,
             added_at=mapping.created_at,
         )
+
+    def _project_product_display_fields(
+        self, tenant_id: str, product_ids: list[str],
+    ) -> dict[str, dict]:
+        """批量汇总展示资料；项目关联仍指向产品，不替用户挑选某个 SKU。"""
+        fields = {product_id: {"spec": None, "unit": None, "tag_names": []}
+                  for product_id in product_ids}
+        if not product_ids:
+            return fields
+        sku_values: dict[str, dict[str, list[str]]] = {}
+        rows = self.db_session.execute(
+            select(MaterialSku.product_id, MaterialSku.spec, MaterialSku.unit).where(
+                MaterialSku.product_id.in_(product_ids),
+                MaterialSku.tenant_id == tenant_id,
+                MaterialSku.deleted_at.is_(None),
+                MaterialSku.status == "active",
+            ).order_by(MaterialSku.code, MaterialSku.id)
+        ).all()
+        for product_id, spec, unit in rows:
+            values = sku_values.setdefault(product_id, {"spec": [], "unit": []})
+            for key, raw in (("spec", spec), ("unit", unit)):
+                value = _clean(raw)
+                if value and value not in values[key]:
+                    values[key].append(value)
+        for product_id, values in sku_values.items():
+            fields[product_id]["spec"] = " / ".join(values["spec"]) or None
+            fields[product_id]["unit"] = " / ".join(values["unit"]) or None
+        tag_rows = self.db_session.execute(
+            select(MaterialProductTag.product_id, MaterialTag.name)
+            .join(MaterialTag, MaterialTag.id == MaterialProductTag.tag_id)
+            .where(
+                MaterialProductTag.product_id.in_(product_ids),
+                MaterialProductTag.tenant_id == tenant_id,
+                MaterialProductTag.deleted_at.is_(None),
+                MaterialTag.tenant_id == tenant_id,
+                MaterialTag.deleted_at.is_(None),
+            ).order_by(MaterialTag.sort_order, MaterialTag.name)
+        ).all()
+        for product_id, name in tag_rows:
+            fields[product_id]["tag_names"].append(name)
+        return fields
 
     def _to_catalog_item_response(
         self,

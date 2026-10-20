@@ -220,7 +220,7 @@ export async function apiDownload(path: string): Promise<Blob> {
 // Auth API
 // ---------------------------------------------------------------------------
 export interface LoginRequest {
-  username: string;
+  account: string;
   password: string;
   client_id: string;
   tenant_id?: string | null;
@@ -298,7 +298,8 @@ export interface MembershipInfo {
 
 export interface MeResponse {
   identity_user_id: string;
-  username: string | null;
+  email: string | null;
+  phone: string | null;
   display_name: string | null;
   subject_scope: string;
   tenant: TenantInfo | null;
@@ -447,10 +448,11 @@ export function deleteTenantRole(tenantId: string, roleId: string): Promise<void
 export interface MemberInfo {
   membership_id: string;
   identity_user_id: string;
-  username: string | null;
   display_name: string | null;
-  email: string;
+  email: string | null;
+  phone: string | null;
   status: string;
+  identity_status?: string | null;
   roles: string[];
   joined_at: string;
   last_login_at: string | null;
@@ -469,8 +471,8 @@ export function listTenantMembers(tenantId: string): Promise<MembershipsResponse
 }
 
 export interface CreateTenantUserInput {
-  email: string;
-  username?: string | null;
+  email?: string | null;
+  phone?: string | null;
   display_name?: string | null;
   password: string;
   role_ids: string[];
@@ -487,6 +489,17 @@ export function createTenantUser(
   });
 }
 
+export function inviteExistingUser(
+  tenantId: string,
+  body: { account: string; role_ids: string[] },
+): Promise<MemberInfo> {
+  return apiRequest<MemberInfo>({
+    body,
+    method: "POST",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/memberships/invite`,
+  });
+}
+
 export function setMemberRoles(
   tenantId: string, memberId: string, roleIds: string[],
 ): Promise<MemberInfo> {
@@ -494,6 +507,37 @@ export function setMemberRoles(
     body: { role_ids: roleIds },
     method: "PUT",
     path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/memberships/${encodeURIComponent(memberId)}/roles`,
+  });
+}
+
+export function updateTenantMember(
+  tenantId: string, memberId: string,
+  body: { email: string | null; phone: string | null; display_name: string | null; role_ids: string[] },
+): Promise<MemberInfo> {
+  return apiRequest<MemberInfo>({
+    body,
+    method: "PUT",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/memberships/${encodeURIComponent(memberId)}`,
+  });
+}
+
+export function resetTenantMemberPassword(
+  tenantId: string, memberId: string, newPassword: string,
+): Promise<void> {
+  return apiRequest<void>({
+    body: { new_password: newPassword },
+    method: "POST",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/memberships/${encodeURIComponent(memberId)}/reset-password`,
+  });
+}
+
+export function resetIdentityUserPassword(
+  userId: string, newPassword: string,
+): Promise<void> {
+  return apiRequest<void>({
+    body: { new_password: newPassword },
+    method: "POST",
+    path: `/api/v1/identity/users/${encodeURIComponent(userId)}/reset-password`,
   });
 }
 
@@ -539,8 +583,8 @@ export interface UserMembershipInfo {
 
 export interface IdentityUserInfo {
   id: string;
-  email: string;
-  username: string | null;
+  email: string | null;
+  phone: string | null;
   display_name: string | null;
   status: string;
   platform_roles: string[];
@@ -598,8 +642,8 @@ export function listIdentityUsers(): Promise<IdentityUserListResponse> {
 }
 
 export function createIdentityUser(body: {
-  email: string;
-  username?: string | null;
+  email?: string | null;
+  phone?: string | null;
   display_name?: string | null;
   password: string;
 }): Promise<IdentityUserInfo> {
@@ -608,7 +652,7 @@ export function createIdentityUser(body: {
 
 export function updateIdentityUser(
   userId: string,
-  body: { display_name?: string | null; status?: "active" | "disabled" },
+  body: { email?: string | null; phone?: string | null; display_name?: string | null; status?: "active" | "disabled" },
 ): Promise<IdentityUserInfo> {
   return apiRequest<IdentityUserInfo>({
     body,

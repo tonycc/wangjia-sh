@@ -31,6 +31,9 @@ const checks = [
       "createTenantUser",
       "listPermissionCatalog",
       "setMemberRoles",
+      "resetTenantMemberPassword",
+      "updateTenantMember",
+      "resetIdentityUserPassword",
       // getTenantModules: 延后至平台模块授权 UI（增量 3）落地时再纳入契约
       "/api/v1/auth/login",
       "/api/v1/identity/me",
@@ -90,7 +93,7 @@ const checks = [
   {
     file: "src/views/auth/Login.vue",
     required: [
-      "用户名",
+      "登录账号",
       "密码",
       "登录",
       "isSubmitting",
@@ -133,9 +136,11 @@ const checks = [
       "新增用户",
       "listTenantMembers",
       "createTenantUser",
-      "setMemberRoles",
+      "updateTenantMember",
       "data-table",
       "filter-panel",
+      "reset-user-password",
+      "submit-edit-user",
     ],
     forbidden: ["<table"],
   },
@@ -151,6 +156,10 @@ const checks = [
       'title: "产品管理"',
       'title: "权限目录"',
     ],
+  },
+  {
+    file: "src/views/platform/PlatformHome.vue",
+    required: ["platform-reset-user-password", "submit-platform-password-reset", "platform-edit-user"],
   },
   {
     file: "src/layouts/PlatformLayout.vue",
@@ -265,18 +274,7 @@ const checks = [
   },
   {
     file: "src/views/quantity/QuantityDetail.vue",
-    required: [
-      "方案总价",
-      "按组件查看",
-      "quantity-component-table",
-      "名称 / 材质",
-      "产品信息",
-      "算量标签",
-      "面积 (㎡)",
-      "件数",
-      "运营版本",
-      "version-tab",
-    ],
+    required: ["方案总价", "算量明细", "quantity-component-table", "组件名称", "算量项", "数量", "单位", "匹配产品", "version-select"],
     forbidden: ["PartTable", "ExportDialog", "VersionCompare", "复制运营版本", "查看差异"],
   },
   {
@@ -367,7 +365,7 @@ const checks = [
   },
   {
     file: "src/views/projects/ProjectQuantityInfo.vue",
-    required: ["同步信息", "算量单信息", "项目产品库", "<el-tabs", "data-action=\"project-sync-detail\"", "data-action=\"project-sheet-detail\"", "quantity:read", "quantity:price:read"],
+    required: ["同步信息", "算量单信息", "项目产品库", "<el-tabs", "data-action=\"project-sync-detail\"", "<QuantityDetail", "embedded", "quantity:read"],
     forbidden: ["<table"],
   },
   {

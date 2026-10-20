@@ -258,6 +258,76 @@ class QuantityService:
         ).all()
         return {component_id: name for component_id, name in rows}
 
+    def get_model_project_product_mappings(
+        self, tenant_id: str, model_version_id: str,
+    ) -> dict[str, dict[str, str | None]]:
+        """当前模型组件的有效项目产品；不创建运营 SKU 或价格快照。"""
+        rows = self.db_session.execute(
+            select(
+                QuantityComponent.id,
+                ProjectProduct.id.label("project_product_id"),
+                ProjectProduct.project_product_code,
+                MaterialProduct.code.label("catalog_code"),
+                MaterialProduct.name.label("product_name"),
+            )
+            .join(
+                QuantityModelVersion,
+                and_(
+                    QuantityModelVersion.id == QuantityComponent.model_version_id,
+                    QuantityModelVersion.tenant_id == tenant_id,
+                    QuantityModelVersion.deleted_at.is_(None),
+                ),
+            )
+            .join(
+                QuantitySheet,
+                and_(
+                    QuantitySheet.id == QuantityModelVersion.sheet_id,
+                    QuantitySheet.tenant_id == tenant_id,
+                    QuantitySheet.deleted_at.is_(None),
+                ),
+            )
+            .join(
+                ProjectProduct,
+                and_(
+                    ProjectProduct.id == QuantityComponent.project_product_id,
+                    ProjectProduct.tenant_id == tenant_id,
+                    ProjectProduct.deleted_at.is_(None),
+                ),
+            )
+            .join(
+                Project,
+                and_(
+                    Project.id == ProjectProduct.project_id,
+                    Project.tenant_id == tenant_id,
+                    Project.code == QuantitySheet.project_code,
+                    Project.deleted_at.is_(None),
+                ),
+            )
+            .join(
+                MaterialProduct,
+                and_(
+                    MaterialProduct.id == ProjectProduct.product_id,
+                    MaterialProduct.tenant_id == tenant_id,
+                    MaterialProduct.deleted_at.is_(None),
+                    MaterialProduct.status == "active",
+                ),
+            )
+            .where(
+                QuantityComponent.tenant_id == tenant_id,
+                QuantityComponent.model_version_id == model_version_id,
+                QuantityComponent.deleted_at.is_(None),
+            )
+        ).all()
+        return {
+            row.id: {
+                "project_product_id": row.project_product_id,
+                "project_product_code": row.project_product_code or None,
+                "catalog_code": row.catalog_code,
+                "product_name": row.product_name,
+            }
+            for row in rows
+        }
+
     def get_model_faces(self, tenant_id: str, model_version_id: str) -> list[QuantityFace]:
         return list(
             self.db_session.scalars(
@@ -1064,7 +1134,10 @@ class QuantityService:
                     QuantityOperationVersion.tenant_id == tenant_id,
                     QuantityModelVersion.sheet_id == sheet_id,
                 )
-                .order_by(QuantityOperationVersion.version_no.desc())
+                .order_by(
+                    QuantityModelVersion.version_no.desc(),
+                    QuantityOperationVersion.version_no.desc(),
+                )
             )
         )
 

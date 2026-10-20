@@ -33,6 +33,7 @@ describe("SupplyLayout", () => {
     const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus] } });
 
     expect(wrapper.text()).toContain("物料中心");
+    expect(wrapper.text()).toContain("户型布局");
     expect(wrapper.text()).not.toContain("材料管理");
   });
 
