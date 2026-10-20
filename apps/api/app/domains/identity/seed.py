@@ -354,7 +354,8 @@ def _seed_initial_admin(db_session: Session) -> None:
         return
 
     username = settings.admin_local_username
-    existing = db_session.scalar(select(IdentityUser).where(IdentityUser.username == username))
+    email = f"{username}@internal"
+    existing = db_session.scalar(select(IdentityUser).where(IdentityUser.email == email))
     if existing is not None:
         # Repair the platform-admin binding for an already-seeded admin
         _bind_platform_admin(db_session, existing.id)
@@ -362,8 +363,7 @@ def _seed_initial_admin(db_session: Session) -> None:
 
     user = IdentityUser(
         id=str(uuid4()),
-        email=f"{username}@internal",
-        username=username,
+        email=email,
         password_hash=hash_password(settings.admin_local_password),
         display_name=settings.admin_local_display_name,
         status="active",

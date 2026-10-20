@@ -1,7 +1,23 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, model_validator
+
+_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+_PHONE = r"^1[3-9]\d{9}$"
+
+
+class LoginIdentifiers(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str | None = Field(default=None, min_length=3, max_length=255, pattern=_EMAIL)
+    phone: str | None = Field(default=None, pattern=_PHONE)
+
+    @model_validator(mode="after")
+    def require_identifier(self):
+        if not self.email and not self.phone:
+            raise ValueError("邮箱和手机号至少填写一项")
+        return self
 
 
 class TenantInfo(BaseModel):
@@ -17,7 +33,8 @@ class MembershipInfo(BaseModel):
 
 class MeResponse(BaseModel):
     identity_user_id: str
-    username: str | None = None
+    email: str | None = None
+    phone: str | None = None
     display_name: str | None = None
     subject_scope: str
     tenant: TenantInfo | None = None
@@ -132,8 +149,8 @@ class UserMembershipInfo(BaseModel):
 
 class IdentityUserInfo(BaseModel):
     id: str
-    email: str
-    username: str | None = None
+    email: str | None = None
+    phone: str | None = None
     display_name: str | None = None
     status: str
     platform_roles: list[str] = Field(default_factory=list)
@@ -146,18 +163,14 @@ class IdentityUserListResponse(BaseModel):
     users: list[IdentityUserInfo]
 
 
-class CreateIdentityUserRequest(BaseModel):
-    email: str = Field(
-        min_length=3,
-        max_length=255,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    )
-    username: str | None = Field(default=None, min_length=1, max_length=64)
+class CreateIdentityUserRequest(LoginIdentifiers):
     display_name: str | None = Field(default=None, max_length=128)
     password: str = Field(min_length=8, max_length=255)
 
 
 class UpdateIdentityUserRequest(BaseModel):
+    email: str | None = Field(default=None, min_length=3, max_length=255, pattern=_EMAIL)
+    phone: str | None = Field(default=None, pattern=_PHONE)
     display_name: str | None = Field(default=None, max_length=128)
     status: Literal["active", "disabled"] | None = None
 
@@ -171,16 +184,25 @@ class CreateMembershipRequest(BaseModel):
     role_ids: list[str] = Field(default_factory=list)
 
 
-class CreateTenantUserRequest(BaseModel):
-    email: str = Field(
-        min_length=3,
-        max_length=255,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    )
-    username: str | None = Field(default=None, min_length=1, max_length=64)
+class CreateTenantUserRequest(LoginIdentifiers):
     display_name: str | None = Field(default=None, max_length=128)
     password: str = Field(min_length=8, max_length=255)
     role_ids: list[str] = Field(default_factory=list)
+
+
+class InviteExistingUserRequest(BaseModel):
+    account: str = Field(
+        min_length=3, max_length=255,
+        validation_alias=AliasChoices("account", "email"),
+    )
+    role_ids: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_account(self):
+        import re
+        if not re.fullmatch(_EMAIL, self.account) and not re.fullmatch(_PHONE, self.account):
+            raise ValueError("请输入有效的邮箱或手机号")
+        return self
 
 
 class RoleResponse(BaseModel):
@@ -215,10 +237,11 @@ class UpdateRoleRequest(BaseModel):
 class MemberInfo(BaseModel):
     membership_id: str
     identity_user_id: str
-    username: str | None = None
     display_name: str | None = None
-    email: str
+    email: str | None = None
+    phone: str | None = None
     status: str
+    identity_status: str | None = None
     roles: list[str] = Field(default_factory=list)
     joined_at: datetime
     last_login_at: datetime | None = None
@@ -231,3 +254,12 @@ class MembershipsResponse(BaseModel):
 
 class UpdateMemberRolesRequest(BaseModel):
     role_ids: list[str]
+
+
+class UpdateTenantMemberRequest(LoginIdentifiers):
+    display_name: str | None = Field(default=None, max_length=128)
+    role_ids: list[str]
+
+
+class ResetMemberPasswordRequest(BaseModel):
+    new_password: SecretStr = Field(min_length=8, max_length=255)

@@ -30,6 +30,7 @@ from app.domains.identity.identity_schemas import (
     CreateTenantUserRequest,
     IdentityUserInfo,
     IdentityUserListResponse,
+    InviteExistingUserRequest,
     MemberInfo,
     MembershipsResponse,
     MeResponse,
@@ -37,6 +38,7 @@ from app.domains.identity.identity_schemas import (
     ModuleAccessListResponse,
     PermissionCatalogResponse,
     PermissionListResponse,
+    ResetMemberPasswordRequest,
     RoleListResponse,
     SessionsResponse,
     TenantListResponse,
@@ -46,6 +48,7 @@ from app.domains.identity.identity_schemas import (
     UpdateModuleAccessRequest,
     UpdatePlatformUserRolesRequest,
     UpdateRoleRequest,
+    UpdateTenantMemberRequest,
     UpdateTenantRequest,
 )
 from app.domains.identity.identity_service import IdentityService
@@ -122,6 +125,32 @@ def _raise_identity_error(msg: str) -> None:
         raise HTTPException(
             status_code=409,
             detail={"code": msg, "message": msg},
+        )
+    if msg == "IDENTITY_USER_INACTIVE":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": msg, "message": msg},
+        )
+    if msg == "GLOBAL_IDENTITY_PASSWORD_RESET_DENIED":
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": msg,
+                "message": "该账号还属于其他租户或具有平台角色，请联系平台管理员重置密码。",
+            },
+        )
+    if msg == "GLOBAL_IDENTITY_PROFILE_EDIT_DENIED":
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": msg,
+                "message": "该账号还属于其他租户或具有平台角色，请联系平台管理员修改账号资料。",
+            },
+        )
+    if msg == "LOGIN_IDENTIFIER_REQUIRED":
+        raise HTTPException(
+            status_code=400,
+            detail={"code": msg, "message": "邮箱和手机号至少保留一项。"},
         )
     if msg.startswith("INVALID_MODULES"):
         raise HTTPException(
@@ -482,7 +511,7 @@ def create_identity_user(
     try:
         user = identity.create_identity_user(
             email=request.email,
-            username=request.username,
+            phone=request.phone,
             display_name=request.display_name,
             password_hash=hash_password(request.password),
         )
@@ -518,6 +547,10 @@ def update_identity_user(
             display_name=request.display_name,
             status=request.status,
             display_name_provided="display_name" in request.model_fields_set,
+            email=request.email,
+            phone=request.phone,
+            email_provided="email" in request.model_fields_set,
+            phone_provided="phone" in request.model_fields_set,
         )
         _record_subject_audit(
             audit,
@@ -528,6 +561,35 @@ def update_identity_user(
             payload_diff={"status": request.status} if request.status else None,
         )
         return user
+    except ValueError as exc:
+        _raise_identity_error(str(exc))
+
+
+@router.post(
+    "/api/v1/identity/users/{user_id}/reset-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def reset_identity_user_password(
+    user_id: str,
+    request: ResetMemberPasswordRequest,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_platform_permission("platform:user:manage")),
+    ],
+    identity: Annotated[IdentityService, Depends(get_identity_service)],
+    audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
+) -> None:
+    try:
+        identity.reset_identity_user_password(
+            user_id, hash_password(request.new_password.get_secret_value())
+        )
+        _record_subject_audit(
+            audit,
+            subject,
+            action="identity.user_password.reset",
+            target_type="identity_user",
+            target_id=user_id,
+        )
     except ValueError as exc:
         _raise_identity_error(str(exc))
 
@@ -900,7 +962,7 @@ def create_tenant_user(
         member = identity.create_tenant_user(
             tenant_id,
             email=request.email,
-            username=request.username,
+            phone=request.phone,
             display_name=request.display_name,
             password_hash=hash_password(request.password),
             role_ids=request.role_ids,
@@ -909,6 +971,39 @@ def create_tenant_user(
             audit,
             subject,
             action="identity.tenant_user.create",
+            target_type="tenant_membership",
+            target_id=member.membership_id,
+            payload_diff={"role_ids": request.role_ids},
+        )
+        return member
+    except ValueError as exc:
+        _raise_identity_error(str(exc))
+
+
+@router.post(
+    "/api/v1/identity/tenants/{tenant_id}/memberships/invite",
+    response_model=MemberInfo,
+    status_code=status.HTTP_201_CREATED,
+)
+def invite_existing_user(
+    tenant_id: str,
+    request: InviteExistingUserRequest,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("tenant:invite")),
+    ],
+    identity: Annotated[IdentityService, Depends(get_identity_service)],
+    audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
+) -> MemberInfo:
+    _require_same_tenant(subject, tenant_id)
+    try:
+        member = identity.invite_existing_user(
+            tenant_id, request.account, request.role_ids,
+        )
+        _record_subject_audit(
+            audit,
+            subject,
+            action="identity.membership.invite",
             target_type="tenant_membership",
             target_id=member.membership_id,
             payload_diff={"role_ids": request.role_ids},
@@ -953,6 +1048,39 @@ def create_tenant_membership(
 
 
 @router.put(
+    "/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}",
+    response_model=MemberInfo,
+)
+def update_tenant_member(
+    tenant_id: str,
+    member_id: str,
+    request: UpdateTenantMemberRequest,
+    subject: Annotated[CurrentSubject, Depends(require_permission("tenant:member:manage"))],
+    identity: Annotated[IdentityService, Depends(get_identity_service)],
+    audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
+) -> MemberInfo:
+    _require_same_tenant(subject, tenant_id)
+    try:
+        member = identity.update_tenant_member(
+            tenant_id, member_id,
+            email=request.email,
+            phone=request.phone,
+            display_name=request.display_name,
+            role_ids=request.role_ids,
+        )
+        _record_subject_audit(
+            audit, subject,
+            action="identity.member.update",
+            target_type="tenant_membership",
+            target_id=member.membership_id,
+            payload_diff={"role_ids": request.role_ids},
+        )
+        return member
+    except ValueError as exc:
+        _raise_identity_error(str(exc))
+
+
+@router.put(
     "/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/roles",
     response_model=MemberInfo,
 )
@@ -986,5 +1114,33 @@ def set_member_roles(
             payload_diff={"role_ids": request.role_ids},
         )
         return member
+    except ValueError as exc:
+        _raise_identity_error(str(exc))
+
+
+@router.post(
+    "/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/reset-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def reset_tenant_member_password(
+    tenant_id: str,
+    member_id: str,
+    request: ResetMemberPasswordRequest,
+    subject: Annotated[CurrentSubject, Depends(require_permission("tenant:member:manage"))],
+    identity: Annotated[IdentityService, Depends(get_identity_service)],
+    audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
+) -> None:
+    _require_same_tenant(subject, tenant_id)
+    try:
+        identity.reset_tenant_member_password(
+            tenant_id, member_id, hash_password(request.new_password.get_secret_value())
+        )
+        _record_subject_audit(
+            audit,
+            subject,
+            action="identity.member_password.reset",
+            target_type="identity_user",
+            target_id=member_id,
+        )
     except ValueError as exc:
         _raise_identity_error(str(exc))

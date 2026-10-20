@@ -10,6 +10,7 @@ import {
   listManagedTenants,
   listPlatformRoles,
   listTenantRoles,
+  resetIdentityUserPassword,
   setPlatformUserRoles,
   setMemberRoles,
   setTenantModule,
@@ -31,6 +32,7 @@ const MODULE_OPTIONS = [
 const identity = useIdentityStore();
 const loading = ref(false);
 const errorMsg = ref("");
+const successMsg = ref("");
 const tenants = ref<TenantManagementInfo[]>([]);
 const users = ref<IdentityUserInfo[]>([]);
 const platformRoles = ref<RoleItem[]>([]);
@@ -46,10 +48,21 @@ const tenantForm = ref({
 const userDialogVisible = ref(false);
 const userForm = ref({
   email: "",
-  username: "",
+  phone: "",
   display_name: "",
   password: "",
 });
+const editUserDialogVisible = ref(false);
+const editingUser = ref<IdentityUserInfo | null>(null);
+const editUserForm = ref({ email: "", phone: "", display_name: "" });
+const editUserError = ref("");
+const editUserSubmitting = ref(false);
+const resetDialogVisible = ref(false);
+const resettingUser = ref<IdentityUserInfo | null>(null);
+const resetPassword = ref("");
+const resetConfirmation = ref("");
+const resetFormError = ref("");
+const resetSubmitting = ref(false);
 
 const membershipDialogVisible = ref(false);
 const membershipTenant = ref<TenantManagementInfo | null>(null);
@@ -169,14 +182,23 @@ async function toggleModule(
 }
 
 function openUserDialog() {
-  userForm.value = { email: "", username: "", display_name: "", password: "" };
+  userForm.value = { email: "", phone: "", display_name: "", password: "" };
   userDialogVisible.value = true;
 }
 
 async function saveUser() {
   const email = userForm.value.email.trim();
-  if (!/^\S+@\S+\.\S+$/.test(email)) {
+  const phone = userForm.value.phone.trim();
+  if (!email && !phone) {
+    errorMsg.value = "邮箱和手机号至少填写一项";
+    return;
+  }
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) {
     errorMsg.value = "请输入有效的邮箱地址";
+    return;
+  }
+  if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+    errorMsg.value = "请输入有效的 11 位手机号";
     return;
   }
   if (userForm.value.password.length < 8) {
@@ -185,8 +207,8 @@ async function saveUser() {
   }
   try {
     await createIdentityUser({
-      email,
-      username: userForm.value.username.trim() || undefined,
+      email: email || null,
+      phone: phone || null,
       display_name: userForm.value.display_name.trim() || undefined,
       password: userForm.value.password,
     });
@@ -202,7 +224,7 @@ async function toggleUserStatus(user: IdentityUserInfo) {
   const action = nextStatus === "active" ? "启用" : "禁用";
   try {
     await ElMessageBox.confirm(
-      `确定要${action}用户「${user.display_name || user.username || user.email}」吗？`,
+      `确定要${action}用户「${user.display_name || user.email || user.phone}」吗？`,
       `${action}用户`,
       { confirmButtonText: action, cancelButtonText: "取消", type: "warning" },
     );
@@ -211,6 +233,93 @@ async function toggleUserStatus(user: IdentityUserInfo) {
   } catch (error) {
     if (error === "cancel" || error === "close") return;
     errorMsg.value = getErrorMessage(error, `${action}用户失败`);
+  }
+}
+
+function openEditUser(user: IdentityUserInfo) {
+  editingUser.value = user;
+  editUserForm.value = {
+    email: user.email || "",
+    phone: user.phone || "",
+    display_name: user.display_name || "",
+  };
+  editUserError.value = "";
+  editUserDialogVisible.value = true;
+}
+
+async function saveEditedUser() {
+  const user = editingUser.value;
+  if (!user || editUserSubmitting.value) return;
+  const email = editUserForm.value.email.trim();
+  const phone = editUserForm.value.phone.trim();
+  if (!email && !phone) {
+    editUserError.value = "邮箱和手机号至少填写一项";
+    return;
+  }
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) {
+    editUserError.value = "请输入有效的邮箱地址";
+    return;
+  }
+  if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+    editUserError.value = "请输入有效的 11 位手机号";
+    return;
+  }
+  editUserSubmitting.value = true;
+  editUserError.value = "";
+  try {
+    await updateIdentityUser(user.id, {
+      email: email || null,
+      phone: phone || null,
+      display_name: editUserForm.value.display_name.trim() || null,
+    });
+    editUserDialogVisible.value = false;
+    successMsg.value = `用户「${editUserForm.value.display_name.trim() || email || phone}」的信息已更新`;
+    await load();
+  } catch (error) {
+    const message = getErrorMessage(error, "用户资料更新失败");
+    editUserError.value = message.includes("IDENTITY_USER_EXISTS")
+      ? "邮箱或手机号已被其他账号使用。" : message;
+  } finally {
+    editUserSubmitting.value = false;
+  }
+}
+
+function openPasswordReset(user: IdentityUserInfo) {
+  resettingUser.value = user;
+  resetPassword.value = "";
+  resetConfirmation.value = "";
+  resetFormError.value = "";
+  resetDialogVisible.value = true;
+}
+
+function clearPasswordReset() {
+  resetPassword.value = "";
+  resetConfirmation.value = "";
+  resettingUser.value = null;
+}
+
+async function submitPasswordReset() {
+  const user = resettingUser.value;
+  if (!user || resetSubmitting.value) return;
+  if (resetPassword.value.length < 8) {
+    resetFormError.value = "新密码至少需要 8 个字符";
+    return;
+  }
+  if (resetPassword.value !== resetConfirmation.value) {
+    resetFormError.value = "两次输入的密码不一致";
+    return;
+  }
+  resetSubmitting.value = true;
+  resetFormError.value = "";
+  try {
+    await resetIdentityUserPassword(user.id, resetPassword.value);
+    resetDialogVisible.value = false;
+    successMsg.value = `用户「${user.display_name || user.email || user.phone}」的密码已重置，现有会话已退出`;
+    clearPasswordReset();
+  } catch (error) {
+    resetFormError.value = getErrorMessage(error, "密码重置失败");
+  } finally {
+    resetSubmitting.value = false;
   }
 }
 
@@ -322,6 +431,14 @@ onMounted(load);
         class="section-note"
         @close="errorMsg = ''"
       />
+      <el-alert
+        v-if="successMsg"
+        :title="successMsg"
+        type="success"
+        show-icon
+        class="section-note"
+        @close="successMsg = ''"
+      />
 
       <div class="metric-grid">
         <div class="metric-card">
@@ -402,10 +519,14 @@ onMounted(load);
           <el-button type="primary" @click="openUserDialog">新建用户</el-button>
         </div>
         <el-table :data="pagedUsers" border empty-text="暂无用户">
-          <el-table-column label="用户" min-width="210">
+          <el-table-column label="姓名" min-width="150" show-overflow-tooltip>
             <template #default="{ row }">
-              <div class="primary-text">{{ row.display_name || row.username || row.email }}</div>
-              <div class="secondary-text">{{ row.email }}</div>
+              <div class="primary-text">{{ row.display_name || "—" }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="登录账号" min-width="300" show-overflow-tooltip>
+            <template #default="{ row }">
+              {{ [row.email, row.phone].filter(Boolean).join(" / ") || "—" }}
             </template>
           </el-table-column>
           <el-table-column label="状态" width="85">
@@ -437,8 +558,9 @@ onMounted(load);
               <span v-if="row.memberships.length === 0" class="secondary-text">未加入租户</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="260" fixed="right">
+          <el-table-column label="操作" width="420" fixed="right">
             <template #default="{ row }">
+              <el-button size="small" text data-action="platform-edit-user" @click="openEditUser(row)">编辑资料</el-button>
               <el-button size="small" text @click="openPlatformRoleDialog(row)">平台角色</el-button>
               <el-button
                 v-if="row.memberships.length > 0"
@@ -448,6 +570,12 @@ onMounted(load);
               >
                 租户角色
               </el-button>
+              <el-button
+                size="small"
+                text
+                data-action="platform-reset-user-password"
+                @click="openPasswordReset(row)"
+              >重置密码</el-button>
               <el-button
                 size="small"
                 text
@@ -498,8 +626,8 @@ onMounted(load);
 
     <el-dialog v-model="userDialogVisible" title="新建 IAM 用户" width="520px">
       <el-form label-position="top">
-        <el-form-item label="邮箱"><el-input v-model="userForm.email" /></el-form-item>
-        <el-form-item label="用户名（选填）"><el-input v-model="userForm.username" /></el-form-item>
+        <el-form-item label="邮箱（与手机号至少填写一项）"><el-input v-model="userForm.email" /></el-form-item>
+        <el-form-item label="手机号（与邮箱至少填写一项）"><el-input v-model="userForm.phone" maxlength="11" /></el-form-item>
         <el-form-item label="显示名称（选填）"><el-input v-model="userForm.display_name" /></el-form-item>
         <el-form-item label="初始密码（至少 8 位）">
           <el-input v-model="userForm.password" type="password" show-password />
@@ -511,6 +639,26 @@ onMounted(load);
       </template>
     </el-dialog>
 
+    <el-dialog v-model="editUserDialogVisible" title="编辑用户资料" width="520px">
+      <el-alert v-if="editUserError" :title="editUserError" type="error" :closable="false" show-icon class="form-error" />
+      <el-form label-position="top" @submit.prevent="saveEditedUser">
+        <el-form-item label="显示名称">
+          <el-input v-model="editUserForm.display_name" data-action="platform-edit-display-name" maxlength="128" />
+        </el-form-item>
+        <el-form-item label="邮箱（与手机号至少填写一项）">
+          <el-input v-model="editUserForm.email" data-action="platform-edit-email" maxlength="255" />
+        </el-form-item>
+        <el-form-item label="手机号（与邮箱至少填写一项）">
+          <el-input v-model="editUserForm.phone" data-action="platform-edit-phone" maxlength="11" />
+        </el-form-item>
+      </el-form>
+      <p class="dialog-hint">修改邮箱或手机号会改变该用户在所有租户的登录账号。</p>
+      <template #footer>
+        <el-button :disabled="editUserSubmitting" @click="editUserDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editUserSubmitting" data-action="submit-platform-edit-user" @click="saveEditedUser">保存</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="membershipDialogVisible" title="添加租户成员" width="520px">
       <p class="dialog-hint">目标租户：{{ membershipTenant?.name }}</p>
       <el-form label-position="top">
@@ -519,7 +667,7 @@ onMounted(load);
             <el-option
               v-for="user in availableMembershipUsers"
               :key="user.id"
-              :label="user.display_name || user.username || user.email"
+              :label="user.display_name || user.email || user.phone || user.id"
               :value="user.id"
             />
           </el-select>
@@ -583,6 +731,58 @@ onMounted(load);
       <template #footer>
         <el-button @click="memberRoleDialogVisible = false">取消</el-button>
         <el-button type="primary" @click="saveExistingMemberRoles">保存</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog
+      v-model="resetDialogVisible"
+      title="重置用户密码"
+      width="500px"
+      @closed="clearPasswordReset"
+    >
+      <el-alert
+        v-if="resetFormError"
+        :title="resetFormError"
+        type="error"
+        :closable="false"
+        show-icon
+        class="form-error"
+      />
+      <p v-if="resettingUser" class="dialog-hint">
+        为 <strong>{{ resettingUser.display_name || resettingUser.email || resettingUser.phone }}</strong>
+        设置新密码。成功后该账号在所有租户及平台的会话将退出；请通过安全渠道告知用户新密码。
+      </p>
+      <el-form label-position="top" @submit.prevent="submitPasswordReset">
+        <el-form-item label="新密码" required>
+          <el-input
+            v-model="resetPassword"
+            data-action="platform-reset-password-input"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            placeholder="至少 8 个字符"
+            maxlength="255"
+          />
+        </el-form-item>
+        <el-form-item label="确认新密码" required>
+          <el-input
+            v-model="resetConfirmation"
+            data-action="platform-reset-password-confirmation"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            placeholder="再次输入新密码"
+            maxlength="255"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="resetSubmitting" @click="resetDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="resetSubmitting"
+          data-action="submit-platform-password-reset"
+          @click="submitPasswordReset"
+        >确认重置</el-button>
       </template>
     </el-dialog>
   </div>

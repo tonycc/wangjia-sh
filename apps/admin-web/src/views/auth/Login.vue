@@ -10,7 +10,7 @@ const route = useRoute();
 const auth = useAuthStore();
 const identity = useIdentityStore();
 
-const form = ref<{ username: string; password: string }>({ username: "", password: "" });
+const form = ref<{ account: string; password: string }>({ account: "", password: "" });
 const isSubmitting = ref(false);
 const errorMessage = ref("");
 // client_id is bound to the route (entry), not a user-editable query param.
@@ -18,7 +18,7 @@ const clientId = computed(() => (route.meta.clientId as string) || "supply-web")
 const entrySubtitle = computed(() => (route.meta.loginSubtitle as string) || "AI 装修渲染平台");
 
 const rules = {
-  username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
+  account: [{ required: true, message: "请输入邮箱或手机号", trigger: "blur" }],
   password: [{ required: true, message: "请输入密码", trigger: "blur" }],
 };
 
@@ -27,7 +27,7 @@ async function submit() {
   isSubmitting.value = true;
   try {
     const req: LoginRequest = {
-      username: form.value.username,
+      account: form.value.account.trim(),
       password: form.value.password,
       client_id: clientId.value,
     };
@@ -44,7 +44,7 @@ async function submit() {
   } catch (err) {
     const msg = getErrorMessage(err, "登录失败");
     if (msg.includes("TENANT_SELECTION_REQUIRED")) {
-      sessionStorage.setItem("login-username", form.value.username);
+      sessionStorage.setItem("login-account", form.value.account.trim());
       sessionStorage.setItem("login-password", form.value.password);
       router.replace({ name: "tenant-select" });
       return;
@@ -78,8 +78,8 @@ function getSafeRedirect(): string | null {
         label-position="top"
         @submit.prevent="submit"
       >
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" placeholder="邮箱或用户名" />
+        <el-form-item label="登录账号" prop="account">
+          <el-input v-model="form.account" placeholder="邮箱或手机号" autocomplete="username" />
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input

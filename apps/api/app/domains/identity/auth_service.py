@@ -74,7 +74,7 @@ class AuthService:
         if client is None:
             raise AuthError("WRONG_CLIENT", "Unknown or disabled client", 403)
 
-        user = self._find_user(request.username)
+        user = self._find_user(request.account)
         if user is None or not verify_password(request.password, user.password_hash):
             raise AuthError("AUTH_INVALID", "Invalid credentials", 401)
 
@@ -252,13 +252,13 @@ class AuthService:
     # ------------------------------------------------------------------
     # helpers
     # ------------------------------------------------------------------
-    def _find_user(self, username: str) -> IdentityUser | None:
+    def _find_user(self, account: str) -> IdentityUser | None:
         return self.db.scalar(
             select(IdentityUser).where(
-                IdentityUser.email == username
+                IdentityUser.email == account
             )
         ) or self.db.scalar(
-            select(IdentityUser).where(IdentityUser.username == username)
+            select(IdentityUser).where(IdentityUser.phone == account)
         )
 
     def _get_enabled_client(self, client_id: str) -> AppClient | None:

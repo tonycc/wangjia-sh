@@ -10,7 +10,7 @@ const auth = useAuthStore();
 const identity = useIdentityStore();
 
 const username = computed(
-  () => identity.me?.display_name || identity.me?.username || "平台管理员",
+  () => identity.me?.display_name || identity.me?.email || identity.me?.phone || "平台管理员",
 );
 
 async function logout() {

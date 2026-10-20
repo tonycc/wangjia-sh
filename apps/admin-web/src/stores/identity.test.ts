@@ -17,7 +17,8 @@ import { useIdentityStore } from "./identity";
 
 const currentIdentity: MeResponse = {
   identity_user_id: "new-user",
-  username: "new-user",
+  email: "new-user@example.com",
+  phone: null,
   display_name: "新用户",
   subject_scope: "tenant",
   tenant: { id: "tenant-1", name: "默认租户", code: "default" },

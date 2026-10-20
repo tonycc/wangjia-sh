@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -20,7 +21,8 @@ from app.domains.identity.base import PlatformBase, now_utc
 class IdentityUser(PlatformBase):
     __tablename__ = "identity_users"
 
-    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     display_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -30,7 +32,12 @@ class IdentityUser(PlatformBase):
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
 
     __table_args__ = (
+        CheckConstraint(
+            "email IS NOT NULL OR phone IS NOT NULL",
+            name="ck_identity_users_login_identifier",
+        ),
         UniqueConstraint("email", name="uq_identity_users_email"),
+        UniqueConstraint("phone", name="uq_identity_users_phone"),
         Index(
             "uq_identity_users_username",
             "username",

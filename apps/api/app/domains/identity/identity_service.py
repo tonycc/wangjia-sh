@@ -140,16 +140,16 @@ class IdentityService:
     def create_identity_user(
         self,
         *,
-        email: str,
-        username: str | None,
+        email: str | None,
+        phone: str | None,
         display_name: str | None,
         password_hash: str,
     ) -> IdentityUserInfo:
         existing = self.db.scalar(
             select(IdentityUser).where(
                 or_(
-                    IdentityUser.email == email,
-                    IdentityUser.username == username if username else False,
+                    IdentityUser.email == email if email else False,
+                    IdentityUser.phone == phone if phone else False,
                 )
             )
         )
@@ -158,7 +158,7 @@ class IdentityService:
         user = IdentityUser(
             id=str(uuid4()),
             email=email,
-            username=username,
+            phone=phone,
             display_name=display_name,
             password_hash=password_hash,
             status="active",
@@ -174,6 +174,10 @@ class IdentityService:
         display_name: str | None,
         status: str | None,
         display_name_provided: bool = False,
+        email: str | None = None,
+        phone: str | None = None,
+        email_provided: bool = False,
+        phone_provided: bool = False,
     ) -> IdentityUserInfo:
         user = self.db.scalar(
             select(IdentityUser).where(
@@ -183,11 +187,31 @@ class IdentityService:
         )
         if user is None:
             raise ValueError("User not found")
+        next_email = email if email_provided else user.email
+        next_phone = phone if phone_provided else user.phone
+        if not next_email and not next_phone:
+            raise ValueError("LOGIN_IDENTIFIER_REQUIRED")
+        if next_email != user.email or next_phone != user.phone:
+            existing = self.db.scalar(
+                select(IdentityUser.id).where(
+                    IdentityUser.id != user_id,
+                    or_(
+                        IdentityUser.email == next_email if next_email else False,
+                        IdentityUser.phone == next_phone if next_phone else False,
+                    ),
+                ).limit(1)
+            )
+            if existing is not None:
+                raise ValueError("IDENTITY_USER_EXISTS")
+            user.email = next_email
+            user.phone = next_phone
         if display_name_provided or display_name is not None:
             user.display_name = display_name
         if status is not None and status != user.status:
             if status != "active" and self._is_last_platform_admin(user.id):
                 raise ValueError("LAST_PLATFORM_ADMIN_REQUIRED")
+            if status != "active" and self._is_last_tenant_admin(user.id):
+                raise ValueError("LAST_TENANT_ADMIN_REQUIRED")
             user.status = status
             user.platform_permission_version += 1
             self.db.execute(
@@ -313,19 +337,166 @@ class IdentityService:
         self,
         tenant_id: str,
         *,
-        email: str,
-        username: str | None,
+        email: str | None,
+        phone: str | None,
         display_name: str | None,
         password_hash: str,
         role_ids: list[str],
     ) -> MemberInfo:
         user = self.create_identity_user(
             email=email,
-            username=username,
+            phone=phone,
             display_name=display_name,
             password_hash=password_hash,
         )
         return self.create_membership(tenant_id, user.id, role_ids)
+
+    def invite_existing_user(
+        self, tenant_id: str, account: str, role_ids: list[str]
+    ) -> MemberInfo:
+        user = self.db.scalar(
+            select(IdentityUser).where(
+                or_(IdentityUser.email == account, IdentityUser.phone == account),
+                IdentityUser.deleted_at.is_(None),
+            )
+        )
+        if user is None:
+            raise ValueError("User not found")
+        if user.status != "active":
+            raise ValueError("IDENTITY_USER_INACTIVE")
+        return self.create_membership(tenant_id, user.id, role_ids)
+
+    def reset_tenant_member_password(
+        self, tenant_id: str, member_id: str, password_hash: str
+    ) -> None:
+        membership = self.db.scalar(
+            select(TenantMembership).where(
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.identity_user_id == member_id,
+                TenantMembership.deleted_at.is_(None),
+            )
+        )
+        user = self.db.get(IdentityUser, member_id)
+        if membership is None or user is None or user.deleted_at is not None:
+            raise ValueError("Member not found")
+
+        other_tenant = self.db.scalar(
+            select(TenantMembership.id).where(
+                TenantMembership.identity_user_id == member_id,
+                TenantMembership.tenant_id != tenant_id,
+                TenantMembership.deleted_at.is_(None),
+            ).limit(1)
+        )
+        platform_role = self.db.scalar(
+            select(PlatformUserRole.id).where(
+                PlatformUserRole.identity_user_id == member_id,
+                PlatformUserRole.deleted_at.is_(None),
+            ).limit(1)
+        )
+        if other_tenant is not None or platform_role is not None:
+            raise ValueError("GLOBAL_IDENTITY_PASSWORD_RESET_DENIED")
+
+        self._replace_password_and_revoke_sessions(user, password_hash)
+
+    def update_tenant_member(
+        self, tenant_id: str, member_id: str, *,
+        email: str | None, phone: str | None, display_name: str | None,
+        role_ids: list[str],
+    ) -> MemberInfo:
+        membership = self.db.scalar(
+            select(TenantMembership).where(
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.identity_user_id == member_id,
+                TenantMembership.deleted_at.is_(None),
+            )
+        )
+        user = self.db.get(IdentityUser, member_id)
+        if membership is None or user is None or user.deleted_at is not None:
+            raise ValueError("Member not found")
+
+        profile_changed = (
+            email != user.email or phone != user.phone or display_name != user.display_name
+        )
+        if profile_changed:
+            other_tenant = self.db.scalar(
+                select(TenantMembership.id).where(
+                    TenantMembership.identity_user_id == member_id,
+                    TenantMembership.tenant_id != tenant_id,
+                    TenantMembership.deleted_at.is_(None),
+                ).limit(1)
+            )
+            platform_role = self.db.scalar(
+                select(PlatformUserRole.id).where(
+                    PlatformUserRole.identity_user_id == member_id,
+                    PlatformUserRole.deleted_at.is_(None),
+                ).limit(1)
+            )
+            if other_tenant is not None or platform_role is not None:
+                raise ValueError("GLOBAL_IDENTITY_PROFILE_EDIT_DENIED")
+            existing = self.db.scalar(
+                select(IdentityUser.id).where(
+                    IdentityUser.id != member_id,
+                    or_(
+                        IdentityUser.email == email if email else False,
+                        IdentityUser.phone == phone if phone else False,
+                    ),
+                ).limit(1)
+            )
+            if existing is not None:
+                raise ValueError("IDENTITY_USER_EXISTS")
+            user.email = email
+            user.phone = phone
+            user.display_name = display_name
+
+        current_role_ids = self.db.scalars(
+            select(TenantMembershipRole.role_id).where(
+                TenantMembershipRole.membership_id == membership.id,
+                TenantMembershipRole.deleted_at.is_(None),
+            )
+        ).all()
+        if len(role_ids) == len(current_role_ids) and set(role_ids) == set(current_role_ids):
+            self.db.flush()
+            roles = self.db.scalars(
+                select(Role).where(Role.id.in_(current_role_ids), Role.deleted_at.is_(None))
+            ).all()
+            return MemberInfo(
+                membership_id=membership.id,
+                identity_user_id=user.id,
+                phone=user.phone,
+                display_name=user.display_name,
+                email=user.email,
+                status=membership.status,
+                identity_status=user.status,
+                roles=[role.code for role in roles],
+                joined_at=membership.joined_at,
+                last_login_at=user.last_login_at,
+                mfa_enabled=user.mfa_enabled,
+            )
+        return self.set_member_roles(tenant_id, member_id, role_ids)
+
+    def reset_identity_user_password(self, user_id: str, password_hash: str) -> None:
+        user = self.db.get(IdentityUser, user_id)
+        if user is None or user.deleted_at is not None:
+            raise ValueError("User not found")
+        self._replace_password_and_revoke_sessions(user, password_hash)
+
+    def _replace_password_and_revoke_sessions(
+        self, user: IdentityUser, password_hash: str
+    ) -> None:
+        now = datetime.now(UTC)
+        user.password_hash = password_hash
+        session_ids = select(UserSession.id).where(UserSession.identity_user_id == user.id)
+        self.db.execute(
+            update(UserSession)
+            .where(UserSession.identity_user_id == user.id, UserSession.revoked_at.is_(None))
+            .values(revoked_at=now, revoked_reason="password_reset")
+        )
+        self.db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.session_id.in_(session_ids), RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        self.db.flush()
 
     def list_assignable_permissions(self) -> list[PermissionInfo]:
         permissions = self.db.scalars(
@@ -446,7 +617,8 @@ class IdentityService:
 
         return MeResponse(
             identity_user_id=user.id,
-            username=user.username,
+            email=user.email,
+            phone=user.phone,
             display_name=user.display_name,
             subject_scope="platform" if tenant_id is None else "tenant",
             tenant=tenant,
@@ -782,10 +954,11 @@ class IdentityService:
                 MemberInfo(
                     membership_id=m.id,
                     identity_user_id=user.id,
-                    username=user.username,
+                    phone=user.phone,
                     display_name=user.display_name,
                     email=user.email,
                     status=m.status,
+                    identity_status=user.status,
                     roles=[r.code for r in resolved_roles],
                     joined_at=m.joined_at,
                     last_login_at=user.last_login_at,
@@ -896,10 +1069,11 @@ class IdentityService:
         return MemberInfo(
             membership_id=membership.id,
             identity_user_id=membership.identity_user_id,
-            username=user.username if user else None,
+            phone=user.phone if user else None,
             display_name=user.display_name if user else None,
-            email=user.email if user else "",
+            email=user.email if user else None,
             status=membership.status,
+            identity_status=user.status if user else "disabled",
             roles=[r.code for r in roles],
             joined_at=membership.joined_at,
             last_login_at=user.last_login_at if user else None,
@@ -1025,6 +1199,52 @@ class IdentityService:
         )
         return (other_admin_count or 0) == 0
 
+    def _is_last_tenant_admin(self, user_id: str) -> bool:
+        admin_tenant_ids = self.db.scalars(
+            select(TenantMembership.tenant_id)
+            .join(TenantMembershipRole, TenantMembershipRole.membership_id == TenantMembership.id)
+            .join(Role, Role.id == TenantMembershipRole.role_id)
+            .where(
+                TenantMembership.identity_user_id == user_id,
+                TenantMembership.status == "active",
+                TenantMembership.deleted_at.is_(None),
+                TenantMembershipRole.deleted_at.is_(None),
+                Role.code == "tenant-admin",
+                Role.scope == "tenant",
+                Role.tenant_id.is_(None),
+                Role.is_system.is_(True),
+                Role.deleted_at.is_(None),
+            )
+        ).all()
+        for tenant_id in set(admin_tenant_ids):
+            other_admin_count = self.db.scalar(
+                select(func.count(func.distinct(TenantMembership.identity_user_id)))
+                .select_from(TenantMembership)
+                .join(IdentityUser, IdentityUser.id == TenantMembership.identity_user_id)
+                .join(
+                    TenantMembershipRole,
+                    TenantMembershipRole.membership_id == TenantMembership.id,
+                )
+                .join(Role, Role.id == TenantMembershipRole.role_id)
+                .where(
+                    TenantMembership.tenant_id == tenant_id,
+                    TenantMembership.identity_user_id != user_id,
+                    TenantMembership.status == "active",
+                    TenantMembership.deleted_at.is_(None),
+                    IdentityUser.status == "active",
+                    IdentityUser.deleted_at.is_(None),
+                    TenantMembershipRole.deleted_at.is_(None),
+                    Role.code == "tenant-admin",
+                    Role.scope == "tenant",
+                    Role.tenant_id.is_(None),
+                    Role.is_system.is_(True),
+                    Role.deleted_at.is_(None),
+                )
+            )
+            if not other_admin_count:
+                return True
+        return False
+
     def _user_to_info(self, user: IdentityUser) -> IdentityUserInfo:
         platform_roles = self.db.scalars(
             select(Role.code)
@@ -1069,7 +1289,7 @@ class IdentityService:
         return IdentityUserInfo(
             id=user.id,
             email=user.email,
-            username=user.username,
+            phone=user.phone,
             display_name=user.display_name,
             status=user.status,
             platform_roles=list(platform_roles),

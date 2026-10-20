@@ -22,19 +22,19 @@ const options = ref<TenantOption[]>([]);
 
 // Tenant selection is only reached from the tenant (supply-web) login flow.
 const clientId = "supply-web";
-const username = sessionStorage.getItem("login-username") || "";
+const account = sessionStorage.getItem("login-account") || "";
 const password = sessionStorage.getItem("login-password") || "";
 
 onMounted(async () => {
-  if (!username || !password) {
+  if (!account || !password) {
     router.replace({ name: "login" });
     return;
   }
-  sessionStorage.removeItem("login-username");
+  sessionStorage.removeItem("login-account");
   sessionStorage.removeItem("login-password");
 
   try {
-    const req: LoginRequest = { username, password, client_id: clientId };
+    const req: LoginRequest = { account, password, client_id: clientId };
     await auth.login(req);
     await identity.loadIdentity();
     router.replace("/supply");
@@ -54,7 +54,7 @@ onMounted(async () => {
 async function selectTenant(tenantId: string) {
   isSubmitting.value = true;
   try {
-    const req: LoginRequest = { username, password, client_id: clientId, tenant_id: tenantId };
+    const req: LoginRequest = { account, password, client_id: clientId, tenant_id: tenantId };
     await auth.login(req);
     await identity.loadIdentity();
     router.replace("/supply");

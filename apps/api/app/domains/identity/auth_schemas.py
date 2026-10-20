@@ -1,8 +1,11 @@
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 
 class LoginRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=255)
+    account: str = Field(
+        min_length=1, max_length=255,
+        validation_alias=AliasChoices("account", "username"),
+    )
     password: str = Field(min_length=1, max_length=255)
     client_id: str = Field(min_length=1, max_length=64)
     tenant_id: str | None = None

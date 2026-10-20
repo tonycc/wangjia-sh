@@ -70,11 +70,13 @@ def _make_user(
     password: str = "testpass",
     status: str = "active",
     username: str | None = None,
+    phone: str | None = None,
 ) -> IdentityUser:
     user = IdentityUser(
         id=str(uuid4()),
         email=email,
         username=username,
+        phone=phone,
         password_hash=hash_password(password),
         status=status,
         display_name="Test User",
@@ -192,25 +194,39 @@ class TestLogin:
         assert claims["client_id"] == "supply-web"
         assert claims["tenant_id"] == DEFAULT_TENANT_ID
 
-    def test_login_with_username_succeeds(
+    def test_login_with_phone_succeeds(
         self, auth_service: AuthService, db_session: Session, settings: Settings
     ):
         user = _make_user(
             db_session,
             email="uname@example.com",
-            username="my_username",
+            phone="13800000001",
         )
         _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
         db_session.commit()
 
         request = LoginRequest(
-            username="my_username",
+            account="13800000001",
             password="testpass",
             client_id="supply-web",
             tenant_id=DEFAULT_TENANT_ID,
         )
         response = auth_service.login(request)
         assert response.access_token
+
+    def test_legacy_username_cannot_log_in(
+        self, auth_service: AuthService, db_session: Session
+    ):
+        user = _make_user(db_session, email="legacy@example.com", username="legacy-name")
+        _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
+        db_session.commit()
+
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(LoginRequest(
+                account="legacy-name", password="testpass", client_id="supply-web",
+                tenant_id=DEFAULT_TENANT_ID,
+            ))
+        assert exc.value.code == "AUTH_INVALID"
 
     def test_login_wrong_password_returns_401(
         self, auth_service: AuthService, test_user: IdentityUser
@@ -1332,7 +1348,7 @@ class TestPlatformAdministration:
     ):
         user = identity_service.create_identity_user(
             email="clear-name@example.com",
-            username="clear-name",
+            phone=None,
             display_name="Before",
             password_hash=hash_password("password123"),
         )
@@ -1359,7 +1375,7 @@ class TestPlatformAdministration:
 
         user = identity_service.create_identity_user(
             email="managed@example.com",
-            username="managed-user",
+            phone=None,
             display_name="Managed User",
             password_hash=hash_password("password123"),
         )
@@ -1418,6 +1434,44 @@ class TestPlatformAdministration:
                 display_name=None,
                 status="disabled",
             )
+
+    def test_last_active_tenant_admin_cannot_be_disabled(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        tenant_admin = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [tenant_admin.id]
+        )
+        with pytest.raises(ValueError, match="LAST_TENANT_ADMIN_REQUIRED"):
+            identity_service.update_identity_user(
+                test_user.id, display_name=None, status="disabled",
+            )
+        assert test_user.status == "active"
+
+        other_user = _make_user(db_session, email="other-admin@example.com")
+        _make_membership(db_session, other_user.id, DEFAULT_TENANT_ID)
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, other_user.id, [tenant_admin.id]
+        )
+        other_user.status = "disabled"
+        db_session.flush()
+        with pytest.raises(ValueError, match="LAST_TENANT_ADMIN_REQUIRED"):
+            identity_service.update_identity_user(
+                test_user.id, display_name=None, status="disabled",
+            )
+        other_user.status = "active"
+        db_session.flush()
+        disabled = identity_service.update_identity_user(
+            test_user.id, display_name=None, status="disabled",
+        )
+        assert disabled.status == "disabled"
+        members = identity_service.list_tenant_members(DEFAULT_TENANT_ID)
+        member = next(item for item in members if item.identity_user_id == test_user.id)
+        assert member.status == "active"
+        assert member.identity_status == "disabled"
 
 
 # ===================================================================
