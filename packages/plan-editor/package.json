@@ -1,0 +1,23 @@
+{
+  "name": "@tonycc/plan-editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "户型导入与自动家具布局。管理端运营种子与小程序共用同一套 post-normalize 坐标。",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tonycc/api-client": "*",
+    "polygon-clipping": "0.15.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.2",
+    "vitest": "^4.1.9"
+  }
+}

@@ -1,0 +1,36 @@
+// 标准家具目录；二维符号按类别现算（view2d/furniture-shapes.ts），未发布的目录 v1。
+export default {
+  version: "1",
+  categories: {
+    "dining-set": {"sizes": [[1600, 1800, 850], [900, 1800, 850], [2200, 1800, 850]], "symbol": "dining-set", "label": "餐桌椅组"},
+    "bed": {"sizes": [[1800, 2000, 900], [1500, 2000, 900], [1200, 2000, 900], [900, 2000, 900]], "symbol": "bed", "label": "床"},
+    "wardrobe": {"sizes": [[2400, 600, 2200], [1800, 600, 2200], [1200, 600, 2200]], "symbol": "wardrobe", "label": "衣柜"},
+    "sofa": {"sizes": [[2400, 950, 850], [2000, 900, 850], [1600, 850, 850]], "symbol": "sofa", "label": "沙发"},
+    "coffee-table": {"sizes": [[1100, 600, 450], [800, 500, 450]], "symbol": "coffee-table", "label": "茶几"},
+    "tv-cabinet": {"sizes": [[1800, 400, 500], [1200, 400, 500]], "symbol": "tv-cabinet", "label": "电视柜"},
+    "dining-table": {"sizes": [[1400, 800, 750], [1200, 800, 750]], "symbol": "dining-table", "label": "餐桌"},
+    "chair": {"sizes": [[450, 500, 850]], "symbol": "chair", "label": "椅子"},
+    "desk": {"sizes": [[1400, 600, 750], [1000, 600, 750]], "symbol": "desk", "label": "书桌"},
+    "sink": {"sizes": [[800, 600, 850]], "symbol": "sink", "label": "水槽柜"},
+    "stove": {"sizes": [[800, 600, 850]], "symbol": "stove", "label": "灶台柜"},
+    "kitchen-cabinet": {"sizes": [[1200, 600, 850], [600, 600, 850], [900, 900, 850]], "symbol": "kitchen-cabinet", "label": "橱柜"},
+    "washbasin": {"sizes": [[800, 500, 850], [600, 500, 850]], "symbol": "washbasin", "label": "洗手台"},
+    "toilet": {"sizes": [[700, 800, 800], [500, 700, 800]], "symbol": "toilet", "label": "马桶"},
+    "shower": {"sizes": [[900, 900, 2100], [800, 800, 2100]], "symbol": "shower", "label": "淋浴区"},
+    "washing-machine": {"sizes": [[600, 650, 850], [500, 550, 850], [450, 500, 850]], "symbol": "washing-machine", "label": "洗衣机"},
+    "kids-bed": {"label": "儿童床", "sizes": [[1200, 2000, 900], [900, 2000, 900]], "symbol": "kids-bed"},
+    "nightstand": {"label": "床头柜", "sizes": [[500, 450, 500], [400, 400, 500]], "symbol": "nightstand"},
+    "bookshelf": {"label": "书架", "sizes": [[1200, 350, 1800], [800, 350, 1800]], "symbol": "bookshelf"},
+    "coat-rack": {"label": "衣帽架", "sizes": [[500, 500, 1700]], "symbol": "coat-rack"},
+    "lounge-chair": {"label": "休闲椅", "sizes": [[800, 850, 900], [650, 700, 850]], "symbol": "lounge-chair"},
+    "sideboard": {"label": "餐边柜", "sizes": [[1600, 400, 900], [1000, 400, 900]], "symbol": "sideboard"},
+    "shoe-cabinet": {"label": "鞋柜", "sizes": [[1200, 350, 1000], [800, 350, 1000]], "symbol": "shoe-cabinet"},
+    "storage-cabinet": {"label": "储物柜", "sizes": [[1200, 450, 1800], [800, 450, 1800]], "symbol": "storage-cabinet"},
+    "refrigerator": {"label": "冰箱", "sizes": [[900, 700, 1800], [600, 650, 1750]], "symbol": "refrigerator"},
+    "vanity": {"label": "浴室柜", "sizes": [[1000, 500, 850], [600, 500, 850]], "symbol": "vanity"},
+    "side-table": {"label": "边几", "sizes": [[500, 500, 550], [400, 400, 550]], "symbol": "side-table"},
+    "rug": {"label": "地毯", "sizes": [[2400, 1700, 10], [2000, 1400, 10], [1600, 1200, 10]], "symbol": "rug"},
+    "dresser": {"label": "梳妆台", "sizes": [[1000, 450, 750], [800, 400, 750]], "symbol": "dresser"}
+  },
+  templates: {"hallway": [], "bedroom": ["bed", "wardrobe"], "living": ["sofa", "coffee-table", "tv-cabinet"], "living_dining": ["sofa", "coffee-table", "tv-cabinet", "dining-set"], "dining": ["dining-set"], "kitchen": ["sink", "stove", "kitchen-cabinet"], "bathroom": ["toilet", "washbasin", "shower"], "study": ["desk"], "balcony": ["washing-machine"]}
+};
