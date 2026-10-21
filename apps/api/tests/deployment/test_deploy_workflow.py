@@ -26,9 +26,10 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "npm run check:ai-render-retired-paths" in source
     assert "command_timeout: 180m" in source
     assert "wangjia-sh-model-derivation:${{ github.sha }}" in source
-    assert "wangjia-sh-blender-runtime:${{ env.BLENDER_RUNTIME_VERSION }}" in source
+    assert "wangjia-sh-blender-runtime:" in source
     assert "infra/model-derivation/Dockerfile" in source
     assert "infra/model-derivation/Dockerfile.blender-runtime" in source
+    assert "infra/model-derivation/docker-bake.hcl" in source
     assert "platforms: linux/amd64" in source
     assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2
     assert source.count("needs.verify.result == 'success'") == 5
@@ -43,7 +44,7 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "--durations=30" in source
     assert "pytest --collect-only" not in source
     assert "verify-model:" in source
-    assert "target: acceptance" in source
+    assert "targets: acceptance" in source
     for job in ("build-api:", "build-admin:", "build-blender-runtime:", "build-model:"):
         assert job in source
     assert "needs.changes.outputs.model == 'true'" in source

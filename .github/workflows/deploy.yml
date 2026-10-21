@@ -107,27 +107,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Build local Blender runtime base
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: infra/model-derivation/Dockerfile.blender-runtime
-          platforms: linux/amd64
-          load: true
-          tags: wangjia-sh-blender-runtime:${{ env.BLENDER_RUNTIME_VERSION }}
-          cache-from: type=gha,scope=blender-runtime
-          cache-to: type=gha,mode=max,scope=blender-runtime
       - name: Run Model Derivation image acceptance
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: infra/model-derivation/Dockerfile
-          target: acceptance
-          platforms: linux/amd64
+          # Bake builds blender-runtime as a named context inside the same builder.
+          # `load: true` then FROM local tag fails with docker-container driver.
+          files: infra/model-derivation/docker-bake.hcl
+          targets: acceptance
           push: false
-          build-args: |
-            BLENDER_RUNTIME_IMAGE=wangjia-sh-blender-runtime:${{ env.BLENDER_RUNTIME_VERSION }}
-          cache-from: type=gha,scope=model-derivation
+          cache-from: |
+            type=gha,scope=blender-runtime
+            type=gha,scope=model-derivation
           cache-to: type=gha,mode=max,scope=model-derivation
 
   verify-admin:
