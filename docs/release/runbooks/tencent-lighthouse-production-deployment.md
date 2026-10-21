@@ -427,13 +427,16 @@ PRODUCTION_BOOTSTRAPPED=true
 在 Actions 手工运行 `Build and Deploy Production`，确认 verify、build、package、deploy 全部成功。
 
 API 全量 pytest 会按稳定 node ID 分成四个并行 shard，每个 shard 都输出最慢 30 个测试；四个
-shard 任一失败都会阻止发布。API、Admin Web 与 Model Derivation 生产镜像也由三个独立 job
-并行构建。Model Derivation 的 Blender 镜像验收只在 `apps/api/app/**`、后端依赖或
-`infra/model-derivation/**` 变化时执行，生产镜像固定构建 `runtime` target；普通测试、迁移
-辅助脚本和文档变化不会使 Blender 验收层失效。仅测试文件变化仍会执行 API 验证，但不会
+shard 任一失败都会阻止发布。API 与 Admin Web 生产镜像由独立 job 并行构建；Model Derivation
+先推送按 Blender 版本打标的 `wangjia-sh-blender-runtime`，再构建薄的
+`wangjia-sh-model-derivation:<git-sha>`（`COPY --from` Blender）。Blender 验收与 model 镜像
+构建只在 `apps/api/app/**`、后端依赖或 `infra/model-derivation/**` 变化时执行；模型路径未变
+时跳过 model 构建，部署以 `MODEL_DERIVATION_REUSE=1` 保留既有不可变 model 标签。普通测试、
+迁移辅助脚本和文档变化不会使 Blender 验收层失效。仅测试文件变化仍会执行 API 验证，但不会
 构建或部署生产镜像。
 
-成功标准：服务器没有执行 `git pull`；新 Git SHA 镜像通过 migration 和 smoke 后才写入 `.release.env`。
+成功标准：服务器没有执行 `git pull`；新 API/Admin Git SHA 镜像（以及本次重建时的 model SHA）
+通过 migration 和 smoke 后才写入 `.release.env`。
 
 ### 9.4 现有生产库跨越 STYLE-COVER contract 门禁
 

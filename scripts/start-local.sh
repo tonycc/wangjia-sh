@@ -298,6 +298,9 @@ start_model_derivation_worker() {
     return
   fi
 
+  log "构建 Blender runtime 基础镜像"
+  docker compose -f "$COMPOSE_FILE" --profile model-derivation \
+    build blender-runtime
   log "构建并启动模型派生 Worker"
   docker compose -f "$COMPOSE_FILE" --profile model-derivation \
     up -d --build --wait --wait-timeout 180 model-derivation-worker

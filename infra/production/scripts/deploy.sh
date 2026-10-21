@@ -41,16 +41,51 @@ CANDIDATE="$DEPLOY_DIR/.release.env.tmp"
 
 application_switch_started=0
 
-get_env_value() {
-  local key=$1
+get_file_env_value() {
+  local file=$1
+  local key=$2
   local line
   while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "${line%%=*}" == "$key" ]]; then
       printf '%s' "${line#*=}"
       return 0
     fi
-  done < "$ENV_FILE"
+  done < "$file"
   return 1
+}
+
+get_env_value() {
+  get_file_env_value "$ENV_FILE" "$1"
+}
+
+resolve_model_derivation_image() {
+  local default_image="$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-model-derivation:$GIT_SHA"
+  local reused=""
+
+  if [[ -n "${MODEL_DERIVATION_IMAGE:-}" ]]; then
+    printf '%s' "$MODEL_DERIVATION_IMAGE"
+    return 0
+  fi
+
+  if [[ "${MODEL_DERIVATION_REUSE:-}" == "1" ]]; then
+    if [[ ! -f "$CURRENT" ]]; then
+      echo "ERROR: MODEL_DERIVATION_REUSE=1 requires an existing $CURRENT" >&2
+      return 1
+    fi
+    reused=$(get_file_env_value "$CURRENT" MODEL_DERIVATION_IMAGE || true)
+    if [[ -z "$reused" ]]; then
+      echo "ERROR: MODEL_DERIVATION_REUSE=1 but $CURRENT has no MODEL_DERIVATION_IMAGE" >&2
+      return 1
+    fi
+    if [[ "$reused" == *":latest" || "$reused" == *":latest/"* ]]; then
+      echo "ERROR: reused MODEL_DERIVATION_IMAGE must not use floating latest tag" >&2
+      return 1
+    fi
+    printf '%s' "$reused"
+    return 0
+  fi
+
+  printf '%s' "$default_image"
 }
 
 on_error() {
@@ -73,17 +108,39 @@ trap on_error ERR
   exit 1
 }
 
+MODEL_IMAGE=$(resolve_model_derivation_image)
+if [[ -z "$MODEL_IMAGE" ]]; then
+  echo "ERROR: MODEL_DERIVATION_IMAGE resolved empty" >&2
+  exit 1
+fi
+if [[ "$MODEL_IMAGE" == *":latest" || "$MODEL_IMAGE" == *":latest/"* ]]; then
+  echo "ERROR: MODEL_DERIVATION_IMAGE must not use floating latest tag" >&2
+  exit 1
+fi
+
 umask 077
 printf '%s\n' \
   "API_IMAGE=$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-api:$GIT_SHA" \
   "ADMIN_WEB_IMAGE=$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-admin-web:$GIT_SHA" \
-  "MODEL_DERIVATION_IMAGE=$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-model-derivation:$GIT_SHA" \
+  "MODEL_DERIVATION_IMAGE=$MODEL_IMAGE" \
   "MODEL_DERIVATION_ENABLED=true" \
   > "$CANDIDATE"
 chmod 600 "$CANDIDATE"
 
-if [[ "$(grep -c ":$GIT_SHA$" "$CANDIDATE")" -ne 3 ]]; then
-  echo "ERROR: candidate images do not use the requested SHA" >&2
+if [[ "$(grep -c ":$GIT_SHA$" "$CANDIDATE")" -lt 2 ]]; then
+  echo "ERROR: API and Admin Web candidate images must use the requested SHA" >&2
+  exit 1
+fi
+if ! grep -q "^API_IMAGE=.*:$GIT_SHA$" "$CANDIDATE"; then
+  echo "ERROR: API_IMAGE must use the requested SHA" >&2
+  exit 1
+fi
+if ! grep -q "^ADMIN_WEB_IMAGE=.*:$GIT_SHA$" "$CANDIDATE"; then
+  echo "ERROR: ADMIN_WEB_IMAGE must use the requested SHA" >&2
+  exit 1
+fi
+if ! grep -qxF "MODEL_DERIVATION_IMAGE=$MODEL_IMAGE" "$CANDIDATE"; then
+  echo "ERROR: MODEL_DERIVATION_IMAGE was not written correctly" >&2
   exit 1
 fi
 compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$COMPOSE_FILE" \

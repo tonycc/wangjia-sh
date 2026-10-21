@@ -40,6 +40,17 @@ services:
     volumes:
       - minio_data:/data
 
+  blender-runtime:
+    profiles:
+      - model-derivation
+    image: ${AI_INTERIOR_LOCAL_BLENDER_RUNTIME_IMAGE:-wangjia-sh-blender-runtime:4.5.12}
+    build:
+      context: ../..
+      dockerfile: infra/model-derivation/Dockerfile.blender-runtime
+    platform: linux/amd64
+    entrypoint: ["true"]
+    restart: "no"
+
   model-derivation-worker:
     profiles:
       - model-derivation
@@ -47,6 +58,8 @@ services:
     build:
       context: ../..
       dockerfile: infra/model-derivation/Dockerfile
+      args:
+        BLENDER_RUNTIME_IMAGE: ${AI_INTERIOR_LOCAL_BLENDER_RUNTIME_IMAGE:-wangjia-sh-blender-runtime:4.5.12}
     platform: linux/amd64
     command:
       - uv

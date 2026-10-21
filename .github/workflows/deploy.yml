@@ -7,6 +7,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
+  BLENDER_RUNTIME_VERSION: "4.5.12"
 
 jobs:
   changes:
@@ -106,6 +107,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Build local Blender runtime base
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/model-derivation/Dockerfile.blender-runtime
+          platforms: linux/amd64
+          load: true
+          tags: wangjia-sh-blender-runtime:${{ env.BLENDER_RUNTIME_VERSION }}
+          cache-from: type=gha,scope=blender-runtime
+          cache-to: type=gha,mode=max,scope=blender-runtime
       - name: Run Model Derivation image acceptance
         uses: docker/build-push-action@v6
         with:
@@ -114,6 +125,8 @@ jobs:
           target: acceptance
           platforms: linux/amd64
           push: false
+          build-args: |
+            BLENDER_RUNTIME_IMAGE=wangjia-sh-blender-runtime:${{ env.BLENDER_RUNTIME_VERSION }}
           cache-from: type=gha,scope=model-derivation
           cache-to: type=gha,mode=max,scope=model-derivation
 
@@ -296,14 +309,58 @@ jobs:
           cache-from: type=gha,scope=admin-web
           cache-to: type=gha,mode=max,scope=admin-web
 
+  build-blender-runtime:
+    if: >-
+      ${{
+        always() &&
+        needs.changes.outputs.production == 'true' &&
+        needs.changes.outputs.model == 'true' &&
+        needs.verify.result == 'success'
+      }}
+    needs: [changes, verify]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: production-build-blender-runtime-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Resolve Blender runtime image ref
+        id: meta
+        run: |
+          echo "image=${REGISTRY}/${GITHUB_REPOSITORY_OWNER}/wangjia-sh-blender-runtime:${BLENDER_RUNTIME_VERSION}" >> "$GITHUB_OUTPUT"
+      - name: Build and push Blender runtime base
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/model-derivation/Dockerfile.blender-runtime
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.image }}
+          cache-from: |
+            type=gha,scope=blender-runtime
+            type=registry,ref=${{ steps.meta.outputs.image }}
+          cache-to: type=gha,mode=max,scope=blender-runtime
+
   build-model:
     if: >-
       ${{
         always() &&
         needs.changes.outputs.production == 'true' &&
+        needs.changes.outputs.model == 'true' &&
         needs.verify.result == 'success'
       }}
-    needs: [changes, verify]
+    needs: [changes, verify, build-blender-runtime]
     runs-on: ubuntu-latest
     concurrency:
       group: production-build-model-${{ github.ref }}
@@ -328,30 +385,53 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-model-derivation:${{ github.sha }}
+          build-args: |
+            BLENDER_RUNTIME_IMAGE=${{ needs.build-blender-runtime.outputs.image }}
           cache-from: type=gha,scope=model-derivation
           cache-to: type=gha,mode=max,scope=model-derivation
 
   build:
     if: ${{ always() && needs.changes.outputs.production == 'true' }}
-    needs: [changes, build-api, build-admin, build-model]
+    needs: [changes, build-api, build-admin, build-blender-runtime, build-model]
     runs-on: ubuntu-latest
+    outputs:
+      model_reuse: ${{ steps.gate.outputs.model_reuse }}
     steps:
-      - name: Require all production images to be published
+      - name: Require required production images to be published
+        id: gate
         env:
+          MODEL_CHANGED: ${{ needs.changes.outputs.model }}
           API_BUILD_RESULT: ${{ needs.build-api.result }}
           ADMIN_BUILD_RESULT: ${{ needs.build-admin.result }}
+          BLENDER_BUILD_RESULT: ${{ needs.build-blender-runtime.result }}
           MODEL_BUILD_RESULT: ${{ needs.build-model.result }}
         run: |
-          for result in \
-            "$API_BUILD_RESULT" \
-            "$ADMIN_BUILD_RESULT" \
-            "$MODEL_BUILD_RESULT"
+          for result in "$API_BUILD_RESULT" "$ADMIN_BUILD_RESULT"
           do
             if [ "$result" != "success" ]; then
               echo "Image build job did not pass: $result" >&2
               exit 1
             fi
           done
+          if [ "$MODEL_CHANGED" = "true" ]; then
+            for result in "$BLENDER_BUILD_RESULT" "$MODEL_BUILD_RESULT"
+            do
+              if [ "$result" != "success" ]; then
+                echo "Model image build job did not pass: $result" >&2
+                exit 1
+              fi
+            done
+            echo "model_reuse=0" >> "$GITHUB_OUTPUT"
+          else
+            for result in "$BLENDER_BUILD_RESULT" "$MODEL_BUILD_RESULT"
+            do
+              if [ "$result" != "skipped" ]; then
+                echo "Model image jobs must be skipped when model paths are unchanged: $result" >&2
+                exit 1
+              fi
+            done
+            echo "model_reuse=1" >> "$GITHUB_OUTPUT"
+          fi
 
   package:
     if: >-
@@ -411,6 +491,7 @@ jobs:
         env:
           IMAGE_OWNER: ${{ github.repository_owner }}
           GITHUB_SHA: ${{ github.sha }}
+          MODEL_DERIVATION_REUSE: ${{ needs.build.outputs.model_reuse }}
           SMOKE_USERNAME: ${{ secrets.SMOKE_USERNAME }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
           SMOKE_CLIENT_ID: supply-web
@@ -421,7 +502,7 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
           command_timeout: 180m
-          envs: IMAGE_OWNER,GITHUB_SHA,SMOKE_USERNAME,SMOKE_PASSWORD,SMOKE_CLIENT_ID,SMOKE_TENANT_ID
+          envs: IMAGE_OWNER,GITHUB_SHA,MODEL_DERIVATION_REUSE,SMOKE_USERNAME,SMOKE_PASSWORD,SMOKE_CLIENT_ID,SMOKE_TENANT_ID
           script: |
             set -eu
             archive="/opt/wangjia-sh/incoming/production-deploy-${GITHUB_SHA}.tar.gz"
@@ -429,4 +510,5 @@ jobs:
             rm -f "$archive"
             cd /opt/wangjia-sh
             # smoke is executed inside deploy.sh before the candidate release is committed.
-            ./scripts/deploy.sh "$IMAGE_OWNER" "$GITHUB_SHA"
+            # MODEL_DERIVATION_REUSE=1 keeps the previous immutable model tag when model paths did not change.
+            MODEL_DERIVATION_REUSE="$MODEL_DERIVATION_REUSE" ./scripts/deploy.sh "$IMAGE_OWNER" "$GITHUB_SHA"

@@ -115,9 +115,11 @@ infra/production/
   ```dotenv
   API_IMAGE=ghcr.io/<owner>/wangjia-sh-api:<git-sha>
   ADMIN_WEB_IMAGE=ghcr.io/<owner>/wangjia-sh-admin-web:<git-sha>
-  MODEL_DERIVATION_IMAGE=ghcr.io/<owner>/wangjia-sh-model-derivation:<git-sha>
+  MODEL_DERIVATION_IMAGE=ghcr.io/<owner>/wangjia-sh-model-derivation:<model-git-sha>
   MODEL_DERIVATION_ENABLED=true
   ```
+
+  其中 API 与 Admin Web 必须使用本次发布的 Git SHA。`MODEL_DERIVATION_IMAGE` 也必须是不可变标签（禁止 `latest`），但在模型相关路径未变更时可复用上一次成功发布的 model SHA，不必与本次 API/Admin SHA 相同。
 
 - `.release.previous.env` 保存上一次成功版本，用于应用镜像回滚。
 - `MODEL_DERIVATION_ENABLED=false` 只用于首次三镜像发布回滚到历史两镜像版本：回滚脚本停止候选模型 Worker，同时保持 release 文件仍可被新 Compose 解析；普通成功版本固定为 `true`。
@@ -143,13 +145,23 @@ docker compose \
 
 ### 6.1 镜像规则
 
-API、Admin Web 与 Model Derivation Worker 镜像必须同时发布 Git SHA 标签：
+API 与 Admin Web 每次生产发布必须推送本次 Git SHA 标签：
 
 ```text
 ghcr.io/<owner>/wangjia-sh-api:<git-sha>
 ghcr.io/<owner>/wangjia-sh-admin-web:<git-sha>
-ghcr.io/<owner>/wangjia-sh-model-derivation:<git-sha>
 ```
+
+Model Derivation 拆为两层镜像：
+
+```text
+ghcr.io/<owner>/wangjia-sh-blender-runtime:<blender-lts-version>
+ghcr.io/<owner>/wangjia-sh-model-derivation:<model-git-sha>
+```
+
+- `wangjia-sh-blender-runtime` 仅含固定 Blender LTS 二进制，按 Blender 版本号打不可变标签；仅在 Blender 版本或 `Dockerfile.blender-runtime` 变化时重建。
+- `wangjia-sh-model-derivation` 从上述基础镜像 `COPY --from` Blender，再叠加 Python Worker 与业务源码；仅在模型相关路径变化时按本次 Git SHA 重建并推送。
+- 模型路径未变时，部署复用 `.release.env` 中既有的 `MODEL_DERIVATION_IMAGE`，不要求与本次 API/Admin SHA 对齐。
 
 可以额外维护 `latest` 供人工查看，但生产 Compose 不得使用 `latest`、浮动分支标签或缺省回退值。
 
@@ -158,9 +170,9 @@ ghcr.io/<owner>/wangjia-sh-model-derivation:<git-sha>
 GitHub Actions 拆分为以下顺序：
 
 1. `verify`：运行后端测试与 ruff、管理端 typecheck、微信小程序 typecheck、契约漂移检查，以及部署脚本语法和 Compose 配置检查。
-2. `build`：构建并推送 API、Admin Web 与固定 `linux/amd64` Model Derivation 的 Git SHA 镜像；模型镜像构建必须真实执行自建 FBX 转换冒烟。
+2. `build`：构建并推送 API、Admin Web 的 Git SHA 镜像；仅当模型相关路径变化时，再构建/推送 Blender runtime 与 `linux/amd64` Model Derivation Git SHA 镜像（模型镜像构建必须真实执行自建 FBX 转换冒烟）。
 3. `package`：打包 `infra/production/`，记录部署包版本。
-4. `deploy`：通过 SSH/SCP 更新服务器部署包和 `.release.env`，不执行 `git pull`。
+4. `deploy`：通过 SSH/SCP 更新服务器部署包和 `.release.env`，不执行 `git pull`；模型未重建时以 `MODEL_DERIVATION_REUSE=1` 保留既有不可变 model 标签。
 5. `smoke`：部署后运行冒烟测试并记录结果。
 
 以上是五个逻辑阶段：workflow 使用独立 `package` job 产出可下载 artifact；`smoke` 为保持候选 release 切换的原子性，由远端 `deploy.sh` 在提交 `.release.env` 前内部执行，workflow 需用注释明确该映射。

@@ -3,6 +3,14 @@
 该目录构建独立的 CPU-only `model-derivation` Worker。镜像固定 Blender 4.5.12 LTS 官方
 Linux x64 包及 SHA-256，不进入 API 镜像，也不属于用户效果图在线渲染链。
 
+镜像拆为两层：
+
+- `Dockerfile.blender-runtime`：仅下载并安装固定 Blender LTS 到 `/opt/blender`，按版本号
+  发布为 `wangjia-sh-blender-runtime:4.5.12`。
+- `Dockerfile`：通过 `BLENDER_RUNTIME_IMAGE`（默认 `wangjia-sh-blender-runtime:4.5.12`）
+  `COPY --from` Blender，再安装 Python Worker 与业务源码，发布为
+  `wangjia-sh-model-derivation:<git-sha>`。
+
 ## 构建约束
 
 - 仅支持 `linux/amd64`；ARM 腾讯云实例不得通过 QEMU 承载生产转换。
@@ -28,13 +36,20 @@ Linux x64 包及 SHA-256，不进入 API 镜像，也不属于用户效果图在
 本地或 CI 构建：
 
 ```sh
-docker buildx build --platform linux/amd64 -f infra/model-derivation/Dockerfile .
+docker buildx build --platform linux/amd64 \
+  -f infra/model-derivation/Dockerfile.blender-runtime \
+  -t wangjia-sh-blender-runtime:4.5.12 .
+docker buildx build --platform linux/amd64 \
+  -f infra/model-derivation/Dockerfile \
+  --build-arg BLENDER_RUNTIME_IMAGE=wangjia-sh-blender-runtime:4.5.12 \
+  -t wangjia-sh-model-derivation:local .
 ```
 
-本地开发默认无需单独执行上述命令。仓库根目录的 `npm run start:local` 会通过
-`infra/docker/docker-compose.local.yml` 的 `model-derivation` profile 构建并启动该镜像，等待
-Worker 健康后再继续；可用 `scripts/start-local.sh --no-model-derivation` 临时跳过。模型源与
-派生产物默认读写本地 MinIO，容器不挂载源文件或产物持久目录。
+本地开发默认无需单独执行上述命令。仓库根目录的 `npm run start:local` 会先构建
+`blender-runtime`，再通过 `infra/docker/docker-compose.local.yml` 的 `model-derivation`
+profile 构建并启动 Worker，等待健康后再继续；可用
+`scripts/start-local.sh --no-model-derivation` 临时跳过。模型源与派生产物默认读写本地
+MinIO，容器不挂载源文件或产物持久目录。
 
 真实业务源文件与测试样本不得写入镜像。生产源/产物由父 Worker 通过私有 COS 读写，Blender
 子进程只接收无凭据的单任务本地目录。

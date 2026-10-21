@@ -161,6 +161,8 @@ def test_release_scripts_define_atomic_switch_and_safe_deployment_user() -> None
     assert "model-derivation-worker --version" in deploy_source
     assert '"MODEL_DERIVATION_ENABLED=true"' in deploy_source
     assert "check-model-derivation-host.sh" in deploy_source
+    assert "resolve_model_derivation_image" in deploy_source
+    assert "MODEL_DERIVATION_REUSE" in deploy_source
     assert 'mv "$CANDIDATE" "$CURRENT"' in deploy_source
     assert "application_switch_started=0" in deploy_source
     assert 'if [ "$application_switch_started" -eq 1 ]' in deploy_source
@@ -303,6 +305,65 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
     assert "http://127.0.0.1:8000/readyz" in smoke_requests
     assert "http://127.0.0.1:8080/admin/" in smoke_requests
     assert not (deploy_dir / ".release.env.tmp").exists()
+
+
+def test_deploy_reuses_previous_model_image_when_requested(tmp_path: Path) -> None:
+    deploy_dir = tmp_path / "deployment"
+    deploy_dir.mkdir()
+    (deploy_dir / ".env.production").write_text(_valid_env(), encoding="utf-8")
+    (deploy_dir / ".env.production.example").write_text(
+        TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (deploy_dir / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    current = deploy_dir / ".release.env"
+    current.write_text(
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
+        "MODEL_DERIVATION_IMAGE=ghcr.io/acme/wangjia-sh-model-derivation:aaaaaaa\n"
+        "MODEL_DERIVATION_ENABLED=true\n",
+        encoding="utf-8",
+    )
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    _write_model_host_tools(fake_bin)
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_docker.chmod(0o755)
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_curl.chmod(0o755)
+    fake_jq = fake_bin / "jq"
+    fake_jq.write_text(
+        "#!/bin/sh\n"
+        "if [ \"$1\" = \"-n\" ]; then echo '{}'; else echo 'smoke-token'; fi\n",
+        encoding="utf-8",
+    )
+    fake_jq.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "deploy.sh"), "acme", "2222222"],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={
+            "DEPLOY_DIR": str(deploy_dir),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "MODEL_DERIVATION_DOCKER_ROOT": "/tmp",
+            "MODEL_DERIVATION_REUSE": "1",
+            "SMOKE_USERNAME": "smoke-user",
+            "SMOKE_PASSWORD": "smoke-password",
+            "SMOKE_CLIENT_ID": "platform-admin-web",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert current.read_text(encoding="utf-8") == (
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:2222222\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:2222222\n"
+        "MODEL_DERIVATION_IMAGE=ghcr.io/acme/wangjia-sh-model-derivation:aaaaaaa\n"
+        "MODEL_DERIVATION_ENABLED=true\n"
+    )
 
 
 def test_smoke_test_retries_transient_startup_failures(tmp_path: Path) -> None:
