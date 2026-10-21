@@ -20,7 +20,7 @@ Repo root is the working directory for every helper.
 What launch does:
 
 1. Acquires an exclusive lock at `.cursor/skills/verify-admin-web/.run/lock` (refuses if another verification run holds it).
-2. Ensures Docker deps + migrations via `scripts/start-local.sh --no-model-derivation` only when API is not already healthy. Blender model-derivation is skipped for admin UI proofs.
+2. Ensures Docker deps + migrations via `scripts/start-local.sh --no-model-derivation` only when API is not already healthy. Model-derivation worker is skipped for admin UI proofs.
 3. Starts `npm run dev:admin` only when `http://127.0.0.1:5173/` is not already serving.
 4. Writes ownership into `.cursor/skills/verify-admin-web/.run/state.env` (`API_PID`, `ADMIN_PID`, `STARTED_API`, `STARTED_ADMIN`, `RUN_ID`).
 5. Waits until ready: `GET http://127.0.0.1:8001/readyz` returns JSON `status=ready`, and `GET http://127.0.0.1:5173/` returns HTTP 200.

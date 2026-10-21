@@ -245,7 +245,7 @@ def test_su_plugin_stores_project_product_and_default_material_tags():
             assert model.payload_json["components"][0]["quantity_tag"] == "面积+个数"
             assert model.model_version_no == "V1.0"
             assert model.update_content == "新增橱柜产品关联"
-            assert model.designer_account == "designer01"
+            assert model.designer_account == "设计师一号"
             assert model.payload_json["model_version_no"] == "V1.0"
             assert model.payload_json["update_content"] == "新增橱柜产品关联"
             assert model.duration_ms is not None
@@ -256,7 +256,7 @@ def test_su_plugin_stores_project_product_and_default_material_tags():
         assert detail.status_code == 200
         assert detail.json()["model_version_no"] == "V1.0"
         assert detail.json()["update_content"] == "新增橱柜产品关联"
-        assert detail.json()["designer_account"] == "designer01"
+        assert detail.json()["designer_account"] == "设计师一号"
         assert detail.json()["duration_ms"] is not None
         assert detail.json()["raw_payload"]["components"][0]["code"] == (
             "component-cabinet"
