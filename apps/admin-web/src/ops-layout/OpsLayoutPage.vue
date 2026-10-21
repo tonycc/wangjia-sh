@@ -5,337 +5,844 @@
 
     <div class="content-panel filter-panel">
       <div class="filter-bar">
-        <el-input v-model="city" placeholder="城市，例如上海" clearable style="width: 180px" size="small" @keyup.enter="search(0)" />
-        <el-input v-model="keyword" placeholder="小区或户型关键词" clearable style="width: 240px" size="small" @keyup.enter="search(0)" />
-        <el-button type="primary" size="small" :loading="searching" @click="search(0)">搜索户型</el-button>
+        <el-input
+          v-model="listKeyword"
+          placeholder="搜索已保存的小区或户型"
+          clearable
+          style="width: 280px"
+          size="small"
+          @keyup.enter="loadSaved(0)"
+          @clear="loadSaved(0)"
+        />
+        <el-button type="primary" size="small" :loading="listing" @click="loadSaved(0)">查询</el-button>
+        <el-button type="primary" size="small" class="create-button" @click="openAddDialog">添加户型</el-button>
       </div>
     </div>
 
     <div class="content-panel">
-      <el-table :data="results" v-loading="searching" empty-text="没有找到户型" class="data-table" style="width: 100%">
+      <el-table :data="savedRows" v-loading="listing" empty-text="暂无已保存的户型布局" class="data-table" style="width: 100%">
         <el-table-column label="缩略图" width="96">
           <template #default="{ row }">
             <img v-if="row.thumbnail_url" class="plan-thumb" :src="row.thumbnail_url" alt="" />
             <span v-else class="plan-thumb-empty">无图</span>
           </template>
         </el-table-column>
-        <el-table-column label="小区" min-width="160" prop="community_name" />
+        <el-table-column label="小区" min-width="160">
+          <template #default="{ row }">{{ row.community_name || "—" }}</template>
+        </el-table-column>
         <el-table-column label="户型" min-width="140" prop="name" />
         <el-table-column label="城市" width="100" prop="city" />
         <el-table-column label="面积" width="100">
           <template #default="{ row }">{{ row.area_square_meters }} ㎡</template>
         </el-table-column>
-        <el-table-column label="房间" min-width="140" prop="room_summary" />
-        <el-table-column label="操作" width="88" fixed="right">
+        <el-table-column label="房间" min-width="120" prop="room_summary" />
+        <el-table-column label="家具数" width="88" prop="furniture_count" />
+        <el-table-column label="版本" width="72" prop="version" />
+        <el-table-column label="更新时间" width="170">
+          <template #default="{ row }">{{ formatTime(row.updated_at) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="168" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :disabled="opening" @click="openPlan(row)">打开</el-button>
+            <el-button link type="primary" size="small" @click="openPreview(row)">打开</el-button>
+            <el-button link type="primary" size="small" @click="openEdit(toSearchResult(row))">编辑</el-button>
+            <el-button link type="danger" size="small" @click="confirmDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="total > pageSize" class="table-footer">
+      <div v-if="savedTotal > pageSize" class="table-footer">
         <el-pagination
           background
           layout="total, prev, pager, next"
           size="small"
-          :current-page="start / pageSize + 1"
+          :current-page="savedStart / pageSize + 1"
           :page-size="pageSize"
-          :total="total"
-          @current-change="changePage"
+          :total="savedTotal"
+          @current-change="changeSavedPage"
         />
       </div>
     </div>
 
-    <div
-      v-if="opening || draft"
-      class="content-panel plan-editor"
-      v-loading="opening"
-      element-loading-text="正在读取户型结构…"
+    <el-dialog
+      v-model="addDialogVisible"
+      title="户型库"
+      width="960px"
+      class="floorplan-library-dialog"
+      destroy-on-close
+      @closed="resetAddDialog"
     >
-      <template v-if="draft && canvas">
-        <div class="panel-toolbar">
-          <div>
-            <h2 class="page-title">{{ planName }}</h2>
-            <p class="page-subtitle">{{ dispositionText }}</p>
-          </div>
-          <el-button type="primary" size="small" :loading="saving" :disabled="opening" @click="save">保存布局</el-button>
+      <div class="library-toolbar">
+        <div class="library-search">
+          <button type="button" class="city-trigger" @click="toggleCityPicker">
+            <span>{{ selectedCityLabel }}</span>
+            <span class="city-divider" />
+          </button>
+          <el-input
+            v-model="addKeyword"
+            class="library-keyword"
+            maxlength="20"
+            show-word-limit
+            placeholder="请输入楼盘、小区名"
+            clearable
+            @clear="onKeywordCleared"
+            @keyup.enter="searchCommunitiesByKeyword"
+          />
+          <el-button type="primary" :loading="searchingCommunities || searchingPlans" :icon="Search" @click="searchCommunitiesByKeyword" />
         </div>
-        <el-alert v-if="importWarning" :title="importWarning" type="warning" show-icon :closable="false" />
-        <div class="plan-stage">
-          <svg
-            class="plan-canvas"
-            :viewBox="canvas.viewBox"
-            @pointermove="moveDrag"
-            @pointerup="endDrag"
-            @pointercancel="endDrag"
-          >
-            <g ref="canvasGroup" transform="scale(1,-1)">
-              <line
-                v-for="wall in canvas.walls"
-                :key="wall.id"
-                class="plan-wall"
-                :x1="wall.x1"
-                :y1="wall.y1"
-                :x2="wall.x2"
-                :y2="wall.y2"
-                :stroke-width="wall.thickness"
-              />
-              <g
-                v-for="item in canvas.furniture"
-                :key="item.id"
-                class="plan-furniture"
-                :class="{ selected: item.id === selectedId }"
-                :transform="`translate(${item.x} ${item.y}) rotate(${item.rotation})`"
-                @pointerdown.stop.prevent="startDrag($event, item.id)"
+        <p v-if="libraryStage === 'plans'" class="library-total">共 {{ libraryTotal }} 个户型符合筛选条件</p>
+      </div>
+
+      <div v-if="cityPickerOpen" class="city-picker" v-loading="areasLoading">
+        <div class="city-picker-head">
+          <span>当前定位 {{ stripCitySuffix(selectedCityName) || "未选择" }}</span>
+          <el-button link type="primary" size="small" :loading="areasLoading" @click="loadAreas">重新定位</el-button>
+        </div>
+        <div class="city-section">
+          <h4>热门城市</h4>
+          <div class="city-chip-grid">
+            <button
+              v-for="city in popularCities"
+              :key="city.id"
+              type="button"
+              class="city-chip"
+              :class="{ active: city.id === selectedCityId }"
+              @click="pickCity(city)"
+            >
+              {{ stripCitySuffix(city.name) }}
+            </button>
+          </div>
+        </div>
+        <div class="city-index-row">
+          <div class="letter-strip">
+            <button
+              v-for="letter in LETTERS"
+              :key="letter"
+              type="button"
+              class="letter-btn"
+              :class="{ active: activeLetter === letter }"
+              @click="activeLetter = letter"
+            >
+              {{ letter }}
+            </button>
+          </div>
+          <el-input
+            v-model="cityFilter"
+            size="small"
+            clearable
+            placeholder="搜索城市"
+            style="width: 160px"
+          />
+        </div>
+        <div class="city-groups">
+          <div v-for="group in filteredCityGroups" :key="group.letter" class="city-group">
+            <h4>{{ group.letter }}</h4>
+            <div class="city-chip-grid">
+              <button
+                v-for="city in group.cities"
+                :key="city.id"
+                type="button"
+                class="city-chip"
+                :class="{ active: city.id === selectedCityId }"
+                @click="pickCity(city)"
               >
-                <rect :x="-item.width / 2" :y="-item.depth / 2" :width="item.width" :height="item.depth" />
-              </g>
-            </g>
-          </svg>
-          <div class="plan-actions">
-            <p v-if="selected" class="selected-label">已选 {{ labelOf(selected.categoryId) }}</p>
-            <p v-else class="selected-label">点一件家具后可以拖动、旋转或删除。</p>
-            <el-button size="small" :disabled="!selected" @click="rotateSelected">旋转 90°</el-button>
-            <el-button size="small" :disabled="!selected" @click="removeSelected">删除</el-button>
+                {{ stripCitySuffix(city.name) }}
+              </button>
+            </div>
+          </div>
+          <p v-if="!filteredCityGroups.length" class="city-empty">没有匹配的城市</p>
+        </div>
+      </div>
+
+      <div v-else-if="libraryStage === 'communities'" class="community-panel" v-loading="searchingCommunities">
+        <button
+          v-for="item in communityResults"
+          :key="item.community_id"
+          type="button"
+          class="community-row"
+          @click="selectCommunity(item)"
+        >
+          <span class="community-city">{{ item.city_name || selectedCityLabel }}</span>
+          <span class="community-name">{{ item.name }}</span>
+        </button>
+        <p v-if="!searchingCommunities && !communityResults.length" class="city-empty">没有匹配的小区，请换个关键词</p>
+      </div>
+
+      <div v-else-if="libraryStage === 'plans'" class="plan-panel" v-loading="searchingPlans">
+        <div class="plan-filters">
+          <div class="filter-row">
+            <span class="filter-label">房型</span>
+            <button
+              v-for="item in ROOM_FILTERS"
+              :key="String(item.value)"
+              type="button"
+              class="filter-chip"
+              :class="{ active: roomFilter === item.value }"
+              @click="setRoomFilter(item.value)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+          <div class="filter-row">
+            <span class="filter-label">面积</span>
+            <button
+              v-for="item in AREA_FILTERS"
+              :key="String(item.value)"
+              type="button"
+              class="filter-chip"
+              :class="{ active: areaFilter === item.value }"
+              @click="setAreaFilter(item.value)"
+            >
+              {{ item.label }}
+            </button>
           </div>
         </div>
-      </template>
-    </div>
+        <div class="plan-grid">
+          <button
+            v-for="row in libraryResults"
+            :key="row.plan_id"
+            type="button"
+            class="plan-card"
+            @click="openFromLibrary(row)"
+          >
+            <div class="plan-card-thumb">
+              <img v-if="row.thumbnail_url" :src="row.thumbnail_url" alt="" />
+              <span v-else>无缩略图</span>
+            </div>
+            <div class="plan-card-body">
+              <div class="plan-card-title">
+                <span>{{ row.community_name }}</span>
+                <span class="plan-card-tag">标准</span>
+              </div>
+              <p class="plan-card-meta">{{ row.room_summary }} | {{ row.area_square_meters }}m²</p>
+              <p class="plan-card-loc">{{ row.province ? `${row.province} ` : "" }}{{ row.city }}</p>
+            </div>
+          </button>
+        </div>
+        <p v-if="!searchingPlans && !libraryResults.length" class="city-empty">该小区暂无符合条件的户型</p>
+        <div v-if="libraryTotal > pageSize" class="table-footer">
+          <el-pagination
+            background
+            layout="prev, pager, next"
+            size="small"
+            :current-page="libraryStart / pageSize + 1"
+            :page-size="pageSize"
+            :total="libraryTotal"
+            @current-change="changeLibraryPage"
+          />
+        </div>
+      </div>
+
+      <div v-else class="library-hint">
+        <p>选择城市后输入小区名搜索，先选小区再浏览户型图。</p>
+      </div>
+    </el-dialog>
+
+    <el-drawer
+      v-model="previewVisible"
+      :title="previewTitle"
+      direction="rtl"
+      size="72%"
+      destroy-on-close
+      @closed="resetPreview"
+    >
+      <div v-loading="previewLoading" class="preview-body" element-loading-text="正在加载户型布局…">
+        <el-alert
+          v-if="previewError"
+          :title="previewError"
+          type="error"
+          show-icon
+          :closable="false"
+          class="preview-error"
+        />
+        <template v-else-if="previewCanvas">
+          <div class="preview-toolbar">
+            <el-button type="primary" size="small" @click="editFromPreview">在新窗口编辑</el-button>
+          </div>
+          <div class="canvas-shell">
+            <svg class="plan-canvas" :viewBox="previewCanvas.viewBox">
+              <defs>
+                <pattern
+                  id="list-wood-grain"
+                  patternUnits="userSpaceOnUse"
+                  width="280"
+                  height="90"
+                  patternTransform="rotate(-6)"
+                >
+                  <rect width="280" height="90" fill="#f3e8d8" />
+                  <path
+                    d="M0 14 H280 M0 32 H280 M0 50 H280 M0 68 H280 M0 86 H280"
+                    stroke="#e2d0b4"
+                    stroke-width="4"
+                    fill="none"
+                  />
+                </pattern>
+                <pattern id="list-tile-floor" patternUnits="userSpaceOnUse" width="220" height="220">
+                  <rect width="220" height="220" fill="#f7f8f8" />
+                  <path
+                    d="M0 0 H220 M0 110 H220 M0 220 H220 M0 0 V220 M110 0 V220 M220 0 V220"
+                    stroke="#e6e8e7"
+                    stroke-width="6"
+                    fill="none"
+                  />
+                </pattern>
+              </defs>
+              <g transform="scale(1,-1)">
+                <line
+                  v-for="(line, index) in previewGrid.vertical"
+                  :key="`gv-${index}`"
+                  class="grid-line"
+                  :x1="line.x1"
+                  :y1="line.y1"
+                  :x2="line.x2"
+                  :y2="line.y2"
+                />
+                <line
+                  v-for="(line, index) in previewGrid.horizontal"
+                  :key="`gh-${index}`"
+                  class="grid-line"
+                  :x1="line.x1"
+                  :y1="line.y1"
+                  :x2="line.x2"
+                  :y2="line.y2"
+                />
+                <path
+                  v-for="room in previewCanvas.rooms"
+                  :key="`floor-${room.id}`"
+                  class="room-floor"
+                  :d="room.path"
+                  :fill="previewRoomFill(room)"
+                />
+                <path
+                  v-for="wall in previewCanvas.walls"
+                  :key="`wall-${wall.id}`"
+                  class="wall-fill"
+                  :d="wall.path"
+                  :fill="wall.fill"
+                />
+                <path
+                  v-for="pillar in previewCanvas.pillars"
+                  :key="`pillar-${pillar.id}`"
+                  class="wall-fill"
+                  :d="pillar.path"
+                  :fill="pillar.fill"
+                />
+                <path
+                  v-for="opening in previewCanvas.openings"
+                  :key="`clear-${opening.id}`"
+                  class="opening-clear"
+                  :d="opening.clearPath"
+                />
+                <path
+                  v-for="opening in previewCanvas.openings"
+                  :key="`lines-${opening.id}`"
+                  class="opening-line"
+                  :d="opening.lines.join('')"
+                  fill="none"
+                />
+                <path
+                  v-for="opening in previewCanvas.openings.filter((item) => item.arcPath)"
+                  :key="`arc-${opening.id}`"
+                  class="door-arc"
+                  :d="opening.arcPath"
+                  fill="none"
+                />
+                <path
+                  v-for="opening in previewCanvas.openings.filter((item) => item.leafPath)"
+                  :key="`leaf-${opening.id}`"
+                  class="door-leaf"
+                  :d="opening.leafPath"
+                  fill="none"
+                />
+                <g
+                  v-for="room in previewCanvas.rooms"
+                  :key="`label-${room.id}`"
+                  :transform="`translate(${room.labelX} ${room.labelY}) scale(1,-1)`"
+                >
+                  <text class="room-name" text-anchor="middle" dominant-baseline="auto" y="-20">{{ room.name }}</text>
+                  <text class="room-area" text-anchor="middle" dominant-baseline="hanging" y="24">{{ room.areaText }}</text>
+                </g>
+                <g
+                  v-for="item in previewCanvas.furniture"
+                  :key="item.id"
+                  :transform="`translate(${item.x} ${item.y}) rotate(${item.rotation})`"
+                >
+                  <g :transform="`translate(${-item.width / 2} ${-item.depth / 2})`">
+                    <template v-for="shape in item.shapes" :key="shape.key">
+                      <rect
+                        v-if="shape.kind === 'rect'"
+                        :x="shape.x"
+                        :y="shape.y"
+                        :width="shape.width"
+                        :height="shape.height"
+                        :rx="shape.rx"
+                        :ry="shape.rx"
+                        :fill="shape.fill"
+                        :stroke="item.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <line
+                        v-else-if="shape.kind === 'line'"
+                        :x1="shape.x1"
+                        :y1="shape.y1"
+                        :x2="shape.x2"
+                        :y2="shape.y2"
+                        :stroke="item.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <circle
+                        v-else-if="shape.kind === 'circle'"
+                        :cx="shape.cx"
+                        :cy="shape.cy"
+                        :r="shape.r"
+                        :fill="shape.fill"
+                        :stroke="item.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <ellipse
+                        v-else-if="shape.kind === 'ellipse'"
+                        :cx="shape.cx"
+                        :cy="shape.cy"
+                        :rx="shape.rx"
+                        :ry="shape.ry"
+                        :fill="shape.fill"
+                        :stroke="item.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <polygon
+                        v-else-if="shape.kind === 'polyline' && shape.closed"
+                        :points="shape.points"
+                        :fill="shape.fill"
+                        :stroke="item.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <polyline
+                        v-else-if="shape.kind === 'polyline'"
+                        :points="shape.points"
+                        fill="none"
+                        :stroke="item.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                    </template>
+                  </g>
+                </g>
+              </g>
+            </svg>
+          </div>
+        </template>
+      </div>
+    </el-drawer>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { Search } from "@element-plus/icons-vue";
+import { ElMessageBox } from "element-plus";
+import { computed, onMounted, ref } from "vue";
 import type { components } from "../../../../packages/api-client/src/generated/schema";
 import type { LayoutDraft } from "@tonycc/plan-editor";
-import { ApiClientError, getErrorMessage } from "../api/client";
-import { openLayout, saveLayout, searchFloorPlans } from "./client";
-import { planCanvas } from "./planCanvas";
+import { getErrorMessage } from "../api/client";
+import {
+  createDraftFromSession,
+  deleteSavedLayout,
+  listFloorPlanAreas,
+  listSavedLayouts,
+  preparePlanSession,
+  searchCommunities,
+  searchFloorPlans,
+  toSearchResult,
+  type FloorPlanCommunitySearchResult,
+  type OpsPlanLayoutListItem,
+} from "./client";
+import {
+  LETTERS,
+  cityInitial,
+  matchesPopular,
+  stripCitySuffix,
+  type CatalogCity,
+} from "./cityCatalog";
+import { openPlanWindow } from "./handoff";
+import {
+  AREA_FILTERS,
+  ROOM_FILTERS,
+  type AreaFilterValue,
+  type RoomFilterValue,
+} from "./libraryFilters";
+import { planCanvas, type PlanCanvasModel } from "./planCanvas";
+import type { StructureRoomFill } from "./structureCanvas";
 
 type FloorPlanSearchResult = components["schemas"]["FloorPlanSearchResult"];
+type LibraryStage = "idle" | "communities" | "plans";
 
 const pageSize = 20;
-const city = ref("");
-const keyword = ref("");
-const start = ref(0);
-const total = ref(0);
-const results = ref<FloorPlanSearchResult[]>([]);
-const searching = ref(false);
-const opening = ref(false);
-const saving = ref(false);
+const listKeyword = ref("");
+const savedStart = ref(0);
+const savedTotal = ref(0);
+const savedRows = ref<OpsPlanLayoutListItem[]>([]);
+const listing = ref(false);
+
+const addDialogVisible = ref(false);
+const cityPickerOpen = ref(true);
+const libraryStage = ref<LibraryStage>("idle");
+const areasLoading = ref(false);
+const catalogCities = ref<CatalogCity[]>([]);
+const selectedCityId = ref<number | null>(null);
+const selectedCityName = ref("");
+const cityFilter = ref("");
+const activeLetter = ref<string>("A");
+const addKeyword = ref("");
+const communityResults = ref<FloorPlanCommunitySearchResult[]>([]);
+const selectedCommunity = ref<FloorPlanCommunitySearchResult | null>(null);
+const searchingCommunities = ref(false);
+const searchingPlans = ref(false);
+const libraryStart = ref(0);
+const libraryTotal = ref(0);
+const libraryResults = ref<FloorPlanSearchResult[]>([]);
+const roomFilter = ref<RoomFilterValue>(null);
+const areaFilter = ref<AreaFilterValue>(null);
+
 const errorMessage = ref("");
 const notice = ref("");
-const draft = ref<LayoutDraft | null>(null);
-const openedPlan = ref<FloorPlanSearchResult | null>(null);
-const planName = ref("");
-const revision = ref(0);
-const selectedId = ref<string | null>(null);
-const canvasGroup = ref<SVGGElement | null>(null);
-let drag: { id: string; dx: number; dy: number } | null = null;
 
-const canvas = computed(() => {
-  revision.value;
-  return draft.value ? planCanvas(draft.value.document) : null;
+const previewVisible = ref(false);
+const previewLoading = ref(false);
+const previewError = ref("");
+const previewPlan = ref<FloorPlanSearchResult | null>(null);
+const previewDraft = ref<LayoutDraft | null>(null);
+
+const previewCanvas = computed<PlanCanvasModel | null>(() =>
+  previewDraft.value ? planCanvas(previewDraft.value.document) : null,
+);
+
+const previewTitle = computed(() => {
+  const plan = previewPlan.value;
+  if (!plan) return "户型布局";
+  return `${plan.community_name || ""} ${plan.name}`.trim() || "户型布局";
 });
 
-const selected = computed(() => {
-  revision.value;
-  if (!draft.value || !selectedId.value) return null;
-  return draft.value.document.furniture[selectedId.value] ?? null;
-});
-
-const importWarning = computed(() => draft.value?.importIssues.slice(0, 3).join("；") ?? "");
-
-const dispositionText = computed(() => {
-  switch (draft.value?.seedDisposition) {
-    case "applied":
-      return "已载入运营保存的家具。保存时只固定改过的房间，其余房间仍按自动布局生成。";
-    case "stale":
-      return "已保存的布局与当前家具目录不一致，画布已改用自动布局。再次保存会覆盖旧布局。";
-    case "unplaced":
-      return "已保存的家具没有落在任何房间里，画布已改用自动布局。";
-    default:
-      return "还没有运营布局。保存时只固定改过的房间，其余房间仍按自动布局生成。";
+const previewGrid = computed(() => {
+  const model = previewCanvas.value;
+  if (!model) {
+    return {
+      vertical: [] as { x1: number; y1: number; x2: number; y2: number }[],
+      horizontal: [] as { x1: number; y1: number; x2: number; y2: number }[],
+    };
   }
+  const { minX, minY, maxX, maxY, step } = model.grid;
+  const vertical = [];
+  const horizontal = [];
+  const startX = Math.floor(minX / step) * step;
+  const startY = Math.floor(minY / step) * step;
+  for (let x = startX; x <= maxX + step; x += step) vertical.push({ x1: x, y1: minY, x2: x, y2: maxY });
+  for (let y = startY; y <= maxY + step; y += step) horizontal.push({ x1: minX, y1: y, x2: maxX, y2: y });
+  return { vertical, horizontal };
 });
 
-const labels = computed(() => {
-  const map = new Map<string, string>();
-  for (const category of draft.value?.categories() ?? []) map.set(category.id, category.label);
-  return map;
-});
-
-function labelOf(categoryId: string): string {
-  return labels.value.get(categoryId) ?? categoryId;
+function previewRoomFill(room: StructureRoomFill): string {
+  if (room.wood) return "url(#list-wood-grain)";
+  if (room.tile) return "url(#list-tile-floor)";
+  return room.fill;
 }
 
-async function search(nextStart = 0) {
-  errorMessage.value = "";
-  notice.value = "";
-  if (!city.value.trim() && !keyword.value.trim()) {
-    errorMessage.value = "请填写城市或关键词。";
-    return;
+const selectedCityLabel = computed(() => stripCitySuffix(selectedCityName.value) || "选择城市");
+
+const popularCities = computed(() => catalogCities.value.filter((city) => matchesPopular(city.name)));
+
+const filteredCityGroups = computed(() => {
+  const needle = cityFilter.value.trim().toLowerCase();
+  const letter = activeLetter.value;
+  const groups = new Map<string, CatalogCity[]>();
+  for (const city of catalogCities.value) {
+    if (needle && !city.name.toLowerCase().includes(needle) && !stripCitySuffix(city.name).toLowerCase().includes(needle)) {
+      continue;
+    }
+    const initial = cityInitial(city.name);
+    if (letter === "港澳台") {
+      if (!["香港", "澳门", "台湾"].some((name) => city.name.includes(name) || city.provinceName.includes(name))) continue;
+    } else if (letter && initial !== letter) {
+      continue;
+    }
+    const key = initial === "#" ? "其他" : initial;
+    const list = groups.get(key) ?? [];
+    list.push(city);
+    groups.set(key, list);
   }
-  searching.value = true;
-  start.value = nextStart;
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([groupLetter, cities]) => ({ letter: groupLetter, cities }));
+});
+
+function formatTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("zh-CN", { hour12: false });
+}
+
+async function loadSaved(nextStart = 0) {
+  errorMessage.value = "";
+  listing.value = true;
+  savedStart.value = nextStart;
   try {
-    const page = await searchFloorPlans({
-      city: city.value.trim() || undefined,
-      keyword: keyword.value.trim() || undefined,
+    const page = await listSavedLayouts({
+      keyword: listKeyword.value.trim() || undefined,
       start: nextStart,
       num: pageSize,
     });
-    results.value = page.items ?? [];
-    total.value = page.total;
+    savedRows.value = page.items ?? [];
+    savedTotal.value = page.total;
   } catch (error) {
-    results.value = [];
-    total.value = 0;
-    errorMessage.value = getErrorMessage(error, "搜索户型失败");
+    savedRows.value = [];
+    savedTotal.value = 0;
+    errorMessage.value = getErrorMessage(error, "加载已保存布局失败");
   } finally {
-    searching.value = false;
+    listing.value = false;
   }
 }
 
-function changePage(page: number) {
-  void search((page - 1) * pageSize);
+function changeSavedPage(page: number) {
+  void loadSaved((page - 1) * pageSize);
 }
 
-async function openPlan(plan: FloorPlanSearchResult, keepError = false) {
-  if (!keepError) errorMessage.value = "";
-  notice.value = "";
-  opening.value = true;
-  selectedId.value = null;
-  drag = null;
-  openedPlan.value = plan;
+async function loadAreas() {
+  areasLoading.value = true;
   try {
-    draft.value = await openLayout(plan);
-    planName.value = `${plan.community_name} ${plan.name}`.trim();
-    revision.value += 1;
+    const catalog = await listFloorPlanAreas();
+    const cities: CatalogCity[] = [];
+    for (const province of catalog.provinces ?? []) {
+      for (const city of province.cities ?? []) {
+        cities.push({
+          id: city.id,
+          name: city.name,
+          provinceId: province.id,
+          provinceName: province.name,
+        });
+      }
+    }
+    catalogCities.value = cities;
+    if (!selectedCityId.value && cities.length) {
+      const preferred =
+        cities.find((city) => matchesPopular(city.name) && city.name.includes("上海"))
+        ?? popularCities.value[0]
+        ?? cities[0];
+      selectedCityId.value = preferred.id;
+      selectedCityName.value = preferred.name;
+    }
   } catch (error) {
-    draft.value = null;
-    errorMessage.value = getErrorMessage(error, "打开户型失败");
+    errorMessage.value = getErrorMessage(error, "加载城市目录失败");
   } finally {
-    opening.value = false;
+    areasLoading.value = false;
   }
 }
 
-async function save() {
-  const current = draft.value;
-  const plan = openedPlan.value;
-  if (!current || !plan) return;
-  saving.value = true;
+function openAddDialog() {
+  addDialogVisible.value = true;
+  cityPickerOpen.value = true;
+  libraryStage.value = "idle";
+  if (!catalogCities.value.length) void loadAreas();
+}
+
+function resetAddDialog() {
+  cityPickerOpen.value = true;
+  libraryStage.value = "idle";
+  cityFilter.value = "";
+  addKeyword.value = "";
+  communityResults.value = [];
+  selectedCommunity.value = null;
+  libraryResults.value = [];
+  libraryTotal.value = 0;
+  libraryStart.value = 0;
+  roomFilter.value = null;
+  areaFilter.value = null;
+}
+
+function toggleCityPicker() {
+  cityPickerOpen.value = !cityPickerOpen.value;
+  if (cityPickerOpen.value) libraryStage.value = "idle";
+}
+
+function pickCity(city: CatalogCity) {
+  selectedCityId.value = city.id;
+  selectedCityName.value = city.name;
+  cityPickerOpen.value = false;
+  communityResults.value = [];
+  selectedCommunity.value = null;
+  libraryResults.value = [];
+  libraryStage.value = addKeyword.value.trim().length >= 2 ? "communities" : "idle";
+  if (addKeyword.value.trim().length >= 2) void searchCommunitiesByKeyword();
+}
+
+function onKeywordCleared() {
+  communityResults.value = [];
+  selectedCommunity.value = null;
+  libraryResults.value = [];
+  libraryTotal.value = 0;
+  libraryStage.value = "idle";
+}
+
+async function searchCommunitiesByKeyword() {
   errorMessage.value = "";
   notice.value = "";
+  const keyword = addKeyword.value.trim();
+  if (!selectedCityId.value) {
+    errorMessage.value = "请先选择城市。";
+    cityPickerOpen.value = true;
+    return;
+  }
+  if (keyword.length < 2) {
+    errorMessage.value = "请输入至少 2 个字的小区名。";
+    return;
+  }
+  cityPickerOpen.value = false;
+  selectedCommunity.value = null;
+  libraryResults.value = [];
+  libraryTotal.value = 0;
+  searchingCommunities.value = true;
+  libraryStage.value = "communities";
   try {
-    await saveLayout(current);
-    revision.value += 1;
-    notice.value = current.version === null ? "已清除运营布局。" : "布局已保存。";
+    communityResults.value = await searchCommunities({
+      area_id: selectedCityId.value,
+      keyword,
+    });
   } catch (error) {
-    if (error instanceof ApiClientError && error.statusCode === 409) {
-      errorMessage.value = "这份布局刚被别人保存，已重新打开服务器上的版本。";
-      await openPlan(plan, true);
-      return;
-    }
-    errorMessage.value = getErrorMessage(error, "保存布局失败");
+    communityResults.value = [];
+    errorMessage.value = getErrorMessage(error, "搜索小区失败");
   } finally {
-    saving.value = false;
+    searchingCommunities.value = false;
   }
 }
 
-function worldPoint(event: PointerEvent): { x: number; y: number } | null {
-  const matrix = canvasGroup.value?.getScreenCTM();
-  if (!matrix) return null;
-  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-  return { x: point.x, y: point.y };
+async function selectCommunity(community: FloorPlanCommunitySearchResult) {
+  selectedCommunity.value = community;
+  addKeyword.value = community.name.slice(0, 20);
+  roomFilter.value = null;
+  areaFilter.value = null;
+  await loadCommunityPlans(0);
 }
 
-function startDrag(event: PointerEvent, id: string) {
-  const item = draft.value?.document.furniture[id];
-  const point = worldPoint(event);
-  if (!item || !point) return;
-  selectedId.value = id;
-  drag = { id, dx: point.x - item.x, dy: point.y - item.y };
-  (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+async function loadCommunityPlans(nextStart = 0) {
+  const community = selectedCommunity.value;
+  if (!community || !selectedCityId.value) return;
+  errorMessage.value = "";
+  searchingPlans.value = true;
+  libraryStage.value = "plans";
+  libraryStart.value = nextStart;
+  try {
+    const page = await searchFloorPlans({
+      area_id: selectedCityId.value,
+      community_id: community.community_id || undefined,
+      keyword: community.name,
+      community: community.name,
+      spec_type: roomFilter.value ?? undefined,
+      area_type: areaFilter.value ?? undefined,
+      start: nextStart,
+      num: pageSize,
+    });
+    libraryResults.value = page.items ?? [];
+    libraryTotal.value = page.total;
+  } catch (error) {
+    libraryResults.value = [];
+    libraryTotal.value = 0;
+    errorMessage.value = getErrorMessage(error, "搜索户型失败");
+  } finally {
+    searchingPlans.value = false;
+  }
 }
 
-function moveDrag(event: PointerEvent) {
-  if (!drag || !draft.value) return;
-  const point = worldPoint(event);
-  if (!point) return;
-  draft.value.move(drag.id, point.x - drag.dx, point.y - drag.dy);
-  revision.value += 1;
+function setRoomFilter(value: RoomFilterValue) {
+  roomFilter.value = value;
+  void loadCommunityPlans(0);
 }
 
-function endDrag() {
-  drag = null;
+function setAreaFilter(value: AreaFilterValue) {
+  areaFilter.value = value;
+  void loadCommunityPlans(0);
 }
 
-function rotateSelected() {
-  if (!draft.value || !selectedId.value) return;
-  draft.value.rotate(selectedId.value, 90);
-  revision.value += 1;
+function changeLibraryPage(page: number) {
+  void loadCommunityPlans((page - 1) * pageSize);
 }
 
-function removeSelected() {
-  if (!draft.value || !selectedId.value) return;
-  draft.value.remove(selectedId.value);
-  if (!draft.value.document.furniture[selectedId.value]) selectedId.value = null;
-  revision.value += 1;
+function openFromLibrary(plan: FloorPlanSearchResult) {
+  addDialogVisible.value = false;
+  openPlanWindow(`/supply/admin/plan-layouts/confirm?plan=${planQuery(plan)}`);
+  notice.value = "已在新窗口打开户型确认页。";
 }
+
+function planQuery(plan: FloorPlanSearchResult): string {
+  return encodeURIComponent(JSON.stringify(plan));
+}
+
+/** 右侧抽屉预览已保存的户型布局图。 */
+async function openPreview(row: OpsPlanLayoutListItem) {
+  errorMessage.value = "";
+  previewError.value = "";
+  previewPlan.value = toSearchResult(row);
+  previewDraft.value = null;
+  previewVisible.value = true;
+  previewLoading.value = true;
+  try {
+    const session = await preparePlanSession(toSearchResult(row));
+    previewDraft.value = createDraftFromSession(session);
+  } catch (error) {
+    previewError.value = getErrorMessage(error, "打开户型布局失败");
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
+function resetPreview() {
+  previewPlan.value = null;
+  previewDraft.value = null;
+  previewError.value = "";
+}
+
+function editFromPreview() {
+  if (!previewPlan.value) return;
+  openEdit(previewPlan.value);
+}
+
+/** 新窗口直接打开布局编辑页，可调整家具并保存。 */
+function openEdit(plan: FloorPlanSearchResult) {
+  errorMessage.value = "";
+  openPlanWindow(`/supply/admin/plan-layouts/edit?plan=${planQuery(plan)}`);
+  notice.value = "已在新窗口打开户型布局编辑页。";
+}
+
+async function confirmDelete(row: OpsPlanLayoutListItem) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除「${row.community_name || ""} ${row.name}」的运营布局吗？删除后小程序将不再使用这份家具布局。`,
+      "删除户型布局",
+      { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" },
+    );
+  } catch {
+    return;
+  }
+  try {
+    await deleteSavedLayout(row.layout_id, row.version);
+    notice.value = "已删除运营布局。";
+    if (previewVisible.value && previewPlan.value?.plan_id === row.plan_id) {
+      previewVisible.value = false;
+    }
+    await loadSaved(savedStart.value);
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "删除布局失败");
+  }
+}
+
+onMounted(() => {
+  void loadSaved(0);
+});
 </script>
 
 <style scoped>
-.plan-editor {
+.filter-bar {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-height: 420px;
-}
-
-.plan-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px;
-  gap: 16px;
-  align-items: start;
-}
-
-.plan-canvas {
-  width: 100%;
-  height: 640px;
-  background: #f6f4ef;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  touch-action: none;
-}
-
-.plan-wall {
-  stroke: #243028;
-  stroke-linecap: square;
-}
-
-.plan-furniture rect {
-  fill: #d9e6dc;
-  stroke: #2f6f4e;
-  stroke-width: 40;
-  cursor: grab;
-}
-
-.plan-furniture.selected rect {
-  fill: #f6e2b8;
-  stroke: #8a5a12;
-}
-
-.plan-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
   gap: 10px;
+  align-items: center;
 }
 
-.selected-label {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-body);
-  line-height: 1.5;
+.create-button {
+  margin-left: auto;
 }
 
 .plan-thumb {
@@ -352,13 +859,380 @@ function removeSelected() {
   font-size: 12px;
 }
 
-@media (max-width: 900px) {
-  .plan-stage {
-    grid-template-columns: 1fr;
-  }
+.library-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
 
-  .plan-canvas {
-    height: 420px;
+.library-search {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex: 1;
+  min-width: 320px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-bg-surface, #fff);
+}
+
+.library-total {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  white-space: nowrap;
+}
+
+.library-hint {
+  padding: 24px 8px;
+  color: var(--color-text-muted);
+}
+
+.city-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.city-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--color-border);
+}
+
+.library-keyword {
+  flex: 1;
+}
+
+.library-keyword :deep(.el-input__wrapper) {
+  box-shadow: none !important;
+  border-radius: 0;
+}
+
+.library-search > .el-button {
+  border-radius: 0;
+  height: auto;
+}
+
+.city-picker {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: 16px;
+  background: var(--color-bg-surface, #fff);
+  max-height: 520px;
+  overflow: auto;
+}
+
+.city-picker-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  color: var(--color-text-secondary);
+}
+
+.city-section h4,
+.city-group h4 {
+  margin: 0 0 10px;
+  color: var(--color-text-heading);
+  font-size: var(--font-size-body);
+}
+
+.city-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.city-chip {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: #fff;
+  padding: 8px 6px;
+  cursor: pointer;
+  color: var(--color-text-primary);
+  font-size: 13px;
+}
+
+.city-chip.active,
+.city-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.city-index-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.letter-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+}
+
+.letter-btn {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+
+.letter-btn.active,
+.letter-btn:hover {
+  color: var(--color-primary);
+}
+
+.city-empty {
+  margin: 0;
+  padding: 16px 4px;
+  color: var(--color-text-muted);
+}
+
+.community-panel {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  max-height: 480px;
+  overflow: auto;
+  background: #fff;
+}
+
+.community-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+}
+
+.community-row:last-child {
+  border-bottom: 0;
+}
+
+.community-row:hover {
+  background: var(--color-bg-muted, #f7f8fa);
+}
+
+.community-city {
+  color: var(--color-text-secondary);
+}
+
+.community-name {
+  font-weight: 500;
+}
+
+.plan-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.filter-label {
+  width: 40px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.filter-chip {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 4px 10px;
+  cursor: pointer;
+  color: var(--color-text-primary);
+  font-size: 13px;
+}
+
+.filter-chip.active {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: #fff;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.plan-card:hover {
+  border-color: var(--color-primary);
+}
+
+.plan-card:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.plan-card-thumb {
+  height: 140px;
+  background: #f3f4f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.plan-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.plan-card-body {
+  padding: 10px 12px 12px;
+}
+
+.plan-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--color-text-heading);
+}
+
+.plan-card-tag {
+  border-radius: 3px;
+  background: #eef0f3;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  padding: 1px 6px;
+}
+
+.plan-card-meta,
+.plan-card-loc {
+  margin: 6px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+@media (max-width: 1100px) {
+  .plan-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+@media (max-width: 900px) {
+  .create-button {
+    margin-left: 0;
+  }
+}
+
+.preview-body {
+  min-height: 360px;
+}
+
+.preview-error {
+  margin-bottom: 12px;
+}
+
+.preview-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.canvas-shell {
+  border: 1px solid #d9d9d6;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: #e8e8e6;
+}
+
+.plan-canvas {
+  display: block;
+  width: 100%;
+  height: min(70vh, 720px);
+}
+
+.grid-line {
+  stroke: #d4d4d1;
+  stroke-width: 10;
+}
+
+.room-floor,
+.wall-fill {
+  stroke: none;
+}
+
+.opening-clear {
+  fill: #f6f1e8;
+  stroke: none;
+}
+
+.opening-line {
+  stroke: #6d736d;
+  stroke-width: 26;
+  stroke-linecap: square;
+}
+
+.door-arc,
+.door-leaf {
+  stroke: #8a9089;
+  stroke-width: 32;
+  stroke-linecap: round;
+}
+
+.room-name {
+  fill: #222826;
+  font-size: 230px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: rgba(255, 252, 248, 0.9);
+  stroke-width: 48px;
+}
+
+.room-area {
+  fill: #555c57;
+  font-size: 168px;
+  paint-order: stroke;
+  stroke: rgba(255, 252, 248, 0.9);
+  stroke-width: 36px;
 }
 </style>

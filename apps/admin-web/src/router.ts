@@ -231,6 +231,16 @@ const router = createRouter({
           meta: { title: "户型布局", permission: "ops:plan_layout:write" },
         },
         {
+          path: "admin/plan-layouts/confirm",
+          component: () => import("./ops-layout/OpsPlanConfirmPage.vue"),
+          meta: { title: "确认户型", permission: "ops:plan_layout:write" },
+        },
+        {
+          path: "admin/plan-layouts/edit",
+          component: () => import("./ops-layout/OpsPlanEditPage.vue"),
+          meta: { title: "编辑布局", permission: "ops:plan_layout:write" },
+        },
+        {
           path: "admin/render-jobs/:id",
           component: () => import("./views/render-jobs/detail.vue"),
           props: (route) => ({ jobId: route.params.id }),

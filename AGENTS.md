@@ -10,6 +10,7 @@
 - `apps/admin-web/` 存放 Vue 3 + TypeScript 管理端应用。
 - 微信小程序源码位于独立仓库 `tonycc/wangjia-sh-app`，本仓库不再包含小程序目录。
 - `packages/api-client/` 存放 OpenAPI 导出的 `openapi.json` 与由 `openapi-typescript` 生成的类型。
+- `packages/plan-editor/` 存放户型导入与自动家具布局的唯一实现；小程序通过 `vendor/tonycc-plan-editor-*.tgz` 精确版本消费，升级靠换 tarball。
 - `packages/shared-contracts/` 存放前后端共享的业务常量、契约校验脚本和漂移检查。
 - `scripts/` 存放本地联调脚本，例如 `scripts/start-local.sh`。
 

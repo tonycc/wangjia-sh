@@ -1,7 +1,9 @@
 import type { components } from "@tonycc/api-client";
-import { clone, type Document, type Furniture } from "./internal/model";
-import { defaultLayout } from "./internal/layout";
 import { placeSeed } from "./internal/compose-layout";
+import { defaultLayout } from "./internal/layout";
+import { clone, type Document, type Furniture } from "./internal/model";
+
+export { placeSeed, composePlanLayout } from "./internal/compose-layout";
 
 type PlanDocument = components["schemas"]["PlanDocument"];
 type PlanLayoutSeed = components["schemas"]["PlanLayoutSeed"];
@@ -30,9 +32,13 @@ function numeric(item: Furniture): boolean {
   );
 }
 
-export function composePlanLayout(document: UnfurnishedPlan, seed: PlanLayoutSeed | null): ComposeResult {
+/** 运营端打开布局：空家具底稿 + 种子处置结果（applied/absent/stale/unplaced）。 */
+export function composeWithSeedDisposition(
+  document: UnfurnishedPlan,
+  seed: PlanLayoutSeed | null,
+): ComposeResult {
   if (Object.keys(document.furniture).length > 0) {
-    throw new Error("composePlanLayout requires a plan with no furniture");
+    throw new Error("composeWithSeedDisposition requires a plan with no furniture");
   }
   const finish = (disposition: SeedDisposition, input: Document = document): ComposeResult => ({
     ...defaultLayout(input),

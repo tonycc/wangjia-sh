@@ -75,8 +75,13 @@ describe("router permission fallback", () => {
     );
 
     await router.push("/supply/admin/plan-layouts");
-
     expect(router.currentRoute.value.meta.title).toBe("户型布局");
+
+    await router.push("/supply/admin/plan-layouts/confirm");
+    expect(router.currentRoute.value.meta.title).toBe("确认户型");
+
+    await router.push("/supply/admin/plan-layouts/edit");
+    expect(router.currentRoute.value.meta.title).toBe("编辑布局");
   });
 
   it("exposes the permission catalog to tenant role managers", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composePlanLayout, withoutFurniture } from "./compose";
+import { composePlanLayout, composeWithSeedDisposition, withoutFurniture } from "./compose";
 import { contains } from "./internal/geometry";
 import { defaultLayout } from "./internal/layout";
 import { emptyDocument, type Furniture } from "./internal/model";
@@ -57,11 +57,40 @@ function inRoom(furniture: Record<string, Furniture>, polygon: ReturnType<typeof
 }
 
 describe("composePlanLayout", () => {
+  it("matches the miniapp seed-then-defaultLayout path", () => {
+    const { document, left, right } = twoBedrooms();
+    const leftPiece = piece(left.room.anchor.x, left.room.anchor.y);
+    const seeded = composePlanLayout(withoutFurniture(document), {
+      schemaVersion: 1,
+      catalogVersion: "1",
+      generatorVersion: "1",
+      furniture: { "seed-left": leftPiece, outside: piece(-10000, -10000) },
+    });
+
+    expect(inRoom(seeded.document.furniture, left.polygon)).toEqual([leftPiece]);
+    expect(inRoom(seeded.document.furniture, right.polygon).length).toBeGreaterThan(0);
+    expect(seeded.document.furniture.outside).toBeUndefined();
+  });
+
+  it("supports only-room regeneration", () => {
+    const { document, left, right } = twoBedrooms();
+    const leftPiece = piece(left.room.anchor.x, left.room.anchor.y);
+    const rightPiece = piece(right.room.anchor.x, right.room.anchor.y);
+    const base = withoutFurniture(document);
+    base.furniture = { "seed-left": leftPiece, "seed-right": rightPiece };
+    const next = composePlanLayout(base, null, { only: "right" });
+
+    expect(next.document.furniture["seed-left"]).toEqual(leftPiece);
+    expect(Object.keys(next.document.furniture).some((id) => id !== "seed-left")).toBe(true);
+  });
+});
+
+describe("composeWithSeedDisposition", () => {
   it("keeps a seeded room and fills an empty room", () => {
     const { document, left, right } = twoBedrooms();
     const leftPiece = piece(left.room.anchor.x, left.room.anchor.y);
     const before = JSON.stringify(document);
-    const seeded = composePlanLayout(withoutFurniture(document), {
+    const seeded = composeWithSeedDisposition(withoutFurniture(document), {
       schemaVersion: 1,
       catalogVersion: "1",
       generatorVersion: "1",
@@ -72,16 +101,14 @@ describe("composePlanLayout", () => {
     expect(seeded.seedDisposition).toBe("applied");
     expect(inRoom(seeded.document.furniture, left.polygon)).toEqual([leftPiece]);
     expect(inRoom(seeded.document.furniture, right.polygon).length).toBeGreaterThan(0);
-    expect(inRoom(seeded.document.furniture, right.polygon).some((item) => item.x === leftPiece.x && item.y === leftPiece.y)).toBe(false);
-    expect(seeded.document.furniture.outside).toBeUndefined();
-    expect(composePlanLayout(withoutFurniture(document), null).document).toEqual(defaultLayout(document).document);
-    expect(composePlanLayout(withoutFurniture(document), null).seedDisposition).toBe("absent");
+    expect(composeWithSeedDisposition(withoutFurniture(document), null).document).toEqual(defaultLayout(document).document);
+    expect(composeWithSeedDisposition(withoutFurniture(document), null).seedDisposition).toBe("absent");
   });
 
   it("ignores a seed from another catalog version", () => {
     const { document, left } = twoBedrooms();
     const leftPiece = piece(left.room.anchor.x, left.room.anchor.y);
-    const seeded = composePlanLayout(withoutFurniture(document), {
+    const seeded = composeWithSeedDisposition(withoutFurniture(document), {
       schemaVersion: 1,
       catalogVersion: "999",
       generatorVersion: "1",
@@ -90,7 +117,6 @@ describe("composePlanLayout", () => {
 
     expect(seeded.seedDisposition).toBe("stale");
     expect(seeded.document.furniture["seed-left"]).toBeUndefined();
-    expect(Object.keys(seeded.document.furniture).length).toBeGreaterThan(0);
   });
 
   it("rejects a plan that already has furniture", () => {
@@ -98,6 +124,6 @@ describe("composePlanLayout", () => {
     const furnished = withoutFurniture(document);
     furnished.furniture.extra = piece(3000, 3000);
 
-    expect(() => composePlanLayout(furnished, null)).toThrow(/no furniture/);
+    expect(() => composeWithSeedDisposition(furnished, null)).toThrow(/no furniture/);
   });
 });

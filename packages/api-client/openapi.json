@@ -3255,6 +3255,156 @@
         }
       }
     },
+    "/api/v1/ops/plan-layouts": {
+      "get": {
+        "tags": [
+          "ops-plan-layouts"
+        ],
+        "summary": "List Ops Plan Layouts",
+        "operationId": "list_ops_plan_layouts_api_v1_ops_plan_layouts_get",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Start"
+            }
+          },
+          {
+            "name": "num",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Num"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsPlanLayoutListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/plan-layouts/layouts/{layout_id}": {
+      "delete": {
+        "tags": [
+          "ops-plan-layouts"
+        ],
+        "summary": "Delete Ops Plan Layout",
+        "operationId": "delete_ops_plan_layout_api_v1_ops_plan_layouts_layouts__layout_id__delete",
+        "parameters": [
+          {
+            "name": "layout_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Layout Id"
+            }
+          },
+          {
+            "name": "expected_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Expected Version"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/plan-layouts/{structure_snapshot_id}": {
       "get": {
         "tags": [
@@ -17453,6 +17603,108 @@
           "version"
         ],
         "title": "OpsPlanLayoutEnvelope"
+      },
+      "OpsPlanLayoutListItem": {
+        "properties": {
+          "layout_id": {
+            "type": "string",
+            "title": "Layout Id"
+          },
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "community_name": {
+            "type": "string",
+            "title": "Community Name"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "area_square_meters": {
+            "type": "number",
+            "title": "Area Square Meters"
+          },
+          "room_summary": {
+            "type": "string",
+            "title": "Room Summary"
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "furniture_count": {
+            "type": "integer",
+            "title": "Furniture Count"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "layout_id",
+          "plan_id",
+          "city",
+          "community_name",
+          "name",
+          "area_square_meters",
+          "room_summary",
+          "version",
+          "furniture_count",
+          "updated_at"
+        ],
+        "title": "OpsPlanLayoutListItem",
+        "description": "已保存运营布局的列表行；展示字段来自同户型最近一次结构快照 / 酷家乐缓存。"
+      },
+      "OpsPlanLayoutListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "num": {
+            "type": "integer",
+            "title": "Num"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OpsPlanLayoutListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total",
+          "start",
+          "num"
+        ],
+        "title": "OpsPlanLayoutListResponse"
       },
       "PartOperationUpdate": {
         "properties": {

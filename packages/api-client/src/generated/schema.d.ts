@@ -828,6 +828,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/plan-layouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ops Plan Layouts */
+        get: operations["list_ops_plan_layouts_api_v1_ops_plan_layouts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/plan-layouts/layouts/{layout_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Ops Plan Layout */
+        delete: operations["delete_ops_plan_layout_api_v1_ops_plan_layouts_layouts__layout_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops/plan-layouts/{structure_snapshot_id}": {
         parameters: {
             query?: never;
@@ -4308,6 +4342,45 @@ export interface components {
             seed: components["schemas"]["PlanLayoutSeed"] | null;
             /** Version */
             version: number | null;
+        };
+        /**
+         * OpsPlanLayoutListItem
+         * @description 已保存运营布局的列表行；展示字段来自同户型最近一次结构快照 / 酷家乐缓存。
+         */
+        OpsPlanLayoutListItem: {
+            /** Layout Id */
+            layout_id: string;
+            /** Plan Id */
+            plan_id: string;
+            /** City */
+            city: string;
+            /** Community Name */
+            community_name: string;
+            /** Name */
+            name: string;
+            /** Area Square Meters */
+            area_square_meters: number;
+            /** Room Summary */
+            room_summary: string;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+            /** Version */
+            version: number;
+            /** Furniture Count */
+            furniture_count: number;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** OpsPlanLayoutListResponse */
+        OpsPlanLayoutListResponse: {
+            /** Total */
+            total: number;
+            /** Start */
+            start: number;
+            /** Num */
+            num: number;
+            /** Items */
+            items?: components["schemas"]["OpsPlanLayoutListItem"][];
         };
         /** PartOperationUpdate */
         PartOperationUpdate: {
@@ -8516,6 +8589,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlanLayoutSeed"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ops_plan_layouts_api_v1_ops_plan_layouts_get: {
+        parameters: {
+            query?: {
+                keyword?: string | null;
+                start?: number;
+                num?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsPlanLayoutListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_ops_plan_layout_api_v1_ops_plan_layouts_layouts__layout_id__delete: {
+        parameters: {
+            query: {
+                expected_version: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                layout_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

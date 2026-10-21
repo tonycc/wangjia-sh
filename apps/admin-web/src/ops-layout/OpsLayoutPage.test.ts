@@ -1,139 +1,192 @@
 import ElementPlus from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "../api/client";
 import OpsLayoutPage from "./OpsLayoutPage.vue";
 
-const { searchFloorPlans, openLayout, saveLayout } = vi.hoisted(() => ({
+const {
+  listSavedLayouts,
+  listFloorPlanAreas,
+  searchCommunities,
+  searchFloorPlans,
+  preparePlanSession,
+  createDraftFromSession,
+  deleteSavedLayout,
+} = vi.hoisted(() => ({
+  listSavedLayouts: vi.fn(),
+  listFloorPlanAreas: vi.fn(),
+  searchCommunities: vi.fn(),
   searchFloorPlans: vi.fn(),
-  openLayout: vi.fn(),
-  saveLayout: vi.fn(),
+  preparePlanSession: vi.fn(),
+  createDraftFromSession: vi.fn(),
+  deleteSavedLayout: vi.fn(),
 }));
 
-vi.mock("./client", () => ({
-  searchFloorPlans,
-  openLayout,
-  saveLayout,
-}));
+vi.mock("./client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./client")>();
+  return {
+    ...actual,
+    listSavedLayouts,
+    listFloorPlanAreas,
+    searchCommunities,
+    searchFloorPlans,
+    preparePlanSession,
+    createDraftFromSession,
+    deleteSavedLayout,
+  };
+});
+
+const openPlanWindow = vi.hoisted(() => vi.fn());
+vi.mock("./handoff", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./handoff")>();
+  return {
+    ...actual,
+    openPlanWindow,
+  };
+});
+
+vi.mock("element-plus", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("element-plus")>();
+  return {
+    ...actual,
+    ElMessageBox: {
+      ...actual.ElMessageBox,
+      confirm: vi.fn().mockResolvedValue(true),
+    },
+  };
+});
 
 const plan = {
   plan_id: "plan-1",
   city: "上海",
-  community_name: "示例小区",
+  community_name: "阳光花园",
   name: "两室一厅",
   area_square_meters: 89,
   room_summary: "2室1厅",
   source: "kujiale",
 };
 
-function fakeDraft(version: number | null = 2) {
-  const document = {
-    schemaVersion: 1 as const,
-    catalogVersion: "1",
-    generatorVersion: "1",
-    name: "两室一厅",
-    source: { kujialePlanId: "plan-1", structureSnapshotId: "snap-1" },
-    nodes: {},
-    walls: {},
-    openings: {},
-    structuralElements: {},
-    rooms: {},
-    furniture: {
-      bed: {
-        categoryId: "bed",
-        presetId: "bed-1",
-        x: 1000,
-        y: 1000,
-        rotation: 0,
-        width: 1500,
-        depth: 2000,
-        height: 900,
-        locked: false,
-        origin: "auto" as const,
-      },
-    },
-    measurements: {},
-  };
-  return {
-    document,
-    importIssues: [] as string[],
-    version,
-    seedDisposition: "absent" as const,
-    structureSnapshotId: "snap-1",
-    furnitureAt: vi.fn(),
-    roomAt: vi.fn(),
-    categories: () => [{ id: "bed", label: "床" }],
-    move: vi.fn(),
-    rotate: vi.fn(),
-    remove: vi.fn(),
-    seed: () => ({ schemaVersion: 1 as const, catalogVersion: "1", generatorVersion: "1", furniture: {} }),
-    commitPreview: () => ({
-      seed: { schemaVersion: 1 as const, catalogVersion: "1", generatorVersion: "1", furniture: {} },
-      preview: document,
-    }),
-    acknowledge: vi.fn(),
-  };
-}
+const community = {
+  community_id: "community-sz-sunshine",
+  name: "阳光花园",
+  province_id: 310000,
+  province_name: "上海市",
+  city_id: 310100,
+  city_name: "上海市",
+};
+
+const saved = {
+  layout_id: "layout-1",
+  ...plan,
+  version: 2,
+  furniture_count: 3,
+  thumbnail_url: "https://img.example/thumb.jpg",
+  updated_at: "2026-10-20T08:00:00Z",
+};
 
 describe("OpsLayoutPage", () => {
   beforeEach(() => {
+    listSavedLayouts.mockReset().mockResolvedValue({ total: 1, start: 0, num: 20, items: [saved] });
+    listFloorPlanAreas.mockReset().mockResolvedValue({
+      provinces: [
+        {
+          id: 310000,
+          name: "上海市",
+          cities: [{ id: 310100, name: "上海市" }],
+        },
+      ],
+    });
+    searchCommunities.mockReset();
     searchFloorPlans.mockReset();
-    openLayout.mockReset();
-    saveLayout.mockReset();
+    openPlanWindow.mockReset();
+    preparePlanSession.mockReset().mockResolvedValue({
+      plan,
+      structureSnapshotId: "snap-1",
+      snapshot: {},
+      seed: null,
+      version: 2,
+      document: {
+        walls: {},
+        nodes: {},
+        openings: {},
+        rooms: {},
+        furniture: {},
+        structuralElements: {},
+      },
+      importIssues: [],
+      roomEdits: {},
+    });
+    createDraftFromSession.mockReset().mockReturnValue({
+      document: {
+        walls: {},
+        nodes: {},
+        openings: {},
+        rooms: {},
+        furniture: {},
+        structuralElements: {},
+      },
+      seedDisposition: "applied",
+    });
+    deleteSavedLayout.mockReset().mockResolvedValue(undefined);
   });
 
-  it("searches, shows a loading state while the snapshot opens, then saves", async () => {
+  it("searches communities first, then opens confirm window after picking a plan", async () => {
+    searchCommunities.mockResolvedValue([community]);
     searchFloorPlans.mockResolvedValue({ total: 1, start: 0, num: 20, items: [plan] });
-    let resolveOpen: (draft: ReturnType<typeof fakeDraft>) => void = () => {};
-    openLayout.mockReturnValue(new Promise((resolve) => {
-      resolveOpen = resolve;
-    }));
-    saveLayout.mockResolvedValue(undefined);
     const wrapper = mount(OpsLayoutPage, { global: { plugins: [ElementPlus] } });
-    const searchButton = () => wrapper.findAll("button").find((button) => button.text() === "搜索户型")!;
+    await flushPromises();
 
-    await searchButton().trigger("click");
+    expect(listSavedLayouts).toHaveBeenCalledWith({ keyword: undefined, start: 0, num: 20 });
+    await wrapper.findAll("button").find((button) => button.text() === "添加户型")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("热门城市");
+
+    await wrapper.findAll(".city-chip").find((button) => button.text() === "上海")!.trigger("click");
+    const keywordInput = wrapper.find(".library-keyword input");
+    await keywordInput.setValue("阳光");
+    await wrapper.find(".library-search .el-button").trigger("click");
+    await flushPromises();
+
+    expect(searchCommunities).toHaveBeenCalledWith({ area_id: 310100, keyword: "阳光" });
     expect(searchFloorPlans).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("请填写城市或关键词");
+    expect(wrapper.text()).toContain("阳光花园");
 
-    await wrapper.get("input").setValue("上海");
-    await searchButton().trigger("click");
+    await wrapper.findAll(".community-row").find((button) => button.text().includes("阳光花园"))!.trigger("click");
     await flushPromises();
-    expect(searchFloorPlans).toHaveBeenCalledWith({ city: "上海", keyword: undefined, start: 0, num: 20 });
-    expect(wrapper.text()).toContain("示例小区");
+    expect(searchFloorPlans).toHaveBeenCalledWith(expect.objectContaining({
+      area_id: 310100,
+      community_id: "community-sz-sunshine",
+      keyword: "阳光花园",
+      start: 0,
+      num: 20,
+    }));
+    expect(wrapper.text()).toContain("共 1 个户型符合筛选条件");
 
-    const openButton = wrapper.findAll("button").find((button) => button.text() === "打开");
-    await openButton!.trigger("click");
-    expect(wrapper.text()).toContain("正在读取户型结构");
-
-    resolveOpen(fakeDraft());
-    await flushPromises();
-    expect(wrapper.text()).toContain("还没有运营布局");
-    expect(wrapper.find(".plan-furniture").exists()).toBe(true);
-
-    const saveButton = wrapper.findAll("button").find((button) => button.text() === "保存布局");
-    await saveButton!.trigger("click");
-    await flushPromises();
-    expect(saveLayout).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toContain("布局已保存");
+    await wrapper.find(".plan-card").trigger("click");
+    expect(openPlanWindow).toHaveBeenCalledWith(
+      expect.stringContaining("/supply/admin/plan-layouts/confirm?plan="),
+    );
   });
 
-  it("reopens the plan when save conflicts", async () => {
-    searchFloorPlans.mockResolvedValue({ total: 1, start: 0, num: 20, items: [plan] });
-    openLayout.mockResolvedValue(fakeDraft());
-    saveLayout.mockRejectedValue(new ApiClientError("conflict", 409));
+  it("shows community name and opens preview drawer; edit opens new window; delete removes row", async () => {
     const wrapper = mount(OpsLayoutPage, { global: { plugins: [ElementPlus] } });
-
-    await wrapper.get("input").setValue("上海");
-    await wrapper.findAll("button").find((button) => button.text() === "搜索户型")!.trigger("click");
     await flushPromises();
+
+    expect(wrapper.text()).toContain("阳光花园");
+    expect(wrapper.find(".plan-thumb").attributes("src")).toBe("https://img.example/thumb.jpg");
+
     await wrapper.findAll("button").find((button) => button.text() === "打开")!.trigger("click");
     await flushPromises();
-    await wrapper.findAll("button").find((button) => button.text() === "保存布局")!.trigger("click");
-    await flushPromises();
+    expect(preparePlanSession).toHaveBeenCalled();
+    expect(wrapper.find(".preview-toolbar").exists()).toBe(true);
 
-    expect(saveLayout).toHaveBeenCalledTimes(1);
-    expect(openLayout).toHaveBeenCalledTimes(2);
-    expect(wrapper.text()).toContain("这份布局刚被别人保存，已重新打开服务器上的版本。");
+    await wrapper.findAll("button").find((button) => button.text() === "编辑")!.trigger("click");
+    expect(openPlanWindow).toHaveBeenCalledWith(
+      expect.stringContaining("/supply/admin/plan-layouts/edit?plan="),
+    );
+
+    await wrapper.findAll("button").find((button) => button.text() === "删除")!.trigger("click");
+    await flushPromises();
+    expect(deleteSavedLayout).toHaveBeenCalledWith("layout-1", 2);
+    expect(listSavedLayouts).toHaveBeenCalledTimes(2);
   });
 });

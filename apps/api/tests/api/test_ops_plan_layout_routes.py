@@ -411,6 +411,56 @@ def test_ops_layout_requires_render_module(sessions: sessionmaker[Session]) -> N
     assert denied.json()["detail"]["code"] == "MODULE_DISABLED"
 
 
+def test_list_saved_ops_plan_layouts_filters_by_keyword(
+    sessions: sessionmaker[Session],
+) -> None:
+    with sessions() as session:
+        _add_plan(
+            session,
+            plan_id="plan-a",
+            snapshot_id="snap-a",
+            floor_id="floor-a",
+            rooms=ROOMS,
+        )
+        _add_plan(
+            session,
+            plan_id="plan-b",
+            snapshot_id="snap-b",
+            floor_id="floor-b",
+            rooms=ROOMS,
+        )
+        session.commit()
+
+    _use_ops_writer()
+    client = _client()
+    assert client.put("/api/v1/ops/plan-layouts/snap-a", json={"seed": _seed()}).status_code == 200
+    assert client.put(
+        "/api/v1/ops/plan-layouts/snap-b",
+        json={"seed": _seed(item_id="sofa-2")},
+    ).status_code == 200
+
+    empty_keyword = client.get("/api/v1/ops/plan-layouts")
+    assert empty_keyword.status_code == 200
+    assert empty_keyword.json()["total"] == 2
+    assert {item["plan_id"] for item in empty_keyword.json()["items"]} == {"plan-a", "plan-b"}
+    assert empty_keyword.json()["items"][0]["furniture_count"] == 1
+    assert empty_keyword.json()["items"][0]["community_name"] == "阳光花园"
+    assert empty_keyword.json()["items"][0]["layout_id"]
+
+    filtered = client.get("/api/v1/ops/plan-layouts", params={"keyword": "plan-a"})
+    assert filtered.status_code == 200
+    assert [item["plan_id"] for item in filtered.json()["items"]] == ["plan-a"]
+
+    layout_id = empty_keyword.json()["items"][0]["layout_id"]
+    version = empty_keyword.json()["items"][0]["version"]
+    deleted = client.delete(
+        f"/api/v1/ops/plan-layouts/layouts/{layout_id}",
+        params={"expected_version": version},
+    )
+    assert deleted.status_code == 204
+    assert client.get("/api/v1/ops/plan-layouts").json()["total"] == 1
+
+
 def test_ops_floorplan_facade_reuses_search_and_rejects_consumer_token(
     sessions: sessionmaker[Session],
 ) -> None:

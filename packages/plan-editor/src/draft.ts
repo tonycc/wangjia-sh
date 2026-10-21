@@ -1,5 +1,5 @@
 import type { components } from "@tonycc/api-client";
-import { composePlanLayout, withoutFurniture, type SeedDisposition } from "./compose";
+import { composeWithSeedDisposition, withoutFurniture, type SeedDisposition } from "./compose";
 import { box, contains } from "./internal/geometry";
 import { importStructure } from "./internal/import";
 import { catalog } from "./internal/layout";
@@ -22,6 +22,13 @@ export interface LayoutDraft {
   move(id: string, x: number, y: number): void;
   rotate(id: string, degrees: number): void;
   remove(id: string): void;
+  /** 按家具目录尺码阶梯放大/缩小；无更多档位时保持不变。 */
+  resize(id: string, step: 1 | -1): void;
+  /** 设为指定宽深（毫米），用于目录尺码选择。 */
+  setSize(id: string, width: number, depth: number, height?: number): void;
+  /** 等比例自由缩放至指定宽深（毫米）；保持宽深比，并夹在合理范围内。 */
+  scaleTo(id: string, width: number, depth: number): void;
+  sizeOptions(id: string): { width: number; depth: number; height: number }[];
   seed(): PlanLayoutSeed;
   commitPreview(): { seed: PlanLayoutSeed; preview: PlanDocument };
   acknowledge(version: number | null, preview: PlanDocument): void;
@@ -34,15 +41,27 @@ export function createLayoutDraft(input: {
   saved: PlanLayoutSeed | null;
   version: number | null;
   structureSnapshotId: string;
+  /** 确认页改过的空间名称/用途，在自动布局前写回。 */
+  roomEdits?: Record<string, { name?: string; type?: string }>;
 }): LayoutDraft {
   const imported = importStructure(input.snapshot, input.planId, input.name);
+  if (input.roomEdits) {
+    for (const [id, edit] of Object.entries(input.roomEdits)) {
+      const room = imported.document.rooms[id];
+      if (!room) continue;
+      imported.document.rooms[id] = {
+        ...room,
+        ...(edit.name !== undefined ? { name: edit.name } : {}),
+        ...(edit.type !== undefined ? { type: edit.type } : {}),
+      };
+    }
+  }
   const base = withoutFurniture(imported.document);
-  const composed = composePlanLayout(base, input.saved);
+  const composed = composeWithSeedDisposition(base, input.saved);
   return new Draft(
     base,
     composed.document,
     composed.seedDisposition,
-    input.saved,
     input.version,
     imported.issues.map((issue) => issue.message),
     input.structureSnapshotId,
@@ -55,7 +74,6 @@ class Draft implements LayoutDraft {
   private preview: PlanDocument;
   private regionCache: { document: PlanDocument; rooms: ReturnType<typeof regions> } | null = null;
   private readonly base: ReturnType<typeof withoutFurniture>;
-  private readonly occupied = new Set<string>();
   private versionValue: number | null;
   private disposition: SeedDisposition;
 
@@ -63,7 +81,6 @@ class Draft implements LayoutDraft {
     base: ReturnType<typeof withoutFurniture>,
     preview: PlanDocument,
     disposition: SeedDisposition,
-    saved: PlanLayoutSeed | null,
     version: number | null,
     importIssues: readonly string[],
     structureSnapshotId: string,
@@ -74,7 +91,6 @@ class Draft implements LayoutDraft {
     this.versionValue = version;
     this.importIssues = importIssues;
     this.structureSnapshotId = structureSnapshotId;
-    this.claimSaved(saved, disposition);
   }
 
   get document(): PlanDocument {
@@ -126,15 +142,103 @@ class Draft implements LayoutDraft {
     const item = this.preview.furniture[id];
     if (!item) return;
     const roomId = this.roomAt(item);
-    if (roomId) this.occupied.add(roomId);
     delete this.preview.furniture[id];
     this.releaseIfEmpty(roomId);
   }
 
+  sizeOptions(id: string): { width: number; depth: number; height: number }[] {
+    const item = this.preview.furniture[id];
+    if (!item) return [];
+    const sizes = catalog.categories[item.categoryId]?.sizes ?? [];
+    // 目录原始顺序多为「大→小」，这里按占地面积升序，保证缩小=-1、放大=+1。
+    return sizes
+      .map((size) => ({
+        width: size[0],
+        depth: size[1],
+        height: size[2] ?? item.height,
+      }))
+      .sort((a, b) => a.width * a.depth - b.width * b.depth || a.width - b.width);
+  }
+
+  resize(id: string, step: 1 | -1): void {
+    const item = this.preview.furniture[id];
+    if (!item) return;
+    const options = this.sizeOptions(id);
+    if (options.length < 2) return;
+    const area = item.width * item.depth;
+    let index = options.findIndex((size) => size.width === item.width && size.depth === item.depth);
+    if (index < 0) {
+      // 不在目录中：放大跳到面积刚好比当前大的一档，缩小反之。
+      if (step > 0) {
+        index = options.findIndex((size) => size.width * size.depth > area);
+        if (index < 0) return;
+      } else {
+        index = -1;
+        for (let i = options.length - 1; i >= 0; i -= 1) {
+          if (options[i].width * options[i].depth < area) {
+            index = i;
+            break;
+          }
+        }
+        if (index < 0) return;
+      }
+    } else {
+      index += step;
+      if (index < 0 || index >= options.length) return;
+    }
+    const next = options[index];
+    if (!next || (next.width === item.width && next.depth === item.depth)) return;
+    this.setSize(id, next.width, next.depth, next.height);
+  }
+
+  setSize(id: string, width: number, depth: number, height?: number): void {
+    const item = this.preview.furniture[id];
+    if (!item || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return;
+    const nextWidth = Math.round(width);
+    const nextDepth = Math.round(depth);
+    const nextHeight = height === undefined ? item.height : Math.round(height);
+    if (nextWidth === item.width && nextDepth === item.depth && nextHeight === item.height) return;
+    this.edit(id, (furniture) => {
+      furniture.width = nextWidth;
+      furniture.depth = nextDepth;
+      furniture.height = nextHeight;
+    });
+  }
+
+  scaleTo(id: string, width: number, depth: number): void {
+    const item = this.preview.furniture[id];
+    if (!item || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return;
+    // 调用方应已保持宽深比；这里只做边界夹紧，避免拖到过小或过大。
+    let w = width;
+    let d = depth;
+    const minSide = 200;
+    const maxSide = 8000;
+    const short = Math.min(w, d);
+    if (short < minSide) {
+      const lift = minSide / short;
+      w *= lift;
+      d *= lift;
+    }
+    const long = Math.max(w, d);
+    if (long > maxSide) {
+      const shrink = maxSide / long;
+      w *= shrink;
+      d *= shrink;
+    }
+    w = Math.round(w);
+    d = Math.round(d);
+    if (w === item.width && d === item.depth) return;
+    this.edit(id, (furniture) => {
+      furniture.width = w;
+      furniture.depth = d;
+    });
+  }
+
+  /** 保存整套房型当前画布上的全部家具，供小程序原样消费。 */
   seed(): PlanLayoutSeed {
     const furniture: PlanLayoutSeed["furniture"] = {};
-    for (const roomId of this.occupied) {
-      for (const [id, item] of this.furnitureIn(roomId)) furniture[id] = clone(item);
+    for (const [id, item] of Object.entries(this.preview.furniture)) {
+      furniture[id] = clone(item);
     }
     return {
       schemaVersion: 1,
@@ -146,42 +250,30 @@ class Draft implements LayoutDraft {
 
   commitPreview(): { seed: PlanLayoutSeed; preview: PlanDocument } {
     const seed = this.seed();
-    const preview = composePlanLayout(this.base, Object.keys(seed.furniture).length > 0 ? seed : null).document;
+    const preview = composeWithSeedDisposition(this.base, Object.keys(seed.furniture).length > 0 ? seed : null).document;
     return { seed, preview };
   }
 
   acknowledge(version: number | null, preview: PlanDocument): void {
     this.versionValue = version;
     this.preview = clone(preview);
-    this.disposition = this.occupied.size > 0 ? "applied" : "absent";
-  }
-
-  private claimSaved(saved: PlanLayoutSeed | null, disposition: SeedDisposition): void {
-    if (!saved || disposition !== "applied") return;
-    for (const [id, item] of Object.entries(this.preview.furniture)) {
-      if (!saved.furniture[id]) continue;
-      const roomId = this.roomAt(item);
-      if (roomId) this.occupied.add(roomId);
-    }
+    this.disposition = Object.keys(this.preview.furniture).length > 0 ? "applied" : "absent";
   }
 
   private edit(id: string, apply: (item: Furniture) => void): void {
     const item = this.preview.furniture[id];
     if (!item) return;
     const before = this.roomAt(item);
-    if (before) this.occupied.add(before);
     apply(item);
     item.origin = "user";
-    const after = this.roomAt(item);
-    if (after && after !== before) this.occupied.add(after);
     this.releaseIfEmpty(before);
   }
 
+  /** 某间房间家具被清空时，用其余种子 + 自动布局把该间补回，避免留下空房。 */
   private releaseIfEmpty(roomId: string | null): void {
     if (!roomId || this.furnitureIn(roomId).length > 0) return;
-    this.occupied.delete(roomId);
     const seed = this.seed();
-    const composed = composePlanLayout(this.base, Object.keys(seed.furniture).length > 0 ? seed : null);
+    const composed = composeWithSeedDisposition(this.base, Object.keys(seed.furniture).length > 0 ? seed : null);
     this.preview = composed.document;
     this.disposition = composed.seedDisposition;
   }

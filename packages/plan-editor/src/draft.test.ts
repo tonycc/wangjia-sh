@@ -70,9 +70,8 @@ function idsIn(draft: ReturnType<typeof open>, point: { x: number; y: number }) 
 }
 
 describe("LayoutDraft", () => {
-  it("captures a whole room on the first edit and leaves the other room automatic", () => {
+  it("saves the whole plan furniture on seed, including untouched rooms", () => {
     const draft = open();
-    expect(draft.seed().furniture).toEqual({});
     const leftIds = idsIn(draft, { x: 3000, y: 3000 });
     const rightIds = idsIn(draft, { x: 9000, y: 3000 });
     expect(leftIds.length).toBeGreaterThan(0);
@@ -83,11 +82,10 @@ describe("LayoutDraft", () => {
     draft.move(leftIds[0], beforeX + 30, moved.y);
     const seeded = draft.seed().furniture;
 
-    expect(Object.keys(seeded).sort()).toEqual([...leftIds].sort());
+    expect(Object.keys(seeded).sort()).toEqual(Object.keys(draft.document.furniture).sort());
     expect(seeded[leftIds[0]].origin).toBe("user");
     expect(seeded[leftIds[0]].x).toBe(beforeX + 30);
-    for (const id of rightIds) expect(seeded[id]).toBeUndefined();
-    for (const id of leftIds.slice(1)) expect(seeded[id].origin).toBe("auto");
+    for (const id of rightIds) expect(seeded[id]).toBeDefined();
   });
 
   it("keeps a saved room and refills a room after its last piece is removed", () => {
@@ -114,17 +112,16 @@ describe("LayoutDraft", () => {
     expect(draft.seedDisposition).toBe("applied");
     expect(draft.document.furniture["seed-left"]).toEqual(piece);
     expect(idsIn(draft, { x: 3000, y: 3000 })).toEqual(["seed-left"]);
-    expect(idsIn(draft, { x: 9000, y: 3000 }).every((id) => draft.seed().furniture[id] === undefined)).toBe(true);
 
     draft.remove("seed-left");
 
-    expect(draft.seed().furniture["seed-left"]).toBeUndefined();
-    expect(draft.seed().furniture).toEqual({});
+    expect(draft.document.furniture["seed-left"]).toBeUndefined();
     expect(idsIn(draft, { x: 3000, y: 3000 }).length).toBeGreaterThan(0);
     expect(idsIn(draft, { x: 3000, y: 3000 })).not.toContain("seed-left");
+    expect(Object.keys(draft.seed().furniture).length).toBeGreaterThan(0);
   });
 
-  it("commitPreview does not change the canvas", () => {
+  it("commitPreview does not change the canvas and snapshots the full plan", () => {
     const draft = open();
     const leftIds = idsIn(draft, { x: 3000, y: 3000 });
     draft.rotate(leftIds[0], 90);
@@ -132,8 +129,55 @@ describe("LayoutDraft", () => {
     const committed = draft.commitPreview();
 
     expect(JSON.stringify(draft.document)).toBe(before);
+    expect(Object.keys(committed.seed.furniture).sort()).toEqual(Object.keys(draft.document.furniture).sort());
     expect(committed.seed.furniture[leftIds[0]].rotation).toBe(draft.document.furniture[leftIds[0]].rotation);
     expect(committed.preview.furniture[leftIds[0]].rotation).toBe(draft.document.furniture[leftIds[0]].rotation);
+  });
+
+  it("scales furniture proportionally with scaleTo", () => {
+    const draft = open();
+    const leftIds = idsIn(draft, { x: 3000, y: 3000 });
+    const id = leftIds[0];
+    const start = draft.document.furniture[id];
+    const startWidth = start.width;
+    const startDepth = start.depth;
+    const ratio = startWidth / startDepth;
+    draft.scaleTo(id, startWidth * 1.5, startDepth * 1.5);
+    const scaled = draft.document.furniture[id];
+    expect(scaled.width / scaled.depth).toBeCloseTo(ratio, 2);
+    expect(scaled.width).toBeGreaterThan(startWidth);
+    expect(scaled.origin).toBe("user");
+  });
+
+  it("grows and shrinks by footprint area, not catalog array order", () => {
+    const draft = open();
+    const leftIds = idsIn(draft, { x: 3000, y: 3000 });
+    const id = leftIds.find((itemId) => draft.document.furniture[itemId].categoryId === "bed") ?? leftIds[0];
+    const options = draft.sizeOptions(id);
+    expect(options.length).toBeGreaterThan(1);
+    for (let i = 1; i < options.length; i += 1) {
+      expect(options[i].width * options[i].depth).toBeGreaterThanOrEqual(options[i - 1].width * options[i - 1].depth);
+    }
+
+    const start = draft.document.furniture[id];
+    const startIndex = options.findIndex((size) => size.width === start.width && size.depth === start.depth);
+    expect(startIndex).toBeGreaterThanOrEqual(0);
+
+    if (startIndex < options.length - 1) {
+      const beforeArea = start.width * start.depth;
+      draft.resize(id, 1);
+      const grown = draft.document.furniture[id];
+      expect(grown.width * grown.depth).toBeGreaterThan(beforeArea);
+      expect(grown.origin).toBe("user");
+      draft.resize(id, -1);
+      expect(draft.document.furniture[id].width).toBe(options[startIndex].width);
+      expect(draft.document.furniture[id].depth).toBe(options[startIndex].depth);
+    } else {
+      const beforeArea = start.width * start.depth;
+      draft.resize(id, -1);
+      const shrunk = draft.document.furniture[id];
+      expect(shrunk.width * shrunk.depth).toBeLessThan(beforeArea);
+    }
   });
 
   it("refills a room after its only piece is dragged into the other room", () => {
@@ -156,16 +200,14 @@ describe("LayoutDraft", () => {
         },
       },
     }, 1);
-    const rightBefore = idsIn(draft, { x: 9000, y: 3000 });
 
     draft.move("seed-left", 9000, 3000);
 
     const seeded = draft.seed().furniture;
     expect(seeded["seed-left"].x).toBe(9000);
     expect(seeded["seed-left"].origin).toBe("user");
-    for (const id of rightBefore) expect(seeded[id]).toBeDefined();
     const refilled = idsIn(draft, { x: 3000, y: 3000 });
     expect(refilled.length).toBeGreaterThan(0);
-    expect(refilled.every((id) => seeded[id] === undefined)).toBe(true);
+    for (const id of refilled) expect(seeded[id]).toBeDefined();
   });
 });

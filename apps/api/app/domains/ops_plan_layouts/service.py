@@ -11,9 +11,13 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.models import StructureSnapshot
+from app.db.models import FloorPlanSnapshot, KujialeCommunity, KujialeFloorplan, StructureSnapshot
 from app.domains.ops_plan_layouts.models import OpsPlanLayout
-from app.domains.ops_plan_layouts.schemas import PlanLayoutSeed
+from app.domains.ops_plan_layouts.schemas import (
+    OpsPlanLayoutListItem,
+    OpsPlanLayoutListResponse,
+    PlanLayoutSeed,
+)
 from app.domains.rendering.layout_model import layout_structure_hash
 from app.domains.rendering.structure_validation import structure_snapshot_source
 
@@ -59,6 +63,134 @@ class StructureHash:
 class SeedHit:
     seed: PlanLayoutSeed
     version: int
+
+
+def list_saved(
+    db: Session,
+    *,
+    keyword: str | None = None,
+    start: int = 0,
+    num: int = 20,
+) -> OpsPlanLayoutListResponse:
+    """已保存运营布局列表；关键词匹配小区/户型名/城市（依赖同 plan 最近快照展示字段）。"""
+    start = max(0, start)
+    num = min(max(1, num), 100)
+    rows = list(
+        db.scalars(select(OpsPlanLayout).order_by(OpsPlanLayout.updated_at.desc())).all()
+    )
+    plan_ids = {row.kujiale_plan_id for row in rows}
+    snapshots = _latest_floor_plans(db, plan_ids)
+    cached_plans = _kujiale_floorplans(db, plan_ids)
+    community_names = _kujiale_community_names(
+        db,
+        {item.community_id for item in cached_plans.values() if item.community_id},
+    )
+    needle = (keyword or "").strip().lower()
+    items: list[OpsPlanLayoutListItem] = []
+    for row in rows:
+        snap = snapshots.get(row.kujiale_plan_id)
+        cached = cached_plans.get(row.kujiale_plan_id)
+        snap_city = snap.city if snap and snap.city else None
+        cached_city = cached.city if cached and cached.city else None
+        city = snap_city or cached_city or ""
+        snap_community = snap.community_name if snap and snap.community_name else ""
+        cached_community = (
+            community_names.get(cached.community_id)
+            if cached and cached.community_id
+            else ""
+        )
+        community = snap_community or cached_community or ""
+        snap_name = snap.name if snap and snap.name else None
+        cached_name = cached.name if cached else None
+        name = snap_name or cached_name or row.kujiale_plan_id
+        if snap:
+            area = float(snap.area_square_meters)
+        elif cached:
+            area = float(cached.area_square_meters)
+        else:
+            area = 0.0
+        snap_rooms = snap.room_summary if snap and snap.room_summary else ""
+        room_summary = snap_rooms or (cached.room_summary if cached else "")
+        thumbnail = cached.thumbnail_url if cached else None
+        haystack = f"{city}{community}{name}{row.kujiale_plan_id}".lower()
+        if needle and needle not in haystack:
+            continue
+        furniture = row.payload.get("furniture") if isinstance(row.payload, dict) else None
+        furniture_count = len(furniture) if isinstance(furniture, dict) else 0
+        updated = row.updated_at.astimezone(UTC).isoformat().replace("+00:00", "Z")
+        items.append(
+            OpsPlanLayoutListItem(
+                layout_id=row.id,
+                plan_id=row.kujiale_plan_id,
+                city=city,
+                community_name=community,
+                name=name,
+                area_square_meters=area,
+                room_summary=room_summary,
+                thumbnail_url=thumbnail,
+                version=row.version,
+                furniture_count=furniture_count,
+                updated_at=updated,
+            )
+        )
+    total = len(items)
+    return OpsPlanLayoutListResponse(
+        total=total,
+        start=start,
+        num=num,
+        items=items[start : start + num],
+    )
+
+
+def _latest_floor_plans(
+    db: Session,
+    plan_ids: set[str],
+) -> dict[str, FloorPlanSnapshot]:
+    if not plan_ids:
+        return {}
+    # 每个户型取最近一次快照作展示；打开时仍按内容哈希命中种子。
+    statement = (
+        select(FloorPlanSnapshot)
+        .where(FloorPlanSnapshot.source_plan_id.in_(plan_ids))
+        .order_by(FloorPlanSnapshot.updated_at.desc())
+    )
+    latest: dict[str, FloorPlanSnapshot] = {}
+    for snap in db.scalars(statement):
+        if snap.source_plan_id not in latest:
+            latest[snap.source_plan_id] = snap
+    return latest
+
+
+def _kujiale_floorplans(db: Session, plan_ids: set[str]) -> dict[str, KujialeFloorplan]:
+    if not plan_ids:
+        return {}
+    rows = db.scalars(select(KujialeFloorplan).where(KujialeFloorplan.plan_id.in_(plan_ids))).all()
+    return {row.plan_id: row for row in rows}
+
+
+def _kujiale_community_names(db: Session, community_ids: set[str]) -> dict[str, str]:
+    if not community_ids:
+        return {}
+    rows = db.scalars(
+        select(KujialeCommunity).where(KujialeCommunity.community_id.in_(community_ids))
+    ).all()
+    return {row.community_id: row.name for row in rows if row.name}
+
+
+def delete_by_id(db: Session, layout_id: str, expected_version: int) -> None:
+    row = db.get(OpsPlanLayout, layout_id)
+    if row is None:
+        raise PlanLayoutSnapshotNotFound(layout_id)
+    if row.version != expected_version:
+        raise PlanLayoutVersionConflict
+    result = db.execute(
+        delete(OpsPlanLayout).where(
+            OpsPlanLayout.id == layout_id,
+            OpsPlanLayout.version == expected_version,
+        )
+    )
+    if result.rowcount != 1:
+        raise PlanLayoutVersionConflict
 
 
 def read_for_snapshot(db: Session, structure_snapshot_id: str) -> SeedHit | None:
