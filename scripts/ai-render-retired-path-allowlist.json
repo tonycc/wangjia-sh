@@ -112,7 +112,7 @@
       "reason": "新 ControlBundle 保留的通用软光栅能力使用 wireframe 术语，不是旧 Refiner 或 PBR 链。"
     },
     {
-      "path_pattern": "^infra/model-derivation/(Dockerfile(\\.blender-runtime)?|docker-bake\\.hcl|README\\.md|convert_fbx\\.py|converter_protocol\\.py|verify_smoke\\.py|generate_sample_library\\.py|run_sample_acceptance\\.py|sample_catalog\\.py)$",
+      "path_pattern": "^infra/model-derivation/(Dockerfile(\\.blender-runtime)?|README\\.md|convert_fbx\\.py|converter_protocol\\.py|verify_smoke\\.py|generate_sample_library\\.py|run_sample_acceptance\\.py|sample_catalog\\.py)$",
       "terms": [
         "blender"
       ],

@@ -188,10 +188,12 @@ def test_blender_is_isolated_to_offline_model_derivation_image() -> None:
     ).read_text(encoding="utf-8")
     compose = COMPOSE.read_text(encoding="utf-8")
 
+    assert "FROM debian:bookworm-slim AS blender-runtime" in dockerfile
     assert "BLENDER_VERSION=4.5.12" in dockerfile
     assert "BLENDER_VERSION=4.5.12" in blender_dockerfile
+    assert "BLENDER_SHA256=" in dockerfile
     assert "BLENDER_SHA256=" in blender_dockerfile
-    assert "FROM ${BLENDER_RUNTIME_IMAGE} AS blender-src" in dockerfile
+    assert "COPY --from=blender-runtime /opt/blender /opt/blender" in dockerfile
     assert 'test "$TARGETARCH" = "amd64"' in dockerfile
     assert 'test "$TARGETARCH" = "amd64"' in blender_dockerfile
     assert "generate_smoke_fbx.py" in dockerfile

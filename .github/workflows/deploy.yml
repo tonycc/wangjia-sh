@@ -110,11 +110,13 @@ jobs:
       - name: Run Model Derivation image acceptance
         uses: docker/build-push-action@v6
         with:
-          # Bake builds blender-runtime as a named context inside the same builder.
-          # `load: true` then FROM local tag fails with docker-container driver.
-          files: infra/model-derivation/docker-bake.hcl
-          targets: acceptance
+          context: .
+          file: infra/model-derivation/Dockerfile
+          target: acceptance
+          platforms: linux/amd64
           push: false
+          # Self-contained multi-stage build (inline blender-runtime). Production
+          # build-model replaces that stage via build-contexts from GHCR.
           cache-from: |
             type=gha,scope=blender-runtime
             type=gha,scope=model-derivation
@@ -375,8 +377,10 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-model-derivation:${{ github.sha }}
-          build-args: |
-            BLENDER_RUNTIME_IMAGE=${{ needs.build-blender-runtime.outputs.image }}
+          # Replace the inline blender-runtime stage with the published base image
+          # so CI does not re-download the Blender tarball.
+          build-contexts: |
+            blender-runtime=docker-image://${{ needs.build-blender-runtime.outputs.image }}
           cache-from: type=gha,scope=model-derivation
           cache-to: type=gha,mode=max,scope=model-derivation
 

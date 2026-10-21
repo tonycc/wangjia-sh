@@ -1,7 +1,25 @@
-# Default points at the locally tagged base from Dockerfile.blender-runtime.
-# CI overrides with ghcr.io/<owner>/wangjia-sh-blender-runtime:<BLENDER_VERSION>.
-ARG BLENDER_RUNTIME_IMAGE=wangjia-sh-blender-runtime:4.5.12
-FROM ${BLENDER_RUNTIME_IMAGE} AS blender-src
+# Inline blender-runtime stage keeps verify/local builds self-contained.
+# Production `build-model` overrides this stage via build-contexts:
+#   blender-runtime=docker-image://ghcr.io/<owner>/wangjia-sh-blender-runtime:<version>
+FROM debian:bookworm-slim AS blender-runtime
+
+ARG TARGETARCH=amd64
+ARG BLENDER_VERSION=4.5.12
+ARG BLENDER_SHA256=95e3a2dfedba3bd32ca54fc355eac6b15a11986954ccb02815a07535d0120a25
+
+RUN test "$TARGETARCH" = "amd64"
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl --fail --location --show-error \
+    "https://download.blender.org/release/Blender4.5/blender-${BLENDER_VERSION}-linux-x64.tar.xz" \
+    --output /tmp/blender.tar.xz \
+    && printf '%s  %s\n' "$BLENDER_SHA256" /tmp/blender.tar.xz | sha256sum --check --strict \
+    && mkdir -p /opt/blender \
+    && tar --extract --xz --file /tmp/blender.tar.xz --directory /opt/blender --strip-components=1 \
+    && rm /tmp/blender.tar.xz
 
 FROM python:3.12-slim-bookworm AS runtime
 
@@ -35,7 +53,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libxxf86vm1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=blender-src /opt/blender /opt/blender
+COPY --from=blender-runtime /opt/blender /opt/blender
 
 WORKDIR /app
 COPY apps/api/pyproject.toml apps/api/uv.lock ./

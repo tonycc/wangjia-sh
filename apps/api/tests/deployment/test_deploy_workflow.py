@@ -29,7 +29,8 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "wangjia-sh-blender-runtime:" in source
     assert "infra/model-derivation/Dockerfile" in source
     assert "infra/model-derivation/Dockerfile.blender-runtime" in source
-    assert "infra/model-derivation/docker-bake.hcl" in source
+    assert "build-contexts:" in source
+    assert "blender-runtime=docker-image://" in source
     assert "platforms: linux/amd64" in source
     assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2
     assert source.count("needs.verify.result == 'success'") == 5
@@ -44,7 +45,7 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "--durations=30" in source
     assert "pytest --collect-only" not in source
     assert "verify-model:" in source
-    assert "targets: acceptance" in source
+    assert "target: acceptance" in source
     for job in ("build-api:", "build-admin:", "build-blender-runtime:", "build-model:"):
         assert job in source
     assert "needs.changes.outputs.model == 'true'" in source
@@ -80,9 +81,8 @@ def test_model_image_separates_runtime_source_from_expensive_acceptance() -> Non
         encoding="utf-8"
     )
 
-    assert "ARG BLENDER_RUNTIME_IMAGE=" in dockerfile
-    assert "FROM ${BLENDER_RUNTIME_IMAGE} AS blender-src" in dockerfile
-    assert "COPY --from=blender-src /opt/blender /opt/blender" in dockerfile
+    assert "FROM debian:bookworm-slim AS blender-runtime" in dockerfile
+    assert "COPY --from=blender-runtime /opt/blender /opt/blender" in dockerfile
     assert "FROM python:3.12-slim-bookworm AS runtime" in dockerfile
     assert "FROM runtime AS acceptance" in dockerfile
     assert "COPY apps/api/app/ ./app/" in dockerfile
@@ -91,8 +91,10 @@ def test_model_image_separates_runtime_source_from_expensive_acceptance() -> Non
     assert "chmod -R a+rX /app/app /app/infra" in dockerfile
     assert dockerfile.index("chmod -R a+rX") < dockerfile.index("USER model-worker")
     assert "BLENDER_VERSION=4.5.12" in blender_dockerfile
+    assert "BLENDER_SHA256=" in blender_dockerfile
     assert "/opt/blender" in blender_dockerfile
     assert "download.blender.org/release/Blender4.5/" in blender_dockerfile
+    assert "BLENDER_SHA256=" in dockerfile
 
 
 def test_api_image_excludes_local_artifacts_and_dependency_caches() -> None:

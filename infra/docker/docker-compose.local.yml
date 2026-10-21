@@ -58,8 +58,8 @@ services:
     build:
       context: ../..
       dockerfile: infra/model-derivation/Dockerfile
-      args:
-        BLENDER_RUNTIME_IMAGE: ${AI_INTERIOR_LOCAL_BLENDER_RUNTIME_IMAGE:-wangjia-sh-blender-runtime:4.5.12}
+      additional_contexts:
+        blender-runtime: docker-image://${AI_INTERIOR_LOCAL_BLENDER_RUNTIME_IMAGE:-wangjia-sh-blender-runtime:4.5.12}
     platform: linux/amd64
     command:
       - uv
