@@ -1,6 +1,6 @@
 {
   "name": "@tonycc/plan-editor",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "户型导入与自动家具布局。管理端运营种子与小程序共用同一套 post-normalize 坐标与 2D 符号。",
   "license": "UNLICENSED",
@@ -23,7 +23,7 @@
   ],
   "scripts": {
     "build": "npm run build:esm && npm run build:cjs",
-    "build:esm": "tsc -p tsconfig.build.json",
+    "build:esm": "tsc -p tsconfig.build.json && node ./scripts/rewrite-esm-extensions.mjs",
     "build:cjs": "tsc -p tsconfig.build.cjs.json && node ./scripts/write-cjs-package.mjs",
     "prepare": "node ./scripts/ensure-dist.mjs",
     "pack:vendor": "npm run build && npm pack --pack-destination ../../tmp",

@@ -11,7 +11,7 @@
 
 ## 构建产物
 
-- `dist/esm`：ESM，供管理端 Vite / `import`
+- `dist/esm`：ESM，供管理端 Vite / `import`（构建后为相对路径补 `.js`，供 Node/Vitest 原生 ESM）
 - `dist/cjs`：CommonJS，供微信小程序 `miniprogram` 字段与 Node `require`（目录内自带 `package.json`；`polygon-clipping` 以 UMD 内嵌，不依赖微信再打 `splaytree`）
 
 ```sh
