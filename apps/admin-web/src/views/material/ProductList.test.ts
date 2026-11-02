@@ -6,6 +6,7 @@ import { useMaterialStore } from "../../stores/material";
 import ProductList from "./ProductList.vue";
 
 const push = vi.fn();
+const route = vi.hoisted(() => ({ query: {} as Record<string, unknown> }));
 const listProducts = vi.hoisted(() => vi.fn());
 const createProduct = vi.hoisted(() => vi.fn());
 const updateProduct = vi.hoisted(() => vi.fn());
@@ -14,7 +15,10 @@ const deleteProduct = vi.hoisted(() => vi.fn());
 const previewProductImport = vi.hoisted(() => vi.fn());
 const importProducts = vi.hoisted(() => vi.fn());
 const batchUpdateCategory = vi.hoisted(() => vi.fn());
-vi.mock("vue-router", () => ({ useRouter: () => ({ push }) }));
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push }),
+  useRoute: () => route,
+}));
 vi.mock("../../material/materialRepository", () => ({
   materialRepository: {
     listCategories: vi.fn(async () => ({
@@ -77,6 +81,7 @@ vi.mock("../../material/materialRepository", () => ({
 describe("ProductList", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    route.query = {};
     push.mockReset();
     listProducts.mockReset();
     createProduct.mockReset();
@@ -359,6 +364,60 @@ describe("ProductList", () => {
     expect(productId).toBe("product-uncat");
     expect(payload).toMatchObject({ name: "改名石材", brand_id: "brand" });
     expect("category_id" in payload).toBe(false);
+  });
+
+  it("opens from a secondary category link with that category selected", async () => {
+    route.query = { secondary_category_id: "fridge" };
+    listProducts.mockResolvedValue({
+      products: [
+        {
+          id: "product-fridge",
+          code: "fridge-001",
+          name: "进口双门冰箱",
+          category_id: "fridge",
+          brand_id: "brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: "¥128.00",
+          created_at: null,
+          updated_at: null,
+          status: "active",
+          tags: [],
+        },
+        {
+          id: "product-other",
+          code: "other-001",
+          name: "其他类目产品",
+          category_id: "other",
+          brand_id: "brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: null,
+          created_at: null,
+          updated_at: null,
+          status: "active",
+          tags: [],
+        },
+      ],
+    });
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    const selects = wrapper.findAllComponents(ElSelect);
+    const primarySelect = selects.find(
+      (select) => select.attributes("data-field") === "filter-primary-category",
+    );
+    const secondarySelect = selects.find(
+      (select) => select.attributes("data-field") === "filter-secondary-category",
+    );
+    expect(primarySelect?.props("modelValue")).toBe("appliance");
+    expect(secondarySelect?.props("modelValue")).toBe("fridge");
+    expect(wrapper.text()).toContain("进口双门冰箱");
+    expect(wrapper.text()).not.toContain("其他类目产品");
   });
 
   it("filters uncategorized products via the 未设置 option", async () => {

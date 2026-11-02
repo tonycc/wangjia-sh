@@ -35,6 +35,16 @@ describe("router permission fallback", () => {
     expect(router.currentRoute.value.fullPath).toBe("/supply/sessions");
   });
 
+  it("sends a brand party into the existing brand page", async () => {
+    identity.hasPermission.mockImplementation(
+      (permission: string) => permission === "material:own:write" || permission === "material:read",
+    );
+
+    await router.push("/supply/admin");
+
+    expect(router.currentRoute.value.fullPath).toBe("/supply/materials/brands");
+  });
+
   it("exposes the project product library route for project readers", async () => {
     identity.hasPermission.mockImplementation((permission: string) => permission === "project:read");
 

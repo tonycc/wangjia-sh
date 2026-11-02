@@ -42,7 +42,7 @@ interface MenuItem {
   path: string;
   label: string;
   icon?: Component;
-  permission?: string;
+  permission?: string | string[];
   module?: string | string[];
 }
 
@@ -90,10 +90,11 @@ const menuGroups = ref<MenuGroup[]>([
     label: "物料中心",
     collapsed: false,
     items: [
+      { path: "/supply/materials/brand-parties", label: "品牌方管理", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
       { path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:write", module: "supply" },
       { path: "/supply/materials/tags", label: "标签管理", icon: PriceTag, permission: "material:write", module: "supply" },
-      { path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:write", module: "supply" },
-      { path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: "material:write", module: "supply" },
+      { path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: ["material:write", "material:own:write"], module: "supply" },
+      { path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: ["material:write", "material:own:write"], module: "supply" },
     ],
   },
   {
@@ -114,7 +115,10 @@ function toggleGroup(index: number) {
 }
 
 function isItemVisible(item: MenuItem): boolean {
-  if (item.permission && !identity.hasPermission(item.permission)) return false;
+  if (item.permission) {
+    const codes = Array.isArray(item.permission) ? item.permission : [item.permission];
+    if (!codes.some((code) => identity.hasPermission(code))) return false;
+  }
   if (item.module) {
     const codes = Array.isArray(item.module) ? item.module : [item.module];
     if (!codes.some((c) => identity.hasModule(c))) return false;

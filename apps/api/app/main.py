@@ -22,6 +22,7 @@ from app.core.storage_signing import verify_storage_signature
 from app.db.schema_guard import require_current_structure_schema
 from app.db.session import SessionLocal
 from app.domains.admin.router import router as admin_router
+from app.domains.brand_party.router import router as brand_party_router
 from app.domains.ai_models.router import router as ai_models_router
 from app.domains.appconfig.router import router as app_config_router
 from app.domains.design_assets.router import router as design_assets_router
@@ -168,6 +169,7 @@ def create_app() -> FastAPI:
     app.include_router(ops_plan_layouts_router)
     app.include_router(ops_plan_layouts_admin_router)
     app.include_router(material_router)
+    app.include_router(brand_party_router)
     app.include_router(styles_router)
     app.include_router(platform_styles_router)
     app.include_router(rendering_router)

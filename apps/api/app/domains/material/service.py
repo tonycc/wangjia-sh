@@ -10,6 +10,7 @@ from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
 from app.domains.material.errors import (
     BrandNotFoundError,
+    BrandRequiredError,
     CategoryHierarchyError,
     CategoryNotFoundError,
     CodeExistsError,
@@ -93,6 +94,7 @@ def _make_audit_data(subject, action: str, target_type: str, target_id: str) -> 
 class MaterialService:
     def __init__(self, db_session: Session) -> None:
         self.db_session = db_session
+        self.owner_party_id: str | None = None
         self._audit = IdentityAuditService(db_session)
         self._outbox = OutboxService(db_session)
         self._product_images = ProductImageStorage()
@@ -490,14 +492,14 @@ class MaterialService:
     # Brand
     # ------------------------------------------------------------------
     def list_brands(self, tenant_id: str) -> list[BrandResponse]:
-        brands = self.db_session.scalars(
-            select(MaterialBrand)
-            .where(
-                MaterialBrand.tenant_id == tenant_id,
-                MaterialBrand.deleted_at.is_(None),
-            )
-            .order_by(MaterialBrand.name)
-        ).all()
+        brand_stmt = select(MaterialBrand).where(
+            MaterialBrand.tenant_id == tenant_id,
+            MaterialBrand.deleted_at.is_(None),
+        )
+        owner_party_id = self.owner_party_id
+        if owner_party_id:
+            brand_stmt = brand_stmt.where(MaterialBrand.brand_party_id == owner_party_id)
+        brands = self.db_session.scalars(brand_stmt.order_by(MaterialBrand.name)).all()
         return [self._to_brand_response(b) for b in brands]
 
     def create_brand(self, tenant_id: str, data: BrandCreate, subject) -> BrandResponse:
@@ -515,6 +517,7 @@ class MaterialService:
             country=data.country,
             description=data.description,
             status="active",
+            brand_party_id=self.owner_party_id,
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
         )
@@ -573,6 +576,9 @@ class MaterialService:
         )
         if brand is None:
             raise BrandNotFoundError(brand_id)
+        owner_party_id = self.owner_party_id
+        if owner_party_id and brand.brand_party_id != owner_party_id:
+            raise BrandNotFoundError(brand_id)
         return brand
 
     def _to_brand_response(self, brand: MaterialBrand) -> BrandResponse:
@@ -626,6 +632,16 @@ class MaterialService:
                     MaterialProduct.name.ilike(pattern),
                 )
             )
+        owner_party_id = self.owner_party_id
+        if owner_party_id:
+            stmt = stmt.join(
+                MaterialBrand,
+                MaterialProduct.brand_id == MaterialBrand.id,
+            ).where(
+                MaterialBrand.tenant_id == tenant_id,
+                MaterialBrand.brand_party_id == owner_party_id,
+                MaterialBrand.deleted_at.is_(None),
+            )
         stmt = stmt.order_by(MaterialProduct.created_at.desc(), MaterialProduct.id)
         products = self.db_session.scalars(stmt).all()
         prices = self._get_current_product_prices(tenant_id, [product.id for product in products])
@@ -644,6 +660,8 @@ class MaterialService:
     ) -> MaterialProduct:
         """插入产品 + 初始 SKU 记录,返回 ORM 对象。"""
         cat = self._require_second_level_category(data.category_id, tenant_id)
+        if self.owner_party_id and data.brand_id is None:
+            raise BrandRequiredError()
         brand = (
             self._get_brand_or_raise(data.brand_id, tenant_id)
             if data.brand_id is not None
@@ -805,18 +823,24 @@ class MaterialService:
         remark = (item.remark or "").strip() or None
         if remark is not None and len(remark) > 500:
             raise ProductImportRowError("备注超过 500 字符")
+        owner_party_id = self.owner_party_id
+        if owner_party_id and not brand_name:
+            raise ProductImportRowError("缺少品牌")
         brand_id = None
         if brand_name:
             brand_key = brand_name.lower()
             brand_id = brand_cache.get(brand_key)
             if brand_id is None:
-                brand_id = self.db_session.scalar(
-                    select(MaterialBrand.id).where(
-                        MaterialBrand.tenant_id == tenant_id,
-                        MaterialBrand.deleted_at.is_(None),
-                        func.lower(MaterialBrand.name) == brand_key,
-                    )
+                brand_lookup = select(MaterialBrand.id).where(
+                    MaterialBrand.tenant_id == tenant_id,
+                    MaterialBrand.deleted_at.is_(None),
+                    func.lower(MaterialBrand.name) == brand_key,
                 )
+                if owner_party_id:
+                    brand_lookup = brand_lookup.where(
+                        MaterialBrand.brand_party_id == owner_party_id
+                    )
+                brand_id = self.db_session.scalar(brand_lookup)
                 if brand_id is not None:
                     brand_cache[brand_key] = brand_id
                 else:
@@ -933,6 +957,8 @@ class MaterialService:
         # Validate cross-references
         if "category_id" in changes and changes["category_id"] is not None:
             self._require_second_level_category(changes["category_id"], tenant_id)
+        if "brand_id" in changes and changes["brand_id"] is None and self.owner_party_id:
+            raise BrandRequiredError()
         if "brand_id" in changes and changes["brand_id"] is not None:
             self._get_brand_or_raise(changes["brand_id"], tenant_id)
         if tag_ids is not None:
@@ -973,7 +999,7 @@ class MaterialService:
         updated = 0
         for product_id in product_ids:
             product = products_by_id.get(product_id)
-            if product is None:
+            if product is None or not self._product_visible(product):
                 results.append(
                     ProductBatchCategoryRowResult(
                         product_id=product_id,
@@ -1077,9 +1103,23 @@ class MaterialService:
                 MaterialProduct.deleted_at.is_(None),
             )
         )
-        if product is None:
+        if product is None or not self._product_visible(product):
             raise ProductNotFoundError(product_id)
         return product
+
+    def _product_visible(self, product: MaterialProduct) -> bool:
+        owner_party_id = self.owner_party_id
+        if not owner_party_id:
+            return True
+        if not product.brand_id:
+            return False
+        brand = self.db_session.get(MaterialBrand, product.brand_id)
+        return (
+            brand is not None
+            and brand.deleted_at is None
+            and brand.tenant_id == product.tenant_id
+            and brand.brand_party_id == owner_party_id
+        )
 
     def _to_product_response(
         self,
@@ -1275,8 +1315,21 @@ class MaterialService:
             MaterialSku.tenant_id == tenant_id,
             MaterialSku.deleted_at.is_(None),
         )
+        owner_party_id = self.owner_party_id
         if product_id is not None:
+            if owner_party_id:
+                self._get_product_or_raise(product_id, tenant_id)
             stmt = stmt.where(MaterialSku.product_id == product_id)
+        elif owner_party_id:
+            stmt = (
+                stmt.join(MaterialProduct, MaterialSku.product_id == MaterialProduct.id)
+                .join(MaterialBrand, MaterialProduct.brand_id == MaterialBrand.id)
+                .where(
+                    MaterialBrand.tenant_id == tenant_id,
+                    MaterialBrand.brand_party_id == owner_party_id,
+                    MaterialBrand.deleted_at.is_(None),
+                )
+            )
         if status is not None:
             stmt = stmt.where(MaterialSku.status == status)
         stmt = stmt.order_by(MaterialSku.name)
@@ -1348,6 +1401,10 @@ class MaterialService:
         )
         if sku is None:
             raise SkuNotFoundError(sku_id)
+        try:
+            self._get_product_or_raise(sku.product_id, tenant_id)
+        except ProductNotFoundError as error:
+            raise SkuNotFoundError(sku_id) from error
         return sku
 
     def _to_sku_response(self, sku: MaterialSku) -> SkuResponse:
@@ -1436,6 +1493,9 @@ class MaterialService:
             stmt = stmt.where(MaterialProduct.brand_id == brand_id)
         if status is not None:
             stmt = stmt.where(MaterialSku.status == status)
+        owner_party_id = self.owner_party_id
+        if owner_party_id:
+            stmt = stmt.where(MaterialBrand.brand_party_id == owner_party_id)
 
         # Count total
         count_stmt = stmt.with_only_columns(

@@ -6,12 +6,16 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import (
     CurrentSubject,
+    require_any_permission,
     require_client_id,
     require_module,
     require_permission,
+    require_subject,
 )
+from app.domains.material.catalog_scope import resolve_catalog_owner
 from app.domains.material.errors import (
     BrandNotFoundError,
+    BrandRequiredError,
     CategoryHierarchyError,
     CategoryNotFoundError,
     CodeExistsError,
@@ -73,6 +77,15 @@ def get_material_service(
     return MaterialService(db_session=db_session)
 
 
+def get_scoped_material_service(
+    subject: Annotated[CurrentSubject, Depends(require_subject)],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> MaterialService:
+    service.owner_party_id = resolve_catalog_owner(db_session, subject)
+    return service
+
+
 # ---------------------------------------------------------------------------
 # Search
 # ---------------------------------------------------------------------------
@@ -85,7 +98,7 @@ def search_materials(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     keyword: str | None = None,
     category_id: str | None = None,
     brand_id: str | None = None,
@@ -117,7 +130,7 @@ def search_su_materials(
         CurrentSubject,
         Depends(require_client_id("su-plugin")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     keyword: str | None = None,
     category_id: str | None = None,
     brand_id: str | None = None,
@@ -148,7 +161,7 @@ def list_categories(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
 ) -> list[CategoryResponse]:
     return service.list_categories(subject.tenant_id)
 
@@ -162,7 +175,7 @@ def get_category_tree(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
 ) -> CategoryTreeResponse:
     return service.get_category_tree(subject.tenant_id)
 
@@ -178,7 +191,7 @@ def create_category(
         CurrentSubject,
         Depends(require_permission("material:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> CategoryResponse:
     try:
@@ -210,7 +223,7 @@ def get_category(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
 ) -> CategoryResponse:
     try:
         return CategoryResponse.model_validate(
@@ -234,7 +247,7 @@ def update_category(
         CurrentSubject,
         Depends(require_permission("material:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> CategoryResponse:
     try:
@@ -266,7 +279,7 @@ def delete_category(
         CurrentSubject,
         Depends(require_permission("material:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
     try:
@@ -296,7 +309,7 @@ def list_tag_groups(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
 ) -> list[TagGroupResponse]:
     return service.list_tag_groups(subject.tenant_id)
 
@@ -312,7 +325,7 @@ def create_tag_group(
         CurrentSubject,
         Depends(require_permission("material:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> TagGroupResponse:
     try:
@@ -337,7 +350,7 @@ def update_tag_group(
         CurrentSubject,
         Depends(require_permission("material:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> TagGroupResponse:
     try:
@@ -361,7 +374,7 @@ def delete_tag_group(
         CurrentSubject,
         Depends(require_permission("material:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
     try:
@@ -388,7 +401,7 @@ def list_tags(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     group_id: str | None = None,
     status: str | None = None,
 ) -> list[TagResponse]:
@@ -406,7 +419,7 @@ def create_tag(
         CurrentSubject,
         Depends(require_permission("material:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> TagResponse:
     try:
@@ -431,7 +444,7 @@ def update_tag(
         CurrentSubject,
         Depends(require_permission("material:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> TagResponse:
     try:
@@ -460,7 +473,7 @@ def delete_tag(
         CurrentSubject,
         Depends(require_permission("material:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
     try:
@@ -490,7 +503,7 @@ def list_brands(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
 ) -> list[BrandResponse]:
     return service.list_brands(subject.tenant_id)
 
@@ -504,9 +517,9 @@ def create_brand(
     data: BrandCreate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> BrandResponse:
     result = service.create_brand(subject.tenant_id, data, subject)
@@ -524,7 +537,7 @@ def get_brand(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
 ) -> BrandResponse:
     try:
         return BrandResponse.model_validate(
@@ -546,9 +559,9 @@ def update_brand(
     data: BrandUpdate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> BrandResponse:
     try:
@@ -570,9 +583,9 @@ def delete_brand(
     brand_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
     try:
@@ -602,7 +615,7 @@ def list_products(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     category_id: str | None = None,
     brand_id: str | None = None,
     status: str | None = None,
@@ -628,9 +641,9 @@ def create_product(
     data: ProductCreate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ProductResponse:
     try:
@@ -658,6 +671,11 @@ def create_product(
                 "message": str(error),
             },
         ) from error
+    except BrandRequiredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "BRAND_REQUIRED", "message": str(error)},
+        ) from error
 
 
 # ---------------------------------------------------------------------------
@@ -672,7 +690,7 @@ def create_product(
 async def preview_product_import(
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
     file: Annotated[UploadFile, File()],
 ) -> ProductImportPreviewResponse:
@@ -703,9 +721,9 @@ def import_products(
     data: ProductImportRequest,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ProductImportResponse:
     result = service.import_products(subject.tenant_id, data.items, subject)
@@ -721,9 +739,9 @@ def batch_update_product_category(
     data: ProductBatchCategoryUpdate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ProductBatchCategoryResponse:
     try:
@@ -755,7 +773,7 @@ def get_product(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
 ) -> ProductResponse:
     try:
         return service._to_product_response(
@@ -776,9 +794,9 @@ def upload_product_image(
     product_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
     file: Annotated[UploadFile, File()],
 ) -> ProductResponse:
@@ -832,9 +850,9 @@ def update_product(
     data: ProductUpdate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ProductResponse:
     try:
@@ -867,6 +885,11 @@ def update_product(
                 "message": str(error),
             },
         ) from error
+    except BrandRequiredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "BRAND_REQUIRED", "message": str(error)},
+        ) from error
 
 
 @router.delete(
@@ -877,9 +900,9 @@ def delete_product(
     product_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
     try:
@@ -909,15 +932,21 @@ def list_skus(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     product_id: str | None = None,
     status: str | None = None,
 ) -> list[SkuResponse]:
-    return service.list_skus(
-        tenant_id=subject.tenant_id,
-        product_id=product_id,
-        status=status,
-    )
+    try:
+        return service.list_skus(
+            tenant_id=subject.tenant_id,
+            product_id=product_id,
+            status=status,
+        )
+    except ProductNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
+        ) from error
 
 
 @router.post(
@@ -929,9 +958,9 @@ def create_sku(
     data: SkuCreate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> SkuResponse:
     try:
@@ -955,7 +984,7 @@ def get_sku(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
 ) -> SkuResponse:
     try:
         return SkuResponse.model_validate(service._get_sku_or_raise(sku_id, subject.tenant_id))
@@ -975,9 +1004,9 @@ def update_sku(
     data: SkuUpdate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> SkuResponse:
     try:
@@ -999,9 +1028,9 @@ def delete_sku(
     sku_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("material:write")),
+        Depends(require_any_permission("material:write", "material:own:write")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
     try:
@@ -1029,7 +1058,7 @@ def get_material_detail(
         CurrentSubject,
         Depends(require_permission("material:read")),
     ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
 ) -> MaterialDetailResponse:
     try:
         return service.get_material_detail(subject.tenant_id, sku_id)
@@ -1037,4 +1066,9 @@ def get_material_detail(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "SKU_NOT_FOUND", "message": str(error)},
+        ) from error
+    except ProductNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
         ) from error

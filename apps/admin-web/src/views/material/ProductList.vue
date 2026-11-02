@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import type { UploadFile } from "element-plus";
 import { Picture } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
@@ -14,9 +14,15 @@ import type {
   ProductItem,
   SkuItem,
 } from "../../api/material";
+import { useIdentityStore } from "../../stores/identity";
 import { useMaterialStore } from "../../stores/material";
 
+const route = useRoute();
 const router = useRouter();
+const identity = useIdentityStore();
+const ownsCatalog = computed(
+  () => identity.hasPermission("material:own:write") && !identity.hasPermission("material:write"),
+);
 const store = useMaterialStore();
 const errorMsg = ref("");
 // 筛选/分页状态放在 store,跳转详情页返回后保留
@@ -297,6 +303,10 @@ async function submitProduct() {
     errorMsg.value = "请填写产品名称";
     return;
   }
+  if (ownsCatalog.value && !dialogBrandId.value) {
+    errorMsg.value = "请选择本品牌方的品牌";
+    return;
+  }
   if (!dialogIsEdit.value) {
     if (
       !dialogPrimaryCategoryId.value
@@ -547,6 +557,16 @@ function openDetail(product: ProductItem) {
   void router.push(`/supply/materials/products/${encodeURIComponent(product.id)}`);
 }
 
+function applySecondaryCategoryQuery() {
+  const raw = route.query.secondary_category_id;
+  const secondaryId = typeof raw === "string" ? raw : "";
+  if (!secondaryId) return;
+  const parent = categoryParentById.value.get(secondaryId);
+  if (!parent) return;
+  primaryCategoryId.value = parent.id;
+  secondaryCategoryId.value = secondaryId;
+}
+
 onMounted(async () => {
   await Promise.all([
     store.loadProducts(),
@@ -554,6 +574,7 @@ onMounted(async () => {
     store.loadBrands(),
     store.loadTagGroups(),
   ]);
+  applySecondaryCategoryQuery();
 });
 </script>
 
@@ -738,7 +759,7 @@ onMounted(async () => {
             </el-select>
           </el-form-item>
         </div>
-        <el-form-item label="品牌（选填）">
+        <el-form-item :label="ownsCatalog ? '品牌' : '品牌（选填）'">
           <el-select
             v-model="dialogBrandId"
             clearable

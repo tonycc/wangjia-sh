@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import bcrypt
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -80,6 +80,8 @@ class AuthService:
 
         if user.status != "active":
             raise AuthError("AUTH_INVALID", "Account is disabled or locked", 401)
+        if self._brand_party_login_blocked(user.id):
+            raise AuthError("AUTH_INVALID", "Account is disabled or locked", 401)
 
         # Platform client: ignore tenant_id, issue platform token
         if client.client_type == "web" and client.client_id == "platform-admin-web":
@@ -124,7 +126,7 @@ class AuthService:
             raise AuthError("AUTH_INVALID", "Session revoked", 401)
 
         user = self.db.get(IdentityUser, session.identity_user_id)
-        if user is None or user.status != "active":
+        if user is None or user.status != "active" or self._brand_party_login_blocked(user.id):
             raise AuthError("AUTH_INVALID", "Account inactive", 401)
 
         # Check permission version match
@@ -253,13 +255,19 @@ class AuthService:
     # helpers
     # ------------------------------------------------------------------
     def _find_user(self, account: str) -> IdentityUser | None:
+        normalized = account.strip()
         return self.db.scalar(
             select(IdentityUser).where(
-                IdentityUser.email == account
+                func.lower(IdentityUser.email) == normalized.lower()
             )
         ) or self.db.scalar(
-            select(IdentityUser).where(IdentityUser.phone == account)
+            select(IdentityUser).where(IdentityUser.phone == normalized)
         )
+
+    def _brand_party_login_blocked(self, identity_user_id: str) -> bool:
+        from app.domains.brand_party.service import login_blocked_by_brand_party
+
+        return login_blocked_by_brand_party(self.db, identity_user_id)
 
     def _get_enabled_client(self, client_id: str) -> AppClient | None:
         return self.db.scalar(

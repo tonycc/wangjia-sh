@@ -112,11 +112,12 @@ class TestSeed:
         roles = db_session.scalars(
             select(Role).where(Role.is_system.is_(True))
         ).all()
-        assert len(roles) == 3
+        assert len(roles) == 4
         role_codes = {r.code for r in roles}
         assert "platform-admin" in role_codes
         assert "tenant-admin" in role_codes
         assert "ops-admin" in role_codes
+        assert "brand-party" in role_codes
 
     def test_platform_admin_has_platform_permissions(self, db_session: Session):
         seed_identity(db_session)

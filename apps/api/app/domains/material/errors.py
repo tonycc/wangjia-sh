@@ -10,6 +10,11 @@ class CategoryNotFoundError(Exception):
         super().__init__(f"Category not found: {category_id}")
 
 
+class BrandRequiredError(Exception):
+    def __init__(self) -> None:
+        super().__init__("品牌方创建或导入产品时必须指定本方品牌")
+
+
 class BrandNotFoundError(Exception):
     def __init__(self, brand_id: str) -> None:
         self.brand_id = brand_id

@@ -41,8 +41,14 @@ class MaterialBrand(TenantScopedBase):
     country: Mapped[str | None] = mapped_column(String(64), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="active")
+    brand_party_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("brand_parties.id"), nullable=True
+    )
 
-    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_brands_tenant_code"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code", name="uq_brands_tenant_code"),
+        Index("ix_brands_tenant_party", "tenant_id", "brand_party_id"),
+    )
 
 
 class MaterialProduct(TenantScopedBase):

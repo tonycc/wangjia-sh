@@ -109,6 +109,8 @@ _PERMISSIONS = [
     ("quantity:ingest", "tenant", "智能算量 SU 同步", "quantity", "智能算量", 40),
     ("material:read", "tenant", "材料库读取", "material", "物料中心", 50),
     ("material:write", "tenant", "材料库写入", "material", "物料中心", 50),
+    ("material:own:write", "tenant", "维护本品牌方的品牌和产品", "material", "物料中心", 50),
+    ("brand_party:manage", "tenant", "管理品牌方及其登录账号", "material", "物料中心", 50),
     ("material:price:write", "tenant", "价格写入", "material", "物料中心", 50),
     ("admin:config:write", "tenant", "运营配置写入", "system", "系统设置", 60),
 ]
@@ -127,6 +129,11 @@ _TENANT_ADMIN_PERMISSIONS = {
     "tenant:invite",
 }
 
+_BRAND_PARTY_PERMISSIONS = {
+    "material:read",
+    "material:own:write",
+}
+
 _OPS_ADMIN_PERMISSIONS = {
     "admin:read",
     "admin:config:write",
@@ -139,6 +146,7 @@ _OPS_ADMIN_PERMISSIONS = {
     "material:read",
     "material:write",
     "material:price:write",
+    "brand_party:manage",
     "project:read",
     "project:write",
     "quantity:read",
@@ -264,10 +272,25 @@ def _seed_roles(db_session: Session) -> None:
         db_session.flush()
         _bind_role_permissions(db_session, role.id, _OPS_ADMIN_PERMISSIONS)
 
+    if "brand-party" not in existing_codes:
+        role = Role(
+            id=str(uuid4()),
+            tenant_id=None,
+            code="brand-party",
+            scope="tenant",
+            name="品牌方",
+            description="维护本品牌方的品牌和产品",
+            is_system=True,
+        )
+        db_session.add(role)
+        db_session.flush()
+        _bind_role_permissions(db_session, role.id, _BRAND_PARTY_PERMISSIONS)
+
     for role_code, permission_codes in {
         "platform-admin": _PLATFORM_ADMIN_PERMISSIONS,
         "tenant-admin": _TENANT_ADMIN_PERMISSIONS,
         "ops-admin": _OPS_ADMIN_PERMISSIONS,
+        "brand-party": _BRAND_PARTY_PERMISSIONS,
     }.items():
         role = db_session.scalar(
             select(Role).where(Role.code == role_code, Role.tenant_id.is_(None))
