@@ -40,11 +40,11 @@ describe("SupplyLayout", () => {
   it("keeps brand party management outside the material center group", () => {
     const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus] } });
     const groups = wrapper.findAll(".nav-group");
-    const brandParty = groups.find((group) => group.get(".nav-group-label").text().includes("品牌方管理"));
+    const brandParty = groups.find((group) => group.get(".nav-group-label").text().includes("供应商管理"));
     const material = groups.find((group) => group.get(".nav-group-label").text().includes("物料中心"));
 
-    expect(brandParty?.text()).toContain("品牌方列表");
-    expect(material?.text()).not.toContain("品牌方");
+    expect(brandParty?.text()).toContain("供应商列表");
+    expect(material?.text()).not.toContain("供应商");
   });
 
   it("uses user terminology for tenant identity management", () => {

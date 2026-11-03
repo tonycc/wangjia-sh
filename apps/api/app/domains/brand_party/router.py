@@ -14,6 +14,7 @@ from app.domains.brand_party.schemas import (
     BrandPartyResponse,
     BrandPartyUpdate,
     PasswordResetResponse,
+    SupplierAnalysisResponse,
 )
 from app.domains.brand_party.service import BrandPartyError, BrandPartyService
 from app.domains.identity.dependencies import (
@@ -64,6 +65,21 @@ def create_brand_party(
     except BrandPartyError as error:
         raise _http_error(error) from error
     return BrandPartyCreatedResponse(**detail.model_dump(), initial_password=password)
+
+
+@router.get(
+    "/api/v1/supply/brand-parties/{party_id}/analysis",
+    response_model=SupplierAnalysisResponse,
+)
+def analyze_brand_party(
+    party_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("brand_party:manage"))],
+    service: Annotated[BrandPartyService, Depends(get_brand_party_service)],
+) -> SupplierAnalysisResponse:
+    try:
+        return service.analyze_party(subject.tenant_id or "", party_id)
+    except BrandPartyError as error:
+        raise _http_error(error) from error
 
 
 @router.get(

@@ -12,7 +12,7 @@ class CategoryNotFoundError(Exception):
 
 class BrandRequiredError(Exception):
     def __init__(self) -> None:
-        super().__init__("品牌方创建或导入产品时必须指定本方品牌")
+        super().__init__("创建或导入产品时必须指定本供应商的品牌")
 
 
 class BrandNotFoundError(Exception):

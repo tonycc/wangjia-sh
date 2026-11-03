@@ -1,6 +1,10 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
+
+StockStatus = Literal["in_stock", "not_in_stock"]
+UsageBasis = Literal["quantity", "project"]
 
 
 class BrandPartyCreate(BaseModel):
@@ -9,6 +13,8 @@ class BrandPartyCreate(BaseModel):
     contact_name: str = Field(min_length=1, max_length=64)
     contact_phone: str = Field(min_length=11, max_length=32)
     description: str | None = None
+    stock_status: StockStatus = "in_stock"
+    is_annual_standard: bool = False
     account_name: str = Field(min_length=1, max_length=128)
     account: str = Field(min_length=1, max_length=255)
     password: str | None = Field(default=None, max_length=128)
@@ -20,6 +26,8 @@ class BrandPartyUpdate(BaseModel):
     contact_name: str | None = Field(default=None, min_length=1, max_length=64)
     contact_phone: str | None = Field(default=None, min_length=11, max_length=32)
     description: str | None = None
+    stock_status: StockStatus | None = None
+    is_annual_standard: bool | None = None
 
 
 class BrandPartyAccountCreate(BaseModel):
@@ -43,6 +51,8 @@ class BrandPartyResponse(BaseModel):
     contact_name: str | None
     contact_phone: str | None
     description: str | None
+    stock_status: StockStatus
+    is_annual_standard: bool
     status: str
     primary_account: str | None
     created_at: datetime
@@ -62,3 +72,31 @@ class BrandPartyAccountCreatedResponse(BrandPartyAccountResponse):
 
 class PasswordResetResponse(BaseModel):
     initial_password: str
+
+
+class SupplierModelUsage(BaseModel):
+    product_id: str
+    code: str
+    name: str
+    brand_name: str
+    project_count: int
+    quantity: float
+    share_percent: float
+
+
+class SupplierBrandUsage(BaseModel):
+    brand_id: str
+    name: str
+    product_count: int
+    project_count: int
+    share_percent: float
+
+
+class SupplierAnalysisResponse(BaseModel):
+    product_count: int
+    active_product_count: int
+    project_count: int
+    used_model_count: int
+    basis: UsageBasis
+    models: list[SupplierModelUsage]
+    brands: list[SupplierBrandUsage]

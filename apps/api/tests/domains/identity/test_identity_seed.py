@@ -118,6 +118,13 @@ class TestSeed:
         assert "tenant-admin" in role_codes
         assert "ops-admin" in role_codes
         assert "brand-party" in role_codes
+        supplier = next(role for role in roles if role.code == "brand-party")
+        assert supplier.name == "供应商"
+        supplier.name = "品牌方"
+        db_session.commit()
+        seed_identity(db_session)
+        db_session.refresh(supplier)
+        assert supplier.name == "供应商"
 
     def test_platform_admin_has_platform_permissions(self, db_session: Session):
         seed_identity(db_session)

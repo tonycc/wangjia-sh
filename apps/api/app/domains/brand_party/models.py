@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, Index, String, Text, text
+from sqlalchemy import Boolean, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domains.identity.base import TenantScopedBase
@@ -12,6 +12,8 @@ class BrandParty(TenantScopedBase):
     contact_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     contact_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stock_status: Mapped[str] = mapped_column(String(16), nullable=False, default="in_stock")
+    is_annual_standard: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
 
     __table_args__ = (Index("ix_brand_parties_tenant_status", "tenant_id", "status"),)

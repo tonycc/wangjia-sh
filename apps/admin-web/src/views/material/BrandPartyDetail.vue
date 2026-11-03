@@ -5,11 +5,14 @@ import { getErrorMessage } from "../../api/client";
 import {
   addBrandPartyAccount,
   getBrandParty,
+  getSupplierAnalysis,
   resetBrandPartyPassword,
   setBrandPartyAccountStatus,
   setBrandPartyStatus,
   updateBrandParty,
   type BrandPartyDetail,
+  type SupplierAnalysis,
+  type SupplierStockStatus,
 } from "../../api/brandParty";
 import {
   listMaterialBrands,
@@ -32,7 +35,17 @@ const products = ref<ProductItem[]>([]);
 const categoryNames = ref(new Map<string, string>());
 const editing = ref(false);
 const saving = ref(false);
-const form = ref({ name: "", region: "", contactName: "", contactPhone: "", description: "" });
+const form = ref({
+  name: "",
+  region: "",
+  contactName: "",
+  contactPhone: "",
+  description: "",
+  stockStatus: "in_stock" as SupplierStockStatus,
+  annualStandard: false,
+});
+const analysis = ref<SupplierAnalysis | null>(null);
+const analysisError = ref("");
 
 const activeTab = ref("accounts");
 const accountDialog = ref(false);
@@ -99,6 +112,8 @@ async function load() {
       contactName: detail.contact_name || "",
       contactPhone: detail.contact_phone || "",
       description: detail.description || "",
+      stockStatus: detail.stock_status,
+      annualStandard: detail.is_annual_standard,
     };
     const [brandResult, productResult, categoryResult] = await Promise.all([
       listMaterialBrands({ brand_party_id: id }),
@@ -108,8 +123,15 @@ async function load() {
     brands.value = brandResult.brands;
     products.value = productResult.products;
     categoryNames.value = flattenCategories(categoryResult.categories);
+    analysisError.value = "";
+    try {
+      analysis.value = await getSupplierAnalysis(id);
+    } catch (err) {
+      analysis.value = null;
+      analysisError.value = getErrorMessage(err, "加载分析失败");
+    }
   } catch (err) {
-    error.value = getErrorMessage(err, "加载品牌方失败");
+    error.value = getErrorMessage(err, "加载供应商失败");
   } finally {
     loading.value = false;
   }
@@ -125,6 +147,8 @@ async function saveProfile() {
       contact_name: form.value.contactName.trim(),
       contact_phone: form.value.contactPhone.trim(),
       description: form.value.description.trim() || null,
+      stock_status: form.value.stockStatus,
+      is_annual_standard: form.value.annualStandard,
     });
     editing.value = false;
   } catch (err) {
@@ -224,7 +248,7 @@ watch(() => route.params.id, () => {
 
       <el-form v-if="editing" label-position="top" class="profile-form" @submit.prevent="saveProfile">
         <div class="form-grid">
-          <el-form-item label="品牌方名称" required>
+          <el-form-item label="供应商名称" required>
             <el-input v-model="form.name" maxlength="128" />
           </el-form-item>
           <el-form-item label="所在地区（选填）">
@@ -235,6 +259,15 @@ watch(() => route.params.id, () => {
           </el-form-item>
           <el-form-item label="联系电话" required>
             <el-input v-model="form.contactPhone" maxlength="11" placeholder="11 位手机号" />
+          </el-form-item>
+          <el-form-item label="在库情况">
+            <el-select v-model="form.stockStatus">
+              <el-option label="在库" value="in_stock" />
+              <el-option label="未入库" value="not_in_stock" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="年度标单位">
+            <el-switch v-model="form.annualStandard" active-text="是" inactive-text="否" />
           </el-form-item>
           <el-form-item label="说明（选填）" class="span-2">
             <el-input v-model="form.description" type="textarea" :rows="2" />
@@ -259,6 +292,14 @@ watch(() => route.params.id, () => {
           <dt>登录账号</dt>
           <dd>{{ party.primary_account || "—" }}</dd>
         </div>
+        <div>
+          <dt>在库情况</dt>
+          <dd>{{ party.stock_status === "in_stock" ? "在库" : "未入库" }}</dd>
+        </div>
+        <div>
+          <dt>年度标单位</dt>
+          <dd>{{ party.is_annual_standard ? "是" : "否" }}</dd>
+        </div>
         <div class="span-2">
           <dt>说明</dt>
           <dd>{{ party.description || "—" }}</dd>
@@ -274,7 +315,7 @@ watch(() => route.params.id, () => {
             <span class="tab-count">{{ party.accounts.length }}</span>
           </template>
           <div class="tab-toolbar">
-            <p class="hint">停用品牌方后，其登录账号无法登录。已有品牌和产品会保留。</p>
+            <p class="hint">停用供应商后，其登录账号无法登录。已有品牌和产品会保留。</p>
             <el-button type="primary" data-action="add-account" @click="openAccount">添加账号</el-button>
           </div>
           <el-table :data="party.accounts" class="data-table" empty-text="暂无登录账号">
@@ -386,6 +427,62 @@ watch(() => route.params.id, () => {
               size="small"
             />
           </div>
+        </el-tab-pane>
+
+        <el-tab-pane name="analysis">
+          <template #label>智能分析</template>
+          <el-alert v-if="analysisError" :title="analysisError" type="error" show-icon :closable="false" />
+          <template v-else-if="analysis">
+            <div class="metric-grid analysis-metrics">
+              <div class="metric-card">
+                <div class="metric-label">在库型号</div>
+                <div class="metric-value">{{ analysis.product_count }}</div>
+                <div class="metric-footer">启用 {{ analysis.active_product_count }}</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">覆盖项目</div>
+                <div class="metric-value">{{ analysis.project_count }}</div>
+                <div class="metric-footer">已使用 {{ analysis.used_model_count }} 个型号</div>
+              </div>
+            </div>
+            <p class="hint analysis-hint">
+              {{ analysis.basis === "quantity" ? "使用占比按最新算量单中的数量计算。" : "还没有算量数量，使用占比按项目选用次数计算。" }}
+            </p>
+            <h3 class="analysis-title">型号使用占比</h3>
+            <el-table :data="analysis.models" class="data-table" empty-text="暂无型号">
+              <el-table-column label="型号" min-width="160" prop="name" />
+              <el-table-column label="编号" width="140">
+                <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
+              </el-table-column>
+              <el-table-column label="品牌" min-width="120" prop="brand_name" />
+              <el-table-column label="项目数" width="90" prop="project_count" />
+              <el-table-column label="算量" width="100">
+                <template #default="{ row }">{{ row.quantity || "—" }}</template>
+              </el-table-column>
+              <el-table-column label="使用占比" min-width="180">
+                <template #default="{ row }">
+                  <div class="share-cell">
+                    <span class="share-bar"><span :style="{ width: `${row.share_percent}%` }" /></span>
+                    <span>{{ row.share_percent }}%</span>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+            <h3 class="analysis-title">品牌使用占比</h3>
+            <el-table :data="analysis.brands" class="data-table" empty-text="暂无品牌">
+              <el-table-column label="品牌" min-width="160" prop="name" />
+              <el-table-column label="型号数" width="90" prop="product_count" />
+              <el-table-column label="项目数" width="90" prop="project_count" />
+              <el-table-column label="使用占比" min-width="180">
+                <template #default="{ row }">
+                  <div class="share-cell">
+                    <span class="share-bar"><span :style="{ width: `${row.share_percent}%` }" /></span>
+                    <span>{{ row.share_percent }}%</span>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </template>
         </el-tab-pane>
       </el-tabs>
     </section>
@@ -508,6 +605,40 @@ watch(() => route.params.id, () => {
 
 .form-error {
   margin-bottom: 14px;
+}
+
+.analysis-metrics {
+  margin-top: 4px;
+}
+
+.analysis-hint {
+  margin: 12px 0;
+}
+
+.analysis-title {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.share-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--color-border, #e5e7eb);
+  overflow: hidden;
+}
+
+.share-bar span {
+  display: block;
+  height: 100%;
+  background: var(--el-color-primary);
 }
 
 @media (max-width: 960px) {

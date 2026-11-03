@@ -7,7 +7,7 @@ from app.domains.identity.dependencies import CurrentSubject
 
 
 def resolve_catalog_owner(db: Session, subject: CurrentSubject) -> str | None:
-    """品牌方账号只看自己的品牌和产品；平台物料权限保持全量。"""
+    """供应商账号只看自己的品牌和产品；平台物料权限保持全量。"""
     if (
         "material:own:write" not in subject.permissions
         or "material:write" in subject.permissions
@@ -16,7 +16,7 @@ def resolve_catalog_owner(db: Session, subject: CurrentSubject) -> str | None:
     if not subject.tenant_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "CATALOG_SCOPE_DENIED", "message": "品牌方账号未绑定可用的品牌方"},
+            detail={"code": "CATALOG_SCOPE_DENIED", "message": "供应商账号未绑定可用的供应商"},
         )
     party_id = db.scalar(
         select(BrandParty.id)
@@ -34,6 +34,6 @@ def resolve_catalog_owner(db: Session, subject: CurrentSubject) -> str | None:
     if party_id is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "CATALOG_SCOPE_DENIED", "message": "品牌方账号未绑定可用的品牌方"},
+            detail={"code": "CATALOG_SCOPE_DENIED", "message": "供应商账号未绑定可用的供应商"},
         )
     return party_id
