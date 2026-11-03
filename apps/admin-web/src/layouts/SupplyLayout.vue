@@ -56,7 +56,7 @@ const menuGroups = ref<MenuGroup[]>([
     label: "概览",
     collapsed: false,
     items: [
-      { path: "/supply/admin", label: "运营概览", icon: DataAnalysis, permission: "analytics:dashboard:read", module: ["render", "ops"] },
+      { path: "/supply/admin", label: "概览", icon: DataAnalysis },
     ],
   },
   {
@@ -87,10 +87,16 @@ const menuGroups = ref<MenuGroup[]>([
     ],
   },
   {
+    label: "品牌方管理",
+    collapsed: false,
+    items: [
+      { path: "/supply/brand-parties", label: "品牌方列表", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
+    ],
+  },
+  {
     label: "物料中心",
     collapsed: false,
     items: [
-      { path: "/supply/materials/brand-parties", label: "品牌方管理", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
       { path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:write", module: "supply" },
       { path: "/supply/materials/tags", label: "标签管理", icon: PriceTag, permission: "material:write", module: "supply" },
       { path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: ["material:write", "material:own:write"], module: "supply" },

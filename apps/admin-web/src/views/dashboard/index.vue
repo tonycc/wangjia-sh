@@ -1,5 +1,6 @@
 <template>
-  <section class="ops-page">
+  <section v-loading="loading" class="ops-page">
+    <template v-if="showOps">
     <div class="metric-grid">
       <div v-for="metric in metrics" :key="metric.label" class="metric-card">
         <div class="metric-label">{{ metric.label }}</div>
@@ -51,7 +52,7 @@
       <div class="content-panel">
         <div class="panel-heading">
           <div class="panel-title">最近渲染任务</div>
-          <router-link to="/supply/admin/render-jobs" class="panel-link">查看全部</router-link>
+          <router-link v-if="canOpenJobs" to="/supply/admin/render-jobs" class="panel-link">查看全部</router-link>
         </div>
         <el-table :data="jobs.slice(0, 5)" empty-text="暂无渲染任务" size="small" class="data-table">
           <el-table-column label="ID" width="100">
@@ -81,7 +82,7 @@
       <div class="content-panel">
         <div class="panel-heading">
           <div class="panel-title">最近线索</div>
-          <router-link to="/supply/admin/leads" class="panel-link">查看全部</router-link>
+          <router-link v-if="canOpenLeads" to="/supply/admin/leads" class="panel-link">查看全部</router-link>
         </div>
         <el-table :data="leads.slice(0, 5)" empty-text="暂无咨询线索" size="small" class="data-table">
           <el-table-column label="手机" width="120">
@@ -103,6 +104,124 @@
         </el-table>
       </div>
     </div>
+    </template>
+
+    <template v-if="showMaterial">
+      <el-alert v-if="materialError" class="section-error" :title="materialError" type="error" show-icon :closable="false" />
+      <div class="metric-grid">
+        <div v-if="showCatalog" class="metric-card">
+          <div class="metric-label">品牌</div>
+          <div class="metric-value">{{ brands.length }}</div>
+          <div class="metric-footer">启用 {{ activeBrandCount }}</div>
+        </div>
+        <div v-if="showCatalog" class="metric-card">
+          <div class="metric-label">产品</div>
+          <div class="metric-value">{{ products.length }}</div>
+          <div class="metric-footer">启用 {{ activeProductCount }}</div>
+        </div>
+        <div v-if="showParties" class="metric-card">
+          <div class="metric-label">品牌方</div>
+          <div class="metric-value">{{ parties.length }}</div>
+          <div class="metric-footer">启用 {{ activePartyCount }}</div>
+        </div>
+      </div>
+
+      <div v-if="showCatalog" class="dashboard-grid">
+        <div class="content-panel">
+          <div class="panel-heading">
+            <div class="panel-title">品牌</div>
+            <router-link v-if="canOpenCatalog" to="/supply/materials/brands" class="panel-link">品牌管理</router-link>
+          </div>
+          <el-table :data="brands.slice(0, 5)" empty-text="暂无品牌" size="small" class="data-table">
+            <el-table-column label="品牌" min-width="160" prop="name" />
+            <el-table-column label="产品数" width="90">
+              <template #default="{ row }">{{ productCountByBrand.get(row.id) || 0 }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">{{ row.status === "active" ? "启用" : "停用" }}</template>
+            </el-table-column>
+          </el-table>
+        </div>
+        <div class="content-panel">
+          <div class="panel-heading">
+            <div class="panel-title">产品</div>
+            <router-link v-if="canOpenCatalog" to="/supply/materials/products" class="panel-link">产品管理</router-link>
+          </div>
+          <el-table :data="products.slice(0, 5)" empty-text="暂无产品" size="small" class="data-table">
+            <el-table-column label="产品" min-width="160" prop="name" />
+            <el-table-column label="品牌" min-width="120">
+              <template #default="{ row }">{{ brandName(row.brand_id) }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">{{ row.status === "active" ? "启用" : "已停用" }}</template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </div>
+      <div v-if="showParties" class="content-panel">
+        <div class="panel-heading">
+          <div class="panel-title">品牌方</div>
+          <router-link to="/supply/brand-parties" class="panel-link">品牌方列表</router-link>
+        </div>
+        <el-table :data="parties.slice(0, 5)" empty-text="暂无品牌方" size="small" class="data-table">
+          <el-table-column label="品牌方" min-width="160" prop="name" />
+          <el-table-column label="登录账号" min-width="180">
+            <template #default="{ row }">{{ row.primary_account || "—" }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">{{ row.status === "active" ? "启用" : "停用" }}</template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </template>
+
+    <div v-if="showProjects" class="content-panel">
+      <el-alert v-if="projectError" class="section-error" :title="projectError" type="error" show-icon :closable="false" />
+      <div class="panel-heading">
+        <div class="panel-title">项目</div>
+        <router-link to="/supply/projects" class="panel-link">项目列表</router-link>
+      </div>
+      <div class="metric-line">共 {{ projects.length }} 个项目</div>
+      <el-table :data="projects.slice(0, 5)" empty-text="暂无项目" size="small" class="data-table">
+        <el-table-column label="项目编号" width="140">
+          <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
+        </el-table-column>
+        <el-table-column label="项目名称" min-width="180" prop="name" />
+        <el-table-column label="客户" min-width="140" prop="client_name" />
+      </el-table>
+    </div>
+
+    <div v-if="showQuantity" class="content-panel">
+      <el-alert v-if="quantityError" class="section-error" :title="quantityError" type="error" show-icon :closable="false" />
+      <div class="panel-heading">
+        <div class="panel-title">智能算量</div>
+        <router-link to="/supply/quantities" class="panel-link">算量单列表</router-link>
+      </div>
+      <div class="metric-line">共 {{ quantityTotal }} 张算量单</div>
+    </div>
+
+    <div v-if="showOrg" class="content-panel">
+      <el-alert v-if="orgError" class="section-error" :title="orgError" type="error" show-icon :closable="false" />
+      <div class="panel-heading">
+        <div class="panel-title">组织</div>
+        <div class="panel-links">
+          <router-link v-if="showMembers" to="/supply/users" class="panel-link">用户管理</router-link>
+          <router-link v-if="showRoles" to="/supply/roles" class="panel-link">角色管理</router-link>
+        </div>
+      </div>
+      <div class="metric-grid">
+        <div v-if="showMembers" class="metric-card">
+          <div class="metric-label">用户</div>
+          <div class="metric-value">{{ members.length }}</div>
+        </div>
+        <div v-if="showRoles" class="metric-card">
+          <div class="metric-label">角色</div>
+          <div class="metric-value">{{ roles.length }}</div>
+        </div>
+      </div>
+    </div>
+
+    <el-empty v-if="!hasOverview" description="当前角色没有可汇总的业务" />
   </section>
 </template>
 
@@ -118,17 +237,73 @@ echarts.use([BarChart, PieChart, GridComponent, TooltipComponent, LegendComponen
 import {
   getAdminDashboardSummary,
   getErrorMessage,
+  listTenantMembers,
+  listTenantRoles,
   type AdminDashboardSummary,
   type ConsultLead,
+  type MemberInfo,
   type RenderJobListItem,
   type RenderJobStatus,
+  type RoleItem,
 } from "../../api/client";
+import { listBrandParties, type BrandParty } from "../../api/brandParty";
+import { listMaterialBrands, listMaterialProducts, type BrandItem, type ProductItem } from "../../api/material";
+import { listProjects, type ProjectResponse } from "../../api/projects";
+import { listQuantitySheets } from "../../api/quantity";
+import { useIdentityStore } from "../../stores/identity";
+
+const identity = useIdentityStore();
+const showOps = computed(() => identity.hasPermission("analytics:dashboard:read"));
+const showCatalog = computed(() =>
+  identity.hasAnyPermission("material:read", "material:write", "material:own:write"),
+);
+const showParties = computed(() => identity.hasPermission("brand_party:manage"));
+const showMaterial = computed(() => showCatalog.value || showParties.value);
+const showProjects = computed(() => identity.hasPermission("project:read"));
+const showQuantity = computed(() => identity.hasPermission("quantity:read"));
+const showMembers = computed(() => identity.hasPermission("tenant:member:manage"));
+const showRoles = computed(() => identity.hasPermission("tenant:role:manage"));
+const showOrg = computed(() => showMembers.value || showRoles.value);
+const hasOverview = computed(
+  () => showOps.value || showMaterial.value || showProjects.value || showQuantity.value || showOrg.value,
+);
+const canOpenCatalog = computed(() => identity.hasAnyPermission("material:write", "material:own:write"));
+const canOpenJobs = computed(() => identity.hasPermission("admin:read"));
+const canOpenLeads = computed(() => identity.hasPermission("admin:leads:write"));
 
 const jobs = ref<RenderJobListItem[]>([]);
 const leads = ref<ConsultLead[]>([]);
+const brands = ref<BrandItem[]>([]);
+const products = ref<ProductItem[]>([]);
+const parties = ref<BrandParty[]>([]);
+const projects = ref<ProjectResponse[]>([]);
+const quantityTotal = ref(0);
+const members = ref<MemberInfo[]>([]);
+const roles = ref<RoleItem[]>([]);
 const loading = ref(false);
+const materialError = ref("");
+const projectError = ref("");
+const quantityError = ref("");
+const orgError = ref("");
 const summary = ref<AdminDashboardSummary | null>(null);
 const trendDays = ref(7);
+
+const activeBrandCount = computed(() => brands.value.filter((item) => item.status === "active").length);
+const activeProductCount = computed(() => products.value.filter((item) => item.status === "active").length);
+const activePartyCount = computed(() => parties.value.filter((item) => item.status === "active").length);
+const productCountByBrand = computed(() => {
+  const counts = new Map<string, number>();
+  for (const product of products.value) {
+    if (!product.brand_id) continue;
+    counts.set(product.brand_id, (counts.get(product.brand_id) ?? 0) + 1);
+  }
+  return counts;
+});
+
+function brandName(brandId: string | null): string {
+  if (!brandId) return "—";
+  return brands.value.find((item) => item.id === brandId)?.name || "—";
+}
 
 const barChartRef = ref<HTMLDivElement | null>(null);
 const pieChartRef = ref<HTMLDivElement | null>(null);
@@ -309,8 +484,7 @@ function updateCharts(): void {
   }
 }
 
-async function loadDashboard(): Promise<void> {
-  loading.value = true;
+async function loadOps(): Promise<void> {
   try {
     summary.value = await getAdminDashboardSummary();
     jobs.value = summary.value.recent_render_jobs ?? [];
@@ -322,9 +496,93 @@ async function loadDashboard(): Promise<void> {
     summary.value = null;
     jobs.value = [];
     leads.value = [];
-  } finally {
-    loading.value = false;
   }
+}
+
+async function loadMaterial(): Promise<void> {
+  materialError.value = "";
+  try {
+    const tasks: Promise<void>[] = [];
+    if (showCatalog.value) {
+      tasks.push(
+        listMaterialBrands().then((result) => {
+          brands.value = result.brands;
+        }),
+        listMaterialProducts().then((result) => {
+          products.value = result.products;
+        }),
+      );
+    }
+    if (showParties.value) {
+      tasks.push(
+        listBrandParties().then((result) => {
+          parties.value = result;
+        }),
+      );
+    }
+    await Promise.all(tasks);
+  } catch (error) {
+    materialError.value = getErrorMessage(error);
+  }
+}
+
+async function loadProjectSection(): Promise<void> {
+  projectError.value = "";
+  try {
+    projects.value = await listProjects();
+  } catch (error) {
+    projects.value = [];
+    projectError.value = getErrorMessage(error);
+  }
+}
+
+async function loadQuantitySection(): Promise<void> {
+  quantityError.value = "";
+  try {
+    const result = await listQuantitySheets();
+    quantityTotal.value = result.total;
+  } catch (error) {
+    quantityTotal.value = 0;
+    quantityError.value = getErrorMessage(error);
+  }
+}
+
+async function loadOrg(): Promise<void> {
+  orgError.value = "";
+  const tenantId = identity.tenantId;
+  if (!tenantId) return;
+  try {
+    const tasks: Promise<void>[] = [];
+    if (showMembers.value) {
+      tasks.push(
+        listTenantMembers(tenantId).then((result) => {
+          members.value = result.members;
+        }),
+      );
+    }
+    if (showRoles.value) {
+      tasks.push(
+        listTenantRoles(tenantId).then((result) => {
+          roles.value = result.roles;
+        }),
+      );
+    }
+    await Promise.all(tasks);
+  } catch (error) {
+    orgError.value = getErrorMessage(error);
+  }
+}
+
+async function loadDashboard(): Promise<void> {
+  loading.value = true;
+  const tasks: Promise<void>[] = [];
+  if (showOps.value) tasks.push(loadOps());
+  if (showMaterial.value) tasks.push(loadMaterial());
+  if (showProjects.value) tasks.push(loadProjectSection());
+  if (showQuantity.value) tasks.push(loadQuantitySection());
+  if (showOrg.value) tasks.push(loadOrg());
+  await Promise.all(tasks);
+  loading.value = false;
 }
 
 onMounted(() => { void loadDashboard(); });
@@ -392,4 +650,19 @@ watch(trendDays, () => updateCharts());
   color: #2563EB;
 }
 .panel-link:hover { text-decoration: underline; }
+
+.panel-links {
+  display: flex;
+  gap: 12px;
+}
+
+.metric-line {
+  padding: 0 16px 12px;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.section-error {
+  margin-bottom: 12px;
+}
 </style>

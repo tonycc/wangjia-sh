@@ -77,7 +77,7 @@ Conventions:
 
 1. Run `doctor.sh` first whenever anything looks off.
 2. Open a dedicated tab to `http://127.0.0.1:5173/login` (or the feature’s entry URL). Prefer background automation (omit `position`) unless the user asks to watch.
-3. Prefer accessible names and visible labels from Element Plus: placeholders `邮箱或手机号` / `输入密码`, button `登录`, nav labels from `SupplyLayout` (`运营概览`, `产品管理`, `项目列表`, `算量单列表`).
+3. Prefer accessible names and visible labels from Element Plus: placeholders `邮箱或手机号` / `输入密码`, button `登录`, nav labels from `SupplyLayout` (`概览`, `产品管理`, `项目列表`, `算量单列表`).
 4. Avoid coordinate clicks unless snapshot refs are missing.
 5. Follow the feature map under `features/`—do not skip listed entry points by taking a shortcut API call and calling the UI verified.
 
@@ -88,7 +88,7 @@ Minimal login drive (see `features/login.md` for the full recipe):
 1. Navigate to `/login`.
 2. Fill account `admin@wangjia.ai`, password `admin123`.
 3. Click `登录`.
-4. Wait until URL is under `/supply` and snapshot shows `运营概览` (or the redirected page’s title).
+4. Wait until URL is under `/supply` and snapshot shows `概览` (or the redirected page’s title).
 
 ## Evidence
 

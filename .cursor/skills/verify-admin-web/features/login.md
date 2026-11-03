@@ -28,7 +28,7 @@ Preconditions:
 - **Fill account.** Type into the field with placeholder `邮箱或手机号` the value `admin@wangjia.ai`.
 - **Fill password.** Type into the field with placeholder `输入密码` the value `admin123`.
 - **Submit.** Click the button named `登录`.
-- **Success state.** URL is under `/supply` (typically `/supply/admin`). Snapshot shows nav item `运营概览` and page chrome for the supply layout.
+- **Success state.** URL is under `/supply` (typically `/supply/admin`). Snapshot shows nav item `概览` and page chrome for the supply layout.
 - **Failure path.** Clear storage, return to `/login`, submit `admin@wangjia.ai` with password `definitely-wrong`. An error alert appears; URL stays `/login`; no access token is visible in the page text.
 - **Proof.** Save `02-after.aria.yml` and `02-after.png` on the successful `/supply` landing. Write `NOTES.md` with feature id `login` and the final URL.
 

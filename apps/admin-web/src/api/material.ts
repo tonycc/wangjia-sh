@@ -79,6 +79,7 @@ export interface ProductListParams {
   keyword?: string;
   category_id?: string;
   brand_id?: string;
+  brand_party_id?: string;
   tag_id?: string;
   status?: string;
 }
@@ -170,10 +171,15 @@ export function deleteMaterialCategory(categoryId: string): Promise<void> {
   });
 }
 
-export async function listMaterialBrands(): Promise<{ brands: BrandItem[] }> {
+export async function listMaterialBrands(
+  params: { brand_party_id?: string } = {},
+): Promise<{ brands: BrandItem[] }> {
   const response = await apiRequest<BrandResponse[]>({
     method: "GET",
     path: "/api/v1/supply/materials/brands",
+    query: {
+      brand_party_id: params.brand_party_id,
+    },
   });
   return { brands: response.map(normalizeBrand) };
 }
@@ -276,6 +282,7 @@ export async function listMaterialProducts(
       keyword: params.keyword,
       category_id: params.category_id,
       brand_id: params.brand_id,
+      brand_party_id: params.brand_party_id,
       tag_id: params.tag_id,
       status: params.status,
     },

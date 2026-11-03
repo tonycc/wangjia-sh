@@ -135,11 +135,14 @@ onMounted(search);
     </section>
 
     <section class="content-panel">
-      <el-table v-loading="loading" :data="pagedItems" class="data-table" empty-text="暂无品牌方">
+      <el-table v-loading="loading" :data="pagedItems" class="data-table" empty-text="暂无品牌方" style="width: 100%">
         <el-table-column label="品牌方" min-width="180" prop="name" />
         <el-table-column label="联系人" min-width="180">
           <template #default="{ row }">
-            {{ row.contact_name || "—" }}<template v-if="row.contact_phone"> · {{ row.contact_phone }}</template>
+            <div class="stack-cell">
+              <span>{{ row.contact_name || "—" }}</span>
+              <span>{{ row.contact_phone || "—" }}</span>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="登录账号" min-width="200">
@@ -154,7 +157,7 @@ onMounted(search);
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="router.push(`/supply/materials/brand-parties/${row.id}`)">
+            <el-button link type="primary" size="small" @click="router.push(`/supply/brand-parties/${row.id}`)">
               详情
             </el-button>
             <el-button link :type="row.status === 'active' ? 'danger' : 'primary'" size="small" @click="toggleStatus(row)">
@@ -163,44 +166,101 @@ onMounted(search);
           </template>
         </el-table-column>
       </el-table>
-      <div class="table-footer">共 {{ total }} 个品牌方</div>
-      <el-pagination
-        v-model:current-page="currentPage"
-        v-model:page-size="pageSize"
-        :total="total"
-        layout="total, sizes, prev, pager, next"
-        :page-sizes="[10, 20, 50]"
-      />
+      <div v-if="total > 0" class="table-footer">
+        <span class="footer-total">共 {{ total }} 个品牌方</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          background
+          layout="sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </section>
 
-    <el-dialog v-model="dialogVisible" title="新建品牌方" width="640px">
-      <el-alert v-if="formError" :title="formError" type="error" :closable="false" show-icon />
-      <el-form label-position="top">
-        <el-form-item label="品牌方名称" required>
-          <el-input v-model="form.name" placeholder="如：东鹏控股" data-field="party-name" />
-        </el-form-item>
-        <el-form-item label="所在地区">
-          <el-input v-model="form.region" placeholder="如：广东佛山" />
-        </el-form-item>
-        <el-form-item label="联系人" required>
-          <el-input v-model="form.contactName" />
-        </el-form-item>
-        <el-form-item label="联系电话" required>
-          <el-input v-model="form.contactPhone" maxlength="11" placeholder="11 位手机号" />
-        </el-form-item>
-        <el-form-item label="说明">
-          <el-input v-model="form.description" type="textarea" />
-        </el-form-item>
-        <h3>登录账号</h3>
-        <el-form-item label="登录人姓名" required>
-          <el-input v-model="form.accountName" />
-        </el-form-item>
-        <el-form-item label="登录账号" required>
-          <el-input v-model="form.account" placeholder="手机号或邮箱" data-field="login-account" />
-        </el-form-item>
-        <el-form-item label="初始密码">
-          <el-input v-model="form.password" placeholder="留空则自动生成" />
-        </el-form-item>
+    <!-- 680px：基本资料与登录账号各有一组并排短字段 -->
+    <el-dialog
+      v-model="dialogVisible"
+      title="新建品牌方"
+      width="680px"
+      align-center
+      class="brand-party-dialog"
+    >
+      <el-alert
+        v-if="formError"
+        :title="formError"
+        type="error"
+        :closable="false"
+        show-icon
+        class="form-error"
+      />
+      <el-form label-position="top" @submit.prevent="submitCreate">
+        <section class="form-block">
+          <header class="form-section">
+            <h3>基本资料</h3>
+            <p>品牌方共用租户类目，创建后可维护自己的品牌和产品。</p>
+          </header>
+          <div class="form-grid">
+            <el-form-item label="品牌方名称" required>
+              <el-input
+                v-model="form.name"
+                maxlength="128"
+                placeholder="如：东鹏控股"
+                data-field="party-name"
+              />
+            </el-form-item>
+            <el-form-item label="所在地区（选填）">
+              <el-input v-model="form.region" maxlength="128" placeholder="如：广东佛山" />
+            </el-form-item>
+            <el-form-item label="联系人" required>
+              <el-input v-model="form.contactName" maxlength="64" placeholder="联系人姓名" />
+            </el-form-item>
+            <el-form-item label="联系电话" required>
+              <el-input v-model="form.contactPhone" maxlength="11" placeholder="11 位手机号" />
+            </el-form-item>
+            <el-form-item label="说明（选填）" class="span-2">
+              <el-input
+                v-model="form.description"
+                type="textarea"
+                :rows="2"
+                placeholder="补充合作范围或备注"
+              />
+            </el-form-item>
+          </div>
+        </section>
+        <section class="form-block">
+          <header class="form-section">
+            <h3>登录账号</h3>
+            <p>首个账号创建后即可登录。密码留空时自动生成，只在创建成功后显示一次。</p>
+          </header>
+          <div class="form-grid">
+            <el-form-item label="登录人姓名" required>
+              <el-input v-model="form.accountName" maxlength="128" placeholder="在系统中显示的姓名" />
+            </el-form-item>
+            <el-form-item label="登录账号" required>
+              <el-input
+                v-model="form.account"
+                maxlength="255"
+                placeholder="手机号或邮箱"
+                data-field="login-account"
+              />
+              <div class="field-hint">手机号为 11 位，邮箱不区分大小写。</div>
+            </el-form-item>
+            <el-form-item label="初始密码（选填）" class="span-2">
+              <el-input
+                v-model="form.password"
+                type="password"
+                show-password
+                maxlength="128"
+                autocomplete="new-password"
+                placeholder="留空则自动生成"
+              />
+              <div class="field-hint">自行填写时至少 6 位。创建成功后请通过安全渠道告知对方。</div>
+            </el-form-item>
+          </div>
+        </section>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -211,3 +271,76 @@ onMounted(search);
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.create-button {
+  margin-left: auto;
+}
+
+.form-error {
+  margin-bottom: 14px;
+}
+
+.form-block + .form-block {
+  margin-top: 2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.form-section {
+  margin: 0 0 12px;
+}
+
+.form-section h3 {
+  margin: 0;
+  color: var(--color-text-heading);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-title);
+  line-height: 1.4;
+}
+
+.form-section p {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+}
+
+.form-grid .span-2 {
+  grid-column: 1 / -1;
+}
+
+.form-grid :deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+
+.form-block:last-child .span-2:last-child {
+  margin-bottom: 0;
+}
+
+.field-hint {
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+</style>
+
+<style>
+/* 弹窗内容被传送到 body，scoped 选择器匹配不到对话框根节点 */
+.brand-party-dialog.el-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 64px);
+}
+
+.brand-party-dialog .el-dialog__body {
+  overflow: auto;
+}
+</style>

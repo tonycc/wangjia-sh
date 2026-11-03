@@ -9576,7 +9576,9 @@ export interface operations {
     };
     list_brands_api_v1_supply_materials_brands_get: {
         parameters: {
-            query?: never;
+            query?: {
+                brand_party_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
             };
@@ -9749,6 +9751,7 @@ export interface operations {
                 status?: string | null;
                 keyword?: string | null;
                 tag_id?: string | null;
+                brand_party_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
