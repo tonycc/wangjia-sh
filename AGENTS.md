@@ -150,7 +150,8 @@ Cloud Agent 启动前会执行 `.cursor/install.sh`，每次开机执行 `.curso
 
 - install 安装 WeasyPrint 系统库、Docker（`fuse-overlayfs` 与 `iptables-legacy`）、uv，然后在仓库根目录执行 `npm ci`，并在 `apps/api` 执行 `uv sync --frozen`。缺少 `apps/api/.env` 时从 `.env.example` 复制；不要提交 `.env`。
 - start 拉起 Docker，再执行 `scripts/start-local.sh --no-model-derivation`，并在 tmux 会话 `admin` 中运行 `npm run dev:admin`。默认跳过模型派生镜像；需要模型转换时再去掉 `--no-model-derivation`。
-- 若 Compose 里的 MinIO 镜像无法拉取，start 会把 `pgsty/silo:RELEASE.2026-10-26T00-00-00Z` 打成该镜像标签后再启动。本地 Compose 已直接使用这个标签。
+- start 把 Docker socket 保持为 `root:docker` 且 `660`，并把当前用户加入 `docker` 组。不要把 `/var/run/docker.sock` 改成 `666`。
+- 若 Compose 里的 MinIO 镜像无法拉取，start 会把 `pgsty/silo:RELEASE.2026-10-26T00-00-00Z` 打成该镜像标签后再启动。本地 Compose 已直接使用这个标签。生产 Compose 仍钉已从 Docker Hub 删除的 `minio/minio:RELEASE.2025-04-22T22-12-26Z`，更换生产镜像要单独变更。
 - API：`http://127.0.0.1:8001/readyz`。管理端：`http://127.0.0.1:5173/`。本地种子账号是 `admin@wangjia.ai` / `admin123`（仅 `AI_INTERIOR_ENVIRONMENT=local`）。
 - 日志在 `/tmp/ai-interior-api.log` 与 `/tmp/ai-interior-admin.log`。tmux 会话名为 `api` 和 `admin`。
 - 常用检查：`cd apps/api && uv run ruff check app tests`、`cd apps/api && uv run pytest -n 4 --dist=worksteal`、`npm run typecheck:admin`。

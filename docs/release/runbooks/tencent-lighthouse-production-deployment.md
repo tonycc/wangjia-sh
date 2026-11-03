@@ -351,6 +351,8 @@ cd /opt/wangjia-sh
 
 bootstrap 会先执行 x86_64/CPU/内存/Docker 磁盘预检，拉取三个应用镜像，并在候选模型镜像内执行 `Blender --version` 以捕获宿主机指令集或运行库不兼容；随后启动 PostgreSQL/Redis/MinIO、通过一次性 `minio-init` 创建私有业务 Bucket、执行 migration、启动 API/Admin/通用 Worker/Beat/Model Derivation Worker，并使用初始平台管理员执行认证冒烟。
 
+生产 Compose 仍钉 `minio/minio:RELEASE.2025-04-22T22-12-26Z` 和 `minio/mc:RELEASE.2025-04-16T18-13-26Z`。Docker Hub 已删除 `minio/minio`，本地开发改为 `pgsty/silo`，生产镜像这次不替换。已经缓存这两个标签的主机可以继续启动；新机器不能再从 Docker Hub 拉到它们，更换镜像需要单独的生产变更。
+
 检查容器与端点：
 
 ```bash

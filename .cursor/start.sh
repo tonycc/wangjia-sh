@@ -23,8 +23,19 @@ if [ "$ready" -ne 1 ]; then
   exit 1
 fi
 
+# Keep the socket root:docker 660. A world-writable docker.sock is root-equivalent.
 if [ -S /var/run/docker.sock ]; then
-  sudo chmod 666 /var/run/docker.sock
+  sudo groupadd -f docker
+  sudo chgrp docker /var/run/docker.sock
+  sudo chmod 660 /var/run/docker.sock
+fi
+if ! id -nG | tr ' ' '\n' | grep -qx docker; then
+  if [ "${DOCKER_GROUP_REEXEC:-}" = 1 ]; then
+    echo "Current process is not in the docker group" >&2
+    exit 1
+  fi
+  sudo usermod -aG docker "$(id -un)"
+  exec sg docker -c "export DOCKER_GROUP_REEXEC=1; exec bash $(printf '%q' "$0")"
 fi
 
 # Docker Hub removed minio/minio in 2026. Keep the compose tag usable by

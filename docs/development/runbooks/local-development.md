@@ -83,6 +83,11 @@ npm run start:local
 `http://minio:9000`。MinIO 通过服务端全局 CORS 配置允许本地管理端直传；社区版不使用
 Bucket 级 `PutBucketCors`。管理端开发服务器需在另一个终端执行 `npm run dev:admin`。
 
+生产 Compose `infra/production/docker-compose.yml` 仍钉
+`minio/minio:RELEASE.2025-04-22T22-12-26Z` 和
+`minio/mc:RELEASE.2025-04-16T18-13-26Z`，这次不改生产部署。这两个标签已无法从
+Docker Hub 拉取；已缓存过镜像的生产主机可以继续用，新机器需要单独的镜像迁移。
+
 Compose Redis 默认映射到宿主机 `16379`，API 和通用 Worker 使用
 `redis://127.0.0.1:16379/0`，模型派生 Worker 在 Compose 网络内使用
 `redis://redis:6379/0`；三者实际连接同一个 Redis 实例。这样可避开本机已有的 `6379` 服务。
