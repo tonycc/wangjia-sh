@@ -187,6 +187,20 @@ const router = createRouter({
           },
         },
         {
+          path: "materials/brand-parties",
+          component: () => import("./views/material/BrandPartyList.vue"),
+          meta: { title: "品牌方管理", permission: "brand_party:manage" },
+        },
+        {
+          path: "materials/brand-parties/:id",
+          component: () => import("./views/material/BrandPartyDetail.vue"),
+          meta: {
+            title: "品牌方详情",
+            permission: "brand_party:manage",
+            backTo: { label: "返回品牌方列表", to: "/supply/materials/brand-parties" },
+          },
+        },
+        {
           path: "materials/categories",
           component: () => import("./views/material/CategoryTree.vue"),
           meta: { title: "类目管理", permission: "material:write" },
@@ -199,19 +213,19 @@ const router = createRouter({
         {
           path: "materials/brands",
           component: () => import("./views/material/BrandList.vue"),
-          meta: { title: "品牌管理", permission: "material:write" },
+          meta: { title: "品牌管理", permission: ["material:write", "material:own:write"] },
         },
         {
           path: "materials/products",
           component: () => import("./views/material/ProductList.vue"),
-          meta: { title: "产品管理", permission: "material:write" },
+          meta: { title: "产品管理", permission: ["material:write", "material:own:write"] },
         },
         {
           path: "materials/products/:id",
           component: () => import("./views/material/ProductDetail.vue"),
           meta: {
             title: "产品详情",
-            permission: "material:write",
+            permission: ["material:write", "material:own:write"],
             backTo: { label: "返回产品管理", to: "/supply/materials/products" },
           },
         },
@@ -382,8 +396,16 @@ router.beforeEach(async (to) => {
     return "/platform";
   }
 
-  const requiredPermission = to.meta.permission as string | undefined;
-  if (requiredPermission && !identity.hasPermission(requiredPermission)) {
+  const requiredPermission = to.meta.permission;
+  const requiredCodes = Array.isArray(requiredPermission)
+    ? requiredPermission.filter((code): code is string => typeof code === "string")
+    : typeof requiredPermission === "string"
+      ? [requiredPermission]
+      : [];
+  if (requiredCodes.length > 0 && !requiredCodes.some((code) => identity.hasPermission(code))) {
+    if (identity.hasPermission("material:own:write") && to.path !== "/supply/materials/brands") {
+      return "/supply/materials/brands";
+    }
     return to.meta.scope === "platform" ? "/platform" : "/supply/sessions";
   }
 

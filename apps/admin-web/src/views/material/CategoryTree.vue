@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { ElMessageBox } from "element-plus";
+import { useRouter } from "vue-router";
 import { useMaterialStore } from "../../stores/material";
 import { getErrorMessage } from "../../api/client";
 import type { CategoryItem } from "../../api/material";
 import { useLocalPagination } from "../../composables/useLocalPagination";
 
+const router = useRouter();
 const store = useMaterialStore();
 const errorMsg = ref("");
 const selectedEngineeringId = ref("");
@@ -52,6 +54,14 @@ function ensureSelectedEngineering() {
 
 function selectEngineering(row: CategoryItem) {
   selectedEngineeringId.value = row.id;
+}
+
+function openCategoryProducts(row: CategoryItem) {
+  const { href } = router.resolve({
+    path: "/supply/materials/products",
+    query: { secondary_category_id: row.id },
+  });
+  window.open(href, "_blank", "noopener,noreferrer");
 }
 
 function openCreateEngineering() {
@@ -240,8 +250,17 @@ onMounted(async () => {
             </template>
           </el-table-column>
           <el-table-column prop="sort_order" label="排序" width="90" />
-          <el-table-column label="操作" width="150" fixed="right">
+          <el-table-column label="操作" width="230" fixed="right">
             <template #default="{ row }">
+              <el-button
+                size="small"
+                text
+                type="primary"
+                data-action="view-products"
+                @click="openCategoryProducts(row)"
+              >
+                查看产品
+              </el-button>
               <el-button size="small" text @click="openEdit(row, 'material')">编辑</el-button>
               <el-button size="small" text type="danger" @click="handleDelete(row, 'material')">
                 删除

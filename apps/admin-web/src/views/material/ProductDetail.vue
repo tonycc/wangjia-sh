@@ -11,7 +11,9 @@ import { useMaterialStore } from "../../stores/material";
 const route = useRoute();
 const store = useMaterialStore();
 const identity = useIdentityStore();
-const canWrite = computed(() => identity.hasPermission("material:write"));
+const canWrite = computed(
+  () => identity.hasPermission("material:write") || identity.hasPermission("material:own:write"),
+);
 const imageUploading = ref(false);
 const imageError = ref("");
 const product = computed(() => store.currentProduct);

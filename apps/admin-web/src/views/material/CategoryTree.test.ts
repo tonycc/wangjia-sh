@@ -4,6 +4,11 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CategoryTree from "./CategoryTree.vue";
 
+const resolve = vi.hoisted(() => vi.fn());
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ resolve }),
+}));
+
 vi.mock("../../material/materialRepository", () => ({
   materialRepository: {
     listCategories: vi.fn(async () => ({
@@ -35,6 +40,11 @@ vi.mock("../../material/materialRepository", () => ({
 describe("CategoryTree", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    resolve.mockReset();
+    resolve.mockImplementation((to: { path: string; query?: Record<string, string> }) => ({
+      href: `${to.path}?secondary_category_id=${to.query?.secondary_category_id ?? ""}`,
+    }));
+    vi.spyOn(window, "open").mockImplementation(() => null);
   });
 
   it("shows fixed two-level category maintenance areas", async () => {
@@ -66,5 +76,24 @@ describe("CategoryTree", () => {
     expect(wrapper.text()).toContain("一级类目名称");
     expect(wrapper.text()).not.toContain("一级类目 Code");
     expect(wrapper.text()).not.toContain("二级类目 Code");
+  });
+
+  it("opens the matching product list in a new tab", async () => {
+    const wrapper = mount(CategoryTree, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    const button = wrapper.get('[data-action="view-products"]');
+    expect(button.text()).toBe("查看产品");
+    await button.trigger("click");
+
+    expect(resolve).toHaveBeenCalledWith({
+      path: "/supply/materials/products",
+      query: { secondary_category_id: "faucet" },
+    });
+    expect(window.open).toHaveBeenCalledWith(
+      "/supply/materials/products?secondary_category_id=faucet",
+      "_blank",
+      "noopener,noreferrer",
+    );
   });
 });

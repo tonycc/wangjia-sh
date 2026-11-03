@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.32.0 本地候选合同（品牌方管理，未发布）
+
+新增品牌方管理接口：`GET/POST /api/v1/supply/brand-parties`、`GET/PATCH /api/v1/supply/brand-parties/{party_id}`，以及品牌方启用、停用、登录账号增删启停和重置密码。这些接口需要 `brand_party:manage`。纯新增路径，旧接口的请求和响应不变。本版本尚未发布。
+
 ## 0.31.0 本地候选合同（运营户型布局，未发布）
 
 新增运营端户型检索与布局读写：`GET /api/v1/ops/floorplans/search`、`POST /api/v1/ops/floorplans/{plan_id}/snapshots`，以及 `GET/PUT /api/v1/ops/plan-layouts/{structure_snapshot_id}`（需运营身份与 `ops:plan_layout:write`）。新增 C 端只读 `GET /api/v1/plan-layout-seeds/{structure_snapshot_id}`（需微信登录）：结构匹配时返回运营已保存的布局种子，无种子或结构不匹配时 404，小程序首次组布局时优先用该种子，再对空房间跑算法默认布局。纯新增，旧接口不变；小程序精确消费本地 `vendor/tonycc-api-client-0.31.0.tgz`，不发布 registry。

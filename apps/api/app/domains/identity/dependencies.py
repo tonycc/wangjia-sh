@@ -133,6 +133,33 @@ def require_subject(
     )
 
 
+def require_any_permission(*permission_codes: str):
+    def dependency(
+        subject: Annotated[CurrentSubject, Depends(require_subject)],
+    ) -> CurrentSubject:
+        if subject.subject_scope != "tenant":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "WRONG_SCOPE", "message": "Tenant scope required"},
+            )
+        if not subject.tenant_id or not subject.membership_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "WRONG_SCOPE", "message": "Tenant context required"},
+            )
+        if not any(code in subject.permissions for code in permission_codes):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "PERMISSION_DENIED",
+                    "message": f"Missing permission: {' or '.join(permission_codes)}",
+                },
+            )
+        return subject
+
+    return dependency
+
+
 def require_permission(*permission_codes: str):
     def dependency(
         subject: Annotated[CurrentSubject, Depends(require_subject)],
