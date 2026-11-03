@@ -189,15 +189,15 @@ const router = createRouter({
         {
           path: "brand-parties",
           component: () => import("./views/material/BrandPartyList.vue"),
-          meta: { title: "品牌方管理", permission: "brand_party:manage" },
+          meta: { title: "供应商管理", permission: "brand_party:manage" },
         },
         {
           path: "brand-parties/:id",
           component: () => import("./views/material/BrandPartyDetail.vue"),
           meta: {
-            title: "品牌方详情",
+            title: "供应商详情",
             permission: "brand_party:manage",
-            backTo: { label: "返回品牌方列表", to: "/supply/brand-parties" },
+            backTo: { label: "返回供应商列表", to: "/supply/brand-parties" },
           },
         },
         {

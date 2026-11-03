@@ -28,6 +28,8 @@ const form = ref({
   contactName: "",
   contactPhone: "",
   description: "",
+  stockStatus: "in_stock" as "in_stock" | "not_in_stock",
+  annualStandard: false,
   accountName: "",
   account: "",
   password: "",
@@ -42,7 +44,7 @@ async function search() {
       status: statusFilter.value,
     });
   } catch (err) {
-    error.value = getErrorMessage(err, "加载品牌方失败");
+    error.value = getErrorMessage(err, "加载供应商失败");
   } finally {
     loading.value = false;
   }
@@ -55,6 +57,8 @@ function openCreate() {
     contactName: "",
     contactPhone: "",
     description: "",
+    stockStatus: "in_stock",
+    annualStandard: false,
     accountName: "",
     account: "",
     password: "",
@@ -66,7 +70,7 @@ function openCreate() {
 async function submitCreate() {
   formError.value = "";
   if (!form.value.name.trim() || !form.value.contactName.trim() || !form.value.contactPhone.trim()) {
-    formError.value = "请填写品牌方名称、联系人和联系电话";
+    formError.value = "请填写供应商名称、联系人和联系电话";
     return;
   }
   if (!form.value.accountName.trim() || !form.value.account.trim()) {
@@ -81,12 +85,14 @@ async function submitCreate() {
       contact_name: form.value.contactName.trim(),
       contact_phone: form.value.contactPhone.trim(),
       description: form.value.description.trim() || null,
+      stock_status: form.value.stockStatus,
+      is_annual_standard: form.value.annualStandard,
       account_name: form.value.accountName.trim(),
       account: form.value.account.trim(),
       password: form.value.password.trim() || null,
     });
     dialogVisible.value = false;
-    notice.value = `品牌方已创建。登录账号 ${created.primary_account}，初始密码 ${created.initial_password}`;
+    notice.value = `供应商已创建。登录账号 ${created.primary_account}，初始密码 ${created.initial_password}`;
     await search();
   } catch (err) {
     formError.value = getErrorMessage(err, "创建失败");
@@ -118,7 +124,7 @@ onMounted(search);
         <el-input
           v-model="keyword"
           clearable
-          placeholder="搜索品牌方、联系人或登录账号"
+          placeholder="搜索供应商、联系人或登录账号"
           style="width: 280px"
           data-field="keyword"
           @keyup.enter="search"
@@ -129,14 +135,24 @@ onMounted(search);
           <el-option label="停用" value="disabled" />
         </el-select>
         <el-button type="primary" class="create-button" data-action="create-party" @click="openCreate">
-          新建品牌方
+          新建供应商
         </el-button>
       </div>
     </section>
 
     <section class="content-panel">
-      <el-table v-loading="loading" :data="pagedItems" class="data-table" empty-text="暂无品牌方" style="width: 100%">
-        <el-table-column label="品牌方" min-width="180" prop="name" />
+      <el-table v-loading="loading" :data="pagedItems" class="data-table" empty-text="暂无供应商" style="width: 100%">
+        <el-table-column label="供应商" min-width="180" prop="name" />
+        <el-table-column label="在库情况" width="110">
+          <template #default="{ row }">
+            <el-tag :type="row.stock_status === 'in_stock' ? 'success' : 'info'" size="small" disable-transitions>
+              {{ row.stock_status === "in_stock" ? "在库" : "未入库" }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="年度标单位" width="120">
+          <template #default="{ row }">{{ row.is_annual_standard ? "是" : "否" }}</template>
+        </el-table-column>
         <el-table-column label="联系人" min-width="180">
           <template #default="{ row }">
             <div class="stack-cell">
@@ -167,7 +183,7 @@ onMounted(search);
         </el-table-column>
       </el-table>
       <div v-if="total > 0" class="table-footer">
-        <span class="footer-total">共 {{ total }} 个品牌方</span>
+        <span class="footer-total">共 {{ total }} 个供应商</span>
         <el-pagination
           v-model:current-page="currentPage"
           v-model:page-size="pageSize"
@@ -183,7 +199,7 @@ onMounted(search);
     <!-- 680px：基本资料与登录账号各有一组并排短字段 -->
     <el-dialog
       v-model="dialogVisible"
-      title="新建品牌方"
+      title="新建供应商"
       width="680px"
       align-center
       class="brand-party-dialog"
@@ -200,10 +216,10 @@ onMounted(search);
         <section class="form-block">
           <header class="form-section">
             <h3>基本资料</h3>
-            <p>品牌方共用租户类目，创建后可维护自己的品牌和产品。</p>
+            <p>供应商共用租户类目，创建后可维护自己的品牌和产品。</p>
           </header>
           <div class="form-grid">
-            <el-form-item label="品牌方名称" required>
+            <el-form-item label="供应商名称" required>
               <el-input
                 v-model="form.name"
                 maxlength="128"
@@ -219,6 +235,15 @@ onMounted(search);
             </el-form-item>
             <el-form-item label="联系电话" required>
               <el-input v-model="form.contactPhone" maxlength="11" placeholder="11 位手机号" />
+            </el-form-item>
+            <el-form-item label="在库情况">
+              <el-select v-model="form.stockStatus">
+                <el-option label="在库" value="in_stock" />
+                <el-option label="未入库" value="not_in_stock" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="年度标单位">
+              <el-switch v-model="form.annualStandard" active-text="是" inactive-text="否" />
             </el-form-item>
             <el-form-item label="说明（选填）" class="span-2">
               <el-input

@@ -14,6 +14,9 @@ from app.domains.brand_party.schemas import (
     BrandPartyDetailResponse,
     BrandPartyResponse,
     BrandPartyUpdate,
+    SupplierAnalysisResponse,
+    SupplierBrandUsage,
+    SupplierModelUsage,
 )
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
@@ -99,6 +102,10 @@ class BrandPartyService:
         party = self._get_party(tenant_id, party_id)
         return self._to_detail(party)
 
+    def analyze_party(self, tenant_id: str, party_id: str) -> SupplierAnalysisResponse:
+        self._get_party(tenant_id, party_id)
+        return _supplier_analysis(self.db, tenant_id, party_id)
+
     def create_party(
         self, tenant_id: str, data: BrandPartyCreate, subject
     ) -> tuple[BrandPartyDetailResponse, str]:
@@ -121,6 +128,8 @@ class BrandPartyService:
             contact_name=data.contact_name.strip(),
             contact_phone=data.contact_phone.strip(),
             description=(data.description or "").strip() or None,
+            stock_status=data.stock_status,
+            is_annual_standard=data.is_annual_standard,
             status="active",
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
@@ -144,7 +153,9 @@ class BrandPartyService:
             if field in {"region", "description"} and not value:
                 value = None
             if field in {"name", "contact_name", "contact_phone"} and not value:
-                raise BrandPartyError("INVALID_BRAND_PARTY", "品牌方名称、联系人和联系电话不能为空")
+                raise BrandPartyError("INVALID_BRAND_PARTY", "供应商名称、联系人和联系电话不能为空")
+            if field == "stock_status" and value not in {"in_stock", "not_in_stock"}:
+                raise BrandPartyError("INVALID_BRAND_PARTY", "在库情况只能是在库或未入库")
             setattr(party, field, value)
         party.updated_by = subject.identity_user_id
         party.version += 1
@@ -178,7 +189,7 @@ class BrandPartyService:
     ) -> tuple[BrandPartyAccountResponse, str]:
         party = self._get_party(tenant_id, party_id)
         if party.status != "active":
-            raise BrandPartyError("BRAND_PARTY_DISABLED", "品牌方已停用，不能添加登录账号")
+            raise BrandPartyError("BRAND_PARTY_DISABLED", "供应商已停用，不能添加登录账号")
         email, phone = self._parse_account(data.account)
         password = self._resolve_password(data.password)
         user = self._create_login_user(
@@ -200,7 +211,7 @@ class BrandPartyService:
         party = self._get_party(tenant_id, party_id)
         account = self._get_account(party.id, account_id)
         if status == "active" and party.status != "active":
-            raise BrandPartyError("BRAND_PARTY_DISABLED", "品牌方已停用，不能启用登录账号")
+            raise BrandPartyError("BRAND_PARTY_DISABLED", "供应商已停用，不能启用登录账号")
         account.status = status
         account.updated_by = subject.identity_user_id
         account.version += 1
@@ -298,7 +309,7 @@ class BrandPartyService:
             )
         )
         if role is None:
-            raise BrandPartyError("ROLE_MISSING", "品牌方角色尚未初始化")
+            raise BrandPartyError("ROLE_MISSING", "供应商角色尚未初始化")
         return role
 
     def _ensure_account_available(self, email: str | None, phone: str | None) -> None:
@@ -320,7 +331,7 @@ class BrandPartyService:
             )
         )
         if party is None:
-            raise BrandPartyError("BRAND_PARTY_NOT_FOUND", "品牌方不存在")
+            raise BrandPartyError("BRAND_PARTY_NOT_FOUND", "供应商不存在")
         return party
 
     def _get_account(self, party_id: str, account_id: str) -> BrandPartyAccount:
@@ -366,6 +377,8 @@ class BrandPartyService:
             contact_name=party.contact_name,
             contact_phone=party.contact_phone,
             description=party.description,
+            stock_status=party.stock_status,
+            is_annual_standard=party.is_annual_standard,
             status=party.status,
             primary_account=self._primary_account(party.id),
             created_at=party.created_at,
@@ -454,3 +467,159 @@ class BrandPartyService:
     def _generate_password() -> str:
         # 128 bits, shown once. Not a short prefixed numeric password.
         return secrets.token_urlsafe(16)
+
+
+def _supplier_analysis(db: Session, tenant_id: str, party_id: str) -> SupplierAnalysisResponse:
+    from app.domains.material.models import MaterialBrand, MaterialProduct, MaterialSku
+    from app.domains.projects.models import ProjectProduct
+    from app.domains.quantity.models import (
+        QuantityMaterialSnapshot,
+        QuantityOperationVersion,
+    )
+
+    brand_rows = list(
+        db.execute(
+            select(MaterialBrand.id, MaterialBrand.name)
+            .where(
+                MaterialBrand.tenant_id == tenant_id,
+                MaterialBrand.deleted_at.is_(None),
+                MaterialBrand.brand_party_id == party_id,
+            )
+            .order_by(MaterialBrand.name)
+        ).all()
+    )
+    products = list(
+        db.execute(
+            select(
+                MaterialProduct.id,
+                MaterialProduct.code,
+                MaterialProduct.name,
+                MaterialProduct.status,
+                MaterialBrand.id,
+                MaterialBrand.name,
+            )
+            .join(MaterialBrand, MaterialBrand.id == MaterialProduct.brand_id)
+            .where(
+                MaterialProduct.tenant_id == tenant_id,
+                MaterialProduct.deleted_at.is_(None),
+                MaterialBrand.tenant_id == tenant_id,
+                MaterialBrand.deleted_at.is_(None),
+                MaterialBrand.brand_party_id == party_id,
+            )
+            .order_by(MaterialProduct.name)
+        ).all()
+    )
+    product_ids = [row[0] for row in products]
+    projects_by_product: dict[str, set[str]] = {product_id: set() for product_id in product_ids}
+    if product_ids:
+        for product_id, project_id in db.execute(
+            select(ProjectProduct.product_id, ProjectProduct.project_id).where(
+                ProjectProduct.tenant_id == tenant_id,
+                ProjectProduct.deleted_at.is_(None),
+                ProjectProduct.product_id.in_(product_ids),
+            )
+        ).all():
+            projects_by_product.setdefault(product_id, set()).add(project_id)
+
+    quantity_by_product = {product_id: 0.0 for product_id in product_ids}
+    if product_ids:
+        latest_version = (
+            select(
+                QuantityOperationVersion.model_version_id.label("model_version_id"),
+                func.max(QuantityOperationVersion.version_no).label("version_no"),
+            )
+            .where(
+                QuantityOperationVersion.tenant_id == tenant_id,
+                QuantityOperationVersion.deleted_at.is_(None),
+            )
+            .group_by(QuantityOperationVersion.model_version_id)
+            .subquery()
+        )
+        for product_id, quantity in db.execute(
+            select(MaterialSku.product_id, func.sum(QuantityMaterialSnapshot.quantity))
+            .join(
+                QuantityOperationVersion,
+                QuantityOperationVersion.id == QuantityMaterialSnapshot.operation_version_id,
+            )
+            .join(
+                latest_version,
+                (latest_version.c.model_version_id == QuantityOperationVersion.model_version_id)
+                & (latest_version.c.version_no == QuantityOperationVersion.version_no),
+            )
+            .join(MaterialSku, MaterialSku.id == QuantityMaterialSnapshot.sku_id)
+            .where(
+                QuantityMaterialSnapshot.tenant_id == tenant_id,
+                QuantityMaterialSnapshot.deleted_at.is_(None),
+                MaterialSku.tenant_id == tenant_id,
+                MaterialSku.deleted_at.is_(None),
+                MaterialSku.product_id.in_(product_ids),
+            )
+            .group_by(MaterialSku.product_id)
+        ).all():
+            quantity_by_product[product_id] = float(quantity or 0)
+
+    use_quantity = any(quantity > 0 for quantity in quantity_by_product.values())
+    weights = []
+    for product_id in product_ids:
+        if use_quantity:
+            weights.append(quantity_by_product[product_id])
+        else:
+            weights.append(float(len(projects_by_product[product_id])))
+    shares = _share_percents(weights)
+    models = [
+        SupplierModelUsage(
+            product_id=product_id,
+            code=code,
+            name=name,
+            brand_name=brand_name,
+            project_count=len(projects_by_product[product_id]),
+            quantity=round(quantity_by_product[product_id], 4),
+            share_percent=share,
+        )
+        for (product_id, code, name, _status, _brand_id, brand_name), share in zip(
+            products, shares, strict=True
+        )
+    ]
+    models.sort(key=lambda item: (-item.share_percent, item.name))
+
+    brand_weights = {brand_id: 0.0 for brand_id, _name in brand_rows}
+    brand_projects = {brand_id: set() for brand_id, _name in brand_rows}
+    brand_names = {brand_id: name for brand_id, name in brand_rows}
+    brand_products = {brand_id: 0 for brand_id, _name in brand_rows}
+    for (product_id, _code, _name, _status, brand_id, brand_name), weight in zip(
+        products, weights, strict=True
+    ):
+        brand_names[brand_id] = brand_name
+        brand_products[brand_id] = brand_products.get(brand_id, 0) + 1
+        brand_weights[brand_id] = brand_weights.get(brand_id, 0) + weight
+        brand_projects.setdefault(brand_id, set()).update(projects_by_product[product_id])
+    brand_ids = list(brand_names)
+    brand_shares = _share_percents([brand_weights[brand_id] for brand_id in brand_ids])
+    brands = [
+        SupplierBrandUsage(
+            brand_id=brand_id,
+            name=brand_names[brand_id],
+            product_count=brand_products[brand_id],
+            project_count=len(brand_projects[brand_id]),
+            share_percent=share,
+        )
+        for brand_id, share in zip(brand_ids, brand_shares, strict=True)
+    ]
+    brands.sort(key=lambda item: (-item.share_percent, item.name))
+    covered_projects = {project_id for ids in projects_by_product.values() for project_id in ids}
+    return SupplierAnalysisResponse(
+        product_count=len(products),
+        active_product_count=sum(1 for row in products if row[3] == "active"),
+        project_count=len(covered_projects),
+        used_model_count=sum(1 for weight in weights if weight > 0),
+        basis="quantity" if use_quantity else "project",
+        models=models,
+        brands=brands,
+    )
+
+
+def _share_percents(weights: list[float]) -> list[float]:
+    total = sum(weights)
+    if total <= 0:
+        return [0.0 for _weight in weights]
+    return [round(weight / total * 100, 1) for weight in weights]

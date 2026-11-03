@@ -7,13 +7,17 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
-## 0.33.0 本地候选合同（按品牌方筛选目录，未发布）
+## 0.34.0 本地候选合同（供应商在库与使用分析，未发布）
 
-品牌和产品列表增加可选查询参数 `brand_party_id`：`GET /api/v1/supply/materials/brands` 与 `GET /api/v1/supply/materials/products`。管理员可只查看某一个品牌方的品牌和产品；不传时结果与以前相同。品牌方账号仍然只能看到自己的目录，传入其他品牌方 ID 也不会扩大范围。纯新增查询参数，旧请求和响应不变。本版本尚未发布。
+供应商资料增加 `stock_status`（`in_stock` 在库 / `not_in_stock` 未入库）和 `is_annual_standard`（是否年度标单位）。创建时这两个字段可选，不传则默认在库、不是年度标单位。新增 `GET /api/v1/supply/brand-parties/{party_id}/analysis`：按该供应商的型号统计项目选用次数和最新算量数量，并给出使用占比。旧请求仍可使用，响应只增加字段。本版本尚未发布。
 
-## 0.32.0 本地候选合同（品牌方管理，未发布）
+## 0.33.0 本地候选合同（按供应商筛选目录，未发布）
 
-新增品牌方管理接口：`GET/POST /api/v1/supply/brand-parties`、`GET/PATCH /api/v1/supply/brand-parties/{party_id}`，以及品牌方启用、停用、登录账号增删启停和重置密码。这些接口需要 `brand_party:manage`。纯新增路径，旧接口的请求和响应不变。本版本尚未发布。
+品牌和产品列表增加可选查询参数 `brand_party_id`：`GET /api/v1/supply/materials/brands` 与 `GET /api/v1/supply/materials/products`。管理员可只查看某一个供应商的品牌和产品；不传时结果与以前相同。供应商账号仍然只能看到自己的目录，传入其他供应商 ID 也不会扩大范围。纯新增查询参数，旧请求和响应不变。本版本尚未发布。
+
+## 0.32.0 本地候选合同（供应商管理，未发布）
+
+新增供应商管理接口：`GET/POST /api/v1/supply/brand-parties`、`GET/PATCH /api/v1/supply/brand-parties/{party_id}`，以及供应商启用、停用、登录账号增删启停和重置密码。这些接口需要 `brand_party:manage`。纯新增路径，旧接口的请求和响应不变。本版本尚未发布。
 
 ## 0.31.0 本地候选合同（运营户型布局，未发布）
 

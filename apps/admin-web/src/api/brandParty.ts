@@ -8,6 +8,8 @@ export interface BrandPartyAccount {
   last_login_at: string | null;
 }
 
+export type SupplierStockStatus = "in_stock" | "not_in_stock";
+
 export interface BrandParty {
   id: string;
   name: string;
@@ -15,9 +17,39 @@ export interface BrandParty {
   contact_name: string | null;
   contact_phone: string | null;
   description: string | null;
+  stock_status: SupplierStockStatus;
+  is_annual_standard: boolean;
   status: string;
   primary_account: string | null;
   created_at: string;
+}
+
+export interface SupplierModelUsage {
+  product_id: string;
+  code: string;
+  name: string;
+  brand_name: string;
+  project_count: number;
+  quantity: number;
+  share_percent: number;
+}
+
+export interface SupplierBrandUsage {
+  brand_id: string;
+  name: string;
+  product_count: number;
+  project_count: number;
+  share_percent: number;
+}
+
+export interface SupplierAnalysis {
+  product_count: number;
+  active_product_count: number;
+  project_count: number;
+  used_model_count: number;
+  basis: "quantity" | "project";
+  models: SupplierModelUsage[];
+  brands: SupplierBrandUsage[];
 }
 
 export interface BrandPartyDetail extends BrandParty {
@@ -38,6 +70,8 @@ export interface BrandPartyWriteInput {
   contact_name: string;
   contact_phone: string;
   description?: string | null;
+  stock_status?: SupplierStockStatus;
+  is_annual_standard?: boolean;
   account_name: string;
   account: string;
   password?: string | null;
@@ -60,6 +94,13 @@ export function listBrandParties(query: { keyword?: string; status?: string } = 
   });
 }
 
+export function getSupplierAnalysis(partyId: string) {
+  return apiRequest<SupplierAnalysis>({
+    method: "GET",
+    path: `/api/v1/supply/brand-parties/${partyId}/analysis`,
+  });
+}
+
 export function getBrandParty(partyId: string) {
   return apiRequest<BrandPartyDetail>({
     method: "GET",
@@ -77,7 +118,10 @@ export function createBrandParty(body: BrandPartyWriteInput) {
 
 export function updateBrandParty(
   partyId: string,
-  body: Partial<Pick<BrandPartyWriteInput, "name" | "region" | "contact_name" | "contact_phone" | "description">>,
+  body: Partial<Pick<
+    BrandPartyWriteInput,
+    "name" | "region" | "contact_name" | "contact_phone" | "description" | "stock_status" | "is_annual_standard"
+  >>,
 ) {
   return apiRequest<BrandPartyDetail>({
     method: "PATCH",

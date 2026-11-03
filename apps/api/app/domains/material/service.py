@@ -571,7 +571,7 @@ class MaterialService:
         )
 
     def _catalog_party_id(self, requested_party_id: str | None) -> str | None:
-        # 品牌方账号始终只看自己的目录，不能靠查询参数改看其他品牌方。
+        # 供应商账号始终只看自己的目录，不能靠查询参数改看其他供应商。
         return self.owner_party_id or requested_party_id
 
     def _get_brand_or_raise(self, brand_id: str, tenant_id: str) -> MaterialBrand:

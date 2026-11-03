@@ -87,10 +87,10 @@ const menuGroups = ref<MenuGroup[]>([
     ],
   },
   {
-    label: "品牌方管理",
+    label: "供应商管理",
     collapsed: false,
     items: [
-      { path: "/supply/brand-parties", label: "品牌方列表", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
+      { path: "/supply/brand-parties", label: "供应商列表", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
     ],
   },
   {

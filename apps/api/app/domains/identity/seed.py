@@ -109,8 +109,8 @@ _PERMISSIONS = [
     ("quantity:ingest", "tenant", "智能算量 SU 同步", "quantity", "智能算量", 40),
     ("material:read", "tenant", "材料库读取", "material", "物料中心", 50),
     ("material:write", "tenant", "材料库写入", "material", "物料中心", 50),
-    ("material:own:write", "tenant", "维护本品牌方的品牌和产品", "material", "物料中心", 50),
-    ("brand_party:manage", "tenant", "管理品牌方及其登录账号", "material", "物料中心", 50),
+    ("material:own:write", "tenant", "维护本供应商的品牌和产品", "material", "物料中心", 50),
+    ("brand_party:manage", "tenant", "管理供应商及其登录账号", "material", "物料中心", 50),
     ("material:price:write", "tenant", "价格写入", "material", "物料中心", 50),
     ("admin:config:write", "tenant", "运营配置写入", "system", "系统设置", 60),
 ]
@@ -278,13 +278,20 @@ def _seed_roles(db_session: Session) -> None:
             tenant_id=None,
             code="brand-party",
             scope="tenant",
-            name="品牌方",
-            description="维护本品牌方的品牌和产品",
+            name="供应商",
+            description="维护本供应商的品牌和产品",
             is_system=True,
         )
         db_session.add(role)
         db_session.flush()
         _bind_role_permissions(db_session, role.id, _BRAND_PARTY_PERMISSIONS)
+
+    supplier = db_session.scalar(
+        select(Role).where(Role.code == "brand-party", Role.tenant_id.is_(None))
+    )
+    if supplier is not None:
+        supplier.name = "供应商"
+        supplier.description = "维护本供应商的品牌和产品"
 
     for role_code, permission_codes in {
         "platform-admin": _PLATFORM_ADMIN_PERMISSIONS,

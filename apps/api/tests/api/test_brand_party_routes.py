@@ -357,3 +357,100 @@ def test_admin_can_list_one_party_brands_and_products(client: TestClient):
     assert crossed.status_code == 200
     assert [item["name"] for item in crossed.json()] == ["恒洁"]
     assert party_b["id"] != party_a["id"]
+
+
+def test_supplier_profile_and_model_usage_share(client: TestClient):
+    created = client.post(
+        "/api/v1/supply/brand-parties",
+        json={
+            "name": "年度供应商",
+            "contact_name": "陈敏",
+            "contact_phone": "13800001008",
+            "account_name": "赵倩",
+            "account": "annual@example.com",
+            "password": "secret1",
+            "stock_status": "not_in_stock",
+            "is_annual_standard": True,
+        },
+    )
+    assert created.status_code == 201, created.text
+    party = created.json()
+    assert party["stock_status"] == "not_in_stock"
+    assert party["is_annual_standard"] is True
+
+    updated = client.patch(
+        f"/api/v1/supply/brand-parties/{party['id']}",
+        json={"stock_status": "in_stock", "is_annual_standard": False},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["stock_status"] == "in_stock"
+    assert updated.json()["is_annual_standard"] is False
+
+    owner = _user_id(client, "annual@example.com")
+    parent = client.post("/api/v1/supply/materials/categories", json={"name": "卫浴"})
+    assert parent.status_code == 201, parent.text
+    category = client.post(
+        "/api/v1/supply/materials/categories",
+        json={"name": "洁具", "parent_id": parent.json()["id"]},
+    )
+    assert category.status_code == 201, category.text
+    client.state_box["subject"] = _subject(user_id=owner, permissions=PARTY_PERMISSIONS)
+    brand = client.post("/api/v1/supply/materials/brands", json={"name": "九牧"})
+    assert brand.status_code == 201, brand.text
+    product_ids = []
+    for name in ("坐便器", "面盆"):
+        response = client.post(
+            "/api/v1/supply/materials/products",
+            json={
+                "name": name,
+                "category_id": category.json()["id"],
+                "brand_id": brand.json()["id"],
+                "initial_sku": {"unit": "件"},
+            },
+        )
+        assert response.status_code == 201, response.text
+        product_ids.append(response.json()["id"])
+
+    from app.domains.projects.models import Project, ProjectProduct
+
+    with client.session_factory() as session:
+        first = Project(id=str(uuid4()), tenant_id=TENANT_ID, code="XM-1", name="项目一")
+        second = Project(id=str(uuid4()), tenant_id=TENANT_ID, code="XM-2", name="项目二")
+        third = Project(id=str(uuid4()), tenant_id=TENANT_ID, code="XM-3", name="项目三")
+        session.add_all([first, second, third])
+        session.add_all(
+            [
+                ProjectProduct(
+                    id=str(uuid4()),
+                    tenant_id=TENANT_ID,
+                    project_id=first.id,
+                    product_id=product_ids[0],
+                ),
+                ProjectProduct(
+                    id=str(uuid4()),
+                    tenant_id=TENANT_ID,
+                    project_id=second.id,
+                    product_id=product_ids[0],
+                ),
+                ProjectProduct(
+                    id=str(uuid4()),
+                    tenant_id=TENANT_ID,
+                    project_id=third.id,
+                    product_id=product_ids[1],
+                ),
+            ]
+        )
+        session.commit()
+
+    client.state_box["subject"] = _subject(user_id=ADMIN_ID, permissions=ADMIN_PERMISSIONS)
+    analysis = client.get(f"/api/v1/supply/brand-parties/{party['id']}/analysis")
+    assert analysis.status_code == 200, analysis.text
+    body = analysis.json()
+    assert body["basis"] == "project"
+    assert body["product_count"] == 2
+    assert body["project_count"] == 3
+    assert body["used_model_count"] == 2
+    shares = {item["name"]: item["share_percent"] for item in body["models"]}
+    assert shares["坐便器"] == 66.7
+    assert shares["面盆"] == 33.3
+    assert body["brands"][0]["share_percent"] == 100.0

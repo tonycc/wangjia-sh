@@ -1254,6 +1254,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supply/brand-parties/{party_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analyze Brand Party */
+        get: operations["analyze_brand_party_api_v1_supply_brand_parties__party_id__analysis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/brand-parties/{party_id}": {
         parameters: {
             query?: never;
@@ -3085,6 +3102,17 @@ export interface components {
             contact_phone: string;
             /** Description */
             description?: string | null;
+            /**
+             * Stock Status
+             * @default in_stock
+             * @enum {string}
+             */
+            stock_status: "in_stock" | "not_in_stock";
+            /**
+             * Is Annual Standard
+             * @default false
+             */
+            is_annual_standard: boolean;
             /** Account Name */
             account_name: string;
             /** Account */
@@ -3106,6 +3134,13 @@ export interface components {
             contact_phone: string | null;
             /** Description */
             description: string | null;
+            /**
+             * Stock Status
+             * @enum {string}
+             */
+            stock_status: "in_stock" | "not_in_stock";
+            /** Is Annual Standard */
+            is_annual_standard: boolean;
             /** Status */
             status: string;
             /** Primary Account */
@@ -3134,6 +3169,13 @@ export interface components {
             contact_phone: string | null;
             /** Description */
             description: string | null;
+            /**
+             * Stock Status
+             * @enum {string}
+             */
+            stock_status: "in_stock" | "not_in_stock";
+            /** Is Annual Standard */
+            is_annual_standard: boolean;
             /** Status */
             status: string;
             /** Primary Account */
@@ -3160,6 +3202,13 @@ export interface components {
             contact_phone: string | null;
             /** Description */
             description: string | null;
+            /**
+             * Stock Status
+             * @enum {string}
+             */
+            stock_status: "in_stock" | "not_in_stock";
+            /** Is Annual Standard */
+            is_annual_standard: boolean;
             /** Status */
             status: string;
             /** Primary Account */
@@ -3182,6 +3231,10 @@ export interface components {
             contact_phone?: string | null;
             /** Description */
             description?: string | null;
+            /** Stock Status */
+            stock_status?: ("in_stock" | "not_in_stock") | null;
+            /** Is Annual Standard */
+            is_annual_standard?: boolean | null;
         };
         /** BrandResponse */
         BrandResponse: {
@@ -6702,6 +6755,56 @@ export interface components {
             code: string;
             /** Name */
             name: string;
+        };
+        /** SupplierAnalysisResponse */
+        SupplierAnalysisResponse: {
+            /** Product Count */
+            product_count: number;
+            /** Active Product Count */
+            active_product_count: number;
+            /** Project Count */
+            project_count: number;
+            /** Used Model Count */
+            used_model_count: number;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "quantity" | "project";
+            /** Models */
+            models: components["schemas"]["SupplierModelUsage"][];
+            /** Brands */
+            brands: components["schemas"]["SupplierBrandUsage"][];
+        };
+        /** SupplierBrandUsage */
+        SupplierBrandUsage: {
+            /** Brand Id */
+            brand_id: string;
+            /** Name */
+            name: string;
+            /** Product Count */
+            product_count: number;
+            /** Project Count */
+            project_count: number;
+            /** Share Percent */
+            share_percent: number;
+        };
+        /** SupplierModelUsage */
+        SupplierModelUsage: {
+            /** Product Id */
+            product_id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Brand Name */
+            brand_name: string;
+            /** Project Count */
+            project_count: number;
+            /** Quantity */
+            quantity: number;
+            /** Share Percent */
+            share_percent: number;
         };
         /** SwitchEntryRequest */
         SwitchEntryRequest: {
@@ -10318,6 +10421,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrandPartyCreatedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_brand_party_api_v1_supply_brand_parties__party_id__analysis_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                party_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierAnalysisResponse"];
                 };
             };
             /** @description Validation Error */

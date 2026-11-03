@@ -6058,6 +6058,64 @@
         }
       }
     },
+    "/api/v1/supply/brand-parties/{party_id}/analysis": {
+      "get": {
+        "tags": [
+          "brand-party"
+        ],
+        "summary": "Analyze Brand Party",
+        "operationId": "analyze_brand_party_api_v1_supply_brand_parties__party_id__analysis_get",
+        "parameters": [
+          {
+            "name": "party_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Party Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierAnalysisResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/supply/brand-parties/{party_id}": {
       "get": {
         "tags": [
@@ -13928,6 +13986,20 @@
             ],
             "title": "Description"
           },
+          "stock_status": {
+            "type": "string",
+            "enum": [
+              "in_stock",
+              "not_in_stock"
+            ],
+            "title": "Stock Status",
+            "default": "in_stock"
+          },
+          "is_annual_standard": {
+            "type": "boolean",
+            "title": "Is Annual Standard",
+            "default": false
+          },
           "account_name": {
             "type": "string",
             "maxLength": 128,
@@ -14017,6 +14089,18 @@
             ],
             "title": "Description"
           },
+          "stock_status": {
+            "type": "string",
+            "enum": [
+              "in_stock",
+              "not_in_stock"
+            ],
+            "title": "Stock Status"
+          },
+          "is_annual_standard": {
+            "type": "boolean",
+            "title": "Is Annual Standard"
+          },
           "status": {
             "type": "string",
             "title": "Status"
@@ -14057,6 +14141,8 @@
           "contact_name",
           "contact_phone",
           "description",
+          "stock_status",
+          "is_annual_standard",
           "status",
           "primary_account",
           "created_at",
@@ -14119,6 +14205,18 @@
             ],
             "title": "Description"
           },
+          "stock_status": {
+            "type": "string",
+            "enum": [
+              "in_stock",
+              "not_in_stock"
+            ],
+            "title": "Stock Status"
+          },
+          "is_annual_standard": {
+            "type": "boolean",
+            "title": "Is Annual Standard"
+          },
           "status": {
             "type": "string",
             "title": "Status"
@@ -14155,6 +14253,8 @@
           "contact_name",
           "contact_phone",
           "description",
+          "stock_status",
+          "is_annual_standard",
           "status",
           "primary_account",
           "created_at",
@@ -14216,6 +14316,18 @@
             ],
             "title": "Description"
           },
+          "stock_status": {
+            "type": "string",
+            "enum": [
+              "in_stock",
+              "not_in_stock"
+            ],
+            "title": "Stock Status"
+          },
+          "is_annual_standard": {
+            "type": "boolean",
+            "title": "Is Annual Standard"
+          },
           "status": {
             "type": "string",
             "title": "Status"
@@ -14245,6 +14357,8 @@
           "contact_name",
           "contact_phone",
           "description",
+          "stock_status",
+          "is_annual_standard",
           "status",
           "primary_account",
           "created_at"
@@ -14314,6 +14428,32 @@
               }
             ],
             "title": "Description"
+          },
+          "stock_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "in_stock",
+                  "not_in_stock"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Status"
+          },
+          "is_annual_standard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Annual Standard"
           }
         },
         "type": "object",
@@ -25279,6 +25419,135 @@
           "name"
         ],
         "title": "SuQuantityProject"
+      },
+      "SupplierAnalysisResponse": {
+        "properties": {
+          "product_count": {
+            "type": "integer",
+            "title": "Product Count"
+          },
+          "active_product_count": {
+            "type": "integer",
+            "title": "Active Product Count"
+          },
+          "project_count": {
+            "type": "integer",
+            "title": "Project Count"
+          },
+          "used_model_count": {
+            "type": "integer",
+            "title": "Used Model Count"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "quantity",
+              "project"
+            ],
+            "title": "Basis"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierModelUsage"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "brands": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierBrandUsage"
+            },
+            "type": "array",
+            "title": "Brands"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_count",
+          "active_product_count",
+          "project_count",
+          "used_model_count",
+          "basis",
+          "models",
+          "brands"
+        ],
+        "title": "SupplierAnalysisResponse"
+      },
+      "SupplierBrandUsage": {
+        "properties": {
+          "brand_id": {
+            "type": "string",
+            "title": "Brand Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "product_count": {
+            "type": "integer",
+            "title": "Product Count"
+          },
+          "project_count": {
+            "type": "integer",
+            "title": "Project Count"
+          },
+          "share_percent": {
+            "type": "number",
+            "title": "Share Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "brand_id",
+          "name",
+          "product_count",
+          "project_count",
+          "share_percent"
+        ],
+        "title": "SupplierBrandUsage"
+      },
+      "SupplierModelUsage": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "brand_name": {
+            "type": "string",
+            "title": "Brand Name"
+          },
+          "project_count": {
+            "type": "integer",
+            "title": "Project Count"
+          },
+          "quantity": {
+            "type": "number",
+            "title": "Quantity"
+          },
+          "share_percent": {
+            "type": "number",
+            "title": "Share Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "code",
+          "name",
+          "brand_name",
+          "project_count",
+          "quantity",
+          "share_percent"
+        ],
+        "title": "SupplierModelUsage"
       },
       "SwitchEntryRequest": {
         "properties": {

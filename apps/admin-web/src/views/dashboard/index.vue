@@ -120,7 +120,7 @@
           <div class="metric-footer">启用 {{ activeProductCount }}</div>
         </div>
         <div v-if="showParties" class="metric-card">
-          <div class="metric-label">品牌方</div>
+          <div class="metric-label">供应商</div>
           <div class="metric-value">{{ parties.length }}</div>
           <div class="metric-footer">启用 {{ activePartyCount }}</div>
         </div>
@@ -160,11 +160,11 @@
       </div>
       <div v-if="showParties" class="content-panel">
         <div class="panel-heading">
-          <div class="panel-title">品牌方</div>
-          <router-link to="/supply/brand-parties" class="panel-link">品牌方列表</router-link>
+          <div class="panel-title">供应商</div>
+          <router-link to="/supply/brand-parties" class="panel-link">供应商列表</router-link>
         </div>
-        <el-table :data="parties.slice(0, 5)" empty-text="暂无品牌方" size="small" class="data-table">
-          <el-table-column label="品牌方" min-width="160" prop="name" />
+        <el-table :data="parties.slice(0, 5)" empty-text="暂无供应商" size="small" class="data-table">
+          <el-table-column label="供应商" min-width="160" prop="name" />
           <el-table-column label="登录账号" min-width="180">
             <template #default="{ row }">{{ row.primary_account || "—" }}</template>
           </el-table-column>

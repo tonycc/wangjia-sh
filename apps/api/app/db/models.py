@@ -754,6 +754,10 @@ class KujialeStructure(TimestampMixin, Base):
 
 # Domain models — imported so Alembic can discover them during autogenerate
 from app.domains.ai_models.models import AiModelConfig  # noqa: E402, F401
+from app.domains.brand_party.models import (  # noqa: E402, F401
+    BrandParty,
+    BrandPartyAccount,
+)
 
 # Design asset catalog (ASSET-001)
 from app.domains.design_assets.models import (  # noqa: E402, F401

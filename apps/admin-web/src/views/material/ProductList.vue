@@ -304,7 +304,7 @@ async function submitProduct() {
     return;
   }
   if (ownsCatalog.value && !dialogBrandId.value) {
-    errorMsg.value = "请选择本品牌方的品牌";
+    errorMsg.value = "请选择本供应商的品牌";
     return;
   }
   if (!dialogIsEdit.value) {
