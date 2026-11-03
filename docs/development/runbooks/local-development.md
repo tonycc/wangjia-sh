@@ -76,11 +76,17 @@ npm run start:local
 ```
 
 脚本会启动 PostgreSQL、Redis、执行迁移、启动 API 和通用 Celery worker，并通过本地 Compose
-构建和启动独立的 `model-derivation` Worker。当对象存储 endpoint 为空或指向
+构建和启动独立的 `model-derivation` Worker。本地 MinIO 服务使用 `pgsty/silo` 镜像：Docker Hub
+已删除 `minio/minio`，该镜像保持相同的 `server /data` 启动方式和 `/minio/health/ready`。当对象存储 endpoint 为空或指向
 `localhost:9000` / `127.0.0.1:9000` 时，脚本会自动启动本地 MinIO、创建
 `AI_INTERIOR_OBJECT_STORAGE_BUCKET` 对应的 bucket，并把容器内对象存储地址切换为
 `http://minio:9000`。MinIO 通过服务端全局 CORS 配置允许本地管理端直传；社区版不使用
 Bucket 级 `PutBucketCors`。管理端开发服务器需在另一个终端执行 `npm run dev:admin`。
+
+生产 Compose `infra/production/docker-compose.yml` 仍钉
+`minio/minio:RELEASE.2025-04-22T22-12-26Z` 和
+`minio/mc:RELEASE.2025-04-16T18-13-26Z`，这次不改生产部署。这两个标签已无法从
+Docker Hub 拉取；已缓存过镜像的生产主机可以继续用，新机器需要单独的镜像迁移。
 
 Compose Redis 默认映射到宿主机 `16379`，API 和通用 Worker 使用
 `redis://127.0.0.1:16379/0`，模型派生 Worker 在 Compose 网络内使用
