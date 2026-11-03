@@ -452,4 +452,5 @@ class BrandPartyService:
 
     @staticmethod
     def _generate_password() -> str:
-        return f"Bp{secrets.randbelow(1_000_000):06d}"
+        # 128 bits, shown once. Not a short prefixed numeric password.
+        return secrets.token_urlsafe(16)
