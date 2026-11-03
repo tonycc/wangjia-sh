@@ -590,13 +590,13 @@ onMounted(async () => {
 
     <section class="content-panel filter-panel">
       <div class="filter-bar product-filter-bar">
-        <el-input v-model="keyword" clearable placeholder="搜索产品名称或产品编号" style="width: 230px" />
+        <div class="filter-controls">
+        <el-input v-model="keyword" class="keyword-input" clearable placeholder="搜索产品名称或产品编号" />
         <el-select
           :model-value="primaryCategoryId"
           clearable
           data-field="filter-primary-category"
           placeholder="一级类目"
-          style="width: 160px"
           @update:model-value="selectPrimaryCategory"
         >
           <el-option label="未设置" :value="UNCATEGORIZED_VALUE" />
@@ -607,33 +607,35 @@ onMounted(async () => {
           clearable
           data-field="filter-secondary-category"
           placeholder="二级类目"
-          style="width: 160px"
           @update:model-value="selectSecondaryCategory"
         >
           <el-option v-if="secondaryHasUncategorizedOption" label="未设置" :value="UNCATEGORIZED_VALUE" />
           <el-option v-for="category in secondaryCategories" :key="category.id" :label="category.name" :value="category.id" />
         </el-select>
-        <el-select v-model="brandId" clearable placeholder="品牌" style="width: 150px">
+        <el-select v-model="brandId" clearable placeholder="品牌">
           <el-option v-for="brand in store.brands" :key="brand.id" :label="brand.name" :value="brand.id" />
         </el-select>
-        <el-select v-model="tagId" clearable placeholder="标签" style="width: 150px">
+        <el-select v-model="tagId" clearable placeholder="标签">
           <el-option-group v-for="group in store.tagGroups" :key="group.id" :label="group.name">
             <el-option v-for="tag in group.tags" :key="tag.id" :label="tag.name" :value="tag.id" />
           </el-option-group>
         </el-select>
-        <el-select v-model="statusFilter" clearable placeholder="状态" style="width: 120px">
+        <el-select v-model="statusFilter" clearable placeholder="状态">
           <el-option label="启用" value="active" />
           <el-option label="已停用" value="discontinued" />
         </el-select>
-        <el-button type="primary" class="create-button" @click="openCreate">新建产品</el-button>
-        <el-button class="import-button" @click="openImport">导入产品</el-button>
-        <el-button
-          :disabled="productSelection.length === 0"
-          data-action="batch-category"
-          @click="openBatchCategoryDialog"
-        >
-          批量设置类目{{ productSelection.length ? `（${productSelection.length}）` : "" }}
-        </el-button>
+        </div>
+        <div class="filter-actions">
+          <el-button class="import-button" @click="openImport">导入产品</el-button>
+          <el-button
+            :disabled="productSelection.length === 0"
+            data-action="batch-category"
+            @click="openBatchCategoryDialog"
+          >
+            批量设置类目{{ productSelection.length ? `（${productSelection.length}）` : "" }}
+          </el-button>
+          <el-button type="primary" class="create-button" @click="openCreate">新建产品</el-button>
+        </div>
       </div>
     </section>
 
@@ -1168,7 +1170,42 @@ onMounted(async () => {
 }
 
 .product-filter-bar {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.filter-controls,
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.filter-controls {
+  flex: 1 1 auto;
+  min-width: min-content;
+}
+
+.filter-controls > :deep(.el-select) {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 96px;
+  max-width: 160px;
+}
+
+.keyword-input {
+  flex: 1.4 1 200px;
+  width: auto;
+  min-width: 168px;
+  max-width: 260px;
+}
+
+.filter-actions {
+  flex: none;
+}
+
+.filter-actions :deep(.el-button) {
+  margin-left: 0;
 }
 
 .product-pagination {
@@ -1191,10 +1228,6 @@ onMounted(async () => {
   padding: 24px;
   color: var(--color-text-muted);
   text-align: center;
-}
-
-.create-button {
-  margin-left: auto;
 }
 
 .import-upload-step {

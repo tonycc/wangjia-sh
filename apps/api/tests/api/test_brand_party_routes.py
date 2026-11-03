@@ -304,3 +304,56 @@ def test_brand_party_cannot_write_other_catalog_or_manage_parties(client: TestCl
     own_brand = client.get(f"/api/v1/supply/materials/brands/{brand.json()['id']}")
     assert own_brand.status_code == 200
     assert own_brand.json()["name"] == "九牧"
+
+
+def test_admin_can_list_one_party_brands_and_products(client: TestClient):
+    party_a = _create_party(client, "owner-a@example.com", name="甲方")
+    party_b = _create_party(client, "owner-b@example.com", name="乙方")
+    owner_a = _user_id(client, "owner-a@example.com")
+    owner_b = _user_id(client, "owner-b@example.com")
+
+    parent = client.post("/api/v1/supply/materials/categories", json={"name": "卫浴"})
+    assert parent.status_code == 201, parent.text
+    category = client.post(
+        "/api/v1/supply/materials/categories",
+        json={"name": "马桶", "parent_id": parent.json()["id"]},
+    )
+    assert category.status_code == 201, category.text
+
+    client.state_box["subject"] = _subject(user_id=owner_a, permissions=PARTY_PERMISSIONS)
+    brand_a = client.post("/api/v1/supply/materials/brands", json={"name": "九牧"})
+    assert brand_a.status_code == 201, brand_a.text
+    product_a = client.post(
+        "/api/v1/supply/materials/products",
+        json={
+            "name": "坐便器",
+            "category_id": category.json()["id"],
+            "brand_id": brand_a.json()["id"],
+            "initial_sku": {"unit": "件"},
+        },
+    )
+    assert product_a.status_code == 201, product_a.text
+
+    client.state_box["subject"] = _subject(user_id=owner_b, permissions=PARTY_PERMISSIONS)
+    brand_b = client.post("/api/v1/supply/materials/brands", json={"name": "恒洁"})
+    assert brand_b.status_code == 201, brand_b.text
+
+    client.state_box["subject"] = _subject(user_id=ADMIN_ID, permissions=ADMIN_PERMISSIONS)
+    brands = client.get("/api/v1/supply/materials/brands", params={"brand_party_id": party_a["id"]})
+    assert brands.status_code == 200
+    assert [item["name"] for item in brands.json()] == ["九牧"]
+    products = client.get(
+        "/api/v1/supply/materials/products",
+        params={"brand_party_id": party_a["id"]},
+    )
+    assert products.status_code == 200
+    assert [item["name"] for item in products.json()] == ["坐便器"]
+
+    client.state_box["subject"] = _subject(user_id=owner_b, permissions=PARTY_PERMISSIONS)
+    crossed = client.get(
+        "/api/v1/supply/materials/brands",
+        params={"brand_party_id": party_a["id"]},
+    )
+    assert crossed.status_code == 200
+    assert [item["name"] for item in crossed.json()] == ["恒洁"]
+    assert party_b["id"] != party_a["id"]

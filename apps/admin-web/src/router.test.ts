@@ -29,20 +29,21 @@ describe("router permission fallback", () => {
     await router.replace("/login");
   });
 
-  it("sends a tenant without admin permission to a non-admin supply page", async () => {
+  it("lets every tenant role open the overview", async () => {
     await router.push("/supply/admin");
 
-    expect(router.currentRoute.value.fullPath).toBe("/supply/sessions");
+    expect(router.currentRoute.value.fullPath).toBe("/supply/admin");
+    expect(router.currentRoute.value.meta.title).toBe("概览");
   });
 
-  it("sends a brand party into the existing brand page", async () => {
+  it("sends a brand party without a page permission back to the overview", async () => {
     identity.hasPermission.mockImplementation(
       (permission: string) => permission === "material:own:write" || permission === "material:read",
     );
 
-    await router.push("/supply/admin");
+    await router.push("/supply/projects");
 
-    expect(router.currentRoute.value.fullPath).toBe("/supply/materials/brands");
+    expect(router.currentRoute.value.fullPath).toBe("/supply/admin");
   });
 
   it("exposes the project product library route for project readers", async () => {
@@ -58,17 +59,17 @@ describe("router permission fallback", () => {
 
     await router.push("/supply/projects");
 
-    expect(router.currentRoute.value.fullPath).toBe("/supply/sessions");
+    expect(router.currentRoute.value.fullPath).toBe("/supply/admin");
   });
 
-  it("uses the dedicated overview permission", async () => {
+  it("keeps the operations overview available with the dashboard permission", async () => {
     identity.hasPermission.mockImplementation(
       (permission: string) => permission === "analytics:dashboard:read",
     );
 
     await router.push("/supply/admin");
 
-    expect(router.currentRoute.value.meta.title).toBe("运营概览");
+    expect(router.currentRoute.value.meta.title).toBe("概览");
   });
 
   it("uses the renamed tenant user management route", async () => {

@@ -4629,6 +4629,22 @@
         "operationId": "list_brands_api_v1_supply_materials_brands_get",
         "parameters": [
           {
+            "name": "brand_party_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand Party Id"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "required": false,
@@ -4989,6 +5005,22 @@
                 }
               ],
               "title": "Tag Id"
+            }
+          },
+          {
+            "name": "brand_party_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand Party Id"
             }
           },
           {

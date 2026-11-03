@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.33.0 本地候选合同（按品牌方筛选目录，未发布）
+
+品牌和产品列表增加可选查询参数 `brand_party_id`：`GET /api/v1/supply/materials/brands` 与 `GET /api/v1/supply/materials/products`。管理员可只查看某一个品牌方的品牌和产品；不传时结果与以前相同。品牌方账号仍然只能看到自己的目录，传入其他品牌方 ID 也不会扩大范围。纯新增查询参数，旧请求和响应不变。本版本尚未发布。
+
 ## 0.32.0 本地候选合同（品牌方管理，未发布）
 
 新增品牌方管理接口：`GET/POST /api/v1/supply/brand-parties`、`GET/PATCH /api/v1/supply/brand-parties/{party_id}`，以及品牌方启用、停用、登录账号增删启停和重置密码。这些接口需要 `brand_party:manage`。纯新增路径，旧接口的请求和响应不变。本版本尚未发布。

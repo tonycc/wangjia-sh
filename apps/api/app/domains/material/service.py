@@ -491,14 +491,18 @@ class MaterialService:
     # ------------------------------------------------------------------
     # Brand
     # ------------------------------------------------------------------
-    def list_brands(self, tenant_id: str) -> list[BrandResponse]:
+    def list_brands(
+        self,
+        tenant_id: str,
+        brand_party_id: str | None = None,
+    ) -> list[BrandResponse]:
         brand_stmt = select(MaterialBrand).where(
             MaterialBrand.tenant_id == tenant_id,
             MaterialBrand.deleted_at.is_(None),
         )
-        owner_party_id = self.owner_party_id
-        if owner_party_id:
-            brand_stmt = brand_stmt.where(MaterialBrand.brand_party_id == owner_party_id)
+        party_id = self._catalog_party_id(brand_party_id)
+        if party_id:
+            brand_stmt = brand_stmt.where(MaterialBrand.brand_party_id == party_id)
         brands = self.db_session.scalars(brand_stmt.order_by(MaterialBrand.name)).all()
         return [self._to_brand_response(b) for b in brands]
 
@@ -566,6 +570,10 @@ class MaterialService:
             **_make_audit_data(subject, "brand.delete", "material_brand", brand.id),
         )
 
+    def _catalog_party_id(self, requested_party_id: str | None) -> str | None:
+        # 品牌方账号始终只看自己的目录，不能靠查询参数改看其他品牌方。
+        return self.owner_party_id or requested_party_id
+
     def _get_brand_or_raise(self, brand_id: str, tenant_id: str) -> MaterialBrand:
         brand = self.db_session.scalar(
             select(MaterialBrand).where(
@@ -604,6 +612,7 @@ class MaterialService:
         status: str | None = None,
         keyword: str | None = None,
         tag_id: str | None = None,
+        brand_party_id: str | None = None,
     ) -> list[ProductResponse]:
         stmt = select(MaterialProduct).where(
             MaterialProduct.tenant_id == tenant_id,
@@ -632,14 +641,14 @@ class MaterialService:
                     MaterialProduct.name.ilike(pattern),
                 )
             )
-        owner_party_id = self.owner_party_id
-        if owner_party_id:
+        party_id = self._catalog_party_id(brand_party_id)
+        if party_id:
             stmt = stmt.join(
                 MaterialBrand,
                 MaterialProduct.brand_id == MaterialBrand.id,
             ).where(
                 MaterialBrand.tenant_id == tenant_id,
-                MaterialBrand.brand_party_id == owner_party_id,
+                MaterialBrand.brand_party_id == party_id,
                 MaterialBrand.deleted_at.is_(None),
             )
         stmt = stmt.order_by(MaterialProduct.created_at.desc(), MaterialProduct.id)

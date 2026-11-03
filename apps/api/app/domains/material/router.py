@@ -504,8 +504,9 @@ def list_brands(
         Depends(require_permission("material:read")),
     ],
     service: Annotated[MaterialService, Depends(get_scoped_material_service)],
+    brand_party_id: str | None = None,
 ) -> list[BrandResponse]:
-    return service.list_brands(subject.tenant_id)
+    return service.list_brands(subject.tenant_id, brand_party_id=brand_party_id)
 
 
 @router.post(
@@ -621,6 +622,7 @@ def list_products(
     status: str | None = None,
     keyword: str | None = None,
     tag_id: str | None = None,
+    brand_party_id: str | None = None,
 ) -> list[ProductResponse]:
     return service.list_products(
         tenant_id=subject.tenant_id,
@@ -629,6 +631,7 @@ def list_products(
         status=status,
         keyword=keyword,
         tag_id=tag_id,
+        brand_party_id=brand_party_id,
     )
 
 

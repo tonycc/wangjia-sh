@@ -187,18 +187,26 @@ const router = createRouter({
           },
         },
         {
-          path: "materials/brand-parties",
+          path: "brand-parties",
           component: () => import("./views/material/BrandPartyList.vue"),
           meta: { title: "品牌方管理", permission: "brand_party:manage" },
         },
         {
-          path: "materials/brand-parties/:id",
+          path: "brand-parties/:id",
           component: () => import("./views/material/BrandPartyDetail.vue"),
           meta: {
             title: "品牌方详情",
             permission: "brand_party:manage",
-            backTo: { label: "返回品牌方列表", to: "/supply/materials/brand-parties" },
+            backTo: { label: "返回品牌方列表", to: "/supply/brand-parties" },
           },
+        },
+        {
+          path: "materials/brand-parties",
+          redirect: "/supply/brand-parties",
+        },
+        {
+          path: "materials/brand-parties/:id",
+          redirect: (to) => `/supply/brand-parties/${to.params.id}`,
         },
         {
           path: "materials/categories",
@@ -232,7 +240,7 @@ const router = createRouter({
         {
           path: "admin",
           component: () => import("./views/dashboard/index.vue"),
-          meta: { title: "运营概览", permission: "analytics:dashboard:read" },
+          meta: { title: "概览" },
         },
         {
           path: "admin/render-jobs",
@@ -403,10 +411,7 @@ router.beforeEach(async (to) => {
       ? [requiredPermission]
       : [];
   if (requiredCodes.length > 0 && !requiredCodes.some((code) => identity.hasPermission(code))) {
-    if (identity.hasPermission("material:own:write") && to.path !== "/supply/materials/brands") {
-      return "/supply/materials/brands";
-    }
-    return to.meta.scope === "platform" ? "/platform" : "/supply/sessions";
+    return to.meta.scope === "platform" ? "/platform" : "/supply/admin";
   }
 
   return true;
