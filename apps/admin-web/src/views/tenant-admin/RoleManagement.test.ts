@@ -136,4 +136,65 @@ describe("RoleManagement", () => {
     resolveRequest?.({ roles: [] });
     await flushPromises();
   });
+
+  it("edits project ops and supplier permissions without renaming the role", async () => {
+    api.listTenantRoles.mockResolvedValue({
+      roles: [
+        {
+          id: "admin-role",
+          code: "tenant-admin",
+          scope: "tenant",
+          name: "租户管理员",
+          is_system: true,
+          tenant_id: null,
+          description: "系统角色",
+          permissions: ["tenant:role:manage"],
+        },
+        {
+          id: "ops-role",
+          code: "project-ops",
+          scope: "tenant",
+          name: "项目运营",
+          is_system: true,
+          tenant_id: null,
+          description: "按公司查看",
+          permissions: ["project:read"],
+        },
+        {
+          id: "supplier-role",
+          code: "brand-party",
+          scope: "tenant",
+          name: "供应商",
+          is_system: true,
+          tenant_id: null,
+          description: "维护本供应商",
+          permissions: ["material:read", "material:own:write"],
+        },
+      ],
+    });
+    api.updateTenantRole.mockResolvedValue({ roles: [] });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("系统预设，不可修改");
+    const editButtons = wrapper.findAll("button")
+      .filter((button) => button.text().trim() === "编辑权限");
+    expect(editButtons).toHaveLength(2);
+
+    await editButtons[1].trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("供应商必须保留材料库读取和本供应商维护权限");
+    expect(wrapper.get("input[placeholder='如：材料管理员']").attributes("disabled")).toBeDefined();
+    const saveButton = wrapper.findAll("button")
+      .find((button) => button.text().trim() === "保存");
+    await saveButton?.trigger("click");
+    await flushPromises();
+
+    expect(api.updateTenantRole).toHaveBeenCalledWith("tenant-1", "supplier-role", {
+      name: "供应商",
+      description: "维护本供应商",
+      permissions: ["material:read", "material:own:write"],
+    });
+  });
 });

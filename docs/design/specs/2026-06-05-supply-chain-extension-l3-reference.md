@@ -116,7 +116,8 @@ class PlatformBase(_AuditedBase):
 | `NO_MEMBERSHIP` | 403 | 用户在目标 tenant 无 active membership | identity (login/switch-entry) |
 | `MODULE_DISABLED` | 403 | 目标 tenant 未启用所需模块 | identity, su |
 | `PERMISSION_PROMOTION_DENIED` | 403 | 租户自建 role 试图包含管理类 permission(`platform:*` / `tenant:role:manage` / `tenant:member:manage` / `tenant:invite`)— 防提权黑名单(v3.0,详 §2.1.6) | identity (role CRUD) |
-| `SYSTEM_ROLE_IMMUTABLE` | 403 | 试图修改/删除 `is_system=True` 的平台预设 role(`platform-admin` / `tenant-admin` / `ops-admin`)| identity (role PATCH/DELETE) |
+| `SYSTEM_ROLE_IMMUTABLE` | 403 | 删除任意系统角色；修改 `platform-admin` / `tenant-admin`；修改 `project-ops` / `brand-party` 的名称或描述 | identity (role PATCH/DELETE) |
+| `SYSTEM_ROLE_PERMISSION_LOCKED` | 403 | 供应商权限覆盖不是正好 `material:read` + `material:own:write` | identity (role PATCH) |
 | `CROSS_TENANT_ROLE` | 403 | 试图绑定其他 tenant 的自建 role 给本租户成员(v3.0,详 §2.1.8a 业务约束) | identity (PUT memberships/.../roles) |
 | `TENANT_SELECTION_REQUIRED` | 400 | 多 membership 用户未传 `tenant_id`,返回候选列表 | identity (login/switch-entry) |
 | `NOT_FOUND` | 404 | **通用**:用于跨租户访问防护场景(故意不暴露资源是否存在,避免枚举攻击;如成员 / 会话 / 导出 不属于当前 tenant 时) | identity, quantity |
@@ -127,7 +128,8 @@ class PlatformBase(_AuditedBase):
 | `INVALID_PRICE_LIST` | 422 | 价格表请求非法(如重复 SKU、价格为负、日期范围非法) | material |
 | `PRICE_LIST_NOT_DRAFT` | 409 | 非 draft 价格表不允许编辑或重复 publish | material |
 | `INVALID_PART_UPDATE` | 400 | 算量部品更新不符合运营版本约束 | quantity |
-| `LAST_TENANT_ADMIN_REQUIRED` | 409 | 解绑后该 tenant 将没有任何 active tenant-admin(v3.0 委派规则,详 spec §4.3);仅持有 `platform:membership:manage` 的平台 subject 可强制操作 | identity (PUT memberships/.../roles, DELETE role) |
+| `LAST_TENANT_ADMIN_REQUIRED` | 409 | 解绑或移出后该 tenant 将没有任何 active tenant-admin(v3.0 委派规则,详 spec §4.3);仅持有 `platform:membership:manage` 的平台 subject 可在改角色时强制操作 | identity (PUT memberships/.../roles, DELETE role, DELETE membership) |
+| `CANNOT_DELETE_SELF` | 409 | 不能删除当前登录账号 | identity (DELETE membership) |
 | `LAST_PLATFORM_ADMIN_REQUIRED` | 409 | 撤销/禁用后将没有任何 active platform-admin | identity (platform role / user status update) |
 | `TENANT_CODE_EXISTS` | 409 | 租户 code 已存在 | identity (POST tenants) |
 | `IDENTITY_USER_EXISTS` | 409 | 邮箱或手机号已存在 | identity (POST users) |
@@ -301,7 +303,7 @@ class Role(PlatformBase):
 ```
 
 **业务约束**(在 service 层 + DB 触发器或 service 校验保证):
-- 平台预设 role(`is_system=true`)不能被 tenant-admin 删除/修改
+- 平台预设 role(`is_system=true`)不能被 tenant-admin 删除。`platform-admin` / `tenant-admin` 的名称、描述和权限也不能改。`project-ops` / `brand-party` 的名称和描述不能改；权限可以按租户写入覆盖，不改全局 `role_permissions`
 - 租户自建 role 的 `scope` 必须是 `tenant`(不能创建 `scope=platform` 的自建 role)
 - 租户自建 role 不能绑定 `platform:*` permission 或 `tenant:role:manage` / `tenant:member:manage` / `tenant:invite`(避免提权;允许列表见 §2.7 role CRUD 接口)
 
@@ -500,7 +502,7 @@ class IdentityAuditEvent(PlatformBase):
 3. 该 tenant 的 `tenant_module_access` 变化 → 该 tenant 所有 active membership bump
 4. **租户自定义 role 的 permission 组合变化**(`PATCH /tenants/{tid}/roles/{rid}`,改 permissions[]) → bump 绑定该 role 的所有 membership
 5. **租户自定义 role 被删除**(`DELETE /tenants/{tid}/roles/{rid}`) → bump 之前绑定该 role 的所有 membership(解绑前)
-6. 平台预设 role(is_system=true)的 permission 不可改;若平台升级时改了,需要写专门的数据 migration + bump 全表
+6. 全局系统角色模板的 permission 不通过租户接口修改;平台升级时改模板需要数据 migration。`project-ops` / `brand-party` 的本租户权限覆盖变化时,只 bump 该租户里绑定该角色的 membership
 7. **预留**:permission 本身被禁用 → 包含该 permission 的所有 role 绑定的 membership bump(本期不实现 permission 禁用机制,不纳入 Phase 0 退出测试)
 
 **实现策略**(具体由 Phase 0 plan 决定):
@@ -820,16 +822,18 @@ audit 记录字段:
 **鉴权**:`require_permission('tenant:role:manage')`
 **请求**:可选字段 `name` / `description` / `permissions[]`
 **校验**:
-- 若 role.is_system=true → `403 SYSTEM_ROLE_IMMUTABLE`
-- 若 role.tenant_id != URL tenant_id → 404
-- `permissions[]` 同样走防提权校验
-- 修改后 bump 所有绑定该 role 的 membership 的 `permission_version`
+- `platform-admin` / `tenant-admin`，或修改任意系统角色的名称、描述 → `403 SYSTEM_ROLE_IMMUTABLE`
+- `project-ops` 可以提交本租户权限覆盖。权限仍走防提权校验，不能包含 `platform:*`、`tenant:role:manage`、`tenant:member:manage`、`tenant:invite`；业务权限可以增减，允许清空
+- `brand-party` 的本租户权限只能是 `material:read` 与 `material:own:write`。缺少这两项，或额外带上 `material:write` 及其他权限 → `403 SYSTEM_ROLE_PERMISSION_LOCKED`
+- 覆盖写入 `tenant_system_role_overrides`，不修改全局 `role_permissions`。该租户未保存覆盖时，成员仍使用全局模板
+- 若 role.tenant_id != URL tenant_id 且不是系统模板 → 404
+- 权限覆盖变化后，只 bump 本租户绑定该 role 的 membership 的 `permission_version`
 
 #### `DELETE /api/v1/identity/tenants/{tenant_id}/roles/{role_id}`
 
 **鉴权**:`require_permission('tenant:role:manage')`
 **行为**:软删 role(deleted_at);自动解绑 `tenant_membership_roles` 该 role 的所有绑定;bump 受影响 membership permission_version
-**校验**:`is_system=true` → 403
+**校验**:`is_system=true` → `403 SYSTEM_ROLE_IMMUTABLE`。系统角色只允许按上面的 PATCH 规则改本租户权限覆盖，不能删除
 
 #### `GET /api/v1/identity/tenants/{tenant_id}/memberships`
 
@@ -864,6 +868,11 @@ audit 记录字段:
 **鉴权**：租户 subject 持有 `tenant:member:manage`，URL `tenant_id` 与 token 一致。
 **请求**：完整提交 `email`、`phone`、`display_name`、`role_ids`；邮箱和手机号至少保留一项，`display_name` 可为空。
 **行为**：在同一事务中更新统一身份资料及当前租户角色。共享租户或具有平台角色的账号可编辑当前租户角色，但资料有变化时返回 `403 GLOBAL_IDENTITY_PROFILE_EDIT_DENIED`；统一身份资料须由平台管理员处理。账号冲突返回 `409 IDENTITY_USER_EXISTS`，非当前租户成员返回 `404`。
+
+#### `DELETE /api/v1/identity/tenants/{tenant_id}/memberships/{member_id}`
+
+**鉴权**：租户 subject 持有 `tenant:member:manage`，URL `tenant_id` 与 token 一致。
+**行为**：把成员移出当前租户。软删除 membership，解除角色绑定，撤销该成员在本租户的会话和刷新令牌。统一身份保留，之后可以重新邀请，并复用原来的 membership 行。不能删除当前登录账号，返回 `409 CANNOT_DELETE_SELF`。移出后不再有租户管理员时返回 `409 LAST_TENANT_ADMIN_REQUIRED`。非当前租户成员返回 `404`。
 
 ### 2.8 入口选择 vs 租户选择 两步独立流程
 
@@ -1013,7 +1022,7 @@ Phase 0 实施时采用干净切换，不做旧 `admin_users` / `admin_sessions`
 - [ ] 多 membership 用户 login 流程(单/多 membership / 缺 tenant 返 400 / 选完重试)e2e 通过
 - [ ] `switch-entry` 5 条规则全部 e2e 测试(尤其 platform→supply 跨 scope)
 - [ ] 租户模块授权 CRUD 接口通过测试,启用/禁用后该 tenant 所有 membership permission_version bump
-- [ ] **租户自定义 role CRUD 接口**:tenant-admin 可创建/修改/删除自建 role;is_system role 拒绝改/删返 403;**防提权黑名单**校验通过(创建 role 含 `platform:*` / `tenant:role:manage` 等返 `403 PERMISSION_PROMOTION_DENIED`)
+- [ ] **租户自定义 role CRUD 接口**:tenant-admin 可创建/修改/删除自建 role;系统角色拒绝删除。`platform-admin` / `tenant-admin` 拒绝修改。`project-ops` / `brand-party` 只允许按 §2.7 改本租户权限覆盖;**防提权黑名单**校验通过(创建 role 含 `platform:*` / `tenant:role:manage` 等返 `403 PERMISSION_PROMOTION_DENIED`)
 - [ ] **membership-role 绑定接口**:`PUT /tenants/{tid}/memberships/{mid}/roles` 整体覆盖式绑定;绑定 platform-admin 给 tenant 内成员被拒
 - [ ] **零权限新成员验证**:创建一个 `tenant_memberships` 行(不绑任何 role)后,该用户登录 `GET /identity/me` 返回 `permissions: []`;任何业务 endpoint 返 `403 PERMISSION_DENIED`
 

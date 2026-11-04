@@ -94,6 +94,11 @@ def _raise_identity_error(msg: str) -> None:
             status_code=403,
             detail={"code": "SYSTEM_ROLE_IMMUTABLE", "message": msg},
         )
+    if msg == "SYSTEM_ROLE_PERMISSION_LOCKED":
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "SYSTEM_ROLE_PERMISSION_LOCKED", "message": msg},
+        )
     if msg == "CROSS_TENANT_ROLE":
         raise HTTPException(
             status_code=403,
@@ -103,6 +108,11 @@ def _raise_identity_error(msg: str) -> None:
         raise HTTPException(
             status_code=409,
             detail={"code": "LAST_TENANT_ADMIN_REQUIRED", "message": msg},
+        )
+    if msg == "CANNOT_DELETE_SELF":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "CANNOT_DELETE_SELF", "message": "不能删除当前登录账号。"},
         )
     if msg == "LAST_PLATFORM_ADMIN_REQUIRED":
         raise HTTPException(
@@ -1140,6 +1150,31 @@ def set_member_roles(
             payload_diff={"role_ids": request.role_ids},
         )
         return member
+    except ValueError as exc:
+        _raise_identity_error(str(exc))
+
+
+@router.delete(
+    "/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_tenant_member(
+    tenant_id: str,
+    member_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("tenant:member:manage"))],
+    identity: Annotated[IdentityService, Depends(get_identity_service)],
+    audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
+) -> None:
+    _require_same_tenant(subject, tenant_id)
+    try:
+        identity.delete_tenant_member(tenant_id, member_id, actor_id=subject.identity_user_id)
+        _record_subject_audit(
+            audit,
+            subject,
+            action="identity.member.delete",
+            target_type="tenant_membership",
+            target_id=member_id,
+        )
     except ValueError as exc:
         _raise_identity_error(str(exc))
 

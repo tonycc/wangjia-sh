@@ -12,6 +12,7 @@ interface PermissionGroup {
 const props = defineProps<{
   modelValue: string[];
   permissions: PermissionInfo[];
+  lockedCodes?: string[];
 }>();
 
 const emit = defineEmits<{
@@ -21,6 +22,19 @@ const emit = defineEmits<{
 const searchQuery = ref("");
 const activeGroupKey = ref("");
 const selectedSet = computed(() => new Set(props.modelValue));
+const lockedSet = computed(() => new Set(props.lockedCodes ?? []));
+const allLocked = computed(() =>
+  props.permissions.length > 0
+  && props.permissions.every((permission) => lockedSet.value.has(permission.code)),
+);
+
+function isLocked(code: string) {
+  return lockedSet.value.has(code);
+}
+
+function groupFullyLocked(group: PermissionGroup) {
+  return group.permissions.every((permission) => isLocked(permission.code));
+}
 
 const permissionGroups = computed<PermissionGroup[]>(() => {
   const groups = new Map<string, PermissionGroup>();
@@ -80,6 +94,7 @@ const searchResultCount = computed(() =>
 );
 
 function toggle(code: string) {
+  if (isLocked(code)) return;
   const next = new Set(selectedSet.value);
   if (next.has(code)) {
     next.delete(code);
@@ -94,11 +109,18 @@ const allCodes = computed(() =>
 );
 
 function selectAll() {
-  emit("update:modelValue", [...allCodes.value]);
+  const hiddenLocked = props.modelValue.filter(
+    (code) => isLocked(code) && !allCodes.value.includes(code),
+  );
+  emit("update:modelValue", [...new Set([...allCodes.value, ...hiddenLocked])]);
 }
 
 function clearAll() {
-  emit("update:modelValue", []);
+  const visibleLocked = allCodes.value.filter((code) => isLocked(code));
+  const hiddenLocked = props.modelValue.filter(
+    (code) => isLocked(code) && !visibleLocked.includes(code),
+  );
+  emit("update:modelValue", [...visibleLocked, ...hiddenLocked]);
 }
 
 function selectGroup(group: PermissionGroup) {
@@ -111,7 +133,7 @@ function clearGroup(group: PermissionGroup) {
   const groupCodes = new Set(group.permissions.map((permission) => permission.code));
   emit(
     "update:modelValue",
-    props.modelValue.filter((code) => !groupCodes.has(code)),
+    props.modelValue.filter((code) => !groupCodes.has(code) || isLocked(code)),
   );
 }
 
@@ -133,8 +155,10 @@ const selectedCount = computed(() => props.modelValue.length);
       />
       <div class="perm-summary">
         <span class="perm-count">已选 {{ selectedCount }} 项</span>
-        <el-button size="small" text @click="selectAll">全部选择</el-button>
-        <el-button size="small" text @click="clearAll">全部清空</el-button>
+        <template v-if="!allLocked">
+          <el-button size="small" text @click="selectAll">全部选择</el-button>
+          <el-button size="small" text @click="clearAll">全部清空</el-button>
+        </template>
       </div>
     </div>
 
@@ -167,7 +191,7 @@ const selectedCount = computed(() => props.modelValue.length);
               已选 {{ selectedGroupCount(group) }} / {{ group.permissions.length }}
             </span>
           </div>
-          <div class="perm-group-actions">
+          <div v-if="!groupFullyLocked(group)" class="perm-group-actions">
             <el-button size="small" text @click="selectGroup(group)">本组全选</el-button>
             <el-button size="small" text @click="clearGroup(group)">清空本组</el-button>
           </div>
@@ -182,6 +206,7 @@ const selectedCount = computed(() => props.modelValue.length);
             <el-checkbox
               :label="permission.code"
               :value="permission.code"
+              :disabled="isLocked(permission.code)"
               @change="toggle(permission.code)"
             >
               <span class="perm-item-content">

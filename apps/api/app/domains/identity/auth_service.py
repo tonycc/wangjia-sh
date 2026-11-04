@@ -20,17 +20,16 @@ from app.domains.identity.jwt_utils import encode_access_token
 from app.domains.identity.models import (
     AppClient,
     IdentityUser,
-    Permission,
     PlatformUserRole,
     RefreshToken,
     Role,
-    RolePermission,
     Tenant,
     TenantMembership,
     TenantMembershipRole,
     TenantModuleAccess,
     UserSession,
 )
+from app.domains.identity.role_grants import permission_codes_for_role
 
 
 class AuthError(Exception):
@@ -318,17 +317,7 @@ class AuthService:
             roles = [r.code for r in platform_roles]
             permission_set: set[str] = set()
             for role in platform_roles:
-                rps = self.db.scalars(
-                    select(Permission.code)
-                    .select_from(RolePermission)
-                    .join(Permission, Permission.id == RolePermission.permission_id)
-                    .where(
-                        RolePermission.role_id == role.id,
-                        RolePermission.deleted_at.is_(None),
-                        Permission.deleted_at.is_(None),
-                    )
-                ).all()
-                permission_set.update(rps)
+                permission_set.update(permission_codes_for_role(self.db, role, None))
             permissions = list(permission_set)
         else:
             # Tenant scope: resolve via membership_roles
@@ -353,17 +342,7 @@ class AuthService:
             roles = [r.code for r in resolved_roles]
             permission_set: set[str] = set()
             for r in resolved_roles:
-                rps = self.db.scalars(
-                    select(Permission.code)
-                    .select_from(RolePermission)
-                    .join(Permission, Permission.id == RolePermission.permission_id)
-                    .where(
-                        RolePermission.role_id == r.id,
-                        RolePermission.deleted_at.is_(None),
-                        Permission.deleted_at.is_(None),
-                    )
-                ).all()
-                permission_set.update(rps)
+                permission_set.update(permission_codes_for_role(self.db, r, tenant_id))
             permissions = list(permission_set)
 
         return roles, permissions

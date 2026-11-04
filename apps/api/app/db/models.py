@@ -782,6 +782,8 @@ from app.domains.identity.models import (  # noqa: E402, F401
     TenantMembership,
     TenantMembershipRole,
     TenantModuleAccess,
+    TenantSystemRoleOverride,
+    TenantSystemRoleOverridePermission,
     UserSession,
 )
 

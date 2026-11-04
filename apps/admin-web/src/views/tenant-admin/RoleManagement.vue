@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useIdentityStore } from "../../stores/identity";
 import {
@@ -30,12 +30,22 @@ const submitting = ref(false);
 const dialogInitialName = ref("");
 const dialogInitialDescription = ref("");
 const dialogInitialPermissions = ref<string[]>([]);
+const dialogProfileLocked = ref(false);
+const dialogLockedPermissions = ref<string[]>([]);
+const dialogPermissionNote = ref("");
+const BRAND_PARTY_PERMISSIONS = ["material:read", "material:own:write"];
 const {
   currentPage,
   pageSize,
   total,
   pagedItems: pagedRoles,
 } = useLocalPagination(roles);
+
+const dialogAvailablePermissions = computed(() => {
+  if (editingRole.value?.code !== "brand-party") return availablePermissions.value;
+  const allowed = new Set(BRAND_PARTY_PERMISSIONS);
+  return availablePermissions.value.filter((permission) => allowed.has(permission.code));
+});
 
 async function load() {
   const tid = identity.tenantId;
@@ -55,12 +65,23 @@ async function load() {
   }
 }
 
+function canEditSystemRolePermissions(role: RoleItem) {
+  return role.is_system && (role.code === "project-ops" || role.code === "brand-party");
+}
+
+function resetDialogLocks() {
+  dialogProfileLocked.value = false;
+  dialogLockedPermissions.value = [];
+  dialogPermissionNote.value = "";
+}
+
 function openCreate() {
   dialogIsEdit.value = false;
   editingRole.value = null;
   dialogInitialName.value = "";
   dialogInitialDescription.value = "";
   dialogInitialPermissions.value = [];
+  resetDialogLocks();
   formError.value = "";
   dialogVisible.value = true;
 }
@@ -71,6 +92,16 @@ function openEdit(role: RoleItem) {
   dialogInitialName.value = role.name;
   dialogInitialDescription.value = role.description || "";
   dialogInitialPermissions.value = [...role.permissions];
+  dialogProfileLocked.value = role.is_system;
+  if (role.code === "brand-party") {
+    dialogLockedPermissions.value = [...BRAND_PARTY_PERMISSIONS];
+    dialogPermissionNote.value = "供应商必须保留材料库读取和本供应商维护权限，不能授予其他权限。";
+  } else if (role.code === "project-ops") {
+    dialogLockedPermissions.value = [];
+    dialogPermissionNote.value = "公司数据范围仍由项目运营这个角色决定。不能授予平台权限和成员、角色、邀请权限。";
+  } else {
+    resetDialogLocks();
+  }
   formError.value = "";
   dialogVisible.value = true;
 }
@@ -79,6 +110,12 @@ function formatRoleError(err: unknown): string {
   const message = getErrorMessage(err);
   if (message.includes("PERMISSION_PROMOTION_DENIED")) {
     return "所选权限包含不可授予的管理权限，请刷新权限列表后重试。";
+  }
+  if (message.includes("SYSTEM_ROLE_PERMISSION_LOCKED")) {
+    return "供应商必须保留材料库读取和本供应商维护权限，不能授予其他权限。";
+  }
+  if (message.includes("SYSTEM_ROLE_IMMUTABLE")) {
+    return "系统角色的名称和描述不能修改。";
   }
   if (message.includes("INVALID_PERMISSIONS")) {
     return "权限列表存在重复或无效数据，请重新选择。";
@@ -186,9 +223,12 @@ onMounted(load);
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <template v-if="row.is_system">
+            <template v-if="canEditSystemRolePermissions(row)">
+              <el-button size="small" text @click="openEdit(row)">编辑权限</el-button>
+            </template>
+            <template v-else-if="row.is_system">
               <span class="muted">系统预设，不可修改</span>
             </template>
             <template v-else>
@@ -220,9 +260,12 @@ onMounted(load);
       :initial-name="dialogInitialName"
       :initial-description="dialogInitialDescription"
       :initial-permissions="dialogInitialPermissions"
-      :available-permissions="availablePermissions"
+      :available-permissions="dialogAvailablePermissions"
       :submitting="submitting"
       :form-error="formError"
+      :profile-locked="dialogProfileLocked"
+      :locked-permissions="dialogLockedPermissions"
+      :permission-note="dialogPermissionNote"
       @clear-error="formError = ''"
       @submit="handleSubmit"
     />
