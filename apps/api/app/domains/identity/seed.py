@@ -95,7 +95,7 @@ _PERMISSIONS = [
     ("analytics:dashboard:read", "tenant", "运营概览查看", "overview", "概览", 10),
     ("admin:read", "tenant", "业务管理只读", "business", "业务管理", 20),
     ("admin:leads:write", "tenant", "线索管理写入", "business", "业务管理", 20),
-    ("support:reply", "tenant", "查看并回复各角色用户的客服问题", "business", "业务管理", 20),
+    ("support:reply", "tenant", "查看并回复各角色用户的客服问题", "support", "客服工单", 25),
     ("design_asset:read", "tenant", "设计资产查看", "business", "业务管理", 20),
     ("design_asset:write", "tenant", "设计资产编辑与上传", "business", "业务管理", 20),
     ("design_asset:review", "tenant", "设计资产质量审核", "business", "业务管理", 20),

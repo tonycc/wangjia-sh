@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { Service } from "@element-plus/icons-vue";
 import {
   addSupportMessage,
   createSupportTicket,
@@ -182,8 +183,14 @@ async function sendFollowUp() {
       </div>
     </section>
 
-    <el-button type="primary" class="support-launcher" @click="toggle">
-      {{ open ? "收起客服" : "客服" }}
+    <el-button
+      type="primary"
+      class="support-launcher"
+      circle
+      :aria-label="open ? '收起客服' : '客服'"
+      @click="toggle"
+    >
+      <Service />
     </el-button>
   </div>
 </template>
@@ -252,4 +259,13 @@ async function sendFollowUp() {
 }
 
 .support-follow-up { align-items: flex-end; }
+
+.support-launcher {
+  width: 48px;
+  height: 48px;
+}
+.support-launcher :deep(svg) {
+  width: 22px;
+  height: 22px;
+}
 </style>

@@ -72,8 +72,14 @@ const menuGroups = ref<MenuGroup[]>([
       { path: "/admin/design-assets", label: "设计资产", icon: Picture, permission: "design_asset:read", module: "render" },
       { path: "/supply/admin/style-templates", label: "设计风格", icon: Brush, permission: "admin:config:write", module: "render" },
       { path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write", module: "ops" },
-      { path: "/supply/admin/support", label: "客服工单", icon: ChatDotRound, permission: "support:reply" },
       { path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:read", module: "ops" },
+    ],
+  },
+  {
+    label: "客服工单",
+    collapsed: false,
+    items: [
+      { path: "/supply/admin/support", label: "工单列表", icon: ChatDotRound, permission: "support:reply" },
     ],
   },
   {
