@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session, aliased
 
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
+from app.domains.identity.models import Organization, Tenant
+from app.domains.identity.org_scope import CompanyScope
 from app.domains.material.image_storage import ProductImageStorage
 from app.domains.material.models import (
     MaterialBrand,
@@ -65,6 +67,8 @@ class ProjectService:
         self.db_session = db_session
         self._audit = IdentityAuditService(db_session)
         self._product_images = ProductImageStorage()
+        self.company_scope = CompanyScope.allow_all()
+        self._company_names: dict[str, tuple[str, dict[str, str]]] = {}
 
     # ------------------------------------------------------------------
     # Projects
@@ -86,6 +90,10 @@ class ProjectService:
                     Project.designer_name.ilike(pattern),
                 )
             )
+        if not self.company_scope.unrestricted:
+            if not self.company_scope.organization_ids:
+                return []
+            stmt = stmt.where(Project.organization_id.in_(self.company_scope.organization_ids))
         projects = self.db_session.scalars(
             stmt.order_by(Project.created_at.desc(), Project.name)
         ).all()
@@ -118,6 +126,7 @@ class ProjectService:
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
         )
+        self._assign_company(project, data, tenant_id, creating=True)
         self.db_session.add(project)
         self.db_session.flush()
         self._audit.record_event(
@@ -145,7 +154,8 @@ class ProjectService:
         for field in ("client_name", "address", "designer_name", "phone", "remark"):
             if field in changes:
                 setattr(project, field, _clean(changes[field]))
-        if changes or "name" in data.model_fields_set:
+        self._assign_company(project, data, tenant_id, creating=False)
+        if changes or "name" in data.model_fields_set or self._company_fields_set(data):
             project.updated_by = subject.identity_user_id
             project.version += 1
             self.db_session.flush()
@@ -162,7 +172,7 @@ class ProjectService:
                 Project.deleted_at.is_(None),
             )
         )
-        if project is None:
+        if project is None or not self._project_visible(project):
             raise ProjectNotFoundError(project_id)
         return project
 
@@ -196,9 +206,68 @@ class ProjectService:
         if exists is not None:
             raise ProjectCodeExistsError(code)
 
+    def _project_visible(self, project: Project) -> bool:
+        if self.company_scope.unrestricted:
+            return True
+        return project.organization_id in self.company_scope.organization_ids
+
     @staticmethod
-    def _to_project_response(project: Project) -> ProjectResponse:
-        return ProjectResponse.model_validate(project)
+    def _company_fields_set(data) -> bool:
+        return "headquarters" in data.model_fields_set or "organization_id" in data.model_fields_set
+
+    def _assign_company(self, project: Project, data, tenant_id: str, *, creating: bool) -> None:
+        if not creating and not self._company_fields_set(data):
+            return
+        headquarters = bool(data.headquarters)
+        organization_id = data.organization_id
+        if headquarters and organization_id:
+            raise ValueError("所属公司只能选择一个")
+        if not headquarters and not organization_id:
+            if self.company_scope.requires_company:
+                raise ValueError("请选择所属公司")
+            project.headquarters = False
+            project.organization_id = None
+            return
+        if headquarters:
+            if not self.company_scope.unrestricted:
+                raise ValueError("所属公司不在当前账号的数据范围内")
+            project.headquarters = True
+            project.organization_id = None
+            return
+        org = self.db_session.get(Organization, organization_id)
+        if org is None or org.deleted_at is not None or org.tenant_id != tenant_id:
+            raise ValueError("所属公司不存在")
+        if org.status != "active":
+            raise ValueError("所属公司已停用")
+        if (
+            not self.company_scope.unrestricted
+            and org.id not in self.company_scope.organization_ids
+        ):
+            raise ValueError("所属公司不在当前账号的数据范围内")
+        project.headquarters = False
+        project.organization_id = org.id
+
+    def _company_label(self, tenant_id: str, project: Project) -> str | None:
+        hq_name, names = self._company_names.get(tenant_id, ("", {}))
+        if tenant_id not in self._company_names:
+            tenant = self.db_session.get(Tenant, tenant_id)
+            orgs = self.db_session.scalars(
+                select(Organization).where(Organization.tenant_id == tenant_id)
+            ).all()
+            hq_name = tenant.name if tenant else ""
+            names = {org.id: org.name for org in orgs}
+            self._company_names[tenant_id] = (hq_name, names)
+        if project.headquarters:
+            return hq_name or None
+        if project.organization_id:
+            return names.get(project.organization_id)
+        return None
+
+    def _to_project_response(self, project: Project) -> ProjectResponse:
+        response = ProjectResponse.model_validate(project)
+        return response.model_copy(
+            update={"organization_name": self._company_label(project.tenant_id, project)}
+        )
 
     # ------------------------------------------------------------------
     # Project product library

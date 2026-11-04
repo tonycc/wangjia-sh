@@ -55,6 +55,9 @@ class Tenant(PlatformBase):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="active")
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    contact_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     __table_args__ = (UniqueConstraint("code", name="uq_tenants_code"),)
 
@@ -69,10 +72,45 @@ class TenantMembership(PlatformBase):
     status: Mapped[str] = mapped_column(String(16), default="active")
     permission_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    headquarters: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    organization_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("identity_organizations.id"), nullable=True
+    )
 
     __table_args__ = (
         UniqueConstraint("identity_user_id", "tenant_id", name="uq_membership_user_tenant"),
+        CheckConstraint(
+            "NOT (headquarters AND organization_id IS NOT NULL)",
+            name="ck_membership_org_exclusive",
+        ),
         Index("ix_membership_tenant_status", "tenant_id", "status"),
+        Index("ix_membership_organization", "organization_id"),
+    )
+
+
+class Organization(PlatformBase):
+    """分公司或项目公司。总公司不是一行，租户本身就是总公司。"""
+
+    __tablename__ = "identity_organizations"
+
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
+    parent_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("identity_organizations.id"), nullable=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    remark: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('branch', 'project')", name="ck_organizations_kind"),
+        CheckConstraint("status IN ('active', 'disabled')", name="ck_organizations_status"),
+        CheckConstraint(
+            "(kind = 'branch' AND parent_id IS NULL) OR "
+            "(kind = 'project' AND parent_id IS NOT NULL)",
+            name="ck_organizations_parent",
+        ),
+        Index("ix_organizations_tenant", "tenant_id", "parent_id"),
     )
 
 

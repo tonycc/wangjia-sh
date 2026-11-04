@@ -1,7 +1,8 @@
-from sqlalchemy import ForeignKey, Index, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, ForeignKey, Index, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domains.identity.base import TenantScopedBase
+from app.domains.identity.models import Organization as Organization  # noqa: F401
 
 
 class Project(TenantScopedBase):
@@ -14,10 +15,15 @@ class Project(TenantScopedBase):
     designer_name: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     phone: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    headquarters: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    organization_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("identity_organizations.id"), nullable=True
+    )
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "code", name="uq_projects_tenant_code"),
         Index("ix_projects_tenant_updated", "tenant_id", "updated_at"),
+        Index("ix_projects_organization", "tenant_id", "organization_id"),
     )
 
 

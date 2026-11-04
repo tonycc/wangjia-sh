@@ -11,6 +11,8 @@ class ProjectCreate(BaseModel):
     designer_name: str | None = Field(default=None, max_length=128)
     phone: str | None = Field(default=None, max_length=32)
     remark: str | None = Field(default=None, max_length=2000)
+    headquarters: bool = False
+    organization_id: str | None = None
 
 
 class ProjectUpdate(BaseModel):
@@ -20,6 +22,8 @@ class ProjectUpdate(BaseModel):
     designer_name: str | None = Field(default=None, max_length=128)
     phone: str | None = Field(default=None, max_length=32)
     remark: str | None = Field(default=None, max_length=2000)
+    headquarters: bool | None = None
+    organization_id: str | None = None
 
 
 class ProjectResponse(BaseModel):
@@ -33,6 +37,9 @@ class ProjectResponse(BaseModel):
     designer_name: str
     phone: str
     remark: str
+    headquarters: bool = False
+    organization_id: str | None = None
+    organization_name: str | None = None
     created_at: datetime
     updated_at: datetime
 

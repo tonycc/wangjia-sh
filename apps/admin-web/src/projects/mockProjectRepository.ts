@@ -20,6 +20,9 @@ const sampleProjects: Project[] = [
     designerName: "林晓",
     phone: "13800000001",
     remark: "现代简约风格",
+    headquarters: true,
+    organizationId: null,
+    organizationName: "望家装饰",
     createdAt: "2026-06-18 10:30",
     updatedAt: "2026-06-18 10:30",
   },
@@ -32,6 +35,9 @@ const sampleProjects: Project[] = [
     designerName: "周然",
     phone: "13900000002",
     remark: "保留原木地板",
+    headquarters: false,
+    organizationId: null,
+    organizationName: null,
     createdAt: "2026-06-20 14:20",
     updatedAt: "2026-06-20 14:20",
   },
@@ -63,6 +69,9 @@ function normalizeInput(input: CreateProjectInput | UpdateProjectInput): Omit<Pr
     designerName: input.designerName?.trim() ?? "",
     phone: input.phone?.trim() ?? "",
     remark: input.remark?.trim() ?? "",
+    headquarters: input.headquarters ?? false,
+    organizationId: input.organizationId ?? null,
+    organizationName: null,
   };
 }
 

@@ -966,6 +966,12 @@ def create_tenant_user(
             display_name=request.display_name,
             password_hash=hash_password(request.password),
             role_ids=request.role_ids,
+            headquarters=request.headquarters,
+            organization_id=request.organization_id,
+            organization_specified=(
+                "headquarters" in request.model_fields_set
+                or "organization_id" in request.model_fields_set
+            ),
         )
         _record_subject_audit(
             audit,
@@ -998,7 +1004,15 @@ def invite_existing_user(
     _require_same_tenant(subject, tenant_id)
     try:
         member = identity.invite_existing_user(
-            tenant_id, request.account, request.role_ids,
+            tenant_id,
+            request.account,
+            request.role_ids,
+            headquarters=request.headquarters,
+            organization_id=request.organization_id,
+            organization_specified=(
+                "headquarters" in request.model_fields_set
+                or "organization_id" in request.model_fields_set
+            ),
         )
         _record_subject_audit(
             audit,
@@ -1033,6 +1047,12 @@ def create_tenant_membership(
             tenant_id,
             request.identity_user_id,
             request.role_ids,
+            headquarters=request.headquarters,
+            organization_id=request.organization_id,
+            organization_specified=(
+                "headquarters" in request.model_fields_set
+                or "organization_id" in request.model_fields_set
+            ),
         )
         _record_subject_audit(
             audit,
@@ -1067,6 +1087,12 @@ def update_tenant_member(
             phone=request.phone,
             display_name=request.display_name,
             role_ids=request.role_ids,
+            headquarters=request.headquarters,
+            organization_id=request.organization_id,
+            organization_specified=(
+                "headquarters" in request.model_fields_set
+                or "organization_id" in request.model_fields_set
+            ),
         )
         _record_subject_audit(
             audit, subject,

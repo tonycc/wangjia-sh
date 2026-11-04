@@ -22,12 +22,13 @@ from app.core.storage_signing import verify_storage_signature
 from app.db.schema_guard import require_current_structure_schema
 from app.db.session import SessionLocal
 from app.domains.admin.router import router as admin_router
-from app.domains.brand_party.router import router as brand_party_router
 from app.domains.ai_models.router import router as ai_models_router
 from app.domains.appconfig.router import router as app_config_router
+from app.domains.brand_party.router import router as brand_party_router
 from app.domains.design_assets.router import router as design_assets_router
 from app.domains.floorplans.admin_router import router as floorplans_admin_router
 from app.domains.floorplans.router import router as floorplans_router
+from app.domains.identity.organization_router import router as organization_router
 from app.domains.identity.router import router as identity_router
 from app.domains.identity.seed import seed_identity
 from app.domains.leads.router import router as leads_router
@@ -162,6 +163,7 @@ def create_app() -> FastAPI:
         return await _build_storage_proxy(request, path)
 
     app.include_router(identity_router)
+    app.include_router(organization_router)
     app.include_router(users_router)
     app.include_router(quotas_router)
     app.include_router(floorplans_router)

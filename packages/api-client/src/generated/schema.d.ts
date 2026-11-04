@@ -570,6 +570,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/tenants/{tenant_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tenant Profile */
+        get: operations["get_tenant_profile_api_v1_identity_tenants__tenant_id__profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Tenant Profile */
+        patch: operations["update_tenant_profile_api_v1_identity_tenants__tenant_id__profile_patch"];
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Organizations */
+        get: operations["list_organizations_api_v1_identity_tenants__tenant_id__organizations_get"];
+        put?: never;
+        /** Create Organization */
+        post: operations["create_organization_api_v1_identity_tenants__tenant_id__organizations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/organizations/{organization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Organization */
+        patch: operations["update_organization_api_v1_identity_tenants__tenant_id__organizations__organization_id__patch"];
+        trace?: never;
+    };
     "/api/v1/auth/wechat-login": {
         parameters: {
             query?: never;
@@ -3494,6 +3547,27 @@ export interface components {
             identity_user_id: string;
             /** Role Ids */
             role_ids?: string[];
+            /**
+             * Headquarters
+             * @default false
+             */
+            headquarters: boolean;
+            /** Organization Id */
+            organization_id?: string | null;
+        };
+        /** CreateOrganizationRequest */
+        CreateOrganizationRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "branch" | "project";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Remark */
+            remark?: string | null;
         };
         /**
          * CreatePlanRenderJobRequest
@@ -3628,6 +3702,13 @@ export interface components {
             password: string;
             /** Role Ids */
             role_ids?: string[];
+            /**
+             * Headquarters
+             * @default false
+             */
+            headquarters: boolean;
+            /** Organization Id */
+            organization_id?: string | null;
         };
         /** CurrentUser */
         CurrentUser: {
@@ -4493,6 +4574,13 @@ export interface components {
             account: string;
             /** Role Ids */
             role_ids?: string[];
+            /**
+             * Headquarters
+             * @default false
+             */
+            headquarters: boolean;
+            /** Organization Id */
+            organization_id?: string | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -4617,6 +4705,15 @@ export interface components {
             /** Roles */
             roles?: string[];
             /**
+             * Headquarters
+             * @default false
+             */
+            headquarters: boolean;
+            /** Organization Id */
+            organization_id?: string | null;
+            /** Organization Name */
+            organization_name?: string | null;
+            /**
              * Joined At
              * Format: date-time
              */
@@ -4719,6 +4816,39 @@ export interface components {
             num: number;
             /** Items */
             items?: components["schemas"]["OpsPlanLayoutListItem"][];
+        };
+        /** OrganizationNode */
+        OrganizationNode: {
+            /** Id */
+            id: string;
+            /** Parent Id */
+            parent_id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "headquarters" | "branch" | "project";
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "disabled";
+            /** Remark */
+            remark?: string | null;
+            /**
+             * Direct Member Count
+             * @default 0
+             */
+            direct_member_count: number;
+        };
+        /** OrganizationTreeResponse */
+        OrganizationTreeResponse: {
+            /** Nodes */
+            nodes: components["schemas"]["OrganizationNode"][];
+            /** Can Select Headquarters */
+            can_select_headquarters: boolean;
         };
         /** PartOperationUpdate */
         PartOperationUpdate: {
@@ -5355,6 +5485,13 @@ export interface components {
             phone?: string | null;
             /** Remark */
             remark?: string | null;
+            /**
+             * Headquarters
+             * @default false
+             */
+            headquarters: boolean;
+            /** Organization Id */
+            organization_id?: string | null;
         };
         /** ProjectProductAdd */
         ProjectProductAdd: {
@@ -5430,6 +5567,15 @@ export interface components {
             /** Remark */
             remark: string;
             /**
+             * Headquarters
+             * @default false
+             */
+            headquarters: boolean;
+            /** Organization Id */
+            organization_id?: string | null;
+            /** Organization Name */
+            organization_name?: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -5454,6 +5600,10 @@ export interface components {
             phone?: string | null;
             /** Remark */
             remark?: string | null;
+            /** Headquarters */
+            headquarters?: boolean | null;
+            /** Organization Id */
+            organization_id?: string | null;
         };
         /** ProviderConnectionTestResult */
         ProviderConnectionTestResult: {
@@ -6942,6 +7092,23 @@ export interface components {
             /** Modules Enabled */
             modules_enabled?: string[];
         };
+        /** TenantProfile */
+        TenantProfile: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Description */
+            description?: string | null;
+        };
         /** TokenSubject */
         TokenSubject: {
             /** Identity User Id */
@@ -7058,6 +7225,15 @@ export interface components {
             /** Enabled */
             enabled: boolean;
         };
+        /** UpdateOrganizationRequest */
+        UpdateOrganizationRequest: {
+            /** Name */
+            name?: string | null;
+            /** Remark */
+            remark?: string | null;
+            /** Status */
+            status?: ("active" | "disabled") | null;
+        };
         /** UpdatePlatformUserRolesRequest */
         UpdatePlatformUserRolesRequest: {
             /** Role Ids */
@@ -7106,6 +7282,26 @@ export interface components {
             display_name?: string | null;
             /** Role Ids */
             role_ids: string[];
+            /**
+             * Headquarters
+             * @default false
+             */
+            headquarters: boolean;
+            /** Organization Id */
+            organization_id?: string | null;
+        };
+        /** UpdateTenantProfileRequest */
+        UpdateTenantProfileRequest: {
+            /** Name */
+            name: string;
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Description */
+            description?: string | null;
         };
         /** UpdateTenantRequest */
         UpdateTenantRequest: {
@@ -8469,6 +8665,184 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tenant_profile_api_v1_identity_tenants__tenant_id__profile_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tenant_profile_api_v1_identity_tenants__tenant_id__profile_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTenantProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_organizations_api_v1_identity_tenants__tenant_id__organizations_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_organization_api_v1_identity_tenants__tenant_id__organizations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationNode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_organization_api_v1_identity_tenants__tenant_id__organizations__organization_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationNode"];
+                };
             };
             /** @description Validation Error */
             422: {

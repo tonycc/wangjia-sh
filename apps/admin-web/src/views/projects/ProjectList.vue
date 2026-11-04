@@ -5,6 +5,7 @@ import { useIdentityStore } from "../../stores/identity";
 import { useProjectStore } from "../../stores/project";
 import type { Project } from "../../projects/project.types";
 import { useLocalPagination } from "../../composables/useLocalPagination";
+import { companyOptions, listOrganizations, type CompanyOption } from "../../api/organization";
 
 const router = useRouter();
 const route = useRoute();
@@ -25,7 +26,9 @@ const form = ref({
   designerName: "",
   phone: "",
   remark: "",
+  companyId: "",
 });
+const companyChoices = ref<CompanyOption[]>([]);
 
 const canWrite = computed(() => identity.hasPermission("project:write"));
 const {
@@ -43,6 +46,7 @@ function resetForm() {
     designerName: "",
     phone: "",
     remark: "",
+    companyId: "",
   };
   formError.value = "";
 }
@@ -66,6 +70,7 @@ function openEdit(project: Project) {
     designerName: project.designerName,
     phone: project.phone,
     remark: project.remark,
+    companyId: project.headquarters ? "headquarters" : project.organizationId || "",
   };
   formError.value = "";
   dialogVisible.value = true;
@@ -89,7 +94,18 @@ function validateForm(): boolean {
     formError.value = "请输入正确的联系电话";
     return false;
   }
+  if (!form.value.companyId) {
+    formError.value = "请选择所属公司";
+    return false;
+  }
   return true;
+}
+
+function companyFields() {
+  return {
+    headquarters: form.value.companyId === "headquarters",
+    organizationId: form.value.companyId === "headquarters" ? null : form.value.companyId,
+  };
 }
 
 async function submit() {
@@ -98,12 +114,13 @@ async function submit() {
   if (!validateForm()) return;
   try {
     if (dialogIsEdit.value) {
-      await store.updateProject(dialogProjectId.value, form.value);
+      await store.updateProject(dialogProjectId.value, { ...form.value, ...companyFields() });
     } else {
       await store.createProject({
         code: dialogCode.value,
         name: form.value.name,
         address: form.value.address,
+        ...companyFields(),
       });
     }
     dialogVisible.value = false;
@@ -133,6 +150,13 @@ function goProductLibrary(project: Project) {
 
 onMounted(async () => {
   await store.loadProjects();
+  if (identity.tenantId) {
+    try {
+      companyChoices.value = companyOptions(await listOrganizations(identity.tenantId));
+    } catch (error) {
+      formError.value = error instanceof Error ? error.message : "所属公司加载失败";
+    }
+  }
   const editId = route.query.edit;
   if (canWrite.value && typeof editId === "string") await openEditById(editId);
 });
@@ -177,8 +201,11 @@ onMounted(async () => {
         <el-table-column prop="code" label="项目编号" width="210">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
         </el-table-column>
-        <el-table-column prop="name" label="项目名称" min-width="240" />
-        <el-table-column label="项目地址" min-width="360">
+        <el-table-column prop="name" label="项目名称" min-width="220" />
+        <el-table-column label="所属公司" min-width="160">
+          <template #default="{ row }">{{ row.organizationName || "未分配" }}</template>
+        </el-table-column>
+        <el-table-column label="项目地址" min-width="280">
           <template #default="{ row }">{{ row.address || "-" }}</template>
         </el-table-column>
         <el-table-column label="操作" width="190" fixed="right">
@@ -229,6 +256,11 @@ onMounted(async () => {
         </el-form-item>
         <el-form-item label="项目名称" required>
           <el-input v-model="form.name" placeholder="请输入项目名称" />
+        </el-form-item>
+        <el-form-item label="所属公司" required>
+          <el-select v-model="form.companyId" placeholder="请选择所属公司" style="width: 100%">
+            <el-option v-for="option in companyChoices" :key="option.value" :label="option.label" :value="option.value" />
+          </el-select>
         </el-form-item>
         <el-form-item v-if="dialogIsEdit" label="客户名称（选填）">
           <el-input v-model="form.clientName" placeholder="请输入客户或业主名称" />

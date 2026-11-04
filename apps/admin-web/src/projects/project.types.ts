@@ -7,6 +7,9 @@ export interface Project {
   designerName: string;
   phone: string;
   remark: string;
+  headquarters: boolean;
+  organizationId: string | null;
+  organizationName: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -19,6 +22,8 @@ export interface CreateProjectInput {
   designerName?: string;
   phone?: string;
   remark?: string;
+  headquarters?: boolean;
+  organizationId?: string | null;
 }
 
 export interface UpdateProjectInput {
@@ -28,6 +33,8 @@ export interface UpdateProjectInput {
   designerName?: string;
   phone?: string;
   remark?: string;
+  headquarters?: boolean;
+  organizationId?: string | null;
 }
 
 export interface ProjectRepository {
