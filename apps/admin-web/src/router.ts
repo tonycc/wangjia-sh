@@ -288,6 +288,21 @@ const router = createRouter({
           meta: { title: "线索管理", permission: "admin:leads:write" },
         },
         {
+          path: "admin/support",
+          component: () => import("./views/support/SupportList.vue"),
+          meta: { title: "客服工单", permission: "support:reply" },
+        },
+        {
+          path: "admin/support/:id",
+          component: () => import("./views/support/SupportDetail.vue"),
+          props: (route) => ({ ticketId: String(route.params.id || "") }),
+          meta: {
+            title: "工单详情",
+            permission: "support:reply",
+            backTo: { label: "返回工单列表", to: "/supply/admin/support" },
+          },
+        },
+        {
           path: "admin/leads/:id",
           component: () => import("./views/leads/detail.vue"),
           props: (route) => ({ leadId: route.params.id }),

@@ -80,6 +80,16 @@ describe("router permission fallback", () => {
     expect(router.currentRoute.value.meta.title).toBe("用户管理");
   });
 
+  it("exposes the support inbox only to operators who can reply", async () => {
+    identity.hasPermission.mockImplementation(() => false);
+    await router.push("/supply/admin/support");
+    expect(router.currentRoute.value.fullPath).toBe("/supply/admin");
+
+    identity.hasPermission.mockImplementation((permission: string) => permission === "support:reply");
+    await router.push("/supply/admin/support/ticket-1");
+    expect(router.currentRoute.value.meta.title).toBe("工单详情");
+  });
+
   it("exposes plan layout editing to ops writers", async () => {
     identity.hasPermission.mockImplementation(
       (permission: string) => permission === "ops:plan_layout:write",

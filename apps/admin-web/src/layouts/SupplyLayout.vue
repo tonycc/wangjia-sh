@@ -20,12 +20,14 @@ import {
   OfficeBuilding,
   Management,
   Share,
+  ChatDotRound,
 } from "@element-plus/icons-vue";
+import SupportWidget from "../components/support/SupportWidget.vue";
 
 const icons = {
   DataAnalysis, Picture, Document, User, Brush, Setting,
   Folder, PriceTag, Grid,
-  Key, UserFilled, Link, Refresh, OfficeBuilding, Management, Share,
+  Key, UserFilled, Link, Refresh, OfficeBuilding, Management, Share, ChatDotRound,
 };
 for (const v of Object.values(icons)) markRaw(v);
 
@@ -71,6 +73,13 @@ const menuGroups = ref<MenuGroup[]>([
       { path: "/supply/admin/style-templates", label: "设计风格", icon: Brush, permission: "admin:config:write", module: "render" },
       { path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write", module: "ops" },
       { path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:read", module: "ops" },
+    ],
+  },
+  {
+    label: "客服工单",
+    collapsed: false,
+    items: [
+      { path: "/supply/admin/support", label: "工单列表", icon: ChatDotRound, permission: "support:reply" },
     ],
   },
   {
@@ -267,6 +276,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
         <router-view />
       </el-main>
     </el-container>
+    <SupportWidget />
   </el-container>
 </template>
 

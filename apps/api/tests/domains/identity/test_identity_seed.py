@@ -185,6 +185,14 @@ class TestSeed:
         )
         assert role_codes == {"project-ops"}
 
+    def test_support_reply_is_its_own_category(self, db_session: Session):
+        seed_identity(db_session)
+        permission = db_session.scalar(select(Permission).where(Permission.code == "support:reply"))
+        assert permission is not None
+        assert permission.category == "support"
+        assert permission.category_name == "客服工单"
+        assert permission.category_order == 25
+
     def test_existing_ops_admin_receives_newly_seeded_permissions(
         self, db_session: Session
     ):

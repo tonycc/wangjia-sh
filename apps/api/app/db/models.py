@@ -813,3 +813,4 @@ from app.domains.quantity.models import (  # noqa: E402, F401
     QuantitySheet,
     QuantitySyncFailure,
 )
+from app.domains.support.models import SupportMessage, SupportTicket  # noqa: E402, F401

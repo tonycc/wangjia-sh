@@ -43,6 +43,7 @@ from app.domains.rendering.router import router as rendering_router
 from app.domains.styles.platform_router import router as platform_styles_router
 from app.domains.styles.router import router as styles_router
 from app.domains.styles.seed import seed_default_style_templates
+from app.domains.support.router import router as support_router
 from app.domains.users.router import router as users_router
 
 
@@ -178,6 +179,7 @@ def create_app() -> FastAPI:
     app.include_router(quantity_router)
     app.include_router(projects_router)
     app.include_router(leads_router)
+    app.include_router(support_router)
     app.include_router(app_config_router)
     app.include_router(ai_models_router)
     app.include_router(admin_router)

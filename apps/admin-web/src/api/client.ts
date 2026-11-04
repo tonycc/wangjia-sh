@@ -932,6 +932,69 @@ export function listAdminLeads(query: Record<string, string | undefined> = {}): 
 export function getAdminLead(leadId: string): Promise<ConsultLeadDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/leads/${encodeURIComponent(leadId)}` }); }
 export function updateAdminLead(leadId: string, body: UpdateConsultLeadRequest): Promise<ConsultLeadDetail> { return apiRequest({ body, method: "PATCH", path: `/api/v1/admin/leads/${encodeURIComponent(leadId)}` }); }
 
+export interface SupportRoleLabel {
+  code: string;
+  name: string;
+}
+export interface SupportMessage {
+  id: string;
+  author_kind: "user" | "staff";
+  author_display_name: string;
+  body: string;
+  created_at: string;
+}
+export interface SupportTicketSummary {
+  id: string;
+  subject: string;
+  status: "pending" | "replied" | "closed";
+  submitter_user_id: string;
+  submitter_display_name: string;
+  roles: SupportRoleLabel[];
+  created_at: string;
+  updated_at: string;
+}
+export interface SupportTicketDetail extends SupportTicketSummary {
+  messages: SupportMessage[];
+}
+export function listMySupportTickets(): Promise<SupportTicketSummary[]> {
+  return apiRequest({ method: "GET", path: "/api/v1/support/tickets" });
+}
+export function createSupportTicket(body: { subject: string; body: string }): Promise<SupportTicketDetail> {
+  return apiRequest({ body, method: "POST", path: "/api/v1/support/tickets" });
+}
+export function getMySupportTicket(ticketId: string): Promise<SupportTicketDetail> {
+  return apiRequest({ method: "GET", path: `/api/v1/support/tickets/${encodeURIComponent(ticketId)}` });
+}
+export function addSupportMessage(ticketId: string, body: string): Promise<SupportTicketDetail> {
+  return apiRequest({
+    body: { body },
+    method: "POST",
+    path: `/api/v1/support/tickets/${encodeURIComponent(ticketId)}/messages`,
+  });
+}
+export function listAdminSupportTickets(): Promise<SupportTicketSummary[]> {
+  return apiRequest({ method: "GET", path: "/api/v1/admin/support/tickets" });
+}
+export function getAdminSupportTicket(ticketId: string): Promise<SupportTicketDetail> {
+  return apiRequest({
+    method: "GET",
+    path: `/api/v1/admin/support/tickets/${encodeURIComponent(ticketId)}`,
+  });
+}
+export function replyAdminSupportTicket(ticketId: string, body: string): Promise<SupportTicketDetail> {
+  return apiRequest({
+    body: { body },
+    method: "POST",
+    path: `/api/v1/admin/support/tickets/${encodeURIComponent(ticketId)}/replies`,
+  });
+}
+export function closeAdminSupportTicket(ticketId: string): Promise<SupportTicketDetail> {
+  return apiRequest({
+    method: "POST",
+    path: `/api/v1/admin/support/tickets/${encodeURIComponent(ticketId)}/close`,
+  });
+}
+
 // Style Templates (admin)
 export interface CreateStyleTemplateRequest {
   code: string;

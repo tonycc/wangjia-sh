@@ -40,8 +40,12 @@ describe("SupplyLayout", () => {
   it("keeps brand party management outside the material center group", () => {
     const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus] } });
     const groups = wrapper.findAll(".nav-group");
-    const brandParty = groups.find((group) => group.get(".nav-group-label").text().includes("供应商管理"));
-    const material = groups.find((group) => group.get(".nav-group-label").text().includes("物料中心"));
+    const labelOf = (group: (typeof groups)[number]) => {
+      const label = group.find(".nav-group-label");
+      return label.exists() ? label.text() : "";
+    };
+    const brandParty = groups.find((group) => labelOf(group).includes("供应商管理"));
+    const material = groups.find((group) => labelOf(group).includes("物料中心"));
 
     expect(brandParty?.text()).toContain("供应商列表");
     expect(material?.text()).not.toContain("供应商");
@@ -53,6 +57,22 @@ describe("SupplyLayout", () => {
     expect(wrapper.text()).toContain("用户管理");
     expect(wrapper.text()).toContain("用户会话");
     expect(wrapper.text()).toContain("权限目录");
+    expect(wrapper.text()).toContain("客服工单");
     expect(wrapper.text()).not.toContain("成员管理");
+  });
+
+  it("shows support tickets as its own module", () => {
+    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus] } });
+    const groups = wrapper.findAll(".nav-group");
+    const labelOf = (group: (typeof groups)[number]) => {
+      const label = group.find(".nav-group-label");
+      return label.exists() ? label.text() : "";
+    };
+    const business = groups.find((group) => labelOf(group).includes("业务管理"));
+    const support = groups.find((group) => labelOf(group).includes("客服工单"));
+
+    expect(business?.text()).not.toContain("客服工单");
+    expect(business?.text()).not.toContain("工单列表");
+    expect(support?.text()).toContain("工单列表");
   });
 });
