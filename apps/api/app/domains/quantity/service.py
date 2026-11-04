@@ -39,6 +39,7 @@ class QuantityService:
         self.db_session = db_session
         self._audit = IdentityAuditService(db_session)
         self._outbox = OutboxService(db_session)
+        self.visible_project_codes: set[str] | None = None
 
     def ingest(
         self,
@@ -348,6 +349,7 @@ class QuantityService:
         source_operation_version_id: str | None,
         subject,
     ) -> QuantityOperationVersion:
+        self.get_sheet(tenant_id, sheet_id)
         model = self.db_session.scalar(
             select(QuantityModelVersion).where(
                 QuantityModelVersion.id == model_version_id,
@@ -551,6 +553,7 @@ class QuantityService:
         include_prices: bool,
         subject,
     ) -> QuantityExport:
+        self.get_sheet(tenant_id, sheet_id)
         if format not in {"excel", "pdf"}:
             raise ValueError("Invalid export format")
         if template not in {"detailed", "simple"}:
@@ -678,6 +681,12 @@ class QuantityService:
                 if search in record["project_code"].casefold()
                 or search in record["payload"]["design_name"].casefold()
             ]
+        if self.visible_project_codes is not None:
+            records = [
+                record
+                for record in records
+                if record["project_code"] in self.visible_project_codes
+            ]
         records.sort(key=lambda record: record["synced_at"], reverse=True)
         return records
 
@@ -696,6 +705,7 @@ class QuantityService:
         if model is not None:
             sheet = self.db_session.get(QuantitySheet, model.sheet_id)
             if sheet is not None:
+                self._require_visible_project(sheet.project_code)
                 return self._build_success_sync_record(sheet, model, include_model=True)
 
         failure = self.db_session.scalar(
@@ -706,6 +716,7 @@ class QuantityService:
             )
         )
         if failure is not None:
+            self._require_visible_project(failure.project_code)
             return self._build_failure_sync_record(failure, include_model=True)
         raise ValueError("Quantity sync record not found")
 
@@ -1090,12 +1101,13 @@ class QuantityService:
         return None if value is None else cls._to_int(value)
 
     def list_sheets(self, tenant_id: str) -> list[QuantitySheet]:
+        if self.visible_project_codes is not None and not self.visible_project_codes:
+            return []
+        stmt = select(QuantitySheet).where(QuantitySheet.tenant_id == tenant_id)
+        if self.visible_project_codes is not None:
+            stmt = stmt.where(QuantitySheet.project_code.in_(self.visible_project_codes))
         return list(
-            self.db_session.scalars(
-                select(QuantitySheet)
-                .where(QuantitySheet.tenant_id == tenant_id)
-                .order_by(QuantitySheet.updated_at.desc())
-            )
+            self.db_session.scalars(stmt.order_by(QuantitySheet.updated_at.desc()))
         )
 
     def get_sheet(self, tenant_id: str, sheet_id: str) -> QuantitySheet:
@@ -1106,7 +1118,15 @@ class QuantityService:
         )
         if sheet is None:
             raise ValueError("Quantity sheet not found")
+        self._require_visible_project(sheet.project_code)
         return sheet
+
+    def _require_visible_project(self, project_code: str) -> None:
+        if (
+            self.visible_project_codes is not None
+            and project_code not in self.visible_project_codes
+        ):
+            raise ValueError("Quantity sheet not found")
 
     def get_model_versions(self, tenant_id: str, sheet_id: str) -> list[QuantityModelVersion]:
         return list(

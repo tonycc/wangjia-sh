@@ -454,6 +454,9 @@ export interface MemberInfo {
   status: string;
   identity_status?: string | null;
   roles: string[];
+  headquarters?: boolean;
+  organization_id?: string | null;
+  organization_name?: string | null;
   joined_at: string;
   last_login_at: string | null;
   mfa_enabled: boolean;
@@ -476,6 +479,8 @@ export interface CreateTenantUserInput {
   display_name?: string | null;
   password: string;
   role_ids: string[];
+  headquarters?: boolean;
+  organization_id?: string | null;
 }
 
 export function createTenantUser(
@@ -491,7 +496,7 @@ export function createTenantUser(
 
 export function inviteExistingUser(
   tenantId: string,
-  body: { account: string; role_ids: string[] },
+  body: { account: string; role_ids: string[]; headquarters?: boolean; organization_id?: string | null },
 ): Promise<MemberInfo> {
   return apiRequest<MemberInfo>({
     body,
@@ -512,7 +517,14 @@ export function setMemberRoles(
 
 export function updateTenantMember(
   tenantId: string, memberId: string,
-  body: { email: string | null; phone: string | null; display_name: string | null; role_ids: string[] },
+  body: {
+    email: string | null;
+    phone: string | null;
+    display_name: string | null;
+    role_ids: string[];
+    headquarters?: boolean;
+    organization_id?: string | null;
+  },
 ): Promise<MemberInfo> {
   return apiRequest<MemberInfo>({
     body,

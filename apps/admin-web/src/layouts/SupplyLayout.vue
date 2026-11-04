@@ -18,12 +18,14 @@ import {
   Link,
   Refresh,
   OfficeBuilding,
+  Management,
+  Share,
 } from "@element-plus/icons-vue";
 
 const icons = {
   DataAnalysis, Picture, Document, User, Brush, Setting,
   Folder, PriceTag, Grid,
-  Key, UserFilled, Link, Refresh, OfficeBuilding,
+  Key, UserFilled, Link, Refresh, OfficeBuilding, Management, Share,
 };
 for (const v of Object.values(icons)) markRaw(v);
 
@@ -108,6 +110,8 @@ const menuGroups = ref<MenuGroup[]>([
     collapsed: false,
     items: [
       { path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write", module: ["render", "ops"] },
+      { path: "/supply/settings/profile", label: "基础信息", icon: Management, permission: "tenant:member:manage" },
+      { path: "/supply/settings/organization", label: "组织架构", icon: Share, permission: "tenant:member:manage" },
       { path: "/supply/permissions", label: "权限目录", icon: Document, permission: "tenant:role:manage" },
       { path: "/supply/roles", label: "角色管理", icon: Key, permission: "tenant:role:manage" },
       { path: "/supply/users", label: "用户管理", icon: UserFilled, permission: "tenant:member:manage" },

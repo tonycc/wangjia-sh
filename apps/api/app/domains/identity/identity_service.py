@@ -23,6 +23,7 @@ from app.domains.identity.identity_schemas import (
 )
 from app.domains.identity.models import (
     IdentityUser,
+    Organization,
     Permission,
     PlatformUserRole,
     RefreshToken,
@@ -291,7 +292,14 @@ class IdentityService:
         return [self._role_to_response(role) for role in roles]
 
     def create_membership(
-        self, tenant_id: str, identity_user_id: str, role_ids: list[str]
+        self,
+        tenant_id: str,
+        identity_user_id: str,
+        role_ids: list[str],
+        *,
+        headquarters: bool = False,
+        organization_id: str | None = None,
+        organization_specified: bool = False,
     ) -> MemberInfo:
         tenant = self.db.scalar(
             select(Tenant).where(
@@ -331,6 +339,9 @@ class IdentityService:
             identity_user_id,
             role_ids,
             allow_remove_last_admin=True,
+            headquarters=headquarters,
+            organization_id=organization_id,
+            organization_specified=organization_specified,
         )
 
     def create_tenant_user(
@@ -342,6 +353,9 @@ class IdentityService:
         display_name: str | None,
         password_hash: str,
         role_ids: list[str],
+        headquarters: bool = False,
+        organization_id: str | None = None,
+        organization_specified: bool = False,
     ) -> MemberInfo:
         user = self.create_identity_user(
             email=email,
@@ -349,10 +363,24 @@ class IdentityService:
             display_name=display_name,
             password_hash=password_hash,
         )
-        return self.create_membership(tenant_id, user.id, role_ids)
+        return self.create_membership(
+            tenant_id,
+            user.id,
+            role_ids,
+            headquarters=headquarters,
+            organization_id=organization_id,
+            organization_specified=organization_specified,
+        )
 
     def invite_existing_user(
-        self, tenant_id: str, account: str, role_ids: list[str]
+        self,
+        tenant_id: str,
+        account: str,
+        role_ids: list[str],
+        *,
+        headquarters: bool = False,
+        organization_id: str | None = None,
+        organization_specified: bool = False,
     ) -> MemberInfo:
         user = self.db.scalar(
             select(IdentityUser).where(
@@ -364,7 +392,14 @@ class IdentityService:
             raise ValueError("User not found")
         if user.status != "active":
             raise ValueError("IDENTITY_USER_INACTIVE")
-        return self.create_membership(tenant_id, user.id, role_ids)
+        return self.create_membership(
+            tenant_id,
+            user.id,
+            role_ids,
+            headquarters=headquarters,
+            organization_id=organization_id,
+            organization_specified=organization_specified,
+        )
 
     def reset_tenant_member_password(
         self, tenant_id: str, member_id: str, password_hash: str
@@ -402,6 +437,9 @@ class IdentityService:
         self, tenant_id: str, member_id: str, *,
         email: str | None, phone: str | None, display_name: str | None,
         role_ids: list[str],
+        headquarters: bool = False,
+        organization_id: str | None = None,
+        organization_specified: bool = False,
     ) -> MemberInfo:
         membership = self.db.scalar(
             select(TenantMembership).where(
@@ -455,24 +493,26 @@ class IdentityService:
             )
         ).all()
         if len(role_ids) == len(current_role_ids) and set(role_ids) == set(current_role_ids):
-            self.db.flush()
             roles = self.db.scalars(
                 select(Role).where(Role.id.in_(current_role_ids), Role.deleted_at.is_(None))
-            ).all()
-            return MemberInfo(
-                membership_id=membership.id,
-                identity_user_id=user.id,
-                phone=user.phone,
-                display_name=user.display_name,
-                email=user.email,
-                status=membership.status,
-                identity_status=user.status,
-                roles=[role.code for role in roles],
-                joined_at=membership.joined_at,
-                last_login_at=user.last_login_at,
-                mfa_enabled=user.mfa_enabled,
+            ).all() if current_role_ids else []
+            self._apply_member_organization(
+                membership,
+                roles,
+                headquarters=headquarters,
+                organization_id=organization_id,
+                specified=organization_specified,
             )
-        return self.set_member_roles(tenant_id, member_id, role_ids)
+            self.db.flush()
+            return self._member_info(membership, user, roles)
+        return self.set_member_roles(
+            tenant_id,
+            member_id,
+            role_ids,
+            headquarters=headquarters,
+            organization_id=organization_id,
+            organization_specified=organization_specified,
+        )
 
     def reset_identity_user_password(self, user_id: str, password_hash: str) -> None:
         user = self.db.get(IdentityUser, user_id)
@@ -921,6 +961,71 @@ class IdentityService:
     # ------------------------------------------------------------------
     # memberships
     # ------------------------------------------------------------------
+    def _apply_member_organization(
+        self,
+        membership: TenantMembership,
+        roles: list[Role],
+        *,
+        headquarters: bool,
+        organization_id: str | None,
+        specified: bool,
+    ) -> None:
+        has_project_ops = any(
+            role.code == "project-ops" and role.is_system and role.tenant_id is None
+            for role in roles
+        )
+        if not has_project_ops:
+            membership.headquarters = False
+            membership.organization_id = None
+            return
+        if not specified:
+            if membership.headquarters or membership.organization_id:
+                return
+            raise ValueError("项目运营必须选择所属公司")
+        if headquarters and organization_id:
+            raise ValueError("所属公司只能选择一个")
+        if headquarters:
+            membership.headquarters = True
+            membership.organization_id = None
+            return
+        if not organization_id:
+            raise ValueError("项目运营必须选择所属公司")
+        org = self.db.get(Organization, organization_id)
+        if org is None or org.deleted_at is not None or org.tenant_id != membership.tenant_id:
+            raise ValueError("所属公司不存在")
+        membership.headquarters = False
+        membership.organization_id = org.id
+
+    def _member_info(
+        self,
+        membership: TenantMembership,
+        user: IdentityUser | None,
+        roles: list[Role],
+    ) -> MemberInfo:
+        organization_name = None
+        if membership.headquarters:
+            tenant = self.db.get(Tenant, membership.tenant_id)
+            organization_name = tenant.name if tenant else None
+        elif membership.organization_id:
+            org = self.db.get(Organization, membership.organization_id)
+            organization_name = org.name if org is not None and org.deleted_at is None else None
+        return MemberInfo(
+            membership_id=membership.id,
+            identity_user_id=membership.identity_user_id,
+            phone=user.phone if user else None,
+            display_name=user.display_name if user else None,
+            email=user.email if user else None,
+            status=membership.status,
+            identity_status=user.status if user else "disabled",
+            roles=[role.code for role in roles],
+            headquarters=membership.headquarters,
+            organization_id=membership.organization_id,
+            organization_name=organization_name,
+            joined_at=membership.joined_at,
+            last_login_at=user.last_login_at if user else None,
+            mfa_enabled=user.mfa_enabled if user else False,
+        )
+
     def list_tenant_members(self, tenant_id: str) -> list[MemberInfo]:
         memberships = self.db.scalars(
             select(TenantMembership).where(
@@ -950,21 +1055,7 @@ class IdentityService:
                 if role_ids
                 else []
             )
-            result.append(
-                MemberInfo(
-                    membership_id=m.id,
-                    identity_user_id=user.id,
-                    phone=user.phone,
-                    display_name=user.display_name,
-                    email=user.email,
-                    status=m.status,
-                    identity_status=user.status,
-                    roles=[r.code for r in resolved_roles],
-                    joined_at=m.joined_at,
-                    last_login_at=user.last_login_at,
-                    mfa_enabled=user.mfa_enabled,
-                )
-            )
+            result.append(self._member_info(m, user, resolved_roles))
         return result
 
     def set_member_roles(
@@ -974,6 +1065,9 @@ class IdentityService:
         role_ids: list[str],
         *,
         allow_remove_last_admin: bool = False,
+        headquarters: bool = False,
+        organization_id: str | None = None,
+        organization_specified: bool = False,
     ) -> MemberInfo:
         membership = self.db.scalar(
             select(TenantMembership).where(
@@ -1061,24 +1155,18 @@ class IdentityService:
                 )
             )
 
-        # Bump
+        self._apply_member_organization(
+            membership,
+            roles,
+            headquarters=headquarters,
+            organization_id=organization_id,
+            specified=organization_specified,
+        )
         membership.permission_version += 1
         self.db.flush()
 
         user = self.db.get(IdentityUser, membership.identity_user_id)
-        return MemberInfo(
-            membership_id=membership.id,
-            identity_user_id=membership.identity_user_id,
-            phone=user.phone if user else None,
-            display_name=user.display_name if user else None,
-            email=user.email if user else None,
-            status=membership.status,
-            identity_status=user.status if user else "disabled",
-            roles=[r.code for r in roles],
-            joined_at=membership.joined_at,
-            last_login_at=user.last_login_at if user else None,
-            mfa_enabled=user.mfa_enabled if user else False,
-        )
+        return self._member_info(membership, user, roles)
 
     # ------------------------------------------------------------------
     # helpers

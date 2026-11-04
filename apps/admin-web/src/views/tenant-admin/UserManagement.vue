@@ -13,6 +13,12 @@ import {
   type RoleItem,
 } from "../../api/client";
 import { useLocalPagination } from "../../composables/useLocalPagination";
+import {
+  companyOptions,
+  companyPayload,
+  listOrganizations,
+  type OrganizationTree,
+} from "../../api/organization";
 
 type StatusFilter = "all" | "active" | "disabled";
 type SortMode = "joined" | "lastLogin";
@@ -20,6 +26,7 @@ type SortMode = "joined" | "lastLogin";
 const identity = useIdentityStore();
 const members = ref<MemberInfo[]>([]);
 const allRoles = ref<RoleItem[]>([]);
+const orgTree = ref<OrganizationTree | null>(null);
 const loading = ref(false);
 const errorMsg = ref("");
 const successMsg = ref("");
@@ -41,6 +48,7 @@ const createForm = reactive({
   displayName: "",
   password: "",
   roleIds: [] as string[],
+  companyId: "",
 });
 
 const roleDialogVisible = ref(false);
@@ -48,6 +56,7 @@ const roleSubmitting = ref(false);
 const roleFormError = ref("");
 const editingMember = ref<MemberInfo | null>(null);
 const selectedRoleIds = ref<string[]>([]);
+const editCompanyId = ref("");
 const editForm = reactive({ email: "", phone: "", displayName: "" });
 const resetDialogVisible = ref(false);
 const resetSubmitting = ref(false);
@@ -114,6 +123,11 @@ async function load() {
     ]);
     allRoles.value = rolesResponse.roles;
     members.value = membersResponse.members;
+    try {
+      orgTree.value = await listOrganizations(tenantId);
+    } catch {
+      orgTree.value = null;
+    }
   } catch (error) {
     errorMsg.value = getErrorMessage(error, "用户列表加载失败");
   } finally {
@@ -164,8 +178,17 @@ function resetCreateForm() {
   createForm.displayName = "";
   createForm.password = "";
   createForm.roleIds = [];
+  createForm.companyId = "";
   createFormError.value = "";
 }
+
+function roleNeedsCompany(roleIds: string[]): boolean {
+  return allRoles.value.some((role) => roleIds.includes(role.id) && role.code === "project-ops");
+}
+
+const createNeedsCompany = computed(() => roleNeedsCompany(createForm.roleIds));
+const editNeedsCompany = computed(() => roleNeedsCompany(selectedRoleIds.value));
+const selectableCompanies = computed(() => orgTree.value ? companyOptions(orgTree.value) : []);
 
 function openCreate() {
   resetCreateForm();
@@ -200,17 +223,23 @@ async function submitCreate() {
     createFormError.value = "初始密码至少需要 8 个字符";
     return;
   }
+  if (createNeedsCompany.value && !createForm.companyId) {
+    createFormError.value = "项目运营必须选择所属公司";
+    return;
+  }
+  const company = createNeedsCompany.value ? companyPayload(createForm.companyId) : {};
   createSubmitting.value = true;
   createFormError.value = "";
   try {
     const member = mode === "existing"
-      ? await inviteExistingUser(tenantId, { account, role_ids: createForm.roleIds })
+      ? await inviteExistingUser(tenantId, { account, role_ids: createForm.roleIds, ...company })
       : await createTenantUser(tenantId, {
         email: email || null,
         phone: phone || null,
         display_name: createForm.displayName.trim() || null,
         password: createForm.password,
         role_ids: createForm.roleIds,
+        ...company,
       });
     createDialogVisible.value = false;
     successMsg.value = `用户「${member.display_name || member.email || member.phone}」${mode === "existing" ? "邀请" : "创建"}成功`;
@@ -239,6 +268,7 @@ function openRoleBinding(member: MemberInfo) {
   selectedRoleIds.value = allRoles.value
     .filter((role) => member.roles.includes(role.code))
     .map((role) => role.id);
+  editCompanyId.value = member.headquarters ? "headquarters" : member.organization_id || "";
   roleFormError.value = "";
   roleDialogVisible.value = true;
 }
@@ -261,6 +291,11 @@ async function saveRoles() {
     roleFormError.value = "请输入有效的 11 位手机号";
     return;
   }
+  if (editNeedsCompany.value && !editCompanyId.value) {
+    roleFormError.value = "项目运营必须选择所属公司";
+    return;
+  }
+  const company = editNeedsCompany.value ? companyPayload(editCompanyId.value) : {};
   roleSubmitting.value = true;
   roleFormError.value = "";
   try {
@@ -269,6 +304,7 @@ async function saveRoles() {
       phone: phone || null,
       display_name: editForm.displayName.trim() || null,
       role_ids: selectedRoleIds.value,
+      ...company,
     });
     roleDialogVisible.value = false;
     successMsg.value = `用户「${editForm.displayName.trim() || email || phone}」的信息已更新`;
@@ -448,6 +484,9 @@ onMounted(load);
             <span class="role-summary" :title="roleNamesForMember(row)">{{ roleNamesForMember(row) }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="所属公司" min-width="160" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.organization_name || "—" }}</template>
+        </el-table-column>
         <el-table-column label="MFA" width="100">
           <template #default="{ row }">
             <el-tag
@@ -554,6 +593,11 @@ onMounted(load);
           </el-checkbox-group>
           <div class="field-hint">不选择角色时，用户会以零权限状态加入当前租户。</div>
         </el-form-item>
+        <el-form-item v-if="createNeedsCompany" label="所属公司" required>
+          <el-select v-model="createForm.companyId" placeholder="请选择所属公司" style="width: 100%">
+            <el-option v-for="option in selectableCompanies" :key="option.value" :label="option.label" :value="option.value" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="createDialogVisible = false">取消</el-button>
@@ -603,6 +647,11 @@ onMounted(load);
             </span>
           </el-checkbox>
         </el-checkbox-group>
+        <el-form-item v-if="editNeedsCompany" label="所属公司" required class="company-field">
+          <el-select v-model="editCompanyId" placeholder="请选择所属公司" style="width: 100%">
+            <el-option v-for="option in selectableCompanies" :key="option.value" :label="option.label" :value="option.value" />
+          </el-select>
+        </el-form-item>
       </div>
       <template #footer>
         <el-button :disabled="roleSubmitting" @click="roleDialogVisible = false">取消</el-button>

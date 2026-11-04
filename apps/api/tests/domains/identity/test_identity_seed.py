@@ -11,6 +11,7 @@ from app.domains.identity.models import (
     Role,
     RolePermission,
     Tenant,
+    TenantMembership,
     TenantModuleAccess,
 )
 from app.domains.identity.seed import (
@@ -116,7 +117,7 @@ class TestSeed:
         role_codes = {r.code for r in roles}
         assert "platform-admin" in role_codes
         assert "tenant-admin" in role_codes
-        assert "ops-admin" in role_codes
+        assert "project-ops" in role_codes
         assert "brand-party" in role_codes
         supplier = next(role for role in roles if role.code == "brand-party")
         assert supplier.name == "供应商"
@@ -182,14 +183,14 @@ class TestSeed:
                 .where(RolePermission.permission_id == permission.id)
             ).all()
         )
-        assert role_codes == {"ops-admin"}
+        assert role_codes == {"project-ops"}
 
     def test_existing_ops_admin_receives_newly_seeded_permissions(
         self, db_session: Session
     ):
         seed_identity(db_session)
         role = db_session.scalar(
-            select(Role).where(Role.code == "ops-admin", Role.tenant_id.is_(None))
+            select(Role).where(Role.code == "project-ops", Role.tenant_id.is_(None))
         )
         assert role is not None
         quantity_permissions = list(
@@ -254,6 +255,25 @@ class TestSeed:
             )
         )
         assert binding is not None
+        membership = db_session.scalar(
+            select(TenantMembership).where(TenantMembership.identity_user_id == admin.id)
+        )
+        assert membership is not None
+        assert membership.headquarters is True
+
+    def test_renames_legacy_ops_admin(self, db_session: Session):
+        seed_identity(db_session)
+        role = db_session.scalar(
+            select(Role).where(Role.code == "project-ops", Role.tenant_id.is_(None))
+        )
+        assert role is not None
+        role.code = "ops-admin"
+        role.name = "运营管理员"
+        db_session.commit()
+        seed_identity(db_session)
+        db_session.refresh(role)
+        assert role.code == "project-ops"
+        assert role.name == "项目运营"
 
     def test_platform_admin_binding_is_idempotent(self, db_session: Session):
         seed_identity(db_session)

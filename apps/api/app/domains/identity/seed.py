@@ -227,6 +227,28 @@ def _seed_permissions(db_session: Session) -> dict[str, Permission]:
 
 
 def _seed_roles(db_session: Session) -> None:
+    legacy = db_session.scalar(
+        select(Role).where(
+            Role.code == "ops-admin",
+            Role.tenant_id.is_(None),
+            Role.deleted_at.is_(None),
+        )
+    )
+    if legacy is not None:
+        taken = db_session.scalar(
+            select(Role.id).where(
+                Role.code == "project-ops",
+                Role.tenant_id.is_(None),
+                Role.deleted_at.is_(None),
+                Role.id != legacy.id,
+            )
+        )
+        if taken is None:
+            legacy.code = "project-ops"
+            legacy.name = "项目运营"
+            legacy.description = "原运营管理员。项目和算量按所属公司查看，其余业务权限保持不变。"
+            db_session.flush()
+
     existing = list(db_session.scalars(select(Role)).all())
     existing_codes = {r.code for r in existing if r.tenant_id is None}
 
@@ -258,19 +280,26 @@ def _seed_roles(db_session: Session) -> None:
         db_session.flush()
         _bind_role_permissions(db_session, role.id, _TENANT_ADMIN_PERMISSIONS)
 
-    if "ops-admin" not in existing_codes:
+    if "project-ops" not in existing_codes:
         role = Role(
             id=str(uuid4()),
             tenant_id=None,
-            code="ops-admin",
+            code="project-ops",
             scope="tenant",
-            name="运营管理员",
-            description="运营后台全部读写权限",
+            name="项目运营",
+            description="原运营管理员。项目和算量按所属公司查看，其余业务权限保持不变。",
             is_system=True,
         )
         db_session.add(role)
         db_session.flush()
         _bind_role_permissions(db_session, role.id, _OPS_ADMIN_PERMISSIONS)
+
+    project_ops = db_session.scalar(
+        select(Role).where(Role.code == "project-ops", Role.tenant_id.is_(None))
+    )
+    if project_ops is not None:
+        project_ops.name = "项目运营"
+        project_ops.description = "原运营管理员。项目和算量按所属公司查看，其余业务权限保持不变。"
 
     if "brand-party" not in existing_codes:
         role = Role(
@@ -296,7 +325,7 @@ def _seed_roles(db_session: Session) -> None:
     for role_code, permission_codes in {
         "platform-admin": _PLATFORM_ADMIN_PERMISSIONS,
         "tenant-admin": _TENANT_ADMIN_PERMISSIONS,
-        "ops-admin": _OPS_ADMIN_PERMISSIONS,
+        "project-ops": _OPS_ADMIN_PERMISSIONS,
         "brand-party": _BRAND_PARTY_PERMISSIONS,
     }.items():
         role = db_session.scalar(
@@ -412,7 +441,7 @@ def _seed_initial_admin(db_session: Session) -> None:
     db_session.add(membership)
     db_session.flush()
 
-    for role_code in ("tenant-admin", "ops-admin"):
+    for role_code in ("tenant-admin", "project-ops"):
         role = db_session.scalar(
             select(Role).where(Role.code == role_code, Role.tenant_id.is_(None))
         )
@@ -424,6 +453,7 @@ def _seed_initial_admin(db_session: Session) -> None:
                     role_id=role.id,
                 )
             )
+    membership.headquarters = True
     # Bootstrap: the seeded admin is also the first platform administrator
     _bind_platform_admin(db_session, user.id)
     db_session.flush()
@@ -455,8 +485,7 @@ def _seed_dev_admin(db_session: Session) -> None:
     db_session.add(membership)
     db_session.flush()
 
-    # Bind tenant-admin and ops-admin roles
-    for role_code in ("tenant-admin", "ops-admin"):
+    for role_code in ("tenant-admin", "project-ops"):
         role = db_session.scalar(
             select(Role).where(Role.code == role_code, Role.tenant_id.is_(None))
         )
@@ -468,6 +497,7 @@ def _seed_dev_admin(db_session: Session) -> None:
                     role_id=role.id,
                 )
             )
+    membership.headquarters = True
     # Bootstrap: the seeded dev admin is also the first platform administrator
     _bind_platform_admin(db_session, user.id)
     db_session.flush()

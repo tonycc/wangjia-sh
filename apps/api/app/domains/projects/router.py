@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db_session
-from app.domains.identity.dependencies import CurrentSubject, require_permission
+from app.domains.identity.dependencies import CurrentSubject, require_permission, require_subject
+from app.domains.identity.org_scope import resolve_company_scope
 from app.domains.projects.errors import (
     MaterialProductNotFoundError,
     ProjectCodeExistsError,
@@ -32,8 +33,11 @@ router = APIRouter()
 
 def get_project_service(
     db_session: Annotated[Session, Depends(get_db_session)],
+    subject: Annotated[CurrentSubject, Depends(require_subject)],
 ) -> ProjectService:
-    return ProjectService(db_session)
+    service = ProjectService(db_session)
+    service.company_scope = resolve_company_scope(db_session, subject)
+    return service
 
 
 @router.get(

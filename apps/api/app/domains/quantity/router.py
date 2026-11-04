@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import CurrentSubject, require_permission, require_subject
 from app.domains.identity.models import IdentityUser, TenantModuleAccess
+from app.domains.identity.org_scope import resolve_company_scope, visible_project_codes
 from app.domains.quantity.errors import InvalidProjectProductError
 from app.domains.quantity.models import QuantityModelVersion, QuantitySyncFailure
 from app.domains.quantity.schemas import (
@@ -59,8 +60,15 @@ def _redact_comparison_prices(comparison: dict) -> dict:
 
 def get_quantity_service(
     db_session: Annotated[Session, Depends(get_db_session)],
+    subject: Annotated[CurrentSubject, Depends(require_subject)],
 ) -> QuantityService:
-    return QuantityService(db_session)
+    service = QuantityService(db_session)
+    service.visible_project_codes = visible_project_codes(
+        db_session,
+        subject.tenant_id,
+        resolve_company_scope(db_session, subject),
+    )
+    return service
 
 
 def require_quantity_ingest_access():
@@ -466,6 +474,13 @@ def publish_operation_version(
     service: Annotated[QuantityService, Depends(get_quantity_service)],
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> QuantityOperationVersionResponse:
+    try:
+        service.get_sheet(subject.tenant_id, sheet_id)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "QUANTITY_SHEET_NOT_FOUND"},
+        ) from error
     operations = service.get_operation_versions(subject.tenant_id, sheet_id)
     operation = next((item for item in operations if item.id == operation_version_id), None)
     if operation is None:

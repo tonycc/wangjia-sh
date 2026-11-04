@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>原型 · 组织架构与项目运营</title>
+  <style>
+    :root {
+      --color-bg-base: #FFFFFF;
+      --color-bg-page: #F9FAFB;
+      --color-bg-subtle: #F3F4F6;
+      --color-border: #E5E7EB;
+      --color-border-strong: #D1D5DB;
+      --color-text-muted: #9CA3AF;
+      --color-text-secondary: #6B7280;
+      --color-text-primary: #374151;
+      --color-text-heading: #111827;
+      --color-primary: #2563EB;
+      --color-primary-light: #EFF6FF;
+      --color-success: #10B981;
+      --color-warning: #F59E0B;
+      --color-danger: #EF4444;
+      --font-size-body: 13px;
+      --font-size-badge: 11px;
+      --font-size-caption: 12px;
+      --radius-card: 10px;
+      --radius-button: 8px;
+      --radius-tag: 6px;
+      color: #374151;
+      background: #F9FAFB;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      font-size: 13px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 1120px; background: #F9FAFB; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .proto-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      height: 42px;
+      padding: 0 16px;
+      background: #111827;
+      color: #F9FAFB;
+      font-size: 12px;
+    }
+    .proto-bar strong { font-weight: 600; }
+    .proto-bar .spacer { flex: 1; }
+    .proto-bar label { display: flex; align-items: center; gap: 8px; color: #D1D5DB; }
+    .proto-bar select {
+      height: 28px;
+      min-width: 280px;
+      border: 0;
+      border-radius: 6px;
+      background: #1F2937;
+      color: #F9FAFB;
+      padding: 0 8px;
+    }
+    .proto-bar button {
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid #374151;
+      border-radius: 6px;
+      background: transparent;
+      color: #F9FAFB;
+    }
+    .proto-bar button.active { background: #2563EB; border-color: #2563EB; }
+    .shell { display: flex; min-height: calc(100vh - 42px); }
+    .sidebar {
+      width: 240px;
+      flex-shrink: 0;
+      background: #fff;
+      border-right: 1px solid var(--color-border);
+      display: flex;
+      flex-direction: column;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 16px 20px;
+      border-bottom: 1px solid #F3F4F6;
+      font-weight: 700;
+      color: var(--color-text-heading);
+    }
+    .logo {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: #111827; color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 700;
+    }
+    .nav-group { margin: 12px 0 4px; }
+    .nav-label {
+      padding: 8px 20px 4px;
+      color: var(--color-text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      width: calc(100% - 16px);
+      margin: 1px 8px;
+      padding: 7px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--color-text-secondary);
+      text-align: left;
+    }
+    .nav-item:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
+    .nav-item.active { background: var(--color-primary-light); color: var(--color-primary); font-weight: 500; }
+    .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .header {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: #fff;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .header h1 { margin: 0; font-size: 18px; font-weight: 700; color: var(--color-text-heading); }
+    .who { display: flex; align-items: center; gap: 8px; color: var(--color-text-primary); }
+    .avatar {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--color-bg-subtle); color: var(--color-text-secondary);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 600;
+    }
+    .main { padding: 10px 14px 18px; display: flex; flex-direction: column; gap: 20px; }
+    .alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #EFF6FF;
+      color: #1E3A8A;
+      line-height: 1.5;
+    }
+    .alert.success { background: #ECFDF5; color: #065F46; }
+    .alert.error { background: #FEF2F2; color: #991B1B; }
+    .alert button {
+      margin-left: auto;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-size: 16px;
+      line-height: 1;
+    }
+    .panel {
+      background: #fff;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+      padding: 16px;
+    }
+    .filter-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .filter-bar input, .filter-bar select, .field input, .field select, .field textarea {
+      height: 34px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-button);
+      padding: 0 10px;
+      background: #fff;
+      outline: none;
+    }
+    .filter-bar input:focus, .filter-bar select:focus, .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: var(--color-primary);
+    }
+    .field textarea { height: auto; padding: 8px 10px; resize: vertical; }
+    .grow { margin-left: auto; }
+    .btn {
+      height: 34px;
+      padding: 0 14px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-button);
+      background: #fff;
+      color: var(--color-text-primary);
+    }
+    .btn.primary { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+    .btn.link { height: auto; padding: 0 8px; border: 0; background: transparent; color: var(--color-primary); }
+    .btn.danger { color: var(--color-danger); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      padding: 12px 16px;
+      background: var(--color-bg-page);
+      color: var(--color-text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+    td { padding: 12px 16px; border-top: 1px solid #F3F4F6; vertical-align: top; line-height: 1.45; }
+    .code { font-family: "SF Mono", Menlo, monospace; font-size: 12px; color: var(--color-text-secondary); }
+    .muted { color: var(--color-text-muted); }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: var(--radius-tag);
+      background: var(--color-bg-subtle);
+      color: var(--color-text-secondary);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .tag.info { background: var(--color-primary-light); color: var(--color-primary); }
+    .tag.ok { background: #ECFDF5; color: #059669; }
+    .tag.warn { background: #FFFBEB; color: #B45309; }
+    .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--color-border); margin-bottom: 14px; }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--color-text-secondary);
+    }
+    .tab.active { color: var(--color-text-heading); border-bottom-color: var(--color-text-heading); }
+    .count {
+      padding: 1px 6px;
+      border-radius: 10px;
+      background: var(--color-bg-subtle);
+      color: var(--color-text-secondary);
+      font-size: 11px;
+    }
+    .tab.active .count { background: var(--color-text-heading); color: #fff; }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4px;
+      padding-top: 14px;
+      border-top: 1px solid var(--color-bg-subtle);
+      color: var(--color-text-muted);
+      font-size: 12px;
+    }
+    .empty { padding: 36px 16px; text-align: center; color: var(--color-text-muted); }
+    .mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+    }
+    .dialog {
+      width: 560px;
+      max-height: calc(100vh - 80px);
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(17, 24, 39, 0.18);
+    }
+    .dialog header, .dialog footer { padding: 16px 20px; }
+    .dialog header {
+      border-bottom: 1px solid var(--color-border);
+    }
+    .dialog header strong {
+      display: block;
+      color: var(--color-text-heading);
+      font-size: 16px;
+    }
+    .dialog header p {
+      margin: 4px 0 0;
+      color: var(--color-text-muted);
+      font-size: 12px;
+      line-height: 1.5;
+      font-weight: 400;
+    }
+    .dialog footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      border-top: 1px solid var(--color-border);
+    }
+    .dialog .body { padding: 16px 20px 4px; overflow: auto; }
+    .form-error { margin-bottom: 14px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+    .span-2 { grid-column: 1 / -1; }
+    .section-label {
+      margin: 2px 0 10px;
+      color: var(--color-text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .choice {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      margin: 0;
+      padding: 10px 12px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .choice:has(input:checked) {
+      border-color: var(--color-primary);
+      background: var(--color-primary-light);
+    }
+    .choice input { width: auto; height: auto; margin: 2px 0 0; }
+    .choice b { display: block; color: var(--color-text-heading); font-weight: 600; }
+    .choice small { display: block; margin-top: 2px; color: var(--color-text-muted); font-size: 12px; line-height: 1.4; }
+    .choice-list { display: flex; flex-direction: column; gap: 8px; }
+    .scope-box {
+      margin-top: 4px;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--color-bg-page);
+    }
+    .readonly-value {
+      min-height: 34px;
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: var(--color-bg-page);
+      color: var(--color-text-primary);
+    }
+    .form-actions { display: flex; justify-content: flex-end; padding-top: 4px; }
+    .panel-title { margin: 0 0 4px; color: var(--color-text-heading); font-size: 14px; font-weight: 600; }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field { display: block; margin-bottom: 14px; }
+    .field span.label { display: block; margin-bottom: 6px; font-weight: 600; color: var(--color-text-heading); }
+    .req { color: var(--color-danger); }
+    .hint { margin-top: 6px; color: var(--color-text-muted); font-size: 12px; line-height: 1.4; font-weight: 400; }
+    .checks { display: flex; flex-direction: column; gap: 8px; }
+    .check {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-weight: 400;
+      color: var(--color-text-primary);
+    }
+    .scope {
+      display: inline-flex;
+      align-items: center;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 8px;
+      background: var(--color-primary-light);
+      color: var(--color-primary);
+    }
+    .drawer {
+      position: fixed;
+      top: 42px;
+      right: 0;
+      width: 380px;
+      height: calc(100vh - 42px);
+      background: #fff;
+      border-left: 1px solid var(--color-border);
+      box-shadow: -8px 0 24px rgba(17, 24, 39, 0.06);
+      z-index: 20;
+      overflow: auto;
+      padding: 20px;
+    }
+    .drawer h2 { margin: 0 0 8px; font-size: 16px; color: var(--color-text-heading); }
+    .drawer p, .drawer li { line-height: 1.55; color: var(--color-text-primary); }
+    .drawer ol { padding-left: 18px; }
+    .drawer li { margin: 0 0 12px; }
+    .drawer h3 { margin: 0 0 4px; font-size: 13px; }
+    .org-split {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .org-side {
+      background: #fff;
+      border: 1px solid var(--color-border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .org-side-head, .member-toolbar, .org-title-row, .org-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .org-side-head, .org-title-row { justify-content: space-between; }
+    .org-side-head { margin-bottom: 8px; color: var(--color-text-heading); font-weight: 600; }
+    .org-side-head span, .tree-count, .org-crumb { color: var(--color-text-muted); font-size: 12px; font-weight: 400; }
+    .org-side .field { margin: 0 0 8px; }
+    .org-tree, .org-tree ul { margin: 0; padding: 0; list-style: none; }
+    .org-tree ul { margin-left: 16px; }
+    .tree-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 0 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .tree-row:hover { background: var(--color-bg-subtle); }
+    .tree-row.selected, .tree-row.selected:hover { background: var(--color-primary-light); }
+    .tree-caret { width: 14px; color: var(--color-text-muted); font-size: 10px; }
+    .tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tree-count { margin-left: auto; }
+    .tree-row.is-disabled .tree-name { color: var(--color-text-muted); }
+    .org-detail { min-width: 0; }
+    .org-crumb { margin-bottom: 6px; }
+    .org-title-row { align-items: flex-start; gap: 16px; }
+    .org-title-row h2 { margin: 0; color: var(--color-text-heading); font-size: 20px; line-height: 1.3; }
+    .org-actions { flex-wrap: wrap; justify-content: flex-end; }
+    .btn.danger-line { color: var(--color-danger); border-color: #fecaca; background: #fff; }
+    .member-tabs { display: flex; gap: 20px; margin: 16px 0 12px; border-bottom: 1px solid var(--color-border); }
+    .member-tab {
+      padding: 8px 0;
+      border: 0;
+      border-bottom: 2px solid var(--color-primary);
+      background: transparent;
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+    .member-toolbar { margin-bottom: 12px; }
+    .member-check { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-primary); white-space: nowrap; }
+    .member-check input { width: auto; height: auto; }
+    .user-cell { display: flex; align-items: center; gap: 8px; }
+    .user-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--color-primary-light);
+      color: var(--color-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .user-cell small { display: block; color: var(--color-text-muted); font-size: 12px; }
+.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <strong>原型</strong>
+    <span>组织架构与项目运营 · 确认前不开发</span>
+    <div class="spacer"></div>
+    <label>预览身份
+      <select id="persona"></select>
+    </label>
+    <button id="notes-btn" type="button">确认要点</button>
+  </div>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="logo">WJ</div><span>WANGJIA AI</span></div>
+      <nav id="nav"></nav>
+    </aside>
+    <div class="workspace">
+      <header class="header">
+        <h1 id="title">组织架构</h1>
+        <div class="who"><div class="avatar" id="avatar">林</div><span id="who-name">林可</span></div>
+      </header>
+      <main class="main" id="main"></main>
+    </div>
+  </div>
+  <aside class="drawer" id="drawer"></aside>
+  <div id="modal"></div>
+
+  <script>
+    const ROLES = [
+      { code: "tenant-admin", name: "租户管理员", system: true, desc: "管理成员、角色和组织架构", perms: "成员 / 角色 / 组织" },
+      { code: "project-ops", name: "项目运营", system: true, desc: "原运营管理员。项目和算量按所属公司及其下级隔离", perms: "概览 / 业务 / 项目 / 算量 / 物料" },
+      { code: "brand-party", name: "供应商", system: true, desc: "维护本供应商的品牌和产品", perms: "物料读取 / 本供应商写入" },
+    ];
+    const MODULES = {
+      overview: { title: "运营概览", body: "概览仍统计整个租户，不按所属公司拆分。" },
+      business: { title: "业务管理", body: "渲染任务、户型布局、设计资产、设计风格、线索和用户管理仍显示全部数据。" },
+      supply: { title: "供应商与物料", body: "供应商、类目、品牌和产品仍按原权限显示全部数据。" },
+      config: { title: "运营配置", body: "运营配置仍是租户级设置，不按公司拆分。" },
+    };
+
+    const state = {
+      page: "org",
+      personaId: "u-admin",
+      notes: true,
+      notice: "",
+      orgKeyword: "",
+      orgSelected: "hq",
+      orgIncludeChildren: false,
+      orgMemberKeyword: "",
+      userKeyword: "",
+      projectKeyword: "",
+      projectCompany: "all",
+      quantityKeyword: "",
+      quantityCompany: "all",
+      tenant: {
+        id: "hq",
+        code: "system_default",
+        name: "望家装饰",
+        contact: "林可",
+        phone: "13800001111",
+        address: "上海市黄浦区人民广场 100 号",
+        description: "系统默认租户对应的总公司",
+        type: "hq",
+        status: "active",
+      },
+      companies: [
+        { id: "br-sh", name: "上海分公司", type: "branch", parentId: null, status: "active", remark: "" },
+        { id: "br-hz", name: "杭州分公司", type: "branch", parentId: null, status: "active", remark: "" },
+        { id: "pc-ja", name: "静安项目公司", type: "project", parentId: "br-sh", status: "active", remark: "" },
+        { id: "pc-xh", name: "徐汇项目公司", type: "project", parentId: "br-sh", status: "active", remark: "" },
+        { id: "pc-west", name: "西湖项目公司", type: "project", parentId: "br-hz", status: "active", remark: "" },
+        { id: "pc-bin", name: "滨江项目公司", type: "project", parentId: "br-hz", status: "disabled", remark: "暂停接单" },
+      ],
+      users: [
+        { id: "u-admin", name: "林可", email: "lin.ke@wangjia.ai", roles: ["tenant-admin"], companyId: null, status: "active" },
+        { id: "u-hq", name: "陈运营", email: "chen.ops@wangjia.ai", roles: ["project-ops"], companyId: "hq", status: "active" },
+        { id: "u-sh", name: "周敏", email: "zhou.min@wangjia.ai", roles: ["project-ops"], companyId: "br-sh", status: "active" },
+        { id: "u-pc", name: "吴宁", email: "wu.ning@wangjia.ai", roles: ["project-ops"], companyId: "pc-ja", status: "active" },
+        { id: "u-hz", name: "孙杭", email: "sun.hang@wangjia.ai", roles: ["project-ops"], companyId: "br-hz", status: "active" },
+        { id: "u-brand", name: "赵供应", email: "zhao@brand.example", roles: ["brand-party"], companyId: null, status: "active" },
+      ],
+      projects: [
+        { id: "p1", code: "WJ-202611-001", name: "总部展厅", address: "上海市黄浦区人民广场 100 号", companyId: "hq" },
+        { id: "p2", code: "WJ-202611-010", name: "上海门店", address: "上海市静安区南京西路 800 号", companyId: "br-sh" },
+        { id: "p3", code: "WJ-202611-014", name: "静安别墅", address: "上海市静安区南京西路 1266 号", companyId: "pc-ja" },
+        { id: "p4", code: "WJ-202611-018", name: "徐汇样板间", address: "上海市徐汇区衡山路 18 号", companyId: "pc-xh" },
+        { id: "p5", code: "WJ-202611-021", name: "西湖公寓", address: "杭州市西湖区曙光路 88 号", companyId: "pc-west" },
+        { id: "p6", code: "WJ-202610-003", name: "历史样板房", address: "上海市浦东新区世纪大道 100 号", companyId: null },
+      ],
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[ch]);
+
+    function currentUser() {
+      return state.users.find((user) => user.id === state.personaId);
+    }
+    function isProjectOps(user) {
+      return user.roles.includes("project-ops");
+    }
+    function canManageSettings(user) {
+      return user.roles.includes("tenant-admin");
+    }
+    function companyById(id) {
+      if (id === state.tenant.id) return state.tenant;
+      return state.companies.find((company) => company.id === id) || null;
+    }
+    function typeLabel(type) {
+      return { hq: "总公司", branch: "分公司", project: "项目公司" }[type] || "";
+    }
+    function companyLabel(id) {
+      const company = companyById(id);
+      if (!company) return "未分配";
+      const suffix = company.status === "disabled" ? "（已停用）" : "";
+      return company.name + suffix;
+    }
+    function scopeIds(companyId) {
+      const company = companyById(companyId);
+      if (!company || company.type === "hq") return null;
+      if (company.type === "branch") {
+        return [company.id, ...state.companies.filter((item) => item.parentId === company.id).map((item) => item.id)];
+      }
+      return [company.id];
+    }
+    function seesAll(user) {
+      return !isProjectOps(user) || user.companyId === state.tenant.id;
+    }
+    function projectVisible(project, user) {
+      if (seesAll(user)) return true;
+      const ids = scopeIds(user.companyId);
+      return ids.includes(project.companyId);
+    }
+    function scopeCompanies(user) {
+      if (seesAll(user)) return [state.tenant, ...state.companies];
+      return scopeIds(user.companyId).map(companyById);
+    }
+    function scopeText(user) {
+      const company = companyById(user.companyId);
+      if (!company) return "未分配";
+      if (company.type === "hq") return company.name + "（含全部分公司和项目公司）";
+      if (company.type === "branch") return company.name + "（含下属项目公司）";
+      return company.name;
+    }
+    function roleName(code) {
+      return ROLES.find((role) => role.code === code)?.name || code;
+    }
+    function activeCompanies(extraId) {
+      return state.companies.filter((company) => company.status === "active" || company.id === extraId);
+    }
+
+    function navItems(user) {
+      const items = [];
+      if (isProjectOps(user)) {
+        items.push(
+          { page: "overview", group: "概览", label: "运营概览" },
+          { page: "business", group: "业务管理", label: "业务菜单" },
+          { page: "projects", group: "项目管理", label: "项目列表" },
+          { page: "quantity", group: "智能算量", label: "算量单列表" },
+          { page: "supply", group: "物料中心", label: "供应商与物料" },
+          { page: "config", group: "系统设置", label: "运营配置" },
+        );
+      }
+      if (canManageSettings(user)) {
+        items.push(
+          { page: "basic", group: "系统设置", label: "基础信息" },
+          { page: "org", group: "系统设置", label: "组织架构" },
+          { page: "roles", group: "系统设置", label: "角色管理" },
+          { page: "users", group: "系统设置", label: "用户管理" },
+        );
+      }
+      return items;
+    }
+
+    function renderChrome() {
+      const user = currentUser();
+      const items = navItems(user);
+      if (!items.length) {
+        state.page = "none";
+      } else if (!items.some((item) => item.page === state.page)) {
+        state.page = items.some((item) => item.page === "projects") ? "projects" : items[0].page;
+      }
+      const groups = [...new Set(items.map((item) => item.group))];
+      $("nav").innerHTML = groups.map((group) => `
+        <div class="nav-group">
+          <div class="nav-label">${group}</div>
+          ${items.filter((item) => item.group === group).map((item) => `
+            <button class="nav-item ${state.page === item.page ? "active" : ""}" data-action="page" data-page="${item.page}">${item.label}</button>
+          `).join("")}
+        </div>
+      `).join("");
+      const titles = {
+        org: "组织架构",
+        basic: "基础信息",
+        roles: "角色管理",
+        users: "用户管理",
+        projects: "项目管理",
+        quantity: "智能算量",
+        none: "无可访问页面",
+        ...Object.fromEntries(Object.entries(MODULES).map(([key, item]) => [key, item.title])),
+      };
+      $("title").textContent = titles[state.page];
+      $("avatar").textContent = user.name.slice(0, 1);
+      $("who-name").textContent = user.name;
+      $("persona").innerHTML = state.users.map((item) => `
+        <option value="${item.id}" ${item.id === state.personaId ? "selected" : ""}>
+          ${esc(item.name)} · ${item.roles.map(roleName).join("、") || "未分配角色"}${item.companyId ? " · " + esc(companyById(item.companyId)?.name || "") : ""}
+        </option>
+      `).join("");
+      $("notes-btn").classList.toggle("active", state.notes);
+      $("drawer").classList.toggle("hidden", !state.notes);
+      $("drawer").innerHTML = `
+        <h2>确认要点</h2>
+        <p class="muted">下面是原型采用的规则。回复时可以直接改某一条，确认后才开始开发。</p>
+        <ol>
+          <li>
+            <h3>基础信息决定总公司名称</h3>
+            系统设置新增「基础信息」，维护当前租户的公司名称、联系人、电话和地址。公司名称就是组织架构树的总公司，不能在组织架构里再新建总公司。
+          </li>
+          <li>
+            <h3>运营管理员改为项目运营</h3>
+            现有系统角色「运营管理员 / ops-admin」改名为「项目运营」，code 改为 <span class="code">project-ops</span>。原有业务权限全部保留。
+          </li>
+          <li>
+            <h3>按公司层级看项目和算量</h3>
+            项目运营必须选择总公司、分公司或项目公司。总公司看全部项目和算量，包括未分配公司的历史数据。分公司看本公司和下属项目公司。项目公司只看本公司。算量单沿用现有项目编号，范围跟项目一致。
+          </li>
+          <li>
+            <h3>项目可以挂在任一层级</h3>
+            新建项目必须选择所属公司，可选范围等于当前账号的数据范围。概览、业务、物料和运营配置仍看全部。
+          </li>
+        </ol>
+      `;
+    }
+
+    function renderMain() {
+      const pages = {
+        basic: renderBasic,
+        org: renderOrg,
+        roles: renderRoles,
+        users: renderUsers,
+        projects: renderProjects,
+        quantity: renderQuantities,
+      };
+      $("main").innerHTML = (pages[state.page] || renderModule)();
+    }
+
+    function renderModule() {
+      if (state.page === "none") {
+        return `<section class="panel"><div class="empty">当前身份没有管理端菜单。</div></section>`;
+      }
+      const item = MODULES[state.page];
+      return `
+        <section class="panel">
+          <p>${esc(item.body)}</p>
+          <p class="hint">这些菜单仍按原运营管理员权限显示全部数据。项目和算量按所属公司过滤。</p>
+        </section>
+      `;
+    }
+
+    function noticeHtml() {
+      if (!state.notice) return "";
+      const kind = state.notice.kind || "success";
+      return `<div class="alert ${kind}"><span>${esc(state.notice.text)}</span><button data-action="dismiss" aria-label="关闭">×</button></div>`;
+    }
+
+    function companyPath(id) {
+      const company = companyById(id);
+      if (!company) return "未分配";
+      if (company.type === "hq") return company.name;
+      if (company.type === "branch") return state.tenant.name + " / " + company.name;
+      const parent = companyById(company.parentId);
+      return state.tenant.name + " / " + (parent ? parent.name + " / " : "") + company.name;
+    }
+
+    function renderBasic() {
+      const tenant = state.tenant;
+      return `
+        ${noticeHtml()}
+        <section class="panel">
+          <form id="basic-form">
+            <div class="alert error form-error hidden" id="form-error"></div>
+            <div class="panel-title">公司身份</div>
+            <p class="hint" style="margin-top:0">公司名称会显示为组织架构树的总公司，不能在组织架构里另建总公司。</p>
+            <div class="form-grid">
+              <label class="field"><span class="label">公司名称 <span class="req">*</span></span>
+                <input name="name" value="${esc(tenant.name)}" placeholder="请输入公司名称" />
+              </label>
+              <label class="field"><span class="label">租户编码</span>
+                <input value="${esc(tenant.code)}" disabled />
+                <div class="hint">编码创建后不可修改。</div>
+              </label>
+            </div>
+            <div class="panel-title">联系方式</div>
+            <div class="form-grid">
+              <label class="field"><span class="label">联系人（选填）</span>
+                <input name="contact" value="${esc(tenant.contact)}" placeholder="请输入联系人" />
+              </label>
+              <label class="field"><span class="label">联系电话（选填）</span>
+                <input name="phone" value="${esc(tenant.phone)}" placeholder="请输入 11 位手机号" />
+              </label>
+              <label class="field span-2"><span class="label">公司地址（选填）</span>
+                <input name="address" value="${esc(tenant.address)}" placeholder="请输入公司地址" />
+              </label>
+              <label class="field span-2"><span class="label">简介（选填）</span>
+                <textarea name="description" rows="3" placeholder="请输入补充说明">${esc(tenant.description)}</textarea>
+              </label>
+            </div>
+            <div class="form-actions">
+              <button class="btn primary" data-action="basic-save" type="button">保存</button>
+            </div>
+          </form>
+        </section>
+      `;
+    }
+
+    function directUsers(companyId) {
+      return state.users.filter((user) => user.companyId === companyId);
+    }
+
+    function childOrgs(companyId) {
+      if (companyId === state.tenant.id) return state.companies.filter((company) => company.type === "branch");
+      return state.companies.filter((company) => company.parentId === companyId);
+    }
+
+    function orgMembers(company) {
+      const ids = state.orgIncludeChildren ? scopeIds(company.id) : [company.id];
+      const keyword = state.orgMemberKeyword.trim();
+      return state.users.filter((user) => {
+        if (!user.companyId || (ids && !ids.includes(user.companyId))) return false;
+        return !keyword || (user.name + user.email).includes(keyword);
+      });
+    }
+
+    function renderTreeNode(company) {
+      const selected = state.orgSelected === company.id ? "selected" : "";
+      const caret = childOrgs(company.id).length ? "▼" : "";
+      return `
+        <div class="tree-row ${company.status === "active" ? "" : "is-disabled"} ${selected}" data-action="org-select" data-id="${company.id}">
+          <span class="tree-caret">${caret}</span>
+          <span class="tree-name">${esc(company.name)}</span>
+          <span class="tree-count">${directUsers(company.id).length}</span>
+        </div>
+      `;
+    }
+
+    function orgActions(company) {
+      const create = company.type === "hq"
+        ? `<button class="btn primary" data-action="org-create" data-type="branch">新建分公司</button>`
+        : company.type === "branch"
+          ? `<button class="btn primary" data-action="org-create" data-type="project" data-parent="${company.id}">新建项目公司</button>`
+          : "";
+      const rename = company.type === "hq"
+        ? `<button class="btn" data-action="page" data-page="basic">改名</button>`
+        : `<button class="btn" data-action="org-edit" data-id="${company.id}">改名</button>`;
+      const toggle = company.type === "hq" ? "" : `
+        <button class="btn ${company.status === "active" ? "danger-line" : ""}" data-action="org-toggle" data-id="${company.id}">${company.status === "active" ? "停用" : "启用"}</button>
+      `;
+      return create + rename + toggle;
+    }
+
+    function renderOrgMembers(company) {
+      const direct = directUsers(company.id);
+      const withChildren = state.users.filter((user) => {
+        const ids = scopeIds(company.id);
+        return user.companyId && (!ids || ids.includes(user.companyId));
+      });
+      const rows = orgMembers(company);
+      return `
+        <div class="org-crumb">${companyPath(company.id)}</div>
+        <div class="org-title-row">
+          <div>
+            <h2>${esc(company.name)}${company.status === "disabled" ? "（已停用）" : ""}</h2>
+            <div class="hint">直属成员 ${direct.length} 人 · 含下级 ${withChildren.length} 人 · 下级组织 ${childOrgs(company.id).length} 个</div>
+          </div>
+          <div class="org-actions">${orgActions(company)}</div>
+        </div>
+        <div class="member-tabs"><button class="member-tab" type="button">成员 (${rows.length})</button></div>
+        <section class="panel">
+          <div class="member-toolbar">
+            <input id="org-member-keyword" style="width:220px" placeholder="搜索姓名或邮箱" value="${esc(state.orgMemberKeyword)}" />
+            <label class="member-check">
+              <input id="org-include" type="checkbox" ${state.orgIncludeChildren ? "checked" : ""} />
+              包含下级组织成员
+            </label>
+            <span class="muted">${rows.length} 名用户</span>
+            <button class="btn primary grow" data-action="user-create" data-company="${company.id}">添加成员</button>
+          </div>
+          ${rows.length ? `
+            <table>
+              <thead><tr><th>用户</th><th>登录账号</th><th>所属组织</th><th>操作</th></tr></thead>
+              <tbody>
+                ${rows.map((user) => `
+                  <tr>
+                    <td>
+                      <div class="user-cell">
+                        <div class="user-avatar">${esc(user.name.slice(0, 1))}</div>
+                        <div>${esc(user.name)}<small>${user.roles.map(roleName).join("、") || "未分配角色"}</small></div>
+                      </div>
+                    </td>
+                    <td>${esc(user.email)}</td>
+                    <td><span class="tag info">${esc(companyLabel(user.companyId))}${user.companyId === company.id ? " · 本级" : ""}</span></td>
+                    <td><button class="btn link" data-action="user-edit" data-id="${user.id}">编辑</button></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          ` : `<div class="empty">${state.orgMemberKeyword.trim() ? "暂无匹配用户" : "该组织下暂无用户"}</div>`}
+        </section>
+      `;
+    }
+
+    function renderOrg() {
+      const branches = visibleOrgTree();
+      const selected = companyById(state.orgSelected) || state.tenant;
+      const orgCount = 1 + state.companies.length;
+      return `
+        ${noticeHtml()}
+        <div class="org-split">
+          <aside class="org-side">
+            <div class="org-side-head">组织 <span>${orgCount} 个</span></div>
+            <label class="field"><input id="org-keyword" placeholder="搜索组织" value="${esc(state.orgKeyword)}" /></label>
+            <ul class="org-tree">
+              <li>
+                ${renderTreeNode(state.tenant)}
+                ${branches.length ? `
+                  <ul>
+                    ${branches.map(({ branch, children }) => `
+                      <li>
+                        ${renderTreeNode(branch)}
+                        ${children.length ? `<ul>${children.map((child) => `<li>${renderTreeNode(child)}</li>`).join("")}</ul>` : ""}
+                      </li>
+                    `).join("")}
+                  </ul>
+                ` : ""}
+              </li>
+            </ul>
+          </aside>
+          <div class="org-detail">${renderOrgMembers(selected)}</div>
+        </div>
+      `;
+    }
+
+    function visibleOrgTree() {
+      const keyword = state.orgKeyword.trim();
+      const hit = (node) => !keyword || node.name.includes(keyword) || (node.remark || "").includes(keyword);
+      const branches = state.companies.filter((company) => company.type === "branch");
+      const childrenOf = (id) => state.companies.filter((company) => company.parentId === id);
+      if (!keyword || hit(state.tenant)) {
+        return branches.map((branch) => ({ branch, children: childrenOf(branch.id) }));
+      }
+      return branches.map((branch) => {
+        const children = childrenOf(branch.id);
+        if (hit(branch)) return { branch, children };
+        const matched = children.filter(hit);
+        return matched.length ? { branch, children: matched } : null;
+      }).filter(Boolean);
+    }
+
+    function renderRoles() {
+      return `
+        <div class="alert">运营管理员已更名为项目运营，code 由 ops-admin 调整为 project-ops。原有业务权限保留。</div>
+        <section class="panel">
+          <table>
+            <thead><tr><th>角色名称</th><th>Code</th><th>类型</th><th>说明</th><th>权限</th><th>操作</th></tr></thead>
+            <tbody>
+              ${ROLES.map((role) => `
+                <tr>
+                  <td>${esc(role.name)}</td>
+                  <td><span class="code">${esc(role.code)}</span></td>
+                  <td><span class="tag">系统</span></td>
+                  <td>${esc(role.desc)}</td>
+                  <td>${esc(role.perms)}</td>
+                  <td class="muted">系统预设，不可修改</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </section>
+      `;
+    }
+
+    function renderUsers() {
+      const keyword = state.userKeyword.trim();
+      const rows = state.users.filter((user) => {
+        const text = [user.name, user.email, ...user.roles.map(roleName), companyLabel(user.companyId)].join(" ");
+        return !keyword || text.includes(keyword);
+      });
+      return `
+        ${noticeHtml()}
+        <section class="panel">
+          <div class="filter-bar">
+            <input id="user-keyword" style="width:260px" placeholder="搜索姓名、邮箱或公司" value="${esc(state.userKeyword)}" />
+            <button class="btn primary" data-action="user-search">搜索</button>
+            <button class="btn" data-action="user-reset">重置</button>
+            <button class="btn primary grow" data-action="user-create">新建用户</button>
+          </div>
+        </section>
+        <section class="panel">
+          <table>
+            <thead><tr><th>姓名</th><th>邮箱</th><th>角色</th><th>所属公司</th><th>操作</th></tr></thead>
+            <tbody>
+              ${rows.map((user) => `
+                <tr>
+                  <td>${esc(user.name)}</td>
+                  <td>${esc(user.email)}</td>
+                  <td>${user.roles.map((code) => `<span class="tag">${esc(roleName(code))}</span>`).join(" ") || '<span class="muted">未分配角色</span>'}</td>
+                  <td>${user.companyId ? esc(companyLabel(user.companyId)) : '<span class="muted">-</span>'}</td>
+                  <td><button class="btn link" data-action="user-edit" data-id="${user.id}">编辑</button></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+          <div class="footer"><span>共 ${rows.length} 条</span></div>
+        </section>
+      `;
+    }
+
+    function visibleProjects(user) {
+      return state.projects.filter((project) => projectVisible(project, user));
+    }
+
+    function companyFilterHtml(selectId, value, user) {
+      const companies = scopeCompanies(user);
+      if (companies.length <= 1) {
+        return `<span class="scope">数据范围：${esc(scopeText(user))}</span>`;
+      }
+      return `
+        <span class="scope">数据范围：${esc(scopeText(user))}</span>
+        <select id="${selectId}">
+          <option value="all" ${value === "all" ? "selected" : ""}>范围内全部</option>
+          ${seesAll(user) ? `<option value="none" ${value === "none" ? "selected" : ""}>未分配</option>` : ""}
+          ${companies.map((company) => `<option value="${company.id}" ${value === company.id ? "selected" : ""}>${esc(company.name)}</option>`).join("")}
+        </select>
+      `;
+    }
+
+    function applyCompanyFilter(rows, value) {
+      if (!value || value === "all") return rows;
+      return rows.filter((project) => (project.companyId || "none") === value);
+    }
+
+    function renderProjects() {
+      const user = currentUser();
+      const keyword = state.projectKeyword.trim();
+      let rows = applyCompanyFilter(visibleProjects(user), state.projectCompany);
+      if (keyword) {
+        rows = rows.filter((project) => [project.code, project.name, project.address].join(" ").includes(keyword));
+      }
+      return `
+        ${noticeHtml()}
+        <section class="panel">
+          <div class="filter-bar">
+            ${companyFilterHtml("project-company", state.projectCompany, user)}
+            <input id="project-keyword" style="width:300px" placeholder="搜索项目编号、项目名称或项目地址" value="${esc(state.projectKeyword)}" />
+            <button class="btn primary" data-action="project-search">搜索</button>
+            <button class="btn" data-action="project-reset">重置</button>
+            <button class="btn primary grow" data-action="project-create">新建项目</button>
+          </div>
+        </section>
+        <section class="panel">
+          ${rows.length ? `
+            <table>
+              <thead><tr><th>项目编号</th><th>项目名称</th><th>所属公司</th><th>项目地址</th><th>操作</th></tr></thead>
+              <tbody>
+                ${rows.map((project) => `
+                  <tr>
+                    <td><span class="code">${esc(project.code)}</span></td>
+                    <td>${esc(project.name)}</td>
+                    <td>${project.companyId ? esc(companyLabel(project.companyId)) : '<span class="tag warn">未分配</span>'}</td>
+                    <td>${esc(project.address) || '<span class="muted">-</span>'}</td>
+                    <td>
+                      <button class="btn link" data-action="project-detail" data-id="${project.id}">详情</button>
+                      <button class="btn link" data-action="project-edit" data-id="${project.id}">编辑</button>
+                    </td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+            <div class="footer"><span>共 ${rows.length} 条</span></div>
+          ` : `<div class="empty">暂无匹配项目</div>`}
+        </section>
+      `;
+    }
+
+    function sheetFor(project) {
+      return {
+        id: "q-" + project.id,
+        code: project.code.replace("WJ-", "QS-"),
+        name: project.name + "算量单",
+        projectId: project.id,
+      };
+    }
+
+    function renderQuantities() {
+      const user = currentUser();
+      const keyword = state.quantityKeyword.trim();
+      let rows = applyCompanyFilter(visibleProjects(user), state.quantityCompany).map(sheetFor);
+      if (keyword) {
+        rows = rows.filter((sheet) => {
+          const project = state.projects.find((item) => item.id === sheet.projectId);
+          return [sheet.code, sheet.name, project?.code, project?.name].join(" ").includes(keyword);
+        });
+      }
+      return `
+        ${noticeHtml()}
+        <section class="panel">
+          <div class="filter-bar">
+            ${companyFilterHtml("quantity-company", state.quantityCompany, user)}
+            <input id="quantity-keyword" style="width:280px" placeholder="搜索算量单号或项目" value="${esc(state.quantityKeyword)}" />
+            <button class="btn primary" data-action="quantity-search">搜索</button>
+            <button class="btn" data-action="quantity-reset">重置</button>
+          </div>
+        </section>
+        <section class="panel">
+          ${rows.length ? `
+            <table>
+              <thead><tr><th>算量单号</th><th>算量单名称</th><th>项目</th><th>所属公司</th><th>操作</th></tr></thead>
+              <tbody>
+                ${rows.map((sheet) => {
+                  const project = state.projects.find((item) => item.id === sheet.projectId);
+                  return `
+                    <tr>
+                      <td><span class="code">${esc(sheet.code)}</span></td>
+                      <td>${esc(sheet.name)}</td>
+                      <td>${esc(project.name)} <span class="code">${esc(project.code)}</span></td>
+                      <td>${project.companyId ? esc(companyLabel(project.companyId)) : '<span class="tag warn">未分配</span>'}</td>
+                      <td><button class="btn link" data-action="quantity-detail" data-id="${sheet.projectId}">详情</button></td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+            <div class="footer"><span>共 ${rows.length} 条</span></div>
+          ` : `<div class="empty">暂无匹配算量单</div>`}
+        </section>
+      `;
+    }
+
+    function companyOptions(selectedId, user) {
+      const allowed = new Set((user ? scopeCompanies(user) : [state.tenant, ...state.companies]).map((company) => company.id));
+      const list = [state.tenant, ...activeCompanies(selectedId)].filter((company) => allowed.has(company.id) || company.id === selectedId);
+      const groups = [
+        ["总公司", list.filter((company) => company.type === "hq")],
+        ["分公司", list.filter((company) => company.type === "branch")],
+        ["项目公司", list.filter((company) => company.type === "project")],
+      ];
+      return `<option value="">请选择公司</option>` + groups.map(([label, companies]) => companies.length ? `
+        <optgroup label="${label}">
+          ${companies.map((company) => {
+            const parent = company.type === "project" ? companyById(company.parentId) : null;
+            const suffix = parent ? `（${parent.name}）` : "";
+            const disabled = company.status === "disabled" ? "（已停用）" : "";
+            return `<option value="${company.id}" ${company.id === selectedId ? "selected" : ""}>${esc(company.name + suffix + disabled)}</option>`;
+          }).join("")}
+        </optgroup>
+      ` : "").join("");
+    }
+
+    function openModal(html) {
+      $("modal").innerHTML = `<div class="mask" data-action="close-modal"><div class="dialog" data-stop>${html}</div></div>`;
+    }
+    function closeModal() { $("modal").innerHTML = ""; }
+
+    function orgForm(company, preset) {
+      const isEdit = Boolean(company);
+      const branches = state.companies.filter((item) => item.type === "branch");
+      const isProject = (company?.type || preset?.type) === "project";
+      const parentId = company?.parentId || preset?.parentId || "";
+      openModal(`
+        <header>
+          <strong>${isEdit ? "编辑公司" : (isProject ? "新建项目公司" : "新建分公司")}</strong>
+          <p>${isProject ? "项目公司挂在分公司下面。" : "分公司直接挂在总公司「" + esc(state.tenant.name) + "」下面。"}总公司在基础信息中维护，这里不能新建。</p>
+        </header>
+        <form class="body" data-action="org-save" data-id="${company?.id || ""}">
+          <div class="alert error form-error hidden" id="form-error"></div>
+          <div class="section-label">公司类型</div>
+          <div class="choice-grid">
+            <label class="choice">
+              <input type="radio" name="type" value="branch" ${!isProject ? "checked" : ""} />
+              <span><b>分公司</b><small>直属总公司</small></span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="type" value="project" ${isProject ? "checked" : ""} />
+              <span><b>项目公司</b><small>挂在某个分公司下</small></span>
+            </label>
+          </div>
+          <label class="field ${isProject ? "" : "hidden"}" id="parent-field" style="margin-top:14px"><span class="label">上级分公司 <span class="req">*</span></span>
+            <select name="parentId">
+              <option value="">请选择分公司</option>
+              ${branches.map((item) => `<option value="${item.id}" ${parentId === item.id ? "selected" : ""}>${esc(item.name)}</option>`).join("")}
+            </select>
+          </label>
+          <div class="section-label" style="margin-top:16px">基本信息</div>
+          <label class="field"><span class="label">公司名称 <span class="req">*</span></span>
+            <input name="name" value="${esc(company?.name || "")}" placeholder="请输入公司名称" />
+          </label>
+          <label class="field"><span class="label">备注（选填）</span>
+            <textarea name="remark" rows="3" placeholder="请输入补充说明">${esc(company?.remark || "")}</textarea>
+          </label>
+        </form>
+        <footer>
+          <button class="btn" data-action="close-modal" type="button">取消</button>
+          <button class="btn primary" data-action="submit-org" type="button">${isEdit ? "保存" : "创建"}</button>
+        </footer>
+      `);
+    }
+
+    function userForm(user, presetCompanyId) {
+      const isEdit = Boolean(user);
+      const roles = new Set(user?.roles || (presetCompanyId ? ["project-ops"] : []));
+      const companyId = user?.companyId || presetCompanyId || "";
+      openModal(`
+        <header>
+          <strong>${isEdit ? "编辑用户" : "新建用户"}</strong>
+          <p>不分配角色时，用户以零权限加入当前租户。选择项目运营后，需要指定所属公司。</p>
+        </header>
+        <form class="body" id="user-form">
+          <div class="alert error form-error hidden" id="form-error"></div>
+          <div class="section-label">账号</div>
+          <div class="form-grid">
+            <label class="field"><span class="label">姓名 <span class="req">*</span></span>
+              <input name="name" value="${esc(user?.name || "")}" placeholder="请输入姓名" />
+            </label>
+            <label class="field"><span class="label">邮箱 <span class="req">*</span></span>
+              <input name="email" value="${esc(user?.email || "")}" placeholder="name@company.com" />
+            </label>
+          </div>
+          <div class="section-label">角色</div>
+          <div class="choice-list">
+            ${ROLES.map((role) => `
+              <label class="choice">
+                <input type="checkbox" name="role" value="${role.code}" ${roles.has(role.code) ? "checked" : ""} />
+                <span><b>${esc(role.name)}</b><small>${esc(role.desc)}</small></span>
+              </label>
+            `).join("")}
+          </div>
+          <div class="scope-box ${roles.has("project-ops") ? "" : "hidden"}" id="company-field">
+            <label class="field" style="margin:0"><span class="label">所属公司 <span class="req">*</span></span>
+              <select name="companyId">${companyOptions(companyId)}</select>
+              <div class="hint">总公司看全部项目和算量；分公司看本公司及下属项目公司；项目公司只看本公司。</div>
+            </label>
+          </div>
+        </form>
+        <footer>
+          <button class="btn" data-action="close-modal" type="button">取消</button>
+          <button class="btn primary" data-action="user-save" data-id="${user?.id || ""}" type="button">${isEdit ? "保存" : "创建"}</button>
+        </footer>
+      `);
+    }
+
+    function projectForm(project) {
+      const user = currentUser();
+      const selected = project?.companyId || (scopeCompanies(user).length === 1 ? scopeCompanies(user)[0].id : "");
+      const locked = scopeCompanies(user).length === 1;
+      const companyField = locked
+        ? `<div class="readonly-value">${esc(companyPath(selected))}</div><input type="hidden" name="companyId" value="${esc(selected)}" />`
+        : `<select name="companyId">${companyOptions(selected, user)}</select>`;
+      openModal(`
+        <header>
+          <strong>${project ? "编辑项目" : "新建项目"}</strong>
+          <p>${project ? "项目编号创建后不可修改。" : "保存后会按项目编号生成对应算量单。"}</p>
+        </header>
+        <form class="body" id="project-form">
+          <div class="alert error form-error hidden" id="form-error"></div>
+          <div class="section-label">项目信息</div>
+          <div class="form-grid">
+            <label class="field"><span class="label">项目编号 <span class="req">*</span></span>
+              <input name="code" value="${esc(project?.code || "WJ-202611-030")}" ${project ? "readonly" : ""} />
+              <div class="hint">${project ? "创建后不可修改。" : "系统自动生成，可手动修改。"}</div>
+            </label>
+            <label class="field"><span class="label">项目名称 <span class="req">*</span></span>
+              <input name="name" value="${esc(project?.name || "")}" placeholder="请输入项目名称" />
+            </label>
+          </div>
+          <div class="section-label">归属</div>
+          <label class="field"><span class="label">所属公司 <span class="req">*</span></span>
+            ${companyField}
+            <div class="hint">${locked ? "当前账号只能把项目挂在本公司。" : "只能选择当前数据范围内的公司。"}</div>
+          </label>
+          <label class="field"><span class="label">项目地址（选填）</span>
+            <input name="address" value="${esc(project?.address || "")}" placeholder="请输入项目地址" />
+          </label>
+        </form>
+        <footer>
+          <button class="btn" data-action="close-modal" type="button">取消</button>
+          <button class="btn primary" data-action="project-save" data-id="${project?.id || ""}" type="button">${project ? "保存" : "创建"}</button>
+        </footer>
+      `);
+    }
+
+    function showFormError(text) {
+      const node = $("form-error");
+      node.textContent = text;
+      node.classList.remove("hidden");
+    }
+
+    function setNotice(text, kind) {
+      state.notice = text ? { text, kind } : "";
+    }
+
+    function refresh() {
+      renderChrome();
+      renderMain();
+    }
+
+    document.body.addEventListener("click", (event) => {
+      const boundary = event.target.closest("[data-stop]");
+      const el = event.target.closest("[data-action]");
+      if (!el || (boundary && !boundary.contains(el))) return;
+      const action = el.dataset.action;
+      if (action === "page") {
+        state.page = el.dataset.page;
+        setNotice("");
+        refresh();
+      } else if (action === "dismiss") {
+        setNotice("");
+        refresh();
+      } else if (action === "org-search") {
+        state.orgKeyword = $("org-keyword").value;
+        refresh();
+      } else if (action === "org-reset") {
+        state.orgKeyword = "";
+        refresh();
+      } else if (action === "basic-save") {
+        saveBasic();
+      } else if (action === "org-select") {
+        state.orgSelected = el.dataset.id;
+        refresh();
+      } else if (action === "org-create") {
+        orgForm(null, { type: el.dataset.type || "branch", parentId: el.dataset.parent || "" });
+      } else if (action === "org-edit") {
+        orgForm(companyById(el.dataset.id));
+      } else if (action === "org-toggle") {
+        toggleCompany(el.dataset.id);
+      } else if (action === "submit-org") {
+        saveOrg();
+      } else if (action === "user-search") {
+        state.userKeyword = $("user-keyword").value;
+        refresh();
+      } else if (action === "user-reset") {
+        state.userKeyword = "";
+        refresh();
+      } else if (action === "user-create") {
+        userForm(null, el.dataset.company || "");
+      } else if (action === "user-edit") {
+        userForm(state.users.find((user) => user.id === el.dataset.id));
+      } else if (action === "user-save") {
+        saveUser(el.dataset.id);
+      } else if (action === "project-search") {
+        state.projectKeyword = $("project-keyword").value;
+        const company = $("project-company");
+        if (company) state.projectCompany = company.value;
+        refresh();
+      } else if (action === "project-reset") {
+        state.projectKeyword = "";
+        state.projectCompany = "all";
+        refresh();
+      } else if (action === "project-create") {
+        projectForm(null);
+      } else if (action === "project-edit") {
+        projectForm(state.projects.find((project) => project.id === el.dataset.id));
+      } else if (action === "project-detail") {
+        const project = state.projects.find((item) => item.id === el.dataset.id);
+        openModal(`
+          <header><strong>项目详情</strong></header>
+          <div class="body">
+            <p><strong>${esc(project.name)}</strong> <span class="code">${esc(project.code)}</span></p>
+            <p>所属公司：${project.companyId ? esc(companyLabel(project.companyId)) : "未分配"}</p>
+            <p>项目地址：${esc(project.address) || "-"}</p>
+            <p class="hint">产品库使用同一数据范围。算量单按这个项目的所属公司过滤。</p>
+          </div>
+          <footer><button class="btn primary" data-action="close-modal" type="button">关闭</button></footer>
+        `);
+      } else if (action === "project-save") {
+        saveProject(el.dataset.id);
+      } else if (action === "quantity-search") {
+        state.quantityKeyword = $("quantity-keyword").value;
+        const company = $("quantity-company");
+        if (company) state.quantityCompany = company.value;
+        refresh();
+      } else if (action === "quantity-reset") {
+        state.quantityKeyword = "";
+        state.quantityCompany = "all";
+        refresh();
+      } else if (action === "quantity-detail") {
+        const project = state.projects.find((item) => item.id === el.dataset.id);
+        const sheet = sheetFor(project);
+        openModal(`
+          <header><strong>算量单详情</strong></header>
+          <div class="body">
+            <p><strong>${esc(sheet.name)}</strong> <span class="code">${esc(sheet.code)}</span></p>
+            <p>对应项目：${esc(project.name)} <span class="code">${esc(project.code)}</span></p>
+            <p>所属公司：${project.companyId ? esc(companyLabel(project.companyId)) : "未分配"}</p>
+            <p class="hint">算量单通过项目编号归属项目，可见范围与该项目相同。</p>
+          </div>
+          <footer><button class="btn primary" data-action="close-modal" type="button">关闭</button></footer>
+        `);
+      } else if (action === "close-modal") {
+        closeModal();
+      }
+    });
+
+    document.body.addEventListener("change", (event) => {
+      if (event.target.name === "type") {
+        const parent = $("parent-field");
+        if (parent) parent.classList.toggle("hidden", event.target.value !== "project");
+      }
+      if (event.target.name === "role") {
+        const checked = [...document.querySelectorAll("[name=role]:checked")].some((node) => node.value === "project-ops");
+        $("company-field").classList.toggle("hidden", !checked);
+      }
+      if (event.target.id === "persona") {
+        state.personaId = event.target.value;
+        const user = currentUser();
+        if (isProjectOps(user)) {
+          state.page = "projects";
+          setNotice("当前身份是项目运营。项目和算量的数据范围：" + scopeText(user) + "。", "success");
+        } else {
+          state.page = "roles";
+          setNotice("");
+        }
+        refresh();
+      }
+      if (event.target.id === "project-company") state.projectCompany = event.target.value;
+      if (event.target.id === "quantity-company") state.quantityCompany = event.target.value;
+      if (event.target.id === "org-include") {
+        state.orgIncludeChildren = event.target.checked;
+        refresh();
+      }
+    });
+
+    document.body.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target.id === "org-keyword") {
+        state.orgKeyword = event.target.value;
+        refresh();
+      }
+      if (event.key === "Enter" && event.target.id === "org-member-keyword") {
+        state.orgMemberKeyword = event.target.value;
+        refresh();
+      }
+      if (event.key === "Enter" && event.target.id === "user-keyword") {
+        state.userKeyword = event.target.value;
+        refresh();
+      }
+      if (event.key === "Enter" && event.target.id === "project-keyword") {
+        state.projectKeyword = event.target.value;
+        refresh();
+      }
+      if (event.key === "Enter" && event.target.id === "quantity-keyword") {
+        state.quantityKeyword = event.target.value;
+        refresh();
+      }
+      if (event.key === "Escape") closeModal();
+    });
+
+    $("notes-btn").addEventListener("click", () => {
+      state.notes = !state.notes;
+      refresh();
+    });
+
+    function saveBasic() {
+      const form = $("basic-form");
+      const data = Object.fromEntries(new FormData(form).entries());
+      const name = data.name.trim();
+      const phone = data.phone.trim();
+      if (!name) return showFormError("请填写公司名称");
+      if (phone && !/^1\d{10}$/.test(phone)) return showFormError("请输入正确的联系电话");
+      Object.assign(state.tenant, {
+        name,
+        contact: data.contact.trim(),
+        phone,
+        address: data.address.trim(),
+        description: data.description.trim(),
+      });
+      setNotice("已保存。组织架构中的总公司名称同步为「" + name + "」。");
+      refresh();
+    }
+
+    function saveOrg() {
+      const form = document.querySelector("[data-action=org-save]");
+      const data = Object.fromEntries(new FormData(form).entries());
+      const name = data.name.trim();
+      if (!name) return showFormError("请填写公司名称");
+      if (data.type === "project" && !data.parentId) return showFormError("请选择上级分公司");
+      const id = form.dataset.id;
+      if (id) {
+        const company = state.companies.find((item) => item.id === id);
+        const children = state.companies.filter((item) => item.parentId === id);
+        if (data.type === "project" && children.length) return showFormError("该公司下还有项目公司，不能改为项目公司");
+        company.name = name;
+        company.type = data.type;
+        company.parentId = data.type === "project" ? data.parentId : null;
+        company.remark = data.remark.trim();
+      } else {
+        state.companies.push({
+          id: "c-" + Date.now(),
+          name,
+          type: data.type,
+          parentId: data.type === "project" ? data.parentId : null,
+          status: "active",
+          remark: data.remark.trim(),
+        });
+      }
+      closeModal();
+      setNotice("公司已保存");
+      refresh();
+    }
+
+    function toggleCompany(id) {
+      const company = companyById(id);
+      if (company.status === "active") {
+        const activeChildren = state.companies.filter((item) => item.parentId === id && item.status === "active");
+        if (activeChildren.length) {
+          setNotice("请先停用或调整「" + company.name + "」下仍在启用的项目公司。", "error");
+          refresh();
+          return;
+        }
+        company.status = "disabled";
+        setNotice("已停用「" + company.name + "」。新用户和新项目不能再选择它。");
+      } else {
+        company.status = "active";
+        setNotice("已启用「" + company.name + "」。");
+      }
+      refresh();
+    }
+
+    function saveUser(id) {
+      const form = $("user-form");
+      const data = Object.fromEntries(new FormData(form).entries());
+      const roles = [...form.querySelectorAll("[name=role]:checked")].map((node) => node.value);
+      const name = data.name.trim();
+      const email = data.email.trim();
+      if (!name) return showFormError("请填写姓名");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showFormError("请输入有效的邮箱地址");
+      const ops = roles.includes("project-ops");
+      if (ops && !data.companyId) return showFormError("项目运营必须选择所属公司");
+      const companyId = ops ? data.companyId : null;
+      if (id) {
+        const user = state.users.find((item) => item.id === id);
+        if (user.roles.includes("tenant-admin") && !roles.includes("tenant-admin")) {
+          const admins = state.users.filter((item) => item.id !== id && item.roles.includes("tenant-admin"));
+          if (!admins.length) return showFormError("至少保留一名租户管理员");
+        }
+        Object.assign(user, { name, email, roles, companyId });
+      } else {
+        state.users.push({ id: "u-" + Date.now(), name, email, roles, companyId, status: "active" });
+      }
+      closeModal();
+      setNotice("用户已保存");
+      refresh();
+    }
+
+    function saveProject(id) {
+      const form = $("project-form");
+      const data = Object.fromEntries(new FormData(form).entries());
+      const user = currentUser();
+      const select = form.querySelector("[name=companyId]");
+      const companyId = select?.disabled ? select.value : data.companyId;
+      const name = data.name.trim();
+      const code = data.code.trim();
+      if (!code) return showFormError("请填写项目编号");
+      if (!name) return showFormError("请填写项目名称");
+      if (!companyId) return showFormError("请选择所属公司");
+      const allowed = new Set(scopeCompanies(user).map((company) => company.id));
+      if (!allowed.has(companyId)) return showFormError("请选择数据范围内的公司");
+      if (state.projects.some((project) => project.code === code && project.id !== id)) {
+        return showFormError("项目编号已存在");
+      }
+      if (id) {
+        Object.assign(state.projects.find((project) => project.id === id), {
+          name,
+          address: data.address.trim(),
+          companyId,
+        });
+      } else {
+        state.projects.unshift({
+          id: "p-" + Date.now(),
+          code,
+          name,
+          address: data.address.trim(),
+          companyId,
+        });
+      }
+      closeModal();
+      setNotice(id ? "项目已保存" : "项目已保存，并生成对应算量单");
+      refresh();
+    }
+
+    refresh();
+  </script>
+</body>
+</html>

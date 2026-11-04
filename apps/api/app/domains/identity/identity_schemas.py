@@ -182,12 +182,16 @@ class UpdatePlatformUserRolesRequest(BaseModel):
 class CreateMembershipRequest(BaseModel):
     identity_user_id: str
     role_ids: list[str] = Field(default_factory=list)
+    headquarters: bool = False
+    organization_id: str | None = None
 
 
 class CreateTenantUserRequest(LoginIdentifiers):
     display_name: str | None = Field(default=None, max_length=128)
     password: str = Field(min_length=8, max_length=255)
     role_ids: list[str] = Field(default_factory=list)
+    headquarters: bool = False
+    organization_id: str | None = None
 
 
 class InviteExistingUserRequest(BaseModel):
@@ -196,6 +200,8 @@ class InviteExistingUserRequest(BaseModel):
         validation_alias=AliasChoices("account", "email"),
     )
     role_ids: list[str] = Field(default_factory=list)
+    headquarters: bool = False
+    organization_id: str | None = None
 
     @model_validator(mode="after")
     def validate_account(self):
@@ -243,6 +249,9 @@ class MemberInfo(BaseModel):
     status: str
     identity_status: str | None = None
     roles: list[str] = Field(default_factory=list)
+    headquarters: bool = False
+    organization_id: str | None = None
+    organization_name: str | None = None
     joined_at: datetime
     last_login_at: datetime | None = None
     mfa_enabled: bool = False
@@ -259,6 +268,8 @@ class UpdateMemberRolesRequest(BaseModel):
 class UpdateTenantMemberRequest(LoginIdentifiers):
     display_name: str | None = Field(default=None, max_length=128)
     role_ids: list[str]
+    headquarters: bool = False
+    organization_id: str | None = None
 
 
 class ResetMemberPasswordRequest(BaseModel):

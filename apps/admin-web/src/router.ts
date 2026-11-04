@@ -69,6 +69,16 @@ const router = createRouter({
           meta: { title: "我的会话" },
         },
         {
+          path: "settings/profile",
+          component: () => import("./views/tenant-admin/BasicInfo.vue"),
+          meta: { title: "基础信息", permission: "tenant:member:manage" },
+        },
+        {
+          path: "settings/organization",
+          component: () => import("./views/tenant-admin/OrganizationPage.vue"),
+          meta: { title: "组织架构", permission: "tenant:member:manage" },
+        },
+        {
           path: "permissions",
           component: () => import("./views/platform/PermissionCatalog.vue"),
           meta: { title: "权限目录", permission: "tenant:role:manage" },
