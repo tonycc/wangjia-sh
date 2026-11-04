@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.35.0 本地候选合同（组织架构与项目运营数据范围，未发布）
+
+新增租户基础信息 `GET/PATCH /api/v1/identity/tenants/{tenant_id}/profile`。新增组织 `GET/POST /api/v1/identity/tenants/{tenant_id}/organizations` 与 `PATCH /api/v1/identity/tenants/{tenant_id}/organizations/{organization_id}`。成员、邀请和项目的请求增加可选 `headquarters`、`organization_id`，响应增加 `headquarters`、`organization_id`、`organization_name`。不传这些字段时，非项目运营调用方的行为与以前相同；项目运营创建项目必须选择所属公司。系统角色代码 `ops-admin` 在服务端改为 `project-ops`，不改变既有路径的请求和响应结构。管理端已同步调用新契约；小程序当前消费的用户端接口未变。本版本尚未发布。
+
 ## 0.34.0 本地候选合同（供应商在库与使用分析，未发布）
 
 供应商资料增加 `stock_status`（`in_stock` 在库 / `not_in_stock` 未入库）和 `is_annual_standard`（是否年度标单位）。创建时这两个字段可选，不传则默认在库、不是年度标单位。新增 `GET /api/v1/supply/brand-parties/{party_id}/analysis`：按该供应商的型号统计项目选用次数和最新算量数量，并给出使用占比。旧请求仍可使用，响应只增加字段。本版本尚未发布。
