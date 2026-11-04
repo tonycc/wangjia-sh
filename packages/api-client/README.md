@@ -7,6 +7,12 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.36.0 本地候选合同（客服工单，未发布）
+
+新增登录用户自己的客服工单：`POST/GET /api/v1/support/tickets`、`GET /api/v1/support/tickets/{ticket_id}`、`POST /api/v1/support/tickets/{ticket_id}/messages`。创建请求为 `subject`（1–80 字）和 `body`（1–2000 字）。工单摘要包含 `id`、`subject`、`status`（`pending` 待回复 / `replied` 已回复 / `closed` 已关闭）、`submitter_user_id`、`submitter_display_name`、`roles`（提交时的 `{code, name}` 列表）、`created_at`、`updated_at`。详情在摘要上增加 `messages`：`id`、`author_kind`（`user` / `staff`）、`author_display_name`、`body`、`created_at`。补充消息的请求体只有 `body`；工单已关闭时再补充返回 409，错误体为 `{code, message}`。
+
+新增运营工单（需 `support:reply`，只返回当前租户）：`GET /api/v1/admin/support/tickets`（可选查询 `status`、`role_code`）、`GET /api/v1/admin/support/tickets/{ticket_id}`、`POST /api/v1/admin/support/tickets/{ticket_id}/replies`（请求体 `body`，成功后状态为 `replied`）、`POST /api/v1/admin/support/tickets/{ticket_id}/close`（状态变为 `closed`）。用户在 `replied` 工单上补充后，状态回到 `pending`。纯新增路径，旧接口的请求和响应不变。管理端已同步调用；小程序当前消费的用户端接口未变。本版本尚未发布。
+
 ## 0.35.0 本地候选合同（组织架构与项目运营数据范围，未发布）
 
 新增租户基础信息 `GET/PATCH /api/v1/identity/tenants/{tenant_id}/profile`。新增组织 `GET/POST /api/v1/identity/tenants/{tenant_id}/organizations` 与 `PATCH /api/v1/identity/tenants/{tenant_id}/organizations/{organization_id}`。成员、邀请和项目的请求增加可选 `headquarters`、`organization_id`，响应增加 `headquarters`、`organization_id`、`organization_name`。不传这些字段时，非项目运营调用方的行为与以前相同；项目运营创建项目必须选择所属公司。系统角色代码 `ops-admin` 在服务端改为 `project-ops`，不改变既有路径的请求和响应结构。管理端已同步调用新契约；小程序当前消费的用户端接口未变。本版本尚未发布。
