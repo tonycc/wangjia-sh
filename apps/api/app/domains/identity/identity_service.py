@@ -33,7 +33,14 @@ from app.domains.identity.models import (
     TenantMembership,
     TenantMembershipRole,
     TenantModuleAccess,
+    TenantSystemRoleOverride,
+    TenantSystemRoleOverridePermission,
     UserSession,
+)
+from app.domains.identity.role_grants import (
+    BRAND_PARTY_PERMISSIONS,
+    is_tenant_editable_system_role,
+    permission_codes_for_role,
 )
 
 _PROMOTION_BLACKLIST = {
@@ -326,6 +333,28 @@ class IdentityService:
         )
         if existing is not None:
             raise ValueError("MEMBERSHIP_EXISTS")
+        archived = self.db.scalar(
+            select(TenantMembership).where(
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.identity_user_id == identity_user_id,
+                TenantMembership.deleted_at.is_not(None),
+            )
+        )
+        if archived is not None:
+            archived.deleted_at = None
+            archived.status = "active"
+            archived.headquarters = False
+            archived.organization_id = None
+            self.db.flush()
+            return self.set_member_roles(
+                tenant_id,
+                identity_user_id,
+                role_ids,
+                allow_remove_last_admin=True,
+                headquarters=headquarters,
+                organization_id=organization_id,
+                organization_specified=organization_specified,
+            )
         membership = TenantMembership(
             id=str(uuid4()),
             tenant_id=tenant_id,
@@ -432,6 +461,104 @@ class IdentityService:
             raise ValueError("GLOBAL_IDENTITY_PASSWORD_RESET_DENIED")
 
         self._replace_password_and_revoke_sessions(user, password_hash)
+
+    def delete_tenant_member(self, tenant_id: str, member_id: str, *, actor_id: str) -> None:
+        if actor_id == member_id:
+            raise ValueError("CANNOT_DELETE_SELF")
+        membership = self.db.scalar(
+            select(TenantMembership).where(
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.identity_user_id == member_id,
+                TenantMembership.deleted_at.is_(None),
+            )
+        )
+        user = self.db.get(IdentityUser, member_id)
+        if membership is None or user is None or user.deleted_at is not None:
+            raise ValueError("Member not found")
+        if self._membership_is_last_tenant_admin(tenant_id, membership.id):
+            raise ValueError("LAST_TENANT_ADMIN_REQUIRED")
+
+        self._revoke_tenant_sessions(member_id, tenant_id, membership.id)
+        self.db.execute(
+            delete(TenantMembershipRole).where(
+                TenantMembershipRole.membership_id == membership.id
+            )
+        )
+        membership.status = "disabled"
+        membership.headquarters = False
+        membership.organization_id = None
+        membership.permission_version += 1
+        membership.deleted_at = datetime.now(UTC)
+        self.db.flush()
+
+    def _membership_is_last_tenant_admin(self, tenant_id: str, membership_id: str) -> bool:
+        has_admin = self.db.scalar(
+            select(TenantMembershipRole.id)
+            .join(Role, Role.id == TenantMembershipRole.role_id)
+            .where(
+                TenantMembershipRole.membership_id == membership_id,
+                TenantMembershipRole.deleted_at.is_(None),
+                Role.code == "tenant-admin",
+                Role.scope == "tenant",
+                Role.tenant_id.is_(None),
+                Role.is_system.is_(True),
+                Role.deleted_at.is_(None),
+            )
+            .limit(1)
+        )
+        if has_admin is None:
+            return False
+        other_admins = self.db.scalar(
+            select(func.count(TenantMembershipRole.id))
+            .join(Role, Role.id == TenantMembershipRole.role_id)
+            .where(
+                Role.code == "tenant-admin",
+                Role.scope == "tenant",
+                Role.tenant_id.is_(None),
+                Role.is_system.is_(True),
+                Role.deleted_at.is_(None),
+                TenantMembershipRole.deleted_at.is_(None),
+                TenantMembershipRole.membership_id != membership_id,
+                TenantMembershipRole.membership_id.in_(
+                    select(TenantMembership.id).where(
+                        TenantMembership.tenant_id == tenant_id,
+                        TenantMembership.status == "active",
+                        TenantMembership.deleted_at.is_(None),
+                    )
+                ),
+            )
+        )
+        return other_admins == 0
+
+    def _revoke_tenant_sessions(self, member_id: str, tenant_id: str, membership_id: str) -> None:
+        now = datetime.now(UTC)
+        session_ids = list(
+            self.db.scalars(
+                select(UserSession.id).where(
+                    UserSession.identity_user_id == member_id,
+                    UserSession.revoked_at.is_(None),
+                    or_(
+                        UserSession.tenant_id == tenant_id,
+                        UserSession.membership_id == membership_id,
+                    ),
+                )
+            ).all()
+        )
+        if not session_ids:
+            return
+        self.db.execute(
+            update(UserSession)
+            .where(UserSession.id.in_(session_ids))
+            .values(revoked_at=now, revoked_reason="membership_deleted")
+        )
+        self.db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.session_id.in_(session_ids),
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
 
     def update_tenant_member(
         self, tenant_id: str, member_id: str, *,
@@ -849,7 +976,7 @@ class IdentityService:
                 Role.deleted_at.is_(None),
             )
         ).all()
-        return [self._role_to_response(r) for r in roles]
+        return [self._role_to_response(r, tenant_id) for r in roles]
 
     def create_tenant_role(
         self,
@@ -911,7 +1038,17 @@ class IdentityService:
         if role is None or (role.tenant_id != tenant_id and not role.is_system):
             raise ValueError("Role not found")
         if role.is_system:
-            raise ValueError("SYSTEM_ROLE_IMMUTABLE")
+            if not is_tenant_editable_system_role(role):
+                raise ValueError("SYSTEM_ROLE_IMMUTABLE")
+            self._update_system_role_grant(
+                tenant_id,
+                role,
+                name,
+                description,
+                permissions,
+                description_provided,
+            )
+            return self._role_to_response(role, tenant_id)
         if role.tenant_id != tenant_id:
             raise ValueError("Role not found")
 
@@ -933,7 +1070,69 @@ class IdentityService:
             self._bump_membership_versions_for_role(role_id)
 
         self.db.flush()
-        return self._role_to_response(role)
+        return self._role_to_response(role, tenant_id)
+
+    def _update_system_role_grant(
+        self,
+        tenant_id: str,
+        role: Role,
+        name: str | None,
+        description: str | None,
+        permissions: list[str] | None,
+        description_provided: bool,
+    ) -> None:
+        if name is not None and name != role.name:
+            raise ValueError("SYSTEM_ROLE_IMMUTABLE")
+        if (description_provided or description is not None) and description != role.description:
+            raise ValueError("SYSTEM_ROLE_IMMUTABLE")
+        if permissions is None:
+            return
+
+        resolved_permissions = self._resolve_system_role_permissions(role, permissions)
+        override = self.db.scalar(
+            select(TenantSystemRoleOverride).where(
+                TenantSystemRoleOverride.tenant_id == tenant_id,
+                TenantSystemRoleOverride.role_id == role.id,
+                TenantSystemRoleOverride.deleted_at.is_(None),
+            )
+        )
+        if override is None:
+            override = TenantSystemRoleOverride(
+                id=str(uuid4()),
+                tenant_id=tenant_id,
+                role_id=role.id,
+            )
+            self.db.add(override)
+            self.db.flush()
+        else:
+            self.db.execute(
+                delete(TenantSystemRoleOverridePermission).where(
+                    TenantSystemRoleOverridePermission.override_id == override.id
+                )
+            )
+            override.version += 1
+
+        for perm in resolved_permissions:
+            self.db.add(
+                TenantSystemRoleOverridePermission(
+                    id=str(uuid4()),
+                    override_id=override.id,
+                    permission_id=perm.id,
+                )
+            )
+        self._bump_tenant_membership_versions_for_role(tenant_id, role.id)
+        self.db.flush()
+
+    def _resolve_system_role_permissions(
+        self,
+        role: Role,
+        permissions: list[str],
+    ) -> list[Permission]:
+        if role.code == "brand-party" and set(permissions) != BRAND_PARTY_PERMISSIONS:
+            if len(permissions) != len(set(permissions)):
+                raise ValueError("INVALID_PERMISSIONS: duplicate permission code")
+            raise ValueError("SYSTEM_ROLE_PERMISSION_LOCKED")
+        return self._resolve_assignable_permissions(permissions)
 
     def delete_tenant_role(self, tenant_id: str, role_id: str) -> None:
         role = self.db.scalar(
@@ -1386,24 +1585,7 @@ class IdentityService:
             mfa_enabled=user.mfa_enabled,
         )
 
-    def _role_to_response(self, role: Role) -> RoleResponse:
-        rps = self.db.scalars(
-            select(RolePermission).where(
-                RolePermission.role_id == role.id,
-                RolePermission.deleted_at.is_(None),
-            )
-        ).all()
-        perm_ids = [rp.permission_id for rp in rps]
-        perms = (
-            self.db.scalars(
-                select(Permission).where(
-                    Permission.id.in_(perm_ids),
-                    Permission.deleted_at.is_(None),
-                )
-            ).all()
-            if perm_ids
-            else []
-        )
+    def _role_to_response(self, role: Role, tenant_id: str | None = None) -> RoleResponse:
         return RoleResponse(
             id=role.id,
             code=role.code,
@@ -1412,7 +1594,7 @@ class IdentityService:
             is_system=role.is_system,
             tenant_id=role.tenant_id,
             description=role.description,
-            permissions=[p.code for p in perms],
+            permissions=permission_codes_for_role(self.db, role, tenant_id),
         )
 
     def _bump_tenant_permission_versions(self, tenant_id: str) -> None:
@@ -1424,6 +1606,24 @@ class IdentityService:
             )
             .values(permission_version=TenantMembership.permission_version + 1)
         )
+
+    def _bump_tenant_membership_versions_for_role(self, tenant_id: str, role_id: str) -> None:
+        member_ids = self.db.scalars(
+            select(TenantMembershipRole.membership_id)
+            .join(TenantMembership, TenantMembership.id == TenantMembershipRole.membership_id)
+            .where(
+                TenantMembershipRole.role_id == role_id,
+                TenantMembershipRole.deleted_at.is_(None),
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.deleted_at.is_(None),
+            )
+        ).all()
+        if member_ids:
+            self.db.execute(
+                update(TenantMembership)
+                .where(TenantMembership.id.in_(member_ids))
+                .values(permission_version=TenantMembership.permission_version + 1)
+            )
 
     def _bump_membership_versions_for_role(self, role_id: str) -> None:
         member_ids = self.db.scalars(

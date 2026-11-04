@@ -1,10 +1,11 @@
-import ElementPlus from "element-plus";
+import ElementPlus, { ElMessageBox } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import UserManagement from "./UserManagement.vue";
 
 const api = vi.hoisted(() => ({
   createTenantUser: vi.fn(),
+  deleteTenantMember: vi.fn(),
   inviteExistingUser: vi.fn(),
   listTenantMembers: vi.fn(),
   listTenantRoles: vi.fn(),
@@ -15,6 +16,7 @@ const api = vi.hoisted(() => ({
 vi.mock("../../stores/identity", () => ({
   useIdentityStore: () => ({
     tenantId: "tenant-1",
+    identityUserId: "user-1",
     hasPermission: () => true,
   }),
 }));
@@ -44,6 +46,7 @@ describe("UserManagement", () => {
     api.inviteExistingUser.mockReset();
     api.listTenantMembers.mockReset();
     api.listTenantRoles.mockReset();
+    api.deleteTenantMember.mockReset();
     api.resetTenantMemberPassword.mockReset();
     api.updateTenantMember.mockReset();
     api.updateTenantMember.mockResolvedValue(undefined);
@@ -295,5 +298,52 @@ describe("UserManagement", () => {
     expect(cells[3].text()).toBe("已停用");
     expect(cells[4].text()).toBe("角色一、角色二、角色三");
     expect(cells[4].find(".role-summary").attributes("title")).toBe("角色一、角色二、角色三");
+  });
+
+  it("removes another member after confirmation and keeps the current account", async () => {
+    api.listTenantMembers.mockResolvedValue({
+      members: [
+        {
+          membership_id: "membership-1",
+          identity_user_id: "user-1",
+          phone: null,
+          display_name: "张三",
+          email: "zhangsan@example.com",
+          status: "active",
+          identity_status: "active",
+          roles: ["tenant-admin"],
+          joined_at: "2026-08-06T10:00:00Z",
+          last_login_at: null,
+          mfa_enabled: false,
+        },
+        {
+          membership_id: "membership-2",
+          identity_user_id: "user-2",
+          phone: null,
+          display_name: "李四",
+          email: "lisi@example.com",
+          status: "active",
+          identity_status: "active",
+          roles: [],
+          joined_at: "2026-08-06T11:00:00Z",
+          last_login_at: null,
+          mfa_enabled: false,
+        },
+      ],
+    });
+    api.deleteTenantMember.mockResolvedValue(undefined);
+    const confirmSpy = vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const deleteButtons = wrapper.findAll("[data-action='delete-user']");
+    expect(deleteButtons).toHaveLength(1);
+    await deleteButtons[0].trigger("click");
+    await flushPromises();
+
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(api.deleteTenantMember).toHaveBeenCalledWith("tenant-1", "user-2");
+    expect(wrapper.text()).toContain("已将「李四」移出当前租户");
+    confirmSpy.mockRestore();
   });
 });

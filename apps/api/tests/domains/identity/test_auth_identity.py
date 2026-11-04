@@ -48,11 +48,14 @@ from app.domains.identity.identity_service import IdentityService
 from app.domains.identity.jwt_utils import decode_access_token, encode_access_token
 from app.domains.identity.models import (
     IdentityUser,
+    Permission,
     PlatformUserRole,
     RefreshToken,
     Role,
+    RolePermission,
     Tenant,
     TenantMembership,
+    TenantMembershipRole,
     TenantModuleAccess,
     UserSession,
 )
@@ -98,6 +101,21 @@ def _make_membership(
     db_session.add(m)
     db_session.flush()
     return m
+
+
+def _template_permission_codes(db_session: Session, role_code: str) -> set[str]:
+    return set(
+        db_session.scalars(
+            select(Permission.code)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .join(Role, Role.id == RolePermission.role_id)
+            .where(
+                Role.code == role_code,
+                Role.tenant_id.is_(None),
+                RolePermission.deleted_at.is_(None),
+            )
+        ).all()
+    )
 
 
 def _make_tenant(
@@ -1056,6 +1074,139 @@ class TestTenantRoles:
                 permissions=None,
             )
 
+    def test_project_ops_permission_override_stays_in_tenant(
+        self,
+        identity_service: IdentityService,
+        auth_service: AuthService,
+        db_session: Session,
+        test_user: IdentityUser,
+    ):
+        project_ops = db_session.scalar(
+            select(Role).where(Role.code == "project-ops", Role.tenant_id.is_(None))
+        )
+        template_before = _template_permission_codes(db_session, "project-ops")
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID,
+            test_user.id,
+            [project_ops.id],
+            headquarters=True,
+            organization_specified=True,
+        )
+        membership = db_session.scalar(
+            select(TenantMembership).where(
+                TenantMembership.identity_user_id == test_user.id,
+                TenantMembership.tenant_id == DEFAULT_TENANT_ID,
+            )
+        )
+        other_tenant = _make_tenant(db_session, "other-tenant")
+        other_user = _make_user(db_session, email="other@example.com")
+        other_membership = _make_membership(db_session, other_user.id, other_tenant.id)
+        identity_service.set_member_roles(
+            other_tenant.id,
+            other_user.id,
+            [project_ops.id],
+            headquarters=True,
+            organization_specified=True,
+        )
+        db_session.refresh(membership)
+        db_session.refresh(other_membership)
+        version_before = membership.permission_version
+        other_version = other_membership.permission_version
+
+        updated = identity_service.update_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            role_id=project_ops.id,
+            name=None,
+            description=None,
+            permissions=["project:read"],
+        )
+        db_session.commit()
+
+        assert updated.permissions == ["project:read"]
+        assert _template_permission_codes(db_session, "project-ops") == template_before
+        default_roles = identity_service.list_tenant_roles(DEFAULT_TENANT_ID)
+        assert next(role.permissions for role in default_roles if role.code == "project-ops") == [
+            "project:read"
+        ]
+        other_roles = identity_service.list_tenant_roles(other_tenant.id)
+        assert set(
+            next(role.permissions for role in other_roles if role.code == "project-ops")
+        ) == template_before
+        db_session.refresh(membership)
+        db_session.refresh(other_membership)
+        assert membership.permission_version > version_before
+        assert other_membership.permission_version == other_version
+        _roles, permissions = auth_service._resolve_permissions(
+            test_user.id, DEFAULT_TENANT_ID, membership.id
+        )
+        assert permissions == ["project:read"]
+        _other_roles, other_permissions = auth_service._resolve_permissions(
+            other_user.id, other_tenant.id, other_membership.id
+        )
+        assert set(other_permissions) == template_before
+
+        replaced = identity_service.update_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            role_id=project_ops.id,
+            name=None,
+            description=None,
+            permissions=[],
+        )
+        assert replaced.permissions == []
+
+        with pytest.raises(ValueError, match="PERMISSION_PROMOTION_DENIED"):
+            identity_service.update_tenant_role(
+                tenant_id=DEFAULT_TENANT_ID,
+                role_id=project_ops.id,
+                name=None,
+                description=None,
+                permissions=["tenant:role:manage"],
+            )
+        with pytest.raises(ValueError, match="SYSTEM_ROLE_IMMUTABLE"):
+            identity_service.update_tenant_role(
+                tenant_id=DEFAULT_TENANT_ID,
+                role_id=project_ops.id,
+                name="改名",
+                description=None,
+                permissions=["project:read"],
+            )
+
+    def test_brand_party_permissions_stay_locked(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        supplier = db_session.scalar(
+            select(Role).where(Role.code == "brand-party", Role.tenant_id.is_(None))
+        )
+        template_before = _template_permission_codes(db_session, "brand-party")
+
+        kept = identity_service.update_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            role_id=supplier.id,
+            name=supplier.name,
+            description=supplier.description,
+            permissions=["material:own:write", "material:read"],
+            description_provided=True,
+        )
+        assert set(kept.permissions) == {"material:read", "material:own:write"}
+        assert _template_permission_codes(db_session, "brand-party") == template_before
+
+        for permissions in (
+            ["material:read"],
+            ["material:read", "material:own:write", "material:write"],
+            ["material:read", "material:own:write", "project:read"],
+        ):
+            with pytest.raises(ValueError, match="SYSTEM_ROLE_PERMISSION_LOCKED"):
+                identity_service.update_tenant_role(
+                    tenant_id=DEFAULT_TENANT_ID,
+                    role_id=supplier.id,
+                    name=None,
+                    description=None,
+                    permissions=permissions,
+                )
+
+        with pytest.raises(ValueError, match="SYSTEM_ROLE_IMMUTABLE"):
+            identity_service.delete_tenant_role(DEFAULT_TENANT_ID, supplier.id)
+
     def test_delete_tenant_role(
         self, identity_service: IdentityService, db_session: Session,
     ):
@@ -1134,6 +1285,81 @@ class TestTenantRoles:
 # ===================================================================
 # IdentityService – Module Access
 # ===================================================================
+
+
+class TestDeleteTenantMember:
+    def test_delete_removes_member_and_revokes_tenant_session(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        user = _make_user(db_session, email="departing@example.com")
+        membership = _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=user.id,
+            tenant_id=DEFAULT_TENANT_ID,
+            membership_id=membership.id,
+            client_id="supply-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+        db_session.add(session)
+        db_session.flush()
+        refresh = RefreshToken(
+            id=str(uuid4()),
+            session_id=session.id,
+            token_hash="departing-refresh",
+            expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+        db_session.add(refresh)
+        db_session.commit()
+
+        identity_service.delete_tenant_member(
+            DEFAULT_TENANT_ID, user.id, actor_id="someone-else"
+        )
+        db_session.commit()
+
+        db_session.refresh(membership)
+        db_session.refresh(session)
+        db_session.refresh(refresh)
+        assert membership.deleted_at is not None
+        assert membership.status == "disabled"
+        assert session.revoked_at is not None
+        assert refresh.revoked_at is not None
+        assert user.id not in {
+            item.identity_user_id
+            for item in identity_service.list_tenant_members(DEFAULT_TENANT_ID)
+        }
+        assert db_session.scalar(
+            select(TenantMembershipRole.id).where(
+                TenantMembershipRole.membership_id == membership.id
+            )
+        ) is None
+
+        restored = identity_service.create_membership(DEFAULT_TENANT_ID, user.id, [])
+        assert restored.membership_id == membership.id
+        assert restored.status == "active"
+
+    def test_cannot_delete_self_or_last_tenant_admin(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        admin_role = db_session.scalar(select(Role).where(Role.code == "tenant-admin"))
+        identity_service.set_member_roles(DEFAULT_TENANT_ID, test_user.id, [admin_role.id])
+
+        with pytest.raises(ValueError, match="CANNOT_DELETE_SELF"):
+            identity_service.delete_tenant_member(
+                DEFAULT_TENANT_ID, test_user.id, actor_id=test_user.id
+            )
+        with pytest.raises(ValueError, match="LAST_TENANT_ADMIN_REQUIRED"):
+            identity_service.delete_tenant_member(
+                DEFAULT_TENANT_ID, test_user.id, actor_id="someone-else"
+            )
+        assert db_session.get(TenantMembership, db_session.scalar(
+            select(TenantMembership.id).where(
+                TenantMembership.identity_user_id == test_user.id,
+                TenantMembership.tenant_id == DEFAULT_TENANT_ID,
+            )
+        )).deleted_at is None
 
 
 class TestModuleAccess:

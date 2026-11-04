@@ -7,6 +7,12 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.37.0 本地候选合同（租户角色权限覆盖与移出成员，未发布）
+
+既有 `PATCH /api/v1/identity/tenants/{tenant_id}/roles/{role_id}` 对预设角色 `project-ops` 与 `brand-party` 改为写入本租户权限覆盖，不修改全局 `role_permissions` 模板。该租户未保存覆盖时，成员仍使用全局模板。`platform-admin` 与 `tenant-admin`，以及修改任意系统角色的名称或描述，仍返回 `403 SYSTEM_ROLE_IMMUTABLE`。供应商覆盖必须正好是 `material:read` 与 `material:own:write`，否则返回 `403 SYSTEM_ROLE_PERMISSION_LOCKED`。请求和响应结构不变。
+
+新增 `DELETE /api/v1/identity/tenants/{tenant_id}/memberships/{member_id}`（需 `tenant:member:manage`）。成功返回 204，把成员移出当前租户并撤销该成员在本租户的会话；统一身份保留，之后可以重新邀请。删除当前登录账号返回 `409 CANNOT_DELETE_SELF`；移出后不再有租户管理员时返回 `409 LAST_TENANT_ADMIN_REQUIRED`。管理端已同步调用；小程序当前消费的用户端接口未变。本版本尚未发布。
+
 ## 0.36.0 本地候选合同（客服工单，未发布）
 
 新增登录用户自己的客服工单：`POST/GET /api/v1/support/tickets`、`GET /api/v1/support/tickets/{ticket_id}`、`POST /api/v1/support/tickets/{ticket_id}/messages`。创建请求为 `subject`（1–80 字）和 `body`（1–2000 字）。工单摘要包含 `id`、`subject`、`status`（`pending` 待回复 / `replied` 已回复 / `closed` 已关闭）、`submitter_user_id`、`submitter_display_name`、`roles`（提交时的 `{code, name}` 列表）、`created_at`、`updated_at`。详情在摘要上增加 `messages`：`id`、`author_kind`（`user` / `staff`）、`author_display_name`、`body`、`created_at`。补充消息的请求体只有 `body`；工单已关闭时再补充返回 409，错误体为 `{code, message}`。

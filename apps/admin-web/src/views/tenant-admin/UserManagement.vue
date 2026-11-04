@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
+import { ElMessageBox } from "element-plus";
 import { useIdentityStore } from "../../stores/identity";
 import {
   createTenantUser,
+  deleteTenantMember,
   inviteExistingUser,
   getErrorMessage,
   listTenantMembers,
@@ -361,6 +363,40 @@ async function submitPasswordReset() {
   }
 }
 
+function memberLabel(member: MemberInfo) {
+  return member.display_name || member.email || member.phone || "该用户";
+}
+
+function formatDeleteError(error: unknown) {
+  const message = getErrorMessage(error, "删除用户失败");
+  if (message.includes("LAST_TENANT_ADMIN_REQUIRED")) return "至少保留一名租户管理员。";
+  if (message.includes("CANNOT_DELETE_SELF") || message.includes("不能删除当前登录账号")) {
+    return "不能删除当前登录账号。";
+  }
+  return message;
+}
+
+async function deleteMember(member: MemberInfo) {
+  const tenantId = identity.tenantId;
+  if (!tenantId || member.identity_user_id === identity.identityUserId) return;
+  try {
+    await ElMessageBox.confirm(
+      `确定将「${memberLabel(member)}」移出当前租户吗？该用户会立即退出登录。账号仍可被重新邀请。`,
+      "删除用户",
+      { confirmButtonText: "删除", cancelButtonText: "取消", type: "warning" },
+    );
+  } catch {
+    return;
+  }
+  try {
+    await deleteTenantMember(tenantId, member.identity_user_id);
+    await load();
+    successMsg.value = `已将「${memberLabel(member)}」移出当前租户`;
+  } catch (error) {
+    errorMsg.value = formatDeleteError(error);
+  }
+}
+
 onMounted(load);
 </script>
 
@@ -504,7 +540,7 @@ onMounted(load);
         <el-table-column label="加入时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.joined_at) }}</template>
         </el-table-column>
-        <el-table-column v-if="canManageRoles" label="操作" width="180" fixed="right">
+        <el-table-column v-if="canManageRoles" label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button
               link
@@ -523,6 +559,16 @@ onMounted(load);
               @click="openPasswordReset(row)"
             >
               重置密码
+            </el-button>
+            <el-button
+              v-if="row.identity_user_id !== identity.identityUserId"
+              link
+              type="danger"
+              size="small"
+              data-action="delete-user"
+              @click="deleteMember(row)"
+            >
+              删除
             </el-button>
           </template>
         </el-table-column>

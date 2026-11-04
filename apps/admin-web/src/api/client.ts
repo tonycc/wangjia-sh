@@ -533,6 +533,13 @@ export function updateTenantMember(
   });
 }
 
+export function deleteTenantMember(tenantId: string, memberId: string): Promise<void> {
+  return apiRequest<void>({
+    method: "DELETE",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/memberships/${encodeURIComponent(memberId)}`,
+  });
+}
+
 export function resetTenantMemberPassword(
   tenantId: string, memberId: string, newPassword: string,
 ): Promise<void> {

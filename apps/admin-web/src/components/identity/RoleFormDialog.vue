@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import PermissionPicker from "./PermissionPicker.vue";
 import type { PermissionInfo } from "../../api/client";
 
@@ -12,6 +12,9 @@ const props = defineProps<{
   availablePermissions: PermissionInfo[];
   submitting: boolean;
   formError: string;
+  profileLocked?: boolean;
+  lockedPermissions?: string[];
+  permissionNote?: string;
 }>();
 
 const emit = defineEmits<{
@@ -26,6 +29,10 @@ const formName = ref("");
 const formDescription = ref("");
 const formPermissions = ref<string[]>([]);
 const nameError = ref("");
+const dialogTitle = computed(() => {
+  if (props.profileLocked) return "编辑权限";
+  return props.isEdit ? "编辑角色" : "新建角色";
+});
 
 watch(
   () => props.visible,
@@ -80,8 +87,8 @@ function handleVisibleChange(value: boolean) {
 <template>
   <el-dialog
     :model-value="visible"
-    :title="isEdit ? '编辑角色' : '新建角色'"
-    :width="isEdit ? '520px' : '720px'"
+    :title="dialogTitle"
+    :width="isEdit && !profileLocked ? '520px' : '720px'"
     :close-on-click-modal="!submitting"
     :close-on-press-escape="!submitting"
     @update:model-value="handleVisibleChange"
@@ -100,10 +107,13 @@ function handleVisibleChange(value: boolean) {
           v-model="formName"
           placeholder="如：材料管理员"
           maxlength="128"
+          :disabled="profileLocked"
           @input="clearNameError"
         />
         <div class="field-hint">
-          角色 Code 将由系统根据名称自动生成，创建后保持不变。
+          {{ profileLocked
+            ? "系统角色的名称和描述不能修改。权限调整只影响本租户。"
+            : "角色 Code 将由系统根据名称自动生成，创建后保持不变。" }}
         </div>
         <div v-if="nameError" class="field-error" role="alert">{{ nameError }}</div>
       </el-form-item>
@@ -113,13 +123,16 @@ function handleVisibleChange(value: boolean) {
           type="textarea"
           :rows="2"
           placeholder="简要说明该角色的职责"
+          :disabled="profileLocked"
           @input="clearFormError"
         />
       </el-form-item>
       <el-form-item label="权限点">
+        <div v-if="permissionNote" class="field-hint permission-note">{{ permissionNote }}</div>
         <PermissionPicker
           :model-value="formPermissions"
           :permissions="availablePermissions"
+          :locked-codes="lockedPermissions"
           @update:model-value="updatePermissions"
         />
       </el-form-item>
@@ -139,6 +152,11 @@ function handleVisibleChange(value: boolean) {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
   line-height: 1.4;
+}
+
+.permission-note {
+  margin-top: 0;
+  margin-bottom: 8px;
 }
 
 .field-error {

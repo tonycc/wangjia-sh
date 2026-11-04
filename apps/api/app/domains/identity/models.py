@@ -196,6 +196,46 @@ class RolePermission(PlatformBase):
     __table_args__ = (UniqueConstraint("role_id", "permission_id", name="uq_role_permission"),)
 
 
+class TenantSystemRoleOverride(PlatformBase):
+    """本租户对可编辑系统角色的权限覆盖。没有这一行时沿用全局模板。"""
+
+    __tablename__ = "tenant_system_role_overrides"
+
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
+    role_id: Mapped[str] = mapped_column(String(36), ForeignKey("roles.id"), nullable=False)
+
+    __table_args__ = (
+        Index(
+            "uq_tenant_system_role_override",
+            "tenant_id",
+            "role_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
+        Index("ix_tenant_system_role_override_tenant", "tenant_id"),
+    )
+
+
+class TenantSystemRoleOverridePermission(PlatformBase):
+    __tablename__ = "tenant_system_role_override_permissions"
+
+    override_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenant_system_role_overrides.id"), nullable=False
+    )
+    permission_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("permissions.id"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "override_id",
+            "permission_id",
+            name="uq_tenant_system_role_override_permission",
+        ),
+    )
+
+
 class TenantMembershipRole(PlatformBase):
     __tablename__ = "tenant_membership_roles"
 
