@@ -432,10 +432,12 @@ API 全量 pytest 会按稳定 node ID 分成四个并行 shard，每个 shard �
 shard 任一失败都会阻止发布。API 与 Admin Web 生产镜像由独立 job 并行构建；Model Derivation
 先推送按 Blender 版本打标的 `wangjia-sh-blender-runtime`，再构建薄的
 `wangjia-sh-model-derivation:<git-sha>`（`COPY --from` Blender）。Blender 验收与 model 镜像
-构建只在 `apps/api/app/**`、后端依赖或 `infra/model-derivation/**` 变化时执行；模型路径未变
-时跳过 model 构建，部署以 `MODEL_DERIVATION_REUSE=1` 保留既有不可变 model 标签。普通测试、
-迁移辅助脚本和文档变化不会使 Blender 验收层失效。仅测试文件变化仍会执行 API 验证，但不会
-构建或部署生产镜像。
+只在派生 Worker 实际执行的路径变化时构建：设计资产域、`identity/base.py`、派生 Worker
+入口、其直接依赖的配置/存储/数据库会话，以及后端依赖或 `infra/model-derivation/**`。
+身份、物料、项目等其余应用改动不重新拉取含 Blender 的模型镜像，部署以
+`MODEL_DERIVATION_REUSE=1` 保留既有不可变 model 标签。手工运行本工作流时同样复用，
+除非勾选「重新构建并拉取模型派生镜像」。普通测试、迁移辅助脚本和文档变化不会使
+Blender 验收层失效。仅测试文件变化仍会执行 API 验证，但不会构建或部署生产镜像。
 
 成功标准：服务器没有执行 `git pull`；新 API/Admin Git SHA 镜像（以及本次重建时的 model SHA）
 通过 migration 和 smoke 后才写入 `.release.env`。

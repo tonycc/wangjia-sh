@@ -53,6 +53,21 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "production:\n              - 'apps/api/**'" not in source
     assert "- 'apps/api/app/**'" in source
     assert "- 'apps/api/scripts/**'" in source
+    assert "inputs.rebuild_model" in source
+    model_paths = source.split("            model:\n", 1)[1].split("\n  verify-api:", 1)[0]
+    assert "apps/api/app/**" not in model_paths
+    for path in (
+        "apps/api/app/domains/design_assets/**",
+        "apps/api/app/domains/identity/base.py",
+        "apps/api/app/workers/celery_app.py",
+        "apps/api/app/workers/design_asset_tasks.py",
+        "apps/api/app/core/config.py",
+        "apps/api/app/core/storage.py",
+        "apps/api/app/db/base.py",
+        "apps/api/app/db/session.py",
+        "infra/model-derivation/**",
+    ):
+        assert f"- '{path}'" in model_paths
 
 
 def test_contract_migration_workflow_is_manual_backed_up_and_release_bound() -> None:

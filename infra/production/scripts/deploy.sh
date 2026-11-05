@@ -145,7 +145,13 @@ if ! grep -qxF "MODEL_DERIVATION_IMAGE=$MODEL_IMAGE" "$CANDIDATE"; then
 fi
 compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$COMPOSE_FILE" \
   --env-file "$ENV_FILE" --env-file "$CANDIDATE")
-"${compose[@]}" pull --policy missing --quiet api admin-web model-derivation-worker
+# 分开拉取并保留进度。模型镜像含 Blender 层，和 API 绑在同一次 quiet pull 里时，
+# 层下载卡住会把整个发布拖到 SSH 超时，日志里也看不出停在哪一层。
+echo "Model derivation image: $MODEL_IMAGE"
+for service in api admin-web model-derivation-worker; do
+  echo "Pulling $service"
+  "${compose[@]}" pull --policy missing "$service"
+done
 "${compose[@]}" run --rm --no-deps --entrypoint /opt/blender/blender \
   model-derivation-worker --version
 "${compose[@]}" up -d postgres redis minio

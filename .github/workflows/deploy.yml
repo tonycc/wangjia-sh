@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      rebuild_model:
+        description: 重新构建并拉取模型派生镜像（含 Blender，服务器拉取可能很慢）
+        type: boolean
+        default: false
 
 env:
   REGISTRY: ghcr.io
@@ -19,7 +24,7 @@ jobs:
       api: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api == 'true' }}
       admin: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.admin == 'true' }}
       contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' }}
-      model: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.model == 'true' }}
+      model: ${{ (github.event_name == 'workflow_dispatch' && inputs.rebuild_model) || steps.filter.outputs.model == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - name: Detect production deployment changes
@@ -60,7 +65,17 @@ jobs:
               - 'package.json'
               - 'package-lock.json'
             model:
-              - 'apps/api/app/**'
+              # 只覆盖派生 Worker 实际执行的代码。其余 apps/api/app 改动复用已有镜像，
+              # 避免生产机为身份、物料等发布重新拉取含 Blender 的模型层。
+              - 'apps/api/app/domains/design_assets/**'
+              - 'apps/api/app/domains/identity/base.py'
+              - 'apps/api/app/workers/celery_app.py'
+              - 'apps/api/app/workers/design_asset_tasks.py'
+              - 'apps/api/app/core/config.py'
+              - 'apps/api/app/core/logging.py'
+              - 'apps/api/app/core/storage.py'
+              - 'apps/api/app/db/base.py'
+              - 'apps/api/app/db/session.py'
               - 'apps/api/pyproject.toml'
               - 'apps/api/uv.lock'
               - 'infra/model-derivation/**'

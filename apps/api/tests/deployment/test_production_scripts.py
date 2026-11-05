@@ -153,10 +153,9 @@ def test_release_scripts_define_atomic_switch_and_safe_deployment_user() -> None
     assert ".env.production" in deploy_source
     assert ".release.env" in deploy_source
     assert "run --rm migration" in deploy_source
-    assert (
-        '"${compose[@]}" pull --policy missing --quiet api admin-web model-derivation-worker'
-        in deploy_source
-    )
+    assert 'for service in api admin-web model-derivation-worker' in deploy_source
+    assert '"${compose[@]}" pull --policy missing "$service"' in deploy_source
+    assert "--quiet" not in deploy_source
     assert "--entrypoint /opt/blender/blender" in deploy_source
     assert "model-derivation-worker --version" in deploy_source
     assert '"MODEL_DERIVATION_ENABLED=true"' in deploy_source
@@ -299,7 +298,13 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
     )
     docker_commands = docker_log.read_text(encoding="utf-8")
     assert "--project-name wangjia-isolated" in docker_commands
-    assert "pull --policy missing --quiet api admin-web model-derivation-worker" in docker_commands
+    assert docker_commands.index("pull --policy missing api") < docker_commands.index(
+        "pull --policy missing admin-web"
+    )
+    assert docker_commands.index("pull --policy missing admin-web") < docker_commands.index(
+        "pull --policy missing model-derivation-worker"
+    )
+    assert "--quiet" not in docker_commands
     smoke_requests = curl_log.read_text(encoding="utf-8")
     assert "http://127.0.0.1:8000/healthz" in smoke_requests
     assert "http://127.0.0.1:8000/readyz" in smoke_requests
