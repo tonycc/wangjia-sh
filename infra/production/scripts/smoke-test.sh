@@ -63,22 +63,31 @@ login_payload=$(jq -n \
   '{username:$username,password:$password,client_id:$client_id}
    + if $tenant_id == "" then {} else {tenant_id:$tenant_id} end')
 
-curl --fail --silent --show-error \
+smoke_curl() {
+  local output=$1
+  shift
+  if ! curl --fail --silent --show-error --output "$output" "$@"; then
+    echo "Smoke request failed: $(cat "$output")" >&2
+    exit 1
+  fi
+}
+
+smoke_curl "$login_response" \
   -H "Content-Type: application/json" \
   --data "$login_payload" \
-  --output "$login_response" \
   "$BASE_URL/api/v1/auth/login"
 
 access_token=$(jq -er '.access_token' "$login_response")
 auth_header="Authorization: Bearer $access_token"
-curl --fail --silent --show-error -H "$auth_header" \
-  "$BASE_URL/api/v1/identity/me" >/dev/null
+smoke_curl "$login_response" -H "$auth_header" "$BASE_URL/api/v1/identity/me"
 if [[ "$SMOKE_CLIENT_ID" == "platform-admin-web" ]]; then
-  curl --fail --silent --show-error -H "$auth_header" \
-    "$BASE_URL/api/v1/identity/me/sessions" >/dev/null
+  smoke_curl "$login_response" \
+    -H "$auth_header" \
+    "$BASE_URL/api/v1/identity/me/sessions"
 else
-  curl --fail --silent --show-error -H "$auth_header" \
-    "$BASE_URL/api/v1/admin/dashboard/summary" >/dev/null
+  smoke_curl "$login_response" \
+    -H "$auth_header" \
+    "$BASE_URL/api/v1/admin/dashboard/summary"
 fi
 
 echo "Production smoke test passed."
