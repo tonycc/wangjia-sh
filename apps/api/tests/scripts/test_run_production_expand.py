@@ -75,16 +75,65 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
         )
         connection.execute(text("CREATE TABLE render_jobs (id VARCHAR(36) PRIMARY KEY)"))
         connection.execute(text("CREATE TABLE render_scenes (id VARCHAR(36) PRIMARY KEY)"))
-        assert schema_errors(connection) == [
+        pending = schema_errors(connection)
+        assert pending[:3] == [
             "missing render_jobs column plan_document_json",
             "missing render_jobs column plan_document_sha256",
             "missing render_scenes column plan_room_id",
         ]
+        assert "missing table identity_users" in pending
+        assert "missing table tenant_system_role_overrides" in pending
         connection.execute(text("ALTER TABLE render_jobs ADD COLUMN plan_document_json JSON"))
         connection.execute(
             text("ALTER TABLE render_jobs ADD COLUMN plan_document_sha256 VARCHAR(64)")
         )
         connection.execute(text("ALTER TABLE render_scenes ADD COLUMN plan_room_id VARCHAR(128)"))
+        connection.execute(
+            text("CREATE TABLE identity_users (id VARCHAR(36) PRIMARY KEY, phone VARCHAR(32))")
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE materials_products ("
+                "id VARCHAR(36) PRIMARY KEY, primary_image_key VARCHAR(512))"
+            )
+        )
+        connection.execute(text("CREATE TABLE ops_plan_layouts (id VARCHAR(36) PRIMARY KEY)"))
+        connection.execute(
+            text(
+                "CREATE TABLE brand_parties ("
+                "id VARCHAR(36) PRIMARY KEY, stock_status VARCHAR(16), "
+                "is_annual_standard BOOLEAN)"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE identity_organizations ("
+                "id VARCHAR(36) PRIMARY KEY, kind VARCHAR(16))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE tenant_memberships ("
+                "id VARCHAR(36) PRIMARY KEY, headquarters BOOLEAN NOT NULL DEFAULT 0, "
+                "organization_id VARCHAR(36))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE projects_projects ("
+                "id VARCHAR(36) PRIMARY KEY, headquarters BOOLEAN NOT NULL DEFAULT 0, "
+                "organization_id VARCHAR(36))"
+            )
+        )
+        connection.execute(
+            text("CREATE TABLE support_tickets (id VARCHAR(36) PRIMARY KEY, status VARCHAR(16))")
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE tenant_system_role_overrides ("
+                "id VARCHAR(36) PRIMARY KEY, role_id VARCHAR(36))"
+            )
+        )
         assert schema_errors(connection) == []
     engine.dispose()
 

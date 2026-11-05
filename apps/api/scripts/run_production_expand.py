@@ -8,6 +8,10 @@
 2026-10-13 起目标推进到 ``261012_drop_plan_documents``（户型编辑器 M3/RENDER-DOC 发布，生产仅内部
 测试，确认可放弃旧布局数据）：途经 ``261008_retire_layout`` 会删除旧布局覆盖与编译/预览缓存；
 存在私有或改墙派生快照时该迁移自行中止，应用不会切换。
+
+2026-11-05 起目标推进到 ``261104_role_overrides``。从 ``261012`` 之后的迁移都是加列或建新表：
+手机号登录、产品主图、运营户型布局、供应商、组织与项目运营、客服工单、租户角色权限覆盖。
+已有运营管理员会改名为项目运营并归到总公司。
 """
 
 from __future__ import annotations
@@ -31,12 +35,24 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "261012_drop_plan_documents"
+TARGET_REVISION = "261104_role_overrides"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
 DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
 PLAN_RENDER_COLUMNS = {
     "render_jobs": ("plan_document_json", "plan_document_sha256"),
     "render_scenes": ("plan_room_id",),
+}
+# 261012 之后、当前应用启动所依赖的表和列。缺任意一项时不得切换应用。
+CURRENT_APP_SCHEMA = {
+    "identity_users": ("phone",),
+    "materials_products": ("primary_image_key",),
+    "ops_plan_layouts": (),
+    "brand_parties": ("stock_status", "is_annual_standard"),
+    "identity_organizations": ("kind",),
+    "tenant_memberships": ("headquarters", "organization_id"),
+    "projects_projects": ("headquarters", "organization_id"),
+    "support_tickets": ("status",),
+    "tenant_system_role_overrides": ("role_id",),
 }
 
 
@@ -138,6 +154,12 @@ def schema_errors(connection: Connection) -> list[str]:
     errors = []
     # 方案出图（261011）：任务冻结提交文档，场景记录方案房间。
     for table, required in PLAN_RENDER_COLUMNS.items():
+        if table not in table_names:
+            errors.append(f"missing table {table}")
+            continue
+        present = {column["name"] for column in inspector.get_columns(table)}
+        errors.extend(f"missing {table} column {name}" for name in required if name not in present)
+    for table, required in CURRENT_APP_SCHEMA.items():
         if table not in table_names:
             errors.append(f"missing table {table}")
             continue
