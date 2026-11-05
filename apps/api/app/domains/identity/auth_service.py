@@ -255,12 +255,21 @@ class AuthService:
     # ------------------------------------------------------------------
     def _find_user(self, account: str) -> IdentityUser | None:
         normalized = account.strip()
-        return self.db.scalar(
+        by_email = self.db.scalar(
             select(IdentityUser).where(
                 func.lower(IdentityUser.email) == normalized.lower()
             )
-        ) or self.db.scalar(
+        )
+        if by_email is not None:
+            return by_email
+        by_phone = self.db.scalar(
             select(IdentityUser).where(IdentityUser.phone == normalized)
+        )
+        if by_phone is not None:
+            return by_phone
+        # 邮箱/手机号登录之前创建的账号，以及生产 smoke，仍使用 username 登录。
+        return self.db.scalar(
+            select(IdentityUser).where(IdentityUser.username == normalized)
         )
 
     def _brand_party_login_blocked(self, identity_user_id: str) -> bool:

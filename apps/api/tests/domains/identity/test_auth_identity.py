@@ -232,19 +232,18 @@ class TestLogin:
         response = auth_service.login(request)
         assert response.access_token
 
-    def test_legacy_username_cannot_log_in(
+    def test_legacy_username_can_log_in(
         self, auth_service: AuthService, db_session: Session
     ):
         user = _make_user(db_session, email="legacy@example.com", username="legacy-name")
         _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
         db_session.commit()
 
-        with pytest.raises(AuthError) as exc:
-            auth_service.login(LoginRequest(
-                account="legacy-name", password="testpass", client_id="supply-web",
-                tenant_id=DEFAULT_TENANT_ID,
-            ))
-        assert exc.value.code == "AUTH_INVALID"
+        response = auth_service.login(LoginRequest(
+            account="legacy-name", password="testpass", client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+        ))
+        assert response.access_token
 
     def test_login_wrong_password_returns_401(
         self, auth_service: AuthService, test_user: IdentityUser
