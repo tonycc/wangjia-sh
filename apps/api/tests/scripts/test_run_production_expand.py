@@ -105,6 +105,10 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
                 "is_annual_standard BOOLEAN)"
             )
         )
+        assert "missing brand_parties column supplier_category" in schema_errors(connection)
+        connection.execute(
+            text("ALTER TABLE brand_parties ADD COLUMN supplier_category VARCHAR(16)")
+        )
         connection.execute(
             text(
                 "CREATE TABLE identity_organizations ("
