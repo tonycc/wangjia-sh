@@ -33,7 +33,13 @@ const dialogInitialPermissions = ref<string[]>([]);
 const dialogProfileLocked = ref(false);
 const dialogLockedPermissions = ref<string[]>([]);
 const dialogPermissionNote = ref("");
-const BRAND_PARTY_PERMISSIONS = ["material:read", "material:own:write"];
+const BRAND_PARTY_PERMISSIONS = [
+  "overview:read",
+  "material:read",
+  "material:own:write",
+  "material:brand:manage",
+  "material:product:manage",
+];
 const {
   currentPage,
   pageSize,
@@ -66,7 +72,9 @@ async function load() {
 }
 
 function canEditSystemRolePermissions(role: RoleItem) {
-  return role.is_system && (role.code === "project-ops" || role.code === "brand-party");
+  return role.is_system && (
+    role.code === "project-ops" || role.code === "brand-party" || role.code === "design-supplier"
+  );
 }
 
 function resetDialogLocks() {
@@ -91,11 +99,16 @@ function openEdit(role: RoleItem) {
   editingRole.value = role;
   dialogInitialName.value = role.name;
   dialogInitialDescription.value = role.description || "";
-  dialogInitialPermissions.value = [...role.permissions];
+  dialogInitialPermissions.value = role.code === "brand-party"
+    ? [...BRAND_PARTY_PERMISSIONS]
+    : [...role.permissions];
   dialogProfileLocked.value = role.is_system;
   if (role.code === "brand-party") {
     dialogLockedPermissions.value = [...BRAND_PARTY_PERMISSIONS];
-    dialogPermissionNote.value = "供应商必须保留材料库读取和本供应商维护权限，不能授予其他权限。";
+    dialogPermissionNote.value = "供应商必须保留材料库读取和本供应商维护权限，并固定包含概览、品牌管理和产品管理，不能授予其他权限。";
+  } else if (role.code === "design-supplier") {
+    dialogLockedPermissions.value = [];
+    dialogPermissionNote.value = "设计供应商的权限独立于产品供应商。初始与供应商相同，可以按本企业调整。不能授予平台权限和成员、角色、邀请权限。";
   } else if (role.code === "project-ops") {
     dialogLockedPermissions.value = [];
     dialogPermissionNote.value = "公司数据范围仍由项目运营这个角色决定。不能授予平台权限和成员、角色、邀请权限。";
@@ -112,7 +125,7 @@ function formatRoleError(err: unknown): string {
     return "所选权限包含不可授予的管理权限，请刷新权限列表后重试。";
   }
   if (message.includes("SYSTEM_ROLE_PERMISSION_LOCKED")) {
-    return "供应商必须保留材料库读取和本供应商维护权限，不能授予其他权限。";
+    return "供应商必须保留材料库读取和本供应商维护权限，并固定包含概览、品牌管理和产品管理，不能授予其他权限。";
   }
   if (message.includes("SYSTEM_ROLE_IMMUTABLE")) {
     return "系统角色的名称和描述不能修改。";

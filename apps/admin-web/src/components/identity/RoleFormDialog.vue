@@ -88,7 +88,7 @@ function handleVisibleChange(value: boolean) {
   <el-dialog
     :model-value="visible"
     :title="dialogTitle"
-    :width="isEdit && !profileLocked ? '520px' : '720px'"
+    width="960px"
     :close-on-click-modal="!submitting"
     :close-on-press-escape="!submitting"
     @update:model-value="handleVisibleChange"

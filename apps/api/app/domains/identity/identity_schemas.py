@@ -39,6 +39,7 @@ class MeResponse(BaseModel):
     subject_scope: str
     tenant: TenantInfo | None = None
     membership: MembershipInfo | None = None
+    organization_name: str | None = None
     client_id: str
     client_type: str
     roles: list[str] = Field(default_factory=list)

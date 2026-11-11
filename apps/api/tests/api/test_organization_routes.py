@@ -74,6 +74,46 @@ def client():
     app.dependency_overrides.clear()
 
 
+def _system_role_id(client: TestClient, code: str) -> str:
+    with client.session_factory() as db:
+        role_id = db.scalar(select(Role.id).where(Role.code == code, Role.tenant_id.is_(None)))
+    assert role_id is not None
+    return role_id
+
+
+def test_only_tenant_admins_default_to_headquarters(client: TestClient):
+    admin_role_id = _system_role_id(client, "tenant-admin")
+    supplier_role_id = _system_role_id(client, "brand-party")
+    created = client.post(
+        f"/api/v1/identity/tenants/{TENANT_ID}/users",
+        json={
+            "email": "root.admin@example.com",
+            "password": "password1",
+            "display_name": "总公司管理员",
+            "role_ids": [admin_role_id],
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["organization_id"] is None
+    assert created.json()["organization_name"] == "望家装饰"
+
+    supplier = client.post(
+        f"/api/v1/identity/tenants/{TENANT_ID}/users",
+        json={
+            "email": "supplier@example.com",
+            "password": "password1",
+            "display_name": "供应商用户",
+            "role_ids": [supplier_role_id],
+        },
+    )
+    assert supplier.status_code == 201
+    assert supplier.json()["organization_name"] is None
+
+    tree = client.get(f"/api/v1/identity/tenants/{TENANT_ID}/organizations")
+    headquarters = next(node for node in tree.json()["nodes"] if node["kind"] == "headquarters")
+    assert headquarters["direct_member_count"] == 1
+
+
 def test_profile_organization_and_company_scope(client: TestClient):
     profile = client.patch(
         f"/api/v1/identity/tenants/{TENANT_ID}/profile",
@@ -123,9 +163,10 @@ def test_profile_organization_and_company_scope(client: TestClient):
 
     deeper = client.post(
         f"/api/v1/identity/tenants/{TENANT_ID}/organizations",
-        json={"kind": "project", "name": "不能再挂一层", "parent_id": project_company_id},
+        json={"kind": "project", "name": "静安下级公司", "parent_id": project_company_id},
     )
-    assert deeper.status_code == 400
+    assert deeper.status_code == 201
+    assert deeper.json()["parent_id"] == project_company_id
 
     hangzhou = client.post(
         f"/api/v1/identity/tenants/{TENANT_ID}/organizations",
@@ -136,7 +177,7 @@ def test_profile_organization_and_company_scope(client: TestClient):
     tree = client.get(f"/api/v1/identity/tenants/{TENANT_ID}/organizations")
     assert tree.status_code == 200
     names = {node["name"] for node in tree.json()["nodes"]}
-    assert names == {"望家装饰", "上海分公司", "静安项目公司", "杭州分公司"}
+    assert names == {"望家装饰", "上海分公司", "静安项目公司", "静安下级公司", "杭州分公司"}
     assert tree.json()["can_select_headquarters"] is True
 
     with client.session_factory() as db:
@@ -256,7 +297,11 @@ def test_profile_organization_and_company_scope(client: TestClient):
     assert [item["project_code"] for item in sheets.json()["items"]] == ["XM-SH"]
 
     scoped_tree = client.get(f"/api/v1/identity/tenants/{TENANT_ID}/organizations")
-    assert {node["name"] for node in scoped_tree.json()["nodes"]} == {"上海分公司", "静安项目公司"}
+    assert {node["name"] for node in scoped_tree.json()["nodes"]} == {
+        "上海分公司",
+        "静安项目公司",
+        "静安下级公司",
+    }
     assert scoped_tree.json()["can_select_headquarters"] is False
 
     client.current["value"] = _subject()

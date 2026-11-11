@@ -9,6 +9,12 @@ export interface BrandPartyAccount {
 }
 
 export type SupplierStockStatus = "in_stock" | "not_in_stock";
+export type SupplierCategory = "product" | "design";
+
+export const supplierCategoryLabel: Record<SupplierCategory, string> = {
+  product: "产品供应商",
+  design: "设计供应商",
+};
 
 export interface BrandParty {
   id: string;
@@ -17,6 +23,7 @@ export interface BrandParty {
   contact_name: string | null;
   contact_phone: string | null;
   description: string | null;
+  supplier_category: SupplierCategory;
   stock_status: SupplierStockStatus;
   is_annual_standard: boolean;
   status: string;
@@ -70,6 +77,7 @@ export interface BrandPartyWriteInput {
   contact_name: string;
   contact_phone: string;
   description?: string | null;
+  supplier_category?: SupplierCategory;
   stock_status?: SupplierStockStatus;
   is_annual_standard?: boolean;
   account_name: string;
@@ -83,13 +91,16 @@ export interface BrandPartyAccountInput {
   password?: string | null;
 }
 
-export function listBrandParties(query: { keyword?: string; status?: string } = {}) {
+export function listBrandParties(
+  query: { keyword?: string; status?: string; supplier_category?: string } = {},
+) {
   return apiRequest<BrandParty[]>({
     method: "GET",
     path: "/api/v1/supply/brand-parties",
     query: {
       keyword: query.keyword || undefined,
       status: query.status || undefined,
+      supplier_category: query.supplier_category || undefined,
     },
   });
 }
@@ -120,7 +131,14 @@ export function updateBrandParty(
   partyId: string,
   body: Partial<Pick<
     BrandPartyWriteInput,
-    "name" | "region" | "contact_name" | "contact_phone" | "description" | "stock_status" | "is_annual_standard"
+    | "name"
+    | "region"
+    | "contact_name"
+    | "contact_phone"
+    | "description"
+    | "supplier_category"
+    | "stock_status"
+    | "is_annual_standard"
   >>,
 ) {
   return apiRequest<BrandPartyDetail>({

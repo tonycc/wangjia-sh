@@ -1,6 +1,7 @@
 import ElementPlus from "element-plus";
 import { mount } from "@vue/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import SupplyLayout from "./SupplyLayout.vue";
 
 vi.mock("vue-router", () => ({
@@ -19,18 +20,42 @@ vi.mock("../stores/auth", () => ({
   useAuthStore: () => ({ logout: vi.fn() }),
 }));
 
-vi.mock("../stores/identity", () => ({
-  useIdentityStore: () => ({
-    me: { display_name: "测试用户" },
+const { identityState } = vi.hoisted(() => ({
+  identityState: {
+    me: {
+      display_name: "测试用户",
+      organization_name: "上海分公司" as string | null,
+    },
     tenant: { name: "测试租户" },
     hasPermission: () => true,
     hasModule: () => true,
-  }),
+  },
+}));
+
+vi.mock("../stores/identity", () => ({
+  useIdentityStore: () => identityState,
 }));
 
 describe("SupplyLayout", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
+  it("shows the current user's company in the header", async () => {
+    identityState.me.organization_name = "上海分公司";
+    const assigned = mount(SupplyLayout, { global: { plugins: [ElementPlus, createPinia()] } });
+    expect(assigned.get(".header-company").text()).toBe("上海分公司");
+    await assigned.get(".header-user-btn").trigger("click");
+    expect(assigned.get(".dropdown-tenant").text()).toBe("上海分公司");
+
+    identityState.me.organization_name = null;
+    const unassigned = mount(SupplyLayout, { global: { plugins: [ElementPlus, createPinia()] } });
+    expect(unassigned.find(".header-company").exists()).toBe(false);
+    identityState.me.organization_name = "上海分公司";
+  });
+
   it("uses material center as the material module group name", () => {
-    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus] } });
+    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus, createPinia()] } });
 
     expect(wrapper.text()).toContain("物料中心");
     expect(wrapper.text()).toContain("户型布局");
@@ -38,7 +63,7 @@ describe("SupplyLayout", () => {
   });
 
   it("keeps brand party management outside the material center group", () => {
-    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus] } });
+    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus, createPinia()] } });
     const groups = wrapper.findAll(".nav-group");
     const labelOf = (group: (typeof groups)[number]) => {
       const label = group.find(".nav-group-label");
@@ -52,7 +77,7 @@ describe("SupplyLayout", () => {
   });
 
   it("uses user terminology for tenant identity management", () => {
-    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus] } });
+    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus, createPinia()] } });
 
     expect(wrapper.text()).toContain("用户管理");
     expect(wrapper.text()).toContain("用户会话");
@@ -62,7 +87,7 @@ describe("SupplyLayout", () => {
   });
 
   it("shows support tickets as its own module", () => {
-    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus] } });
+    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus, createPinia()] } });
     const groups = wrapper.findAll(".nav-group");
     const labelOf = (group: (typeof groups)[number]) => {
       const label = group.find(".nav-group-label");

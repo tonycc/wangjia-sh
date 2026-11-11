@@ -44,8 +44,14 @@ def list_brand_parties(
     service: Annotated[BrandPartyService, Depends(get_brand_party_service)],
     keyword: str | None = None,
     status_filter: str | None = Query(default=None, alias="status"),
+    supplier_category: str | None = None,
 ) -> list[BrandPartyResponse]:
-    return service.list_parties(subject.tenant_id or "", keyword=keyword, status=status_filter)
+    return service.list_parties(
+        subject.tenant_id or "",
+        keyword=keyword,
+        status=status_filter,
+        supplier_category=supplier_category,
+    )
 
 
 @router.post(

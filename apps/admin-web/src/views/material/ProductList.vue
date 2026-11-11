@@ -567,6 +567,14 @@ function applySecondaryCategoryQuery() {
   secondaryCategoryId.value = secondaryId;
 }
 
+function applyBrandQuery() {
+  const raw = route.query.brand_id;
+  const id = typeof raw === "string" ? raw : "";
+  if (!id) return;
+  brandId.value = id;
+  currentPage.value = 1;
+}
+
 onMounted(async () => {
   await Promise.all([
     store.loadProducts(),
@@ -575,6 +583,7 @@ onMounted(async () => {
     store.loadTagGroups(),
   ]);
   applySecondaryCategoryQuery();
+  applyBrandQuery();
 });
 </script>
 
@@ -612,7 +621,7 @@ onMounted(async () => {
           <el-option v-if="secondaryHasUncategorizedOption" label="未设置" :value="UNCATEGORIZED_VALUE" />
           <el-option v-for="category in secondaryCategories" :key="category.id" :label="category.name" :value="category.id" />
         </el-select>
-        <el-select v-model="brandId" clearable placeholder="品牌">
+        <el-select v-model="brandId" clearable data-field="filter-brand" placeholder="品牌">
           <el-option v-for="brand in store.brands" :key="brand.id" :label="brand.name" :value="brand.id" />
         </el-select>
         <el-select v-model="tagId" clearable placeholder="标签">

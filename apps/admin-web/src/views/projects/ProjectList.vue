@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useIdentityStore } from "../../stores/identity";
 import { useProjectStore } from "../../stores/project";
 import type { Project } from "../../projects/project.types";
 import { useLocalPagination } from "../../composables/useLocalPagination";
-import { companyOptions, listOrganizations, type CompanyOption } from "../../api/organization";
+import {
+  companyOptions,
+  listOrganizations,
+  type CompanyOption,
+  type OrganizationNode,
+} from "../../api/organization";
+import { filterCompanyRows, rollupProjectCounts, subtreeIds } from "./companyRows";
 
 const router = useRouter();
 const route = useRoute();
@@ -18,6 +24,7 @@ const dialogIsEdit = ref(false);
 const dialogProjectId = ref("");
 const dialogCode = ref("");
 const formError = ref("");
+const pageError = ref("");
 const successMessage = ref("");
 const form = ref({
   name: "",
@@ -29,14 +36,147 @@ const form = ref({
   companyId: "",
 });
 const companyChoices = ref<CompanyOption[]>([]);
+const organizations = ref<OrganizationNode[]>([]);
+const companiesLoading = ref(false);
+const companyKeyword = ref("");
+
+interface CompanyRow {
+  id: string;
+  name: string;
+  kind: OrganizationNode["kind"] | "unassigned";
+  kindLabel: string;
+  parentId: string | null;
+  parentName: string;
+  projectCount: number;
+  status: OrganizationNode["status"] | "";
+}
+
+const KIND_LABEL: Record<CompanyRow["kind"], string> = {
+  headquarters: "总公司",
+  branch: "下级公司",
+  project: "下级公司",
+  unassigned: "未分配",
+};
+
+const selectedCompanyId = computed(() => {
+  const value = route.query.company;
+  return typeof value === "string" ? value : "";
+});
 
 const canWrite = computed(() => identity.hasPermission("project:write"));
+const companyLocked = computed(() =>
+  !dialogIsEdit.value && Boolean(selectedCompanyId.value) && selectedCompanyId.value !== "unassigned",
+);
+
+function companyKeyOf(project: Project): string {
+  if (project.headquarters) return "headquarters";
+  if (project.organizationId) return project.organizationId;
+  return "unassigned";
+}
+
+function companyNameById(id: string): string {
+  if (id === "headquarters") {
+    return organizations.value.find((node) => node.kind === "headquarters")?.name || "总公司";
+  }
+  if (id === "unassigned") return "未分配";
+  return organizations.value.find((node) => node.id === id)?.name || "";
+}
+
+const selectedCompanyName = computed(() => companyNameById(selectedCompanyId.value));
+
+const directoryRows = computed<CompanyRow[]>(() => {
+  const counts = new Map<string, number>();
+  for (const project of store.projects) {
+    const key = companyKeyOf(project);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const headquarters = organizations.value.find((node) => node.kind === "headquarters");
+  const rows: CompanyRow[] = organizations.value.map((node) => {
+    const id = node.kind === "headquarters" ? "headquarters" : node.id;
+    const parent = node.parent_id
+      ? organizations.value.find((item) => item.id === node.parent_id)
+      : node.kind === "branch"
+        ? headquarters
+        : undefined;
+    return {
+      id,
+      name: node.name,
+      kind: node.kind,
+      kindLabel: KIND_LABEL[node.kind],
+      parentId: parent ? (parent.kind === "headquarters" ? "headquarters" : parent.id) : null,
+      parentName: parent?.name || "—",
+      projectCount: counts.get(id) || 0,
+      status: node.status,
+    };
+  });
+  const unassignedCount = counts.get("unassigned") || 0;
+  if (unassignedCount > 0) {
+    rows.push({
+      id: "unassigned",
+      name: "未分配",
+      kind: "unassigned",
+      kindLabel: KIND_LABEL.unassigned,
+      parentId: null,
+      parentName: "—",
+      projectCount: unassignedCount,
+      status: "",
+    });
+  }
+  return rollupProjectCounts(rows);
+});
+
+const companyRows = computed(() =>
+  orderCompanies(filterCompanyRows(directoryRows.value, companyKeyword.value)),
+);
+
+function orderCompanies(rows: CompanyRow[]): CompanyRow[] {
+  const byName = (left: CompanyRow, right: CompanyRow) => left.name.localeCompare(right.name, "zh-CN");
+  const ordered: CompanyRow[] = [];
+  const used = new Set<string>();
+  const take = (row: CompanyRow) => {
+    if (used.has(row.id)) return;
+    used.add(row.id);
+    ordered.push(row);
+  };
+  const takeTree = (row: CompanyRow) => {
+    take(row);
+    for (const child of rows.filter((item) => item.parentId === row.id).sort(byName)) takeTree(child);
+  };
+  for (const row of rows.filter((item) => item.kind === "headquarters")) takeTree(row);
+  for (const branch of rows.filter((item) => item.kind === "branch").sort(byName)) takeTree(branch);
+  for (const row of rows.filter((item) => item.kind === "project").sort(byName)) takeTree(row);
+  for (const row of rows.filter((item) => item.kind === "unassigned")) take(row);
+  return ordered;
+}
+
+const visibleProjects = computed(() => {
+  const companyId = selectedCompanyId.value;
+  if (!companyId) return [];
+  const ids = subtreeIds(companyId, directoryRows.value);
+  return store.projects.filter((project) => ids.has(companyKeyOf(project)));
+});
+
+const {
+  currentPage: companyPage,
+  pageSize: companyPageSize,
+  total: companyTotal,
+  pagedItems: pagedCompanies,
+} = useLocalPagination(companyRows, [companyKeyword]);
 const {
   currentPage,
   pageSize,
   total,
   pagedItems: pagedProjects,
-} = useLocalPagination(computed(() => store.projects), [searchKeyword]);
+} = useLocalPagination(visibleProjects, [searchKeyword, selectedCompanyId]);
+
+const dialogCompanyOptions = computed(() => {
+  const options = [...companyChoices.value];
+  const id = form.value.companyId;
+  if (id && !options.some((option) => option.value === id)) {
+    options.unshift({ value: id, label: companyNameById(id) || id });
+  }
+  return options;
+});
 
 function resetForm() {
   form.value = {
@@ -55,6 +195,9 @@ async function openCreate() {
   dialogIsEdit.value = false;
   dialogProjectId.value = "";
   resetForm();
+  if (selectedCompanyId.value && selectedCompanyId.value !== "unassigned") {
+    form.value.companyId = selectedCompanyId.value;
+  }
   dialogCode.value = await store.previewNextCode();
   dialogVisible.value = true;
 }
@@ -140,25 +283,55 @@ async function resetSearch() {
   await store.loadProjects("");
 }
 
+function projectQuery() {
+  return selectedCompanyId.value ? { company: selectedCompanyId.value } : {};
+}
+
 function goDetail(project: Project) {
-  router.push(`/supply/projects/${encodeURIComponent(project.id)}`);
+  router.push({
+    path: `/supply/projects/${encodeURIComponent(project.id)}`,
+    query: projectQuery(),
+  });
 }
 
 function goProductLibrary(project: Project) {
-  router.push(`/supply/projects/${encodeURIComponent(project.id)}/products`);
+  router.push({
+    path: `/supply/projects/${encodeURIComponent(project.id)}/products`,
+    query: projectQuery(),
+  });
 }
 
+async function openCompany(id: string) {
+  companyKeyword.value = "";
+  searchKeyword.value = "";
+  if (store.keyword) await store.loadProjects("");
+  await router.push({ path: "/supply/projects", query: { company: id } });
+}
+
+watch(selectedCompanyId, async (id) => {
+  if (id) return;
+  searchKeyword.value = "";
+  if (store.keyword) await store.loadProjects("");
+});
+
 onMounted(async () => {
-  await store.loadProjects();
-  if (identity.tenantId) {
-    try {
-      companyChoices.value = companyOptions(await listOrganizations(identity.tenantId));
-    } catch (error) {
-      formError.value = error instanceof Error ? error.message : "所属公司加载失败";
+  companiesLoading.value = true;
+  try {
+    await store.loadProjects();
+    if (identity.tenantId) {
+      const tree = await listOrganizations(identity.tenantId);
+      organizations.value = tree.nodes;
+      companyChoices.value = companyOptions(tree);
     }
+  } catch (error) {
+    pageError.value = error instanceof Error ? error.message : "所属公司加载失败";
+  } finally {
+    companiesLoading.value = false;
   }
   const editId = route.query.edit;
-  if (canWrite.value && typeof editId === "string") await openEditById(editId);
+  if (canWrite.value && typeof editId === "string" && selectedCompanyId.value) {
+    await openEditById(editId);
+  }
 });
 </script>
 
@@ -172,6 +345,13 @@ onMounted(async () => {
       @close="store.error = ''"
     />
     <el-alert
+      v-if="pageError"
+      :title="pageError"
+      type="error"
+      show-icon
+      @close="pageError = ''"
+    />
+    <el-alert
       v-if="successMessage"
       :title="successMessage"
       type="success"
@@ -179,8 +359,64 @@ onMounted(async () => {
       @close="successMessage = ''"
     />
 
-    <div class="content-panel">
+    <div v-if="!selectedCompanyId" class="content-panel">
       <div class="filter-bar">
+        <el-input
+          v-model="companyKeyword"
+          placeholder="搜索公司名称"
+          clearable
+          style="width: 300px"
+        />
+      </div>
+    </div>
+
+    <div v-if="!selectedCompanyId" class="content-panel">
+      <el-table
+        :data="pagedCompanies"
+        v-loading="companiesLoading || store.listLoading"
+        class="data-table"
+        empty-text="暂无公司"
+        style="width: 100%"
+      >
+        <el-table-column prop="name" label="公司名称" min-width="220">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openCompany(row.id)">{{ row.name }}</el-button>
+          </template>
+        </el-table-column>
+        <el-table-column prop="kindLabel" label="类型" width="120" />
+        <el-table-column prop="parentName" label="上级公司" min-width="180" />
+        <el-table-column prop="projectCount" label="项目数" width="100" />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <span v-if="row.status" class="status-tag" :class="row.status === 'active' ? 'success' : 'closed'">
+              {{ row.status === "active" ? "正常" : "停用" }}
+            </span>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="openCompany(row.id)">查看项目</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div v-if="companyTotal > 0" class="table-footer">
+        <span class="footer-total">共 {{ companyTotal }} 条</span>
+        <el-pagination
+          v-model:current-page="companyPage"
+          v-model:page-size="companyPageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="companyTotal"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
+    </div>
+
+    <div v-else class="content-panel">
+      <div class="filter-bar">
+        <span class="company-context">{{ selectedCompanyName }}</span>
         <el-input
           v-model="searchKeyword"
           placeholder="搜索项目编号、项目名称或项目地址"
@@ -196,7 +432,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="content-panel">
+    <div v-if="selectedCompanyId" class="content-panel">
       <el-table :data="pagedProjects" v-loading="store.listLoading" class="data-table" empty-text="暂无匹配项目" style="width: 100%">
         <el-table-column prop="code" label="项目编号" width="210">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
@@ -258,8 +494,8 @@ onMounted(async () => {
           <el-input v-model="form.name" placeholder="请输入项目名称" />
         </el-form-item>
         <el-form-item label="所属公司" required>
-          <el-select v-model="form.companyId" placeholder="请选择所属公司" style="width: 100%">
-            <el-option v-for="option in companyChoices" :key="option.value" :label="option.label" :value="option.value" />
+          <el-select v-model="form.companyId" placeholder="请选择所属公司" :disabled="companyLocked" style="width: 100%">
+            <el-option v-for="option in dialogCompanyOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="dialogIsEdit" label="客户名称（选填）">
@@ -288,6 +524,7 @@ onMounted(async () => {
 
 <style scoped>
 .create-button { margin-left: auto; }
+.company-context { color: var(--color-text-primary); font-weight: 600; }
 .form-error { margin-bottom: 14px; }
 .field-hint { margin-top: 6px; color: var(--color-text-muted); font-size: 12px; line-height: 1.4; }
 </style>

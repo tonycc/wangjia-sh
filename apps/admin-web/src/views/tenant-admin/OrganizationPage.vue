@@ -77,7 +77,7 @@ const treeRows = computed(() => {
   const start = roots.length ? roots : nodes.value.filter((node) => node.kind === "branch");
   function shown(node: OrganizationNode): boolean {
     if (matches(node, query)) return true;
-    return childrenOf(node).some((child) => shown(child) || childrenOf(child).some((item) => matches(item, query)));
+    return childrenOf(node).some((child) => shown(child));
   }
   function walk(node: OrganizationNode, depth: number, force: boolean) {
     const self = matches(node, query);
@@ -94,12 +94,24 @@ function orgIds(node: OrganizationNode, withChildren: boolean): string[] {
   return [node.id, ...childrenOf(node).flatMap((child) => orgIds(child, true))];
 }
 
+function memberRoleLabel(member: MemberInfo): string {
+  const names = member.roles
+    .map((code) => roles.value.find((role) => role.code === code)?.name || code)
+    .filter(Boolean);
+  return names.join("、") || "未分配角色";
+}
+
+function belongsToRoot(member: MemberInfo): boolean {
+  if (member.organization_id) return false;
+  return Boolean(member.headquarters) || member.roles.includes("tenant-admin");
+}
+
 function memberInNode(member: MemberInfo, node: OrganizationNode, withChildren: boolean): boolean {
-  const ids = new Set(orgIds(node, withChildren));
-  if (node.kind === "headquarters" && withChildren) {
-    return Boolean(member.headquarters) || Boolean(member.organization_id);
+  if (node.kind === "headquarters") {
+    if (withChildren) return belongsToRoot(member) || Boolean(member.organization_id);
+    return belongsToRoot(member);
   }
-  if (ids.has(node.id) && node.kind === "headquarters") return Boolean(member.headquarters);
+  const ids = new Set(orgIds(node, withChildren));
   return Boolean(member.organization_id && ids.has(member.organization_id));
 }
 
@@ -166,6 +178,12 @@ async function load() {
   }
 }
 
+function openCreateChild() {
+  if (!selected.value) return;
+  const headquarters = selected.value.kind === "headquarters";
+  openCreate(headquarters ? "branch" : "project", headquarters ? "" : selected.value.id);
+}
+
 function openCreate(kind: "branch" | "project", parentId = "") {
   orgForm.mode = "create";
   orgForm.kind = kind;
@@ -209,7 +227,7 @@ async function submitOrg() {
         remark: orgForm.remark.trim() || null,
       });
       selectedId.value = created.id;
-      successMsg.value = `已新建${orgForm.kind === "branch" ? "分公司" : "项目公司"}「${created.name}」`;
+      successMsg.value = `已新建下级公司「${created.name}」`;
     } else {
       await updateOrganization(tenantId, orgForm.organizationId, {
         name: orgForm.name.trim(),
@@ -349,7 +367,7 @@ function avatarText(member: MemberInfo): string {
 function isCurrentLevel(member: MemberInfo): boolean {
   const node = selected.value;
   if (!node) return false;
-  return node.kind === "headquarters" ? Boolean(member.headquarters) : member.organization_id === node.id;
+  return node.kind === "headquarters" ? belongsToRoot(member) : member.organization_id === node.id;
 }
 
 onMounted(load);
@@ -391,8 +409,7 @@ onMounted(load);
             <p>直属成员 {{ directCount }} 人 · 含下级 {{ descendantMemberCount }} 人 · 下级组织 {{ childCount }} 个</p>
           </div>
           <div class="actions">
-            <el-button v-if="selected.kind === 'headquarters'" type="primary" @click="openCreate('branch')">新建分公司</el-button>
-            <el-button v-if="selected.kind === 'branch'" type="primary" @click="openCreate('project', selected.id)">新建项目公司</el-button>
+            <el-button type="primary" @click="openCreateChild">新建下级公司</el-button>
             <el-button @click="openRename(selected)">改名</el-button>
             <el-button
               v-if="selected.kind !== 'headquarters'"
@@ -420,7 +437,7 @@ onMounted(load);
                 <span class="avatar">{{ avatarText(row) }}</span>
                 <span>
                   {{ row.display_name || "未命名" }}
-                  <small>{{ row.roles.includes("project-ops") ? "项目运营" : row.roles.join("、") || "未分配角色" }}</small>
+                  <small>{{ memberRoleLabel(row) }}</small>
                 </span>
               </div>
             </template>
@@ -430,7 +447,7 @@ onMounted(load);
           </el-table-column>
           <el-table-column label="所属组织" min-width="180">
             <template #default="{ row }">
-              {{ row.organization_name || "—" }}<template v-if="isCurrentLevel(row)"> · 本级</template>
+              {{ row.organization_name || (isCurrentLevel(row) && selected?.kind === "headquarters" ? selected.name : "—") }}<template v-if="isCurrentLevel(row)"> · 本级</template>
             </template>
           </el-table-column>
           <el-table-column label="操作" width="90">
@@ -442,7 +459,7 @@ onMounted(load);
       </section>
     </div>
 
-    <el-dialog v-model="orgDialogVisible" :title="orgForm.mode === 'create' ? (orgForm.kind === 'branch' ? '新建分公司' : '新建项目公司') : '改名'" width="480px">
+    <el-dialog v-model="orgDialogVisible" :title="orgForm.mode === 'create' ? '新建下级公司' : '改名'" width="480px">
       <el-alert v-if="orgFormError" :title="orgFormError" type="error" show-icon :closable="false" class="form-error" />
       <el-form label-position="top">
         <el-form-item label="公司名称" required>

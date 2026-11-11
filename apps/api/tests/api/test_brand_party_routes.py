@@ -82,6 +82,16 @@ def client() -> TestClient:
                 is_system=True,
             )
         )
+        session.add(
+            Role(
+                id="design-supplier-role",
+                tenant_id=None,
+                code="design-supplier",
+                scope="tenant",
+                name="设计供应商",
+                is_system=True,
+            )
+        )
         session.commit()
 
     def override_subject():
@@ -123,6 +133,59 @@ def _create_party(client: TestClient, account: str, name: str = "九牧厨卫") 
     )
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def _member_roles(client: TestClient, email: str) -> list[str]:
+    client.state_box["subject"] = _subject(user_id=ADMIN_ID, permissions=["tenant:user:manage"])
+    listed = client.get(f"/api/v1/identity/tenants/{TENANT_ID}/memberships")
+    assert listed.status_code == 200, listed.text
+    member = next(item for item in listed.json()["members"] if item["email"] == email)
+    return member["roles"]
+
+
+def test_design_supplier_uses_its_own_role(client: TestClient):
+    created = client.post(
+        "/api/v1/supply/brand-parties",
+        json={
+            "name": "设计工作室",
+            "contact_name": "林夏",
+            "contact_phone": "13800001021",
+            "account_name": "林夏",
+            "account": "studio@example.com",
+            "password": "secret1",
+            "supplier_category": "design",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert _member_roles(client, "studio@example.com") == ["design-supplier"]
+
+    client.state_box["subject"] = _subject(user_id=ADMIN_ID, permissions=ADMIN_PERMISSIONS)
+    switched = client.patch(
+        f"/api/v1/supply/brand-parties/{created.json()['id']}",
+        json={"supplier_category": "product"},
+    )
+    assert switched.status_code == 200, switched.text
+    assert _member_roles(client, "studio@example.com") == ["brand-party"]
+
+    client.state_box["subject"] = _subject(user_id=ADMIN_ID, permissions=ADMIN_PERMISSIONS)
+    switched_back = client.patch(
+        f"/api/v1/supply/brand-parties/{created.json()['id']}",
+        json={"supplier_category": "design"},
+    )
+    assert switched_back.status_code == 200, switched_back.text
+    assert _member_roles(client, "studio@example.com") == ["design-supplier"]
+
+
+def test_supplier_account_lists_party_as_company(client: TestClient):
+    _create_party(client, "company@example.com", name="东鹏集团")
+    client.state_box["subject"] = _subject(user_id=ADMIN_ID, permissions=["tenant:user:manage"])
+    listed = client.get(f"/api/v1/identity/tenants/{TENANT_ID}/memberships")
+    assert listed.status_code == 200, listed.text
+    supplier = next(
+        item for item in listed.json()["members"] if item["email"] == "company@example.com"
+    )
+    assert supplier["organization_id"] is None
+    assert supplier["organization_name"] == "东鹏集团"
 
 
 def test_create_party_accepts_email_and_rejects_duplicate(client: TestClient):
@@ -377,6 +440,24 @@ def test_supplier_profile_and_model_usage_share(client: TestClient):
     party = created.json()
     assert party["stock_status"] == "not_in_stock"
     assert party["is_annual_standard"] is True
+    assert party["supplier_category"] == "product"
+
+    design = client.post(
+        "/api/v1/supply/brand-parties",
+        json={
+            "name": "设计供应商",
+            "contact_name": "林夏",
+            "contact_phone": "13800001009",
+            "account_name": "林夏",
+            "account": "design@example.com",
+            "password": "secret1",
+            "supplier_category": "design",
+        },
+    )
+    assert design.status_code == 201, design.text
+    assert design.json()["supplier_category"] == "design"
+    listed = client.get("/api/v1/supply/brand-parties", params={"supplier_category": "design"})
+    assert [item["id"] for item in listed.json()] == [design.json()["id"]]
 
     updated = client.patch(
         f"/api/v1/supply/brand-parties/{party['id']}",

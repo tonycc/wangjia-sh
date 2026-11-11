@@ -12,6 +12,7 @@ class BrandParty(TenantScopedBase):
     contact_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     contact_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    supplier_category: Mapped[str] = mapped_column(String(16), nullable=False, default="product")
     stock_status: Mapped[str] = mapped_column(String(16), nullable=False, default="in_stock")
     is_annual_standard: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")

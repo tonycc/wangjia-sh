@@ -8,7 +8,7 @@ import type { QuantitySheetListItem, QuantitySyncRecord } from "../../quantity/q
 import QuantityDetail from "../quantity/QuantityDetail.vue";
 import { useLocalPagination } from "../../composables/useLocalPagination";
 
-const props = defineProps<{ projectId: string; projectCode: string }>();
+const props = defineProps<{ projectId: string; projectCode: string; companyId?: string }>();
 const router = useRouter();
 const identity = useIdentityStore();
 const canRead = computed(() => identity.hasPermission("quantity:read"));
@@ -122,7 +122,7 @@ function formatTime(value?: string | null) {
             <el-table-column label="操作" width="100" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" size="small" data-action="project-sync-detail"
-                  @click="router.push({ path: `/supply/quantities/sync-records/${encodeURIComponent(row.id)}`, query: { from: 'project', projectId } })">详情</el-button>
+                  @click="router.push({ path: `/supply/quantities/sync-records/${encodeURIComponent(row.id)}`, query: { from: 'project', projectId, ...(props.companyId ? { company: props.companyId } : {}) } })">详情</el-button>
               </template>
             </el-table-column>
           </el-table>

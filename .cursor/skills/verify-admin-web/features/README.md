@@ -31,7 +31,7 @@ Each feature file: H1 + one paragraph, then exactly four H2s — `Sub-features`,
 
 ## Features
 
-- [Login](./login.md) — supply-web sign-in, redirect, bad credentials.
+- [Login](./login.md) — role selection, then supply-web sign-in, redirect, bad credentials.
 - [Ops dashboard](./ops-dashboard.md) — 概览 metrics and recent lists.
 - [Material products](./material-products.md) — 产品管理 list, search, create dialog.
 - [Projects](./projects.md) — 项目列表 search and create dialog.

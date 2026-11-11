@@ -4,6 +4,8 @@ import { useRouter, useRoute } from "vue-router";
 import { useAuthStore } from "../../stores/auth";
 import { useIdentityStore } from "../../stores/identity";
 import { getErrorMessage, type LoginRequest } from "../../api/client";
+import { isCompatibleRedirect, type LoginRole } from "./loginRoles";
+import { stashPendingLogin } from "./pendingLogin";
 
 const router = useRouter();
 const route = useRoute();
@@ -15,7 +17,11 @@ const isSubmitting = ref(false);
 const errorMessage = ref("");
 // client_id is bound to the route (entry), not a user-editable query param.
 const clientId = computed(() => (route.meta.clientId as string) || "supply-web");
-const entrySubtitle = computed(() => (route.meta.loginSubtitle as string) || "AI 装修渲染平台");
+const loginRole = computed(() => (route.meta.loginRole as string) || "");
+const loginRoleCode = computed(() => route.meta.loginRoleCode as LoginRole["code"] | undefined);
+const entrySubtitle = computed(() =>
+  loginRole.value ? `${loginRole.value}登录` : "AI 装修渲染平台",
+);
 
 const rules = {
   account: [{ required: true, message: "请输入邮箱或手机号", trigger: "blur" }],
@@ -26,11 +32,13 @@ async function submit() {
   errorMessage.value = "";
   isSubmitting.value = true;
   try {
+    const entryRole = loginRoleCode.value;
     const req: LoginRequest = {
       account: form.value.account.trim(),
       password: form.value.password,
       client_id: clientId.value,
     };
+    if (entryRole && entryRole !== "platform-admin") req.entry_role = entryRole;
     const resp = await auth.login(req);
     if (resp.subject.subject_scope === "tenant") {
       await identity.loadIdentity();
@@ -44,8 +52,13 @@ async function submit() {
   } catch (err) {
     const msg = getErrorMessage(err, "登录失败");
     if (msg.includes("TENANT_SELECTION_REQUIRED")) {
-      sessionStorage.setItem("login-account", form.value.account.trim());
-      sessionStorage.setItem("login-password", form.value.password);
+      const entryRole = loginRoleCode.value;
+      stashPendingLogin({
+        account: form.value.account.trim(),
+        password: form.value.password,
+        returnPath: route.fullPath,
+        entryRole: entryRole && entryRole !== "platform-admin" ? entryRole : undefined,
+      });
       router.replace({ name: "tenant-select" });
       return;
     }
@@ -57,10 +70,18 @@ async function submit() {
 
 function getSafeRedirect(): string | null {
   const raw = route.query.redirect;
-  if (typeof raw !== "string" || raw.startsWith("/login") || raw.startsWith("//")) {
-    return null;
-  }
+  const client = clientId.value === "platform-admin-web" ? "platform-admin-web" : "supply-web";
+  if (typeof raw !== "string" || !isCompatibleRedirect(raw, client)) return null;
   return raw;
+}
+
+function backToRoles() {
+  const redirect = route.query.redirect;
+  router.replace(
+    typeof redirect === "string"
+      ? { name: "login-home", query: { redirect } }
+      : { name: "login-home" },
+  );
 }
 </script>
 
@@ -104,6 +125,7 @@ function getSafeRedirect(): string | null {
         >
           登录
         </el-button>
+        <button type="button" class="login-switch" @click="backToRoles">选择其他角色</button>
       </el-form>
     </div>
   </div>
@@ -158,4 +180,15 @@ function getSafeRedirect(): string | null {
 .login-submit {
   width: 100%;
 }
+.login-switch {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  cursor: pointer;
+}
+.login-switch:hover { color: var(--color-primary); }
 </style>

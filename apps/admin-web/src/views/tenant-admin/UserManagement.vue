@@ -67,7 +67,10 @@ const resettingMember = ref<MemberInfo | null>(null);
 const resetForm = reactive({ password: "", confirmation: "" });
 
 const canInvite = computed(() => identity.hasPermission("tenant:invite"));
-const canManageRoles = computed(() => identity.hasPermission("tenant:member:manage"));
+const canManageRoles = computed(() => identity.hasAnyPermission(
+  "tenant:user:manage",
+  "tenant:member:manage",
+));
 const memberStatus = (member: MemberInfo) =>
   member.identity_status === "disabled" ? "disabled" : member.status;
 
@@ -314,7 +317,7 @@ async function saveRoles() {
   } catch (error) {
     const message = getErrorMessage(error);
     roleFormError.value = message.includes("LAST_TENANT_ADMIN_REQUIRED")
-      ? "不能移除最后一个租户管理员，每个租户至少需要一名管理员。"
+      ? "不能移除最后一个企业管理员，每个企业至少需要一名企业管理员。"
       : message.includes("IDENTITY_USER_EXISTS")
         ? "邮箱或手机号已被其他账号使用。"
         : message;
@@ -369,7 +372,7 @@ function memberLabel(member: MemberInfo) {
 
 function formatDeleteError(error: unknown) {
   const message = getErrorMessage(error, "删除用户失败");
-  if (message.includes("LAST_TENANT_ADMIN_REQUIRED")) return "至少保留一名租户管理员。";
+  if (message.includes("LAST_TENANT_ADMIN_REQUIRED")) return "至少保留一名企业管理员。";
   if (message.includes("CANNOT_DELETE_SELF") || message.includes("不能删除当前登录账号")) {
     return "不能删除当前登录账号。";
   }
@@ -631,9 +634,9 @@ onMounted(load);
         <el-form-item label="初始角色（选填）">
           <el-checkbox-group v-model="createForm.roleIds" class="role-checks">
             <el-checkbox v-for="role in allRoles" :key="role.id" :value="role.id">
-              <span class="role-label">
-                {{ role.name }}
-                <span class="muted">{{ role.description || role.code }}</span>
+              <span class="role-option">
+                <span class="role-name">{{ role.name }}</span>
+                <span class="role-desc">{{ role.description || role.code }}</span>
               </span>
             </el-checkbox>
           </el-checkbox-group>
@@ -658,7 +661,7 @@ onMounted(load);
       </template>
     </el-dialog>
 
-    <el-dialog v-model="roleDialogVisible" title="编辑用户" width="500px">
+    <el-dialog v-model="roleDialogVisible" title="编辑用户" width="560px">
       <el-alert
         v-if="roleFormError"
         :title="roleFormError"
@@ -667,38 +670,36 @@ onMounted(load);
         show-icon
         class="form-error"
       />
-      <div v-if="editingMember">
-        <p class="dialog-hint">
-          编辑 <strong>{{ editingMember.display_name || editingMember.email || editingMember.phone }}</strong>。
-          角色保存后整体覆盖当前绑定；共享账号的登录资料由平台管理员修改。
-        </p>
-        <el-form label-position="top" @submit.prevent="saveRoles">
-          <el-form-item label="显示名称">
-            <el-input v-model="editForm.displayName" data-action="edit-display-name" maxlength="128" />
+      <el-form v-if="editingMember" label-position="top" @submit.prevent="saveRoles">
+        <el-form-item label="显示名称">
+          <el-input v-model="editForm.displayName" data-action="edit-display-name" maxlength="128" />
+        </el-form-item>
+        <div class="account-grid">
+          <el-form-item label="邮箱">
+            <el-input v-model="editForm.email" data-action="edit-email" maxlength="255" placeholder="name@example.com" />
           </el-form-item>
-          <el-form-item label="邮箱（与手机号至少填写一项）">
-            <el-input v-model="editForm.email" data-action="edit-email" maxlength="255" />
+          <el-form-item label="手机号">
+            <el-input v-model="editForm.phone" data-action="edit-phone" maxlength="11" placeholder="11 位手机号" />
           </el-form-item>
-          <el-form-item label="手机号（与邮箱至少填写一项）">
-            <el-input v-model="editForm.phone" data-action="edit-phone" maxlength="11" />
-          </el-form-item>
-        </el-form>
-        <div class="field-hint">修改邮箱或手机号会改变登录账号。</div>
-        <div class="field-hint">角色</div>
-        <el-checkbox-group v-model="selectedRoleIds" class="role-checks">
-          <el-checkbox v-for="role in allRoles" :key="role.id" :value="role.id">
-            <span class="role-label">
-              {{ role.name }}
-              <span class="muted">{{ role.description || role.code }}</span>
-            </span>
-          </el-checkbox>
-        </el-checkbox-group>
-        <el-form-item v-if="editNeedsCompany" label="所属公司" required class="company-field">
+        </div>
+        <p class="field-hint account-hint">邮箱和手机号至少填写一项。修改后会改变登录账号；共享账号的登录资料由平台管理员修改。</p>
+        <el-form-item label="角色">
+          <p class="field-hint role-hint">保存后整体覆盖当前绑定。</p>
+          <el-checkbox-group v-model="selectedRoleIds" class="role-checks">
+            <el-checkbox v-for="role in allRoles" :key="role.id" :value="role.id">
+              <span class="role-option">
+                <span class="role-name">{{ role.name }}</span>
+                <span class="role-desc">{{ role.description || role.code }}</span>
+              </span>
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+        <el-form-item v-if="editNeedsCompany" label="所属公司" required>
           <el-select v-model="editCompanyId" placeholder="请选择所属公司" style="width: 100%">
             <el-option v-for="option in selectableCompanies" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
         </el-form-item>
-      </div>
+      </el-form>
       <template #footer>
         <el-button :disabled="roleSubmitting" @click="roleDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="roleSubmitting" data-action="submit-edit-user" @click="saveRoles">保存</el-button>
@@ -775,16 +776,75 @@ onMounted(load);
   white-space: nowrap;
 }
 
-.role-checks {
+.account-grid {
   display: grid;
-  gap: calc(var(--spacing-card) / 2);
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.field-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.account-hint {
+  margin: -6px 0 16px;
+}
+
+.role-hint {
+  margin-bottom: 8px;
+}
+
+.role-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   width: 100%;
 }
 
-.role-label {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--spacing-card) / 2);
+.role-checks :deep(.el-checkbox) {
+  display: flex;
+  align-items: flex-start;
+  height: auto;
+  margin-right: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  white-space: normal;
+}
+
+.role-checks :deep(.el-checkbox.is-checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+.role-checks :deep(.el-checkbox__input) {
+  margin-top: 2px;
+}
+
+.role-checks :deep(.el-checkbox__label) {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.4;
+}
+
+.role-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.role-name {
+  color: var(--color-text-heading);
+  font-weight: var(--font-weight-title);
+}
+
+.role-desc {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
 }
 
 .dialog-hint {

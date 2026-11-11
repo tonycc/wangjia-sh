@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 StockStatus = Literal["in_stock", "not_in_stock"]
+SupplierCategory = Literal["product", "design"]
 UsageBasis = Literal["quantity", "project"]
 
 
@@ -13,6 +14,7 @@ class BrandPartyCreate(BaseModel):
     contact_name: str = Field(min_length=1, max_length=64)
     contact_phone: str = Field(min_length=11, max_length=32)
     description: str | None = None
+    supplier_category: SupplierCategory = "product"
     stock_status: StockStatus = "in_stock"
     is_annual_standard: bool = False
     account_name: str = Field(min_length=1, max_length=128)
@@ -26,6 +28,7 @@ class BrandPartyUpdate(BaseModel):
     contact_name: str | None = Field(default=None, min_length=1, max_length=64)
     contact_phone: str | None = Field(default=None, min_length=11, max_length=32)
     description: str | None = None
+    supplier_category: SupplierCategory | None = None
     stock_status: StockStatus | None = None
     is_annual_standard: bool | None = None
 
@@ -51,6 +54,7 @@ class BrandPartyResponse(BaseModel):
     contact_name: str | None
     contact_phone: str | None
     description: str | None
+    supplier_category: SupplierCategory
     stock_status: StockStatus
     is_annual_standard: bool
     status: str

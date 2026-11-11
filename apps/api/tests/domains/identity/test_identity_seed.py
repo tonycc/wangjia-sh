@@ -12,13 +12,16 @@ from app.domains.identity.models import (
     RolePermission,
     Tenant,
     TenantMembership,
+    TenantMembershipRole,
     TenantModuleAccess,
 )
 from app.domains.identity.seed import (
+    _BRAND_PARTY_PERMISSIONS,
     _DEV_ADMIN_EMAIL,
     _OPS_ADMIN_PERMISSIONS,
     _PERMISSIONS,
     _PLATFORM_ADMIN_PERMISSIONS,
+    _RETIRED_PERMISSION_CODES,
     _TENANT_ADMIN_PERMISSIONS,
     DEFAULT_TENANT_ID,
     seed_identity,
@@ -113,12 +116,13 @@ class TestSeed:
         roles = db_session.scalars(
             select(Role).where(Role.is_system.is_(True))
         ).all()
-        assert len(roles) == 4
+        assert len(roles) == 5
         role_codes = {r.code for r in roles}
         assert "platform-admin" in role_codes
         assert "tenant-admin" in role_codes
         assert "project-ops" in role_codes
         assert "brand-party" in role_codes
+        assert "design-supplier" in role_codes
         supplier = next(role for role in roles if role.code == "brand-party")
         assert supplier.name == "供应商"
         supplier.name = "品牌方"
@@ -126,6 +130,22 @@ class TestSeed:
         seed_identity(db_session)
         db_session.refresh(supplier)
         assert supplier.name == "供应商"
+
+    def test_design_supplier_starts_from_brand_party_permissions(self, db_session: Session):
+        seed_identity(db_session)
+        role = db_session.scalar(
+            select(Role).where(Role.code == "design-supplier", Role.tenant_id.is_(None))
+        )
+        assert role is not None
+        assert role.name == "设计供应商"
+        assert role.is_system is True
+        bound_codes = {
+            db_session.scalar(select(Permission.code).where(Permission.id == item.permission_id))
+            for item in db_session.scalars(
+                select(RolePermission).where(RolePermission.role_id == role.id)
+            ).all()
+        }
+        assert bound_codes == _BRAND_PARTY_PERMISSIONS
 
     def test_platform_admin_has_platform_permissions(self, db_session: Session):
         seed_identity(db_session)
@@ -153,6 +173,7 @@ class TestSeed:
             select(Role).where(Role.code == "tenant-admin")
         )
         assert role is not None
+        assert role.name == "企业管理员"
         assert role.scope == "tenant"
         assert role.tenant_id is None
 
@@ -172,6 +193,22 @@ class TestSeed:
         permission = db_session.scalar(
             select(Permission).where(Permission.code == "ops:plan_layout:write")
         )
+        assert permission is not None
+        assert permission.scope == "tenant"
+        assert permission.category == "business"
+        assert permission.category_name == "业务管理"
+        role_codes = set(
+            db_session.scalars(
+                select(Role.code)
+                .join(RolePermission, RolePermission.role_id == Role.id)
+                .where(RolePermission.permission_id == permission.id)
+            ).all()
+        )
+        assert role_codes == {"project-ops"}
+
+    def test_style_manage_is_business_category(self, db_session: Session):
+        seed_identity(db_session)
+        permission = db_session.scalar(select(Permission).where(Permission.code == "style:manage"))
         assert permission is not None
         assert permission.scope == "tenant"
         assert permission.category == "business"
@@ -268,6 +305,83 @@ class TestSeed:
         )
         assert membership is not None
         assert membership.headquarters is True
+
+    def test_retired_permissions_are_removed_from_the_catalog(self, db_session: Session):
+        tenant = Tenant(id="tenant-retired", code="retired", name="Retired", status="active")
+        user = IdentityUser(
+            id="user-retired",
+            email="retired@example.com",
+            password_hash="hash",
+            status="active",
+        )
+        role = Role(
+            id="role-retired",
+            tenant_id=tenant.id,
+            code="local-super-admin",
+            scope="tenant",
+            name="本地超级管理员",
+            is_system=False,
+        )
+        db_session.add_all([tenant, user, role])
+        db_session.flush()
+        first_permission_id = ""
+        for index, code in enumerate(sorted(_RETIRED_PERMISSION_CODES)):
+            permission = Permission(
+                id=f"retired-{index}",
+                code=code,
+                scope="tenant",
+                description=code,
+                category="other",
+                category_name="其他",
+                category_order=999,
+            )
+            db_session.add(permission)
+            if index == 0:
+                first_permission_id = permission.id
+        db_session.flush()
+        db_session.add(
+            RolePermission(
+                id="grant-retired",
+                role_id=role.id,
+                permission_id=first_permission_id,
+            )
+        )
+        membership = TenantMembership(
+            id="member-retired",
+            tenant_id=tenant.id,
+            identity_user_id=user.id,
+            status="active",
+            permission_version=1,
+        )
+        db_session.add(membership)
+        db_session.flush()
+        db_session.add(
+            TenantMembershipRole(
+                id="member-role-retired",
+                membership_id=membership.id,
+                role_id=role.id,
+            )
+        )
+        db_session.commit()
+
+        seed_identity(db_session)
+
+        retired = list(
+            db_session.scalars(
+                select(Permission).where(Permission.code.in_(_RETIRED_PERMISSION_CODES))
+            ).all()
+        )
+        assert {item.code for item in retired} == set(_RETIRED_PERMISSION_CODES)
+        assert all(item.deleted_at is not None for item in retired)
+        grant = db_session.get(RolePermission, "grant-retired")
+        assert grant is not None
+        assert grant.deleted_at is not None
+        db_session.refresh(membership)
+        assert membership.permission_version == 2
+
+        seed_identity(db_session)
+        db_session.refresh(membership)
+        assert membership.permission_version == 2
 
     def test_renames_legacy_ops_admin(self, db_session: Session):
         seed_identity(db_session)

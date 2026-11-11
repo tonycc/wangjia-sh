@@ -47,6 +47,12 @@ _PROMOTION_BLACKLIST = {
     "platform:*",
     "tenant:role:manage",
     "tenant:member:manage",
+    "tenant:profile:manage",
+    "tenant:navigation:manage",
+    "tenant:organization:manage",
+    "tenant:user:manage",
+    "tenant:session:manage",
+    "tenant:permission:read",
     "tenant:invite",
 }
 
@@ -763,6 +769,7 @@ class IdentityService:
 
         tenant = None
         membership = None
+        organization_name = None
         modules: list[str] = []
 
         if tenant_id:
@@ -771,8 +778,9 @@ class IdentityService:
                 tenant = TenantInfo(id=t.id, name=t.name, code=t.code)
             if membership_id:
                 m = self.db.get(TenantMembership, membership_id)
-                if m:
+                if m and m.tenant_id == tenant_id and m.deleted_at is None:
                     membership = MembershipInfo(id=m.id, joined_at=m.joined_at)
+                    organization_name = self._organization_name(m, roles)
             # Get enabled modules
             module_accesses = self.db.scalars(
                 select(TenantModuleAccess).where(
@@ -790,6 +798,7 @@ class IdentityService:
             subject_scope="platform" if tenant_id is None else "tenant",
             tenant=tenant,
             membership=membership,
+            organization_name=organization_name,
             client_id=client_id,
             client_type=client_type,
             roles=roles,
@@ -1195,19 +1204,43 @@ class IdentityService:
         membership.headquarters = False
         membership.organization_id = org.id
 
+    def _organization_name(self, membership: TenantMembership, role_codes: list[str]) -> str | None:
+        """所属公司：总公司和企业管理员用租户名称，下级组织用组织名称，供应商账号用供应商名称。"""
+        if membership.headquarters or (
+            membership.organization_id is None and "tenant-admin" in role_codes
+        ):
+            tenant = self.db.get(Tenant, membership.tenant_id)
+            return tenant.name if tenant is not None and tenant.deleted_at is None else None
+        if membership.organization_id:
+            org = self.db.get(Organization, membership.organization_id)
+            if (
+                org is not None
+                and org.deleted_at is None
+                and org.tenant_id == membership.tenant_id
+            ):
+                return org.name
+        return self._supplier_company_name(membership)
+
+    def _supplier_company_name(self, membership: TenantMembership) -> str | None:
+        from app.domains.brand_party.models import BrandParty, BrandPartyAccount
+
+        return self.db.scalar(
+            select(BrandParty.name)
+            .join(BrandPartyAccount, BrandPartyAccount.brand_party_id == BrandParty.id)
+            .where(
+                BrandPartyAccount.identity_user_id == membership.identity_user_id,
+                BrandPartyAccount.tenant_id == membership.tenant_id,
+                BrandPartyAccount.deleted_at.is_(None),
+                BrandParty.deleted_at.is_(None),
+            )
+        )
+
     def _member_info(
         self,
         membership: TenantMembership,
         user: IdentityUser | None,
         roles: list[Role],
     ) -> MemberInfo:
-        organization_name = None
-        if membership.headquarters:
-            tenant = self.db.get(Tenant, membership.tenant_id)
-            organization_name = tenant.name if tenant else None
-        elif membership.organization_id:
-            org = self.db.get(Organization, membership.organization_id)
-            organization_name = org.name if org is not None and org.deleted_at is None else None
         return MemberInfo(
             membership_id=membership.id,
             identity_user_id=membership.identity_user_id,
@@ -1219,7 +1252,7 @@ class IdentityService:
             roles=[role.code for role in roles],
             headquarters=membership.headquarters,
             organization_id=membership.organization_id,
-            organization_name=organization_name,
+            organization_name=self._organization_name(membership, [role.code for role in roles]),
             joined_at=membership.joined_at,
             last_login_at=user.last_login_at if user else None,
             mfa_enabled=user.mfa_enabled if user else False,

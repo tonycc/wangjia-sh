@@ -33,6 +33,12 @@ from app.domains.identity.models import (
 _PHONE_RE = re.compile(r"^1\d{10}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _BRAND_PARTY_ROLE = "brand-party"
+_DESIGN_SUPPLIER_ROLE = "design-supplier"
+_SUPPLIER_ROLE_BY_CATEGORY = {
+    "product": _BRAND_PARTY_ROLE,
+    "design": _DESIGN_SUPPLIER_ROLE,
+}
+_SUPPLIER_ROLE_CODES = frozenset(_SUPPLIER_ROLE_BY_CATEGORY.values())
 
 
 class BrandPartyError(Exception):
@@ -68,6 +74,7 @@ class BrandPartyService:
         *,
         keyword: str | None = None,
         status: str | None = None,
+        supplier_category: str | None = None,
     ) -> list[BrandPartyResponse]:
         stmt = select(BrandParty).where(
             BrandParty.tenant_id == tenant_id,
@@ -75,6 +82,8 @@ class BrandPartyService:
         )
         if status:
             stmt = stmt.where(BrandParty.status == status)
+        if supplier_category:
+            stmt = stmt.where(BrandParty.supplier_category == supplier_category)
         if keyword:
             pattern = f"%{keyword.strip()}%"
             account_party_ids = select(BrandPartyAccount.brand_party_id).join(
@@ -119,6 +128,7 @@ class BrandPartyService:
             display_name=data.account_name.strip(),
             password=password,
             actor_id=subject.identity_user_id,
+            supplier_category=data.supplier_category,
         )
         party = BrandParty(
             id=str(uuid4()),
@@ -128,6 +138,7 @@ class BrandPartyService:
             contact_name=data.contact_name.strip(),
             contact_phone=data.contact_phone.strip(),
             description=(data.description or "").strip() or None,
+            supplier_category=data.supplier_category,
             stock_status=data.stock_status,
             is_annual_standard=data.is_annual_standard,
             status="active",
@@ -144,6 +155,7 @@ class BrandPartyService:
         self, tenant_id: str, party_id: str, data: BrandPartyUpdate, subject
     ) -> BrandPartyDetailResponse:
         party = self._get_party(tenant_id, party_id)
+        previous_category = party.supplier_category
         changes = data.model_dump(exclude_unset=True)
         if "contact_phone" in changes and changes["contact_phone"] is not None:
             self._validate_contact_phone(changes["contact_phone"])
@@ -156,7 +168,14 @@ class BrandPartyService:
                 raise BrandPartyError("INVALID_BRAND_PARTY", "供应商名称、联系人和联系电话不能为空")
             if field == "stock_status" and value not in {"in_stock", "not_in_stock"}:
                 raise BrandPartyError("INVALID_BRAND_PARTY", "在库情况只能是在库或未入库")
+            if field == "supplier_category" and value not in {"product", "design"}:
+                raise BrandPartyError(
+                    "INVALID_BRAND_PARTY",
+                    "供应商分类只能是产品供应商或设计供应商",
+                )
             setattr(party, field, value)
+        if party.supplier_category != previous_category:
+            self._rebind_supplier_role(party, subject.identity_user_id)
         party.updated_by = subject.identity_user_id
         party.version += 1
         self.db.flush()
@@ -199,6 +218,7 @@ class BrandPartyService:
             display_name=data.display_name.strip(),
             password=password,
             actor_id=subject.identity_user_id,
+            supplier_category=party.supplier_category,
             active=True,
         )
         account = self._add_account(party, user, subject.identity_user_id)
@@ -248,9 +268,11 @@ class BrandPartyService:
         display_name: str,
         password: str,
         actor_id: str,
+        supplier_category: str,
         active: bool = True,
     ) -> IdentityUser:
         self._ensure_account_available(email, phone)
+        role = self._supplier_role(supplier_category)
         user = IdentityUser(
             id=str(uuid4()),
             email=email,
@@ -261,7 +283,6 @@ class BrandPartyService:
         )
         self.db.add(user)
         self.db.flush()
-        role = self._brand_party_role()
         membership = TenantMembership(
             id=str(uuid4()),
             tenant_id=tenant_id,
@@ -300,17 +321,128 @@ class BrandPartyService:
         self.db.flush()
         return account
 
-    def _brand_party_role(self) -> Role:
+    def _supplier_role(self, supplier_category: str) -> Role:
+        code = _SUPPLIER_ROLE_BY_CATEGORY.get(supplier_category)
+        if code is None:
+            raise BrandPartyError("INVALID_BRAND_PARTY", "供应商分类只能是产品供应商或设计供应商")
         role = self.db.scalar(
             select(Role).where(
-                Role.code == _BRAND_PARTY_ROLE,
+                Role.code == code,
                 Role.tenant_id.is_(None),
                 Role.deleted_at.is_(None),
             )
         )
         if role is None:
-            raise BrandPartyError("ROLE_MISSING", "供应商角色尚未初始化")
+            label = "设计供应商" if code == _DESIGN_SUPPLIER_ROLE else "供应商"
+            raise BrandPartyError("ROLE_MISSING", f"{label}角色尚未初始化")
         return role
+
+    def _rebind_supplier_role(self, party: BrandParty, actor_id: str) -> None:
+        target = self._supplier_role(party.supplier_category)
+        supplier_ids = set(
+            self.db.scalars(
+                select(Role.id).where(
+                    Role.code.in_(_SUPPLIER_ROLE_CODES),
+                    Role.tenant_id.is_(None),
+                    Role.deleted_at.is_(None),
+                )
+            ).all()
+        )
+        now = datetime.now(UTC)
+        for account in self._accounts(party.id):
+            membership = self.db.scalar(
+                select(TenantMembership).where(
+                    TenantMembership.identity_user_id == account.identity_user_id,
+                    TenantMembership.tenant_id == party.tenant_id,
+                    TenantMembership.deleted_at.is_(None),
+                )
+            )
+            if membership is None:
+                continue
+            bindings = list(
+                self.db.scalars(
+                    select(TenantMembershipRole).where(
+                        TenantMembershipRole.membership_id == membership.id,
+                    )
+                ).all()
+            )
+            changed = self._point_membership_at_supplier_role(
+                bindings,
+                membership.id,
+                target.id,
+                supplier_ids,
+                actor_id,
+                now,
+            )
+            if changed:
+                membership.permission_version += 1
+                membership.updated_by = actor_id
+        self.db.flush()
+
+    def _point_membership_at_supplier_role(
+        self,
+        bindings: list[TenantMembershipRole],
+        membership_id: str,
+        target_id: str,
+        supplier_ids: set[str],
+        actor_id: str,
+        now: datetime,
+    ) -> bool:
+        active = [item for item in bindings if item.deleted_at is None]
+        if any(item.role_id == target_id for item in active):
+            return self._retire_other_supplier_bindings(
+                active, target_id, supplier_ids, actor_id, now,
+            )
+
+        deleted_target = next((item for item in bindings if item.role_id == target_id), None)
+        if deleted_target is not None:
+            deleted_target.deleted_at = None
+            deleted_target.updated_by = actor_id
+            self._retire_other_supplier_bindings(active, target_id, supplier_ids, actor_id, now)
+            return True
+
+        donor = next((item for item in active if item.role_id in supplier_ids), None)
+        if donor is not None:
+            donor.role_id = target_id
+            donor.updated_by = actor_id
+            self._retire_other_supplier_bindings(
+                [item for item in active if item.id != donor.id],
+                target_id,
+                supplier_ids,
+                actor_id,
+                now,
+            )
+            return True
+
+        self.db.add(
+            TenantMembershipRole(
+                id=str(uuid4()),
+                membership_id=membership_id,
+                role_id=target_id,
+                created_by=actor_id,
+                updated_by=actor_id,
+            )
+        )
+        return True
+
+    def _retire_other_supplier_bindings(
+        self,
+        bindings: list[TenantMembershipRole],
+        target_id: str,
+        supplier_ids: set[str],
+        actor_id: str,
+        now: datetime,
+    ) -> bool:
+        changed = False
+        for binding in bindings:
+            if binding.deleted_at is not None or binding.role_id == target_id:
+                continue
+            if binding.role_id not in supplier_ids:
+                continue
+            binding.deleted_at = now
+            binding.updated_by = actor_id
+            changed = True
+        return changed
 
     def _ensure_account_available(self, email: str | None, phone: str | None) -> None:
         filters = []
@@ -377,6 +509,7 @@ class BrandPartyService:
             contact_name=party.contact_name,
             contact_phone=party.contact_phone,
             description=party.description,
+            supplier_category=party.supplier_category,
             stock_status=party.stock_status,
             is_annual_standard=party.is_annual_standard,
             status=party.status,

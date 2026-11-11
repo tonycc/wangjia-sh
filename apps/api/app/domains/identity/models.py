@@ -89,7 +89,11 @@ class TenantMembership(PlatformBase):
 
 
 class Organization(PlatformBase):
-    """分公司或项目公司。总公司不是一行，租户本身就是总公司。"""
+    """总公司以下的公司。总公司不是一行，租户本身就是总公司。
+
+    直接挂在总公司下的记录 kind 为 branch，再往下为 project。
+    管理端不再区分这两种，统一按下级公司展示和新建。
+    """
 
     __tablename__ = "identity_organizations"
 

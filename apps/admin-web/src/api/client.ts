@@ -73,6 +73,9 @@ function formatApiError(statusCode: number, data: unknown): string {
   if (typeof data === "object" && data !== null && "detail" in data) {
     const d = (data as { detail?: unknown }).detail;
     if (typeof d === "string") return d;
+    if (typeof d === "object" && d !== null && "available_tenants" in d) {
+      return `TENANT_SELECTION_REQUIRED ${JSON.stringify(d)}`;
+    }
     if (typeof d === "object" && d !== null && "message" in d) {
       return String((d as { message: unknown }).message ?? `接口请求失败（${statusCode}）`);
     }
@@ -224,6 +227,7 @@ export interface LoginRequest {
   password: string;
   client_id: string;
   tenant_id?: string | null;
+  entry_role?: "tenant-admin" | "project-ops" | "brand-party";
 }
 
 export interface TokenSubject {
@@ -304,6 +308,7 @@ export interface MeResponse {
   subject_scope: string;
   tenant: TenantInfo | null;
   membership: MembershipInfo | null;
+  organization_name?: string | null;
   client_id: string;
   client_type: string;
   roles: string[];

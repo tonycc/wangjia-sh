@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { useAuthStore } from "../../stores/auth";
 import { useIdentityStore } from "../../stores/identity";
 import { ApiClientError, type LoginRequest } from "../../api/client";
+import { takePendingLogin } from "./pendingLogin";
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -22,39 +23,67 @@ const options = ref<TenantOption[]>([]);
 
 // Tenant selection is only reached from the tenant (supply-web) login flow.
 const clientId = "supply-web";
-const account = sessionStorage.getItem("login-account") || "";
-const password = sessionStorage.getItem("login-password") || "";
+const pending = takePendingLogin();
+const account = pending?.account || "";
+const password = pending?.password || "";
+const entryRole = pending?.entryRole;
+
+function returnToLogin() {
+  const stored = pending?.returnPath || "";
+  if (stored.startsWith("/login/") && !stored.startsWith("//")) {
+    router.replace(stored);
+    return;
+  }
+  router.replace({ name: "login-home" });
+}
+
+function tenantOptionsFrom(message: string): TenantOption[] {
+  const jsonStart = message.indexOf("{");
+  if (jsonStart < 0) return [];
+  const parsed = tryParseJson(message.slice(jsonStart));
+  if (!parsed || !Array.isArray(parsed.available_tenants)) return [];
+  return parsed.available_tenants as TenantOption[];
+}
 
 onMounted(async () => {
   if (!account || !password) {
-    router.replace({ name: "login" });
+    returnToLogin();
     return;
   }
-  sessionStorage.removeItem("login-account");
-  sessionStorage.removeItem("login-password");
 
   try {
-    const req: LoginRequest = { account, password, client_id: clientId };
+    const req: LoginRequest = {
+      account,
+      password,
+      client_id: clientId,
+      entry_role: entryRole && entryRole !== "platform-admin" ? entryRole : undefined,
+    };
     await auth.login(req);
     await identity.loadIdentity();
     router.replace("/supply");
   } catch (err: unknown) {
     if (err instanceof ApiClientError) {
-      const parsed = tryParseJson(err.message);
-      if (parsed && Array.isArray(parsed.available_tenants)) {
-        options.value = parsed.available_tenants as TenantOption[];
+      const tenants = tenantOptionsFrom(err.message);
+      if (tenants.length > 0) {
+        options.value = tenants;
         return;
       }
       errorMsg.value = err.message;
     }
-    router.replace({ name: "login" });
+    returnToLogin();
   }
 });
 
 async function selectTenant(tenantId: string) {
   isSubmitting.value = true;
   try {
-    const req: LoginRequest = { account, password, client_id: clientId, tenant_id: tenantId };
+    const req: LoginRequest = {
+      account,
+      password,
+      client_id: clientId,
+      tenant_id: tenantId,
+      entry_role: entryRole && entryRole !== "platform-admin" ? entryRole : undefined,
+    };
     await auth.login(req);
     await identity.loadIdentity();
     router.replace("/supply");
@@ -95,7 +124,7 @@ function tryParseJson(str: string): Record<string, unknown> | null {
       <el-button
         class="back-btn"
         :loading="isSubmitting"
-        @click="router.replace({ name: 'login' })"
+        @click="returnToLogin"
       >
         返回登录
       </el-button>

@@ -15,7 +15,7 @@ const username = computed(
 
 async function logout() {
   await auth.logout();
-  router.replace("/platform/login");
+  router.replace("/login");
 }
 </script>
 

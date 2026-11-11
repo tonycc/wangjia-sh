@@ -48,6 +48,7 @@ from app.domains.identity.identity_service import IdentityService
 from app.domains.identity.jwt_utils import decode_access_token, encode_access_token
 from app.domains.identity.models import (
     IdentityUser,
+    Organization,
     Permission,
     PlatformUserRole,
     RefreshToken,
@@ -59,7 +60,7 @@ from app.domains.identity.models import (
     TenantModuleAccess,
     UserSession,
 )
-from app.domains.identity.seed import DEFAULT_TENANT_ID, seed_identity
+from app.domains.identity.seed import DEFAULT_TENANT_ID, DEFAULT_TENANT_NAME, seed_identity
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -244,6 +245,93 @@ class TestLogin:
             tenant_id=DEFAULT_TENANT_ID,
         ))
         assert response.access_token
+
+    def test_login_entry_rejects_a_different_system_role(
+        self, auth_service: AuthService, db_session: Session,
+    ):
+        user = _make_user(db_session, email="admin-entry@example.com")
+        membership = _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
+        role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin", Role.tenant_id.is_(None))
+        )
+        assert role is not None
+        db_session.add(
+            TenantMembershipRole(
+                id=str(uuid4()),
+                membership_id=membership.id,
+                role_id=role.id,
+            )
+        )
+        db_session.commit()
+
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(LoginRequest(
+                account="admin-entry@example.com",
+                password="testpass",
+                client_id="supply-web",
+                tenant_id=DEFAULT_TENANT_ID,
+                entry_role="brand-party",
+            ))
+        assert exc.value.code == "ROLE_MISMATCH"
+
+        response = auth_service.login(LoginRequest(
+            account="admin-entry@example.com",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+            entry_role="tenant-admin",
+        ))
+        assert response.access_token
+
+    def test_login_entry_allows_custom_role_without_system_login_role(
+        self, auth_service: AuthService, test_user: IdentityUser,
+    ):
+        response = auth_service.login(LoginRequest(
+            account="test@example.com",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+            entry_role="project-ops",
+        ))
+        assert response.access_token
+        assert test_user.id == response.subject.identity_user_id
+
+    def test_login_entry_accepts_design_supplier_at_supplier_entrance(
+        self, auth_service: AuthService, db_session: Session,
+    ):
+        user = _make_user(db_session, email="studio-entry@example.com")
+        membership = _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
+        role = db_session.scalar(
+            select(Role).where(Role.code == "design-supplier", Role.tenant_id.is_(None))
+        )
+        assert role is not None
+        db_session.add(
+            TenantMembershipRole(
+                id=str(uuid4()),
+                membership_id=membership.id,
+                role_id=role.id,
+            )
+        )
+        db_session.commit()
+
+        response = auth_service.login(LoginRequest(
+            account="studio-entry@example.com",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+            entry_role="brand-party",
+        ))
+        assert response.access_token
+
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(LoginRequest(
+                account="studio-entry@example.com",
+                password="testpass",
+                client_id="supply-web",
+                tenant_id=DEFAULT_TENANT_ID,
+                entry_role="tenant-admin",
+            ))
+        assert exc.value.code == "ROLE_MISMATCH"
 
     def test_login_wrong_password_returns_401(
         self, auth_service: AuthService, test_user: IdentityUser
@@ -805,6 +893,29 @@ class TestGetMe:
         assert me.subject_scope == "tenant"
         assert me.tenant is not None
         assert me.tenant.id == DEFAULT_TENANT_ID
+        assert me.organization_name is None
+
+    def test_get_me_names_root_company_only_for_tenant_admin(
+        self, identity_service: IdentityService, db_session: Session, settings: Settings,
+    ):
+        claims, _ = _LoginHelper.login_tenant(db_session, settings)
+
+        def load(role_codes: list[str]):
+            return identity_service.get_me(
+                identity_user_id=claims["sub"],
+                tenant_id=claims["tenant_id"],
+                membership_id=claims["membership_id"],
+                client_id=claims["client_id"],
+                client_type=claims["client_type"],
+                roles=role_codes,
+                permissions=claims.get("scopes", []),
+                session_id=claims["session_id"],
+                session_expires_at=datetime.fromtimestamp(claims["exp"], tz=UTC),
+            )
+
+        assert load(["tenant-admin"]).organization_name == DEFAULT_TENANT_NAME
+        assert load(["brand-party"]).organization_name is None
+        assert load(["role-sjs"]).organization_name is None
 
     def test_get_me_without_tenant(
         self, identity_service: IdentityService, db_session: Session,
@@ -824,7 +935,78 @@ class TestGetMe:
         assert me.subject_scope == "platform"
         assert me.tenant is None
         assert me.membership is None
+        assert me.organization_name is None
         assert me.modules_enabled == []
+
+    def test_get_me_reports_headquarters_company_name(
+        self, identity_service: IdentityService, db_session: Session, settings: Settings,
+    ):
+        claims, _ = _LoginHelper.login_tenant(db_session, settings)
+        membership = db_session.get(TenantMembership, claims["membership_id"])
+        assert membership is not None
+        membership.headquarters = True
+        db_session.commit()
+
+        me = identity_service.get_me(
+            identity_user_id=claims["sub"],
+            tenant_id=claims["tenant_id"],
+            membership_id=claims["membership_id"],
+            client_id=claims["client_id"],
+            client_type=claims["client_type"],
+            roles=claims.get("roles", []),
+            permissions=claims.get("scopes", []),
+            session_id=claims["session_id"],
+            session_expires_at=datetime.fromtimestamp(claims["exp"], tz=UTC),
+        )
+
+        assert me.organization_name == DEFAULT_TENANT_NAME
+
+    def test_get_me_reports_branch_company_name(
+        self, identity_service: IdentityService, db_session: Session, settings: Settings,
+    ):
+        claims, _ = _LoginHelper.login_tenant(db_session, settings)
+        organization = Organization(
+            id=str(uuid4()),
+            tenant_id=DEFAULT_TENANT_ID,
+            kind="branch",
+            name="上海分公司",
+            status="active",
+        )
+        db_session.add(organization)
+        membership = db_session.get(TenantMembership, claims["membership_id"])
+        assert membership is not None
+        membership.headquarters = False
+        membership.organization_id = organization.id
+        db_session.commit()
+
+        me = identity_service.get_me(
+            identity_user_id=claims["sub"],
+            tenant_id=claims["tenant_id"],
+            membership_id=claims["membership_id"],
+            client_id=claims["client_id"],
+            client_type=claims["client_type"],
+            roles=claims.get("roles", []),
+            permissions=claims.get("scopes", []),
+            session_id=claims["session_id"],
+            session_expires_at=datetime.fromtimestamp(claims["exp"], tz=UTC),
+        )
+
+        assert me.organization_name == "上海分公司"
+
+        organization.deleted_at = datetime.now(UTC)
+        db_session.commit()
+        cleared = identity_service.get_me(
+            identity_user_id=claims["sub"],
+            tenant_id=claims["tenant_id"],
+            membership_id=claims["membership_id"],
+            client_id=claims["client_id"],
+            client_type=claims["client_type"],
+            roles=claims.get("roles", []),
+            permissions=claims.get("scopes", []),
+            session_id=claims["session_id"],
+            session_expires_at=datetime.fromtimestamp(claims["exp"], tz=UTC),
+        )
+        assert cleared.organization_name is None
 
 
 # ===================================================================
@@ -1183,10 +1365,22 @@ class TestTenantRoles:
             role_id=supplier.id,
             name=supplier.name,
             description=supplier.description,
-            permissions=["material:own:write", "material:read"],
+            permissions=[
+                "overview:read",
+                "material:read",
+                "material:own:write",
+                "material:brand:manage",
+                "material:product:manage",
+            ],
             description_provided=True,
         )
-        assert set(kept.permissions) == {"material:read", "material:own:write"}
+        assert set(kept.permissions) == {
+            "overview:read",
+            "material:read",
+            "material:own:write",
+            "material:brand:manage",
+            "material:product:manage",
+        }
         assert _template_permission_codes(db_session, "brand-party") == template_before
 
         for permissions in (
@@ -1205,6 +1399,34 @@ class TestTenantRoles:
 
         with pytest.raises(ValueError, match="SYSTEM_ROLE_IMMUTABLE"):
             identity_service.delete_tenant_role(DEFAULT_TENANT_ID, supplier.id)
+
+    def test_design_supplier_permissions_can_diverge(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        role = db_session.scalar(
+            select(Role).where(Role.code == "design-supplier", Role.tenant_id.is_(None))
+        )
+        assert role is not None
+        template_before = _template_permission_codes(db_session, "design-supplier")
+
+        updated = identity_service.update_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            role_id=role.id,
+            name=None,
+            description=None,
+            permissions=["overview:read", "project:read"],
+        )
+        assert set(updated.permissions) == {"overview:read", "project:read"}
+        assert _template_permission_codes(db_session, "design-supplier") == template_before
+
+        with pytest.raises(ValueError, match="SYSTEM_ROLE_IMMUTABLE"):
+            identity_service.update_tenant_role(
+                tenant_id=DEFAULT_TENANT_ID,
+                role_id=role.id,
+                name="改名",
+                description=None,
+                permissions=["overview:read"],
+            )
 
     def test_delete_tenant_role(
         self, identity_service: IdentityService, db_session: Session,
@@ -1641,6 +1863,7 @@ class TestPlatformAdministration:
         }
         assert "design_asset:publish" in codes
         assert "admin:config:write" in codes
+        assert "style:manage" in codes
         assert "tenant:role:manage" not in codes
         assert not any(code.startswith("platform:") for code in codes)
 

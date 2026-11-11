@@ -3,7 +3,13 @@ from uuid import uuid4
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.domains.identity.models import Organization, Tenant, TenantMembership
+from app.domains.identity.models import (
+    Organization,
+    Role,
+    Tenant,
+    TenantMembership,
+    TenantMembershipRole,
+)
 from app.domains.identity.org_scope import CompanyScope
 from app.domains.identity.organization_schemas import (
     CreateOrganizationRequest,
@@ -52,7 +58,13 @@ class OrganizationService:
                 )
             ).all()
         )
-        hq_count = sum(1 for member in memberships if member.headquarters)
+        admin_membership_ids = self._tenant_admin_membership_ids(memberships)
+        hq_count = sum(
+            1
+            for member in memberships
+            if member.headquarters
+            or (member.organization_id is None and member.id in admin_membership_ids)
+        )
         counts: dict[str, int] = {}
         for member in memberships:
             if member.organization_id:
@@ -97,12 +109,10 @@ class OrganizationService:
         parent_id = data.parent_id
         if data.kind == "branch":
             if parent_id:
-                raise ValueError("分公司直接挂在总公司下")
+                raise ValueError("直接挂在总公司下的公司不能再指定上级")
             parent_id = None
         else:
             parent = self._active_org(tenant_id, parent_id)
-            if parent.kind != "branch":
-                raise ValueError("项目公司只能挂在分公司下")
             parent_id = parent.id
         self._ensure_unique_name(tenant_id, parent_id, name)
         org = Organization(
@@ -158,7 +168,7 @@ class OrganizationService:
 
     def _org(self, tenant_id: str, organization_id: str | None) -> Organization:
         if not organization_id:
-            raise ValueError("请选择所属公司")
+            raise ValueError("请选择上级公司")
         org = self.db.get(Organization, organization_id)
         if org is None or org.deleted_at is not None or org.tenant_id != tenant_id:
             raise ValueError("所属公司不存在")
@@ -190,6 +200,24 @@ class OrganizationService:
             stmt = stmt.where(Organization.id != exclude_id)
         if self.db.scalar(stmt.limit(1)) is not None:
             raise ValueError("同一上级下已有同名公司")
+
+    def _tenant_admin_membership_ids(self, memberships: list[TenantMembership]) -> set[str]:
+        membership_ids = [member.id for member in memberships]
+        if not membership_ids:
+            return set()
+        return set(
+            self.db.scalars(
+                select(TenantMembershipRole.membership_id)
+                .join(Role, Role.id == TenantMembershipRole.role_id)
+                .where(
+                    TenantMembershipRole.membership_id.in_(membership_ids),
+                    TenantMembershipRole.deleted_at.is_(None),
+                    Role.code == "tenant-admin",
+                    Role.deleted_at.is_(None),
+                    Role.tenant_id.is_(None),
+                )
+            ).all()
+        )
 
     @staticmethod
     def _profile(tenant: Tenant) -> TenantProfile:

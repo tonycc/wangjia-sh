@@ -366,7 +366,7 @@ apps/api/app/
 
 **层次**:权限点(permission code)是底层授权;角色是权限点集合,用于配置和默认授权模板;业务代码只检查权限点。
 
-**权限点清单**（当前 25 个）:
+**权限点清单**（侧边栏菜单各有独立功能权限，名称与菜单一致；读写、导出、审核等动作权限继续单独存在）:
 
 | 范围 | 权限点 | 用途 |
 |---|---|---|
@@ -375,15 +375,19 @@ apps/api/app/
 | 平台 | `platform:user:manage` | 管理**平台级 subject 自身**(给某人授予 / 撤销 `platform-admin` role) |
 | 平台 | `platform:membership:manage` | **跨租户管理 membership 与 role 绑定**;用于 bootstrap 首位 tenant-admin、强制解绑最后一个 tenant-admin 等兜底操作(v3.0 新增,避免与 `platform:user:manage` 语义混用) |
 | 租户 | `tenant:member:manage` | 管理租户成员与成员会话 |
-| 租户 | `tenant:role:manage` | 创建/修改/删除本租户自定义 role,绑定 permission |
+| 租户 | `tenant:profile:manage` / `tenant:navigation:manage` / `tenant:organization:manage` / `tenant:user:manage` / `tenant:session:manage` / `tenant:permission:read` / `tenant:role:manage` | 系统设置菜单：基础信息、菜单名称、组织架构、用户管理、用户会话、权限目录、角色管理。这些权限不可授予自定义角色 |
 | 租户 | `tenant:invite` | 邀请新成员加入本租户 |
-| 租户 | `material:read` / `material:write` / `material:price:write` | 材料库相关 |
-| 租户 | `project:read` / `project:write` | 项目查看与维护 |
-| 租户 | `quantity:read` / `quantity:write` / `quantity:price:read` / `quantity:export` / `quantity:ingest` | 智能算量相关 |
-| 租户 | `analytics:dashboard:read` | 运营概览查看 |
-| 租户 | `admin:read` / `admin:leads:write` | 业务管理 |
-| 租户 | `admin:config:write` | 系统设置中的运营配置维护 |
-| 租户 | `design_asset:read` / `design_asset:write` / `design_asset:review` / `design_asset:publish` | 设计资产运营管理 |
+| 租户 | `overview:read` | 概览菜单 |
+| 租户 | `material:read` / `material:write` / `material:own:write` / `material:price:write` | 材料库动作权限 |
+| 租户 | `material:category:manage` / `material:tag:manage` / `material:brand:manage` / `material:product:manage` | 物料中心菜单：类目、标签、品牌、产品 |
+| 租户 | `project:read` / `project:write` | 项目列表与项目维护 |
+| 租户 | `quantity:read` / `quantity:sync:read` / `quantity:write` / `quantity:price:read` / `quantity:export` / `quantity:ingest` | 项目管理下的算量单列表、同步记录及算量动作 |
+| 租户 | `brand_party:manage` | 供应商列表 |
+| 租户 | `analytics:dashboard:read` | 运营概览指标，不控制概览菜单 |
+| 租户 | `admin:read` / `render:job:read` / `admin:user:read` / `admin:leads:write` / `style:manage` / `ops:plan_layout:write` | 业务只读，以及渲染任务、用户管理、线索管理、设计风格、户型布局菜单 |
+| 租户 | `admin:config:write` | 运营配置菜单 |
+| 租户 | `support:reply` | 工单列表 |
+| 租户 | `design_asset:read` / `design_asset:write` / `design_asset:review` / `design_asset:publish` | 设计资产菜单与发布动作 |
 
 权限注册信息同时维护对应管理端一级目录的 `category`、`category_name` 和 `category_order`；权限目录与角色权限配置统一使用后端分类，不从 Code 前缀推导。
 
@@ -392,7 +396,7 @@ apps/api/app/
 | 角色 | Scope | tenant_id | 权限点 | 含义 |
 |---|---|---|---|---|
 | `platform-admin` | platform | null | `platform:tenant:manage`、`platform:module:manage`、`platform:user:manage`、`platform:membership:manage` | 平台运营人员,跨租户管理(含 bootstrap / 兜底操作 membership) |
-| `tenant-admin` | tenant | null(平台模板) | `tenant:member:manage`、`tenant:role:manage`、`tenant:invite` | **租户内的"组织管理员",只管成员与角色,不带任何业务能力** |
+| `tenant-admin` | tenant | null(平台模板) | `tenant:member:manage`、`tenant:profile:manage`、`tenant:navigation:manage`、`tenant:organization:manage`、`tenant:user:manage`、`tenant:session:manage`、`tenant:permission:read`、`tenant:role:manage`、`tenant:invite`、`overview:read` | **企业管理员，管理系统设置菜单和概览** |
 | `ops-admin` | tenant | null(平台模板) | 当前全部租户业务 permission（不含 `tenant:*:manage` / `tenant:invite`） | 默认租户运营后台的全业务权限；由后续运营与设计资产规格引入 |
 
 > 注:除跨域运营所需的受控 `ops-admin` 外，平台**不再 seed**算量员、材料管理员、看板查看者等业务岗位 role；这些由租户的 tenant-admin 自建并组合需要的 permission。
@@ -592,7 +596,7 @@ Analytics 目录和路由未冻结，不作为当前实现入口。
 
 **当前范围**:
 - `MySessions.vue`：当前用户查看与吊销自己的所有客户端会话，含 SU 插件
-- 租户管理员可通过现有身份管理能力管理成员会话
+- 企业管理员可通过现有身份管理能力管理成员会话
 - 平台级跨租户会话管理留待后续规格
 
 会话按 `client_id` + `client_type` 展示标签;吊销同步 revoke refresh token,自吊销当前 session 触发跳转登录页。
@@ -653,7 +657,7 @@ Analytics 目录和路由未冻结，不作为当前实现入口。
 | 普通用户 | C 端用户(本期不落地供应链入口) | 仅用于 V2 / 后续 C 端材料浏览;身份模型见 §10.6 |
 | 算量员 | 持有 `material:read` + 所需 `quantity:*` 权限的 tenant-member | 由 tenant-admin 自建 role(命名由租户自定)绑定,平台不预设任何业务岗位 role |
 | 管理员 | 持有 `material:*` 等业务权限的 tenant-member | 同上,由 tenant-admin 自建 role 绑定(例如"材料库管理员"、"看板管理员") |
-| 租户管理员 | seed role `tenant-admin`(仅管成员/角色/邀请,**不含业务能力**) | 平台预设,管租户内的人和 role,不参与业务操作 |
+| 企业管理员 | seed role `tenant-admin`(仅管成员/角色/邀请,**不含业务能力**) | 平台预设,管租户内的人和 role,不参与业务操作 |
 | 平台超管 | seed role `platform-admin` | 平台级 subject,跨租户管理 |
 
 ### 8.2 Material 域

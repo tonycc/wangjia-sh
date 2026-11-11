@@ -420,6 +420,55 @@ describe("ProductList", () => {
     expect(wrapper.text()).not.toContain("其他类目产品");
   });
 
+  it("opens from a brand link with that brand selected", async () => {
+    route.query = { brand_id: "brand" };
+    listProducts.mockResolvedValue({
+      products: [
+        {
+          id: "product-brand",
+          code: "brand-001",
+          name: "示例品牌冰箱",
+          category_id: "fridge",
+          brand_id: "brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: "¥128.00",
+          created_at: null,
+          updated_at: null,
+          status: "active",
+          tags: [],
+        },
+        {
+          id: "product-other",
+          code: "other-001",
+          name: "其他品牌产品",
+          category_id: "fridge",
+          brand_id: "other-brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: "¥88.00",
+          created_at: null,
+          updated_at: null,
+          status: "active",
+          tags: [],
+        },
+      ],
+    });
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    const brandSelect = wrapper.findAllComponents(ElSelect).find(
+      (select) => select.attributes("data-field") === "filter-brand",
+    );
+    expect(brandSelect?.props("modelValue")).toBe("brand");
+    expect(wrapper.text()).toContain("示例品牌冰箱");
+    expect(wrapper.text()).not.toContain("其他品牌产品");
+  });
+
   it("filters uncategorized products via the 未设置 option", async () => {
     listProducts.mockResolvedValue({
       products: [

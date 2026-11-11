@@ -90,15 +90,20 @@ export function companyOptions(tree: OrganizationTree): CompanyOption[] {
   if (tree.can_select_headquarters && headquarters) {
     options.push({ value: "headquarters", label: headquarters.name });
   }
-  const branches = tree.nodes.filter((node) => node.kind === "branch" && node.status === "active");
-  for (const branch of branches) {
-    options.push({ value: branch.id, label: branch.name });
-    for (const child of tree.nodes) {
-      if (child.parent_id === branch.id && child.status === "active") {
-        options.push({ value: child.id, label: `${branch.name} / ${child.name}` });
-      }
+  const active = tree.nodes.filter((node) => node.kind !== "headquarters" && node.status === "active");
+  const activeIds = new Set(active.map((node) => node.id));
+  const roots = active.filter((node) => !node.parent_id || !activeIds.has(node.parent_id));
+  const append = (node: OrganizationNode, prefix: string, seen: Set<string>) => {
+    if (seen.has(node.id)) return;
+    seen.add(node.id);
+    const label = prefix ? `${prefix} / ${node.name}` : node.name;
+    options.push({ value: node.id, label });
+    for (const child of active) {
+      if (child.parent_id === node.id) append(child, label, seen);
     }
-  }
+  };
+  const seen = new Set<string>();
+  for (const root of roots) append(root, "", seen);
   return options;
 }
 

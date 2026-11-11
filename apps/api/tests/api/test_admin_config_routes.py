@@ -36,6 +36,7 @@ def _make_admin_subject() -> CurrentSubject:
             "analytics:dashboard:read",
             "admin:read",
             "admin:config:write",
+            "style:manage",
         ],
         permission_version=1,
         session_expires_at=datetime.now(UTC) + timedelta(days=1),

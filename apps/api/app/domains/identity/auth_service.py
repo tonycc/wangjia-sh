@@ -31,6 +31,30 @@ from app.domains.identity.models import (
 )
 from app.domains.identity.role_grants import permission_codes_for_role
 
+LOGIN_ENTRY_ROLES = frozenset({
+    "tenant-admin",
+    "project-ops",
+    "brand-party",
+    "design-supplier",
+})
+SUPPLIER_ENTRY_ROLES = frozenset({"brand-party", "design-supplier"})
+
+
+def entry_role_matches(roles: list[str], entry_role: str | None) -> bool:
+    """入口角色只约束已经拥有系统登录角色的账号。
+
+    只有自定义角色的成员仍可从任一企业入口进入。企业管理员和项目运营必须从
+    对应入口登录。产品供应商和设计供应商都从供应商入口进入。
+    """
+    if not entry_role:
+        return True
+    if entry_role not in {"tenant-admin", "project-ops", "brand-party"}:
+        return False
+    accepted = SUPPLIER_ENTRY_ROLES if entry_role == "brand-party" else frozenset({entry_role})
+    if any(role in accepted for role in roles):
+        return True
+    return not any(role in LOGIN_ENTRY_ROLES for role in roles)
+
 
 class AuthError(Exception):
     def __init__(
@@ -87,7 +111,7 @@ class AuthService:
             return self._issue_platform_token(user, client)
 
         # Tenant-scoped client: resolve membership
-        return self._issue_tenant_token(user, client, request.tenant_id)
+        return self._issue_tenant_token(user, client, request.tenant_id, request.entry_role)
 
     # ------------------------------------------------------------------
     # refresh
@@ -390,11 +414,25 @@ class AuthService:
             new_session=new_session,
         )
 
+    def _entry_allowed(
+        self,
+        user_id: str,
+        membership: TenantMembership,
+        entry_role: str | None,
+    ) -> bool:
+        if not entry_role:
+            return True
+        roles, _permissions = self._resolve_permissions(
+            user_id, membership.tenant_id, membership.id
+        )
+        return entry_role_matches(roles, entry_role)
+
     def _issue_tenant_token(
         self,
         user: IdentityUser,
         client: AppClient,
         requested_tenant_id: str | None,
+        entry_role: str | None = None,
     ) -> LoginResponse:
         memberships = self._get_active_memberships(user.id)
 
@@ -402,39 +440,49 @@ class AuthService:
             raise AuthError("NO_MEMBERSHIP", "No active membership", 403)
 
         if requested_tenant_id:
-            membership = next(
-                (m for m in memberships if m.tenant_id == requested_tenant_id), None
+            chosen = next(
+                (item for item in memberships if item.tenant_id == requested_tenant_id), None
             )
-            if membership is None:
+            if chosen is None:
                 raise AuthError(
                     "NO_MEMBERSHIP", "No active membership in this tenant", 403
                 )
-        elif len(memberships) > 1:
+            if not self._entry_allowed(user.id, chosen, entry_role):
+                raise AuthError("ROLE_MISMATCH", "这个账号不能从当前角色入口登录", 403)
+            return self._validate_and_issue_tenant_token(user, client, chosen)
+
+        memberships = [
+            item for item in memberships if self._entry_allowed(user.id, item, entry_role)
+        ]
+        if not memberships:
+            raise AuthError("ROLE_MISMATCH", "这个账号不能从当前角色入口登录", 403)
+        if len(memberships) > 1:
             tenants = self.db.scalars(
                 select(Tenant).where(
-                    Tenant.id.in_([m.tenant_id for m in memberships])
+                    Tenant.id.in_([item.tenant_id for item in memberships])
                 )
             ).all()
-            tenant_map = {t.id: t for t in tenants}
+            tenant_map = {tenant.id: tenant for tenant in tenants}
             options = [
                 TenantOption(
-                    tenant_id=t.id,
-                    tenant_name=t.name,
+                    tenant_id=tenant.id,
+                    tenant_name=tenant.name,
                     roles=[],
                 )
-                for m in memberships
-                if (t := tenant_map.get(m.tenant_id))
+                for item in memberships
+                if (tenant := tenant_map.get(item.tenant_id))
             ]
             raise AuthError(
                 "TENANT_SELECTION_REQUIRED",
                 "Please select a tenant",
                 400,
-                detail={"available_tenants": [o.model_dump() for o in options]},
+                detail={
+                    "code": "TENANT_SELECTION_REQUIRED",
+                    "message": "Please select a tenant",
+                    "available_tenants": [option.model_dump() for option in options],
+                },
             )
-        else:
-            membership = memberships[0]
-
-        return self._validate_and_issue_tenant_token(user, client, membership)
+        return self._validate_and_issue_tenant_token(user, client, memberships[0])
 
     def _validate_and_issue_tenant_token(
         self,
@@ -517,7 +565,11 @@ class AuthService:
                 "TENANT_SELECTION_REQUIRED",
                 "Please select a tenant",
                 400,
-                detail={"available_tenants": [o.model_dump() for o in options]},
+                detail={
+                    "code": "TENANT_SELECTION_REQUIRED",
+                    "message": "Please select a tenant",
+                    "available_tenants": [o.model_dump() for o in options],
+                },
             )
 
         # Single membership — auto-select

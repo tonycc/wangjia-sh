@@ -10,8 +10,10 @@ import {
   setBrandPartyAccountStatus,
   setBrandPartyStatus,
   updateBrandParty,
+  supplierCategoryLabel,
   type BrandPartyDetail,
   type SupplierAnalysis,
+  type SupplierCategory,
   type SupplierStockStatus,
 } from "../../api/brandParty";
 import {
@@ -41,6 +43,7 @@ const form = ref({
   contactName: "",
   contactPhone: "",
   description: "",
+  supplierCategory: "product" as SupplierCategory,
   stockStatus: "in_stock" as SupplierStockStatus,
   annualStandard: false,
 });
@@ -112,6 +115,7 @@ async function load() {
       contactName: detail.contact_name || "",
       contactPhone: detail.contact_phone || "",
       description: detail.description || "",
+      supplierCategory: detail.supplier_category,
       stockStatus: detail.stock_status,
       annualStandard: detail.is_annual_standard,
     };
@@ -147,6 +151,7 @@ async function saveProfile() {
       contact_name: form.value.contactName.trim(),
       contact_phone: form.value.contactPhone.trim(),
       description: form.value.description.trim() || null,
+      supplier_category: form.value.supplierCategory,
       stock_status: form.value.stockStatus,
       is_annual_standard: form.value.annualStandard,
     });
@@ -260,6 +265,12 @@ watch(() => route.params.id, () => {
           <el-form-item label="联系电话" required>
             <el-input v-model="form.contactPhone" maxlength="11" placeholder="11 位手机号" />
           </el-form-item>
+          <el-form-item label="供应商分类" required>
+            <el-select v-model="form.supplierCategory">
+              <el-option label="产品供应商" value="product" />
+              <el-option label="设计供应商" value="design" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="在库情况">
             <el-select v-model="form.stockStatus">
               <el-option label="在库" value="in_stock" />
@@ -291,6 +302,10 @@ watch(() => route.params.id, () => {
         <div>
           <dt>登录账号</dt>
           <dd>{{ party.primary_account || "—" }}</dd>
+        </div>
+        <div>
+          <dt>供应商分类</dt>
+          <dd>{{ supplierCategoryLabel[party.supplier_category] }}</dd>
         </div>
         <div>
           <dt>在库情况</dt>

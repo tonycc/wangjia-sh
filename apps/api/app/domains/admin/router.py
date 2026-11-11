@@ -31,6 +31,7 @@ from app.domains.admin.schemas import (
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.identity.dependencies import (
     CurrentSubject,
+    require_any_permission,
     require_module,
     require_permission,
     require_subject,
@@ -78,6 +79,11 @@ from app.domains.users.service import UserNotFoundError, UserService
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.factory import LazyKujialeAdapter, build_kujiale_adapter
 from app.workers.tasks import CeleryRenderJobQueue
+
+_RENDER_JOB_READ = require_any_permission("render:job:read", "admin:read")
+_ADMIN_USER_READ = require_any_permission("admin:user:read", "admin:read")
+_LEAD_READ = require_any_permission("admin:leads:write", "admin:read")
+_CONFIG_READ = require_any_permission("admin:config:write", "admin:read")
 
 router = APIRouter(tags=["admin"])
 
@@ -205,7 +211,7 @@ def get_dashboard_summary(
 @router.get("/api/v1/admin/render-jobs", response_model=list[RenderJob])
 def list_admin_render_jobs(
     svc: Annotated[RenderJobService, Depends(_get_render_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _subject: Annotated[CurrentSubject, Depends(_RENDER_JOB_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> list[RenderJob]:
     return svc.list_admin_render_jobs()
@@ -215,7 +221,7 @@ def list_admin_render_jobs(
 def get_admin_render_job(
     job_id: str,
     svc: Annotated[RenderJobService, Depends(_get_render_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _subject: Annotated[CurrentSubject, Depends(_RENDER_JOB_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminRenderJobDetail:
     try:
@@ -231,7 +237,7 @@ def get_admin_render_job(
 @router.get("/api/v1/admin/users", response_model=list[CurrentUser])
 def list_users(
     svc: Annotated[UserService, Depends(_get_user_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _subject: Annotated[CurrentSubject, Depends(_ADMIN_USER_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
 ) -> list[CurrentUser]:
     return svc.list_users()
@@ -241,7 +247,7 @@ def list_users(
 def get_user_detail(
     user_id: str,
     svc: Annotated[UserService, Depends(_get_user_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _subject: Annotated[CurrentSubject, Depends(_ADMIN_USER_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
 ) -> UserDetail:
     try:
@@ -257,7 +263,7 @@ def get_user_detail(
 @router.get("/api/v1/admin/leads", response_model=list[ConsultLead])
 def list_admin_leads(
     svc: Annotated[LeadService, Depends(_get_lead_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _subject: Annotated[CurrentSubject, Depends(_LEAD_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
     lead_status: Annotated[str | None, Query(alias="status")] = None,
 ) -> list[ConsultLead]:
@@ -268,7 +274,7 @@ def list_admin_leads(
 def get_admin_lead(
     lead_id: str,
     svc: Annotated[LeadService, Depends(_get_lead_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _subject: Annotated[CurrentSubject, Depends(_LEAD_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
 ) -> ConsultLeadDetail:
     try:
@@ -312,7 +318,7 @@ def update_admin_lead(
 )
 def list_style_templates(
     svc: Annotated[StyleTemplateService, Depends(_get_style_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _subject: Annotated[CurrentSubject, Depends(require_permission("style:manage"))],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> list[StyleTemplate]:
     return svc.list_all_templates()
@@ -393,7 +399,7 @@ def list_style_reference_assets(
         StyleReferenceAssetService,
         Depends(_get_style_reference_service),
     ],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    subject: Annotated[CurrentSubject, Depends(require_permission("style:manage"))],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
     room_family: Annotated[str | None, Query(max_length=64)] = None,
     limit: Annotated[int | None, Query(ge=1, le=200)] = None,
@@ -425,7 +431,7 @@ def create_style_reference_asset(
     ],
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("admin:config:write")),
+        Depends(require_permission("style:manage")),
     ],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> StyleReferenceAsset:
@@ -463,7 +469,7 @@ def update_style_reference_asset(
     ],
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("admin:config:write")),
+        Depends(require_permission("style:manage")),
     ],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> StyleReferenceAsset:
@@ -494,7 +500,7 @@ def delete_style_reference_asset(
     ],
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("admin:config:write")),
+        Depends(require_permission("style:manage")),
     ],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> None:
@@ -561,7 +567,7 @@ def _upsert_config(
 def get_quota_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    subject: Annotated[CurrentSubject, Depends(_CONFIG_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> AdminQuotaConfig:
     stored = _get_stored_config(db, subject.tenant_id, "quota")
@@ -612,7 +618,7 @@ def update_quota_config(
 def get_rendering_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    subject: Annotated[CurrentSubject, Depends(_CONFIG_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminRenderingConfig:
     stored = _get_stored_config(db, subject.tenant_id, "rendering")
@@ -778,7 +784,7 @@ def update_rendering_config(
 def get_feature_flags_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    subject: Annotated[CurrentSubject, Depends(_CONFIG_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> AdminFeatureFlagsConfig:
     stored = _get_stored_config(db, subject.tenant_id, "feature_flags")
@@ -861,7 +867,7 @@ def _build_kujiale_response(stored: dict | None, settings: Settings) -> AdminKuj
 def get_kujiale_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    subject: Annotated[CurrentSubject, Depends(_CONFIG_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminKujialeConfig:
     stored = _get_stored_config(db, subject.tenant_id, "kujiale")
@@ -933,7 +939,7 @@ def _build_wechat_response(stored: dict | None, settings: Settings) -> AdminWech
 def get_wechat_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    subject: Annotated[CurrentSubject, Depends(_CONFIG_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> AdminWechatConfig:
     stored = _get_stored_config(db, subject.tenant_id, "wechat")

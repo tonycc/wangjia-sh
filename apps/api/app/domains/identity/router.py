@@ -18,6 +18,7 @@ from app.domains.identity.auth_schemas import (
 from app.domains.identity.auth_service import AuthError, AuthService, hash_password
 from app.domains.identity.dependencies import (
     CurrentSubject,
+    require_any_permission,
     require_permission,
     require_platform_permission,
     require_subject,
@@ -197,6 +198,7 @@ def _require_tenant_or_platform_permission(
     *,
     tenant_permission: str,
     platform_permission: str,
+    extra_tenant_permissions: tuple[str, ...] = (),
 ) -> bool:
     if subject.subject_scope == "platform":
         _require_claim_permission(subject, platform_permission)
@@ -207,7 +209,9 @@ def _require_tenant_or_platform_permission(
             detail={"code": "WRONG_SCOPE", "message": "Unsupported subject scope"},
         )
     _require_same_tenant(subject, tenant_id)
-    _require_claim_permission(subject, tenant_permission)
+    allowed = (tenant_permission, *extra_tenant_permissions)
+    if not any(code in subject.permissions for code in allowed):
+        _require_claim_permission(subject, tenant_permission)
     return False
 
 
@@ -706,7 +710,7 @@ def list_tenant_member_sessions(
     member_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("tenant:member:manage")),
+        Depends(require_any_permission("tenant:session:manage", "tenant:member:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> SessionsResponse:
@@ -732,7 +736,7 @@ def revoke_tenant_member_session(
     session_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("tenant:member:manage")),
+        Depends(require_any_permission("tenant:session:manage", "tenant:member:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
     audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
@@ -825,7 +829,7 @@ def list_assignable_permissions(
     tenant_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("tenant:role:manage")),
+        Depends(require_any_permission("tenant:permission:read", "tenant:role:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> PermissionListResponse:
@@ -944,8 +948,9 @@ def list_tenant_members(
     _require_tenant_or_platform_permission(
         subject,
         tenant_id,
-        tenant_permission="tenant:member:manage",
+        tenant_permission="tenant:user:manage",
         platform_permission="platform:membership:manage",
+        extra_tenant_permissions=("tenant:member:manage",),
     )
     return MembershipsResponse(
         members=identity.list_tenant_members(tenant_id)
@@ -1085,7 +1090,10 @@ def update_tenant_member(
     tenant_id: str,
     member_id: str,
     request: UpdateTenantMemberRequest,
-    subject: Annotated[CurrentSubject, Depends(require_permission("tenant:member:manage"))],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_any_permission("tenant:user:manage", "tenant:member:manage")),
+    ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
     audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
 ) -> MemberInfo:
@@ -1131,8 +1139,9 @@ def set_member_roles(
     is_platform = _require_tenant_or_platform_permission(
         subject,
         tenant_id,
-        tenant_permission="tenant:member:manage",
+        tenant_permission="tenant:user:manage",
         platform_permission="platform:membership:manage",
+        extra_tenant_permissions=("tenant:member:manage",),
     )
     try:
         member = identity.set_member_roles(
@@ -1161,7 +1170,10 @@ def set_member_roles(
 def delete_tenant_member(
     tenant_id: str,
     member_id: str,
-    subject: Annotated[CurrentSubject, Depends(require_permission("tenant:member:manage"))],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_any_permission("tenant:user:manage", "tenant:member:manage")),
+    ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
     audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
 ) -> None:
@@ -1187,7 +1199,10 @@ def reset_tenant_member_password(
     tenant_id: str,
     member_id: str,
     request: ResetMemberPasswordRequest,
-    subject: Annotated[CurrentSubject, Depends(require_permission("tenant:member:manage"))],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_any_permission("tenant:user:manage", "tenant:member:manage")),
+    ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
     audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
 ) -> None:

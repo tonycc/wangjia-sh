@@ -60,7 +60,7 @@ describe("RoleManagement", () => {
           id: "system-role",
           code: "tenant-admin",
           scope: "tenant",
-          name: "租户管理员",
+          name: "企业管理员",
           is_system: true,
           tenant_id: null,
           description: "系统角色",
@@ -144,7 +144,7 @@ describe("RoleManagement", () => {
           id: "admin-role",
           code: "tenant-admin",
           scope: "tenant",
-          name: "租户管理员",
+          name: "企业管理员",
           is_system: true,
           tenant_id: null,
           description: "系统角色",
@@ -170,6 +170,16 @@ describe("RoleManagement", () => {
           description: "维护本供应商",
           permissions: ["material:read", "material:own:write"],
         },
+        {
+          id: "design-role",
+          code: "design-supplier",
+          scope: "tenant",
+          name: "设计供应商",
+          is_system: true,
+          tenant_id: null,
+          description: "设计供应商登录账号",
+          permissions: ["overview:read", "material:read"],
+        },
       ],
     });
     api.updateTenantRole.mockResolvedValue({ roles: [] });
@@ -179,7 +189,7 @@ describe("RoleManagement", () => {
     expect(wrapper.text()).toContain("系统预设，不可修改");
     const editButtons = wrapper.findAll("button")
       .filter((button) => button.text().trim() === "编辑权限");
-    expect(editButtons).toHaveLength(2);
+    expect(editButtons).toHaveLength(3);
 
     await editButtons[1].trigger("click");
     await flushPromises();
@@ -194,7 +204,19 @@ describe("RoleManagement", () => {
     expect(api.updateTenantRole).toHaveBeenCalledWith("tenant-1", "supplier-role", {
       name: "供应商",
       description: "维护本供应商",
-      permissions: ["material:read", "material:own:write"],
+      permissions: [
+        "overview:read",
+        "material:read",
+        "material:own:write",
+        "material:brand:manage",
+        "material:product:manage",
+      ],
     });
+
+    const permissionButtons = wrapper.findAll("button")
+      .filter((button) => button.text().trim() === "编辑权限");
+    await permissionButtons[permissionButtons.length - 1]?.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("设计供应商的权限独立于产品供应商");
   });
 });

@@ -1,7 +1,7 @@
 """项目运营的公司数据范围。
 
 总公司看本租户全部项目和算量，包括未分配公司的历史数据。
-分公司看自己和下属项目公司。项目公司只看自己。
+其他公司看自己和全部下级公司，不再区分分公司和项目公司。
 没有项目运营角色的账号不按公司过滤。
 """
 
@@ -31,6 +31,22 @@ def is_project_ops_code(code: str) -> bool:
     return code == PROJECT_OPS_ROLE
 
 
+def _company_and_descendant_ids(db: Session, tenant_id: str, root_id: str) -> set[str]:
+    ids = {root_id}
+    frontier = [root_id]
+    while frontier:
+        child_ids = db.scalars(
+            select(Organization.id).where(
+                Organization.tenant_id == tenant_id,
+                Organization.parent_id.in_(frontier),
+                Organization.deleted_at.is_(None),
+            )
+        ).all()
+        frontier = [child_id for child_id in child_ids if child_id not in ids]
+        ids.update(frontier)
+    return ids
+
+
 def resolve_company_scope(db: Session, subject) -> CompanyScope:
     requires_company = is_project_ops_code_in(subject.roles)
     if not requires_company or not subject.membership_id or not subject.tenant_id:
@@ -49,17 +65,8 @@ def resolve_company_scope(db: Session, subject) -> CompanyScope:
     org = db.get(Organization, membership.organization_id)
     if org is None or org.deleted_at is not None or org.tenant_id != subject.tenant_id:
         return CompanyScope(False, frozenset(), True)
-    ids = {org.id}
-    if org.kind == "branch":
-        child_ids = db.scalars(
-            select(Organization.id).where(
-                Organization.tenant_id == subject.tenant_id,
-                Organization.parent_id == org.id,
-                Organization.deleted_at.is_(None),
-            )
-        ).all()
-        ids.update(child_ids)
-    return CompanyScope(False, frozenset(ids), True)
+    visible_ids = _company_and_descendant_ids(db, subject.tenant_id, org.id)
+    return CompanyScope(False, frozenset(visible_ids), True)
 
 
 def is_project_ops_code_in(roles: list[str] | None) -> bool:

@@ -2208,6 +2208,124 @@
         }
       }
     },
+    "/api/v1/identity/tenants/{tenant_id}/navigation": {
+      "get": {
+        "summary": "Get Tenant Navigation",
+        "operationId": "get_tenant_navigation_api_v1_identity_tenants__tenant_id__navigation_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NavigationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Tenant Navigation",
+        "operationId": "update_tenant_navigation_api_v1_identity_tenants__tenant_id__navigation_put",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNavigationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NavigationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/identity/tenants/{tenant_id}/profile": {
       "get": {
         "summary": "Get Tenant Profile",
@@ -6322,6 +6440,22 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "name": "supplier_category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Category"
             }
           },
           {
@@ -14859,6 +14993,15 @@
             ],
             "title": "Description"
           },
+          "supplier_category": {
+            "type": "string",
+            "enum": [
+              "product",
+              "design"
+            ],
+            "title": "Supplier Category",
+            "default": "product"
+          },
           "stock_status": {
             "type": "string",
             "enum": [
@@ -14962,6 +15105,14 @@
             ],
             "title": "Description"
           },
+          "supplier_category": {
+            "type": "string",
+            "enum": [
+              "product",
+              "design"
+            ],
+            "title": "Supplier Category"
+          },
           "stock_status": {
             "type": "string",
             "enum": [
@@ -15014,6 +15165,7 @@
           "contact_name",
           "contact_phone",
           "description",
+          "supplier_category",
           "stock_status",
           "is_annual_standard",
           "status",
@@ -15078,6 +15230,14 @@
             ],
             "title": "Description"
           },
+          "supplier_category": {
+            "type": "string",
+            "enum": [
+              "product",
+              "design"
+            ],
+            "title": "Supplier Category"
+          },
           "stock_status": {
             "type": "string",
             "enum": [
@@ -15126,6 +15286,7 @@
           "contact_name",
           "contact_phone",
           "description",
+          "supplier_category",
           "stock_status",
           "is_annual_standard",
           "status",
@@ -15189,6 +15350,14 @@
             ],
             "title": "Description"
           },
+          "supplier_category": {
+            "type": "string",
+            "enum": [
+              "product",
+              "design"
+            ],
+            "title": "Supplier Category"
+          },
           "stock_status": {
             "type": "string",
             "enum": [
@@ -15230,6 +15399,7 @@
           "contact_name",
           "contact_phone",
           "description",
+          "supplier_category",
           "stock_status",
           "is_annual_standard",
           "status",
@@ -15301,6 +15471,21 @@
               }
             ],
             "title": "Description"
+          },
+          "supplier_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "product",
+                  "design"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Category"
           },
           "stock_status": {
             "anyOf": [
@@ -19402,6 +19587,22 @@
               }
             ],
             "title": "Tenant Id"
+          },
+          "entry_role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tenant-admin",
+                  "project-ops",
+                  "brand-party"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Role"
           }
         },
         "type": "object",
@@ -19672,6 +19873,17 @@
                 "type": "null"
               }
             ]
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
           },
           "client_id": {
             "type": "string",
@@ -19954,6 +20166,65 @@
           "modules"
         ],
         "title": "ModuleAccessListResponse"
+      },
+      "NavigationEntry": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "group",
+              "item"
+            ],
+            "title": "Kind"
+          },
+          "parent_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Key"
+          },
+          "default_label": {
+            "type": "string",
+            "title": "Default Label"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "default_label",
+          "label"
+        ],
+        "title": "NavigationEntry"
+      },
+      "NavigationResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/NavigationEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "title": "NavigationResponse"
       },
       "OperationVersionCreate": {
         "properties": {
@@ -27980,6 +28251,19 @@
           "enabled"
         ],
         "title": "UpdateModuleAccessRequest"
+      },
+      "UpdateNavigationRequest": {
+        "properties": {
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "title": "UpdateNavigationRequest"
       },
       "UpdateOrganizationRequest": {
         "properties": {

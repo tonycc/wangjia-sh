@@ -6,7 +6,9 @@ import {
   createBrandParty,
   listBrandParties,
   setBrandPartyStatus,
+  supplierCategoryLabel,
   type BrandParty,
+  type SupplierCategory,
 } from "../../api/brandParty";
 import { useLocalPagination } from "../../composables/useLocalPagination";
 
@@ -16,6 +18,7 @@ const error = ref("");
 const notice = ref("");
 const keyword = ref("");
 const statusFilter = ref("");
+const categoryFilter = ref("");
 const parties = ref<BrandParty[]>([]);
 const { currentPage, pageSize, total, pagedItems } = useLocalPagination(computed(() => parties.value));
 
@@ -28,6 +31,7 @@ const form = ref({
   contactName: "",
   contactPhone: "",
   description: "",
+  supplierCategory: "product" as SupplierCategory,
   stockStatus: "in_stock" as "in_stock" | "not_in_stock",
   annualStandard: false,
   accountName: "",
@@ -42,6 +46,7 @@ async function search() {
     parties.value = await listBrandParties({
       keyword: keyword.value.trim(),
       status: statusFilter.value,
+      supplier_category: categoryFilter.value,
     });
   } catch (err) {
     error.value = getErrorMessage(err, "加载供应商失败");
@@ -57,6 +62,7 @@ function openCreate() {
     contactName: "",
     contactPhone: "",
     description: "",
+    supplierCategory: "product",
     stockStatus: "in_stock",
     annualStandard: false,
     accountName: "",
@@ -85,6 +91,7 @@ async function submitCreate() {
       contact_name: form.value.contactName.trim(),
       contact_phone: form.value.contactPhone.trim(),
       description: form.value.description.trim() || null,
+      supplier_category: form.value.supplierCategory,
       stock_status: form.value.stockStatus,
       is_annual_standard: form.value.annualStandard,
       account_name: form.value.accountName.trim(),
@@ -99,6 +106,11 @@ async function submitCreate() {
   } finally {
     submitting.value = false;
   }
+}
+
+function categoryText(category: string | null | undefined) {
+  if (category === "product" || category === "design") return supplierCategoryLabel[category];
+  return "—";
 }
 
 async function toggleStatus(row: BrandParty) {
@@ -130,6 +142,17 @@ onMounted(search);
           @keyup.enter="search"
           @clear="search"
         />
+        <el-select
+          v-model="categoryFilter"
+          clearable
+          placeholder="供应商分类"
+          style="width: 140px"
+          data-field="category-filter"
+          @change="search"
+        >
+          <el-option label="产品供应商" value="product" />
+          <el-option label="设计供应商" value="design" />
+        </el-select>
         <el-select v-model="statusFilter" clearable placeholder="状态" style="width: 120px" @change="search">
           <el-option label="启用" value="active" />
           <el-option label="停用" value="disabled" />
@@ -143,6 +166,11 @@ onMounted(search);
     <section class="content-panel">
       <el-table v-loading="loading" :data="pagedItems" class="data-table" empty-text="暂无供应商" style="width: 100%">
         <el-table-column label="供应商" min-width="180" prop="name" />
+        <el-table-column label="供应商分类" width="120">
+          <template #default="{ row }">
+            {{ categoryText(row.supplier_category) }}
+          </template>
+        </el-table-column>
         <el-table-column label="在库情况" width="110">
           <template #default="{ row }">
             <el-tag :type="row.stock_status === 'in_stock' ? 'success' : 'info'" size="small" disable-transitions>
@@ -196,11 +224,11 @@ onMounted(search);
       </div>
     </section>
 
-    <!-- 680px：基本资料与登录账号各有一组并排短字段 -->
+    <!-- 880px：基本资料与登录账号各有一组并排字段，680px 时两列输入过窄 -->
     <el-dialog
       v-model="dialogVisible"
       title="新建供应商"
-      width="680px"
+      width="880px"
       align-center
       class="brand-party-dialog"
     >
@@ -216,9 +244,18 @@ onMounted(search);
         <section class="form-block">
           <header class="form-section">
             <h3>基本资料</h3>
-            <p>供应商共用租户类目，创建后可维护自己的品牌和产品。</p>
+            <p v-if="form.supplierCategory === 'design'">
+              登录账号使用独立的设计供应商角色，权限不与产品供应商锁在一起。
+            </p>
+            <p v-else>供应商共用租户类目，创建后可维护自己的品牌和产品。</p>
           </header>
           <div class="form-grid">
+            <el-form-item label="供应商分类" required>
+              <el-select v-model="form.supplierCategory" data-field="supplier-category">
+                <el-option label="产品供应商" value="product" />
+                <el-option label="设计供应商" value="design" />
+              </el-select>
+            </el-form-item>
             <el-form-item label="供应商名称" required>
               <el-input
                 v-model="form.name"

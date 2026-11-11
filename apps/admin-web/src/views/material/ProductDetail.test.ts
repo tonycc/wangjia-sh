@@ -90,14 +90,16 @@ function asUploadFile(file: File): UploadFile {
 describe("ProductDetail", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    vi.spyOn(useIdentityStore(), "hasPermission").mockImplementation((permission) => permission === "material:write");
+    vi.spyOn(useIdentityStore(), "hasAnyPermission").mockImplementation(
+      (...codes: string[]) => codes.includes("material:write"),
+    );
     uploadProductImage.mockReset();
     listSkus.mockReset();
     listSkus.mockResolvedValue(singleSkuList);
   });
 
   it("shows an empty main image without a write action for read-only users", async () => {
-    vi.mocked(useIdentityStore().hasPermission).mockReturnValue(false);
+    vi.mocked(useIdentityStore().hasAnyPermission).mockReturnValue(false);
     const wrapper = mount(ProductDetail, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { useAuthStore } from "./stores/auth";
 import { useIdentityStore } from "./stores/identity";
+import { loginRoles } from "./views/auth/loginRoles";
 
 type RouteWithIdParam = { params: { id?: unknown } };
 
@@ -12,8 +13,14 @@ type RouteWithIdQuery = RouteWithIdParam & { query?: Record<string, unknown> };
 const detailBackFrom = (route: RouteWithIdQuery) => queryString(route.query?.from);
 const projectBackPath = (route: RouteWithIdQuery) => {
   const projectId = queryString(route.query?.projectId);
-  return detailBackFrom(route) === "project" && projectId
-    ? `/supply/projects/${encodeURIComponent(projectId)}` : undefined;
+  if (detailBackFrom(route) !== "project" || !projectId) return undefined;
+  const path = `/supply/projects/${encodeURIComponent(projectId)}`;
+  const company = queryString(route.query?.company);
+  return company ? { path, query: { company } } : path;
+};
+const projectListTarget = (route: { query?: Record<string, unknown> }) => {
+  const company = queryString(route.query?.company);
+  return company ? { path: "/supply/projects", query: { company } } : "/supply/projects";
 };
 const quantityDetailBackLabel = (route: RouteWithIdQuery) => {
   const from = detailBackFrom(route);
@@ -35,19 +42,25 @@ const router = createRouter({
   routes: [
     {
       path: "/login",
-      name: "login",
-      component: () => import("./views/auth/Login.vue"),
-      meta: { public: true, clientId: "supply-web", loginSubtitle: "AI 装修渲染平台" },
+      name: "login-home",
+      component: () => import("./views/auth/RoleSelect.vue"),
+      meta: { public: true, loginEntry: true },
     },
-    {
-      path: "/platform/login",
-      name: "platform-login",
+    ...loginRoles.map((role) => ({
+      path: role.path,
+      name: `${role.code}-login`,
       component: () => import("./views/auth/Login.vue"),
       meta: {
         public: true,
-        clientId: "platform-admin-web",
-        loginSubtitle: "平台管理后台",
+        loginEntry: true,
+        clientId: role.clientId,
+        loginRole: role.name,
+        loginRoleCode: role.code,
       },
+    })),
+    {
+      path: "/platform/login",
+      redirect: (to) => ({ path: "/login/platform", query: to.query }),
     },
     {
       path: "/select-tenant",
@@ -71,17 +84,22 @@ const router = createRouter({
         {
           path: "settings/profile",
           component: () => import("./views/tenant-admin/BasicInfo.vue"),
-          meta: { title: "基础信息", permission: "tenant:member:manage" },
+          meta: { title: "基础信息", permission: "tenant:profile:manage" },
+        },
+        {
+          path: "settings/navigation",
+          component: () => import("./views/tenant-admin/NavigationNames.vue"),
+          meta: { title: "菜单名称", permission: "tenant:navigation:manage" },
         },
         {
           path: "settings/organization",
           component: () => import("./views/tenant-admin/OrganizationPage.vue"),
-          meta: { title: "组织架构", permission: "tenant:member:manage" },
+          meta: { title: "组织架构", permission: "tenant:organization:manage" },
         },
         {
           path: "permissions",
           component: () => import("./views/platform/PermissionCatalog.vue"),
-          meta: { title: "权限目录", permission: "tenant:role:manage" },
+          meta: { title: "权限目录", permission: "tenant:permission:read" },
         },
         {
           path: "roles",
@@ -91,20 +109,29 @@ const router = createRouter({
         {
           path: "users",
           component: () => import("./views/tenant-admin/UserManagement.vue"),
-          meta: { title: "用户管理", permission: "tenant:member:manage" },
+          meta: { title: "用户管理", permission: "tenant:user:manage" },
         },
         // /supply/users/sessions — tenant user session management (differs from /supply/sessions which is the current user's own sessions)
         {
           path: "users/sessions",
           component: () => import("./views/tenant-admin/MemberSessions.vue"),
-          meta: { title: "用户会话", permission: "tenant:member:manage" },
+          meta: { title: "用户会话", permission: "tenant:session:manage" },
         },
         { path: "members", redirect: "/supply/users" },
         { path: "members/sessions", redirect: "/supply/users/sessions" },
         {
           path: "projects",
           component: () => import("./views/projects/ProjectList.vue"),
-          meta: { title: "项目管理", permission: "project:read" },
+          meta: {
+            title: "项目管理",
+            navigationKey: "item:/supply/projects",
+            permission: "project:read",
+            backTo: {
+              label: "返回公司列表",
+              to: "/supply/projects",
+              show: (route: { query?: Record<string, unknown> }) => Boolean(queryString(route.query?.company)),
+            },
+          },
         },
         {
           path: "projects/:id/products",
@@ -113,7 +140,7 @@ const router = createRouter({
           meta: {
             title: "项目产品库",
             permission: "project:read",
-            backTo: { label: "返回项目列表", to: "/supply/projects" },
+            backTo: { label: "返回项目列表", to: projectListTarget },
           },
         },
         {
@@ -123,18 +150,18 @@ const router = createRouter({
           meta: {
             title: "项目详情",
             permission: "project:read",
-            backTo: { label: "返回项目列表", to: "/supply/projects" },
+            backTo: { label: "返回项目列表", to: projectListTarget },
           },
         },
         {
           path: "quantities",
           component: () => import("./views/quantity/QuantityList.vue"),
-          meta: { title: "智能算量", permission: "quantity:read" },
+          meta: { title: "算量单列表", permission: "quantity:read" },
         },
         {
           path: "quantities/sync-records",
           component: () => import("./views/quantity/QuantitySyncRecords.vue"),
-          meta: { title: "同步记录", permission: "quantity:read" },
+          meta: { title: "同步记录", permission: "quantity:sync:read" },
         },
         {
           path: "quantities/sync-records/:recordId",
@@ -142,7 +169,7 @@ const router = createRouter({
           props: (route) => ({ recordId: String(route.params.recordId || "") }),
           meta: {
             title: "同步记录详情",
-            permission: "quantity:read",
+            permission: "quantity:sync:read",
             backTo: {
               label: (route: RouteWithIdQuery) => projectBackPath(route) ? "返回项目详情" : "返回同步记录",
               to: (route: RouteWithIdQuery) => projectBackPath(route) || "/supply/quantities/sync-records",
@@ -199,7 +226,11 @@ const router = createRouter({
         {
           path: "brand-parties",
           component: () => import("./views/material/BrandPartyList.vue"),
-          meta: { title: "供应商管理", permission: "brand_party:manage" },
+          meta: {
+            title: "供应商管理",
+            navigationKey: "item:/supply/brand-parties",
+            permission: "brand_party:manage",
+          },
         },
         {
           path: "brand-parties/:id",
@@ -221,41 +252,44 @@ const router = createRouter({
         {
           path: "materials/categories",
           component: () => import("./views/material/CategoryTree.vue"),
-          meta: { title: "类目管理", permission: "material:write" },
+          meta: { title: "类目管理", permission: "material:category:manage" },
         },
         {
           path: "materials/tags",
           component: () => import("./views/material/TagManagement.vue"),
-          meta: { title: "标签管理", permission: "material:write" },
+          meta: { title: "标签管理", permission: "material:tag:manage" },
         },
         {
           path: "materials/brands",
           component: () => import("./views/material/BrandList.vue"),
-          meta: { title: "品牌管理", permission: ["material:write", "material:own:write"] },
+          meta: { title: "品牌管理", permission: "material:brand:manage" },
         },
         {
           path: "materials/products",
           component: () => import("./views/material/ProductList.vue"),
-          meta: { title: "产品管理", permission: ["material:write", "material:own:write"] },
+          meta: {
+            title: "产品管理",
+            permission: ["material:product:manage", "material:write", "material:own:write"],
+          },
         },
         {
           path: "materials/products/:id",
           component: () => import("./views/material/ProductDetail.vue"),
           meta: {
             title: "产品详情",
-            permission: ["material:write", "material:own:write"],
+            permission: ["material:product:manage", "material:write", "material:own:write"],
             backTo: { label: "返回产品管理", to: "/supply/materials/products" },
           },
         },
         {
           path: "admin",
           component: () => import("./views/dashboard/index.vue"),
-          meta: { title: "概览" },
+          meta: { title: "概览", permission: "overview:read" },
         },
         {
           path: "admin/render-jobs",
           component: () => import("./views/render-jobs/index.vue"),
-          meta: { title: "渲染任务", permission: "admin:read" },
+          meta: { title: "渲染任务", permission: "render:job:read" },
         },
         {
           path: "admin/plan-layouts",
@@ -278,7 +312,7 @@ const router = createRouter({
           props: (route) => ({ jobId: route.params.id }),
           meta: {
             title: "任务详情",
-            permission: "admin:read",
+            permission: "render:job:read",
             backTo: { label: "返回任务列表", to: "/supply/admin/render-jobs" },
           },
         },
@@ -290,7 +324,11 @@ const router = createRouter({
         {
           path: "admin/support",
           component: () => import("./views/support/SupportList.vue"),
-          meta: { title: "客服工单", permission: "support:reply" },
+          meta: {
+            title: "客服工单",
+            navigationKey: "item:/supply/admin/support",
+            permission: "support:reply",
+          },
         },
         {
           path: "admin/support/:id",
@@ -315,7 +353,7 @@ const router = createRouter({
         {
           path: "admin/users",
           component: () => import("./views/users/index.vue"),
-          meta: { title: "用户管理", permission: "admin:read" },
+          meta: { title: "用户管理", permission: "admin:user:read" },
         },
         {
           path: "admin/users/:id",
@@ -323,14 +361,14 @@ const router = createRouter({
           props: (route) => ({ userId: route.params.id }),
           meta: {
             title: "用户详情",
-            permission: "admin:read",
+            permission: "admin:user:read",
             backTo: { label: "返回用户列表", to: "/supply/admin/users" },
           },
         },
         {
           path: "admin/style-templates",
           component: () => import("./views/style-templates/index.vue"),
-          meta: { title: "设计风格", permission: "admin:config:write" },
+          meta: { title: "设计风格", permission: "style:manage" },
         },
         {
           path: "admin/config",
@@ -405,16 +443,14 @@ router.beforeEach(async (to) => {
   const identity = useIdentityStore();
 
   if (to.meta.public) {
-    const isLoginPage = to.name === "login" || to.name === "platform-login";
-    if (isLoginPage && auth.isAuthenticated) {
+    if (to.meta.loginEntry && auth.isAuthenticated) {
       return auth.subject?.subject_scope === "platform" ? "/platform" : "/supply/admin";
     }
     return true;
   }
 
   if (!auth.isAuthenticated) {
-    // Platform routes route to the platform login; everything else to the tenant login.
-    const loginPath = to.path.startsWith("/platform") ? "/platform/login" : "/login";
+    const loginPath = to.path.startsWith("/platform") ? "/login/platform" : "/login";
     return { path: loginPath, query: { redirect: to.fullPath } };
   }
 
@@ -436,7 +472,9 @@ router.beforeEach(async (to) => {
       ? [requiredPermission]
       : [];
   if (requiredCodes.length > 0 && !requiredCodes.some((code) => identity.hasPermission(code))) {
-    return to.meta.scope === "platform" ? "/platform" : "/supply/admin";
+    const fallback = to.meta.scope === "platform" ? "/platform" : "/supply/admin";
+    if (to.path === fallback) return true;
+    return fallback;
   }
 
   return true;

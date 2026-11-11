@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type Component, computed, ref, markRaw, onMounted, onBeforeUnmount } from "vue";
+import { type Component, computed, ref, markRaw, onMounted, onBeforeUnmount, watch } from "vue";
 import { type RouteLocationNormalizedLoaded, type RouteLocationRaw, useRouter, useRoute } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { useIdentityStore } from "../stores/identity";
@@ -21,13 +21,15 @@ import {
   Management,
   Share,
   ChatDotRound,
+  EditPen,
 } from "@element-plus/icons-vue";
 import SupportWidget from "../components/support/SupportWidget.vue";
+import { useNavigationStore } from "../stores/navigation";
 
 const icons = {
   DataAnalysis, Picture, Document, User, Brush, Setting,
   Folder, PriceTag, Grid,
-  Key, UserFilled, Link, Refresh, OfficeBuilding, Management, Share, ChatDotRound,
+  Key, UserFilled, Link, Refresh, OfficeBuilding, Management, Share, ChatDotRound, EditPen,
 };
 for (const v of Object.values(icons)) markRaw(v);
 
@@ -35,14 +37,17 @@ const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
 const identity = useIdentityStore();
+const navigation = useNavigationStore();
 
 interface MenuGroup {
+  key: string;
   label: string;
   items: MenuItem[];
   collapsed: boolean;
 }
 
 interface MenuItem {
+  key: string;
   path: string;
   label: string;
   icon?: Component;
@@ -53,81 +58,96 @@ interface MenuItem {
 interface HeaderBackConfig {
   label: string | ((route: RouteLocationNormalizedLoaded) => string);
   to: RouteLocationRaw | ((route: RouteLocationNormalizedLoaded) => RouteLocationRaw);
+  show?: (route: RouteLocationNormalizedLoaded) => boolean;
 }
 
 const menuGroups = ref<MenuGroup[]>([
   {
+    key: "group:overview",
     label: "概览",
     collapsed: false,
     items: [
-      { path: "/supply/admin", label: "概览", icon: DataAnalysis },
+      { key: "item:/supply/admin", path: "/supply/admin", label: "概览", icon: DataAnalysis, permission: "overview:read" },
     ],
   },
   {
+    key: "group:business",
     label: "业务管理",
     collapsed: false,
     items: [
-      { path: "/supply/admin/render-jobs", label: "渲染任务", icon: Picture, permission: "admin:read", module: "render" },
-      { path: "/supply/admin/plan-layouts", label: "户型布局", icon: OfficeBuilding, permission: "ops:plan_layout:write", module: "render" },
-      { path: "/admin/design-assets", label: "设计资产", icon: Picture, permission: "design_asset:read", module: "render" },
-      { path: "/supply/admin/style-templates", label: "设计风格", icon: Brush, permission: "admin:config:write", module: "render" },
-      { path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write", module: "ops" },
-      { path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:read", module: "ops" },
+      { key: "item:/supply/admin/render-jobs", path: "/supply/admin/render-jobs", label: "渲染任务", icon: Picture, permission: "render:job:read", module: "render" },
+      { key: "item:/supply/admin/plan-layouts", path: "/supply/admin/plan-layouts", label: "户型布局", icon: OfficeBuilding, permission: "ops:plan_layout:write", module: "render" },
+      { key: "item:/admin/design-assets", path: "/admin/design-assets", label: "设计资产", icon: Picture, permission: "design_asset:read", module: "render" },
+      { key: "item:/supply/admin/style-templates", path: "/supply/admin/style-templates", label: "设计风格", icon: Brush, permission: "style:manage", module: "render" },
+      { key: "item:/supply/admin/leads", path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write", module: "ops" },
+      { key: "item:/supply/admin/users", path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:user:read", module: "ops" },
     ],
   },
   {
+    key: "group:support",
     label: "客服工单",
     collapsed: false,
     items: [
-      { path: "/supply/admin/support", label: "工单列表", icon: ChatDotRound, permission: "support:reply" },
+      { key: "item:/supply/admin/support", path: "/supply/admin/support", label: "工单列表", icon: ChatDotRound, permission: "support:reply" },
     ],
   },
   {
+    key: "group:project",
     label: "项目管理",
     collapsed: false,
     items: [
-      { path: "/supply/projects", label: "项目列表", icon: Folder, permission: "project:read", module: "supply" },
+      { key: "item:/supply/projects", path: "/supply/projects", label: "项目列表", icon: Folder, permission: "project:read", module: "supply" },
+      { key: "item:/supply/quantities", path: "/supply/quantities", label: "算量单列表", icon: DataAnalysis, permission: "quantity:read", module: "supply" },
+      { key: "item:/supply/quantities/sync-records", path: "/supply/quantities/sync-records", label: "同步记录", icon: Refresh, permission: "quantity:sync:read", module: "supply" },
     ],
   },
   {
-    label: "智能算量",
-    collapsed: false,
-    items: [
-      { path: "/supply/quantities", label: "算量单列表", icon: DataAnalysis, permission: "quantity:read", module: "supply" },
-      { path: "/supply/quantities/sync-records", label: "同步记录", icon: Refresh, permission: "quantity:read", module: "supply" },
-    ],
-  },
-  {
+    key: "group:supplier",
     label: "供应商管理",
     collapsed: false,
     items: [
-      { path: "/supply/brand-parties", label: "供应商列表", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
+      { key: "item:/supply/brand-parties", path: "/supply/brand-parties", label: "供应商列表", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
     ],
   },
   {
+    key: "group:material",
     label: "物料中心",
     collapsed: false,
     items: [
-      { path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:write", module: "supply" },
-      { path: "/supply/materials/tags", label: "标签管理", icon: PriceTag, permission: "material:write", module: "supply" },
-      { path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: ["material:write", "material:own:write"], module: "supply" },
-      { path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: ["material:write", "material:own:write"], module: "supply" },
+      { key: "item:/supply/materials/categories", path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:category:manage", module: "supply" },
+      { key: "item:/supply/materials/tags", path: "/supply/materials/tags", label: "标签管理", icon: PriceTag, permission: "material:tag:manage", module: "supply" },
+      { key: "item:/supply/materials/brands", path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:brand:manage", module: "supply" },
+      { key: "item:/supply/materials/products", path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: ["material:product:manage", "material:write", "material:own:write"], module: "supply" },
     ],
   },
   {
+    key: "group:system",
     label: "系统设置",
     collapsed: false,
     items: [
-      { path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write", module: ["render", "ops"] },
-      { path: "/supply/settings/profile", label: "基础信息", icon: Management, permission: "tenant:member:manage" },
-      { path: "/supply/settings/organization", label: "组织架构", icon: Share, permission: "tenant:member:manage" },
-      { path: "/supply/permissions", label: "权限目录", icon: Document, permission: "tenant:role:manage" },
-      { path: "/supply/roles", label: "角色管理", icon: Key, permission: "tenant:role:manage" },
-      { path: "/supply/users", label: "用户管理", icon: UserFilled, permission: "tenant:member:manage" },
-      { path: "/supply/users/sessions", label: "用户会话", icon: Link, permission: "tenant:member:manage" },
+      { key: "item:/supply/admin/config", path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write", module: ["render", "ops"] },
+      { key: "item:/supply/settings/profile", path: "/supply/settings/profile", label: "基础信息", icon: Management, permission: "tenant:profile:manage" },
+      { key: "item:/supply/settings/navigation", path: "/supply/settings/navigation", label: "菜单名称", icon: EditPen, permission: "tenant:navigation:manage" },
+      { key: "item:/supply/settings/organization", path: "/supply/settings/organization", label: "组织架构", icon: Share, permission: "tenant:organization:manage" },
+      { key: "item:/supply/permissions", path: "/supply/permissions", label: "权限目录", icon: Document, permission: "tenant:permission:read" },
+      { key: "item:/supply/roles", path: "/supply/roles", label: "角色管理", icon: Key, permission: "tenant:role:manage" },
+      { key: "item:/supply/users", path: "/supply/users", label: "用户管理", icon: UserFilled, permission: "tenant:user:manage" },
+      { key: "item:/supply/users/sessions", path: "/supply/users/sessions", label: "用户会话", icon: Link, permission: "tenant:session:manage" },
     ],
   },
 ]);
+
+function menuLabel(key: string, fallback: string) {
+  return navigation.labelFor(key, fallback);
+}
+
+watch(
+  () => identity.tenantId,
+  (tenantId) => {
+    if (tenantId) navigation.load(tenantId).catch(() => undefined);
+  },
+  { immediate: true },
+);
 
 function toggleGroup(index: number) {
   menuGroups.value[index].collapsed = !menuGroups.value[index].collapsed;
@@ -170,13 +190,36 @@ async function handleLogout() {
 const username = computed(
   () => identity.me?.display_name || identity.me?.email || identity.me?.phone || "用户",
 );
+const companyName = computed(() => identity.me?.organization_name || "");
 
 const userInitial = computed(() => username.value.charAt(0).toUpperCase());
-const headerBack = computed(() => route.meta.backTo as HeaderBackConfig | undefined);
+const headerBack = computed(() => {
+  const config = route.meta.backTo as HeaderBackConfig | undefined;
+  if (!config || (config.show && !config.show(route))) return undefined;
+  return config;
+});
 const headerBackLabel = computed(() => {
   const config = headerBack.value;
   if (!config) return "";
   return typeof config.label === "function" ? config.label(route) : config.label;
+});
+const headerTitle = computed(() => {
+  const navigationKey = typeof route.meta.navigationKey === "string" ? route.meta.navigationKey : "";
+  if (navigationKey) {
+    for (const group of menuGroups.value) {
+      const item = group.items.find((entry) => entry.key === navigationKey);
+      if (item) return menuLabel(item.key, item.label);
+    }
+  }
+  const metaTitle = typeof route.meta.title === "string" ? route.meta.title : "";
+  for (const group of menuGroups.value) {
+    for (const item of group.items) {
+      if (item.path === activePath.value && item.label === metaTitle) {
+        return menuLabel(item.key, item.label);
+      }
+    }
+  }
+  return metaTitle;
 });
 
 function goHeaderBack() {
@@ -211,10 +254,10 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
       </div>
 
       <div class="sidebar-nav">
-        <template v-for="(group, gi) in menuGroups" :key="group.label">
+        <template v-for="(group, gi) in menuGroups" :key="group.key">
           <div v-if="hasVisibleItems(group)" class="nav-group">
             <button class="nav-group-label" @click="toggleGroup(gi)" :aria-expanded="!group.collapsed">
-              <span>{{ group.label }}</span>
+              <span>{{ menuLabel(group.key, group.label) }}</span>
               <svg
                 class="nav-group-chevron"
                 :class="{ rotated: !group.collapsed }"
@@ -232,7 +275,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
                   :class="{ active: activePath === item.path }"
                 >
                   <component :is="item.icon" v-if="item.icon" class="nav-icon" />
-                  {{ item.label }}
+                  <span class="nav-label">{{ menuLabel(item.key, item.label) }}</span>
                 </router-link>
               </template>
             </template>
@@ -249,9 +292,10 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
             <span aria-hidden="true">‹</span>
             {{ headerBackLabel }}
           </button>
-          <span class="header-title">{{ route.meta.title || '' }}</span>
+          <span class="header-title">{{ headerTitle }}</span>
         </div>
         <div class="header-right">
+          <span v-if="companyName" class="header-company" :title="companyName">{{ companyName }}</span>
           <div class="header-user-menu">
             <button class="header-user-btn" @click="toggleUserMenu">
               <div class="user-avatar">{{ userInitial }}</div>
@@ -263,7 +307,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
             <div v-if="userMenuOpen" class="user-dropdown">
               <div class="dropdown-user-info">
                 <span class="dropdown-name">{{ username }}</span>
-                <span class="dropdown-tenant">{{ identity.tenant?.name }}</span>
+                <span v-if="companyName" class="dropdown-tenant">{{ companyName }}</span>
               </div>
               <div class="dropdown-divider"></div>
               <button class="dropdown-item" @click="closeUserMenu(); router.push('/supply/sessions')">我的会话</button>
@@ -375,6 +419,12 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
   height: 18px;
   flex-shrink: 0;
 }
+.nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .nav-item:hover {
   background: var(--color-bg-subtle);
   color: var(--color-text-primary);
@@ -433,6 +483,14 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
   white-space: nowrap;
 }
 .header-right { display: flex; align-items: center; gap: 14px; }
+.header-company {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
 
 /* ---- User Menu ---- */
 .header-user-menu { position: relative; }

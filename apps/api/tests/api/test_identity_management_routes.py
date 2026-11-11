@@ -196,7 +196,8 @@ def test_platform_permission_catalog_reports_assignability_and_role_usage(
     assert response.status_code == 200
     catalog = {item["code"]: item for item in response.json()["permissions"]}
     assert catalog["quantity:ingest"]["assignable"] is True
-    assert catalog["quantity:ingest"]["category_name"] == "智能算量"
+    assert catalog["quantity:ingest"]["category"] == "project"
+    assert catalog["quantity:ingest"]["category_name"] == "项目管理"
     assert "project-ops" in catalog["quantity:ingest"]["system_roles"]
     assert catalog["quantity:read"]["custom_role_count"] == 1
     assert catalog["tenant:role:manage"]["assignable"] is False

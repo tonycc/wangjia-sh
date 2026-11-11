@@ -571,6 +571,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/tenants/{tenant_id}/navigation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tenant Navigation */
+        get: operations["get_tenant_navigation_api_v1_identity_tenants__tenant_id__navigation_get"];
+        /** Update Tenant Navigation */
+        put: operations["update_tenant_navigation_api_v1_identity_tenants__tenant_id__navigation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/tenants/{tenant_id}/profile": {
         parameters: {
             query?: never;
@@ -3277,6 +3295,12 @@ export interface components {
             /** Description */
             description?: string | null;
             /**
+             * Supplier Category
+             * @default product
+             * @enum {string}
+             */
+            supplier_category: "product" | "design";
+            /**
              * Stock Status
              * @default in_stock
              * @enum {string}
@@ -3308,6 +3332,11 @@ export interface components {
             contact_phone: string | null;
             /** Description */
             description: string | null;
+            /**
+             * Supplier Category
+             * @enum {string}
+             */
+            supplier_category: "product" | "design";
             /**
              * Stock Status
              * @enum {string}
@@ -3344,6 +3373,11 @@ export interface components {
             /** Description */
             description: string | null;
             /**
+             * Supplier Category
+             * @enum {string}
+             */
+            supplier_category: "product" | "design";
+            /**
              * Stock Status
              * @enum {string}
              */
@@ -3377,6 +3411,11 @@ export interface components {
             /** Description */
             description: string | null;
             /**
+             * Supplier Category
+             * @enum {string}
+             */
+            supplier_category: "product" | "design";
+            /**
              * Stock Status
              * @enum {string}
              */
@@ -3405,6 +3444,8 @@ export interface components {
             contact_phone?: string | null;
             /** Description */
             description?: string | null;
+            /** Supplier Category */
+            supplier_category?: ("product" | "design") | null;
             /** Stock Status */
             stock_status?: ("in_stock" | "not_in_stock") | null;
             /** Is Annual Standard */
@@ -4720,6 +4761,8 @@ export interface components {
             client_id: string;
             /** Tenant Id */
             tenant_id?: string | null;
+            /** Entry Role */
+            entry_role?: ("tenant-admin" | "project-ops" | "brand-party") | null;
         };
         /** LoginResponse */
         LoginResponse: {
@@ -4796,6 +4839,8 @@ export interface components {
             subject_scope: string;
             tenant?: components["schemas"]["TenantInfo"] | null;
             membership?: components["schemas"]["MembershipInfo"] | null;
+            /** Organization Name */
+            organization_name?: string | null;
             /** Client Id */
             client_id: string;
             /** Client Type */
@@ -4892,6 +4937,27 @@ export interface components {
         ModuleAccessListResponse: {
             /** Modules */
             modules: components["schemas"]["ModuleAccessItem"][];
+        };
+        /** NavigationEntry */
+        NavigationEntry: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "group" | "item";
+            /** Parent Key */
+            parent_key?: string | null;
+            /** Default Label */
+            default_label: string;
+            /** Label */
+            label: string;
+        };
+        /** NavigationResponse */
+        NavigationResponse: {
+            /** Entries */
+            entries: components["schemas"]["NavigationEntry"][];
         };
         /** OperationVersionCreate */
         OperationVersionCreate: {
@@ -7442,6 +7508,13 @@ export interface components {
             /** Enabled */
             enabled: boolean;
         };
+        /** UpdateNavigationRequest */
+        UpdateNavigationRequest: {
+            /** Labels */
+            labels?: {
+                [key: string]: string;
+            };
+        };
         /** UpdateOrganizationRequest */
         UpdateOrganizationRequest: {
             /** Name */
@@ -8914,6 +8987,76 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tenant_navigation_api_v1_identity_tenants__tenant_id__navigation_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NavigationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tenant_navigation_api_v1_identity_tenants__tenant_id__navigation_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNavigationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NavigationResponse"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -10993,6 +11136,7 @@ export interface operations {
             query?: {
                 keyword?: string | null;
                 status?: string | null;
+                supplier_category?: string | null;
             };
             header?: {
                 Authorization?: string | null;

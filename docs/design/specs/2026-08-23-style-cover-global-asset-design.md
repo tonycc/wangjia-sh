@@ -8,7 +8,7 @@
 
 风格模板 `StyleTemplate` 是全局目录，公开接口 `GET /api/v1/style-templates` 在没有租户上下文的情况下向小程序返回全部启用模板。当前封面却通过 `cover_reference_asset_id` 指向带 `tenant_id` 的 `StyleReferenceAsset`，形成以下冲突：
 
-1. 任一租户管理员都可以把本租户参考图写入全局模板，后写租户覆盖先写租户。
+1. 任一企业管理员都可以把本租户参考图写入全局模板，后写租户覆盖先写租户。
 2. C 端读取的是某个具体租户对象路径的签名 URL，但无法判断该租户。
 3. 源参考图停用、删除或对象丢失会影响公开封面生命周期。
 4. 当前全局 `StyleTemplate` 的创建、更新、启停也使用 tenant scope 的 `admin:config:write`，不仅封面，整个全局风格目录都缺少明确的平台所有权。
@@ -19,7 +19,7 @@
 ## 2. 设计目标
 
 1. 全局风格模板及其封面只能由 platform subject 管理。
-2. 租户管理员只能管理本租户的 AI 风格参考图，不能修改公开封面或全局模板。
+2. 企业管理员只能管理本租户的 AI 风格参考图，不能修改公开封面或全局模板。
 3. 封面对象路径、数据库身份和生命周期不依赖任何租户资产。
 4. 封面替换采用不可变内容资产和原子指针切换，避免覆盖对象和半完成状态。
 5. Alembic 只处理数据库结构；COS/MinIO 对象复制由可重入 backfill 程序完成。
@@ -64,7 +64,7 @@ platform:style:manage
 
 `StyleReferenceAsset` 继续保持 tenant scope：
 
-- 租户管理员可以上传、启停和删除本租户参考图；
+- 企业管理员可以上传、启停和删除本租户参考图；
 - 参考图继续供 AI 渲染按 `tenant_id + style_template_id + room_family` 选择；
 - 租户页面只能只读查看全局模板基础信息，不能设置全局封面；
 - 删除 `POST/DELETE /api/v1/admin/style-reference-assets/{asset_id}/cover` 的租户写能力。
@@ -204,7 +204,7 @@ If-Match: <current-cover-content-hash>
 POST /api/v1/platform/style-templates/{template_id}/cover/promote
 ```
 
-请求必须显式包含 `source_tenant_id`、`source_reference_asset_id` 和 `expected_cover_content_hash`。服务端以 platform 权限跨租户读取源资产，校验 active、模板归属、对象 hash 和授权信息后复制。该能力不能恢复到租户管理员页面，也不是首期必需条件。
+请求必须显式包含 `source_tenant_id`、`source_reference_asset_id` 和 `expected_cover_content_hash`。服务端以 platform 权限跨租户读取源资产，校验 active、模板归属、对象 hash 和授权信息后复制。该能力不能恢复到企业管理员页面，也不是首期必需条件。
 
 ## 7. 对象存储与数据库一致性
 
@@ -445,7 +445,7 @@ npm --workspace apps/admin-web run validate:ui
 
 ## 15. 风险与回滚
 
-- 阶段 0 会撤销租户管理员原有的全局写能力，这是安全修复而非兼容行为；不能回滚到任意租户可覆盖全局资源。
+- 阶段 0 会撤销企业管理员原有的全局写能力，这是安全修复而非兼容行为；不能回滚到任意租户可覆盖全局资源。
 - expand 和双读阶段可通过恢复旧字段优先回滚读取，但平台写入产生的新对象应保留，避免数据丢失。
 - backfill 可重复执行，不通过手工改库跳过失败项。
 - contract migration 属于单向清理；执行前必须完成备份、报告核验和客户端切换。

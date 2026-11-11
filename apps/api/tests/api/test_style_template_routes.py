@@ -69,7 +69,7 @@ def _make_admin_subject() -> CurrentSubject:
         client_type="web",
         subject_scope="tenant",
         roles=[],
-        permissions=["admin:read", "admin:config:write"],
+        permissions=["admin:read", "style:manage"],
         permission_version=1,
         session_expires_at=datetime.now(UTC) + timedelta(days=1),
     )

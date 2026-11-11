@@ -7,7 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db_session
-from app.domains.identity.dependencies import CurrentSubject, require_permission, require_subject
+from app.domains.identity.dependencies import (
+    CurrentSubject,
+    require_any_permission,
+    require_permission,
+    require_subject,
+)
 from app.domains.identity.models import IdentityUser, TenantModuleAccess
 from app.domains.identity.org_scope import resolve_company_scope, visible_project_codes
 from app.domains.quantity.errors import InvalidProjectProductError
@@ -270,7 +275,10 @@ def list_quantity_sheets(
     response_model_exclude_none=True,
 )
 def list_quantity_sync_records(
-    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_any_permission("quantity:sync:read", "quantity:read")),
+    ],
     service: Annotated[QuantityService, Depends(get_quantity_service)],
     keyword: Annotated[str | None, Query()] = None,
     record_status: Annotated[str | None, Query(alias="status")] = None,
@@ -294,7 +302,10 @@ def list_quantity_sync_records(
 )
 def get_quantity_sync_record(
     record_id: str,
-    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_any_permission("quantity:sync:read", "quantity:read")),
+    ],
     service: Annotated[QuantityService, Depends(get_quantity_service)],
 ) -> QuantitySyncRecordResponse:
     try:

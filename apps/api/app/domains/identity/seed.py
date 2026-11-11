@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -18,6 +19,8 @@ from app.domains.identity.models import (
     TenantMembership,
     TenantMembershipRole,
     TenantModuleAccess,
+    TenantSystemRoleOverride,
+    TenantSystemRoleOverridePermission,
 )
 
 DEFAULT_TENANT_ID = "system_default"
@@ -90,31 +93,57 @@ _PERMISSIONS = [
         10,
     ),
     ("tenant:member:manage", "tenant", "管理租户成员与成员会话", "system", "系统设置", 60),
-    ("tenant:role:manage", "tenant", "创建/修改/删除本租户自定义 role", "system", "系统设置", 60),
+    ("tenant:profile:manage", "tenant", "基础信息", "system", "系统设置", 60),
+    ("tenant:navigation:manage", "tenant", "菜单名称", "system", "系统设置", 60),
+    ("tenant:organization:manage", "tenant", "组织架构", "system", "系统设置", 60),
+    ("tenant:user:manage", "tenant", "用户管理", "system", "系统设置", 60),
+    ("tenant:session:manage", "tenant", "用户会话", "system", "系统设置", 60),
+    ("tenant:permission:read", "tenant", "权限目录", "system", "系统设置", 60),
+    ("tenant:role:manage", "tenant", "角色管理", "system", "系统设置", 60),
     ("tenant:invite", "tenant", "邀请新成员加入本租户", "system", "系统设置", 60),
+    ("overview:read", "tenant", "概览", "overview", "概览", 10),
     ("analytics:dashboard:read", "tenant", "运营概览查看", "overview", "概览", 10),
     ("admin:read", "tenant", "业务管理只读", "business", "业务管理", 20),
-    ("admin:leads:write", "tenant", "线索管理写入", "business", "业务管理", 20),
-    ("support:reply", "tenant", "查看并回复各角色用户的客服问题", "support", "客服工单", 25),
-    ("design_asset:read", "tenant", "设计资产查看", "business", "业务管理", 20),
+    ("render:job:read", "tenant", "渲染任务", "business", "业务管理", 20),
+    ("admin:user:read", "tenant", "用户管理", "business", "业务管理", 20),
+    ("admin:leads:write", "tenant", "线索管理", "business", "业务管理", 20),
+    ("support:reply", "tenant", "工单列表", "support", "客服工单", 25),
+    ("design_asset:read", "tenant", "设计资产", "business", "业务管理", 20),
     ("design_asset:write", "tenant", "设计资产编辑与上传", "business", "业务管理", 20),
     ("design_asset:review", "tenant", "设计资产质量审核", "business", "业务管理", 20),
     ("design_asset:publish", "tenant", "设计资产发布与生命周期管理", "business", "业务管理", 20),
-    ("ops:plan_layout:write", "tenant", "运营户型布局写入", "business", "业务管理", 20),
-    ("project:read", "tenant", "项目查看", "project", "项目管理", 30),
+    ("ops:plan_layout:write", "tenant", "户型布局", "business", "业务管理", 20),
+    ("style:manage", "tenant", "设计风格", "business", "业务管理", 20),
+    ("project:read", "tenant", "项目列表", "project", "项目管理", 30),
     ("project:write", "tenant", "项目创建、编辑与产品维护", "project", "项目管理", 30),
-    ("quantity:read", "tenant", "智能算量读取", "quantity", "智能算量", 40),
-    ("quantity:write", "tenant", "智能算量匹配与调整", "quantity", "智能算量", 40),
-    ("quantity:price:read", "tenant", "智能算量价格读取", "quantity", "智能算量", 40),
-    ("quantity:export", "tenant", "智能算量导出", "quantity", "智能算量", 40),
-    ("quantity:ingest", "tenant", "智能算量 SU 同步", "quantity", "智能算量", 40),
+    ("quantity:read", "tenant", "算量单列表", "project", "项目管理", 30),
+    ("quantity:sync:read", "tenant", "同步记录", "project", "项目管理", 30),
+    ("quantity:write", "tenant", "智能算量匹配与调整", "project", "项目管理", 30),
+    ("quantity:price:read", "tenant", "智能算量价格读取", "project", "项目管理", 30),
+    ("quantity:export", "tenant", "智能算量导出", "project", "项目管理", 30),
+    ("quantity:ingest", "tenant", "智能算量 SU 同步", "project", "项目管理", 30),
     ("material:read", "tenant", "材料库读取", "material", "物料中心", 50),
     ("material:write", "tenant", "材料库写入", "material", "物料中心", 50),
     ("material:own:write", "tenant", "维护本供应商的品牌和产品", "material", "物料中心", 50),
-    ("brand_party:manage", "tenant", "管理供应商及其登录账号", "material", "物料中心", 50),
+    ("material:category:manage", "tenant", "类目管理", "material", "物料中心", 50),
+    ("material:tag:manage", "tenant", "标签管理", "material", "物料中心", 50),
+    ("material:brand:manage", "tenant", "品牌管理", "material", "物料中心", 50),
+    ("material:product:manage", "tenant", "产品管理", "material", "物料中心", 50),
+    ("brand_party:manage", "tenant", "供应商列表", "supplier", "供应商管理", 45),
     ("material:price:write", "tenant", "价格写入", "material", "物料中心", 50),
-    ("admin:config:write", "tenant", "运营配置写入", "system", "系统设置", 60),
+    ("admin:config:write", "tenant", "运营配置", "system", "系统设置", 60),
 ]
+
+# 报价域已切换到智能算量，重试渲染场景也不再有对应功能。这些权限没有目录分组，
+# 会落在角色编辑的「其他」里，启动时停用并撤销授权。
+_RETIRED_PERMISSION_CODES = frozenset({
+    "admin:tasks:write",
+    "quote:export",
+    "quote:ingest",
+    "quote:read",
+    "quote:write",
+})
+_RETIRED_PERMISSION_ACTOR = "retired-permissions"
 
 _PLATFORM_ADMIN_PERMISSIONS = {
     "platform:tenant:manage",
@@ -126,14 +155,26 @@ _PLATFORM_ADMIN_PERMISSIONS = {
 
 _TENANT_ADMIN_PERMISSIONS = {
     "tenant:member:manage",
+    "tenant:profile:manage",
+    "tenant:navigation:manage",
+    "tenant:organization:manage",
+    "tenant:user:manage",
+    "tenant:session:manage",
+    "tenant:permission:read",
     "tenant:role:manage",
     "tenant:invite",
+    "overview:read",
 }
 
 _BRAND_PARTY_PERMISSIONS = {
     "material:read",
     "material:own:write",
+    "material:brand:manage",
+    "material:product:manage",
+    "overview:read",
 }
+# 设计供应商单独成角。初始权限按产品供应商复制，之后可以按租户覆盖，不再锁死同一套。
+_DESIGN_SUPPLIER_PERMISSIONS = set(_BRAND_PARTY_PERMISSIONS)
 
 _OPS_ADMIN_PERMISSIONS = {
     "admin:read",
@@ -145,9 +186,18 @@ _OPS_ADMIN_PERMISSIONS = {
     "design_asset:review",
     "design_asset:publish",
     "ops:plan_layout:write",
+    "style:manage",
+    "render:job:read",
+    "admin:user:read",
+    "overview:read",
     "material:read",
     "material:write",
+    "material:category:manage",
+    "material:tag:manage",
+    "material:brand:manage",
+    "material:product:manage",
     "material:price:write",
+    "quantity:sync:read",
     "brand_party:manage",
     "project:read",
     "project:write",
@@ -224,8 +274,81 @@ def _seed_permissions(db_session: Session) -> dict[str, Permission]:
             permission.category = category
             permission.category_name = category_name
             permission.category_order = category_order
+    _retire_removed_permissions(db_session)
     db_session.flush()
     return permission_map
+
+
+def _retire_removed_permissions(db_session: Session) -> None:
+    permissions = list(
+        db_session.scalars(
+            select(Permission).where(
+                Permission.code.in_(_RETIRED_PERMISSION_CODES),
+                Permission.deleted_at.is_(None),
+            )
+        ).all()
+    )
+    if not permissions:
+        return
+    now = datetime.now(UTC)
+    permission_ids = [permission.id for permission in permissions]
+    for permission in permissions:
+        permission.deleted_at = now
+        permission.updated_by = _RETIRED_PERMISSION_ACTOR
+
+    role_ids: set[str] = set()
+    grants = db_session.scalars(
+        select(RolePermission).where(
+            RolePermission.permission_id.in_(permission_ids),
+            RolePermission.deleted_at.is_(None),
+        )
+    ).all()
+    for grant in grants:
+        grant.deleted_at = now
+        grant.updated_by = _RETIRED_PERMISSION_ACTOR
+        role_ids.add(grant.role_id)
+
+    override_grants = db_session.scalars(
+        select(TenantSystemRoleOverridePermission).where(
+            TenantSystemRoleOverridePermission.permission_id.in_(permission_ids),
+            TenantSystemRoleOverridePermission.deleted_at.is_(None),
+        )
+    ).all()
+    override_ids = {grant.override_id for grant in override_grants}
+    for grant in override_grants:
+        grant.deleted_at = now
+        grant.updated_by = _RETIRED_PERMISSION_ACTOR
+    if override_ids:
+        role_ids.update(
+            db_session.scalars(
+                select(TenantSystemRoleOverride.role_id).where(
+                    TenantSystemRoleOverride.id.in_(override_ids),
+                    TenantSystemRoleOverride.deleted_at.is_(None),
+                )
+            ).all()
+        )
+
+    if not role_ids:
+        return
+    memberships = db_session.scalars(
+        select(TenantMembership)
+        .join(
+            TenantMembershipRole,
+            TenantMembershipRole.membership_id == TenantMembership.id,
+        )
+        .where(
+            TenantMembershipRole.role_id.in_(role_ids),
+            TenantMembershipRole.deleted_at.is_(None),
+            TenantMembership.deleted_at.is_(None),
+        )
+    ).all()
+    seen: set[str] = set()
+    for membership in memberships:
+        if membership.id in seen:
+            continue
+        seen.add(membership.id)
+        membership.permission_version += 1
+        membership.updated_by = _RETIRED_PERMISSION_ACTOR
 
 
 def _seed_roles(db_session: Session) -> None:
@@ -274,13 +397,20 @@ def _seed_roles(db_session: Session) -> None:
             tenant_id=None,
             code="tenant-admin",
             scope="tenant",
-            name="租户管理员",
-            description="租户内的组织管理员，只管成员与角色",
+            name="企业管理员",
+            description="管理本企业的成员与角色",
             is_system=True,
         )
         db_session.add(role)
         db_session.flush()
         _bind_role_permissions(db_session, role.id, _TENANT_ADMIN_PERMISSIONS)
+
+    tenant_admin = db_session.scalar(
+        select(Role).where(Role.code == "tenant-admin", Role.tenant_id.is_(None))
+    )
+    if tenant_admin is not None:
+        tenant_admin.name = "企业管理员"
+        tenant_admin.description = "管理本企业的成员与角色"
 
     if "project-ops" not in existing_codes:
         role = Role(
@@ -324,11 +454,33 @@ def _seed_roles(db_session: Session) -> None:
         supplier.name = "供应商"
         supplier.description = "维护本供应商的品牌和产品"
 
+    if "design-supplier" not in existing_codes:
+        role = Role(
+            id=str(uuid4()),
+            tenant_id=None,
+            code="design-supplier",
+            scope="tenant",
+            name="设计供应商",
+            description="设计供应商登录账号。初始权限与供应商相同，可按租户单独调整。",
+            is_system=True,
+        )
+        db_session.add(role)
+        db_session.flush()
+        _bind_role_permissions(db_session, role.id, _DESIGN_SUPPLIER_PERMISSIONS)
+
+    design_supplier = db_session.scalar(
+        select(Role).where(Role.code == "design-supplier", Role.tenant_id.is_(None))
+    )
+    if design_supplier is not None:
+        design_supplier.name = "设计供应商"
+        design_supplier.description = "设计供应商登录账号。初始权限与供应商相同，可按租户单独调整。"
+
     for role_code, permission_codes in {
         "platform-admin": _PLATFORM_ADMIN_PERMISSIONS,
         "tenant-admin": _TENANT_ADMIN_PERMISSIONS,
         "project-ops": _OPS_ADMIN_PERMISSIONS,
         "brand-party": _BRAND_PARTY_PERMISSIONS,
+        "design-supplier": _DESIGN_SUPPLIER_PERMISSIONS,
     }.items():
         role = db_session.scalar(
             select(Role).where(Role.code == role_code, Role.tenant_id.is_(None))

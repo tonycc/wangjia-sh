@@ -116,8 +116,8 @@ class PlatformBase(_AuditedBase):
 | `NO_MEMBERSHIP` | 403 | 用户在目标 tenant 无 active membership | identity (login/switch-entry) |
 | `MODULE_DISABLED` | 403 | 目标 tenant 未启用所需模块 | identity, su |
 | `PERMISSION_PROMOTION_DENIED` | 403 | 租户自建 role 试图包含管理类 permission(`platform:*` / `tenant:role:manage` / `tenant:member:manage` / `tenant:invite`)— 防提权黑名单(v3.0,详 §2.1.6) | identity (role CRUD) |
-| `SYSTEM_ROLE_IMMUTABLE` | 403 | 删除任意系统角色；修改 `platform-admin` / `tenant-admin`；修改 `project-ops` / `brand-party` 的名称或描述 | identity (role PATCH/DELETE) |
-| `SYSTEM_ROLE_PERMISSION_LOCKED` | 403 | 供应商权限覆盖不是正好 `material:read` + `material:own:write` | identity (role PATCH) |
+| `SYSTEM_ROLE_IMMUTABLE` | 403 | 删除任意系统角色；修改 `platform-admin` / `tenant-admin`；修改 `project-ops` / `brand-party` / `design-supplier` 的名称或描述 | identity (role PATCH/DELETE) |
+| `SYSTEM_ROLE_PERMISSION_LOCKED` | 403 | 供应商权限覆盖不是正好 `overview:read` + `material:read` + `material:own:write` + `material:brand:manage` + `material:product:manage` | identity (role PATCH) |
 | `CROSS_TENANT_ROLE` | 403 | 试图绑定其他 tenant 的自建 role 给本租户成员(v3.0,详 §2.1.8a 业务约束) | identity (PUT memberships/.../roles) |
 | `TENANT_SELECTION_REQUIRED` | 400 | 多 membership 用户未传 `tenant_id`,返回候选列表 | identity (login/switch-entry) |
 | `NOT_FOUND` | 404 | **通用**:用于跨租户访问防护场景(故意不暴露资源是否存在,避免枚举攻击;如成员 / 会话 / 导出 不属于当前 tenant 时) | identity, quantity |
@@ -303,7 +303,7 @@ class Role(PlatformBase):
 ```
 
 **业务约束**(在 service 层 + DB 触发器或 service 校验保证):
-- 平台预设 role(`is_system=true`)不能被 tenant-admin 删除。`platform-admin` / `tenant-admin` 的名称、描述和权限也不能改。`project-ops` / `brand-party` 的名称和描述不能改；权限可以按租户写入覆盖，不改全局 `role_permissions`
+- 平台预设 role(`is_system=true`)不能被 tenant-admin 删除。`platform-admin` / `tenant-admin` 的名称、描述和权限也不能改。`project-ops` / `brand-party` / `design-supplier` 的名称和描述不能改；权限可以按租户写入覆盖，不改全局 `role_permissions`
 - 租户自建 role 的 `scope` 必须是 `tenant`(不能创建 `scope=platform` 的自建 role)
 - 租户自建 role 不能绑定 `platform:*` permission 或 `tenant:role:manage` / `tenant:member:manage` / `tenant:invite`(避免提权;允许列表见 §2.7 role CRUD 接口)
 
@@ -502,7 +502,7 @@ class IdentityAuditEvent(PlatformBase):
 3. 该 tenant 的 `tenant_module_access` 变化 → 该 tenant 所有 active membership bump
 4. **租户自定义 role 的 permission 组合变化**(`PATCH /tenants/{tid}/roles/{rid}`,改 permissions[]) → bump 绑定该 role 的所有 membership
 5. **租户自定义 role 被删除**(`DELETE /tenants/{tid}/roles/{rid}`) → bump 之前绑定该 role 的所有 membership(解绑前)
-6. 全局系统角色模板的 permission 不通过租户接口修改;平台升级时改模板需要数据 migration。`project-ops` / `brand-party` 的本租户权限覆盖变化时,只 bump 该租户里绑定该角色的 membership
+6. 全局系统角色模板的 permission 不通过租户接口修改;平台升级时改模板需要数据 migration。`project-ops` / `brand-party` / `design-supplier` 的本租户权限覆盖变化时,只 bump 该租户里绑定该角色的 membership
 7. **预留**:permission 本身被禁用 → 包含该 permission 的所有 role 绑定的 membership bump(本期不实现 permission 禁用机制,不纳入 Phase 0 退出测试)
 
 **实现策略**(具体由 Phase 0 plan 决定):
@@ -794,7 +794,7 @@ audit 记录字段:
 - `custom_role_count`：引用该权限的 active 自定义角色数量
 
 权限 Code 仍由代码清单注册；权限目录不提供新增、修改 Code 或删除能力。
-权限分类以管理端一级目录为准：`overview`（概览）、`business`（业务管理）、`project`（项目管理）、`quantity`（智能算量）、`material`（物料中心）、`system`（系统设置）；平台权限使用 `platform`（平台管理）。
+权限分类以管理端一级目录为准：`overview`（概览）、`business`（业务管理）、`project`（项目管理）、`material`（物料中心）、`system`（系统设置）；平台权限使用 `platform`（平台管理）。算量菜单和算量动作权限归在项目管理下，不再单独使用 `quantity` 一级目录。
 
 #### `POST /api/v1/identity/tenants/{tenant_id}/roles`
 
@@ -812,7 +812,7 @@ audit 记录字段:
 **校验**(防提权,在 service 层 + DB 层):
 - 所有 `permissions[]` 必须存在于 `permissions` 表
 - `permissions[]` 不允许重复，且只能绑定 active tenant scope permission；重复返回 `400 INVALID_PERMISSIONS`
-- 不允许包含黑名单 permission(`platform:*` / `tenant:role:manage` / `tenant:member:manage` / `tenant:invite`)— 返回 `403 PERMISSION_PROMOTION_DENIED`
+- 不允许包含黑名单 permission（`platform:*`、`tenant:role:manage`、`tenant:member:manage`、`tenant:profile:manage`、`tenant:organization:manage`、`tenant:user:manage`、`tenant:session:manage`、`tenant:navigation:manage`、`tenant:permission:read`、`tenant:invite`）— 返回 `403 PERMISSION_PROMOTION_DENIED`
 - `code` 不接受客户端传入，由后端按 `role-{角色名称缩写}` 自动生成；中文取拼音首字母，英文取各单词首字母，数字原样保留，例如“高级算量员”生成 `role-gjsly`
 - 生成结果最长 64 字符，并避开本租户 active 自定义角色及 active 系统模板的 Code；重名时依次追加 `-2`、`-3` 等后缀
 - 角色名称后续可以修改，但已生成的 `code` 保持不变；不同租户可复用相同的自定义 Code
@@ -823,8 +823,9 @@ audit 记录字段:
 **请求**:可选字段 `name` / `description` / `permissions[]`
 **校验**:
 - `platform-admin` / `tenant-admin`，或修改任意系统角色的名称、描述 → `403 SYSTEM_ROLE_IMMUTABLE`
-- `project-ops` 可以提交本租户权限覆盖。权限仍走防提权校验，不能包含 `platform:*`、`tenant:role:manage`、`tenant:member:manage`、`tenant:invite`；业务权限可以增减，允许清空
-- `brand-party` 的本租户权限只能是 `material:read` 与 `material:own:write`。缺少这两项，或额外带上 `material:write` 及其他权限 → `403 SYSTEM_ROLE_PERMISSION_LOCKED`
+- `project-ops` 可以提交本租户权限覆盖。权限仍走防提权校验，不能包含 `platform:*`、`tenant:role:manage`、`tenant:member:manage`、`tenant:profile:manage`、`tenant:organization:manage`、`tenant:user:manage`、`tenant:session:manage`、`tenant:navigation:manage`、`tenant:permission:read`、`tenant:invite`；业务权限可以增减，允许清空
+- `brand-party` 的本租户权限固定为 `overview:read`、`material:read`、`material:own:write`、`material:brand:manage`、`material:product:manage`。缺少或额外增加权限 → `403 SYSTEM_ROLE_PERMISSION_LOCKED`
+- `design-supplier` 的名称和描述不能改。权限按 `project-ops` 的规则写入本租户覆盖。初始模板与 `brand-party` 相同，可以增减业务权限，不返回 `SYSTEM_ROLE_PERMISSION_LOCKED`
 - 覆盖写入 `tenant_system_role_overrides`，不修改全局 `role_permissions`。该租户未保存覆盖时，成员仍使用全局模板
 - 若 role.tenant_id != URL tenant_id 且不是系统模板 → 404
 - 权限覆盖变化后，只 bump 本租户绑定该 role 的 membership 的 `permission_version`
@@ -872,7 +873,7 @@ audit 记录字段:
 #### `DELETE /api/v1/identity/tenants/{tenant_id}/memberships/{member_id}`
 
 **鉴权**：租户 subject 持有 `tenant:member:manage`，URL `tenant_id` 与 token 一致。
-**行为**：把成员移出当前租户。软删除 membership，解除角色绑定，撤销该成员在本租户的会话和刷新令牌。统一身份保留，之后可以重新邀请，并复用原来的 membership 行。不能删除当前登录账号，返回 `409 CANNOT_DELETE_SELF`。移出后不再有租户管理员时返回 `409 LAST_TENANT_ADMIN_REQUIRED`。非当前租户成员返回 `404`。
+**行为**：把成员移出当前租户。软删除 membership，解除角色绑定，撤销该成员在本租户的会话和刷新令牌。统一身份保留，之后可以重新邀请，并复用原来的 membership 行。不能删除当前登录账号，返回 `409 CANNOT_DELETE_SELF`。移出后不再有企业管理员时返回 `409 LAST_TENANT_ADMIN_REQUIRED`。非当前租户成员返回 `404`。
 
 ### 2.8 入口选择 vs 租户选择 两步独立流程
 
@@ -938,7 +939,7 @@ Phase 0 migration 必须 seed:
 | `wechat-mini-app` | `wechat` | 微信小程序(占位) | **false** | v3.0 占位,Phase 0 不签发 token;`enabled=false` 让 `_validate_app_client_exists` 自然拒绝 |
 | `wechat-h5` | `browser` | 微信公众号 H5(占位) | **false** | 同上 |
 
-**默认 permissions（当前 25 个）**:
+**默认 permissions**（菜单功能权限与动作权限并存）:
 
 | 范围 | code | scope |
 |---|---|---|
@@ -947,25 +948,44 @@ Phase 0 migration 必须 seed:
 | 平台 | `platform:user:manage` | platform |
 | 平台 | `platform:membership:manage` | platform |
 | 租户(管理) | `tenant:member:manage` | tenant |
+| 租户(系统设置) | `tenant:profile:manage` | tenant |
+| 租户(系统设置) | `tenant:organization:manage` | tenant |
+| 租户(系统设置) | `tenant:user:manage` | tenant |
+| 租户(系统设置) | `tenant:session:manage` | tenant |
+| 租户(系统设置) | `tenant:navigation:manage` | tenant |
+| 租户(系统设置) | `tenant:permission:read` | tenant |
 | 租户(管理) | `tenant:role:manage` | tenant |
 | 租户(管理) | `tenant:invite` | tenant |
+| 租户(概览) | `overview:read` | tenant |
 | 租户(概览) | `analytics:dashboard:read` | tenant |
 | 租户(业务) | `admin:read` | tenant |
+| 租户(业务) | `render:job:read` | tenant |
+| 租户(业务) | `admin:user:read` | tenant |
 | 租户(业务) | `admin:leads:write` | tenant |
+| 租户(业务) | `style:manage` | tenant |
+| 租户(业务) | `ops:plan_layout:write` | tenant |
 | 租户(业务) | `design_asset:read` | tenant |
 | 租户(业务) | `design_asset:write` | tenant |
 | 租户(业务) | `design_asset:review` | tenant |
 | 租户(业务) | `design_asset:publish` | tenant |
+| 租户(客服) | `support:reply` | tenant |
 | 租户(项目) | `project:read` | tenant |
 | 租户(项目) | `project:write` | tenant |
 | 租户(算量) | `quantity:read` | tenant |
+| 租户(算量) | `quantity:sync:read` | tenant |
 | 租户(算量) | `quantity:write` | tenant |
 | 租户(算量) | `quantity:price:read` | tenant |
 | 租户(算量) | `quantity:export` | tenant |
 | 租户(算量) | `quantity:ingest` | tenant |
 | 租户(物料) | `material:read` | tenant |
 | 租户(物料) | `material:write` | tenant |
+| 租户(物料) | `material:own:write` | tenant |
+| 租户(物料) | `material:category:manage` | tenant |
+| 租户(物料) | `material:tag:manage` | tenant |
+| 租户(物料) | `material:brand:manage` | tenant |
+| 租户(物料) | `material:product:manage` | tenant |
 | 租户(物料) | `material:price:write` | tenant |
+| 租户(供应商) | `brand_party:manage` | tenant |
 | 租户(系统设置) | `admin:config:write` | tenant |
 
 **默认 roles（当前 3 个，均 `is_system=true`、`tenant_id=null`）**:
@@ -973,7 +993,7 @@ Phase 0 migration 必须 seed:
 | code | scope | 权限点 |
 |---|---|---|
 | `platform-admin` | platform | `platform:tenant:manage` + `platform:module:manage` + `platform:user:manage` + `platform:membership:manage` |
-| `tenant-admin` | tenant | `tenant:member:manage` + `tenant:role:manage` + `tenant:invite` |
+| `tenant-admin` | tenant | `tenant:member:manage` + `tenant:profile:manage` + `tenant:organization:manage` + `tenant:user:manage` + `tenant:session:manage` + `tenant:navigation:manage` + `tenant:permission:read` + `tenant:role:manage` + `tenant:invite` + `overview:read` |
 | `ops-admin` | tenant | 当前全部租户业务 permission，不含租户管理类 permission |
 
 > 注:除跨域运营所需的受控 `ops-admin` 外，算量员、材料管理员、看板查看者等业务岗位 role 不 seed；由 tenant-admin 在租户内通过 `/api/v1/identity/tenants/{tid}/roles` POST 创建。
@@ -1022,7 +1042,7 @@ Phase 0 实施时采用干净切换，不做旧 `admin_users` / `admin_sessions`
 - [ ] 多 membership 用户 login 流程(单/多 membership / 缺 tenant 返 400 / 选完重试)e2e 通过
 - [ ] `switch-entry` 5 条规则全部 e2e 测试(尤其 platform→supply 跨 scope)
 - [ ] 租户模块授权 CRUD 接口通过测试,启用/禁用后该 tenant 所有 membership permission_version bump
-- [ ] **租户自定义 role CRUD 接口**:tenant-admin 可创建/修改/删除自建 role;系统角色拒绝删除。`platform-admin` / `tenant-admin` 拒绝修改。`project-ops` / `brand-party` 只允许按 §2.7 改本租户权限覆盖;**防提权黑名单**校验通过(创建 role 含 `platform:*` / `tenant:role:manage` 等返 `403 PERMISSION_PROMOTION_DENIED`)
+- [ ] **租户自定义 role CRUD 接口**:tenant-admin 可创建/修改/删除自建 role;系统角色拒绝删除。`platform-admin` / `tenant-admin` 拒绝修改。`project-ops` / `brand-party` / `design-supplier` 只允许按 §2.7 改本租户权限覆盖;**防提权黑名单**校验通过(创建 role 含 `platform:*` / `tenant:role:manage` 等返 `403 PERMISSION_PROMOTION_DENIED`)
 - [ ] **membership-role 绑定接口**:`PUT /tenants/{tid}/memberships/{mid}/roles` 整体覆盖式绑定;绑定 platform-admin 给 tenant 内成员被拒
 - [ ] **零权限新成员验证**:创建一个 `tenant_memberships` 行(不绑任何 role)后,该用户登录 `GET /identity/me` 返回 `permissions: []`;任何业务 endpoint 返 `403 PERMISSION_DENIED`
 
@@ -1040,7 +1060,7 @@ Phase 0 实施时采用干净切换，不做旧 `admin_users` / `admin_sessions`
 - [ ] role 创建/编辑 UI 支持 permission 多选,并对 `platform:*` / `tenant:role:manage` / `tenant:member:manage` / `tenant:invite` 等防提权黑名单做前端提示与后端错误展示
 - [ ] `views/tenant-admin/UserManagement.vue` 落地:tenant-admin 可查看本租户用户、当前 role,新增用户并整体覆盖式绑定 role
 - [ ] 最少 1 个 tenant-admin 约束在 UI 与 API 错误处理中可见(`409 LAST_TENANT_ADMIN_REQUIRED`)
-- [ ] 零权限新成员场景通过手工 E2E:空菜单 + "请联系本租户管理员授予权限"提示
+- [ ] 零权限新成员场景通过手工 E2E:空菜单 + "请联系本企业管理员授予权限"提示
 - [ ] pytest 全部通过、ruff 0 issue、前端 typecheck 通过
 
 ### 2.15 Phase 0 监控指标

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useProjectStore } from "../../stores/project";
 import { useProjectProductStore } from "../../stores/projectProduct";
 import { useLocalPagination } from "../../composables/useLocalPagination";
 import ProjectQuantityInfo from "./ProjectQuantityInfo.vue";
 
 const props = defineProps<{ projectId: string }>();
+const route = useRoute();
 const router = useRouter();
+const companyId = computed(() => typeof route.query.company === "string" ? route.query.company : "");
 const store = useProjectStore();
 const productStore = useProjectProductStore();
 const pageError = computed(() => store.error || productStore.error);
@@ -24,7 +26,10 @@ watch(() => props.projectId, (id) => Promise.all([
 ]), { immediate: true });
 
 function goProductLibrary() {
-  router.push(`/supply/projects/${encodeURIComponent(props.projectId)}/products`);
+  router.push({
+    path: `/supply/projects/${encodeURIComponent(props.projectId)}/products`,
+    query: companyId.value ? { company: companyId.value } : {},
+  });
 }
 </script>
 
@@ -58,7 +63,7 @@ function goProductLibrary() {
         </el-descriptions>
       </div>
 
-      <ProjectQuantityInfo :project-id="projectId" :project-code="store.currentProject.code">
+      <ProjectQuantityInfo :project-id="projectId" :project-code="store.currentProject.code" :company-id="companyId">
         <template #products>
           <div>
             <div class="panel-heading product-heading">

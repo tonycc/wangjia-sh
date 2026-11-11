@@ -35,6 +35,11 @@ function openCreate() {
   dialogVisible.value = true;
 }
 
+function productListHref(row: BrandItem) {
+  const params = new URLSearchParams({ brand_id: row.id });
+  return `/supply/materials/products?${params.toString()}`;
+}
+
 function openEdit(row: BrandItem) {
   dialogIsEdit.value = true;
   dialogId.value = row.id;
@@ -133,8 +138,20 @@ onMounted(async () => {
             <el-tag v-else size="small">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              tag="a"
+              :href="productListHref(row)"
+              target="_blank"
+              rel="noopener"
+              data-action="view-brand-products"
+            >
+              查看产品
+            </el-button>
             <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
             <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>

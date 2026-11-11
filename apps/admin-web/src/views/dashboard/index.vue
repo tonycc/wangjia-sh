@@ -255,20 +255,39 @@ import { useIdentityStore } from "../../stores/identity";
 const identity = useIdentityStore();
 const showOps = computed(() => identity.hasPermission("analytics:dashboard:read"));
 const showCatalog = computed(() =>
-  identity.hasAnyPermission("material:read", "material:write", "material:own:write"),
+  identity.hasAnyPermission(
+    "material:read",
+    "material:write",
+    "material:own:write",
+    "material:category:manage",
+    "material:tag:manage",
+    "material:brand:manage",
+    "material:product:manage",
+  ),
 );
 const showParties = computed(() => identity.hasPermission("brand_party:manage"));
 const showMaterial = computed(() => showCatalog.value || showParties.value);
 const showProjects = computed(() => identity.hasPermission("project:read"));
-const showQuantity = computed(() => identity.hasPermission("quantity:read"));
-const showMembers = computed(() => identity.hasPermission("tenant:member:manage"));
-const showRoles = computed(() => identity.hasPermission("tenant:role:manage"));
+const showQuantity = computed(() => identity.hasAnyPermission("quantity:read", "quantity:sync:read"));
+const showMembers = computed(() => identity.hasAnyPermission(
+  "tenant:member:manage",
+  "tenant:user:manage",
+  "tenant:profile:manage",
+  "tenant:organization:manage",
+  "tenant:session:manage",
+));
+const showRoles = computed(() => identity.hasAnyPermission("tenant:role:manage", "tenant:permission:read"));
 const showOrg = computed(() => showMembers.value || showRoles.value);
 const hasOverview = computed(
   () => showOps.value || showMaterial.value || showProjects.value || showQuantity.value || showOrg.value,
 );
-const canOpenCatalog = computed(() => identity.hasAnyPermission("material:write", "material:own:write"));
-const canOpenJobs = computed(() => identity.hasPermission("admin:read"));
+const canOpenCatalog = computed(() => identity.hasAnyPermission(
+  "material:brand:manage",
+  "material:product:manage",
+  "material:write",
+  "material:own:write",
+));
+const canOpenJobs = computed(() => identity.hasAnyPermission("render:job:read", "admin:read"));
 const canOpenLeads = computed(() => identity.hasPermission("admin:leads:write"));
 
 const jobs = ref<RenderJobListItem[]>([]);

@@ -1,4 +1,4 @@
-"""本租户对项目运营、供应商的权限覆盖。
+"""本租户对项目运营、产品供应商和设计供应商的权限覆盖。
 
 全局角色模板保持不变。某个租户保存过覆盖后，该租户成员只使用覆盖里的权限。
 """
@@ -14,8 +14,14 @@ from app.domains.identity.models import (
     TenantSystemRoleOverridePermission,
 )
 
-EDITABLE_SYSTEM_ROLE_CODES = frozenset({"project-ops", "brand-party"})
-BRAND_PARTY_PERMISSIONS = frozenset({"material:read", "material:own:write"})
+EDITABLE_SYSTEM_ROLE_CODES = frozenset({"project-ops", "brand-party", "design-supplier"})
+BRAND_PARTY_PERMISSIONS = frozenset({
+    "overview:read",
+    "material:read",
+    "material:own:write",
+    "material:brand:manage",
+    "material:product:manage",
+})
 
 
 def is_tenant_editable_system_role(role: Role) -> bool:

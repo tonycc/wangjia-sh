@@ -32,8 +32,9 @@ Default URLs:
 | Surface | URL |
 | --- | --- |
 | Admin SPA | http://127.0.0.1:5173/ |
-| Supply login | http://127.0.0.1:5173/login |
-| Platform login | http://127.0.0.1:5173/platform/login |
+| Role selection | http://127.0.0.1:5173/login |
+| Tenant admin login | http://127.0.0.1:5173/login/tenant-admin |
+| Platform login | http://127.0.0.1:5173/login/platform |
 | API | http://127.0.0.1:8001 |
 | API ready | http://127.0.0.1:8001/readyz |
 
@@ -41,7 +42,7 @@ Local credentials (seeded when `AI_INTERIOR_ENVIRONMENT=local`):
 
 - Account: `admin@wangjia.ai`
 - Password: `admin123`
-- Entry: supply-web via `/login` (tenant subject → `/supply`)
+- Entry: `/login` 选择「企业管理员」，再以 supply-web 登录（tenant subject → `/supply`）
 
 Do not put real production passwords into artifacts. Prefer the seeded local account above; `${AI_INTERIOR_ADMIN_LOCAL_USERNAME}@internal` from `apps/api/.env` is only a fallback when the seeded account is absent.
 
@@ -85,7 +86,7 @@ Feature map index: [features/README.md](features/README.md).
 
 Minimal login drive (see `features/login.md` for the full recipe):
 
-1. Navigate to `/login`.
+1. Navigate to `/login` and choose `企业管理员`.
 2. Fill account `admin@wangjia.ai`, password `admin123`.
 3. Click `登录`.
 4. Wait until URL is under `/supply` and snapshot shows `概览` (or the redirected page’s title).

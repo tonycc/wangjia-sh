@@ -7,6 +7,14 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.39.0 本地候选合同（供应商分类，未发布）
+
+供应商创建、更新和查询增加 `supplier_category`（`product` 产品供应商 / `design` 设计供应商）。创建时不传则默认为产品供应商；列表可用同名查询参数筛选。已有供应商在数据库迁移后归为产品供应商。响应增加该字段，旧客户端可忽略。用户列表和 `GET /api/v1/identity/me` 的 `organization_name` 对供应商登录账号返回其供应商名称；未绑定供应商、也未分配组织的成员仍为 `null`。产品供应商的登录账号使用锁定的 `brand-party` 角色。设计供应商使用独立的系统角色 `design-supplier`，初始权限与 `brand-party` 相同，可以按租户单独调整，不会改到产品供应商。分类变更时，登录账号在这两个系统角色之间切换，不改绑租户里名为「设计师」的自定义角色。设计供应商仍从「供应商」入口登录。`POST /api/v1/auth/login` 增加可选 `entry_role`（`tenant-admin`、`project-ops`、`brand-party`）。账号已有企业管理员、项目运营、产品供应商或设计供应商角色时，入口必须匹配；设计供应商匹配供应商入口。否则返回 403 `ROLE_MISMATCH`。只有自定义角色的账号不传或传任一入口都可以登录。不传该字段时行为与以前相同。管理端新建、列表和详情已同步；小程序当前消费的用户端接口未变。本版本尚未发布。
+
+## 0.38.0 本地候选合同（当前用户所属公司，未发布）
+
+`GET /api/v1/identity/me` 增加可选字段 `organization_name`。成员标记为总公司时返回当前租户名称；成员挂在分公司或项目公司时返回该组织名称；未分配所属公司或平台身份时为 `null`。旧请求不变，未识别该字段的客户端可忽略。管理端顶栏据此展示公司名称；小程序当前消费的用户端接口未变。本版本尚未发布。
+
 ## 0.37.0 本地候选合同（租户角色权限覆盖与移出成员，未发布）
 
 既有 `PATCH /api/v1/identity/tenants/{tenant_id}/roles/{role_id}` 对预设角色 `project-ops` 与 `brand-party` 改为写入本租户权限覆盖，不修改全局 `role_permissions` 模板。该租户未保存覆盖时，成员仍使用全局模板。`platform-admin` 与 `tenant-admin`，以及修改任意系统角色的名称或描述，仍返回 `403 SYSTEM_ROLE_IMMUTABLE`。供应商覆盖必须正好是 `material:read` 与 `material:own:write`，否则返回 `403 SYSTEM_ROLE_PERMISSION_LOCKED`。请求和响应结构不变。

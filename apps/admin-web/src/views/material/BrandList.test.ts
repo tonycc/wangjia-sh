@@ -63,6 +63,10 @@ describe("BrandList", () => {
     expect(repositoryMocks.listBrands).toHaveBeenCalledOnce();
     expect(wrapper.text()).toContain("示例品牌");
     expect(wrapper.text()).toContain("中国");
+    const productLink = wrapper.get('[data-action="view-brand-products"]');
+    expect(productLink.text()).toBe("查看产品");
+    expect(productLink.attributes("href")).toBe("/supply/materials/products?brand_id=brand-1");
+    expect(productLink.attributes("target")).toBe("_blank");
   });
 
   it("creates a brand without asking for or sending a code", async () => {

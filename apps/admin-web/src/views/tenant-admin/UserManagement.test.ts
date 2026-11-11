@@ -18,6 +18,7 @@ vi.mock("../../stores/identity", () => ({
     tenantId: "tenant-1",
     identityUserId: "user-1",
     hasPermission: () => true,
+    hasAnyPermission: () => true,
   }),
 }));
 
@@ -55,7 +56,7 @@ describe("UserManagement", () => {
         id: "role-1",
         code: "tenant-admin",
         scope: "tenant",
-        name: "租户管理员",
+        name: "企业管理员",
         is_system: true,
         tenant_id: null,
         description: "管理当前租户",
@@ -106,7 +107,7 @@ describe("UserManagement", () => {
     expect(wrapper.find(".filter-panel").exists()).toBe(true);
     expect(wrapper.find(".data-table").exists()).toBe(true);
     expect(wrapper.text()).toContain("张三");
-    expect(wrapper.text()).toContain("租户管理员");
+    expect(wrapper.text()).toContain("企业管理员");
     expect(wrapper.text()).toContain("登录账号");
     const headers = wrapper.findAll(".el-table__header th").map((header) => header.text());
     expect(headers).toContain("登录账号");

@@ -1,4 +1,8 @@
+from typing import Literal
+
 from pydantic import AliasChoices, BaseModel, Field
+
+LoginEntryRole = Literal["tenant-admin", "project-ops", "brand-party"]
 
 
 class LoginRequest(BaseModel):
@@ -9,6 +13,7 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=255)
     client_id: str = Field(min_length=1, max_length=64)
     tenant_id: str | None = None
+    entry_role: LoginEntryRole | None = None
 
 
 class RefreshRequest(BaseModel):
