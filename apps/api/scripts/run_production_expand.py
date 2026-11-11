@@ -12,6 +12,10 @@
 2026-11-05 起目标推进到 ``261104_role_overrides``。从 ``261012`` 之后的迁移都是加列或建新表：
 手机号登录、产品主图、运营户型布局、供应商、组织与项目运营、客服工单、租户角色权限覆盖。
 已有运营管理员会改名为项目运营并归到总公司。
+
+2026-11-11 起目标推进到 ``261114_design_supplier_role``。结构上只给供应商增加
+``supplier_category``，已有行默认为产品供应商。其余修订改角色显示名、补菜单权限、
+停用已无功能的报价权限，并把设计供应商登录账号改到独立角色。
 """
 
 from __future__ import annotations
@@ -35,7 +39,7 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "261104_role_overrides"
+TARGET_REVISION = "261114_design_supplier_role"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
 DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
 PLAN_RENDER_COLUMNS = {
@@ -47,7 +51,7 @@ CURRENT_APP_SCHEMA = {
     "identity_users": ("phone",),
     "materials_products": ("primary_image_key",),
     "ops_plan_layouts": (),
-    "brand_parties": ("stock_status", "is_annual_standard"),
+    "brand_parties": ("stock_status", "is_annual_standard", "supplier_category"),
     "identity_organizations": ("kind",),
     "tenant_memberships": ("headquarters", "organization_id"),
     "projects_projects": ("headquarters", "organization_id"),
