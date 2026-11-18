@@ -578,14 +578,36 @@ def _seed_initial_admin(db_session: Session) -> None:
 
     username = settings.admin_local_username
     email = f"{username}@internal"
-    existing = db_session.scalar(select(IdentityUser).where(IdentityUser.email == email))
+    existing = db_session.scalar(
+        select(IdentityUser).where(
+            (IdentityUser.email == email) | (IdentityUser.username == username),
+            IdentityUser.deleted_at.is_(None),
+        )
+    )
     if existing is not None:
         # Repair the platform-admin binding for an already-seeded admin
         _bind_platform_admin(db_session, existing.id)
         return
 
+    # 已有任意有效平台管理员（例如初始 admin 改了邮箱/用户名）时，不再重复创建
+    has_platform_admin = db_session.scalar(
+        select(PlatformUserRole.id)
+        .join(Role, Role.id == PlatformUserRole.role_id)
+        .join(IdentityUser, IdentityUser.id == PlatformUserRole.identity_user_id)
+        .where(
+            Role.code == "platform-admin",
+            Role.tenant_id.is_(None),
+            Role.deleted_at.is_(None),
+            PlatformUserRole.deleted_at.is_(None),
+            IdentityUser.deleted_at.is_(None),
+        )
+    )
+    if has_platform_admin is not None:
+        return
+
     user = IdentityUser(
         id=str(uuid4()),
+        username=username,
         email=email,
         password_hash=hash_password(settings.admin_local_password),
         display_name=settings.admin_local_display_name,

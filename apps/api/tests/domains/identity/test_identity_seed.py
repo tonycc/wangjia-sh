@@ -409,3 +409,48 @@ class TestSeed:
             )
         )
         assert count == 1
+
+    def test_production_reseed_does_not_recreate_renamed_or_separated_admin(
+        self, db_session: Session, monkeypatch
+    ):
+        from app.core.config import get_settings
+
+        monkeypatch.setenv("AI_INTERIOR_ADMIN_LOCAL_USERNAME", "admin")
+        monkeypatch.setenv("AI_INTERIOR_ADMIN_LOCAL_PASSWORD", "SecretPass123!")
+        get_settings.cache_clear()
+        try:
+            seed_identity(db_session, environment="production")
+            admin = db_session.scalar(
+                select(IdentityUser).where(IdentityUser.username == "admin")
+            )
+            assert admin is not None
+            # 模拟生产修改邮箱并将 admin 从默认租户剥离
+            admin.email = "admin@wangjia.ai"
+            memberships = db_session.scalars(
+                select(TenantMembership).where(TenantMembership.identity_user_id == admin.id)
+            ).all()
+            for membership in memberships:
+                for role_link in db_session.scalars(
+                    select(TenantMembershipRole).where(
+                        TenantMembershipRole.membership_id == membership.id
+                    )
+                ).all():
+                    db_session.delete(role_link)
+                db_session.delete(membership)
+            db_session.commit()
+
+            # 再次启动 seed 不应复活 admin@internal，也不应重新加入默认租户
+            seed_identity(db_session, environment="production")
+            users = db_session.scalars(select(IdentityUser)).all()
+            assert len(users) == 1
+            assert users[0].email == "admin@wangjia.ai"
+            assert (
+                db_session.scalar(
+                    select(func.count(TenantMembership.id)).where(
+                        TenantMembership.identity_user_id == admin.id
+                    )
+                )
+                == 0
+            )
+        finally:
+            get_settings.cache_clear()
