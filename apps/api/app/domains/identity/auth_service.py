@@ -96,16 +96,16 @@ class AuthService:
     def login(self, request: LoginRequest) -> LoginResponse:
         client = self._get_enabled_client(request.client_id)
         if client is None:
-            raise AuthError("WRONG_CLIENT", "Unknown or disabled client", 403)
+            raise AuthError("WRONG_CLIENT", "当前登录入口不可用", 403)
 
         user = self._find_user(request.account)
         if user is None or not verify_password(request.password, user.password_hash):
-            raise AuthError("AUTH_INVALID", "Invalid credentials", 401)
+            raise AuthError("AUTH_INVALID", "账号或密码错误", 401)
 
         if user.status != "active":
-            raise AuthError("AUTH_INVALID", "Account is disabled or locked", 401)
+            raise AuthError("AUTH_INVALID", "账号已停用或被锁定", 401)
         if self._brand_party_login_blocked(user.id):
-            raise AuthError("AUTH_INVALID", "Account is disabled or locked", 401)
+            raise AuthError("AUTH_INVALID", "账号已停用或被锁定", 401)
 
         # Platform client: ignore tenant_id, issue platform token
         if client.client_type == "web" and client.client_id == "platform-admin-web":
@@ -123,18 +123,18 @@ class AuthService:
             select(RefreshToken).where(RefreshToken.token_hash == token_hash)
         )
         if rt is None:
-            raise AuthError("AUTH_INVALID", "Refresh token not found", 401)
+            raise AuthError("AUTH_INVALID", "登录状态已失效，请重新登录", 401)
         if rt.revoked_at is not None:
             self._revoke_token_chain(rt)
-            raise AuthError("AUTH_INVALID", "Token reuse detected — chain revoked", 401)
+            raise AuthError("AUTH_INVALID", "登录状态异常，请重新登录", 401)
         if rt.used_at is not None:
             self._revoke_token_chain(rt)
-            raise AuthError("AUTH_INVALID", "Token reuse detected — chain revoked", 401)
+            raise AuthError("AUTH_INVALID", "登录状态异常，请重新登录", 401)
         expires_at = rt.expires_at
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)
         if expires_at < datetime.now(UTC):
-            raise AuthError("AUTH_INVALID", "Refresh token expired", 401)
+            raise AuthError("AUTH_INVALID", "登录已过期，请重新登录", 401)
 
         session = self.db.get(UserSession, rt.session_id)
         session_expires_at = session.expires_at if session is not None else None
@@ -147,11 +147,11 @@ class AuthService:
             or session_expires_at is None
             or session_expires_at <= datetime.now(UTC)
         ):
-            raise AuthError("AUTH_INVALID", "Session revoked", 401)
+            raise AuthError("AUTH_INVALID", "当前会话已失效，请重新登录", 401)
 
         user = self.db.get(IdentityUser, session.identity_user_id)
         if user is None or user.status != "active" or self._brand_party_login_blocked(user.id):
-            raise AuthError("AUTH_INVALID", "Account inactive", 401)
+            raise AuthError("AUTH_INVALID", "账号已停用或被锁定", 401)
 
         # Check permission version match
         if session.membership_id:
@@ -163,13 +163,13 @@ class AuthService:
                 or membership.identity_user_id != user.id
                 or membership.tenant_id != session.tenant_id
             ):
-                raise AuthError("AUTH_INVALID", "Membership inactive", 401)
+                raise AuthError("AUTH_INVALID", "企业成员身份已停用", 401)
             if membership.permission_version != getattr(
                 session, "_permission_version_at_issue", membership.permission_version
             ):
                 raise AuthError(
                     "PERMISSION_VERSION_MISMATCH",
-                    "Permission version changed, please re-login",
+                    "账号权限已变更，请重新登录",
                     401,
                 )
 
@@ -219,7 +219,7 @@ class AuthService:
     ) -> LoginResponse:
         client = self._get_enabled_client(session.client_id)
         if client is None:
-            raise AuthError("WRONG_CLIENT", "Unknown client", 403)
+            raise AuthError("WRONG_CLIENT", "当前登录入口不可用", 403)
 
         membership = self.db.scalar(
             select(TenantMembership).where(
@@ -229,11 +229,11 @@ class AuthService:
             )
         )
         if membership is None:
-            raise AuthError("NO_MEMBERSHIP", "No active membership", 403)
+            raise AuthError("NO_MEMBERSHIP", "该账号暂无可用的企业成员身份", 403)
 
         tenant = self.db.get(Tenant, request.tenant_id)
         if tenant is None or tenant.status != "active":
-            raise AuthError("NO_MEMBERSHIP", "Tenant not found or suspended", 403)
+            raise AuthError("NO_MEMBERSHIP", "所属企业不存在或已停用", 403)
 
         session.tenant_id = tenant.id
         session.membership_id = membership.id
@@ -259,11 +259,11 @@ class AuthService:
         self, user: IdentityUser, session: UserSession, request: SwitchEntryRequest
     ) -> LoginResponse:
         if session.client_type != "web":
-            raise AuthError("WRONG_CLIENT", "Only web clients can switch entry", 403)
+            raise AuthError("WRONG_CLIENT", "当前客户端不支持切换入口", 403)
 
         target_client = self._get_enabled_client(request.target_client_id)
         if target_client is None or target_client.client_type != "web":
-            raise AuthError("WRONG_CLIENT", "Invalid target client", 403)
+            raise AuthError("WRONG_CLIENT", "目标入口不可用", 403)
 
         # Rule 1: switch to platform-admin-web
         if request.target_client_id == "platform-admin-web":
@@ -273,7 +273,7 @@ class AuthService:
         if request.target_client_id == "supply-web":
             return self._switch_to_supply(user, session, request, target_client)
 
-        raise AuthError("WRONG_CLIENT", "Unsupported target client", 403)
+        raise AuthError("WRONG_CLIENT", "不支持的目标入口", 403)
 
     # ------------------------------------------------------------------
     # helpers
@@ -422,7 +422,7 @@ class AuthService:
         if not roles:
             raise AuthError(
                 "NO_PLATFORM_ACCESS",
-                "User is not a platform administrator",
+                "该账号没有平台管理员权限",
                 403,
             )
         return self._create_token_response(
@@ -459,7 +459,7 @@ class AuthService:
         memberships = self._get_active_memberships(user.id)
 
         if not memberships:
-            raise AuthError("NO_MEMBERSHIP", "No active membership", 403)
+            raise AuthError("NO_MEMBERSHIP", "该账号暂无可用的企业成员身份", 403)
 
         if requested_tenant_id:
             chosen = next(
@@ -467,7 +467,7 @@ class AuthService:
             )
             if chosen is None:
                 raise AuthError(
-                    "NO_MEMBERSHIP", "No active membership in this tenant", 403
+                    "NO_MEMBERSHIP", "该账号在目标企业下暂无有效成员身份", 403
                 )
             if not self._entry_allowed(user.id, chosen, entry_role):
                 raise AuthError("ROLE_MISMATCH", "这个账号不能从当前角色入口登录", 403)
@@ -514,7 +514,7 @@ class AuthService:
     ) -> LoginResponse:
         tenant = self.db.get(Tenant, membership.tenant_id)
         if tenant is None or tenant.status != "active":
-            raise AuthError("NO_MEMBERSHIP", "Tenant not found or suspended", 403)
+            raise AuthError("NO_MEMBERSHIP", "所属企业不存在或已停用", 403)
 
         if client.client_id != "platform-admin-web":
             has_enabled = self.db.scalar(
@@ -526,7 +526,7 @@ class AuthService:
             if has_enabled is None:
                 raise AuthError(
                     "MODULE_DISABLED",
-                    "No modules enabled for this tenant",
+                    "当前企业暂未开通可用模块",
                     403,
                 )
 
@@ -552,7 +552,7 @@ class AuthService:
     ) -> LoginResponse:
         memberships = self._get_active_memberships(user.id)
         if not memberships:
-            raise AuthError("NO_MEMBERSHIP", "No active membership", 403)
+            raise AuthError("NO_MEMBERSHIP", "该账号暂无可用的企业成员身份", 403)
 
         if request.target_tenant_id:
             membership = next(
@@ -561,7 +561,7 @@ class AuthService:
             )
             if membership is None:
                 raise AuthError(
-                    "NO_MEMBERSHIP", "No active membership in this tenant", 403
+                    "NO_MEMBERSHIP", "该账号在目标企业下暂无有效成员身份", 403
                 )
             return self._validate_and_issue_tenant_token(
                 user, target_client, membership

@@ -24,17 +24,26 @@ const entrySubtitle = computed(() =>
 );
 
 const rules = {
-  account: [{ required: true, message: "请输入邮箱或手机号", trigger: "blur" }],
+  account: [{ required: true, message: "请输入登录账号", trigger: "blur" }],
   password: [{ required: true, message: "请输入密码", trigger: "blur" }],
 };
 
 async function submit() {
   errorMessage.value = "";
+  const account = form.value.account.trim();
+  if (!account) {
+    errorMessage.value = "请输入登录账号";
+    return;
+  }
+  if (!form.value.password) {
+    errorMessage.value = "请输入密码";
+    return;
+  }
   isSubmitting.value = true;
   try {
     const entryRole = loginRoleCode.value;
     const req: LoginRequest = {
-      account: form.value.account.trim(),
+      account,
       password: form.value.password,
       client_id: clientId.value,
     };
@@ -100,7 +109,7 @@ function backToRoles() {
         @submit.prevent="submit"
       >
         <el-form-item label="登录账号" prop="account">
-          <el-input v-model="form.account" placeholder="邮箱或手机号" autocomplete="username" />
+          <el-input v-model="form.account" placeholder="用户名、邮箱或手机号" autocomplete="username" />
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input

@@ -571,7 +571,7 @@ class TestRefresh:
         with pytest.raises(AuthError) as exc:
             auth_service.refresh(RefreshRequest(refresh_token=token_value))
         assert exc.value.code == "AUTH_INVALID"
-        assert "reuse" in exc.value.message.lower()
+        assert "异常" in exc.value.message
 
         # Verify the whole chain (all refresh tokens of the session) is revoked
         claims = decode_access_token(login_resp.access_token, settings)
@@ -621,7 +621,7 @@ class TestRefresh:
         with pytest.raises(AuthError) as exc:
             auth_service.refresh(RefreshRequest(refresh_token=login_resp.refresh_token))
         assert exc.value.code == "AUTH_INVALID"
-        assert "expired" in exc.value.message.lower()
+        assert "过期" in exc.value.message
 
     def test_refresh_with_revoked_session_fails(
         self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
@@ -637,7 +637,7 @@ class TestRefresh:
         with pytest.raises(AuthError) as exc:
             auth_service.refresh(RefreshRequest(refresh_token=login_resp.refresh_token))
         assert exc.value.code == "AUTH_INVALID"
-        assert "revoked" in exc.value.message.lower()
+        assert "失效" in exc.value.message
 
 
 # ===================================================================
