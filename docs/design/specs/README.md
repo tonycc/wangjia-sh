@@ -16,7 +16,7 @@
 ## 设计资产
 
 - [设计资产运营管理设计](2026-08-02-design-asset-operations-management-design.md) — 资产身份、版本、审核、生命周期与运营权限。
-- [设计模型自动派生优化设计](2026-08-14-design-model-derivation-optimization-design.md) — FBX/OBJ 单源上传、自动派生、`ai_control` 与外观图分离。派生器当前为 v7（2026-10-12：修正三角朝向与拐角法线，见 RENDER-DOC 计划）。
+- [设计模型自动派生优化设计](2026-08-14-design-model-derivation-optimization-design.md) — FBX/OBJ 单源上传、自动派生、`ai_control` 与外观图分离。M0–M4 已完成（M4 AI 控制接入在线默认 `control-renderer-v7`），M5 其他源格式未开始。派生器当前为 v7（2026-10-12：修正三角朝向与拐角法线，见 RENDER-DOC 计划）。
 - [风格模板全局封面资产设计](2026-08-23-style-cover-global-asset-design.md) — 全局封面独立资产与平台权限治理（已实施）。
 
 ## 平台、供应链与运维
