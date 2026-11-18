@@ -94,7 +94,7 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
         connection.execute(
             text(
                 "CREATE TABLE materials_products ("
-                "id VARCHAR(36) PRIMARY KEY, primary_image_key VARCHAR(512))"
+                "id VARCHAR(36) PRIMARY KEY, primary_image_key VARCHAR(512), model VARCHAR(128))"
             )
         )
         connection.execute(text("CREATE TABLE ops_plan_layouts (id VARCHAR(36) PRIMARY KEY)"))
@@ -126,7 +126,7 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
             text(
                 "CREATE TABLE projects_projects ("
                 "id VARCHAR(36) PRIMARY KEY, headquarters BOOLEAN NOT NULL DEFAULT 0, "
-                "organization_id VARCHAR(36))"
+                "organization_id VARCHAR(36), design_supplier_id VARCHAR(36))"
             )
         )
         connection.execute(
@@ -136,6 +136,12 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
             text(
                 "CREATE TABLE tenant_system_role_overrides ("
                 "id VARCHAR(36) PRIMARY KEY, role_id VARCHAR(36))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE brand_party_accounts ("
+                "id VARCHAR(36) PRIMARY KEY, is_admin BOOLEAN NOT NULL DEFAULT 0)"
             )
         )
         assert schema_errors(connection) == []

@@ -15,6 +15,7 @@ from app.domains.projects.errors import (
     ProjectProductNotFoundError,
 )
 from app.domains.projects.schemas import (
+    DesignSupplierOption,
     ProductCatalogFilterOptionsResponse,
     ProductCatalogItemResponse,
     ProjectCodePreviewResponse,
@@ -67,6 +68,20 @@ def preview_project_code(
     service: Annotated[ProjectService, Depends(get_project_service)],
 ) -> ProjectCodePreviewResponse:
     return service.preview_next_code(subject.tenant_id)
+
+
+@router.get(
+    "/api/v1/supply/projects/design-suppliers",
+    response_model=list[DesignSupplierOption],
+)
+def list_project_design_suppliers(
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("project:read")),
+    ],
+    service: Annotated[ProjectService, Depends(get_project_service)],
+) -> list[DesignSupplierOption]:
+    return service.list_design_suppliers(subject.tenant_id)
 
 
 @router.post(

@@ -62,8 +62,11 @@ describe("router permission fallback", () => {
     await router.push("/supply/projects");
     expect(router.currentRoute.value.meta.navigationKey).toBe("item:/supply/projects");
 
-    await router.push("/supply/brand-parties");
-    expect(router.currentRoute.value.meta.navigationKey).toBe("item:/supply/brand-parties");
+    await router.push("/supply/brand-parties/product");
+    expect(router.currentRoute.value.meta.navigationKey).toBe("item:/supply/brand-parties/product");
+
+    await router.push("/supply/brand-parties/design");
+    expect(router.currentRoute.value.meta.navigationKey).toBe("item:/supply/brand-parties/design");
 
     await router.push("/supply/admin/support");
     expect(router.currentRoute.value.meta.navigationKey).toBe("item:/supply/admin/support");

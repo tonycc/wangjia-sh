@@ -7060,6 +7060,288 @@
         }
       }
     },
+    "/api/v1/supply/my-brand-party": {
+      "get": {
+        "tags": [
+          "brand-party"
+        ],
+        "summary": "Get Own Brand Party",
+        "operationId": "get_own_brand_party_api_v1_supply_my_brand_party_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnSupplierResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/my-brand-party/accounts": {
+      "post": {
+        "tags": [
+          "brand-party"
+        ],
+        "summary": "Add Own Brand Party Account",
+        "operationId": "add_own_brand_party_account_api_v1_supply_my_brand_party_accounts_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandPartyAccountCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandPartyAccountCreatedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/my-brand-party/accounts/{account_id}/disable": {
+      "post": {
+        "tags": [
+          "brand-party"
+        ],
+        "summary": "Disable Own Brand Party Account",
+        "operationId": "disable_own_brand_party_account_api_v1_supply_my_brand_party_accounts__account_id__disable_post",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandPartyAccountResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/my-brand-party/accounts/{account_id}/enable": {
+      "post": {
+        "tags": [
+          "brand-party"
+        ],
+        "summary": "Enable Own Brand Party Account",
+        "operationId": "enable_own_brand_party_account_api_v1_supply_my_brand_party_accounts__account_id__enable_post",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandPartyAccountResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/my-brand-party/accounts/{account_id}/reset-password": {
+      "post": {
+        "tags": [
+          "brand-party"
+        ],
+        "summary": "Reset Own Brand Party Password",
+        "operationId": "reset_own_brand_party_password_api_v1_supply_my_brand_party_accounts__account_id__reset_password_post",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/supply/brand-parties/{party_id}/accounts/{account_id}/reset-password": {
       "post": {
         "tags": [
@@ -9202,6 +9484,56 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectCodePreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/projects/design-suppliers": {
+      "get": {
+        "summary": "List Project Design Suppliers",
+        "operationId": "list_project_design_suppliers_api_v1_supply_projects_design_suppliers_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DesignSupplierOption"
+                  },
+                  "title": "Response List Project Design Suppliers Api V1 Supply Projects Design Suppliers Get"
                 }
               }
             }
@@ -14876,6 +15208,10 @@
             "type": "string",
             "title": "Status"
           },
+          "is_admin": {
+            "type": "boolean",
+            "title": "Is Admin"
+          },
           "last_login_at": {
             "anyOf": [
               {
@@ -14899,6 +15235,7 @@
           "display_name",
           "account",
           "status",
+          "is_admin",
           "initial_password"
         ],
         "title": "BrandPartyAccountCreatedResponse"
@@ -14928,6 +15265,10 @@
             "type": "string",
             "title": "Status"
           },
+          "is_admin": {
+            "type": "boolean",
+            "title": "Is Admin"
+          },
           "last_login_at": {
             "anyOf": [
               {
@@ -14946,7 +15287,8 @@
           "id",
           "display_name",
           "account",
-          "status"
+          "status",
+          "is_admin"
         ],
         "title": "BrandPartyAccountResponse"
       },
@@ -19005,6 +19347,29 @@
         ],
         "title": "DesignAssetVersionView"
       },
+      "DesignSupplierOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "title": "DesignSupplierOption"
+      },
       "DetailBrandInfo": {
         "properties": {
           "id": {
@@ -20469,6 +20834,98 @@
         ],
         "title": "OrganizationTreeResponse"
       },
+      "OwnSupplierAccountResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "account": {
+            "type": "string",
+            "title": "Account"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "is_admin": {
+            "type": "boolean",
+            "title": "Is Admin"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "is_self": {
+            "type": "boolean",
+            "title": "Is Self"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "account",
+          "status",
+          "is_admin",
+          "is_self"
+        ],
+        "title": "OwnSupplierAccountResponse"
+      },
+      "OwnSupplierResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "supplier_category": {
+            "type": "string",
+            "enum": [
+              "product",
+              "design"
+            ],
+            "title": "Supplier Category"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/OwnSupplierAccountResponse"
+            },
+            "type": "array",
+            "title": "Accounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "supplier_category",
+          "accounts"
+        ],
+        "title": "OwnSupplierResponse"
+      },
       "PartOperationUpdate": {
         "properties": {
           "sku_id": {
@@ -21741,6 +22198,18 @@
             "minLength": 1,
             "title": "Name"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "category_id": {
             "type": "string",
             "title": "Category Id"
@@ -21848,6 +22317,17 @@
             "type": "string",
             "title": "Name",
             "default": ""
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "brand_name": {
             "anyOf": [
@@ -22063,6 +22543,17 @@
             ],
             "title": "Name"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "usage": {
             "anyOf": [
               {
@@ -22235,6 +22726,17 @@
             "type": "string",
             "title": "Name"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "category_id": {
             "anyOf": [
               {
@@ -22383,6 +22885,18 @@
               }
             ],
             "title": "Name"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "category_id": {
             "anyOf": [
@@ -22593,6 +23107,18 @@
               }
             ],
             "title": "Organization Id"
+          },
+          "design_supplier_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Supplier Id"
           }
         },
         "type": "object",
@@ -22807,6 +23333,28 @@
             ],
             "title": "Organization Name"
           },
+          "design_supplier_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Supplier Id"
+          },
+          "design_supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Supplier Name"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -22929,6 +23477,18 @@
               }
             ],
             "title": "Organization Id"
+          },
+          "design_supplier_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Supplier Id"
           }
         },
         "type": "object",

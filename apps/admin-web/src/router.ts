@@ -18,6 +18,14 @@ const projectBackPath = (route: RouteWithIdQuery) => {
   const company = queryString(route.query?.company);
   return company ? { path, query: { company } } : path;
 };
+const supplierListPath = (route: { query?: Record<string, unknown> }) => (
+  queryString(route.query?.category) === "design"
+    ? "/supply/brand-parties/design"
+    : "/supply/brand-parties/product"
+);
+const supplierListLabel = (route: { query?: Record<string, unknown> }) => (
+  queryString(route.query?.category) === "design" ? "返回设计供应商" : "返回产品供应商"
+);
 const projectListTarget = (route: { query?: Record<string, unknown> }) => {
   const company = queryString(route.query?.company);
   return company ? { path: "/supply/projects", query: { company } } : "/supply/projects";
@@ -224,13 +232,28 @@ const router = createRouter({
           },
         },
         {
-          path: "brand-parties",
+          path: "brand-parties/product",
           component: () => import("./views/material/BrandPartyList.vue"),
+          props: { category: "product" },
           meta: {
-            title: "供应商管理",
-            navigationKey: "item:/supply/brand-parties",
+            title: "产品供应商",
+            navigationKey: "item:/supply/brand-parties/product",
             permission: "brand_party:manage",
           },
+        },
+        {
+          path: "brand-parties/design",
+          component: () => import("./views/material/BrandPartyList.vue"),
+          props: { category: "design" },
+          meta: {
+            title: "设计供应商",
+            navigationKey: "item:/supply/brand-parties/design",
+            permission: "brand_party:manage",
+          },
+        },
+        {
+          path: "brand-parties",
+          redirect: "/supply/brand-parties/product",
         },
         {
           path: "brand-parties/:id",
@@ -238,12 +261,21 @@ const router = createRouter({
           meta: {
             title: "供应商详情",
             permission: "brand_party:manage",
-            backTo: { label: "返回供应商列表", to: "/supply/brand-parties" },
+            backTo: { label: supplierListLabel, to: supplierListPath },
+          },
+        },
+        {
+          path: "supplier-accounts",
+          component: () => import("./views/material/SupplierAccounts.vue"),
+          meta: {
+            title: "内部账号",
+            navigationKey: "item:/supply/supplier-accounts",
+            permission: "brand_party:account:own:manage",
           },
         },
         {
           path: "materials/brand-parties",
-          redirect: "/supply/brand-parties",
+          redirect: "/supply/brand-parties/product",
         },
         {
           path: "materials/brand-parties/:id",

@@ -161,7 +161,10 @@
       <div v-if="showParties" class="content-panel">
         <div class="panel-heading">
           <div class="panel-title">供应商</div>
-          <router-link to="/supply/brand-parties" class="panel-link">供应商列表</router-link>
+          <span class="party-links">
+            <router-link to="/supply/brand-parties/product" class="panel-link">产品供应商</router-link>
+            <router-link to="/supply/brand-parties/design" class="panel-link">设计供应商</router-link>
+          </span>
         </div>
         <el-table :data="parties.slice(0, 5)" empty-text="暂无供应商" size="small" class="data-table">
           <el-table-column label="供应商" min-width="160" prop="name" />
@@ -611,6 +614,11 @@ watch(trendDays, () => updateCharts());
 
 <style scoped>
 .metric-card { position: relative; }
+
+.party-links {
+  display: flex;
+  gap: 12px;
+}
 
 .metric-footer {
   margin-top: 8px;

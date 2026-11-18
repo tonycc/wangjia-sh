@@ -14,6 +14,8 @@ from app.domains.brand_party.schemas import (
     BrandPartyDetailResponse,
     BrandPartyResponse,
     BrandPartyUpdate,
+    OwnSupplierAccountResponse,
+    OwnSupplierResponse,
     SupplierAnalysisResponse,
     SupplierBrandUsage,
     SupplierModelUsage,
@@ -147,7 +149,7 @@ class BrandPartyService:
         )
         self.db.add(party)
         self.db.flush()
-        self._add_account(party, user, subject.identity_user_id)
+        self._add_account(party, user, subject.identity_user_id, is_admin=True)
         self._audit_action(subject, "brand_party.create", party.id)
         return self._to_detail(party), password
 
@@ -259,6 +261,75 @@ class BrandPartyService:
         self._audit_action(subject, "brand_party.password_reset", account.id)
         return password
 
+    def list_own_accounts(self, tenant_id: str, identity_user_id: str) -> OwnSupplierResponse:
+        party = self._own_party(tenant_id, identity_user_id)
+        return self._to_own(party, identity_user_id)
+
+    def add_own_account(
+        self, tenant_id: str, data: BrandPartyAccountCreate, subject
+    ) -> tuple[BrandPartyAccountResponse, str]:
+        party = self._own_party(tenant_id, subject.identity_user_id)
+        return self.add_account(tenant_id, party.id, data, subject)
+
+    def set_own_account_status(
+        self, tenant_id: str, account_id: str, status: str, subject
+    ) -> BrandPartyAccountResponse:
+        party = self._own_party(tenant_id, subject.identity_user_id)
+        account = self._get_account(party.id, account_id)
+        self._reject_self(account, subject.identity_user_id)
+        return self.set_account_status(tenant_id, party.id, account_id, status, subject)
+
+    def reset_own_password(self, tenant_id: str, account_id: str, subject) -> str:
+        party = self._own_party(tenant_id, subject.identity_user_id)
+        account = self._get_account(party.id, account_id)
+        self._reject_self(account, subject.identity_user_id)
+        return self.reset_password(tenant_id, party.id, account_id, subject)
+
+    def _own_party(self, tenant_id: str, identity_user_id: str) -> BrandParty:
+        account = self.db.scalar(
+            select(BrandPartyAccount)
+            .join(BrandParty, BrandParty.id == BrandPartyAccount.brand_party_id)
+            .where(
+                BrandPartyAccount.identity_user_id == identity_user_id,
+                BrandPartyAccount.tenant_id == tenant_id,
+                BrandPartyAccount.status == "active",
+                BrandPartyAccount.deleted_at.is_(None),
+                BrandParty.tenant_id == tenant_id,
+                BrandParty.status == "active",
+                BrandParty.deleted_at.is_(None),
+            )
+        )
+        if account is None:
+            raise BrandPartyError("OWN_PARTY_UNBOUND", "当前账号未绑定可用的供应商")
+        if not account.is_admin:
+            raise BrandPartyError("NOT_SUPPLIER_ADMIN", "只有供应商管理员可以管理内部账号")
+        party = self.db.get(BrandParty, account.brand_party_id)
+        if party is None:
+            raise BrandPartyError("OWN_PARTY_UNBOUND", "当前账号未绑定可用的供应商")
+        return party
+
+    def _reject_self(self, account: BrandPartyAccount, identity_user_id: str) -> None:
+        if account.identity_user_id == identity_user_id:
+            raise BrandPartyError("CANNOT_MANAGE_SELF", "不能停用或重置自己的登录账号")
+
+    def _to_own(self, party: BrandParty, identity_user_id: str) -> OwnSupplierResponse:
+        accounts = []
+        for account in self._accounts(party.id):
+            user = self.db.get(IdentityUser, account.identity_user_id)
+            base = self._to_account(account, user)
+            accounts.append(
+                OwnSupplierAccountResponse(
+                    **base.model_dump(),
+                    is_self=account.identity_user_id == identity_user_id,
+                )
+            )
+        return OwnSupplierResponse(
+            id=party.id,
+            name=party.name,
+            supplier_category=party.supplier_category,
+            accounts=accounts,
+        )
+
     def _create_login_user(
         self,
         tenant_id: str,
@@ -306,7 +377,12 @@ class BrandPartyService:
         return user
 
     def _add_account(
-        self, party: BrandParty, user: IdentityUser, actor_id: str
+        self,
+        party: BrandParty,
+        user: IdentityUser,
+        actor_id: str,
+        *,
+        is_admin: bool = False,
     ) -> BrandPartyAccount:
         account = BrandPartyAccount(
             id=str(uuid4()),
@@ -314,6 +390,7 @@ class BrandPartyService:
             brand_party_id=party.id,
             identity_user_id=user.id,
             status="active",
+            is_admin=is_admin,
             created_by=actor_id,
             updated_by=actor_id,
         )
@@ -533,6 +610,7 @@ class BrandPartyService:
             display_name=user.display_name if user else None,
             account=(user.email or user.phone) if user else "",
             status=account.status,
+            is_admin=account.is_admin,
             last_login_at=user.last_login_at if user else None,
         )
 

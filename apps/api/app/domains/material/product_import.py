@@ -120,12 +120,19 @@ def _locate_header(
             name_index = _find_column(row, exact=("名称",))
             if code_index is None or name_index is None:
                 continue
+            model_index = _find_column(row, exact=("型号", "产品型号"))
+            spec_index = (
+                _find_column(row, exact=("规格",), contains=("规格",))
+                if model_index is not None
+                else _find_column(row, contains=("型号", "规格"))
+            )
             columns = {
                 "code": code_index,
                 "name": name_index,
+                "model": model_index,
                 "usage": _find_column(row, exact=("使用部位",)),
                 "brand": _find_column(row, exact=("品牌/供应商", "品牌"), contains=("品牌",)),
-                "spec": _find_column(row, contains=("型号", "规格")),
+                "spec": spec_index,
                 "delivery": _find_column(row, exact=("是否交付标准",)),
                 "centralized": _find_column(row, exact=("是否集采",)),
                 "remark": _find_column(row, exact=("备注",)),
@@ -184,13 +191,14 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
             continue
         code = _blank_token(_cell(row, columns["code"]))
         name = _cell(row, columns["name"])
+        model = _blank_token(_cell(row, columns["model"]))
         usage = _blank_token(_cell(row, columns["usage"]))
         brand = _cell(row, columns["brand"])
         spec = _blank_token(_cell(row, columns["spec"]))
         remark = _blank_token(_cell(row, columns["remark"]))
 
         # 分组行:编号列有文本、其余物料字段为空
-        if code and not any([name, usage, brand, spec, remark]):
+        if code and not any([name, model, usage, brand, spec, remark]):
             if _match_section(code):
                 section = code
             else:
@@ -210,6 +218,7 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
                 "source_code": code or None,
                 "section": section,
                 "name": name or None,
+                "model": model or None,
                 "usage": usage or None,
                 "brand_name": _clean_brand(brand),
                 "spec": spec or None,

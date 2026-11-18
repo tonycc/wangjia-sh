@@ -54,6 +54,7 @@ _PROMOTION_BLACKLIST = {
     "tenant:session:manage",
     "tenant:permission:read",
     "tenant:invite",
+    "brand_party:account:own:manage",
 }
 
 _ROLE_CODE_MAX_LENGTH = 64

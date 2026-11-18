@@ -129,7 +129,15 @@ _PERMISSIONS = [
     ("material:tag:manage", "tenant", "标签管理", "material", "物料中心", 50),
     ("material:brand:manage", "tenant", "品牌管理", "material", "物料中心", 50),
     ("material:product:manage", "tenant", "产品管理", "material", "物料中心", 50),
-    ("brand_party:manage", "tenant", "供应商列表", "supplier", "供应商管理", 45),
+    ("brand_party:manage", "tenant", "产品供应商和设计供应商", "supplier", "供应商管理", 45),
+    (
+        "brand_party:account:own:manage",
+        "tenant",
+        "供应商管理员管理本供应商登录账号。登录时授予唯一管理员，不能写入角色。",
+        "supplier",
+        "供应商管理",
+        45,
+    ),
     ("material:price:write", "tenant", "价格写入", "material", "物料中心", 50),
     ("admin:config:write", "tenant", "运营配置", "system", "系统设置", 60),
 ]

@@ -296,6 +296,7 @@ describe("ProductList", () => {
 
     expect(createProduct).toHaveBeenCalledWith({
       name: "新产品",
+      model: null,
       category_id: "fridge",
       brand_id: null,
       description: null,
@@ -656,6 +657,7 @@ describe("ProductList", () => {
       {
         row_no: 4,
         name: "石材",
+        model: null,
         brand_name: "云山石业",
         sku_name: "石材",
         spec: "LM705A",

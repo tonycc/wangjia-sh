@@ -43,6 +43,7 @@ const dialogVisible = ref(false);
 const dialogIsEdit = ref(false);
 const dialogId = ref("");
 const dialogName = ref("");
+const dialogModel = ref("");
 const dialogPrimaryCategoryId = ref("");
 const dialogCategoryId = ref("");
 const dialogBrandId = ref("");
@@ -71,6 +72,7 @@ interface ImportRowState {
   source_code: string | null;
   section: string | null;
   name: string;
+  model: string | null;
   usage: string | null;
   brand_name: string | null;
   spec: string | null;
@@ -186,7 +188,8 @@ const filteredProducts = computed(() => {
   return store.products.filter((product) => {
     if (normalizedKeyword
       && !product.name.toLocaleLowerCase().includes(normalizedKeyword)
-      && !product.code.toLocaleLowerCase().includes(normalizedKeyword)) return false;
+      && !product.code.toLocaleLowerCase().includes(normalizedKeyword)
+      && !(product.model ?? "").toLocaleLowerCase().includes(normalizedKeyword)) return false;
     if (uncategorizedOnly) {
       if (product.category_id !== null) return false;
     } else {
@@ -263,6 +266,7 @@ function openCreate() {
     : primaryCategoryId.value;
   dialogPrimaryCategoryId.value = selectedParent?.id || filterPrimaryId;
   dialogName.value = "";
+  dialogModel.value = "";
   dialogCategoryId.value = selectedParent ? secondaryCategoryId.value : "";
   dialogBrandId.value = brandId.value;
   dialogDescription.value = "";
@@ -283,6 +287,7 @@ function openEdit(product: ProductItem) {
   dialogIsEdit.value = true;
   dialogId.value = product.id;
   dialogName.value = product.name;
+  dialogModel.value = product.model || "";
   dialogPrimaryCategoryId.value = product.category_id
     ? categoryParentById.value.get(product.category_id)?.id || ""
     : "";
@@ -332,6 +337,7 @@ async function submitProduct() {
     if (dialogIsEdit.value) {
       const payload: Parameters<typeof store.editProduct>[1] = {
         name: dialogName.value,
+        model: dialogModel.value.trim() || null,
         brand_id: dialogBrandId.value || null,
         description: dialogDescription.value || null,
         is_delivery_standard: dialogIsDeliveryStandard.value,
@@ -348,6 +354,7 @@ async function submitProduct() {
     } else {
       await store.addProduct({
         name: dialogName.value,
+        model: dialogModel.value.trim() || null,
         category_id: dialogCategoryId.value,
         brand_id: dialogBrandId.value || null,
         description: dialogDescription.value || null,
@@ -446,6 +453,7 @@ async function parseImportFile() {
       source_code: row.source_code ?? null,
       section: row.section ?? null,
       name: row.name ?? "",
+      model: row.model ?? null,
       usage: row.usage ?? null,
       brand_name: row.brand_name ?? null,
       spec: row.spec ?? null,
@@ -486,6 +494,7 @@ async function submitImport() {
   const items = readyRows.map((row) => ({
     row_no: row.row_no,
     name: row.name.trim(),
+    model: row.model || null,
     brand_name: row.brand_name || null,
     sku_name: row.name.trim() || null,
     spec: row.spec || null,
@@ -745,6 +754,9 @@ onMounted(async () => {
       <el-form label-position="top">
         <el-form-item label="产品名称">
           <el-input v-model="dialogName" data-field="product-name" />
+        </el-form-item>
+        <el-form-item label="型号（选填）">
+          <el-input v-model="dialogModel" data-field="product-model" maxlength="128" placeholder="如：CDT18205AS-M" />
         </el-form-item>
         <div class="form-grid">
           <el-form-item label="一级类目">

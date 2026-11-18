@@ -146,6 +146,7 @@ class InitialSkuCreate(BaseModel):
 
 class ProductCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
+    model: str | None = Field(default=None, max_length=128)
     category_id: str
     brand_id: str | None = None
     description: str | None = None
@@ -165,6 +166,7 @@ class ProductCreate(BaseModel):
 
 class ProductUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=128)
+    model: str | None = Field(default=None, max_length=128)
     category_id: str | None = None
     brand_id: str | None = None
     description: str | None = None
@@ -190,6 +192,7 @@ class ProductResponse(BaseModel):
     id: str
     code: str
     name: str
+    model: str | None = None
     # 导入的产品允许暂不设置类目,后续在产品列表中批量维护
     category_id: str | None = None
     brand_id: str | None = None
@@ -218,6 +221,7 @@ class ProductImportRow(BaseModel):
     source_code: str | None = None
     section: str | None = None
     name: str | None = None
+    model: str | None = None
     usage: str | None = None
     brand_name: str | None = None
     spec: str | None = None
@@ -247,6 +251,7 @@ class ProductImportItem(BaseModel):
     # 字段空值/长度校验在 service 层逐行进行:单行非法输入记为该行失败
     # 并回执行号,而非让整单 422
     name: str = ""
+    model: str | None = None
     brand_name: str | None = None
     sku_name: str | None = None
     spec: str | None = None

@@ -106,7 +106,9 @@ const menuGroups = ref<MenuGroup[]>([
     label: "供应商管理",
     collapsed: false,
     items: [
-      { key: "item:/supply/brand-parties", path: "/supply/brand-parties", label: "供应商列表", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
+      { key: "item:/supply/brand-parties/product", path: "/supply/brand-parties/product", label: "产品供应商", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
+      { key: "item:/supply/brand-parties/design", path: "/supply/brand-parties/design", label: "设计供应商", icon: Brush, permission: "brand_party:manage", module: "supply" },
+      { key: "item:/supply/supplier-accounts", path: "/supply/supplier-accounts", label: "内部账号", icon: User, permission: "brand_party:account:own:manage", module: "supply" },
     ],
   },
   {

@@ -535,3 +535,72 @@ def test_supplier_profile_and_model_usage_share(client: TestClient):
     assert shares["坐便器"] == 66.7
     assert shares["面盆"] == 33.3
     assert body["brands"][0]["share_percent"] == 100.0
+
+
+OWN_ACCOUNT_PERMISSIONS = ["brand_party:account:own:manage"]
+
+
+def test_supplier_adds_staff_only_for_its_own_party(client: TestClient):
+    denied = client.get("/api/v1/supply/my-brand-party")
+    assert denied.status_code == 403
+
+    _create_party(client, "13800001031", name="九牧厨卫")
+    _create_party(client, "other@example.com", name="另一家供应商")
+    with client.session_factory() as session:
+        user_id = session.scalar(select(IdentityUser.id).where(IdentityUser.phone == "13800001031"))
+    client.state_box["subject"] = _subject(user_id=user_id, permissions=OWN_ACCOUNT_PERMISSIONS)
+
+    listed = client.get("/api/v1/supply/my-brand-party")
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["name"] == "九牧厨卫"
+    assert [item["account"] for item in listed.json()["accounts"]] == ["13800001031"]
+    assert listed.json()["accounts"][0]["is_self"] is True
+    assert listed.json()["accounts"][0]["is_admin"] is True
+
+    added = client.post(
+        "/api/v1/supply/my-brand-party/accounts",
+        json={"display_name": "周宁", "account": "staff@example.com", "password": "secret1"},
+    )
+    assert added.status_code == 201, added.text
+    assert added.json()["account"] == "staff@example.com"
+    assert added.json()["is_admin"] is False
+    assert _member_roles(client, "staff@example.com") == ["brand-party"]
+
+    client.state_box["subject"] = _subject(user_id=user_id, permissions=OWN_ACCOUNT_PERMISSIONS)
+    refreshed = client.get("/api/v1/supply/my-brand-party")
+    assert refreshed.status_code == 200, refreshed.text
+    accounts = {item["account"]: item for item in refreshed.json()["accounts"]}
+    assert set(accounts) == {"13800001031", "staff@example.com"}
+    self_account = accounts["13800001031"]
+    staff = accounts["staff@example.com"]
+    assert self_account["is_self"] is True
+    assert staff["is_self"] is False
+
+    rejected = client.post(f"/api/v1/supply/my-brand-party/accounts/{self_account['id']}/disable")
+    assert rejected.status_code == 409
+    assert rejected.json()["detail"]["code"] == "CANNOT_MANAGE_SELF"
+
+    with client.session_factory() as session:
+        staff_user_id = session.scalar(
+            select(IdentityUser.id).where(IdentityUser.email == "staff@example.com")
+        )
+    client.state_box["subject"] = _subject(
+        user_id=staff_user_id,
+        permissions=OWN_ACCOUNT_PERMISSIONS,
+    )
+    staff_denied = client.get("/api/v1/supply/my-brand-party")
+    assert staff_denied.status_code == 403
+    assert staff_denied.json()["detail"]["code"] == "NOT_SUPPLIER_ADMIN"
+
+    client.state_box["subject"] = _subject(user_id=user_id, permissions=OWN_ACCOUNT_PERMISSIONS)
+    disabled = client.post(f"/api/v1/supply/my-brand-party/accounts/{staff['id']}/disable")
+    assert disabled.status_code == 200, disabled.text
+    assert disabled.json()["status"] == "disabled"
+
+    client.state_box["subject"] = _subject(
+        user_id="missing-user",
+        permissions=OWN_ACCOUNT_PERMISSIONS,
+    )
+    unbound = client.get("/api/v1/supply/my-brand-party")
+    assert unbound.status_code == 403
+    assert unbound.json()["detail"]["code"] == "OWN_PARTY_UNBOUND"

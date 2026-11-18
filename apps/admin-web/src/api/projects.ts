@@ -20,6 +20,15 @@ export function listProjects(keyword?: string): Promise<ProjectResponse[]> {
   });
 }
 
+export type DesignSupplierOption = components["schemas"]["DesignSupplierOption"];
+
+export function listDesignSuppliers(): Promise<DesignSupplierOption[]> {
+  return apiRequest({
+    method: "GET",
+    path: "/api/v1/supply/projects/design-suppliers",
+  });
+}
+
 export function previewProjectCode(): Promise<components["schemas"]["ProjectCodePreviewResponse"]> {
   return apiRequest({
     method: "GET",

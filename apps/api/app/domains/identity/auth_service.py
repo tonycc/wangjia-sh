@@ -7,6 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.domains.brand_party.models import BrandParty, BrandPartyAccount
 from app.domains.identity.auth_schemas import (
     LoginRequest,
     LoginResponse,
@@ -376,9 +377,30 @@ class AuthService:
             permission_set: set[str] = set()
             for r in resolved_roles:
                 permission_set.update(permission_codes_for_role(self.db, r, tenant_id))
+            if self._is_supplier_admin(user_id, tenant_id):
+                permission_set.add("brand_party:account:own:manage")
             permissions = list(permission_set)
 
         return roles, permissions
+
+    def _is_supplier_admin(self, user_id: str, tenant_id: str | None) -> bool:
+        if tenant_id is None:
+            return False
+        account_id = self.db.scalar(
+            select(BrandPartyAccount.id)
+            .join(BrandParty, BrandParty.id == BrandPartyAccount.brand_party_id)
+            .where(
+                BrandPartyAccount.identity_user_id == user_id,
+                BrandPartyAccount.tenant_id == tenant_id,
+                BrandPartyAccount.is_admin.is_(True),
+                BrandPartyAccount.status == "active",
+                BrandPartyAccount.deleted_at.is_(None),
+                BrandParty.tenant_id == tenant_id,
+                BrandParty.status == "active",
+                BrandParty.deleted_at.is_(None),
+            )
+        )
+        return account_id is not None
 
     def _resolve_permission_version(
         self, user: IdentityUser, membership_id: str | None

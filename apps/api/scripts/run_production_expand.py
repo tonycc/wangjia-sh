@@ -16,6 +16,13 @@
 2026-11-11 起目标推进到 ``261114_design_supplier_role``。结构上只给供应商增加
 ``supplier_category``，已有行默认为产品供应商。其余修订改角色显示名、补菜单权限、
 停用已无功能的报价权限，并把设计供应商登录账号改到独立角色。
+
+2026-11-12 起目标推进到 ``261117_project_design_supplier``。供应商登录账号增加
+``is_admin``，每家最早的账号为唯一管理员。内部账号权限不再写进供应商角色。
+项目增加可选的 ``design_supplier_id``，只允许关联本租户的设计供应商。
+
+2026-11-18 起目标推进到 ``261118_product_model``。产品表 ``materials_products``
+增加可选的 ``model``（型号）列，已有产品默认为空。
 """
 
 from __future__ import annotations
@@ -39,7 +46,7 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "261114_design_supplier_role"
+TARGET_REVISION = "261118_product_model"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
 DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
 PLAN_RENDER_COLUMNS = {
@@ -49,12 +56,13 @@ PLAN_RENDER_COLUMNS = {
 # 261012 之后、当前应用启动所依赖的表和列。缺任意一项时不得切换应用。
 CURRENT_APP_SCHEMA = {
     "identity_users": ("phone",),
-    "materials_products": ("primary_image_key",),
+    "materials_products": ("primary_image_key", "model"),
     "ops_plan_layouts": (),
     "brand_parties": ("stock_status", "is_annual_standard", "supplier_category"),
+    "brand_party_accounts": ("is_admin",),
     "identity_organizations": ("kind",),
     "tenant_memberships": ("headquarters", "organization_id"),
-    "projects_projects": ("headquarters", "organization_id"),
+    "projects_projects": ("headquarters", "organization_id", "design_supplier_id"),
     "support_tickets": ("status",),
     "tenant_system_role_overrides": ("role_id",),
 }

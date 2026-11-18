@@ -812,7 +812,7 @@ audit 记录字段:
 **校验**(防提权,在 service 层 + DB 层):
 - 所有 `permissions[]` 必须存在于 `permissions` 表
 - `permissions[]` 不允许重复，且只能绑定 active tenant scope permission；重复返回 `400 INVALID_PERMISSIONS`
-- 不允许包含黑名单 permission（`platform:*`、`tenant:role:manage`、`tenant:member:manage`、`tenant:profile:manage`、`tenant:organization:manage`、`tenant:user:manage`、`tenant:session:manage`、`tenant:navigation:manage`、`tenant:permission:read`、`tenant:invite`）— 返回 `403 PERMISSION_PROMOTION_DENIED`
+- 不允许包含黑名单 permission（`platform:*`、`tenant:role:manage`、`tenant:member:manage`、`tenant:profile:manage`、`tenant:organization:manage`、`tenant:user:manage`、`tenant:session:manage`、`tenant:navigation:manage`、`tenant:permission:read`、`tenant:invite`、`brand_party:account:own:manage`）— 返回 `403 PERMISSION_PROMOTION_DENIED`
 - `code` 不接受客户端传入，由后端按 `role-{角色名称缩写}` 自动生成；中文取拼音首字母，英文取各单词首字母，数字原样保留，例如“高级算量员”生成 `role-gjsly`
 - 生成结果最长 64 字符，并避开本租户 active 自定义角色及 active 系统模板的 Code；重名时依次追加 `-2`、`-3` 等后缀
 - 角色名称后续可以修改，但已生成的 `code` 保持不变；不同租户可复用相同的自定义 Code
@@ -823,8 +823,9 @@ audit 记录字段:
 **请求**:可选字段 `name` / `description` / `permissions[]`
 **校验**:
 - `platform-admin` / `tenant-admin`，或修改任意系统角色的名称、描述 → `403 SYSTEM_ROLE_IMMUTABLE`
-- `project-ops` 可以提交本租户权限覆盖。权限仍走防提权校验，不能包含 `platform:*`、`tenant:role:manage`、`tenant:member:manage`、`tenant:profile:manage`、`tenant:organization:manage`、`tenant:user:manage`、`tenant:session:manage`、`tenant:navigation:manage`、`tenant:permission:read`、`tenant:invite`；业务权限可以增减，允许清空
+- `project-ops` 可以提交本租户权限覆盖。权限仍走防提权校验，不能包含 `platform:*`、`tenant:role:manage`、`tenant:member:manage`、`tenant:profile:manage`、`tenant:organization:manage`、`tenant:user:manage`、`tenant:session:manage`、`tenant:navigation:manage`、`tenant:permission:read`、`tenant:invite`、`brand_party:account:own:manage`；业务权限可以增减，允许清空
 - `brand-party` 的本租户权限固定为 `overview:read`、`material:read`、`material:own:write`、`material:brand:manage`、`material:product:manage`。缺少或额外增加权限 → `403 SYSTEM_ROLE_PERMISSION_LOCKED`
+- `brand_party:account:own:manage` 不写入任何角色。每家供应商只有创建时的第一个登录账号是管理员；该账号登录时才获得这个权限，用来添加和管理本供应商员工。员工账号即使属于同一角色也没有该权限
 - `design-supplier` 的名称和描述不能改。权限按 `project-ops` 的规则写入本租户覆盖。初始模板与 `brand-party` 相同，可以增减业务权限，不返回 `SYSTEM_ROLE_PERMISSION_LOCKED`
 - 覆盖写入 `tenant_system_role_overrides`，不修改全局 `role_permissions`。该租户未保存覆盖时，成员仍使用全局模板
 - 若 role.tenant_id != URL tenant_id 且不是系统模板 → 404
@@ -986,6 +987,7 @@ Phase 0 migration 必须 seed:
 | 租户(物料) | `material:product:manage` | tenant |
 | 租户(物料) | `material:price:write` | tenant |
 | 租户(供应商) | `brand_party:manage` | tenant |
+| 租户(供应商) | `brand_party:account:own:manage` | tenant |
 | 租户(系统设置) | `admin:config:write` | tenant |
 
 **默认 roles（当前 3 个，均 `is_system=true`、`tenant_id=null`）**:

@@ -7,6 +7,14 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.41.0 本地候选合同（项目关联设计供应商，未发布）
+
+项目创建、更新和查询增加可选 `design_supplier_id`。不传则不关联；传 `null` 会清除已有关联。该值必须是本租户未删除的设计供应商，产品供应商返回 `422 INVALID_PROJECT`。响应增加 `design_supplier_id` 和 `design_supplier_name`。新增 `GET /api/v1/supply/projects/design-suppliers`（需 `project:read`），返回本租户设计供应商的 `id`、`name`、`status`，供新建和编辑项目时选择。旧请求仍可使用。管理端项目列表展示并可维护该关联；小程序当前消费的用户端接口未变。本版本尚未发布。
+
+## 0.40.0 本地候选合同（供应商内部账号，未发布）
+
+新增 `GET /api/v1/supply/my-brand-party` 和 `POST /api/v1/supply/my-brand-party/accounts`，以及同路径下账号的启用、停用和重置密码。供应商账号响应增加 `is_admin`。每家供应商只有创建时的第一个登录账号是管理员。该账号登录后才获得 `brand_party:account:own:manage`，这个权限不能写入角色。接口只操作当前管理员所属的供应商。员工调用返回 `403 NOT_SUPPLIER_ADMIN`；停用或重置自己的账号返回 `409 CANNOT_MANAGE_SELF`；账号未绑定可用供应商返回 `403 OWN_PARTY_UNBOUND`。新员工沿用该供应商的产品或设计角色，仍从「供应商」入口登录，但不能管理内部账号。管理端增加「内部账号」页面，只对管理员显示。本版本尚未发布。
+
 ## 0.39.0 本地候选合同（供应商分类，未发布）
 
 供应商创建、更新和查询增加 `supplier_category`（`product` 产品供应商 / `design` 设计供应商）。创建时不传则默认为产品供应商；列表可用同名查询参数筛选。已有供应商在数据库迁移后归为产品供应商。响应增加该字段，旧客户端可忽略。用户列表和 `GET /api/v1/identity/me` 的 `organization_name` 对供应商登录账号返回其供应商名称；未绑定供应商、也未分配组织的成员仍为 `null`。产品供应商的登录账号使用锁定的 `brand-party` 角色。设计供应商使用独立的系统角色 `design-supplier`，初始权限与 `brand-party` 相同，可以按租户单独调整，不会改到产品供应商。分类变更时，登录账号在这两个系统角色之间切换，不改绑租户里名为「设计师」的自定义角色。设计供应商仍从「供应商」入口登录。`POST /api/v1/auth/login` 增加可选 `entry_role`（`tenant-admin`、`project-ops`、`brand-party`）。账号已有企业管理员、项目运营、产品供应商或设计供应商角色时，入口必须匹配；设计供应商匹配供应商入口。否则返回 403 `ROLE_MISMATCH`。只有自定义角色的账号不传或传任一入口都可以登录。不传该字段时行为与以前相同。管理端新建、列表和详情已同步；小程序当前消费的用户端接口未变。本版本尚未发布。

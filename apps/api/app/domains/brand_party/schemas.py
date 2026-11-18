@@ -44,6 +44,7 @@ class BrandPartyAccountResponse(BaseModel):
     display_name: str | None
     account: str
     status: str
+    is_admin: bool
     last_login_at: datetime | None = None
 
 
@@ -72,6 +73,17 @@ class BrandPartyCreatedResponse(BrandPartyDetailResponse):
 
 class BrandPartyAccountCreatedResponse(BrandPartyAccountResponse):
     initial_password: str
+
+
+class OwnSupplierAccountResponse(BrandPartyAccountResponse):
+    is_self: bool
+
+
+class OwnSupplierResponse(BaseModel):
+    id: str
+    name: str
+    supplier_category: SupplierCategory
+    accounts: list[OwnSupplierAccountResponse]
 
 
 class PasswordResetResponse(BaseModel):

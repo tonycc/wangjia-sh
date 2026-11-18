@@ -1446,6 +1446,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supply/my-brand-party": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Own Brand Party */
+        get: operations["get_own_brand_party_api_v1_supply_my_brand_party_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/my-brand-party/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Own Brand Party Account */
+        post: operations["add_own_brand_party_account_api_v1_supply_my_brand_party_accounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/my-brand-party/accounts/{account_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Own Brand Party Account */
+        post: operations["disable_own_brand_party_account_api_v1_supply_my_brand_party_accounts__account_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/my-brand-party/accounts/{account_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Own Brand Party Account */
+        post: operations["enable_own_brand_party_account_api_v1_supply_my_brand_party_accounts__account_id__enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/my-brand-party/accounts/{account_id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Own Brand Party Password */
+        post: operations["reset_own_brand_party_password_api_v1_supply_my_brand_party_accounts__account_id__reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/brand-parties/{party_id}/accounts/{account_id}/reset-password": {
         parameters: {
             query?: never;
@@ -1956,6 +2041,23 @@ export interface paths {
         };
         /** Preview Project Code */
         get: operations["preview_project_code_api_v1_supply_projects_next_code_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/projects/design-suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Project Design Suppliers */
+        get: operations["list_project_design_suppliers_api_v1_supply_projects_design_suppliers_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3264,6 +3366,8 @@ export interface components {
             account: string;
             /** Status */
             status: string;
+            /** Is Admin */
+            is_admin: boolean;
             /** Last Login At */
             last_login_at?: string | null;
             /** Initial Password */
@@ -3279,6 +3383,8 @@ export interface components {
             account: string;
             /** Status */
             status: string;
+            /** Is Admin */
+            is_admin: boolean;
             /** Last Login At */
             last_login_at?: string | null;
         };
@@ -4565,6 +4671,15 @@ export interface components {
              */
             updated_at: string;
         };
+        /** DesignSupplierOption */
+        DesignSupplierOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+        };
         /** DetailBrandInfo */
         DetailBrandInfo: {
             /** Id */
@@ -5044,6 +5159,37 @@ export interface components {
             /** Can Select Headquarters */
             can_select_headquarters: boolean;
         };
+        /** OwnSupplierAccountResponse */
+        OwnSupplierAccountResponse: {
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Account */
+            account: string;
+            /** Status */
+            status: string;
+            /** Is Admin */
+            is_admin: boolean;
+            /** Last Login At */
+            last_login_at?: string | null;
+            /** Is Self */
+            is_self: boolean;
+        };
+        /** OwnSupplierResponse */
+        OwnSupplierResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Supplier Category
+             * @enum {string}
+             */
+            supplier_category: "product" | "design";
+            /** Accounts */
+            accounts: components["schemas"]["OwnSupplierAccountResponse"][];
+        };
         /** PartOperationUpdate */
         PartOperationUpdate: {
             /** Sku Id */
@@ -5468,6 +5614,8 @@ export interface components {
         ProductCreate: {
             /** Name */
             name: string;
+            /** Model */
+            model?: string | null;
             /** Category Id */
             category_id: string;
             /** Brand Id */
@@ -5501,6 +5649,8 @@ export interface components {
              * @default
              */
             name: string;
+            /** Model */
+            model?: string | null;
             /** Brand Name */
             brand_name?: string | null;
             /** Sku Name */
@@ -5563,6 +5713,8 @@ export interface components {
             section?: string | null;
             /** Name */
             name?: string | null;
+            /** Model */
+            model?: string | null;
             /** Usage */
             usage?: string | null;
             /** Brand Name */
@@ -5609,6 +5761,8 @@ export interface components {
             code: string;
             /** Name */
             name: string;
+            /** Model */
+            model?: string | null;
             /** Category Id */
             category_id?: string | null;
             /** Brand Id */
@@ -5641,6 +5795,8 @@ export interface components {
         ProductUpdate: {
             /** Name */
             name?: string | null;
+            /** Model */
+            model?: string | null;
             /** Category Id */
             category_id?: string | null;
             /** Brand Id */
@@ -5686,6 +5842,8 @@ export interface components {
             headquarters: boolean;
             /** Organization Id */
             organization_id?: string | null;
+            /** Design Supplier Id */
+            design_supplier_id?: string | null;
         };
         /** ProjectProductAdd */
         ProjectProductAdd: {
@@ -5769,6 +5927,10 @@ export interface components {
             organization_id?: string | null;
             /** Organization Name */
             organization_name?: string | null;
+            /** Design Supplier Id */
+            design_supplier_id?: string | null;
+            /** Design Supplier Name */
+            design_supplier_name?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -5798,6 +5960,8 @@ export interface components {
             headquarters?: boolean | null;
             /** Organization Id */
             organization_id?: string | null;
+            /** Design Supplier Id */
+            design_supplier_id?: string | null;
         };
         /** ProviderConnectionTestResult */
         ProviderConnectionTestResult: {
@@ -11475,6 +11639,171 @@ export interface operations {
             };
         };
     };
+    get_own_brand_party_api_v1_supply_my_brand_party_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnSupplierResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_own_brand_party_account_api_v1_supply_my_brand_party_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandPartyAccountCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPartyAccountCreatedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_own_brand_party_account_api_v1_supply_my_brand_party_accounts__account_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPartyAccountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_own_brand_party_account_api_v1_supply_my_brand_party_accounts__account_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPartyAccountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_own_brand_party_password_api_v1_supply_my_brand_party_accounts__account_id__reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reset_brand_party_password_api_v1_supply_brand_parties__party_id__accounts__account_id__reset_password_post: {
         parameters: {
             query?: never;
@@ -12639,6 +12968,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectCodePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_project_design_suppliers_api_v1_supply_projects_design_suppliers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignSupplierOption"][];
                 };
             };
             /** @description Validation Error */

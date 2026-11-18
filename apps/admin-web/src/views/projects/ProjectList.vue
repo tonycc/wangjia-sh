@@ -11,6 +11,7 @@ import {
   type CompanyOption,
   type OrganizationNode,
 } from "../../api/organization";
+import { listDesignSuppliers, type DesignSupplierOption } from "../../api/projects";
 import { filterCompanyRows, rollupProjectCounts, subtreeIds } from "./companyRows";
 
 const router = useRouter();
@@ -34,8 +35,11 @@ const form = ref({
   phone: "",
   remark: "",
   companyId: "",
+  designSupplierId: "",
 });
 const companyChoices = ref<CompanyOption[]>([]);
+const designSuppliers = ref<DesignSupplierOption[]>([]);
+const suppliersLoading = ref(false);
 const organizations = ref<OrganizationNode[]>([]);
 const companiesLoading = ref(false);
 const companyKeyword = ref("");
@@ -187,8 +191,38 @@ function resetForm() {
     phone: "",
     remark: "",
     companyId: "",
+    designSupplierId: "",
   };
   formError.value = "";
+}
+
+const designSupplierOptions = computed(() => {
+  const options = [...designSuppliers.value];
+  const id = form.value.designSupplierId;
+  if (id && !options.some((option) => option.id === id)) {
+    const current = store.projects.find((project) => project.designSupplierId === id);
+    options.unshift({
+      id,
+      name: current?.designSupplierName || "已删除的设计供应商",
+      status: "disabled",
+    });
+  }
+  return options;
+});
+
+function supplierLabel(option: DesignSupplierOption): string {
+  return option.status === "active" ? option.name : `${option.name}（已停用）`;
+}
+
+async function loadDesignSuppliers() {
+  suppliersLoading.value = true;
+  try {
+    designSuppliers.value = await listDesignSuppliers();
+  } catch (error) {
+    formError.value = error instanceof Error ? error.message : "设计供应商加载失败";
+  } finally {
+    suppliersLoading.value = false;
+  }
 }
 
 async function openCreate() {
@@ -200,9 +234,10 @@ async function openCreate() {
   }
   dialogCode.value = await store.previewNextCode();
   dialogVisible.value = true;
+  await loadDesignSuppliers();
 }
 
-function openEdit(project: Project) {
+async function openEdit(project: Project) {
   dialogIsEdit.value = true;
   dialogProjectId.value = project.id;
   dialogCode.value = project.code;
@@ -214,14 +249,16 @@ function openEdit(project: Project) {
     phone: project.phone,
     remark: project.remark,
     companyId: project.headquarters ? "headquarters" : project.organizationId || "",
+    designSupplierId: project.designSupplierId || "",
   };
   formError.value = "";
   dialogVisible.value = true;
+  await loadDesignSuppliers();
 }
 
 async function openEditById(id: string) {
   await store.loadProject(id);
-  if (store.currentProject) openEdit(store.currentProject);
+  if (store.currentProject) await openEdit(store.currentProject);
 }
 
 function validateForm(): boolean {
@@ -256,13 +293,19 @@ async function submit() {
   formError.value = "";
   if (!validateForm()) return;
   try {
+    const designSupplierId = form.value.designSupplierId || null;
     if (dialogIsEdit.value) {
-      await store.updateProject(dialogProjectId.value, { ...form.value, ...companyFields() });
+      await store.updateProject(dialogProjectId.value, {
+        ...form.value,
+        designSupplierId,
+        ...companyFields(),
+      });
     } else {
       await store.createProject({
         code: dialogCode.value,
         name: form.value.name,
         address: form.value.address,
+        designSupplierId,
         ...companyFields(),
       });
     }
@@ -419,7 +462,7 @@ onMounted(async () => {
         <span class="company-context">{{ selectedCompanyName }}</span>
         <el-input
           v-model="searchKeyword"
-          placeholder="搜索项目编号、项目名称或项目地址"
+          placeholder="搜索项目编号、名称、地址或设计供应商"
           clearable
           style="width: 300px"
           @keyup.enter="search"
@@ -441,8 +484,11 @@ onMounted(async () => {
         <el-table-column label="所属公司" min-width="160">
           <template #default="{ row }">{{ row.organizationName || "未分配" }}</template>
         </el-table-column>
-        <el-table-column label="项目地址" min-width="280">
+        <el-table-column label="项目地址" min-width="220">
           <template #default="{ row }">{{ row.address || "-" }}</template>
+        </el-table-column>
+        <el-table-column label="设计供应商" min-width="160">
+          <template #default="{ row }">{{ row.designSupplierName || "—" }}</template>
         </el-table-column>
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
@@ -503,6 +549,24 @@ onMounted(async () => {
         </el-form-item>
         <el-form-item label="项目地址（选填）">
           <el-input v-model="form.address" placeholder="请输入项目地址" />
+        </el-form-item>
+        <el-form-item label="设计供应商（选填）">
+          <el-select
+            v-model="form.designSupplierId"
+            clearable
+            filterable
+            placeholder="请选择设计供应商"
+            style="width: 100%"
+            :loading="suppliersLoading"
+            data-field="design-supplier"
+          >
+            <el-option
+              v-for="option in designSupplierOptions"
+              :key="option.id"
+              :label="supplierLabel(option)"
+              :value="option.id"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item v-if="dialogIsEdit" label="负责设计师（选填）">
           <el-input v-model="form.designerName" placeholder="请输入设计师姓名" />

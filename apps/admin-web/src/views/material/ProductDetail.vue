@@ -188,6 +188,7 @@ onMounted(async () => {
         <el-descriptions :column="2" border>
           <el-descriptions-item label="产品编号">{{ product.code }}</el-descriptions-item>
           <el-descriptions-item label="产品名称">{{ product.name }}</el-descriptions-item>
+          <el-descriptions-item label="型号">{{ product.model || "—" }}</el-descriptions-item>
           <el-descriptions-item label="所属类目">{{ categoryPath }}</el-descriptions-item>
           <el-descriptions-item label="所属品牌">{{ brandName }}</el-descriptions-item>
           <el-descriptions-item label="是否交付标准">

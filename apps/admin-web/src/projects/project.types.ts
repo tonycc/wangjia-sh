@@ -10,6 +10,8 @@ export interface Project {
   headquarters: boolean;
   organizationId: string | null;
   organizationName: string | null;
+  designSupplierId: string | null;
+  designSupplierName: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -24,6 +26,7 @@ export interface CreateProjectInput {
   remark?: string;
   headquarters?: boolean;
   organizationId?: string | null;
+  designSupplierId?: string | null;
 }
 
 export interface UpdateProjectInput {
@@ -35,6 +38,7 @@ export interface UpdateProjectInput {
   remark?: string;
   headquarters?: boolean;
   organizationId?: string | null;
+  designSupplierId?: string | null;
 }
 
 export interface ProjectRepository {

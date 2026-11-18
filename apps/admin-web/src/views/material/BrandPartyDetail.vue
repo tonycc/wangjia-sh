@@ -109,6 +109,9 @@ async function load() {
   try {
     const detail = await getBrandParty(id);
     party.value = detail;
+    if (route.query.category !== detail.supplier_category) {
+      await router.replace({ query: { ...route.query, category: detail.supplier_category } });
+    }
     form.value = {
       name: detail.name,
       region: detail.region || "",
@@ -156,6 +159,9 @@ async function saveProfile() {
       is_annual_standard: form.value.annualStandard,
     });
     editing.value = false;
+    if (party.value && route.query.category !== party.value.supplier_category) {
+      await router.replace({ query: { ...route.query, category: party.value.supplier_category } });
+    }
   } catch (err) {
     error.value = getErrorMessage(err, "保存失败");
   } finally {
@@ -330,11 +336,16 @@ watch(() => route.params.id, () => {
             <span class="tab-count">{{ party.accounts.length }}</span>
           </template>
           <div class="tab-toolbar">
-            <p class="hint">停用供应商后，其登录账号无法登录。已有品牌和产品会保留。</p>
+            <p class="hint">每家供应商只有创建时的第一个账号是管理员，之后添加的都是员工。只有管理员能管理内部账号。</p>
             <el-button type="primary" data-action="add-account" @click="openAccount">添加账号</el-button>
           </div>
           <el-table :data="party.accounts" class="data-table" empty-text="暂无登录账号">
-            <el-table-column label="姓名" min-width="120" prop="display_name" />
+            <el-table-column label="姓名" min-width="160">
+              <template #default="{ row }">
+                {{ row.display_name }}
+                <el-tag v-if="row.is_admin" size="small" disable-transitions>管理员</el-tag>
+              </template>
+            </el-table-column>
             <el-table-column label="登录账号" min-width="200" prop="account" />
             <el-table-column label="状态" width="100">
               <template #default="{ row }">

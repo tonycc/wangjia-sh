@@ -5,6 +5,7 @@ export interface BrandPartyAccount {
   display_name: string | null;
   account: string;
   status: string;
+  is_admin: boolean;
   last_login_at: string | null;
 }
 
@@ -69,6 +70,17 @@ export interface BrandPartyCreated extends BrandPartyDetail {
 
 export interface BrandPartyAccountCreated extends BrandPartyAccount {
   initial_password: string;
+}
+
+export interface OwnSupplierAccount extends BrandPartyAccount {
+  is_self: boolean;
+}
+
+export interface OwnSupplier {
+  id: string;
+  name: string;
+  supplier_category: SupplierCategory;
+  accounts: OwnSupplierAccount[];
 }
 
 export interface BrandPartyWriteInput {
@@ -171,6 +183,35 @@ export function setBrandPartyAccountStatus(
   return apiRequest<BrandPartyAccount>({
     method: "POST",
     path: `/api/v1/supply/brand-parties/${partyId}/accounts/${accountId}/${status === "active" ? "enable" : "disable"}`,
+  });
+}
+
+export function getOwnSupplier() {
+  return apiRequest<OwnSupplier>({
+    method: "GET",
+    path: "/api/v1/supply/my-brand-party",
+  });
+}
+
+export function addOwnSupplierAccount(body: BrandPartyAccountInput) {
+  return apiRequest<BrandPartyAccountCreated>({
+    method: "POST",
+    path: "/api/v1/supply/my-brand-party/accounts",
+    body,
+  });
+}
+
+export function setOwnSupplierAccountStatus(accountId: string, status: "active" | "disabled") {
+  return apiRequest<BrandPartyAccount>({
+    method: "POST",
+    path: `/api/v1/supply/my-brand-party/accounts/${accountId}/${status === "active" ? "enable" : "disable"}`,
+  });
+}
+
+export function resetOwnSupplierPassword(accountId: string) {
+  return apiRequest<{ initial_password: string }>({
+    method: "POST",
+    path: `/api/v1/supply/my-brand-party/accounts/${accountId}/reset-password`,
   });
 }
 

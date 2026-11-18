@@ -651,6 +651,52 @@ class TestSkuRoutes:
         assert response.status_code == 204
 
 
+class TestProductModelField:
+    def test_create_search_update_and_clear_product_model(self, client: TestClient):
+        parent = client.post(
+            "/api/v1/supply/materials/categories",
+            json={"name": "硬装"},
+        ).json()
+        child = client.post(
+            "/api/v1/supply/materials/categories",
+            json={"name": "瓷砖", "parent_id": parent["id"]},
+        ).json()
+
+        create_resp = client.post(
+            "/api/v1/supply/materials/products",
+            json={
+                "name": "砖1",
+                "model": "  CDT18205AS-M  ",
+                "category_id": child["id"],
+                "initial_sku": {"name": "砖1", "spec": "900x1800", "unit": "m2"},
+            },
+        )
+        assert create_resp.status_code == 201
+        created = create_resp.json()
+        assert created["model"] == "CDT18205AS-M"
+
+        search_resp = client.get(
+            "/api/v1/supply/materials/products",
+            params={"keyword": "CDT18205"},
+        )
+        assert search_resp.status_code == 200
+        assert [item["id"] for item in search_resp.json()] == [created["id"]]
+
+        update_resp = client.patch(
+            f"/api/v1/supply/materials/products/{created['id']}",
+            json={"model": "CSN27K712FJAS-1"},
+        )
+        assert update_resp.status_code == 200
+        assert update_resp.json()["model"] == "CSN27K712FJAS-1"
+
+        clear_resp = client.patch(
+            f"/api/v1/supply/materials/products/{created['id']}",
+            json={"model": None},
+        )
+        assert clear_resp.status_code == 200
+        assert clear_resp.json()["model"] is None
+
+
 # ===================================================================
 # Material Detail Route
 # ===================================================================

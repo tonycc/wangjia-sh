@@ -639,6 +639,7 @@ class MaterialService:
                 or_(
                     MaterialProduct.code.ilike(pattern),
                     MaterialProduct.name.ilike(pattern),
+                    MaterialProduct.model.ilike(pattern),
                 )
             )
         party_id = self._catalog_party_id(brand_party_id)
@@ -688,6 +689,7 @@ class MaterialService:
                 uppercase=True,
             ),
             name=data.name,
+            model=(data.model or "").strip() or None,
             category_id=cat.id,
             brand_id=brand.id if brand is not None else None,
             description=data.description,
@@ -813,6 +815,9 @@ class MaterialService:
             raise ProductImportRowError("缺少产品名称")
         if len(name) > 128:
             raise ProductImportRowError("产品名称超过 128 字符")
+        model = (item.model or "").strip() or None
+        if model is not None and len(model) > 128:
+            raise ProductImportRowError("型号超过 128 字符")
         sku_name = (item.sku_name or "").strip() or name
         if len(sku_name) > 128:
             raise ProductImportRowError("SKU 名称超过 128 字符")
@@ -870,6 +875,7 @@ class MaterialService:
                 uppercase=True,
             ),
             name=name,
+            model=model,
             category_id=None,
             brand_id=brand_id,
             description=self._compose_import_description(item),
@@ -972,6 +978,8 @@ class MaterialService:
             self._get_brand_or_raise(changes["brand_id"], tenant_id)
         if tag_ids is not None:
             self._validate_tag_ids(tenant_id, tag_ids)
+        if "model" in changes:
+            changes["model"] = (changes["model"] or "").strip() or None
         for field, value in changes.items():
             setattr(product, field, value)
         if tag_ids is not None:
@@ -1141,6 +1149,7 @@ class MaterialService:
             id=product.id,
             code=product.code,
             name=product.name,
+            model=product.model,
             category_id=product.category_id,
             brand_id=product.brand_id,
             description=product.description,

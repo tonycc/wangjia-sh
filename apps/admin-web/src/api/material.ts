@@ -123,6 +123,7 @@ function normalizeTagGroup(group: TagGroupResponse): MaterialTagGroupItem {
 function normalizeProduct(product: ProductResponse): ProductItem {
   return {
     ...product,
+    model: product.model ?? null,
     category_id: product.category_id ?? null,
     brand_id: product.brand_id ?? null,
     description: product.description ?? null,

@@ -1,6 +1,6 @@
 {
   "name": "@tonycc/api-client",
-  "version": "0.39.0",
+  "version": "0.41.0",
   "description": "AI 装修渲染平台版本化 API 契约包（OpenAPI 与生成类型，仅类型依赖）",
   "license": "UNLICENSED",
   "type": "module",

@@ -382,7 +382,8 @@ apps/api/app/
 | 租户 | `material:category:manage` / `material:tag:manage` / `material:brand:manage` / `material:product:manage` | 物料中心菜单：类目、标签、品牌、产品 |
 | 租户 | `project:read` / `project:write` | 项目列表与项目维护 |
 | 租户 | `quantity:read` / `quantity:sync:read` / `quantity:write` / `quantity:price:read` / `quantity:export` / `quantity:ingest` | 项目管理下的算量单列表、同步记录及算量动作 |
-| 租户 | `brand_party:manage` | 供应商列表 |
+| 租户 | `brand_party:manage` | 产品供应商和设计供应商菜单 |
+| 租户 | `brand_party:account:own:manage` | 仅供应商唯一管理员登录后获得，用于管理本供应商员工账号，不能授予角色 |
 | 租户 | `analytics:dashboard:read` | 运营概览指标，不控制概览菜单 |
 | 租户 | `admin:read` / `render:job:read` / `admin:user:read` / `admin:leads:write` / `style:manage` / `ops:plan_layout:write` | 业务只读，以及渲染任务、用户管理、线索管理、设计风格、户型布局菜单 |
 | 租户 | `admin:config:write` | 运营配置菜单 |

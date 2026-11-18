@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db.session import get_db_session
+from app.domains.brand_party.models import BrandParty
 from app.domains.identity.base import _AuditedBase
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.material.models import (
@@ -161,7 +162,9 @@ def client() -> TestClient:
 
     app.dependency_overrides[get_db_session] = _override_db_session(session_factory)
     app.dependency_overrides[require_subject] = lambda: _make_subject()
-    yield TestClient(app)
+    test_client = TestClient(app)
+    test_client.session_factory = session_factory
+    yield test_client
     app.dependency_overrides.clear()
 
 
@@ -189,6 +192,93 @@ def test_project_crud_and_generated_code(client: TestClient):
     assert updated.status_code == 200
     assert updated.json()["name"] == "更新后的样板间"
     assert updated.json()["code"] == "PROJECT-001"
+    assert updated.json()["design_supplier_id"] is None
+
+
+def test_project_links_only_a_design_supplier(client: TestClient):
+    with client.session_factory() as session:
+        session.add_all(
+            [
+                BrandParty(
+                    id="design-active",
+                    tenant_id=TENANT_ID,
+                    name="优美设计室",
+                    supplier_category="design",
+                    status="active",
+                ),
+                BrandParty(
+                    id="design-disabled",
+                    tenant_id=TENANT_ID,
+                    name="辉煌设计院",
+                    supplier_category="design",
+                    status="disabled",
+                ),
+                BrandParty(
+                    id="product-party",
+                    tenant_id=TENANT_ID,
+                    name="东鹏集团",
+                    supplier_category="product",
+                    status="active",
+                ),
+                BrandParty(
+                    id="other-design",
+                    tenant_id="other-tenant",
+                    name="外租户设计",
+                    supplier_category="design",
+                    status="active",
+                ),
+            ]
+        )
+        session.commit()
+
+    options = client.get("/api/v1/supply/projects/design-suppliers")
+    assert options.status_code == 200
+    assert [(item["id"], item["status"]) for item in options.json()] == [
+        ("design-active", "active"),
+        ("design-disabled", "disabled"),
+    ]
+
+    created = client.post(
+        "/api/v1/supply/projects",
+        json={"name": "关联设计供应商", "design_supplier_id": "design-active"},
+    )
+    assert created.status_code == 201
+    project = created.json()
+    assert project["design_supplier_id"] == "design-active"
+    assert project["design_supplier_name"] == "优美设计室"
+
+    rejected = client.post(
+        "/api/v1/supply/projects",
+        json={"name": "误选产品供应商", "design_supplier_id": "product-party"},
+    )
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"]["message"] == "只能关联设计供应商"
+
+    missing = client.post(
+        "/api/v1/supply/projects",
+        json={"name": "外租户供应商", "design_supplier_id": "other-design"},
+    )
+    assert missing.status_code == 422
+    assert missing.json()["detail"]["message"] == "设计供应商不存在"
+
+    changed = client.patch(
+        f"/api/v1/supply/projects/{project['id']}",
+        json={"design_supplier_id": "design-disabled"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["design_supplier_name"] == "辉煌设计院"
+
+    listed = client.get("/api/v1/supply/projects", params={"keyword": "辉煌设计院"})
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()] == [project["id"]]
+
+    cleared = client.patch(
+        f"/api/v1/supply/projects/{project['id']}",
+        json={"design_supplier_id": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["design_supplier_id"] is None
+    assert cleared.json()["design_supplier_name"] is None
 
 
 def test_quantity_permissions_do_not_grant_project_access(client: TestClient):

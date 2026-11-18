@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { getErrorMessage } from "../../api/client";
 import {
@@ -12,14 +12,15 @@ import {
 } from "../../api/brandParty";
 import { useLocalPagination } from "../../composables/useLocalPagination";
 
+const props = defineProps<{ category: SupplierCategory }>();
 const router = useRouter();
 const loading = ref(false);
 const error = ref("");
 const notice = ref("");
 const keyword = ref("");
 const statusFilter = ref("");
-const categoryFilter = ref("");
 const parties = ref<BrandParty[]>([]);
+const categoryLabel = computed(() => supplierCategoryLabel[props.category]);
 const { currentPage, pageSize, total, pagedItems } = useLocalPagination(computed(() => parties.value));
 
 const dialogVisible = ref(false);
@@ -46,7 +47,7 @@ async function search() {
     parties.value = await listBrandParties({
       keyword: keyword.value.trim(),
       status: statusFilter.value,
-      supplier_category: categoryFilter.value,
+      supplier_category: props.category,
     });
   } catch (err) {
     error.value = getErrorMessage(err, "加载供应商失败");
@@ -62,7 +63,7 @@ function openCreate() {
     contactName: "",
     contactPhone: "",
     description: "",
-    supplierCategory: "product",
+    supplierCategory: props.category,
     stockStatus: "in_stock",
     annualStandard: false,
     accountName: "",
@@ -108,9 +109,11 @@ async function submitCreate() {
   }
 }
 
-function categoryText(category: string | null | undefined) {
-  if (category === "product" || category === "design") return supplierCategoryLabel[category];
-  return "—";
+function openDetail(row: BrandParty) {
+  router.push({
+    path: `/supply/brand-parties/${row.id}`,
+    query: { category: props.category },
+  });
 }
 
 async function toggleStatus(row: BrandParty) {
@@ -122,6 +125,13 @@ async function toggleStatus(row: BrandParty) {
     error.value = getErrorMessage(err, "更新状态失败");
   }
 }
+
+watch(() => props.category, () => {
+  keyword.value = "";
+  statusFilter.value = "";
+  currentPage.value = 1;
+  search();
+});
 
 onMounted(search);
 </script>
@@ -142,17 +152,6 @@ onMounted(search);
           @keyup.enter="search"
           @clear="search"
         />
-        <el-select
-          v-model="categoryFilter"
-          clearable
-          placeholder="供应商分类"
-          style="width: 140px"
-          data-field="category-filter"
-          @change="search"
-        >
-          <el-option label="产品供应商" value="product" />
-          <el-option label="设计供应商" value="design" />
-        </el-select>
         <el-select v-model="statusFilter" clearable placeholder="状态" style="width: 120px" @change="search">
           <el-option label="启用" value="active" />
           <el-option label="停用" value="disabled" />
@@ -164,13 +163,8 @@ onMounted(search);
     </section>
 
     <section class="content-panel">
-      <el-table v-loading="loading" :data="pagedItems" class="data-table" empty-text="暂无供应商" style="width: 100%">
+      <el-table v-loading="loading" :data="pagedItems" class="data-table" :empty-text="`暂无${categoryLabel}`" style="width: 100%">
         <el-table-column label="供应商" min-width="180" prop="name" />
-        <el-table-column label="供应商分类" width="120">
-          <template #default="{ row }">
-            {{ categoryText(row.supplier_category) }}
-          </template>
-        </el-table-column>
         <el-table-column label="在库情况" width="110">
           <template #default="{ row }">
             <el-tag :type="row.stock_status === 'in_stock' ? 'success' : 'info'" size="small" disable-transitions>
@@ -201,7 +195,7 @@ onMounted(search);
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="router.push(`/supply/brand-parties/${row.id}`)">
+            <el-button link type="primary" size="small" @click="openDetail(row)">
               详情
             </el-button>
             <el-button link :type="row.status === 'active' ? 'danger' : 'primary'" size="small" @click="toggleStatus(row)">
@@ -211,7 +205,7 @@ onMounted(search);
         </el-table-column>
       </el-table>
       <div v-if="total > 0" class="table-footer">
-        <span class="footer-total">共 {{ total }} 个供应商</span>
+        <span class="footer-total">共 {{ total }} 个{{ categoryLabel }}</span>
         <el-pagination
           v-model:current-page="currentPage"
           v-model:page-size="pageSize"
@@ -227,7 +221,7 @@ onMounted(search);
     <!-- 880px：基本资料与登录账号各有一组并排字段，680px 时两列输入过窄 -->
     <el-dialog
       v-model="dialogVisible"
-      title="新建供应商"
+      :title="`新建${categoryLabel}`"
       width="880px"
       align-center
       class="brand-party-dialog"
@@ -250,11 +244,8 @@ onMounted(search);
             <p v-else>供应商共用租户类目，创建后可维护自己的品牌和产品。</p>
           </header>
           <div class="form-grid">
-            <el-form-item label="供应商分类" required>
-              <el-select v-model="form.supplierCategory" data-field="supplier-category">
-                <el-option label="产品供应商" value="product" />
-                <el-option label="设计供应商" value="design" />
-              </el-select>
+            <el-form-item label="供应商分类">
+              <el-input :model-value="categoryLabel" disabled data-field="supplier-category" />
             </el-form-item>
             <el-form-item label="供应商名称" required>
               <el-input

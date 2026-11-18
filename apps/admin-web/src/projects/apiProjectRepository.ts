@@ -25,6 +25,8 @@ function normalizeProject(response: Awaited<ReturnType<typeof getProject>>): Pro
     headquarters: response.headquarters ?? false,
     organizationId: response.organization_id ?? null,
     organizationName: response.organization_name ?? null,
+    designSupplierId: response.design_supplier_id ?? null,
+    designSupplierName: response.design_supplier_name ?? null,
     createdAt: response.created_at,
     updatedAt: response.updated_at,
   };
@@ -61,6 +63,7 @@ export const apiProjectRepository: ProjectRepository = {
         remark: input.remark,
         headquarters: input.headquarters ?? false,
         organization_id: input.organizationId ?? null,
+        design_supplier_id: input.designSupplierId ?? null,
       }),
     );
   },
@@ -79,6 +82,9 @@ export const apiProjectRepository: ProjectRepository = {
             headquarters: input.headquarters ?? false,
             organization_id: input.organizationId ?? null,
           }
+          : {}),
+        ...(input.designSupplierId !== undefined
+          ? { design_supplier_id: input.designSupplierId }
           : {}),
       }),
     );

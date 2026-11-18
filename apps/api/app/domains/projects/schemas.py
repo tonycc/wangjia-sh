@@ -13,6 +13,7 @@ class ProjectCreate(BaseModel):
     remark: str | None = Field(default=None, max_length=2000)
     headquarters: bool = False
     organization_id: str | None = None
+    design_supplier_id: str | None = Field(default=None, max_length=36)
 
 
 class ProjectUpdate(BaseModel):
@@ -24,6 +25,13 @@ class ProjectUpdate(BaseModel):
     remark: str | None = Field(default=None, max_length=2000)
     headquarters: bool | None = None
     organization_id: str | None = None
+    design_supplier_id: str | None = Field(default=None, max_length=36)
+
+
+class DesignSupplierOption(BaseModel):
+    id: str
+    name: str
+    status: str
 
 
 class ProjectResponse(BaseModel):
@@ -40,6 +48,8 @@ class ProjectResponse(BaseModel):
     headquarters: bool = False
     organization_id: str | None = None
     organization_name: str | None = None
+    design_supplier_id: str | None = None
+    design_supplier_name: str | None = None
     created_at: datetime
     updated_at: datetime
 

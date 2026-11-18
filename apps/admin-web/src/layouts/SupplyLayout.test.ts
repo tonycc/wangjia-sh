@@ -72,7 +72,9 @@ describe("SupplyLayout", () => {
     const brandParty = groups.find((group) => labelOf(group).includes("供应商管理"));
     const material = groups.find((group) => labelOf(group).includes("物料中心"));
 
-    expect(brandParty?.text()).toContain("供应商列表");
+    expect(brandParty?.text()).toContain("产品供应商");
+    expect(brandParty?.text()).toContain("设计供应商");
+    expect(brandParty?.text()).not.toContain("供应商列表");
     expect(material?.text()).not.toContain("供应商");
   });
 

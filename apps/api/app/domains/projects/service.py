@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from app.domains.brand_party.models import BrandParty
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
 from app.domains.identity.models import Organization, Tenant
@@ -28,6 +29,7 @@ from app.domains.projects.errors import (
 )
 from app.domains.projects.models import Project, ProjectProduct
 from app.domains.projects.schemas import (
+    DesignSupplierOption,
     ProductCatalogFilterOptionsResponse,
     ProductCatalogItemResponse,
     ProductCategoryGroupResponse,
@@ -69,6 +71,7 @@ class ProjectService:
         self._product_images = ProductImageStorage()
         self.company_scope = CompanyScope.allow_all()
         self._company_names: dict[str, tuple[str, dict[str, str]]] = {}
+        self._supplier_names: dict[str, str | None] = {}
 
     # ------------------------------------------------------------------
     # Projects
@@ -88,6 +91,13 @@ class ProjectService:
                     Project.client_name.ilike(pattern),
                     Project.address.ilike(pattern),
                     Project.designer_name.ilike(pattern),
+                    Project.design_supplier_id.in_(
+                        select(BrandParty.id).where(
+                            BrandParty.tenant_id == tenant_id,
+                            BrandParty.deleted_at.is_(None),
+                            BrandParty.name.ilike(pattern),
+                        )
+                    ),
                 )
             )
         if not self.company_scope.unrestricted:
@@ -97,7 +107,23 @@ class ProjectService:
         projects = self.db_session.scalars(
             stmt.order_by(Project.created_at.desc(), Project.name)
         ).all()
+        self._remember_suppliers(projects)
         return [self._to_project_response(project) for project in projects]
+
+    def list_design_suppliers(self, tenant_id: str) -> list[DesignSupplierOption]:
+        parties = self.db_session.scalars(
+            select(BrandParty)
+            .where(
+                BrandParty.tenant_id == tenant_id,
+                BrandParty.deleted_at.is_(None),
+                BrandParty.supplier_category == "design",
+            )
+            .order_by(BrandParty.name, BrandParty.id)
+        ).all()
+        return [
+            DesignSupplierOption(id=party.id, name=party.name, status=party.status)
+            for party in parties
+        ]
 
     def preview_next_code(self, tenant_id: str) -> ProjectCodePreviewResponse:
         return ProjectCodePreviewResponse(code=self._next_code(tenant_id))
@@ -127,6 +153,7 @@ class ProjectService:
             updated_by=subject.identity_user_id,
         )
         self._assign_company(project, data, tenant_id, creating=True)
+        self._assign_design_supplier(project, data, tenant_id, creating=True)
         self.db_session.add(project)
         self.db_session.flush()
         self._audit.record_event(
@@ -155,7 +182,13 @@ class ProjectService:
             if field in changes:
                 setattr(project, field, _clean(changes[field]))
         self._assign_company(project, data, tenant_id, creating=False)
-        if changes or "name" in data.model_fields_set or self._company_fields_set(data):
+        self._assign_design_supplier(project, data, tenant_id, creating=False)
+        if (
+            changes
+            or "name" in data.model_fields_set
+            or self._company_fields_set(data)
+            or "design_supplier_id" in data.model_fields_set
+        ):
             project.updated_by = subject.identity_user_id
             project.version += 1
             self.db_session.flush()
@@ -247,6 +280,62 @@ class ProjectService:
         project.headquarters = False
         project.organization_id = org.id
 
+    def _assign_design_supplier(
+        self,
+        project: Project,
+        data,
+        tenant_id: str,
+        *,
+        creating: bool,
+    ) -> None:
+        if not creating and "design_supplier_id" not in data.model_fields_set:
+            return
+        supplier_id = _clean(data.design_supplier_id) or None
+        if supplier_id is None:
+            project.design_supplier_id = None
+            return
+        if not creating and supplier_id == project.design_supplier_id:
+            return
+        party = self.db_session.get(BrandParty, supplier_id)
+        if (
+            party is None
+            or party.deleted_at is not None
+            or party.tenant_id != tenant_id
+        ):
+            raise ValueError("设计供应商不存在")
+        if party.supplier_category != "design":
+            raise ValueError("只能关联设计供应商")
+        project.design_supplier_id = party.id
+        self._supplier_names[party.id] = party.name
+
+    def _remember_suppliers(self, projects: list[Project]) -> None:
+        supplier_ids = {
+            project.design_supplier_id
+            for project in projects
+            if project.design_supplier_id
+        }
+        missing = supplier_ids - self._supplier_names.keys()
+        if not missing:
+            return
+        parties = self.db_session.scalars(
+            select(BrandParty).where(BrandParty.id.in_(missing))
+        ).all()
+        found = {party.id for party in parties}
+        for party in parties:
+            self._supplier_names[party.id] = None if party.deleted_at is not None else party.name
+        for supplier_id in missing - found:
+            self._supplier_names[supplier_id] = None
+
+    def _supplier_name(self, supplier_id: str | None) -> str | None:
+        if not supplier_id:
+            return None
+        if supplier_id not in self._supplier_names:
+            party = self.db_session.get(BrandParty, supplier_id)
+            self._supplier_names[supplier_id] = (
+                party.name if party is not None and party.deleted_at is None else None
+            )
+        return self._supplier_names.get(supplier_id)
+
     def _company_label(self, tenant_id: str, project: Project) -> str | None:
         hq_name, names = self._company_names.get(tenant_id, ("", {}))
         if tenant_id not in self._company_names:
@@ -266,7 +355,10 @@ class ProjectService:
     def _to_project_response(self, project: Project) -> ProjectResponse:
         response = ProjectResponse.model_validate(project)
         return response.model_copy(
-            update={"organization_name": self._company_label(project.tenant_id, project)}
+            update={
+                "organization_name": self._company_label(project.tenant_id, project),
+                "design_supplier_name": self._supplier_name(project.design_supplier_id),
+            }
         )
 
     # ------------------------------------------------------------------

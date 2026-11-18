@@ -46,7 +46,13 @@ NAVIGATION: tuple[NavigationDefinition, ...] = (
         "item:/supply/quantities/sync-records", "item", "同步记录", "group:project",
     ),
     NavigationDefinition("group:supplier", "group", "供应商管理"),
-    NavigationDefinition("item:/supply/brand-parties", "item", "供应商列表", "group:supplier"),
+    NavigationDefinition(
+        "item:/supply/brand-parties/product", "item", "产品供应商", "group:supplier",
+    ),
+    NavigationDefinition(
+        "item:/supply/brand-parties/design", "item", "设计供应商", "group:supplier",
+    ),
+    NavigationDefinition("item:/supply/supplier-accounts", "item", "内部账号", "group:supplier"),
     NavigationDefinition("group:material", "group", "物料中心"),
     NavigationDefinition("item:/supply/materials/categories", "item", "类目管理", "group:material"),
     NavigationDefinition("item:/supply/materials/tags", "item", "标签管理", "group:material"),

@@ -30,6 +30,7 @@ class BrandPartyAccount(TenantScopedBase):
         String(36), ForeignKey("identity_users.id"), nullable=False
     )
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     __table_args__ = (
         Index("ix_brand_party_accounts_party", "brand_party_id", "status"),
@@ -39,5 +40,12 @@ class BrandPartyAccount(TenantScopedBase):
             unique=True,
             postgresql_where=text("deleted_at IS NULL"),
             sqlite_where=text("deleted_at IS NULL"),
+        ),
+        Index(
+            "uq_brand_party_accounts_one_admin",
+            "brand_party_id",
+            unique=True,
+            postgresql_where=text("is_admin AND deleted_at IS NULL"),
+            sqlite_where=text("is_admin = 1 AND deleted_at IS NULL"),
         ),
     )

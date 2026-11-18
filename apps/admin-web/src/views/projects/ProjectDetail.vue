@@ -54,6 +54,7 @@ function goProductLibrary() {
           </el-descriptions-item>
           <el-descriptions-item label="项目名称">{{ store.currentProject.name }}</el-descriptions-item>
           <el-descriptions-item label="客户名称">{{ store.currentProject.clientName || "-" }}</el-descriptions-item>
+          <el-descriptions-item label="设计供应商">{{ store.currentProject.designSupplierName || "-" }}</el-descriptions-item>
           <el-descriptions-item label="负责设计师">{{ store.currentProject.designerName || "-" }}</el-descriptions-item>
           <el-descriptions-item label="联系电话">{{ store.currentProject.phone || "-" }}</el-descriptions-item>
           <el-descriptions-item label="项目地址">{{ store.currentProject.address || "-" }}</el-descriptions-item>

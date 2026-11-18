@@ -23,6 +23,8 @@ const sampleProjects: Project[] = [
     headquarters: true,
     organizationId: null,
     organizationName: "望家装饰",
+    designSupplierId: null,
+    designSupplierName: null,
     createdAt: "2026-06-18 10:30",
     updatedAt: "2026-06-18 10:30",
   },
@@ -38,6 +40,8 @@ const sampleProjects: Project[] = [
     headquarters: false,
     organizationId: null,
     organizationName: null,
+    designSupplierId: null,
+    designSupplierName: null,
     createdAt: "2026-06-20 14:20",
     updatedAt: "2026-06-20 14:20",
   },
@@ -72,6 +76,8 @@ function normalizeInput(input: CreateProjectInput | UpdateProjectInput): Omit<Pr
     headquarters: input.headquarters ?? false,
     organizationId: input.organizationId ?? null,
     organizationName: null,
+    designSupplierId: input.designSupplierId || null,
+    designSupplierName: null,
   };
 }
 
@@ -101,8 +107,12 @@ export function createMockProjectRepository(
     async list(search = ""): Promise<Project[]> {
       const keyword = search.trim().toLowerCase();
       return projects
-        .filter((project) => !keyword || [project.code, project.name, project.address]
-          .some((value) => value.toLowerCase().includes(keyword)))
+        .filter((project) => !keyword || [
+          project.code,
+          project.name,
+          project.address,
+          project.designSupplierName ?? "",
+        ].some((value) => value.toLowerCase().includes(keyword)))
         .map(cloneProject);
     },
 
