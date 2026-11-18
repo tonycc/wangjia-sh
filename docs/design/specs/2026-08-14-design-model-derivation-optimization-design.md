@@ -1,6 +1,6 @@
 # 设计模型自动派生优化设计
 
-状态: 已确认（M0–M3 已完成；M4 未开始）
+状态: 已确认（M0–M4 已完成；M5 未开始）
 
 设计编号: ASSET-MODEL-001
 
@@ -325,6 +325,24 @@ scene_compiler preview-artifact 出参，不另开独立 manifest 端点。
 - 通过固定评测后再允许 `ai_ready` 资产进入在线链。
 
 退出条件：在线证据能够证明具体 Artifact 真实参与控制图和 AI 输入。
+
+进展记录（2026-08-19）：AI 控制接入已落地，在线链按冻结的 `control_renderer_version`
+区分行为：
+
+- `control-renderer-v6`：`glb_rasterizer` 把 `ai_control` 按冻结摆放变换到世界坐标，
+  与房间外壳共用相机投影和 z-buffer，替代原 2D footprint 填充语义图家具层；解析失败时
+  回退 footprint，不中断渲染主链。`appearance_ref` 进入 ControlBundle，主推家具逐张直投，
+  次要家具确定性拼成 contact sheet；投递前校验冻结快照中的内容 hash。
+- `control-renderer-v7`（M4-7）：在 `appearance_ref` 之前额外装配由 `ai_control` 生成的
+  depth、normal、silhouette 控制图。
+- provenance 以实发 ControlMapAsset 生成 `control_maps_sent`，逐张记录 role 与内容 hash，
+  可追溯具体 Artifact 是否参与控制图与 AI 输入；`control-renderer-v5` 及更早的冻结任务
+  保持原行为，不声称消费 `ai_control`。
+
+新任务先在微信真机验收后默认切到 v6，2026-08-19 同样经真机验收后默认切到 v7。2026-08-20
+曾加入外观保真度评测 runner，但离线评测框架已于 2026-10-12 随废弃代码清理删除；当前
+`ai_ready` 仍只按 `ai_control` 与 `appearance_ref` 产物是否齐全计算，没有独立的自动评测闸，
+在线准入依赖冻结渲染器版本与人工真机验收。
 
 ### M5：其他源格式
 
