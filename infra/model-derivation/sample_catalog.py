@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-SAMPLE_SET_VERSION = "design-model-sample-set-v1"
+SAMPLE_SET_VERSION = "design-model-sample-set-v2"
 
 # Output formats understood by the converter boundary. ``zip-fbx`` and
 # ``zip-obj`` are packaged into a ZIP by the acceptance runner; the Blender
@@ -25,6 +25,10 @@ class SampleSpec:
     format: str
     unit: str = "m"
     textured: bool = False
+    # 网格挂在带旋转与缩放的根空节点下，世界变换保持不变（模拟 3ds Max 导出的 FBX）。
+    rooted: bool = False
+    # MTL 用 Windows 反斜杠引用 maps 子目录里的贴图（模拟 Windows 上导出的 OBJ 包）。
+    windows_texture_path: bool = False
     expect_error: str | None = None
     expected_bounds: tuple[tuple[float, float, float], tuple[float, float, float]] | None = None
     notes: str = ""
@@ -36,6 +40,10 @@ class SampleSpec:
             raise ValueError(f"unsupported sample unit: {self.unit}")
         if self.expect_error is not None and self.expected_bounds is not None:
             raise ValueError("negative samples cannot declare expected bounds")
+        if self.rooted and self.format not in {"fbx", "zip-fbx"}:
+            raise ValueError("rooted samples must be FBX")
+        if self.windows_texture_path and not (self.textured and self.format == "zip-obj"):
+            raise ValueError("windows texture paths require a textured OBJ ZIP sample")
 
 
 SAMPLE_SPECS: tuple[SampleSpec, ...] = (
@@ -97,6 +105,26 @@ SAMPLE_SPECS: tuple[SampleSpec, ...] = (
         format="fbx",
         expected_bounds=((-0.6, 0.0, -0.35), (0.6, 0.43, 0.35)),
         notes="高细分茶几：约 9.9 万三角形，强制 LOD1/LOD2 收敛到 5 万/1.5 万以内。",
+    ),
+    SampleSpec(
+        name="table-rooted-fbx",
+        semantic_category="table",
+        builder="table",
+        format="fbx",
+        rooted=True,
+        expected_bounds=((-0.7, 0.0, -0.4), (0.7, 0.75, 0.4)),
+        notes="回归：部件挂在旋转 90° 且缩放 0.5 的根空节点下，派生必须保留根节点变换。",
+    ),
+    SampleSpec(
+        name="bed-obj-zip-windows-path",
+        semantic_category="bed",
+        builder="bed",
+        format="zip-obj",
+        unit="cm",
+        textured=True,
+        windows_texture_path=True,
+        expected_bounds=((-0.8, 0.0, -1.0), (0.8, 1.0, 1.0)),
+        notes="回归：MTL 以 maps\\ 反斜杠引用贴图（Windows 导出），派生必须找到并保留贴图。",
     ),
     SampleSpec(
         name="animated-chair-fbx",

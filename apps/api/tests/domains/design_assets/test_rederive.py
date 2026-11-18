@@ -100,6 +100,11 @@ def test_states(db: Session) -> None:
         "toolchain": {"converter_version": "fbx-obj-derivation-v7"}
     }
     db.commit()
+    assert _item(db).state == "needed"  # 已修拐角法线但会丢 FBX 根节点变换
+    db.get(DesignAssetDerivationJob, JOB).result_manifest_json = {
+        "toolchain": {"converter_version": "fbx-obj-derivation-v8"}
+    }
+    db.commit()
     assert _item(db).state == "up_to_date"
 
 
@@ -125,7 +130,7 @@ def test_requeue_clears_old_artifacts_and_queues_same_job(db: Session) -> None:
 def test_finished_rederive_is_used_by_asset(db: Session) -> None:
     _seed(db)
     requeue_rederive(db, _item(db))
-    _finish(db, "fbx-obj-derivation-v7")
+    _finish(db, "fbx-obj-derivation-v8")
 
     assert _item(db).state == "up_to_date"
     snapshot = resolve_asset_binding_snapshot(db, db.get(DesignAsset, "asset-sofa"))
