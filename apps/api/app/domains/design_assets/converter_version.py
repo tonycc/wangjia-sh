@@ -2,7 +2,9 @@
 
 模型派生器 `fbx-obj-derivation-v6`（2026-10-11）起把反绕的三角面翻成朝外；更早版本产出的
 外观图约一半三角渲成黑色（碎片状黑白花纹），控制网格的三角绕序也不一致。v7（2026-10-12）
-起修整跨硬边平滑的拐角法线，消除柜门等平板上的大块斜向明暗。
+起修整跨硬边平滑的拐角法线，消除柜门等平板上的大块斜向明暗。v8（2026-11-18）起保留 FBX 根空节点
+上的轴向旋转与缩放（此前带变换根节点的模型会被转成侧躺或尺寸错误），并兼容 Windows 反斜杠
+贴图路径。
 """
 
 from __future__ import annotations
@@ -14,8 +16,8 @@ from sqlalchemy.orm import Session
 from app.domains.design_assets.models import DesignAssetDerivationJob
 
 ORIENTATION_FIX_GENERATION = 6
-# 当前派生器代数（v7 起修整跨硬边平滑的拐角法线）；存量重新派生以此为目标。
-CURRENT_GENERATION = 7
+# 当前派生器代数（v8 起保留 FBX 根节点变换、兼容反斜杠贴图路径）；存量重新派生以此为目标。
+CURRENT_GENERATION = 8
 _CONVERTER_VERSION = re.compile(r"^fbx-obj-derivation-v(\d+)$")
 
 

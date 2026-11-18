@@ -30,7 +30,7 @@ from converter_protocol import (  # noqa: E402 - Blender script directory is exp
     write_manifest,
 )
 
-CONVERTER_VERSION = "fbx-obj-derivation-v7"
+CONVERTER_VERSION = "fbx-obj-derivation-v8"
 OPTIMIZER_VERSION = "blender-mobile-budget-v3"
 CANONICAL_TEXTURE_EDGE = 4096
 MIN_TEXTURE_EDGE = 128
@@ -190,14 +190,33 @@ def _import_source_model(request: ConversionRequest) -> None:
     suffix = request.source_file.suffix.lower()
     if suffix == ".fbx":
         _import_fbx(request)
-        return
-    if suffix == ".obj":
+    elif suffix == ".obj":
         _import_obj(request)
-        return
-    raise ConversionFailure(
-        "DERIVATION_SOURCE_FORMAT_UNSUPPORTED",
-        f"unsupported source model format: {suffix or 'missing'}",
-    )
+    else:
+        raise ConversionFailure(
+            "DERIVATION_SOURCE_FORMAT_UNSUPPORTED",
+            f"unsupported source model format: {suffix or 'missing'}",
+        )
+    _normalize_windows_texture_paths()
+
+
+def _normalize_windows_texture_paths() -> None:
+    """把 Windows 反斜杠贴图路径改成 POSIX 分隔符后重新加载。
+
+    Windows 上导出的 MTL/FBX 常写 ``maps\\x.jpg``；准入校验按 ``/`` 解析并确认依赖在包内，
+    但 Linux 上的 Blender 把反斜杠当作文件名字符，导致贴图找不到。只在原路径不存在、替换后
+    路径存在时改写，越界与缺失检查仍由 ``_validate_and_normalize_scene`` 负责。
+    """
+
+    for image in bpy.data.images:
+        if image.source != "FILE" or image.packed_file is not None or "\\" not in image.filepath:
+            continue
+        original = Path(bpy.path.abspath(image.filepath))
+        candidate = Path(bpy.path.abspath(image.filepath.replace("\\", "/")))
+        if original.exists() or not candidate.is_file():
+            continue
+        image.filepath = str(candidate)
+        image.reload()
 
 
 def _import_fbx(request: ConversionRequest) -> None:
@@ -292,12 +311,15 @@ def _validate_and_normalize_scene(
                     "DERIVATION_TEXTURE_UNSAFE", "source model texture escaped workspace"
                 )
 
-    for empty in [obj for obj in bpy.context.scene.objects if obj.type == "EMPTY"]:
-        bpy.data.objects.remove(empty, do_unlink=True)
+    # 先把网格从父级上解开并保留世界变换，再删空节点。3ds Max 等导出的 FBX 常把轴向旋转与
+    # 单位缩放挂在根空节点上；先删空节点会让子网格丢掉这层变换，模型被转成侧躺或尺寸错误。
     for obj in objects:
         world = obj.matrix_world.copy()
         obj.parent = None
         obj.matrix_world = world
+    for empty in [obj for obj in bpy.context.scene.objects if obj.type == "EMPTY"]:
+        bpy.data.objects.remove(empty, do_unlink=True)
+    for obj in objects:
         _activate(obj)
         try:
             bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)

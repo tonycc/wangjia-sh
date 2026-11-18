@@ -361,6 +361,10 @@ def _write_sample_zip(spec: SampleSpec, library_directory: Path, archive_path: P
         texture = library_directory / "source-texture.png"
         if texture.is_file():
             archive.write(texture, "model/source-texture.png")
+        maps_directory = library_directory / "maps"
+        if maps_directory.is_dir():
+            for map_file in sorted(maps_directory.iterdir()):
+                archive.write(map_file, f"model/maps/{map_file.name}")
 
 
 def _artifact_hashes(artifacts: tuple) -> dict[tuple[str, str], str]:

@@ -9,6 +9,7 @@ touches the repository or the worker image.
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 
@@ -55,6 +56,8 @@ def main() -> None:
         if spec.textured:
             _add_procedural_texture(parts)
         _apply_unit_scale(spec)
+        if spec.rooted:
+            _parent_under_transformed_root(parts)
         sample_directory = workspace / spec.name
         sample_directory.mkdir(mode=0o700)
         if spec.format in {"obj", "zip-obj"}:
@@ -62,7 +65,15 @@ def main() -> None:
             if spec.textured:
                 # OBJ export writes the MTL next to the OBJ with a relative
                 # reference; materialize the texture beside it.
-                _write_texture_image(sample_directory / "source-texture.png")
+                if spec.windows_texture_path:
+                    maps_directory = sample_directory / "maps"
+                    maps_directory.mkdir(mode=0o700)
+                    _write_texture_image(
+                        maps_directory / "source-texture.png",
+                        reference="maps\\source-texture.png",
+                    )
+                else:
+                    _write_texture_image(sample_directory / "source-texture.png")
         else:
             _export_fbx(
                 sample_directory / "source.fbx",
@@ -458,17 +469,17 @@ def _add_procedural_texture(parts: list[bpy.types.Object]) -> None:
     material.node_tree.links.new(texture.outputs["Color"], principled.inputs["Base Color"])
 
 
-def _write_texture_image(path: Path) -> None:
+def _write_texture_image(path: Path, *, reference: str | None = None) -> None:
     image = bpy.data.images.get("SampleBedTexture")
     if image is None:
         raise RuntimeError("procedural texture is missing")
     image.filepath_raw = str(path)
     image.file_format = "PNG"
     image.save()
-    _write_mtl_texture_reference(path)
+    _write_mtl_texture_reference(path, reference=reference or path.name)
 
 
-def _write_mtl_texture_reference(texture_path: Path) -> None:
+def _write_mtl_texture_reference(texture_path: Path, *, reference: str) -> None:
     """Attach the saved texture to the exported MTL under the frame material.
 
     Blender's OBJ exporter drops node-tree texture links even with UVs, so the
@@ -476,7 +487,11 @@ def _write_mtl_texture_reference(texture_path: Path) -> None:
     accepts plain ``map_Kd <file>`` references.
     """
 
-    mtl_path = texture_path.parent / "source.mtl"
+    mtl_path = next(
+        path
+        for path in (texture_path.parent / "source.mtl", texture_path.parent.parent / "source.mtl")
+        if path.is_file()
+    )
     lines = mtl_path.read_text(encoding="utf-8").splitlines()
     output: list[str] = []
     in_frame_material = False
@@ -486,7 +501,7 @@ def _write_mtl_texture_reference(texture_path: Path) -> None:
             in_frame_material = line == "newmtl SampleMaterial00"
         output.append(line)
         if in_frame_material and not inserted and line.startswith("Kd "):
-            output.append(f"map_Kd {texture_path.name}")
+            output.append(f"map_Kd {reference}")
             inserted = True
     if not inserted:
         raise RuntimeError("frame material was not found in the exported MTL")
@@ -508,6 +523,25 @@ def _apply_unit_scale(spec: SampleSpec) -> None:
             obj.data.transform(matrix)
             obj.data.update()
             obj.location = obj.location * scale
+
+
+def _parent_under_transformed_root(parts: list[bpy.types.Object]) -> None:
+    """把部件挂到带旋转与缩放的根空节点下，同时保持各部件世界变换不变。
+
+    转换器若在烘焙世界变换前删除空节点，部件会丢掉这层变换，bounds 随之偏离冻结值。
+    """
+
+    root = bpy.data.objects.new("SampleRoot", None)
+    bpy.context.scene.collection.objects.link(root)
+    root.rotation_euler = (0.0, 0.0, math.radians(90.0))
+    root.scale = (0.5, 0.5, 0.5)
+    bpy.context.view_layer.update()
+    for obj in parts:
+        world = obj.matrix_world.copy()
+        obj.parent = root
+        obj.matrix_parent_inverse = Matrix.Identity(4)
+        obj.matrix_world = world
+    bpy.context.view_layer.update()
 
 
 def _export_fbx(path: Path, *, animated: bool = False) -> None:

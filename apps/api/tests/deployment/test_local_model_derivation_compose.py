@@ -81,6 +81,8 @@ def test_worker_image_build_runs_the_multi_category_sample_acceptance() -> None:
         "wardrobe-fbx",
         "lighting-obj",
         "coffee-table-heavy-fbx",
+        "table-rooted-fbx",
+        "bed-obj-zip-windows-path",
         "animated-chair-fbx",
         "multi-model-zip",
     ):
