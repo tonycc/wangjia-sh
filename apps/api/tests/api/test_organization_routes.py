@@ -50,9 +50,19 @@ def client():
     _AuditedBase.metadata.create_all(engine)
     with session_factory() as db:
         seed_identity(db, environment="test")
-        from app.domains.identity.models import Tenant
+        from app.domains.identity.models import Tenant, TenantModuleAccess
+        from app.domains.identity.modules import DEFAULT_TENANT_MODULES
 
         db.add(Tenant(id=TENANT_ID, code="org-tenant", name="望家装饰", status="active"))
+        for mod in DEFAULT_TENANT_MODULES:
+            db.add(
+                TenantModuleAccess(
+                    id=str(uuid4()),
+                    tenant_id=TENANT_ID,
+                    module_code=mod,
+                    enabled=True,
+                )
+            )
         db.commit()
     current = {"value": _subject()}
 
