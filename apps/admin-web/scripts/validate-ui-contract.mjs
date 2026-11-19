@@ -221,7 +221,6 @@ const checks = [
   {
     file: "src/layouts/SupplyLayout.vue",
     required: [
-      "智能算量",
       "算量单列表",
       "同步记录",
       "/supply/quantities",

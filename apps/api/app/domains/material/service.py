@@ -898,6 +898,20 @@ class MaterialService:
             ),
             subject,
         )
+        if item.temp_image_key:
+            try:
+                final_key = self._product_images.commit_temp_image(
+                    tenant_id, product.id, item.temp_image_key
+                )
+                product.primary_image_key = final_key
+                self.db_session.flush()
+            except Exception as error:
+                logger.warning(
+                    "导入产品图片关联失败 product_id=%s temp_key=%s: %s",
+                    product.id,
+                    item.temp_image_key,
+                    error,
+                )
         self._audit.record_event(
             **_make_audit_data(subject, "product.create", "material_product", product.id),
         )

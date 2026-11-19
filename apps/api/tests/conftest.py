@@ -12,9 +12,21 @@ pytest_plugins = ["tests.ci_sharding", "tests.domains.scenes.conftest"]
 class FakeBoto3Client:
     def __init__(self) -> None:
         self.put_calls: list[dict] = []
+        self.copy_calls: list[dict] = []
 
     def put_object(self, **kwargs) -> None:
         self.put_calls.append(kwargs)
+
+    def copy_object(self, **kwargs) -> dict:
+        self.copy_calls.append(kwargs)
+        return {}
+
+    def head_object(self, **kwargs) -> dict:
+        return {
+            "ContentType": "image/png",
+            "ContentLength": 1024,
+            "Metadata": {},
+        }
 
     def generate_presigned_url(self, ClientMethod: str, Params: dict, ExpiresIn: int) -> str:
         return f"https://signed.test/{Params['Bucket']}/{Params['Key']}?expires={ExpiresIn}"

@@ -22455,6 +22455,17 @@
               }
             ],
             "title": "Is Centralized"
+          },
+          "temp_image_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Image Key"
           }
         },
         "type": "object",
@@ -22664,6 +22675,39 @@
               }
             ],
             "title": "Remark"
+          },
+          "image_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Filename"
+          },
+          "image_preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Preview Url"
+          },
+          "temp_image_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Image Key"
           },
           "error": {
             "anyOf": [

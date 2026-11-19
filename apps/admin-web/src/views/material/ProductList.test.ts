@@ -669,9 +669,104 @@ describe("ProductList", () => {
         remark: null,
         is_delivery_standard: true,
         is_centralized: true,
+        temp_image_key: null,
       },
     ]);
     expect(wrapper.text()).toContain("导入完成：成功 1 条，失败 0 条");
+  });
+
+  it("parses a zip package with images and submits temp_image_key", async () => {
+    previewProductImport.mockResolvedValue({
+      file_name: "物料包.zip",
+      sheet_name: "清单",
+      total: 1,
+      rows: [
+        {
+          row_no: 2,
+          source_code: "FL-01",
+          section: "地板",
+          name: "实木复合地板",
+          usage: "客厅",
+          brand_name: "圣象",
+          spec: "1200x190x15mm",
+          image_filename: "floor.png",
+          image_preview_url: "https://mock.storage/floor.png",
+          temp_image_key: "tenants/t1/materials/temp_imports/b1/img1.png",
+          is_delivery_standard: true,
+          is_centralized: false,
+          remark: null,
+          error: null,
+        },
+      ],
+      skipped: [],
+    });
+    importProducts.mockResolvedValue({
+      total: 1,
+      created: 1,
+      failed: 0,
+      results: [
+        { row_no: 2, status: "created", product_id: "prod-2", code: "prod_XYZ", error: null },
+      ],
+    });
+
+    const wrapper = mount(ProductList, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDialog: {
+            template: "<div><slot /><slot name=\"footer\" /></div>",
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    const importButton = wrapper.findAll("button")
+      .find((button) => button.text() === "导入产品");
+    await importButton!.trigger("click");
+    await flushPromises();
+
+    const upload = wrapper.findComponent(ElUpload);
+    const uploadFile: UploadFile = {
+      raw: new File(["zip-bytes"], "物料包.zip") as UploadFile["raw"],
+      name: "物料包.zip",
+      status: "ready",
+      uid: 2,
+    };
+    upload.props("onChange")!(uploadFile, [uploadFile]);
+    await flushPromises();
+
+    const parseButton = wrapper.findAll("button")
+      .find((button) => button.text().includes("解析文件"));
+    await parseButton!.trigger("click");
+    await flushPromises();
+
+    expect(previewProductImport).toHaveBeenCalled();
+    expect(wrapper.text()).toContain("已解析 1 条物料行");
+    expect(wrapper.text()).toContain("FL-01");
+
+    const confirmButton = wrapper.findAll("button")
+      .find((button) => button.text().includes("确认导入"));
+    await confirmButton!.trigger("click");
+    await flushPromises();
+
+    expect(importProducts).toHaveBeenCalledWith([
+      {
+        row_no: 2,
+        name: "实木复合地板",
+        model: null,
+        brand_name: "圣象",
+        sku_name: "实木复合地板",
+        spec: "1200x190x15mm",
+        unit: "piece",
+        usage: "客厅",
+        remark: null,
+        is_delivery_standard: true,
+        is_centralized: false,
+        temp_image_key: "tenants/t1/materials/temp_imports/b1/img1.png",
+      },
+    ]);
   });
 
   it("downloads product import template from the import dialog", async () => {

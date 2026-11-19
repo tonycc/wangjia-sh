@@ -76,6 +76,9 @@ interface ImportRowState {
   usage: string | null;
   brand_name: string | null;
   spec: string | null;
+  image_filename?: string | null;
+  image_preview_url?: string | null;
+  temp_image_key?: string | null;
   is_delivery_standard: boolean | null;
   is_centralized: boolean | null;
   remark: string | null;
@@ -428,7 +431,7 @@ async function handleDownloadTemplate() {
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "产品导入模版.xlsx";
+    link.download = "产品导入模版.zip";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -462,7 +465,7 @@ function onImportFileChange(uploadFile: UploadFile) {
 
 async function parseImportFile() {
   if (!importFile.value) {
-    importError.value = "请先选择要导入的 Excel 文件";
+    importError.value = "请先选择要导入的 Excel 或 ZIP 压缩包";
     return;
   }
   importParsing.value = true;
@@ -478,6 +481,9 @@ async function parseImportFile() {
       usage: row.usage ?? null,
       brand_name: row.brand_name ?? null,
       spec: row.spec ?? null,
+      image_filename: row.image_filename ?? null,
+      image_preview_url: row.image_preview_url ?? null,
+      temp_image_key: row.temp_image_key ?? null,
       is_delivery_standard: row.is_delivery_standard ?? null,
       is_centralized: row.is_centralized ?? null,
       remark: row.remark ?? null,
@@ -524,6 +530,7 @@ async function submitImport() {
     remark: row.remark || null,
     is_delivery_standard: row.is_delivery_standard ?? null,
     is_centralized: row.is_centralized ?? null,
+    temp_image_key: row.temp_image_key || null,
   }));
   importSubmitting.value = true;
   try {
@@ -996,17 +1003,17 @@ onMounted(async () => {
           drag
           :auto-upload="false"
           :show-file-list="false"
-          accept=".xls,.xlsx"
+          accept=".xls,.xlsx,.zip"
           :on-change="onImportFileChange"
         >
           <div class="import-dropzone">
             <p v-if="importFileName" class="import-file-name">{{ importFileName }}</p>
-            <p v-else>拖拽 Excel 文件到此处，或点击选择文件</p>
-            <p class="muted">支持 .xls / .xlsx，与「交标物料清单」格式一致</p>
+            <p v-else>拖拽压缩包或 Excel 文件到此处，或点击选择文件</p>
+            <p class="muted">支持 .zip（含表格及 images/ 目录）或纯 .xls / .xlsx 表格</p>
           </div>
         </el-upload>
         <div class="import-template-bar">
-          <span class="import-template-tip">填写前建议先下载标准模版，按列规范整理物料数据：</span>
+          <span class="import-template-tip">填写前建议先下载标准模版，按列与图片目录规范整理：</span>
           <el-button
             type="primary"
             link
@@ -1014,12 +1021,12 @@ onMounted(async () => {
             :loading="downloadingTemplate"
             @click="handleDownloadTemplate"
           >
-            下载产品导入模版 (.xlsx)
+            下载产品导入模版 (.zip)
           </el-button>
         </div>
         <p class="muted import-hint">
-          模板列：编号、名称、型号、规格、品牌/供应商、使用部位、是否交付标准、是否集采、备注；
-          「石材（ST）」这类分组行用于标注物料所在分组，不会导入。导入后产品类目为空，请在列表中批量维护。
+          模板列：编号、名称、型号、规格、品牌/供应商、使用部位、产品图片、是否交付标准、是否集采、备注；
+          支持在 images/ 目录下放置主图并自动匹配。导入后产品类目为空，请在列表中批量维护。
         </p>
       </div>
 
@@ -1042,6 +1049,19 @@ onMounted(async () => {
           row-key="row_no"
         >
           <el-table-column prop="row_no" label="行号" width="64" />
+          <el-table-column label="图片" width="70" align="center">
+            <template #default="{ row }">
+              <el-image
+                v-if="row.image_preview_url"
+                :src="row.image_preview_url"
+                :preview-src-list="[row.image_preview_url]"
+                preview-teleported
+                fit="cover"
+                class="import-preview-thumb"
+              />
+              <span v-else class="muted">—</span>
+            </template>
+          </el-table-column>
           <el-table-column label="编号" width="90">
             <template #default="{ row }">{{ row.source_code || "—" }}</template>
           </el-table-column>
@@ -1370,6 +1390,14 @@ onMounted(async () => {
 
 .import-table {
   margin-top: 4px;
+}
+
+.import-preview-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--border-radius-sm);
+  display: block;
+  margin: 0 auto;
 }
 
 .import-error-text {

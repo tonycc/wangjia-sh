@@ -28,6 +28,42 @@ class ProductImageStorage:
     def prefix(tenant_id: str, product_id: str) -> str:
         return f"tenants/{tenant_id}/materials/products/{product_id}/images/"
 
+    @staticmethod
+    def temp_prefix(tenant_id: str, batch_id: str) -> str:
+        return f"tenants/{tenant_id}/materials/temp_imports/{batch_id}/"
+
+    def save_temp_image(self, tenant_id: str, batch_id: str, png: bytes) -> tuple[str, str]:
+        """批量导入预览时暂存图片，返回临时 key 与预览签名 URL。"""
+        key = normalize_storage_path(f"{self.temp_prefix(tenant_id, batch_id)}{uuid4()}.png")
+        try:
+            self.storage.put_bytes(key, "image/png", png, public_read=False)
+            url = self.storage.signed_url(key, 3600)
+        except Exception as error:
+            raise ProductImageStorageError("临时产品图片保存失败，请稍后重试") from error
+        return key, url
+
+    def commit_temp_image(self, tenant_id: str, product_id: str, temp_key: str) -> str:
+        """确认导入时，将临时图片提升为产品正式主图并返回正式 key。"""
+        expected_prefix = f"tenants/{tenant_id}/materials/temp_imports/"
+        if not temp_key.startswith(expected_prefix) or normalize_storage_path(temp_key) != temp_key:
+            raise ValueError("非法或越权的临时图片路径")
+        final_key = normalize_storage_path(f"{self.prefix(tenant_id, product_id)}{uuid4()}.png")
+        try:
+            copied = False
+            if hasattr(self.storage, "copy_object"):
+                try:
+                    self.storage.copy_object(temp_key, final_key, "image/png")
+                    copied = True
+                except Exception:
+                    copied = False
+            if not copied:
+                download = self.storage.open_object(temp_key)
+                png = download.body.read() if hasattr(download.body, "read") else download.body
+                self.storage.put_bytes(final_key, "image/png", png, public_read=False)
+        except Exception as error:
+            raise ProductImageStorageError("产品图片保存失败，请稍后重试") from error
+        return final_key
+
     def save(self, tenant_id: str, product_id: str, png: bytes) -> tuple[str, str]:
         key = normalize_storage_path(f"{self.prefix(tenant_id, product_id)}{uuid4()}.png")
         try:

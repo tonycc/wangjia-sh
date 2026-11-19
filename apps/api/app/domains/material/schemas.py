@@ -228,6 +228,9 @@ class ProductImportRow(BaseModel):
     is_delivery_standard: bool | None = None
     is_centralized: bool | None = None
     remark: str | None = None
+    image_filename: str | None = None
+    image_preview_url: str | None = None
+    temp_image_key: str | None = None
     error: str | None = None
 
 
@@ -260,6 +263,7 @@ class ProductImportItem(BaseModel):
     remark: str | None = None
     is_delivery_standard: bool | None = None
     is_centralized: bool | None = None
+    temp_image_key: str | None = None
 
 
 class ProductImportRequest(BaseModel):

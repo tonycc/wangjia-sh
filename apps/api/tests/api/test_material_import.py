@@ -5,6 +5,7 @@ Covers:
 - 确认导入:行级隔离、二级类目校验、品牌按名查找/创建、初始 SKU、描述合成
 """
 
+import zipfile
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
@@ -12,6 +13,7 @@ import openpyxl
 import pytest
 import xlwt
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -499,22 +501,22 @@ class TestProductImportTemplate:
     def test_download_template_endpoint(self, client: TestClient):
         response = client.get("/api/v1/supply/materials/products/import/template")
         assert response.status_code == 200
-        assert (
-            response.headers["content-type"]
-            == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        )
+        assert response.headers["content-type"] == "application/zip"
         assert "attachment" in response.headers["content-disposition"]
         assert len(response.content) > 0
 
         from app.domains.material.product_import import parse_product_import
 
-        parsed = parse_product_import("产品导入模版.xlsx", response.content)
+        parsed = parse_product_import("产品导入模版.zip", response.content)
         assert parsed["total"] >= 4
         assert len(parsed["rows"]) >= 4
         assert all(r["error"] is None for r in parsed["rows"])
         sections = {r["section"] for r in parsed["rows"]}
         assert "石材（ST）" in sections
         assert "洁具五金（JJ）" in sections
+        # 验证模版中带有的示例图片解析结果
+        rows_with_img = [r for r in parsed["rows"] if r.get("image_filename")]
+        assert len(rows_with_img) >= 2
 
     def test_header_fuzzy_matching(self):
         from app.domains.material.product_import import parse_product_import
@@ -532,4 +534,110 @@ class TestProductImportTemplate:
         assert parsed["rows"][0]["name"] == "瓷砖1"
         assert parsed["rows"][0]["model"] == "CDT18205AS-M"
         assert parsed["rows"][0]["brand_name"] == "马可波罗"
+
+
+class TestProductZipImport:
+    @staticmethod
+    def _create_sample_png() -> bytes:
+        img = Image.new("RGB", (64, 64), (100, 150, 200))
+        buf = BytesIO()
+        img.save(buf, format="PNG")
+        return buf.getvalue()
+
+    def test_zip_import_preview_and_commit(self, client: TestClient):
+        # 1. 构造测试 Excel
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append(["编号", "名称", "规格", "品牌", "使用部位", "产品图片"])
+        ws.append(["P01", "精装木地板", "1200x200mm", "大自然", "卧室地面", "images/floor.png"])
+        ws.append(["P02", "嵌入式筒灯", "开孔75mm", "雷士", "吊顶", ""])  # 无图片列，按编号匹配
+        ws.append(["P03", "全铜花洒", "三出水", "摩恩", "淋浴区", ""])  # 按名称匹配
+        excel_buf = BytesIO()
+        wb.save(excel_buf)
+
+        # 2. 构造测试图片
+        img = Image.new("RGB", (50, 50), (220, 220, 220))
+        img_buf = BytesIO()
+        img.save(img_buf, format="PNG")
+        png_data = img_buf.getvalue()
+
+        # 3. 打包成 ZIP
+        zip_buf = BytesIO()
+        with zipfile.ZipFile(zip_buf, "w") as zf:
+            zf.writestr("物料清单.xlsx", excel_buf.getvalue())
+            zf.writestr("images/floor.png", png_data)
+            zf.writestr("images/P02.png", png_data)
+            zf.writestr("images/全铜花洒.png", png_data)
+
+        # 4. 测试预览接口
+        response = client.post(
+            "/api/v1/supply/materials/products/import/preview",
+            files={"file": ("import.zip", zip_buf.getvalue(), "application/zip")},
+        )
+        assert response.status_code == 200, response.text
+        preview_data = response.json()
+        assert preview_data["total"] == 3
+        rows = preview_data["rows"]
+        assert rows[0]["image_filename"] == "floor.png"
+        assert rows[0]["temp_image_key"] is not None
+        assert rows[0]["image_preview_url"] is not None
+        assert rows[1]["image_filename"] == "P02.png"
+        assert rows[1]["temp_image_key"] is not None
+        assert rows[2]["image_filename"] == "全铜花洒.png"
+        assert rows[2]["temp_image_key"] is not None
+
+        # 5. 测试确认导入
+        import_payload = {
+            "items": [
+                {
+                    "row_no": r["row_no"],
+                    "name": r["name"],
+                    "model": r["model"],
+                    "brand_name": r["brand_name"],
+                    "spec": r["spec"],
+                    "usage": r["usage"],
+                    "unit": "件",
+                    "temp_image_key": r["temp_image_key"],
+                }
+                for r in rows
+            ]
+        }
+        res_import = client.post(
+            "/api/v1/supply/materials/products/import",
+            json=import_payload,
+        )
+        assert res_import.status_code == 200, res_import.text
+        import_result = res_import.json()
+        assert import_result["created"] == 3
+        assert import_result["failed"] == 0
+
+        # 6. 查询生成的材料详情，验证主图已成功提升并生成签名 URL
+        for res_row in import_result["results"]:
+            pid = res_row["product_id"]
+            get_res = client.get(f"/api/v1/supply/materials/products/{pid}")
+            assert get_res.status_code == 200
+            prod_data = get_res.json()
+            assert prod_data["image_url"] is not None
+            assert f"materials/products/{pid}/images/" in prod_data["image_url"]
+            assert prod_data["image_url"].endswith(".png") or ".png?" in prod_data["image_url"]
+
+    def test_zip_slip_rejection(self, client: TestClient):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append(["编号", "名称"])
+        ws.append(["P01", "测试物料"])
+        excel_buf = BytesIO()
+        wb.save(excel_buf)
+
+        zip_buf = BytesIO()
+        with zipfile.ZipFile(zip_buf, "w") as zf:
+            zf.writestr("物料清单.xlsx", excel_buf.getvalue())
+            zf.writestr("../../../etc/passwd.png", b"fake image")
+
+        response = client.post(
+            "/api/v1/supply/materials/products/import/preview",
+            files={"file": ("slip.zip", zip_buf.getvalue(), "application/zip")},
+        )
+        assert response.status_code == 422
+        assert "非法路径" in response.json()["detail"]["message"]
 

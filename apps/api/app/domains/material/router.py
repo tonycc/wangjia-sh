@@ -1,5 +1,6 @@
 from typing import Annotated
 from urllib.parse import quote
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
@@ -28,12 +29,13 @@ from app.domains.material.errors import (
 from app.domains.material.image_normalization import (
     MAX_PRODUCT_IMAGE_BYTES,
     ProductImageValidationError,
+    normalize_product_image,
 )
-from app.domains.material.image_storage import ProductImageStorageError
+from app.domains.material.image_storage import ProductImageStorage, ProductImageStorageError
 from app.domains.material.product_import import (
     MAX_IMPORT_FILE_BYTES,
     ImportParseError,
-    generate_product_import_template,
+    generate_product_import_template_zip,
     parse_product_import,
 )
 from app.domains.material.schemas import (
@@ -727,6 +729,17 @@ def create_product(
         ) from error
 
 
+def _guess_image_mime(filename: str) -> str | None:
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext == "png":
+        return "image/png"
+    if ext in ("jpg", "jpeg"):
+        return "image/jpeg"
+    if ext == "webp":
+        return "image/webp"
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Product import (p1-ext-01).  The literal paths must be registered BEFORE
 # /api/v1/supply/materials/products/{product_id} so they are not captured as
@@ -741,14 +754,14 @@ def download_product_import_template(
     subject: Annotated[CurrentSubject, Depends(_PRODUCT_READ)],
     _module: Annotated[None, Depends(require_module("material"))],
 ) -> Response:
-    content = generate_product_import_template()
-    quoted_filename = quote("产品导入模版.xlsx")
+    content = generate_product_import_template_zip()
+    quoted_filename = quote("产品导入模版.zip")
     disposition = (
-        f'attachment; filename="template.xlsx"; filename*=UTF-8\'\'{quoted_filename}'
+        f'attachment; filename="template.zip"; filename*=UTF-8\'\'{quoted_filename}'
     )
     return Response(
         content=content,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        media_type="application/zip",
         headers={
             "Content-Disposition": disposition,
             "Cache-Control": "no-cache",
@@ -783,6 +796,25 @@ async def preview_product_import(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": "IMPORT_PARSE_FAILED", "message": str(error)},
         ) from error
+
+    image_storage = ProductImageStorage()
+    batch_id = str(uuid4())
+    for row in parsed["rows"]:
+        raw_bytes = row.pop("_raw_image_bytes", None)
+        if raw_bytes:
+            filename = row.get("image_filename") or "image.png"
+            mime = _guess_image_mime(filename)
+            try:
+                png_bytes, _, _ = normalize_product_image(raw_bytes, mime)
+                temp_key, preview_url = image_storage.save_temp_image(
+                    subject.tenant_id, batch_id, png_bytes
+                )
+                row["temp_image_key"] = temp_key
+                row["image_preview_url"] = preview_url
+            except Exception as error:
+                msg = f"图片处理失败：{error}"
+                row["error"] = f"{row['error']}；{msg}" if row.get("error") else msg
+
     return ProductImportPreviewResponse(**parsed)
 
 

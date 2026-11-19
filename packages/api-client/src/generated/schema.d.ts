@@ -5687,6 +5687,8 @@ export interface components {
             is_delivery_standard?: boolean | null;
             /** Is Centralized */
             is_centralized?: boolean | null;
+            /** Temp Image Key */
+            temp_image_key?: string | null;
         };
         /** ProductImportPreviewResponse */
         ProductImportPreviewResponse: {
@@ -5744,6 +5746,12 @@ export interface components {
             is_centralized?: boolean | null;
             /** Remark */
             remark?: string | null;
+            /** Image Filename */
+            image_filename?: string | null;
+            /** Image Preview Url */
+            image_preview_url?: string | null;
+            /** Temp Image Key */
+            temp_image_key?: string | null;
             /** Error */
             error?: string | null;
         };

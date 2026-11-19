@@ -8,15 +8,23 @@
 """
 
 import re
+import zipfile
 from io import BytesIO
+from pathlib import PurePosixPath
 
 import openpyxl
 import xlrd
 
 # 交付清单常嵌入样板图片,原始文件可能达到数十 MB
 MAX_IMPORT_FILE_BYTES = 80 * 1024 * 1024
+# ZIP 包解压后最大允许解压字节数与文件数，防止 Zip Bomb 攻击
+MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+MAX_UNCOMPRESSED_FILES = 2000
 # 单次确认导入的物料行上限,避免请求体过大且便于定位错误行
 MAX_IMPORT_ITEMS = 1000
+
+# 支持的产品图片扩展名
+_SUPPORTED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
 # 类目分组行形如「石材（ST）」:短名称 + 括号内字母/数字代码
 _SECTION_PATTERN = re.compile(r"^(.{1,30}?)[（(]([A-Za-z0-9]{1,8})[)）]\s*$")
@@ -46,15 +54,25 @@ def _cell_text(value) -> str:
 
 def _detect_format(file_name: str, content: bytes) -> str:
     if content.startswith(b"PK\x03\x04"):
-        return "xlsx"
+        try:
+            with zipfile.ZipFile(BytesIO(content)) as zf:
+                names = set(zf.namelist())
+                if "[Content_Types].xml" in names:
+                    return "xlsx"
+                return "zip"
+        except Exception:
+            pass
+        return "zip"
     if content.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
         return "xls"
     lowered = file_name.lower()
+    if lowered.endswith(".zip"):
+        return "zip"
     if lowered.endswith(".xlsx") or lowered.endswith(".xlsm"):
         return "xlsx"
     if lowered.endswith(".xls"):
         return "xls"
-    raise ImportParseError("仅支持 .xls / .xlsx 格式的 Excel 文件")
+    raise ImportParseError("仅支持 .zip / .xlsx / .xls 格式的文件")
 
 
 def _iter_xls_sheets(content: bytes) -> list[tuple[str, list[list[str]]]]:
@@ -111,6 +129,135 @@ def _find_column(
     return None
 
 
+def _unpack_zip_import(
+    content: bytes,
+) -> tuple[str, bytes, dict[str, tuple[str, bytes]]]:
+    """安全解压 ZIP 包，返回 (excel_filename, excel_bytes, images_map)。
+
+    images_map 建立了多重维度的 key 映射，方便按路径、文件名、无后缀 stem、去特殊字符编号匹配。
+    严格防御 Zip Slip 路径穿越与 Zip Bomb 空间耗尽。
+    """
+    try:
+        zf = zipfile.ZipFile(BytesIO(content))
+    except Exception as error:
+        raise ImportParseError(f"无法解压 ZIP 文件：{error}") from error
+
+    excel_file: tuple[str, bytes] | None = None
+    images_raw: list[tuple[str, bytes]] = []
+    total_uncompressed = 0
+
+    with zf:
+        infolist = zf.infolist()
+        if len(infolist) > MAX_UNCOMPRESSED_FILES:
+            raise ImportParseError(f"ZIP 包内文件过多（超过 {MAX_UNCOMPRESSED_FILES} 个）")
+
+        for info in infolist:
+            if info.is_dir():
+                continue
+
+            raw_path = info.filename.replace("\\", "/")
+            posix_path = PurePosixPath(raw_path)
+
+            # Zip Slip 防御：拒绝绝对路径与包含 '..' 的路径
+            if posix_path.is_absolute() or ".." in posix_path.parts:
+                raise ImportParseError(f"ZIP 包包含非法路径：{info.filename}")
+
+            # 忽略系统文件与隐藏文件（如 MacOS 的 __MACOSX、.DS_Store 等）
+            if any(part == "__MACOSX" or part.startswith(".") for part in posix_path.parts):
+                continue
+
+            total_uncompressed += info.file_size
+            if total_uncompressed > MAX_UNCOMPRESSED_BYTES:
+                raise ImportParseError("ZIP 包解压后总大小超过 200MB 限制")
+
+            data = zf.read(info)
+            suffix = posix_path.suffix.lower()
+
+            if suffix in (".xlsx", ".xls"):
+                if excel_file is None:
+                    excel_file = (posix_path.name, data)
+                else:
+                    curr_name = excel_file[0]
+                    # 优先选择名称中含有「清单」「物料」「产品」的工作簿
+                    keyword_match = any(
+                        kw in posix_path.name for kw in ("清单", "物料", "产品")
+                    )
+                    curr_keyword_match = any(
+                        kw in curr_name for kw in ("清单", "物料", "产品")
+                    )
+                    if keyword_match and not curr_keyword_match:
+                        excel_file = (posix_path.name, data)
+            elif suffix in _SUPPORTED_IMAGE_EXTS:
+                images_raw.append((posix_path.as_posix(), data))
+
+    if not excel_file:
+        raise ImportParseError("ZIP 压缩包内未找到 .xlsx 或 .xls 格式的物料清单文件")
+
+    # 构建多维度图片索引
+    images_map: dict[str, tuple[str, bytes]] = {}
+    for path_str, data in images_raw:
+        p = PurePosixPath(path_str)
+        filename = p.name
+        stem = p.stem
+        entry = (filename, data)
+        # 1. 相对路径小写 (如 "images/st01.png")
+        images_map[path_str.lower()] = entry
+        # 2. 纯文件名小写 (如 "st01.png")
+        images_map[filename.lower()] = entry
+        # 3. 无扩展名小写 (如 "st01")
+        images_map[stem.lower()] = entry
+        # 4. 去除标点空格小写 (如 "st.01" -> "st01")
+        norm_key = re.sub(r"[\s\.\-_/]", "", stem).lower()
+        if norm_key:
+            images_map[norm_key] = entry
+
+    return excel_file[0], excel_file[1], images_map
+
+
+def _match_image(
+    specified_image: str,
+    code: str,
+    name: str,
+    images_map: dict[str, tuple[str, bytes]],
+) -> tuple[str, bytes] | None:
+    """双重策略匹配产品图片：优先根据 Excel 指定文件名，其次根据物料编号与产品名称。"""
+    if not images_map:
+        return None
+
+    # 1. 优先使用 Excel「产品图片」列指定的路径或名称
+    if specified_image:
+        clean = specified_image.strip().replace("\\", "/")
+        p = PurePosixPath(clean)
+        candidates = [
+            clean.lower(),
+            p.name.lower(),
+            p.stem.lower(),
+            re.sub(r"[\s\.\-_/]", "", p.stem).lower(),
+        ]
+        for c in candidates:
+            if c in images_map:
+                return images_map[c]
+
+    # 2. 尝试按物料编号匹配 (如 "ST.01" 匹配 "st01.png" 或 "ST.01.jpg")
+    if code:
+        clean_code = code.strip()
+        candidates = [
+            clean_code.lower(),
+            re.sub(r"[\s\.\-_/]", "", clean_code).lower(),
+        ]
+        for c in candidates:
+            if c and c in images_map:
+                return images_map[c]
+
+    # 3. 尝试按产品名称匹配 (如 "雅士白大理石" 匹配 "雅士白大理石.png")
+    if name:
+        clean_name = name.strip().lower()
+        if clean_name in images_map:
+            return images_map[clean_name]
+
+    return None
+
+
 def _locate_header(
     sheets: list[tuple[str, list[list[str]]]],
 ) -> tuple[str, list[list[str]], int, dict[str, int | None]]:
@@ -130,6 +277,11 @@ def _locate_header(
                 if model_index is not None
                 else _find_column(row, contains=("型号", "规格"))
             )
+            image_index = _find_column(
+                row,
+                exact=("产品图片", "图片", "图片文件名", "图片文件", "主图", "产品主图"),
+                contains=("图片",),
+            )
             columns = {
                 "code": code_index,
                 "name": name_index,
@@ -139,6 +291,7 @@ def _locate_header(
                     row, exact=("品牌/供应商", "品牌", "供应商"), contains=("品牌",)
                 ),
                 "spec": spec_index,
+                "image": image_index,
                 "delivery": _find_column(row, exact=("是否交付标准",)),
                 "centralized": _find_column(row, exact=("是否集采",)),
                 "remark": _find_column(row, exact=("备注",)),
@@ -176,15 +329,26 @@ def _clean_brand(text: str) -> str | None:
 
 
 def parse_product_import(file_name: str, content: bytes) -> dict:
-    """解析上传的清单文件,返回 preview schema 可直接使用的 dict。"""
+    """解析上传的清单文件或 ZIP 压缩包,返回 preview schema 可直接使用的 dict。"""
     if not content:
         raise ImportParseError("文件内容为空")
     if len(content) > MAX_IMPORT_FILE_BYTES:
         raise ImportParseError("文件大小超过 80MB 限制")
     file_format = _detect_format(file_name, content)
-    sheets = (
-        _iter_xlsx_sheets(content) if file_format == "xlsx" else _iter_xls_sheets(content)
-    )
+
+    images_map: dict[str, tuple[str, bytes]] = {}
+    if file_format == "zip":
+        excel_name, excel_bytes, images_map = _unpack_zip_import(content)
+        excel_format = _detect_format(excel_name, excel_bytes)
+        sheets = (
+            _iter_xlsx_sheets(excel_bytes)
+            if excel_format == "xlsx"
+            else _iter_xls_sheets(excel_bytes)
+        )
+    else:
+        sheets = (
+            _iter_xlsx_sheets(content) if file_format == "xlsx" else _iter_xls_sheets(content)
+        )
     sheet_name, rows, header_index, columns = _locate_header(sheets)
 
     items: list[dict] = []
@@ -201,10 +365,11 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
         usage = _blank_token(_cell(row, columns["usage"]))
         brand = _cell(row, columns["brand"])
         spec = _blank_token(_cell(row, columns["spec"]))
+        specified_image = _blank_token(_cell(row, columns.get("image")))
         remark = _blank_token(_cell(row, columns["remark"]))
 
         # 分组行:编号列有文本、其余物料字段为空
-        if code and not any([name, model, usage, brand, spec, remark]):
+        if code and not any([name, model, usage, brand, spec, specified_image, remark]):
             if _match_section(code):
                 section = code
             else:
@@ -218,6 +383,11 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
         error = None
         if not name:
             error = "缺少名称"
+
+        matched = _match_image(specified_image, code, name, images_map)
+        image_filename = matched[0] if matched else (specified_image or None)
+        raw_image_bytes = matched[1] if matched else None
+
         items.append(
             {
                 "row_no": row_no,
@@ -228,10 +398,12 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
                 "usage": usage or None,
                 "brand_name": _clean_brand(brand),
                 "spec": spec or None,
+                "image_filename": image_filename,
                 "is_delivery_standard": _parse_flag(_cell(row, columns["delivery"])),
                 "is_centralized": _parse_flag(_cell(row, columns["centralized"])),
                 "remark": remark or None,
                 "error": error,
+                "_raw_image_bytes": raw_image_bytes,
             }
         )
 
@@ -259,6 +431,7 @@ def generate_product_import_template() -> bytes:
         "规格",
         "品牌/供应商",
         "使用部位",
+        "产品图片",
         "是否交付标准",
         "是否集采",
         "备注",
@@ -288,7 +461,7 @@ def generate_product_import_template() -> bytes:
     ws.row_dimensions[1].height = 26
 
     sample_rows = [
-        ["石材（ST）", "", "", "", "", "", "", "", ""],
+        ["石材（ST）", "", "", "", "", "", "", "", "", ""],
         [
             "ST.01",
             "雅士白大理石",
@@ -296,6 +469,7 @@ def generate_product_import_template() -> bytes:
             "800x800mm",
             "保利石业",
             "客厅地面",
+            "images/ST01.png",
             "是",
             "是",
             "高光抛光面",
@@ -307,11 +481,12 @@ def generate_product_import_template() -> bytes:
             "100x800mm",
             "保利石业",
             "客餐厅踢脚线",
+            "images/ST02.png",
             "是",
             "否",
             "",
         ],
-        ["洁具五金（JJ）", "", "", "", "", "", "", "", ""],
+        ["洁具五金（JJ）", "", "", "", "", "", "", "", "", ""],
         [
             "JJ.01",
             "连体坐便器",
@@ -319,6 +494,7 @@ def generate_product_import_template() -> bytes:
             "坑距305mm",
             "科勒",
             "主卫/次卫",
+            "",
             "是",
             "是",
             "缓降盖板，节水静音",
@@ -330,6 +506,7 @@ def generate_product_import_template() -> bytes:
             "出水嘴100mm",
             "汉斯格雅",
             "主卫台盆",
+            "",
             "是",
             "是",
             "镀铬合金",
@@ -349,7 +526,7 @@ def generate_product_import_template() -> bytes:
                 cell.alignment = Alignment(horizontal="left", vertical="center")
             else:
                 cell.font = data_font
-                if col_idx in (1, 7, 8):
+                if col_idx in (1, 8, 9):
                     cell.alignment = Alignment(horizontal="center", vertical="center")
                 else:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
@@ -361,9 +538,10 @@ def generate_product_import_template() -> bytes:
         "D": 22,  # 规格
         "E": 18,  # 品牌/供应商
         "F": 18,  # 使用部位
-        "G": 15,  # 是否交付标准
-        "H": 12,  # 是否集采
-        "I": 24,  # 备注
+        "G": 20,  # 产品图片
+        "H": 15,  # 是否交付标准
+        "I": 12,  # 是否集采
+        "J": 24,  # 备注
     }
     for col_letter, width in col_widths.items():
         ws.column_dimensions[col_letter].width = width
@@ -371,4 +549,49 @@ def generate_product_import_template() -> bytes:
     output = BytesIO()
     wb.save(output)
     return output.getvalue()
+
+
+def _generate_sample_image(
+    bg_color: tuple[int, int, int] = (245, 245, 245),
+    border_color: tuple[int, int, int] = (200, 200, 200),
+) -> bytes:
+    """生成示范占位 PNG 图片。"""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (200, 200), bg_color)
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([0, 0, 199, 199], outline=border_color, width=2)
+    draw.line([0, 0, 199, 199], fill=border_color, width=1)
+    draw.line([0, 199, 199, 0], fill=border_color, width=1)
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def generate_product_import_template_zip() -> bytes:
+    """生成包含物料清单 Excel 和示范图片目录的标准 ZIP 包。"""
+    excel_bytes = generate_product_import_template()
+    img1 = _generate_sample_image(bg_color=(245, 245, 245), border_color=(200, 200, 200))
+    img2 = _generate_sample_image(bg_color=(235, 240, 245), border_color=(180, 190, 205))
+
+    readme_text = (
+        "产品导入压缩包使用说明：\r\n\r\n"
+        "1. 物料清单.xlsx 为基础信息表，请勿修改表头名称；\r\n"
+        "2. images/ 目录用于存放产品主图，支持 .png / .jpg / .jpeg / .webp 格式；\r\n"
+        "3. 图片关联规则（满足其一即可）：\r\n"
+        "   - 在 Excel「产品图片」列填写图片相对路径或文件名"
+        "（如 images/ST01.png 或 ST01.png）；\r\n"
+        "   - 直接将图片命名为物料编号（如 ST.01.png）；\r\n"
+        "   - 将图片命名为产品名称（如 雅士白大理石.png）；\r\n"
+        "4. 将编辑好的物料清单和 images 文件夹打包为 .zip 压缩包上传即可。\r\n"
+    )
+
+    zip_buf = BytesIO()
+    with zipfile.ZipFile(zip_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("物料清单.xlsx", excel_bytes)
+        zf.writestr("images/ST01.png", img1)
+        zf.writestr("images/ST02.png", img2)
+        zf.writestr("使用说明.txt", readme_text.encode("utf-8"))
+
+    return zip_buf.getvalue()
 
