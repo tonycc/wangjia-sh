@@ -493,3 +493,43 @@ class TestBatchCategory:
         assert by_id[good_id]["status"] == "updated"
         assert by_id["missing-product"]["status"] == "failed"
         assert "not found" in by_id["missing-product"]["error"].lower()
+
+
+class TestProductImportTemplate:
+    def test_download_template_endpoint(self, client: TestClient):
+        response = client.get("/api/v1/supply/materials/products/import/template")
+        assert response.status_code == 200
+        assert (
+            response.headers["content-type"]
+            == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        assert "attachment" in response.headers["content-disposition"]
+        assert len(response.content) > 0
+
+        from app.domains.material.product_import import parse_product_import
+
+        parsed = parse_product_import("产品导入模版.xlsx", response.content)
+        assert parsed["total"] >= 4
+        assert len(parsed["rows"]) >= 4
+        assert all(r["error"] is None for r in parsed["rows"])
+        sections = {r["section"] for r in parsed["rows"]}
+        assert "石材（ST）" in sections
+        assert "洁具五金（JJ）" in sections
+
+    def test_header_fuzzy_matching(self):
+        from app.domains.material.product_import import parse_product_import
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append(["产品编号（系列）", "产品名称", "型号", "规格", "品牌"])
+        ws.append(["CT-01", "瓷砖1", "CDT18205AS-M", "900x1800", "马可波罗"])
+        buf = BytesIO()
+        wb.save(buf)
+
+        parsed = parse_product_import("test.xlsx", buf.getvalue())
+        assert parsed["total"] == 1
+        assert parsed["rows"][0]["source_code"] == "CT-01"
+        assert parsed["rows"][0]["name"] == "瓷砖1"
+        assert parsed["rows"][0]["model"] == "CDT18205AS-M"
+        assert parsed["rows"][0]["brand_name"] == "马可波罗"
+

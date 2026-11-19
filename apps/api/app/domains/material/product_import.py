@@ -116,8 +116,12 @@ def _locate_header(
 ) -> tuple[str, list[list[str]], int, dict[str, int | None]]:
     for sheet_name, rows in sheets:
         for row_index, row in enumerate(rows[:_HEADER_SCAN_ROWS]):
-            code_index = _find_column(row, exact=("编号",))
-            name_index = _find_column(row, exact=("名称",))
+            code_index = _find_column(
+                row, exact=("编号", "产品编号", "产品编号（系列）", "产品编号(系列)", "物料编号")
+            )
+            name_index = _find_column(
+                row, exact=("名称", "产品名称", "物料名称")
+            )
             if code_index is None or name_index is None:
                 continue
             model_index = _find_column(row, exact=("型号", "产品型号"))
@@ -131,7 +135,9 @@ def _locate_header(
                 "name": name_index,
                 "model": model_index,
                 "usage": _find_column(row, exact=("使用部位",)),
-                "brand": _find_column(row, exact=("品牌/供应商", "品牌"), contains=("品牌",)),
+                "brand": _find_column(
+                    row, exact=("品牌/供应商", "品牌", "供应商"), contains=("品牌",)
+                ),
                 "spec": spec_index,
                 "delivery": _find_column(row, exact=("是否交付标准",)),
                 "centralized": _find_column(row, exact=("是否集采",)),
@@ -238,3 +244,131 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
         "skipped": skipped,
         "total": len(items),
     }
+
+
+def generate_product_import_template() -> bytes:
+    """生成标准产品导入 Excel 模板文件。"""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "物料清单"
+
+    headers = [
+        "编号",
+        "名称",
+        "型号",
+        "规格",
+        "品牌/供应商",
+        "使用部位",
+        "是否交付标准",
+        "是否集采",
+        "备注",
+    ]
+    ws.append(headers)
+
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    header_fill = PatternFill(start_color="F2F4F7", end_color="F2F4F7", fill_type="solid")
+    header_font = Font(name="Microsoft YaHei", size=11, bold=True, color="1F2937")
+    section_fill = PatternFill(start_color="F9FAFB", end_color="F9FAFB", fill_type="solid")
+    section_font = Font(name="Microsoft YaHei", size=10, bold=True, color="374151")
+    data_font = Font(name="Microsoft YaHei", size=10, color="111827")
+    thin_border = Border(
+        left=Side(style="thin", color="E5E7EB"),
+        right=Side(style="thin", color="E5E7EB"),
+        top=Side(style="thin", color="E5E7EB"),
+        bottom=Side(style="thin", color="E5E7EB"),
+    )
+
+    for col_num in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_num)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = thin_border
+    ws.row_dimensions[1].height = 26
+
+    sample_rows = [
+        ["石材（ST）", "", "", "", "", "", "", "", ""],
+        [
+            "ST.01",
+            "雅士白大理石",
+            "YSB-800",
+            "800x800mm",
+            "保利石业",
+            "客厅地面",
+            "是",
+            "是",
+            "高光抛光面",
+        ],
+        [
+            "ST.02",
+            "爵士白踢脚线",
+            "JSB-100",
+            "100x800mm",
+            "保利石业",
+            "客餐厅踢脚线",
+            "是",
+            "否",
+            "",
+        ],
+        ["洁具五金（JJ）", "", "", "", "", "", "", "", ""],
+        [
+            "JJ.01",
+            "连体坐便器",
+            "CW886B",
+            "坑距305mm",
+            "科勒",
+            "主卫/次卫",
+            "是",
+            "是",
+            "缓降盖板，节水静音",
+        ],
+        [
+            "JJ.02",
+            "面盆单孔龙头",
+            "71120000",
+            "出水嘴100mm",
+            "汉斯格雅",
+            "主卫台盆",
+            "是",
+            "是",
+            "镀铬合金",
+        ],
+    ]
+
+    for row_idx, row_data in enumerate(sample_rows, start=2):
+        is_section = bool(_SECTION_PATTERN.match(row_data[0])) and not any(row_data[1:])
+        ws.append(row_data)
+        ws.row_dimensions[row_idx].height = 22
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=row_idx, column=col_idx)
+            cell.border = thin_border
+            if is_section:
+                cell.fill = section_fill
+                cell.font = section_font
+                cell.alignment = Alignment(horizontal="left", vertical="center")
+            else:
+                cell.font = data_font
+                if col_idx in (1, 7, 8):
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+                else:
+                    cell.alignment = Alignment(horizontal="left", vertical="center")
+
+    col_widths = {
+        "A": 16,  # 编号
+        "B": 24,  # 名称
+        "C": 18,  # 型号
+        "D": 22,  # 规格
+        "E": 18,  # 品牌/供应商
+        "F": 18,  # 使用部位
+        "G": 15,  # 是否交付标准
+        "H": 12,  # 是否集采
+        "I": 24,  # 备注
+    }
+    for col_letter, width in col_widths.items():
+        ws.column_dimensions[col_letter].width = width
+
+    output = BytesIO()
+    wb.save(output)
+    return output.getvalue()
+

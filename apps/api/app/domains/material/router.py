@@ -1,6 +1,7 @@
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db_session
@@ -32,6 +33,7 @@ from app.domains.material.image_storage import ProductImageStorageError
 from app.domains.material.product_import import (
     MAX_IMPORT_FILE_BYTES,
     ImportParseError,
+    generate_product_import_template,
     parse_product_import,
 )
 from app.domains.material.schemas import (
@@ -730,6 +732,30 @@ def create_product(
 # /api/v1/supply/materials/products/{product_id} so they are not captured as
 # a product id.
 # ---------------------------------------------------------------------------
+@router.get(
+    "/api/v1/supply/materials/products/import/template",
+    summary="下载产品导入模版",
+    response_class=Response,
+)
+def download_product_import_template(
+    subject: Annotated[CurrentSubject, Depends(_PRODUCT_READ)],
+    _module: Annotated[None, Depends(require_module("material"))],
+) -> Response:
+    content = generate_product_import_template()
+    quoted_filename = quote("产品导入模版.xlsx")
+    disposition = (
+        f'attachment; filename="template.xlsx"; filename*=UTF-8\'\'{quoted_filename}'
+    )
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": disposition,
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
 @router.post(
     "/api/v1/supply/materials/products/import/preview",
     response_model=ProductImportPreviewResponse,

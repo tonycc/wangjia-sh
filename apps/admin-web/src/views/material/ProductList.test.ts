@@ -13,6 +13,7 @@ const updateProduct = vi.hoisted(() => vi.fn());
 const listSkus = vi.hoisted(() => vi.fn());
 const deleteProduct = vi.hoisted(() => vi.fn());
 const previewProductImport = vi.hoisted(() => vi.fn());
+const downloadProductImportTemplate = vi.hoisted(() => vi.fn());
 const importProducts = vi.hoisted(() => vi.fn());
 const batchUpdateCategory = vi.hoisted(() => vi.fn());
 vi.mock("vue-router", () => ({
@@ -72,6 +73,7 @@ vi.mock("../../material/materialRepository", () => ({
     updateProduct,
     listSkus,
     deleteProduct,
+    downloadTemplate: downloadProductImportTemplate,
     previewProductImport,
     importProducts,
     batchUpdateCategory,
@@ -88,6 +90,7 @@ describe("ProductList", () => {
     updateProduct.mockReset();
     listSkus.mockReset();
     deleteProduct.mockReset();
+    downloadProductImportTemplate.mockReset();
     previewProductImport.mockReset();
     importProducts.mockReset();
     batchUpdateCategory.mockReset();
@@ -669,6 +672,48 @@ describe("ProductList", () => {
       },
     ]);
     expect(wrapper.text()).toContain("导入完成：成功 1 条，失败 0 条");
+  });
+
+  it("downloads product import template from the import dialog", async () => {
+    const fakeBlob = new Blob(["test-xlsx"], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    downloadProductImportTemplate.mockResolvedValue(fakeBlob);
+
+    const createObjectURL = vi.fn(() => "blob:mock-url");
+    const revokeObjectURL = vi.fn();
+    window.URL.createObjectURL = createObjectURL;
+    window.URL.revokeObjectURL = revokeObjectURL;
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    try {
+      const wrapper = mount(ProductList, {
+        global: { plugins: [ElementPlus] },
+      });
+      await flushPromises();
+
+      // 打开导入弹窗
+      const importButton = wrapper.findAll("button").find((b) => b.text().includes("导入产品"));
+      expect(importButton).toBeDefined();
+      await importButton!.trigger("click");
+      await flushPromises();
+
+      // 找到下载模版按钮
+      const downloadButton = wrapper
+        .findAll("button")
+        .find((b) => b.text().includes("下载产品导入模版"));
+      expect(downloadButton).toBeDefined();
+
+      await downloadButton!.trigger("click");
+      await flushPromises();
+
+      expect(downloadProductImportTemplate).toHaveBeenCalled();
+      expect(createObjectURL).toHaveBeenCalledWith(fakeBlob);
+      expect(clickSpy).toHaveBeenCalled();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
+    } finally {
+      clickSpy.mockRestore();
+    }
   });
 
   it("batch-assigns a second-level category to selected products", async () => {

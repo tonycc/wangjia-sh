@@ -2,8 +2,8 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useRoute, useRouter } from "vue-router";
-import type { UploadFile } from "element-plus";
-import { Picture } from "@element-plus/icons-vue";
+import { ElMessage, type UploadFile } from "element-plus";
+import { Download, Picture } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
 import type {
   CategoryItem,
@@ -93,6 +93,7 @@ const importError = ref("");
 const importRows = ref<ImportRowState[]>([]);
 const importSkipped = ref<ProductImportSkippedRow[]>([]);
 const importResult = ref<ProductImportResponse | null>(null);
+const downloadingTemplate = ref(false);
 
 // ---- 批量设置类目 ----
 const productSelection = ref<ProductItem[]>([]);
@@ -420,6 +421,26 @@ function skuStatusLabel(status: string) {
 }
 
 // ---- 产品导入 ----
+async function handleDownloadTemplate() {
+  downloadingTemplate.value = true;
+  try {
+    const blob = await store.downloadImportTemplate();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "产品导入模版.xlsx";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+    ElMessage.success("模版下载成功");
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err) || "下载模版失败");
+  } finally {
+    downloadingTemplate.value = false;
+  }
+}
+
 function openImport() {
   importDialogVisible.value = true;
   importStep.value = "upload";
@@ -984,8 +1005,20 @@ onMounted(async () => {
             <p class="muted">支持 .xls / .xlsx，与「交标物料清单」格式一致</p>
           </div>
         </el-upload>
+        <div class="import-template-bar">
+          <span class="import-template-tip">填写前建议先下载标准模版，按列规范整理物料数据：</span>
+          <el-button
+            type="primary"
+            link
+            :icon="Download"
+            :loading="downloadingTemplate"
+            @click="handleDownloadTemplate"
+          >
+            下载产品导入模版 (.xlsx)
+          </el-button>
+        </div>
         <p class="muted import-hint">
-          模板列：编号、使用部位、名称、品牌/供应商、型号（规格）及颜色、是否交付标准、是否集采、备注；
+          模板列：编号、名称、型号、规格、品牌/供应商、使用部位、是否交付标准、是否集采、备注；
           「石材（ST）」这类分组行用于标注物料所在分组，不会导入。导入后产品类目为空，请在列表中批量维护。
         </p>
       </div>
@@ -1081,33 +1114,49 @@ onMounted(async () => {
       </template>
 
       <template #footer>
-        <el-button v-if="importStep !== 'result'" @click="importDialogVisible = false">
-          取消
-        </el-button>
-        <el-button
-          v-if="importStep === 'upload'"
-          type="primary"
-          :loading="importParsing"
-          :disabled="!importFile"
-          @click="parseImportFile"
-        >
-          解析文件
-        </el-button>
-        <el-button v-if="importStep === 'preview'" @click="importStep = 'upload'">
-          上一步
-        </el-button>
-        <el-button
-          v-if="importStep === 'preview'"
-          type="primary"
-          :loading="importSubmitting"
-          :disabled="!importRows.length || importReadyCount === 0"
-          @click="submitImport"
-        >
-          确认导入（{{ importReadyCount }}）
-        </el-button>
-        <el-button v-if="importStep === 'result'" type="primary" @click="importDialogVisible = false">
-          完成
-        </el-button>
+        <div class="import-dialog-footer">
+          <div class="footer-left">
+            <el-button
+              v-if="importStep === 'upload'"
+              type="primary"
+              link
+              :icon="Download"
+              :loading="downloadingTemplate"
+              @click="handleDownloadTemplate"
+            >
+              下载导入模版
+            </el-button>
+          </div>
+          <div class="footer-right">
+            <el-button v-if="importStep !== 'result'" @click="importDialogVisible = false">
+              取消
+            </el-button>
+            <el-button
+              v-if="importStep === 'upload'"
+              type="primary"
+              :loading="importParsing"
+              :disabled="!importFile"
+              @click="parseImportFile"
+            >
+              解析文件
+            </el-button>
+            <el-button v-if="importStep === 'preview'" @click="importStep = 'upload'">
+              上一步
+            </el-button>
+            <el-button
+              v-if="importStep === 'preview'"
+              type="primary"
+              :loading="importSubmitting"
+              :disabled="!importRows.length || importReadyCount === 0"
+              @click="submitImport"
+            >
+              确认导入（{{ importReadyCount }}）
+            </el-button>
+            <el-button v-if="importStep === 'result'" type="primary" @click="importDialogVisible = false">
+              完成
+            </el-button>
+          </div>
+        </div>
       </template>
     </el-dialog>
 
@@ -1260,6 +1309,34 @@ onMounted(async () => {
   display: grid;
   gap: 6px;
   padding: 12px 0;
+}
+
+.import-template-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background-color: var(--color-background-soft);
+  border-radius: var(--border-radius-sm);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.import-template-tip {
+  color: var(--color-text-regular);
+}
+
+.import-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.import-dialog-footer .footer-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .import-dropzone p {

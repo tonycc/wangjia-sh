@@ -203,6 +203,10 @@ export const useMaterialStore = defineStore("material", () => {
   }
 
   // ---- Product import ----
+  async function downloadImportTemplate() {
+    return materialRepository.downloadTemplate();
+  }
+
   async function previewImport(file: File) {
     return materialRepository.previewProductImport(file);
   }
@@ -243,6 +247,7 @@ export const useMaterialStore = defineStore("material", () => {
     addTag, editTag, removeTag,
     loadProducts, searchProducts, loadProduct, listProductSkus,
     addProduct, editProduct, removeProduct, uploadProductImage,
+    downloadImportTemplate,
     previewImport, importProducts, batchUpdateCategory,
     clearError,
   };

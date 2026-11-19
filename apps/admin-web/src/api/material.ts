@@ -1,5 +1,5 @@
 import type { components } from "../../../../packages/api-client/src/generated/schema";
-import { apiRequest, apiUpload } from "./client";
+import { apiDownload, apiRequest, apiUpload } from "./client";
 
 type CategoryResponse = components["schemas"]["CategoryResponse"];
 type BrandResponse = components["schemas"]["BrandResponse"];
@@ -429,6 +429,10 @@ export function previewProductImport(file: File): Promise<ProductImportPreview> 
     method: "POST",
     path: "/api/v1/supply/materials/products/import/preview",
   });
+}
+
+export function downloadProductImportTemplate(): Promise<Blob> {
+  return apiDownload("/api/v1/supply/materials/products/import/template");
 }
 
 export function importMaterialProducts(
