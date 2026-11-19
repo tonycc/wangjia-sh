@@ -20,8 +20,10 @@ from app.domains.identity.models import (
     Role,
     Tenant,
     TenantMembership,
+    TenantModuleAccess,
     UserSession,
 )
+from app.domains.identity.modules import TENANT_MODULE_CODES
 from app.domains.identity.seed import seed_identity
 from app.main import app
 
@@ -70,6 +72,16 @@ def management_client():
         tenant_a = Tenant(id="tenant-route-a", code="tenant-route-a", name="Tenant A")
         tenant_b = Tenant(id="tenant-route-b", code="tenant-route-b", name="Tenant B")
         db.add_all([tenant_a, tenant_b])
+        db.flush()
+        for mod in TENANT_MODULE_CODES:
+            db.add(
+                TenantModuleAccess(
+                    id=f"tenant-route-a-{mod}",
+                    tenant_id=tenant_a.id,
+                    module_code=mod,
+                    enabled=True,
+                )
+            )
         db.commit()
 
     current_subject = {"value": _subject(scope="tenant", tenant_id="tenant-route-a")}
@@ -113,12 +125,12 @@ def test_platform_can_bootstrap_tenant_user_and_membership(management_client):
         json={
             "code": "platform-created",
             "name": "Platform Created",
-            "modules_enabled": ["supply", "render"],
+            "modules_enabled": ["project", "material", "render"],
         },
     )
     assert tenant_response.status_code == 201
     tenant = tenant_response.json()
-    assert set(tenant["modules_enabled"]) == {"supply", "render"}
+    assert set(tenant["modules_enabled"]) == {"project", "material", "render"}
 
     user_response = client.post(
         "/api/v1/identity/users",

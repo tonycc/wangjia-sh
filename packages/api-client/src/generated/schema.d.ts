@@ -3963,7 +3963,7 @@ export interface components {
             /** Description */
             description?: string | null;
             /** Modules Enabled */
-            modules_enabled?: ("supply" | "render" | "ops")[];
+            modules_enabled?: ("render" | "ops" | "support" | "project" | "supplier" | "material")[];
         };
         /** CreateTenantUserRequest */
         CreateTenantUserRequest: {

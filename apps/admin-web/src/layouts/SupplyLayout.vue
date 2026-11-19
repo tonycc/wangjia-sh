@@ -88,7 +88,7 @@ const menuGroups = ref<MenuGroup[]>([
     label: "客服工单",
     collapsed: false,
     items: [
-      { key: "item:/supply/admin/support", path: "/supply/admin/support", label: "工单列表", icon: ChatDotRound, permission: "support:reply" },
+      { key: "item:/supply/admin/support", path: "/supply/admin/support", label: "工单列表", icon: ChatDotRound, permission: "support:reply", module: "support" },
     ],
   },
   {
@@ -96,9 +96,9 @@ const menuGroups = ref<MenuGroup[]>([
     label: "项目管理",
     collapsed: false,
     items: [
-      { key: "item:/supply/projects", path: "/supply/projects", label: "项目列表", icon: Folder, permission: "project:read", module: "supply" },
-      { key: "item:/supply/quantities", path: "/supply/quantities", label: "算量单列表", icon: DataAnalysis, permission: "quantity:read", module: "supply" },
-      { key: "item:/supply/quantities/sync-records", path: "/supply/quantities/sync-records", label: "同步记录", icon: Refresh, permission: "quantity:sync:read", module: "supply" },
+      { key: "item:/supply/projects", path: "/supply/projects", label: "项目列表", icon: Folder, permission: "project:read", module: "project" },
+      { key: "item:/supply/quantities", path: "/supply/quantities", label: "算量单列表", icon: DataAnalysis, permission: "quantity:read", module: "project" },
+      { key: "item:/supply/quantities/sync-records", path: "/supply/quantities/sync-records", label: "同步记录", icon: Refresh, permission: "quantity:sync:read", module: "project" },
     ],
   },
   {
@@ -106,9 +106,9 @@ const menuGroups = ref<MenuGroup[]>([
     label: "供应商管理",
     collapsed: false,
     items: [
-      { key: "item:/supply/brand-parties/product", path: "/supply/brand-parties/product", label: "产品供应商", icon: OfficeBuilding, permission: "brand_party:manage", module: "supply" },
-      { key: "item:/supply/brand-parties/design", path: "/supply/brand-parties/design", label: "设计供应商", icon: Brush, permission: "brand_party:manage", module: "supply" },
-      { key: "item:/supply/supplier-accounts", path: "/supply/supplier-accounts", label: "内部账号", icon: User, permission: "brand_party:account:own:manage", module: "supply" },
+      { key: "item:/supply/brand-parties/product", path: "/supply/brand-parties/product", label: "产品供应商", icon: OfficeBuilding, permission: "brand_party:manage", module: "supplier" },
+      { key: "item:/supply/brand-parties/design", path: "/supply/brand-parties/design", label: "设计供应商", icon: Brush, permission: "brand_party:manage", module: "supplier" },
+      { key: "item:/supply/supplier-accounts", path: "/supply/supplier-accounts", label: "内部账号", icon: User, permission: "brand_party:account:own:manage", module: "supplier" },
     ],
   },
   {
@@ -116,10 +116,10 @@ const menuGroups = ref<MenuGroup[]>([
     label: "物料中心",
     collapsed: false,
     items: [
-      { key: "item:/supply/materials/categories", path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:category:manage", module: "supply" },
-      { key: "item:/supply/materials/tags", path: "/supply/materials/tags", label: "标签管理", icon: PriceTag, permission: "material:tag:manage", module: "supply" },
-      { key: "item:/supply/materials/brands", path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:brand:manage", module: "supply" },
-      { key: "item:/supply/materials/products", path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: ["material:product:manage", "material:write", "material:own:write"], module: "supply" },
+      { key: "item:/supply/materials/categories", path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:category:manage", module: "material" },
+      { key: "item:/supply/materials/tags", path: "/supply/materials/tags", label: "标签管理", icon: PriceTag, permission: "material:tag:manage", module: "material" },
+      { key: "item:/supply/materials/brands", path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:brand:manage", module: "material" },
+      { key: "item:/supply/materials/products", path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: ["material:product:manage", "material:write", "material:own:write"], module: "material" },
     ],
   },
   {

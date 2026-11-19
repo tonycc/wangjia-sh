@@ -55,14 +55,15 @@ def client() -> TestClient:
         from app.domains.identity.models import AppClient, Tenant, TenantModuleAccess
 
         session.add(Tenant(id=TENANT_ID, code="test-tenant", name="Test", status="active"))
-        session.add(
-            TenantModuleAccess(
-                id="supply-module",
-                tenant_id=TENANT_ID,
-                module_code="supply",
-                enabled=True,
+        for module_code in ("supplier", "material"):
+            session.add(
+                TenantModuleAccess(
+                    id=f"brand-party-module-{module_code}",
+                    tenant_id=TENANT_ID,
+                    module_code=module_code,
+                    enabled=True,
+                )
             )
-        )
         session.add(
             AppClient(
                 id=str(uuid4()),

@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, model_validator
 
+from app.domains.identity.modules import DEFAULT_TENANT_MODULES, TenantModuleCode
+
 _EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 _PHONE = r"^1[3-9]\d{9}$"
 
@@ -129,8 +131,8 @@ class CreateTenantRequest(BaseModel):
     code: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_-]*$")
     name: str = Field(min_length=1, max_length=128)
     description: str | None = None
-    modules_enabled: list[Literal["supply", "render", "ops"]] = Field(
-        default_factory=lambda: ["supply"]
+    modules_enabled: list[TenantModuleCode] = Field(
+        default_factory=lambda: list(DEFAULT_TENANT_MODULES)
     )
 
 

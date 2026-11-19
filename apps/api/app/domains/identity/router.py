@@ -835,7 +835,7 @@ def list_assignable_permissions(
 ) -> PermissionListResponse:
     _require_same_tenant(subject, tenant_id)
     return PermissionListResponse(
-        permissions=identity.list_assignable_permissions()
+        permissions=identity.list_assignable_permissions(tenant_id=tenant_id)
     )
 
 

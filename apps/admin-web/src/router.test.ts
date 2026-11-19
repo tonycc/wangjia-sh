@@ -5,6 +5,7 @@ const auth = {
   subject: null,
 };
 const identity = {
+  hasModule: vi.fn<(module: string) => boolean>(() => true),
   hasPermission: vi.fn<(permission: string) => boolean>(() => false),
   loading: false,
   loadIdentity: vi.fn(),
@@ -26,6 +27,8 @@ describe("router permission fallback", () => {
   beforeEach(async () => {
     auth.isAuthenticated = true;
     auth.subject = null;
+    identity.hasModule.mockReset();
+    identity.hasModule.mockReturnValue(true);
     identity.hasPermission.mockClear();
     identity.subjectScope = "tenant";
     await router.replace("/login");

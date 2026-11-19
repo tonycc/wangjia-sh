@@ -66,7 +66,7 @@ from app.domains.material.service import MaterialService
 
 router = APIRouter(
     tags=["material"],
-    dependencies=[Depends(require_module("supply"))],
+    dependencies=[Depends(require_module("material"))],
 )
 
 _CATEGORY_READ = require_any_permission(

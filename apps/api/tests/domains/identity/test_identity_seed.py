@@ -267,14 +267,15 @@ class TestSeed:
 
     def test_creates_supply_module_access(self, db_session: Session):
         seed_identity(db_session)
-        access = db_session.scalar(
-            select(TenantModuleAccess).where(
-                TenantModuleAccess.tenant_id == DEFAULT_TENANT_ID,
-                TenantModuleAccess.module_code == "supply",
-            )
+        codes = set(
+            db_session.scalars(
+                select(TenantModuleAccess.module_code).where(
+                    TenantModuleAccess.tenant_id == DEFAULT_TENANT_ID,
+                    TenantModuleAccess.enabled.is_(True),
+                )
+            ).all()
         )
-        assert access is not None
-        assert access.enabled is True
+        assert codes == {"render", "ops", "support", "project", "supplier", "material"}
 
     def test_app_clients_are_idempotent(self, db_session: Session):
         seed_identity(db_session)

@@ -10,6 +10,7 @@ from app.db.session import get_db_session
 from app.domains.identity.dependencies import (
     CurrentSubject,
     require_any_permission,
+    require_module,
     require_permission,
     require_subject,
 )
@@ -37,7 +38,10 @@ from app.domains.quantity.service import QuantityService
 from app.domains.quantity.su_schemas import SuQuantityPayload
 from app.workers.quantity_export_tasks import export_quantity
 
-router = APIRouter(tags=["quantity"])
+router = APIRouter(
+    tags=["quantity"],
+    dependencies=[Depends(require_module("project"))],
+)
 
 
 def _redact_comparison_prices(comparison: dict) -> dict:
@@ -92,7 +96,7 @@ def require_quantity_ingest_access():
         module = db_session.scalar(
             select(TenantModuleAccess).where(
                 TenantModuleAccess.tenant_id == subject.tenant_id,
-                TenantModuleAccess.module_code == "supply",
+                TenantModuleAccess.module_code == "project",
             )
         )
         if module is None or not module.enabled:

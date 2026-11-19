@@ -42,7 +42,7 @@ describe("PlatformHome", () => {
         name: "测试租户",
         status: "active",
         description: null,
-        modules_enabled: ["supply"],
+        modules_enabled: ["project", "supplier", "material"],
       }],
     });
     api.listIdentityUsers.mockResolvedValue({

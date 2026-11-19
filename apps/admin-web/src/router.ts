@@ -134,6 +134,7 @@ const router = createRouter({
             title: "项目管理",
             navigationKey: "item:/supply/projects",
             permission: "project:read",
+            module: "project",
             backTo: {
               label: "返回公司列表",
               to: "/supply/projects",
@@ -148,6 +149,7 @@ const router = createRouter({
           meta: {
             title: "项目产品库",
             permission: "project:read",
+            module: "project",
             backTo: { label: "返回项目列表", to: projectListTarget },
           },
         },
@@ -158,18 +160,19 @@ const router = createRouter({
           meta: {
             title: "项目详情",
             permission: "project:read",
+            module: "project",
             backTo: { label: "返回项目列表", to: projectListTarget },
           },
         },
         {
           path: "quantities",
           component: () => import("./views/quantity/QuantityList.vue"),
-          meta: { title: "算量单列表", permission: "quantity:read" },
+          meta: { title: "算量单列表", permission: "quantity:read", module: "project" },
         },
         {
           path: "quantities/sync-records",
           component: () => import("./views/quantity/QuantitySyncRecords.vue"),
-          meta: { title: "同步记录", permission: "quantity:sync:read" },
+          meta: { title: "同步记录", permission: "quantity:sync:read", module: "project" },
         },
         {
           path: "quantities/sync-records/:recordId",
@@ -178,6 +181,7 @@ const router = createRouter({
           meta: {
             title: "同步记录详情",
             permission: "quantity:sync:read",
+            module: "project",
             backTo: {
               label: (route: RouteWithIdQuery) => projectBackPath(route) ? "返回项目详情" : "返回同步记录",
               to: (route: RouteWithIdQuery) => projectBackPath(route) || "/supply/quantities/sync-records",
@@ -194,6 +198,7 @@ const router = createRouter({
           meta: {
             title: "算量单详情",
             permission: "quantity:read",
+            module: "project",
             // 从版本管理进入时返回版本管理，否则返回算量列表
             backTo: { label: quantityDetailBackLabel, to: quantityDetailBackTo },
           },
@@ -208,6 +213,7 @@ const router = createRouter({
           meta: {
             title: "物料匹配",
             permission: "quantity:read",
+            module: "project",
             backTo: { label: "返回版本管理", to: quantityVersionPath },
           },
         },
@@ -218,6 +224,7 @@ const router = createRouter({
           meta: {
             title: "版本管理",
             permission: "quantity:read",
+            module: "project",
             backTo: { label: "返回算量列表", to: "/supply/quantities" },
           },
         },
@@ -228,6 +235,7 @@ const router = createRouter({
           meta: {
             title: "导出管理",
             permission: "quantity:read",
+            module: "project",
             backTo: { label: "返回算量详情", to: quantityDetailPath },
           },
         },
@@ -239,6 +247,7 @@ const router = createRouter({
             title: "产品供应商",
             navigationKey: "item:/supply/brand-parties/product",
             permission: "brand_party:manage",
+            module: "supplier",
           },
         },
         {
@@ -249,6 +258,7 @@ const router = createRouter({
             title: "设计供应商",
             navigationKey: "item:/supply/brand-parties/design",
             permission: "brand_party:manage",
+            module: "supplier",
           },
         },
         {
@@ -261,6 +271,7 @@ const router = createRouter({
           meta: {
             title: "供应商详情",
             permission: "brand_party:manage",
+            module: "supplier",
             backTo: { label: supplierListLabel, to: supplierListPath },
           },
         },
@@ -271,6 +282,7 @@ const router = createRouter({
             title: "内部账号",
             navigationKey: "item:/supply/supplier-accounts",
             permission: "brand_party:account:own:manage",
+            module: "supplier",
           },
         },
         {
@@ -284,17 +296,17 @@ const router = createRouter({
         {
           path: "materials/categories",
           component: () => import("./views/material/CategoryTree.vue"),
-          meta: { title: "类目管理", permission: "material:category:manage" },
+          meta: { title: "类目管理", permission: "material:category:manage", module: "material" },
         },
         {
           path: "materials/tags",
           component: () => import("./views/material/TagManagement.vue"),
-          meta: { title: "标签管理", permission: "material:tag:manage" },
+          meta: { title: "标签管理", permission: "material:tag:manage", module: "material" },
         },
         {
           path: "materials/brands",
           component: () => import("./views/material/BrandList.vue"),
-          meta: { title: "品牌管理", permission: "material:brand:manage" },
+          meta: { title: "品牌管理", permission: "material:brand:manage", module: "material" },
         },
         {
           path: "materials/products",
@@ -302,6 +314,7 @@ const router = createRouter({
           meta: {
             title: "产品管理",
             permission: ["material:product:manage", "material:write", "material:own:write"],
+            module: "material",
           },
         },
         {
@@ -310,6 +323,7 @@ const router = createRouter({
           meta: {
             title: "产品详情",
             permission: ["material:product:manage", "material:write", "material:own:write"],
+            module: "material",
             backTo: { label: "返回产品管理", to: "/supply/materials/products" },
           },
         },
@@ -321,22 +335,22 @@ const router = createRouter({
         {
           path: "admin/render-jobs",
           component: () => import("./views/render-jobs/index.vue"),
-          meta: { title: "渲染任务", permission: "render:job:read" },
+          meta: { title: "渲染任务", permission: "render:job:read", module: "render" },
         },
         {
           path: "admin/plan-layouts",
           component: () => import("./ops-layout/OpsLayoutPage.vue"),
-          meta: { title: "户型布局", permission: "ops:plan_layout:write" },
+          meta: { title: "户型布局", permission: "ops:plan_layout:write", module: "render" },
         },
         {
           path: "admin/plan-layouts/confirm",
           component: () => import("./ops-layout/OpsPlanConfirmPage.vue"),
-          meta: { title: "确认户型", permission: "ops:plan_layout:write" },
+          meta: { title: "确认户型", permission: "ops:plan_layout:write", module: "render" },
         },
         {
           path: "admin/plan-layouts/edit",
           component: () => import("./ops-layout/OpsPlanEditPage.vue"),
-          meta: { title: "编辑布局", permission: "ops:plan_layout:write" },
+          meta: { title: "编辑布局", permission: "ops:plan_layout:write", module: "render" },
         },
         {
           path: "admin/render-jobs/:id",
@@ -345,13 +359,14 @@ const router = createRouter({
           meta: {
             title: "任务详情",
             permission: "render:job:read",
+            module: "render",
             backTo: { label: "返回任务列表", to: "/supply/admin/render-jobs" },
           },
         },
         {
           path: "admin/leads",
           component: () => import("./views/leads/index.vue"),
-          meta: { title: "线索管理", permission: "admin:leads:write" },
+          meta: { title: "线索管理", permission: "admin:leads:write", module: "ops" },
         },
         {
           path: "admin/support",
@@ -360,6 +375,7 @@ const router = createRouter({
             title: "客服工单",
             navigationKey: "item:/supply/admin/support",
             permission: "support:reply",
+            module: "support",
           },
         },
         {
@@ -369,6 +385,7 @@ const router = createRouter({
           meta: {
             title: "工单详情",
             permission: "support:reply",
+            module: "support",
             backTo: { label: "返回工单列表", to: "/supply/admin/support" },
           },
         },
@@ -379,13 +396,14 @@ const router = createRouter({
           meta: {
             title: "线索详情",
             permission: "admin:leads:write",
+            module: "ops",
             backTo: { label: "返回线索列表", to: "/supply/admin/leads" },
           },
         },
         {
           path: "admin/users",
           component: () => import("./views/users/index.vue"),
-          meta: { title: "用户管理", permission: "admin:user:read" },
+          meta: { title: "用户管理", permission: "admin:user:read", module: "ops" },
         },
         {
           path: "admin/users/:id",
@@ -394,18 +412,19 @@ const router = createRouter({
           meta: {
             title: "用户详情",
             permission: "admin:user:read",
+            module: "ops",
             backTo: { label: "返回用户列表", to: "/supply/admin/users" },
           },
         },
         {
           path: "admin/style-templates",
           component: () => import("./views/style-templates/index.vue"),
-          meta: { title: "设计风格", permission: "style:manage" },
+          meta: { title: "设计风格", permission: "style:manage", module: "render" },
         },
         {
           path: "admin/config",
           component: () => import("./views/config/index.vue"),
-          meta: { title: "运营配置", permission: "admin:config:write" },
+          meta: { title: "运营配置", permission: "admin:config:write", module: ["render", "ops"] },
         },
       ],
     },
@@ -416,7 +435,7 @@ const router = createRouter({
         {
           path: "design-assets",
           component: () => import("./views/design-assets/index.vue"),
-          meta: { title: "设计资产", permission: "design_asset:read" },
+          meta: { title: "设计资产", permission: "design_asset:read", module: "render" },
         },
         {
           path: "design-assets/:id",
@@ -425,6 +444,7 @@ const router = createRouter({
           meta: {
             title: "设计资产详情",
             permission: "design_asset:read",
+            module: "render",
             backTo: { label: "返回设计资产", to: "/admin/design-assets" },
           },
         },
@@ -495,6 +515,18 @@ router.beforeEach(async (to) => {
   }
   if ((to.path.startsWith("/supply") || to.path.startsWith("/admin")) && identity.subjectScope !== "tenant") {
     return "/platform";
+  }
+
+  const requiredModule = to.meta.module;
+  const requiredModuleCodes = Array.isArray(requiredModule)
+    ? requiredModule.filter((code): code is string => typeof code === "string")
+    : typeof requiredModule === "string"
+      ? [requiredModule]
+      : [];
+  if (requiredModuleCodes.length > 0 && !requiredModuleCodes.some((code) => identity.hasModule(code))) {
+    const fallback = to.meta.scope === "platform" ? "/platform" : "/supply/admin";
+    if (to.path === fallback) return true;
+    return fallback;
   }
 
   const requiredPermission = to.meta.permission;

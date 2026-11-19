@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app.db.session import get_db_session
 from app.domains.identity.base import _AuditedBase
 from app.domains.identity.dependencies import CurrentSubject, require_subject
-from app.domains.identity.models import IdentityUser, Role
+from app.domains.identity.models import IdentityUser, Role, Tenant, TenantModuleAccess
 from app.main import app
 
 TENANT_ID = "test-tenant"
@@ -54,6 +54,28 @@ def client() -> TestClient:
     }
 
     with session_factory() as session:
+        session.add(
+            Tenant(id=TENANT_ID, code=TENANT_ID, name="测试租户", status="active")
+        )
+        session.add(
+            Tenant(id=OTHER_TENANT_ID, code=OTHER_TENANT_ID, name="其他租户", status="active")
+        )
+        session.add(
+            TenantModuleAccess(
+                id="support-mod-1",
+                tenant_id=TENANT_ID,
+                module_code="support",
+                enabled=True,
+            )
+        )
+        session.add(
+            TenantModuleAccess(
+                id="support-mod-2",
+                tenant_id=OTHER_TENANT_ID,
+                module_code="support",
+                enabled=True,
+            )
+        )
         session.add(
             IdentityUser(
                 id=SUPPLIER_ID,

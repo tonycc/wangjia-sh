@@ -95,7 +95,7 @@ def client() -> TestClient:
             TenantModuleAccess(
                 id="test-supply-module",
                 tenant_id=TENANT_ID,
-                module_code="supply",
+                module_code="material",
                 enabled=True,
             )
         )

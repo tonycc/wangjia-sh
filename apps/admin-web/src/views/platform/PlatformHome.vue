@@ -24,10 +24,14 @@ import { useIdentityStore } from "../../stores/identity";
 import { useLocalPagination } from "../../composables/useLocalPagination";
 
 const MODULE_OPTIONS = [
-  { code: "supply", label: "供应链" },
   { code: "render", label: "渲染" },
   { code: "ops", label: "运营" },
+  { code: "support", label: "客服工单" },
+  { code: "project", label: "项目管理" },
+  { code: "supplier", label: "供应商管理" },
+  { code: "material", label: "物料中心" },
 ];
+const DEFAULT_TENANT_MODULES = ["project", "supplier", "material"];
 
 const identity = useIdentityStore();
 const loading = ref(false);
@@ -42,7 +46,7 @@ const tenantForm = ref({
   code: "",
   name: "",
   description: "",
-  modules_enabled: ["supply"],
+  modules_enabled: [...DEFAULT_TENANT_MODULES],
 });
 
 const userDialogVisible = ref(false);
@@ -130,7 +134,7 @@ function openTenantDialog() {
     code: "",
     name: "",
     description: "",
-    modules_enabled: ["supply"],
+    modules_enabled: [...DEFAULT_TENANT_MODULES],
   };
   tenantDialogVisible.value = true;
 }
@@ -173,9 +177,17 @@ async function toggleModule(
   moduleCode: string,
   enabled: boolean,
 ) {
+  errorMsg.value = "";
+  successMsg.value = "";
   try {
     await setTenantModule(tenant.id, moduleCode, enabled);
     await load();
+    const label = MODULE_OPTIONS.find((item) => item.code === moduleCode)?.label ?? moduleCode;
+    if (enabled && moduleCode === "project" && !tenant.modules_enabled.includes("material")) {
+      successMsg.value = `已为「${tenant.name}」开通「${label}」（提示：算量匹配与项目选品建议同时开通「物料中心」）`;
+    } else {
+      successMsg.value = `已为「${tenant.name}」${enabled ? "开通" : "关闭"}「${label}」模块`;
+    }
   } catch (error) {
     errorMsg.value = getErrorMessage(error, "模块授权更新失败");
   }
@@ -474,16 +486,18 @@ onMounted(load);
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="模块授权" min-width="260">
+          <el-table-column label="模块授权" min-width="340">
             <template #default="{ row }">
-              <el-checkbox
-                v-for="module in MODULE_OPTIONS"
-                :key="module.code"
-                :model-value="row.modules_enabled.includes(module.code)"
-                @change="toggleModule(row, module.code, Boolean($event))"
-              >
-                {{ module.label }}
-              </el-checkbox>
+              <div class="module-checkbox-group">
+                <el-checkbox
+                  v-for="module in MODULE_OPTIONS"
+                  :key="module.code"
+                  :model-value="row.modules_enabled.includes(module.code)"
+                  @change="toggleModule(row, module.code, Boolean($event))"
+                >
+                  {{ module.label }}
+                </el-checkbox>
+              </div>
             </template>
           </el-table-column>
           <el-table-column label="操作" width="190" fixed="right">
@@ -868,6 +882,11 @@ onMounted(load);
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.module-checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 @media (max-width: 900px) {
   .metric-grid {

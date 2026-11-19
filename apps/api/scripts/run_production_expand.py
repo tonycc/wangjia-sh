@@ -23,6 +23,10 @@
 
 2026-11-18 起目标推进到 ``261118_product_model``。产品表 ``materials_products``
 增加可选的 ``model``（型号）列，已有产品默认为空。
+
+2026-11-19 起目标推进到 ``261119_granular_tenant_modules``。将租户模块授权按一级目录
+维度拆分（旧 ``supply`` 展开为 ``project``/``supplier``/``material``，并为现有租户补齐
+``support``），无破坏性结构变更。
 """
 
 from __future__ import annotations
@@ -46,7 +50,7 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "261118_product_model"
+TARGET_REVISION = "261119_granular_tenant_modules"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
 DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
 PLAN_RENDER_COLUMNS = {

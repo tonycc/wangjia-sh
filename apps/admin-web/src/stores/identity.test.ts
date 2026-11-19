@@ -27,7 +27,7 @@ const currentIdentity: MeResponse = {
   client_type: "web",
   roles: ["ops-admin"],
   permissions: ["admin:read"],
-  modules_enabled: ["supply"],
+  modules_enabled: ["project", "supplier", "material"],
   session_id: "new-session",
   session_expires_at: "2026-06-25T00:00:00Z",
 };

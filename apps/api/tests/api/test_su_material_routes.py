@@ -44,7 +44,7 @@ def _seed_data(session_factory) -> None:
             TenantModuleAccess(
                 id=str(uuid4()),
                 tenant_id=TENANT_ID,
-                module_code="supply",
+                module_code="material",
                 enabled=True,
             )
         )

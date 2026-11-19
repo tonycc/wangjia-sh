@@ -37,6 +37,10 @@ from app.domains.identity.models import (
     TenantSystemRoleOverridePermission,
     UserSession,
 )
+from app.domains.identity.modules import (
+    TENANT_MODULE_CODE_SET,
+    permission_allowed_for_modules,
+)
 from app.domains.identity.role_grants import (
     BRAND_PARTY_PERMISSIONS,
     is_tenant_editable_system_role,
@@ -94,6 +98,9 @@ class IdentityService:
             raise ValueError("TENANT_CODE_EXISTS")
         if len(modules_enabled) != len(set(modules_enabled)):
             raise ValueError("INVALID_MODULES: duplicate module code")
+        invalid = [code for code in modules_enabled if code not in TENANT_MODULE_CODE_SET]
+        if invalid:
+            raise ValueError(f"INVALID_MODULES: unsupported module code: {', '.join(invalid)}")
         tenant = Tenant(
             id=str(uuid4()),
             code=code,
@@ -672,7 +679,19 @@ class IdentityService:
         )
         self.db.flush()
 
-    def list_assignable_permissions(self) -> list[PermissionInfo]:
+    def list_assignable_permissions(
+        self, tenant_id: str | None = None
+    ) -> list[PermissionInfo]:
+        enabled_modules: set[str] | None = None
+        if tenant_id is not None:
+            enabled_modules = set(
+                self.db.scalars(
+                    select(TenantModuleAccess.module_code).where(
+                        TenantModuleAccess.tenant_id == tenant_id,
+                        TenantModuleAccess.enabled.is_(True),
+                    )
+                ).all()
+            )
         permissions = self.db.scalars(
             select(Permission)
             .where(
@@ -692,6 +711,12 @@ class IdentityService:
             )
             for permission in permissions
             if not _is_blacklisted(permission.code)
+            and (
+                enabled_modules is None
+                or permission_allowed_for_modules(
+                    permission.code, permission.category, enabled_modules
+                )
+            )
         ]
 
     def list_permission_catalog(self) -> list[PermissionCatalogItem]:
@@ -921,6 +946,8 @@ class IdentityService:
     def set_tenant_module(
         self, tenant_id: str, module_code: str, enabled: bool
     ) -> ModuleAccessItem:
+        if module_code not in TENANT_MODULE_CODE_SET:
+            raise ValueError(f"INVALID_MODULES: unsupported module code: {module_code}")
         tenant = self.db.scalar(
             select(Tenant).where(
                 Tenant.id == tenant_id,

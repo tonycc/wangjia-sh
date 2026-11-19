@@ -27,7 +27,7 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
         db.add(Tenant(id="tenant-routes", code="tenant-routes", name="T", status="active"))
         db.add(
             TenantModuleAccess(
-                id=str(uuid4()), tenant_id="tenant-routes", module_code="supply", enabled=True
+                id=str(uuid4()), tenant_id="tenant-routes", module_code="project", enabled=True
             )
         )
         payload = SuQuantityPayload.model_validate(

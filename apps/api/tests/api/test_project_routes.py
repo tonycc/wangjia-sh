@@ -140,14 +140,15 @@ def client() -> TestClient:
                 status="active",
             )
         )
-        session.add(
-            TenantModuleAccess(
-                id="project-test-module",
-                tenant_id=TENANT_ID,
-                module_code="supply",
-                enabled=True,
+        for module_code in ("project", "supplier", "material"):
+            session.add(
+                TenantModuleAccess(
+                    id=f"project-test-module-{module_code}",
+                    tenant_id=TENANT_ID,
+                    module_code=module_code,
+                    enabled=True,
+                )
             )
-        )
         session.add(
             AppClient(
                 id="project-test-client",

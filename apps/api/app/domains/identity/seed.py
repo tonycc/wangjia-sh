@@ -22,6 +22,7 @@ from app.domains.identity.models import (
     TenantSystemRoleOverride,
     TenantSystemRoleOverridePermission,
 )
+from app.domains.identity.modules import TENANT_MODULE_CODES
 
 DEFAULT_TENANT_ID = "system_default"
 DEFAULT_TENANT_CODE = "system_default"
@@ -221,11 +222,7 @@ _DEV_ADMIN_EMAIL = "admin@wangjia.ai"
 _DEV_ADMIN_PASSWORD = "admin123"
 _DEV_ADMIN_DISPLAY_NAME = "管理员"
 
-_MODULE_SUPPLY = "supply"
-_MODULE_RENDER = "render"
-_MODULE_OPS = "ops"
-
-_ALL_MODULES = [_MODULE_SUPPLY, _MODULE_RENDER, _MODULE_OPS]
+_ALL_MODULES = list(TENANT_MODULE_CODES)
 
 
 def seed_identity(db_session: Session, *, environment: str = "local") -> None:

@@ -26,7 +26,7 @@ from app.domains.identity.dependencies import (
 
 router = APIRouter(
     tags=["brand-party"],
-    dependencies=[Depends(require_module("supply"))],
+    dependencies=[Depends(require_module("supplier"))],
 )
 
 

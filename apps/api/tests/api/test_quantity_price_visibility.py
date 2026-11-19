@@ -45,7 +45,7 @@ def _seed_quantity_with_price(db) -> str:
     db.add(Tenant(id="tenant-price", code="tenant-price", name="T", status="active"))
     db.add(
         TenantModuleAccess(
-            id=str(uuid4()), tenant_id="tenant-price", module_code="supply", enabled=True
+            id=str(uuid4()), tenant_id="tenant-price", module_code="project", enabled=True
         )
     )
     category = MaterialCategory(id="cat", tenant_id="tenant-price", code="cat", name="分类")

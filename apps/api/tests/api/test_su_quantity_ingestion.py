@@ -39,7 +39,7 @@ def test_su_plugin_can_ingest_quantity_v2_payload():
         db.add(Tenant(id="tenant-quantity", code="tenant-quantity", name="T", status="active"))
         db.add(
             TenantModuleAccess(
-                id=str(uuid4()), tenant_id="tenant-quantity", module_code="supply", enabled=True
+                id=str(uuid4()), tenant_id="tenant-quantity", module_code="project", enabled=True
             )
         )
         db.commit()
@@ -101,7 +101,7 @@ def test_su_plugin_stores_project_product_and_default_material_tags():
         db.add(Tenant(id="tenant-product", code="tenant-product", name="T", status="active"))
         db.add(
             TenantModuleAccess(
-                id=str(uuid4()), tenant_id="tenant-product", module_code="supply", enabled=True
+                id=str(uuid4()), tenant_id="tenant-product", module_code="project", enabled=True
             )
         )
         db.add(
@@ -291,7 +291,7 @@ def test_invalid_project_product_returns_contract_error():
             TenantModuleAccess(
                 id=str(uuid4()),
                 tenant_id="tenant-invalid-product",
-                module_code="supply",
+                module_code="project",
                 enabled=True,
             )
         )
@@ -458,7 +458,7 @@ def test_invalid_protocol_is_recorded_for_retry():
         db.add(Tenant(id="tenant-failure", code="tenant-failure", name="T", status="active"))
         db.add(
             TenantModuleAccess(
-                id=str(uuid4()), tenant_id="tenant-failure", module_code="supply", enabled=True
+                id=str(uuid4()), tenant_id="tenant-failure", module_code="project", enabled=True
             )
         )
         db.commit()
@@ -514,7 +514,7 @@ def test_retriable_failure_can_be_replayed():
         db.add(Tenant(id="tenant-retry", code="tenant-retry", name="T", status="active"))
         db.add(
             TenantModuleAccess(
-                id=str(uuid4()), tenant_id="tenant-retry", module_code="supply", enabled=True
+                id=str(uuid4()), tenant_id="tenant-retry", module_code="project", enabled=True
             )
         )
         failure = QuantitySyncFailure(

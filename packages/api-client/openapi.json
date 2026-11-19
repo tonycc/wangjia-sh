@@ -17094,9 +17094,12 @@
             "items": {
               "type": "string",
               "enum": [
-                "supply",
                 "render",
-                "ops"
+                "ops",
+                "support",
+                "project",
+                "supplier",
+                "material"
               ]
             },
             "type": "array",

@@ -60,7 +60,10 @@ def quantity_products():
                 Tenant(id=TENANT_ID, code="quantity-products", name="测试租户", status="active"),
                 Tenant(id="other-tenant", code="other-tenant", name="其他租户", status="active"),
                 TenantModuleAccess(
-                    id="supply-module", tenant_id=TENANT_ID, module_code="supply", enabled=True
+                    id="project-module", tenant_id=TENANT_ID, module_code="project", enabled=True
+                ),
+                TenantModuleAccess(
+                    id="material-module", tenant_id=TENANT_ID, module_code="material", enabled=True
                 ),
                 Project(
                     id=PROJECT_ID, tenant_id=TENANT_ID, code=PROJECT_CODE, name="选品回归项目"

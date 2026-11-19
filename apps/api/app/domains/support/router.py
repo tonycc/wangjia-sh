@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import (
     CurrentSubject,
+    require_module,
     require_permission,
     require_subject,
 )
@@ -17,7 +18,10 @@ from app.domains.support.schemas import (
 )
 from app.domains.support.service import SupportError, SupportService
 
-router = APIRouter(tags=["support"])
+router = APIRouter(
+    tags=["support"],
+    dependencies=[Depends(require_module("support"))],
+)
 
 _ERROR_STATUS = {
     "NOT_FOUND": status.HTTP_404_NOT_FOUND,

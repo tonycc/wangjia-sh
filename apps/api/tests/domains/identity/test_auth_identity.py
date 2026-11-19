@@ -1589,35 +1589,55 @@ class TestModuleAccess:
     ):
         modules = identity_service.get_tenant_modules(DEFAULT_TENANT_ID)
         codes = {m.module_code for m in modules}
-        assert "supply" in codes
-        supply = next(m for m in modules if m.module_code == "supply")
-        assert supply.enabled is True
+        assert codes == {"render", "ops", "support", "project", "supplier", "material"}
+        material = next(m for m in modules if m.module_code == "material")
+        assert material.enabled is True
 
     def test_toggle_module_enable_disable(
         self, identity_service: IdentityService, db_session: Session,
     ):
         # Disable
         result = identity_service.set_tenant_module(
-            DEFAULT_TENANT_ID, "supply", enabled=False
+            DEFAULT_TENANT_ID, "material", enabled=False
         )
         assert result.enabled is False
         assert result.disabled_at is not None
 
         # Enable again
         result = identity_service.set_tenant_module(
-            DEFAULT_TENANT_ID, "supply", enabled=True
+            DEFAULT_TENANT_ID, "material", enabled=True
         )
         assert result.enabled is True
         assert result.enabled_at is not None
 
-    def test_create_new_module_access(
-        self, identity_service: IdentityService, db_session: Session,
+    def test_rejects_unknown_module_code(
+        self, identity_service: IdentityService,
     ):
-        result = identity_service.set_tenant_module(
-            DEFAULT_TENANT_ID, "analytics", enabled=True
+        with pytest.raises(ValueError, match="INVALID_MODULES"):
+            identity_service.set_tenant_module(
+                DEFAULT_TENANT_ID, "supply", enabled=True
+            )
+
+    def test_assignable_permissions_filtered_by_enabled_modules(
+        self, identity_service: IdentityService,
+    ):
+        tenant = identity_service.create_tenant(
+            code="only-material-tenant",
+            name="仅物料租户",
+            description=None,
+            modules_enabled=["material"],
         )
-        assert result.module_code == "analytics"
-        assert result.enabled is True
+        perms = identity_service.list_assignable_permissions(tenant_id=tenant.id)
+        codes = {p.code for p in perms}
+        assert "material:product:manage" in codes
+        assert "overview:read" in codes
+        assert "analytics:dashboard:read" in codes
+        assert "project:read" not in codes
+        assert "brand_party:manage" not in codes
+        assert "support:reply" not in codes
+        assert "render:job:read" not in codes
+        assert "admin:leads:write" not in codes
+        assert "admin:config:write" not in codes
 
 
 # ===================================================================
@@ -1816,9 +1836,9 @@ class TestPlatformAdministration:
             code="managed-tenant",
             name="Managed Tenant",
             description="created by platform",
-            modules_enabled=["supply", "render"],
+            modules_enabled=["project", "material", "render"],
         )
-        assert set(tenant.modules_enabled) == {"supply", "render"}
+        assert set(tenant.modules_enabled) == {"project", "material", "render"}
 
         user = identity_service.create_identity_user(
             email="managed@example.com",
@@ -2245,7 +2265,7 @@ class TestPermissionVersion:
         )
         initial = membership.permission_version
 
-        identity_service.set_tenant_module(DEFAULT_TENANT_ID, "supply", enabled=False)
+        identity_service.set_tenant_module(DEFAULT_TENANT_ID, "material", enabled=False)
         db_session.commit()
         db_session.refresh(membership)
         assert membership.permission_version > initial
