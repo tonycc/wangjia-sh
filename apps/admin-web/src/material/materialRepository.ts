@@ -1,5 +1,6 @@
 import {
   batchUpdateProductCategory,
+  batchUploadProductImages,
   createMaterialBrand,
   createMaterialCategory,
   createMaterialProduct,
@@ -58,4 +59,5 @@ export const materialRepository = {
   previewProductImport,
   importProducts: importMaterialProducts,
   batchUpdateCategory: batchUpdateProductCategory,
+  batchUploadProductImages,
 };

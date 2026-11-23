@@ -8,6 +8,7 @@ import { getErrorMessage } from "../../api/client";
 import type {
   CategoryItem,
   ProductBatchCategoryResponse,
+  ProductBatchImagesResponse,
   ProductImportResponse,
   ProductImportRowResult,
   ProductImportSkippedRow,
@@ -97,6 +98,15 @@ const importRows = ref<ImportRowState[]>([]);
 const importSkipped = ref<ProductImportSkippedRow[]>([]);
 const importResult = ref<ProductImportResponse | null>(null);
 const downloadingTemplate = ref(false);
+
+// ---- 批量上传图片 ----
+const batchImageDialogVisible = ref(false);
+const batchImageStep = ref<"upload" | "result">("upload");
+const batchImageFile = ref<File | null>(null);
+const batchImageFileName = ref("");
+const batchImageUploading = ref(false);
+const batchImageError = ref("");
+const batchImageResult = ref<ProductBatchImagesResponse | null>(null);
 
 // ---- 批量设置类目 ----
 const productSelection = ref<ProductItem[]>([]);
@@ -543,6 +553,44 @@ async function submitImport() {
   }
 }
 
+// ---- 批量上传图片 ----
+function openBatchImages() {
+  batchImageDialogVisible.value = true;
+  batchImageStep.value = "upload";
+  batchImageFile.value = null;
+  batchImageFileName.value = "";
+  batchImageError.value = "";
+  batchImageResult.value = null;
+}
+
+function onBatchImageFileChange(uploadFile: UploadFile) {
+  if (uploadFile.raw) {
+    batchImageFile.value = uploadFile.raw;
+    batchImageFileName.value = uploadFile.name;
+  }
+  batchImageError.value = "";
+}
+
+async function submitBatchImages() {
+  if (!batchImageFile.value) {
+    batchImageError.value = "请先选择包含图片的 .zip 压缩包";
+    return;
+  }
+  batchImageUploading.value = true;
+  batchImageError.value = "";
+  try {
+    batchImageResult.value = await store.batchUploadProductImages(batchImageFile.value);
+    batchImageStep.value = "result";
+    if (batchImageResult.value.matched_count > 0) {
+      ElMessage.success(`成功更新 ${batchImageResult.value.matched_count} 个产品的主图`);
+    }
+  } catch (error) {
+    batchImageError.value = getErrorMessage(error);
+  } finally {
+    batchImageUploading.value = false;
+  }
+}
+
 // ---- 批量设置类目 ----
 function onProductSelectionChange(rows: ProductItem[]) {
   productSelection.value = rows;
@@ -673,6 +721,7 @@ onMounted(async () => {
         </div>
         <div class="filter-actions">
           <el-button class="import-button" @click="openImport">导入产品</el-button>
+          <el-button class="batch-image-button" @click="openBatchImages">批量上传图片</el-button>
           <el-button
             :disabled="productSelection.length === 0"
             data-action="batch-category"
@@ -1173,6 +1222,112 @@ onMounted(async () => {
               确认导入（{{ importReadyCount }}）
             </el-button>
             <el-button v-if="importStep === 'result'" type="primary" @click="importDialogVisible = false">
+              完成
+            </el-button>
+          </div>
+        </div>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="batchImageDialogVisible"
+      title="批量上传产品图片"
+      width="min(860px, 94vw)"
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        v-if="batchImageError"
+        :title="batchImageError"
+        type="error"
+        show-icon
+        class="form-error"
+        @close="batchImageError = ''"
+      />
+
+      <div v-if="batchImageStep === 'upload'" class="import-upload-step">
+        <el-upload
+          drag
+          :auto-upload="false"
+          :show-file-list="false"
+          accept=".zip"
+          :on-change="onBatchImageFileChange"
+        >
+          <div class="import-dropzone">
+            <p v-if="batchImageFileName" class="import-file-name">{{ batchImageFileName }}</p>
+            <p v-else>拖拽包含图片的 .zip 压缩包到此处，或点击选择文件</p>
+            <p class="muted">仅支持 .zip 压缩包（内含 .png / .jpg / .jpeg / .webp 格式图片）</p>
+          </div>
+        </el-upload>
+        <p class="muted import-hint">
+          系统将自动按图片文件名在当前产品库中匹配已有产品并更新主图。命名规则如下（满足其一即可）：
+          <br />• <strong>产品名称</strong>：如 <code>雅士白大理石.png</code>
+          <br />• <strong>产品型号</strong>：如 <code>YSB-800.jpg</code>
+          <br />• <strong>系统编号</strong>：如 <code>PROD-0A1B2C.png</code>
+        </p>
+      </div>
+
+      <template v-if="batchImageStep === 'result' && batchImageResult">
+        <el-alert
+          :type="batchImageResult.unmatched_count ? 'warning' : 'success'"
+          :closable="false"
+          show-icon
+          :title="`图片批量更新完成：成功关联 ${batchImageResult.matched_count} 张，未匹配 ${batchImageResult.unmatched_count} 张（共 ${batchImageResult.total_images} 张图片）`"
+        />
+
+        <div v-if="batchImageResult.unmatched?.length" style="margin-top: 16px">
+          <p class="muted" style="margin-bottom: 8px"><strong>未匹配图片列表：</strong></p>
+          <el-table
+            :data="batchImageResult.unmatched || []"
+            class="import-table"
+            height="200"
+            row-key="filename"
+          >
+            <el-table-column prop="filename" label="图片文件名" min-width="200" />
+            <el-table-column prop="reason" label="未匹配原因" min-width="240" />
+          </el-table>
+        </div>
+
+        <div v-if="batchImageResult.matched?.length" style="margin-top: 16px">
+          <p class="muted" style="margin-bottom: 8px"><strong>已关联产品明细：</strong></p>
+          <el-table
+            :data="batchImageResult.matched || []"
+            class="import-table"
+            height="200"
+            row-key="filename"
+          >
+            <el-table-column prop="filename" label="图片文件名" min-width="180" />
+            <el-table-column prop="product_name" label="匹配产品" min-width="180" />
+            <el-table-column prop="product_code" label="产品编号" width="160">
+              <template #default="{ row }"><span class="code-text">{{ row.product_code }}</span></template>
+            </el-table-column>
+            <el-table-column prop="status" label="状态" width="100">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 'updated' ? 'success' : 'danger'" size="small">
+                  {{ row.status === 'updated' ? '已更新' : '失败' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </template>
+
+      <template #footer>
+        <div class="import-dialog-footer">
+          <div class="footer-left"></div>
+          <div class="footer-right">
+            <el-button v-if="batchImageStep !== 'result'" @click="batchImageDialogVisible = false">
+              取消
+            </el-button>
+            <el-button
+              v-if="batchImageStep === 'upload'"
+              type="primary"
+              :loading="batchImageUploading"
+              :disabled="!batchImageFile"
+              @click="submitBatchImages"
+            >
+              开始上传并匹配
+            </el-button>
+            <el-button v-if="batchImageStep === 'result'" type="primary" @click="batchImageDialogVisible = false">
               完成
             </el-button>
           </div>

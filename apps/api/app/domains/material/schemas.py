@@ -306,6 +306,31 @@ class ProductImportResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Product batch image upload (p1-ext-02)
+# ---------------------------------------------------------------------------
+class ProductBatchImageItem(BaseModel):
+    filename: str
+    product_id: str
+    product_name: str
+    product_code: str
+    status: Literal["updated", "failed"]
+    error: str | None = None
+
+
+class ProductBatchImagesUnmatched(BaseModel):
+    filename: str
+    reason: str
+
+
+class ProductBatchImagesResponse(BaseModel):
+    total_images: int
+    matched_count: int
+    unmatched_count: int
+    matched: list[ProductBatchImageItem] = Field(default_factory=list)
+    unmatched: list[ProductBatchImagesUnmatched] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
 # SKU
 # ---------------------------------------------------------------------------
 class SkuCreate(BaseModel):

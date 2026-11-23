@@ -460,3 +460,25 @@ export function batchUpdateProductCategory(
     path: "/api/v1/supply/materials/products/batch-category",
   });
 }
+
+// ---------------------------------------------------------------------------
+// Product batch images (p1-ext-02)
+// ---------------------------------------------------------------------------
+export type ProductBatchImageItem =
+  components["schemas"]["ProductBatchImageItem"];
+export type ProductBatchImagesUnmatched =
+  components["schemas"]["ProductBatchImagesUnmatched"];
+export type ProductBatchImagesResponse =
+  components["schemas"]["ProductBatchImagesResponse"];
+
+export function batchUploadProductImages(
+  file: File,
+): Promise<ProductBatchImagesResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiUpload<ProductBatchImagesResponse>({
+    body: form,
+    method: "POST",
+    path: "/api/v1/supply/materials/products/batch-images",
+  });
+}

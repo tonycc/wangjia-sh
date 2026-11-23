@@ -37,6 +37,7 @@ from app.domains.material.product_import import (
     ImportParseError,
     generate_product_import_template_zip,
     parse_product_import,
+    unpack_images_zip,
 )
 from app.domains.material.schemas import (
     BrandCreate,
@@ -50,6 +51,7 @@ from app.domains.material.schemas import (
     MaterialSearchResponse,
     ProductBatchCategoryResponse,
     ProductBatchCategoryUpdate,
+    ProductBatchImagesResponse,
     ProductCreate,
     ProductImportPreviewResponse,
     ProductImportRequest,
@@ -866,6 +868,45 @@ def batch_update_product_category(
                 "message": str(error),
             },
         ) from error
+
+
+@router.post(
+    "/api/v1/supply/materials/products/batch-images",
+    response_model=ProductBatchImagesResponse,
+)
+async def batch_upload_product_images(
+    subject: Annotated[
+        CurrentSubject,
+        Depends(_PRODUCT_WRITE),
+    ],
+    file: Annotated[UploadFile, File()],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> ProductBatchImagesResponse:
+    content = bytearray()
+    remaining = MAX_IMPORT_FILE_BYTES + 1
+    while remaining > 0:
+        chunk = await file.read(min(65536, remaining))
+        if not chunk:
+            break
+        content.extend(chunk)
+        remaining -= len(chunk)
+    if len(content) > MAX_IMPORT_FILE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail={"code": "FILE_TOO_LARGE", "message": "上传文件不能超过 80 MiB"},
+        )
+    try:
+        images = unpack_images_zip(bytes(content))
+    except ImportParseError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "IMPORT_PARSE_FAILED", "message": str(error)},
+        ) from error
+
+    result = service.batch_upload_product_images(subject.tenant_id, images, subject)
+    db.commit()
+    return result
 
 
 @router.get(

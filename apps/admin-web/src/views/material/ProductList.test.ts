@@ -16,6 +16,7 @@ const previewProductImport = vi.hoisted(() => vi.fn());
 const downloadProductImportTemplate = vi.hoisted(() => vi.fn());
 const importProducts = vi.hoisted(() => vi.fn());
 const batchUpdateCategory = vi.hoisted(() => vi.fn());
+const batchUploadProductImages = vi.hoisted(() => vi.fn());
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push }),
   useRoute: () => route,
@@ -77,6 +78,7 @@ vi.mock("../../material/materialRepository", () => ({
     previewProductImport,
     importProducts,
     batchUpdateCategory,
+    batchUploadProductImages,
   },
 }));
 
@@ -94,6 +96,7 @@ describe("ProductList", () => {
     previewProductImport.mockReset();
     importProducts.mockReset();
     batchUpdateCategory.mockReset();
+    batchUploadProductImages.mockReset();
     listProducts.mockResolvedValue({
       products: [{
         id: "product-fridge",
@@ -861,5 +864,72 @@ describe("ProductList", () => {
     await flushPromises();
 
     expect(batchUpdateCategory).toHaveBeenCalledWith(["product-fridge"], "fridge");
+  });
+
+  it("handles batch uploading product images via zip", async () => {
+    batchUploadProductImages.mockResolvedValue({
+      total_images: 2,
+      matched_count: 1,
+      unmatched_count: 1,
+      matched: [
+        {
+          filename: "冰箱.png",
+          product_id: "product-fridge",
+          product_name: "双门冰箱",
+          product_code: "fridge-001",
+          status: "updated",
+        },
+      ],
+      unmatched: [
+        {
+          filename: "unknown.png",
+          reason: "未找到匹配的产品",
+        },
+      ],
+    });
+
+    const wrapper = mount(ProductList, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDialog: {
+            template: "<div><slot /><slot name=\"footer\" /></div>",
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    const batchImageButton = wrapper.findAll("button")
+      .find((button) => button.text().includes("批量上传图片"));
+    expect(batchImageButton).toBeDefined();
+    await batchImageButton!.trigger("click");
+    await flushPromises();
+
+    const uploads = wrapper.findAllComponents(ElUpload);
+    const zipUpload = uploads.find((u) => u.props("accept") === ".zip");
+    expect(zipUpload).toBeDefined();
+
+    const testFile = new File(["zip-content"], "images.zip") as UploadFile["raw"];
+    const uploadFile: UploadFile = {
+      raw: testFile,
+      name: "images.zip",
+      status: "ready",
+      uid: 10,
+    };
+    zipUpload!.props("onChange")!(uploadFile, [uploadFile]);
+    await flushPromises();
+
+    const submitButton = wrapper.findAll("button")
+      .find((button) => button.text().includes("开始上传并匹配"));
+    expect(submitButton).toBeDefined();
+    await submitButton!.trigger("click");
+    await flushPromises();
+
+    expect(batchUploadProductImages).toHaveBeenCalledWith(testFile);
+    expect(wrapper.text()).toContain("图片批量更新完成：成功关联 1 张，未匹配 1 张（共 2 张图片）");
+    expect(wrapper.text()).toContain("未找到匹配的产品");
+    expect(wrapper.text()).toContain("双门冰箱");
   });
 });

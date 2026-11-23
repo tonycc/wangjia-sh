@@ -595,3 +595,56 @@ def generate_product_import_template_zip() -> bytes:
 
     return zip_buf.getvalue()
 
+
+def unpack_images_zip(content: bytes) -> list[tuple[str, bytes]]:
+    """安全解压纯图片 ZIP 压缩包，返回 [(filename, image_bytes)] 列表。
+
+    严格防御 Zip Slip 路径穿越与 Zip Bomb 空间耗尽。
+    仅提取支持的图片扩展名（.png, .jpg, .jpeg, .webp）。
+    """
+    if not content:
+        raise ImportParseError("上传文件内容为空")
+    if len(content) > MAX_IMPORT_FILE_BYTES:
+        raise ImportParseError("文件大小超过 80MB 限制")
+    try:
+        zf = zipfile.ZipFile(BytesIO(content))
+    except Exception as error:
+        raise ImportParseError(f"无法解压 ZIP 文件：{error}") from error
+
+    images_raw: list[tuple[str, bytes]] = []
+    total_uncompressed = 0
+
+    with zf:
+        infolist = zf.infolist()
+        if len(infolist) > MAX_UNCOMPRESSED_FILES:
+            raise ImportParseError(f"ZIP 包内文件过多（超过 {MAX_UNCOMPRESSED_FILES} 个）")
+
+        for info in infolist:
+            if info.is_dir():
+                continue
+
+            raw_path = info.filename.replace("\\", "/")
+            posix_path = PurePosixPath(raw_path)
+
+            if posix_path.is_absolute() or ".." in posix_path.parts:
+                raise ImportParseError(f"ZIP 包包含非法路径：{info.filename}")
+
+            if any(part == "__MACOSX" or part.startswith(".") for part in posix_path.parts):
+                continue
+
+            total_uncompressed += info.file_size
+            if total_uncompressed > MAX_UNCOMPRESSED_BYTES:
+                raise ImportParseError("ZIP 包解压后总大小超过 200MB 限制")
+
+            suffix = posix_path.suffix.lower()
+            if suffix in _SUPPORTED_IMAGE_EXTS:
+                data = zf.read(info)
+                images_raw.append((posix_path.name, data))
+
+    if not images_raw:
+        raise ImportParseError(
+            "ZIP 压缩包内未找到支持的图片文件（支持 .png / .jpg / .jpeg / .webp）"
+        )
+
+    return images_raw
+

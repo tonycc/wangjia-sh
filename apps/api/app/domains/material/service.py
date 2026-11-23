@@ -1,6 +1,8 @@
 import logging
+import re
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from pathlib import PurePosixPath
 from uuid import uuid4
 
 from sqlalchemy import and_, delete, desc, func, or_, select
@@ -21,7 +23,7 @@ from app.domains.material.errors import (
     TagGroupNotFoundError,
     TagNotFoundError,
 )
-from app.domains.material.image_normalization import normalize_product_image
+from app.domains.material.image_normalization import guess_image_mime, normalize_product_image
 from app.domains.material.image_storage import ProductImageStorage
 from app.domains.material.models import (
     MaterialBrand,
@@ -51,6 +53,9 @@ from app.domains.material.schemas import (
     ProductBatchCategoryResponse,
     ProductBatchCategoryRowResult,
     ProductBatchCategoryUpdate,
+    ProductBatchImageItem,
+    ProductBatchImagesResponse,
+    ProductBatchImagesUnmatched,
     ProductCreate,
     ProductImportItem,
     ProductImportResponse,
@@ -1075,6 +1080,125 @@ class MaterialService:
             updated=updated,
             failed=len(product_ids) - updated,
             results=results,
+        )
+
+    def batch_upload_product_images(
+        self,
+        tenant_id: str,
+        images: list[tuple[str, bytes]],
+        subject,
+    ) -> ProductBatchImagesResponse:
+        """根据图片文件名批量匹配产品并更新主图。
+
+        匹配优先级：
+        1. 产品名称（忽略大小写及标点空格）
+        2. 产品型号（忽略大小写及标点空格）
+        3. 产品系统编号（忽略大小写及标点空格）
+        """
+        products = list(
+            self.db_session.scalars(
+                select(MaterialProduct).where(
+                    MaterialProduct.tenant_id == tenant_id,
+                    MaterialProduct.deleted_at.is_(None),
+                )
+            )
+        )
+        if self.owner_party_id:
+            products = [p for p in products if self._product_visible(p)]
+
+        by_name: dict[str, list[MaterialProduct]] = {}
+        by_model: dict[str, list[MaterialProduct]] = {}
+        by_code: dict[str, list[MaterialProduct]] = {}
+
+        for p in products:
+            if p.name:
+                norm_name = re.sub(r"[\s\.\-_/]", "", p.name).lower()
+                if norm_name:
+                    by_name.setdefault(norm_name, []).append(p)
+            if p.model:
+                norm_model = re.sub(r"[\s\.\-_/]", "", p.model).lower()
+                if norm_model:
+                    by_model.setdefault(norm_model, []).append(p)
+            if p.code:
+                norm_code = re.sub(r"[\s\.\-_/]", "", p.code).lower()
+                if norm_code:
+                    by_code.setdefault(norm_code, []).append(p)
+
+        matched_items: list[ProductBatchImageItem] = []
+        unmatched_items: list[ProductBatchImagesUnmatched] = []
+
+        for filename, data in images:
+            stem = PurePosixPath(filename).stem.strip()
+            norm_stem = re.sub(r"[\s\.\-_/]", "", stem).lower()
+            if not norm_stem:
+                unmatched_items.append(
+                    ProductBatchImagesUnmatched(filename=filename, reason="图片文件名无效")
+                )
+                continue
+
+            targets: list[MaterialProduct] = (
+                by_name.get(norm_stem)
+                or by_model.get(norm_stem)
+                or by_code.get(norm_stem)
+                or []
+            )
+
+            if not targets:
+                unmatched_items.append(
+                    ProductBatchImagesUnmatched(
+                        filename=filename,
+                        reason="未找到匹配的产品（支持按产品名称、型号或产品编号命名）",
+                    )
+                )
+                continue
+
+            for target_product in targets:
+                try:
+                    mime = guess_image_mime(filename)
+                    png_bytes, _, _ = normalize_product_image(data, mime)
+                    key, _ = self._product_images.save(
+                        tenant_id, target_product.id, png_bytes
+                    )
+                    target_product.primary_image_key = key
+                    target_product.updated_by = subject.identity_user_id
+                    target_product.version += 1
+                    self.db_session.flush()
+                    self._audit.record_event(
+                        **_make_audit_data(
+                            subject,
+                            "product.update_image",
+                            "material_product",
+                            target_product.id,
+                        ),
+                    )
+                    matched_items.append(
+                        ProductBatchImageItem(
+                            filename=filename,
+                            product_id=target_product.id,
+                            product_name=target_product.name,
+                            product_code=target_product.code,
+                            status="updated",
+                        )
+                    )
+                except Exception as error:
+                    matched_items.append(
+                        ProductBatchImageItem(
+                            filename=filename,
+                            product_id=target_product.id,
+                            product_name=target_product.name,
+                            product_code=target_product.code,
+                            status="failed",
+                            error=str(error),
+                        )
+                    )
+
+        updated_count = len([m for m in matched_items if m.status == "updated"])
+        return ProductBatchImagesResponse(
+            total_images=len(images),
+            matched_count=updated_count,
+            unmatched_count=len(unmatched_items),
+            matched=matched_items,
+            unmatched=unmatched_items,
         )
 
     def delete_product(self, tenant_id: str, product_id: str, subject) -> None:

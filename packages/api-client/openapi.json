@@ -5830,6 +5830,65 @@
         }
       }
     },
+    "/api/v1/supply/materials/products/batch-images": {
+      "post": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Batch Upload Product Images",
+        "operationId": "batch_upload_product_images_api_v1_supply_materials_products_batch_images_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_batch_upload_product_images_api_v1_supply_materials_products_batch_images_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductBatchImagesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/supply/materials/products/{product_id}": {
       "get": {
         "tags": [
@@ -15126,6 +15185,20 @@
         ],
         "title": "AuthSession"
       },
+      "Body_batch_upload_product_images_api_v1_supply_materials_products_batch_images_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_batch_upload_product_images_api_v1_supply_materials_products_batch_images_post"
+      },
       "Body_preview_product_import_api_v1_supply_materials_products_import_preview_post": {
         "properties": {
           "file": {
@@ -22135,6 +22208,109 @@
         ],
         "title": "ProductBatchCategoryUpdate",
         "description": "批量维护产品类目;category_id 必须是二级类目。"
+      },
+      "ProductBatchImageItem": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "product_code": {
+            "type": "string",
+            "title": "Product Code"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "updated",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "product_id",
+          "product_name",
+          "product_code",
+          "status"
+        ],
+        "title": "ProductBatchImageItem"
+      },
+      "ProductBatchImagesResponse": {
+        "properties": {
+          "total_images": {
+            "type": "integer",
+            "title": "Total Images"
+          },
+          "matched_count": {
+            "type": "integer",
+            "title": "Matched Count"
+          },
+          "unmatched_count": {
+            "type": "integer",
+            "title": "Unmatched Count"
+          },
+          "matched": {
+            "items": {
+              "$ref": "#/components/schemas/ProductBatchImageItem"
+            },
+            "type": "array",
+            "title": "Matched"
+          },
+          "unmatched": {
+            "items": {
+              "$ref": "#/components/schemas/ProductBatchImagesUnmatched"
+            },
+            "type": "array",
+            "title": "Unmatched"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_images",
+          "matched_count",
+          "unmatched_count"
+        ],
+        "title": "ProductBatchImagesResponse"
+      },
+      "ProductBatchImagesUnmatched": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "reason"
+        ],
+        "title": "ProductBatchImagesUnmatched"
       },
       "ProductCatalogFilterOptionsResponse": {
         "properties": {

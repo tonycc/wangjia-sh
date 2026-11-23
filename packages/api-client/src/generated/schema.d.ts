@@ -1235,6 +1235,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supply/materials/products/batch-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch Upload Product Images */
+        post: operations["batch_upload_product_images_api_v1_supply_materials_products_batch_images_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/materials/products/{product_id}": {
         parameters: {
             query?: never;
@@ -3344,6 +3361,11 @@ export interface components {
              * @default false
              */
             phone_bound: boolean;
+        };
+        /** Body_batch_upload_product_images_api_v1_supply_materials_products_batch_images_post */
+        Body_batch_upload_product_images_api_v1_supply_materials_products_batch_images_post: {
+            /** File */
+            file: string;
         };
         /** Body_preview_product_import_api_v1_supply_materials_products_import_preview_post */
         Body_preview_product_import_api_v1_supply_materials_products_import_preview_post: {
@@ -5588,6 +5610,44 @@ export interface components {
             product_ids: string[];
             /** Category Id */
             category_id: string;
+        };
+        /** ProductBatchImageItem */
+        ProductBatchImageItem: {
+            /** Filename */
+            filename: string;
+            /** Product Id */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Product Code */
+            product_code: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "updated" | "failed";
+            /** Error */
+            error?: string | null;
+        };
+        /** ProductBatchImagesResponse */
+        ProductBatchImagesResponse: {
+            /** Total Images */
+            total_images: number;
+            /** Matched Count */
+            matched_count: number;
+            /** Unmatched Count */
+            unmatched_count: number;
+            /** Matched */
+            matched?: components["schemas"]["ProductBatchImageItem"][];
+            /** Unmatched */
+            unmatched?: components["schemas"]["ProductBatchImagesUnmatched"][];
+        };
+        /** ProductBatchImagesUnmatched */
+        ProductBatchImagesUnmatched: {
+            /** Filename */
+            filename: string;
+            /** Reason */
+            reason: string;
         };
         /** ProductCatalogFilterOptionsResponse */
         ProductCatalogFilterOptionsResponse: {
@@ -10995,6 +11055,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductBatchCategoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_upload_product_images_api_v1_supply_materials_products_batch_images_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_batch_upload_product_images_api_v1_supply_materials_products_batch_images_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductBatchImagesResponse"];
                 };
             };
             /** @description Validation Error */

@@ -77,3 +77,14 @@ def normalize_product_image(
     if len(png) > MAX_PRODUCT_IMAGE_BYTES:
         raise ProductImageValidationError("规范化产品图片超过 10 MiB")
     return png, *normalized.size
+
+
+def guess_image_mime(filename: str) -> str | None:
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext == "png":
+        return "image/png"
+    if ext in ("jpg", "jpeg"):
+        return "image/jpeg"
+    if ext == "webp":
+        return "image/webp"
+    return None

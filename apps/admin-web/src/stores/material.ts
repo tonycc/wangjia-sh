@@ -230,6 +230,14 @@ export const useMaterialStore = defineStore("material", () => {
     return result;
   }
 
+  async function batchUploadProductImages(file: File) {
+    const result = await materialRepository.batchUploadProductImages(file);
+    if (result.matched_count > 0) {
+      await loadProducts();
+    }
+    return result;
+  }
+
   function clearError() { error.value = ""; }
 
   return {
@@ -248,7 +256,7 @@ export const useMaterialStore = defineStore("material", () => {
     loadProducts, searchProducts, loadProduct, listProductSkus,
     addProduct, editProduct, removeProduct, uploadProductImage,
     downloadImportTemplate,
-    previewImport, importProducts, batchUpdateCategory,
+    previewImport, importProducts, batchUpdateCategory, batchUploadProductImages,
     clearError,
   };
 });
