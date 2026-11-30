@@ -23,7 +23,11 @@ const emit = defineEmits<{
 }>();
 
 const identity = useIdentityStore();
-const canReadPrices = computed(() => identity.hasPermission("quantity:price:read"));
+const canReadPrices = computed(
+  () =>
+    identity.hasPermission("quantity:price:read")
+    && (identity.roles.length === 0 || identity.roles.includes("project-ops")),
+);
 
 const loadingVersions = ref(false);
 const exporting = ref(false);

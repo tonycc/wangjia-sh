@@ -526,7 +526,7 @@ def list_quantity_exports(
     service: Annotated[QuantityService, Depends(get_quantity_service)],
 ) -> list[QuantityExportResponse]:
     service.get_sheet(subject.tenant_id, sheet_id)
-    own_exports_only = "quantity:price:read" not in subject.permissions
+    own_exports_only = not _can_read_quantity_price(subject)
     return [
         QuantityExportResponse.model_validate(export, from_attributes=True)
         for export in service.list_exports(
@@ -684,7 +684,7 @@ def compare_quantity_operations(
         return QuantityComparisonResponse(
             **(
                 comparison
-                if "quantity:price:read" in subject.permissions
+                if _can_read_quantity_price(subject)
                 else _redact_comparison_prices(comparison)
             )
         )
@@ -708,7 +708,7 @@ def create_quantity_export(
     service: Annotated[QuantityService, Depends(get_quantity_service)],
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> QuantityExportResponse:
-    if data.include_prices and "quantity:price:read" not in subject.permissions:
+    if data.include_prices and not _can_read_quantity_price(subject):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "PRICE_EXPORT_FORBIDDEN"},
@@ -744,7 +744,7 @@ def download_quantity_export(
     service: Annotated[QuantityService, Depends(get_quantity_service)],
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> Response:
-    if data.include_prices and "quantity:price:read" not in subject.permissions:
+    if data.include_prices and not _can_read_quantity_price(subject):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "PRICE_EXPORT_FORBIDDEN"},
