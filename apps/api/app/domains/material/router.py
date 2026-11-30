@@ -13,6 +13,7 @@ from app.domains.identity.dependencies import (
     require_module,
     require_subject,
 )
+from app.domains.identity.org_scope import is_design_supplier_code_in
 from app.domains.material.catalog_scope import resolve_catalog_owner
 from app.domains.material.errors import (
     BrandNotFoundError,
@@ -167,6 +168,19 @@ def search_materials(
     )
 
 
+def get_su_material_service(
+    subject: Annotated[CurrentSubject, Depends(require_subject)],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> MaterialService:
+    # 设计供应商在 SU 插件内需要浏览租户全库物料进行选品；产品供应商仍仅限自有品牌。
+    if is_design_supplier_code_in(subject.roles):
+        service.owner_party_id = None
+    else:
+        service.owner_party_id = resolve_catalog_owner(db_session, subject)
+    return service
+
+
 @router.get(
     "/api/v1/su/materials",
     response_model=MaterialSearchResponse,
@@ -180,7 +194,7 @@ def search_su_materials(
         CurrentSubject,
         Depends(require_client_id("su-plugin")),
     ],
-    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
+    service: Annotated[MaterialService, Depends(get_su_material_service)],
     keyword: str | None = None,
     category_id: str | None = None,
     brand_id: str | None = None,

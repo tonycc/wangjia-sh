@@ -6991,6 +6991,8 @@ export interface components {
             name: string;
             /** Code */
             code: string;
+            /** Model */
+            model?: string | null;
         };
         /** SelectTenantRequest */
         SelectTenantRequest: {

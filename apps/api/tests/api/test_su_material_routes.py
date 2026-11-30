@@ -7,9 +7,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db.session import get_db_session
+from app.domains.brand_party.models import BrandParty, BrandPartyAccount
 from app.domains.identity.base import _AuditedBase
 from app.domains.identity.dependencies import CurrentSubject, require_subject
-from app.domains.identity.models import Tenant, TenantModuleAccess
+from app.domains.identity.models import IdentityUser, Tenant, TenantModuleAccess
 from app.domains.material.models import (
     MaterialBrand,
     MaterialCategory,
@@ -21,17 +22,23 @@ from app.main import app
 TENANT_ID = "tenant-su-materials"
 
 
-def _make_subject(*, client_id: str = "su-plugin") -> CurrentSubject:
+def _make_subject(
+    *,
+    client_id: str = "su-plugin",
+    identity_user_id: str = "user-su-materials",
+    roles: list[str] | None = None,
+    permissions: list[str] | None = None,
+) -> CurrentSubject:
     return CurrentSubject(
-        identity_user_id="user-su-materials",
+        identity_user_id=identity_user_id,
         tenant_id=TENANT_ID,
         membership_id="membership-su-materials",
         session_id="session-su-materials",
         client_id=client_id,
         client_type="plugin" if client_id == "su-plugin" else "web",
         subject_scope="tenant",
-        roles=[],
-        permissions=["material:read"],
+        roles=roles or [],
+        permissions=permissions or ["material:read"],
         permission_version=1,
         session_expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
@@ -68,6 +75,7 @@ def _seed_data(session_factory) -> None:
             brand_id=brand.id,
             code="PROD-SU-001",
             name="白橡木饰面板",
+            model="BX-18MM-PRO",
             status="active",
         )
         sku = MaterialSku(
@@ -80,7 +88,95 @@ def _seed_data(session_factory) -> None:
             unit="piece",
             status="active",
         )
-        db.add_all([category, brand, product, sku])
+        design_user = IdentityUser(
+            id="user-design-supplier",
+            email="design-su@example.com",
+            username="design-su",
+            password_hash="test-hash",
+            display_name="设计供应商",
+            status="active",
+        )
+        product_supplier_user = IdentityUser(
+            id="user-product-supplier",
+            email="product-su@example.com",
+            username="product-su",
+            password_hash="test-hash",
+            display_name="产品供应商",
+            status="active",
+        )
+        design_party = BrandParty(
+            id="party-design",
+            tenant_id=TENANT_ID,
+            name="某设计院",
+            supplier_category="design",
+            status="active",
+        )
+        product_party = BrandParty(
+            id="party-product",
+            tenant_id=TENANT_ID,
+            name="某产品厂",
+            supplier_category="product",
+            status="active",
+        )
+        own_brand = MaterialBrand(
+            id="brand-own",
+            tenant_id=TENANT_ID,
+            brand_party_id=product_party.id,
+            code="BRAND-OWN",
+            name="自有品牌",
+            status="active",
+        )
+        own_product = MaterialProduct(
+            id="product-own",
+            tenant_id=TENANT_ID,
+            category_id=category.id,
+            brand_id=own_brand.id,
+            code="PROD-OWN-001",
+            name="自有木门",
+            model="DOOR-900",
+            status="active",
+        )
+        own_sku = MaterialSku(
+            id="sku-own",
+            tenant_id=TENANT_ID,
+            product_id=own_product.id,
+            code="SKU-OWN-001",
+            name="自有木门标准款",
+            spec="900x2100mm",
+            unit="套",
+            status="active",
+        )
+        db.add_all(
+            [
+                category,
+                brand,
+                product,
+                sku,
+                design_user,
+                product_supplier_user,
+                design_party,
+                product_party,
+                BrandPartyAccount(
+                    id="bpa-design",
+                    tenant_id=TENANT_ID,
+                    brand_party_id=design_party.id,
+                    identity_user_id=design_user.id,
+                    is_admin=True,
+                    status="active",
+                ),
+                BrandPartyAccount(
+                    id="bpa-product",
+                    tenant_id=TENANT_ID,
+                    brand_party_id=product_party.id,
+                    identity_user_id=product_supplier_user.id,
+                    is_admin=True,
+                    status="active",
+                ),
+                own_brand,
+                own_product,
+                own_sku,
+            ]
+        )
         db.commit()
 
 
@@ -112,8 +208,51 @@ def test_su_plugin_can_search_materials_for_product_codes():
         assert data["total"] == 1
         assert data["items"][0]["code"] == "SKU-SU-001"
         assert data["items"][0]["product"]["code"] == "PROD-SU-001"
+        assert data["items"][0]["product"]["model"] == "BX-18MM-PRO"
         assert data["items"][0]["brand"]["name"] == "示例品牌"
         assert data["items"][0]["category_path"][0]["name"] == "板材"
+
+        by_model = client.get("/api/v1/su/materials", params={"keyword": "BX-18MM-PRO"})
+        assert by_model.status_code == 200
+        assert [item["code"] for item in by_model.json()["items"]] == ["SKU-SU-001"]
+
+        by_product_code = client.get("/api/v1/su/materials", params={"keyword": "PROD-SU-001"})
+        assert by_product_code.status_code == 200
+        assert [item["code"] for item in by_product_code.json()["items"]] == ["SKU-SU-001"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_su_material_search_allows_design_supplier_to_read_full_tenant_catalog():
+    client = _client_with_subject(
+        _make_subject(
+            identity_user_id="user-design-supplier",
+            roles=["design-supplier"],
+            permissions=["material:read", "material:own:write"],
+        )
+    )
+    try:
+        response = client.get("/api/v1/su/materials")
+        assert response.status_code == 200
+        codes = {item["code"] for item in response.json()["items"]}
+        assert codes == {"SKU-SU-001", "SKU-OWN-001"}
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_su_material_search_keeps_product_supplier_scoped_to_own_brands():
+    client = _client_with_subject(
+        _make_subject(
+            identity_user_id="user-product-supplier",
+            roles=["brand-party"],
+            permissions=["material:read", "material:own:write"],
+        )
+    )
+    try:
+        response = client.get("/api/v1/su/materials")
+        assert response.status_code == 200
+        codes = {item["code"] for item in response.json()["items"]}
+        assert codes == {"SKU-OWN-001"}
     finally:
         app.dependency_overrides.clear()
 
