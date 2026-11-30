@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.43.0 本地候选合同（SU 物料查询返回产品型号，未发布）
+
+`GET /api/v1/su/materials`（以及同结构的 `GET /api/v1/supply/materials`）响应中 `items[].product` 增加可选字段 `model`（产品型号，可为 `null`）；`keyword` 查询额外匹配产品编码和产品型号。设计供应商（`design-supplier`）调用 `GET /api/v1/su/materials` 可查询本租户全库物料，产品供应商仍只看到自有品牌和产品。纯新增可选响应字段，旧请求和旧客户端不受影响；小程序当前消费的用户端接口未变。本版本尚未发布。
+
 ## 0.41.0 本地候选合同（项目关联设计供应商，未发布）
 
 项目创建、更新和查询增加可选 `design_supplier_id`。不传则不关联；传 `null` 会清除已有关联。该值必须是本租户未删除的设计供应商，产品供应商返回 `422 INVALID_PROJECT`。响应增加 `design_supplier_id` 和 `design_supplier_name`。新增 `GET /api/v1/supply/projects/design-suppliers`（需 `project:read`），返回本租户设计供应商的 `id`、`name`、`status`，供新建和编辑项目时选择。旧请求仍可使用。管理端项目列表展示并可维护该关联；小程序当前消费的用户端接口未变。本版本尚未发布。
