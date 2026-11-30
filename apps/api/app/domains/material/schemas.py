@@ -375,6 +375,7 @@ class SearchProductInfo(BaseModel):
     id: str
     name: str
     code: str
+    model: str | None = None
 
 
 class SearchBrandInfo(BaseModel):

@@ -1598,6 +1598,7 @@ class MaterialService:
                 MaterialProduct.id.label("product_id"),
                 MaterialProduct.code.label("product_code"),
                 MaterialProduct.name.label("product_name"),
+                MaterialProduct.model.label("product_model"),
                 MaterialProduct.status.label("product_status"),
                 MaterialProduct.primary_image_key,
                 MaterialBrand.id.label("brand_id"),
@@ -1639,7 +1640,9 @@ class MaterialService:
                 or_(
                     MaterialSku.code.ilike(pattern),
                     MaterialSku.name.ilike(pattern),
+                    MaterialProduct.code.ilike(pattern),
                     MaterialProduct.name.ilike(pattern),
+                    MaterialProduct.model.ilike(pattern),
                     MaterialBrand.name.ilike(pattern),
                 )
             )
@@ -1698,6 +1701,7 @@ class MaterialService:
                         id=row.product_id,
                         name=row.product_name,
                         code=row.product_code,
+                        model=row.product_model,
                     ),
                     brand=(
                         SearchBrandInfo(

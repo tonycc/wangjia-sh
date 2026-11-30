@@ -45,13 +45,18 @@ client_id = su-plugin
 
 ### 1.3 权限要求
 
-调用 `POST /api/v1/su/quantities` 必须同时满足：
+调用 `POST /api/v1/su/quantities`（及失败重试接口）必须同时满足：
 
 - access token 有效；
 - token 中的 `client_id` 为 `su-plugin`；
 - 当前 subject 属于租户上下文；
-- 当前租户启用了 `supply` 模块；
-- 当前 subject 具备 `quantity:ingest` 权限。
+- 当前租户启用了 `project` 模块；
+- 当前 subject 具备 `quantity:ingest` 权限（`project-ops` 与 `design-supplier` 预设角色默认已包含）；
+- 推送的 `project.code` 在当前账号的可见项目范围内：
+  - 总公司运营 / 租户管理员可推送本租户全部项目；
+  - 分公司项目运营仅可推送本组织及下级组织项目；
+  - 设计供应商（`design-supplier`）仅可推送已关联到本设计供应商的项目；
+  - 越权推送会返回 `403 PROJECT_SCOPE_DENIED`。
 
 如果用户能登录但推送返回 `403 PERMISSION_DENIED`，通常说明该用户所在租户角色没有绑定 `quantity:ingest`。
 
@@ -60,8 +65,13 @@ client_id = su-plugin
 - access token 有效；
 - token 中的 `client_id` 为 `su-plugin`；
 - 当前 subject 属于租户上下文；
-- 当前租户启用了 `supply` 模块；
-- 当前 subject 具备 `material:read` 权限。
+- 当前租户启用了 `material` 模块；
+- 当前 subject 具备物料目录读取权限之一（`material:read`、`material:write`、`material:own:write`、`material:product:manage`、`material:brand:manage`）。
+
+数据范围说明：
+
+- 租户运营人员与设计供应商（`design-supplier`）调用 `GET /api/v1/su/materials` 可查询当前租户全库物料；
+- 产品供应商（`brand-party`，具备 `material:own:write` 且无 `material:write`）仅可查询归属于本供应商的品牌和产品；若未绑定有效供应商账号，会返回 `403 CATALOG_SCOPE_DENIED`。
 
 ### 1.4 接口总览
 
@@ -134,7 +144,7 @@ Content-Type: application/json
 
 ```json
 {
-  "username": "designer@example.com",
+  "account": "designer@example.com",
   "password": "password",
   "client_id": "su-plugin",
   "tenant_id": "tenant-id"
@@ -145,7 +155,7 @@ Content-Type: application/json
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `username` | string | 是 | 平台账号用户名 |
+| `account` | string | 是 | 平台登录账号（支持邮箱、手机号或旧用户名；后端兼容旧插件继续传 `username`） |
 | `password` | string | 是 | 平台账号密码 |
 | `client_id` | string | 是 | 固定传 `su-plugin` |
 | `tenant_id` | string | 否 | 单租户用户可不传；多租户用户应传目标租户 ID |
@@ -328,13 +338,11 @@ Authorization: Bearer <access_token>
 | `name` | string | 是 | 组件名称 |
 | `component_type` | string | 是 | 组件类型，例如 `cabinet`、`wall`、`floor` |
 | `quantity_tag` | string | 否 | 组件计量方式；同一组件只传一个标签，组合计量（例如 `面积+个数`）作为一个整体传递 |
-| `project_product_id` | string | 否 | 项目产品库中的项目产品 ID；未选择产品时不发送 |
+| `project_product_id` | string | 否 | 项目产品库中的项目产品 ID（`ProjectProduct.id`），也兼容直接传租户物料库的产品 ID（`product.id`）；未选择产品时不发送 |
 | `faces` | array | 否 | 面级明细，默认空数组 |
 | `parts` | array | 否 | 部品清单，默认空数组 |
 
-如果发送 `project_product_id`，后端会校验该项目产品存在、属于当前租户、归属于
-`project.code` 对应项目，且项目产品及其关联产品未删除、未停用。校验失败时返回
-HTTP `422`，错误码为 `INVALID_PROJECT_PRODUCT`。
+如果发送 `project_product_id`，后端会先按 `project.code` 对应项目的项目产品 ID 匹配；若未命中且该项目存在，会继续尝试按当前租户有效物料库产品 ID（`product.id`）解析并自动建立/复用项目产品关联。若均无法匹配或关联产品已删除/停用，返回 HTTP `422`，错误码为 `INVALID_PROJECT_PRODUCT`。
 
 ### 4.5 Face 结构
 
@@ -429,7 +437,7 @@ Authorization: Bearer <access_token>
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `keyword` | string | 否 | - | 匹配 SKU 编码、SKU 名称、产品名称、品牌名称 |
+| `keyword` | string | 否 | - | 匹配 SKU 编码、SKU 名称、产品编码、产品名称、产品型号、品牌名称 |
 | `category_id` | string | 否 | - | 按分类筛选 |
 | `brand_id` | string | 否 | - | 按品牌筛选 |
 | `status` | string | 否 | `active` | 按 SKU 状态筛选；默认只查 active SKU |
@@ -451,7 +459,8 @@ Authorization: Bearer <access_token>
       "product": {
         "id": "product-id",
         "name": "白橡木饰面板",
-        "code": "PROD-SU-001"
+        "code": "PROD-SU-001",
+        "model": "BX-18MM-PRO"
       },
       "brand": {
         "id": "brand-id",
@@ -475,10 +484,11 @@ Authorization: Bearer <access_token>
 插件侧通常优先使用：
 
 - `items[].code`：SKU 编码；
-- `items[].product.code`：产品编码；
+- `items[].product.id`：产品 ID（可直接作为算量组件的 `project_product_id` 推送）；
+- `items[].product.code`、`items[].product.model`：产品编码与产品型号（`model` 可为 `null`）；
 - `items[].name` 和 `items[].product.name`：展示名称；
 - `items[].spec`、`items[].unit`：规格与单位；
-- `items[].brand.name`、`items[].category_path`：辅助筛选和展示。
+- `items[].brand`、`items[].category_path`：辅助筛选和展示（注意：无品牌产品 `brand` 为 `null`，暂未设类目的导入产品 `category_path` 为 `[]`，插件解析时需做判空）。
 
 ## 6. curl 联调示例
 
@@ -490,7 +500,7 @@ BASE_URL="https://<PRODUCTION_DOMAIN>"
 curl -sS \
   -H "Content-Type: application/json" \
   -d '{
-    "username": "designer@example.com",
+    "account": "designer@example.com",
     "password": "password",
     "client_id": "su-plugin",
     "tenant_id": "tenant-id"
@@ -565,9 +575,9 @@ module WangjiaSuClient
     [response.code.to_i, parsed_body]
   end
 
-  def self.login(username:, password:, tenant_id: nil)
+  def self.login(account:, password:, tenant_id: nil)
     body = {
-      username: username,
+      account: account,
       password: password,
       client_id: "su-plugin"
     }
@@ -599,8 +609,11 @@ end
 | `400` | `TENANT_SELECTION_REQUIRED` | 展示租户选择，带 `tenant_id` 重新登录 |
 | `401` | `AUTH_INVALID` 或 token 错误 | 尝试 refresh；refresh 失败则回到登录 |
 | `403` | `WRONG_CLIENT` | 检查登录时是否传了 `client_id=su-plugin` |
-| `403` | `PERMISSION_DENIED` | 提示用户缺少 `quantity:ingest` 或 `material:read`，联系管理员授权 |
-| `403` | `MODULE_DISABLED` | 提示租户未启用供应链模块 |
+| `403` | `PERMISSION_DENIED` | 提示用户缺少 `quantity:ingest` 或物料目录读取权限，联系管理员授权 |
+| `403` | `MODULE_DISABLED` | 提示租户未启用 `project` 或 `material` 模块 |
+| `403` | `PROJECT_SCOPE_DENIED` | 提示当前账号无权向该 `project.code` 推送算量（需确认项目所属公司或关联设计供应商） |
+| `403` | `CATALOG_SCOPE_DENIED` | 提示供应商账号未绑定可用供应商，无法查询物料 |
+| `422` | `INVALID_PROJECT_PRODUCT` | 停止重试，提示所选 `project_product_id` 无效或已停用，刷新物料后重试 |
 | `422` | `INVALID_QUANTITY_PAYLOAD` | 停止重试，展示 payload 校验错误并记录本地日志 |
 | `429` | `RATE_LIMITED` 或 Nginx 限流 | 指数退避后重试 |
 | `413` | - | payload 超过网关限制，拆分模型或减少单次推送体积 |
@@ -668,10 +681,11 @@ su-<project_code>-<model_guid>-<source_version>
 
 - 生产域名 HTTPS 可访问：`GET /healthz` 和 `GET /readyz` 通过。
 - 目标租户状态 active。
-- 目标租户启用了 `supply` 模块。
+- 目标租户启用了 `project`（算量推送）和 `material`（物料查询）模块。
 - 插件使用者账号状态 active。
 - 插件使用者是目标租户 active member。
-- 插件使用者绑定的租户角色包含 `quantity:ingest` 和 `material:read`。
+- 插件使用者绑定的租户角色包含 `quantity:ingest` 和物料目录读取权限（如 `material:read`）。
+- 若为分公司运营或设计供应商账号，目标项目已归属其可见组织或关联到该设计供应商。
 - 插件使用 `client_id=su-plugin` 登录。
 - 插件推送的 `project.code` 与平台项目编号一致。
 
