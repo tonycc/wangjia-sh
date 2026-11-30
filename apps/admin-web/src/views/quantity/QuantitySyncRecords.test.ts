@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from "pinia";
 import ElementPlus from "element-plus";
 import { mount, flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useIdentityStore } from "../../stores/identity";
 import QuantitySyncRecords from "./QuantitySyncRecords.vue";
 
 const push = vi.fn();
@@ -14,6 +15,10 @@ vi.mock("../../quantity/syncRecordRepository", async () => {
 describe("QuantitySyncRecords", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    const identity = useIdentityStore();
+    vi.spyOn(identity, "hasPermission").mockImplementation((code) =>
+      code === "quantity:sync:read" || code === "quantity:read",
+    );
     push.mockReset();
   });
 
@@ -29,7 +34,8 @@ describe("QuantitySyncRecords", () => {
     expect(wrapper.text()).toContain("项目");
     expect(wrapper.text()).toContain("设计师账号");
     expect(wrapper.text()).toContain("designer01");
-    expect(wrapper.text()).toContain("组件 81");
+    expect(wrapper.text()).toContain("组件数");
+    expect(wrapper.text()).toContain("81");
     expect(wrapper.text()).not.toContain("项目 / 设计");
     expect(wrapper.text()).not.toContain("来源版本");
     expect(wrapper.text()).not.toContain("组件 / 面 / 部品");
@@ -94,7 +100,7 @@ describe("QuantitySyncRecords", () => {
     const wrapper = mount(QuantitySyncRecords, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 
-    await wrapper.get('input[placeholder="搜索项目编号或设计名称"]').setValue("XM-20260621");
+    await wrapper.get('input[placeholder="搜索项目编号、设计名称或设计师账号"]').setValue("XM-20260621");
     await wrapper.get(".el-button--primary").trigger("click");
     await flushPromises();
 

@@ -20,7 +20,11 @@ const compareDialogVisible = ref(false);
 const compareLoading = ref(false);
 
 const canWrite = computed(() => identity.hasPermission("quantity:write"));
-const canReadPrices = computed(() => identity.hasPermission("quantity:price:read"));
+const canReadPrices = computed(
+  () =>
+    identity.hasPermission("quantity:price:read")
+    && (identity.roles.length === 0 || identity.roles.includes("project-ops")),
+);
 
 const statusTabs = [
   { key: "all", label: "全部" },
@@ -120,14 +124,14 @@ async function onPublish(operationVersionId: string): Promise<void> {
 
 function openDetail(operationVersionId: string): void {
   void router.push({
-    path: `/supply/quantities/${props.sheetId}`,
+    path: `/supply/quantities/${encodeURIComponent(props.sheetId)}`,
     query: { operationVersionId, from: "versions" },
   });
 }
 
 function openMaterialMatching(operationVersionId: string): void {
   void router.push({
-    path: `/supply/quantities/${props.sheetId}/material-matching`,
+    path: `/supply/quantities/${encodeURIComponent(props.sheetId)}/material-matching`,
     query: { operationVersionId },
   });
 }
@@ -241,22 +245,20 @@ watch(() => props.sheetId, () => void load());
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="模型版本 / 来源" min-width="200">
+        <el-table-column label="模型版本" min-width="120">
           <template #default="{ row }">
-            <div class="stack-cell">
-              <span>模型 V{{ row.model?.version_no ?? '--' }} · {{ row.model?.source_version ?? '--' }}</span>
-              <small>{{ row.model?.model_key ?? '--' }}</small>
-            </div>
+            <span>模型 V{{ row.model?.version_no ?? '--' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="220">
+        <el-table-column label="操作" width="210" fixed="right">
           <template #default="{ row }">
             <div class="operation-actions">
-              <el-button link type="primary" data-action="detail" @click="openDetail(row.operation.id)">详情</el-button>
+              <el-button link type="primary" size="small" data-action="detail" @click="openDetail(row.operation.id)">详情</el-button>
               <el-button
                 v-if="row.operation.status === 'draft'"
                 link
                 type="primary"
+                size="small"
                 data-action="material-matching"
                 @click="openMaterialMatching(row.operation.id)"
               >物料匹配</el-button>
@@ -264,6 +266,7 @@ watch(() => props.sheetId, () => void load());
                 v-else
                 link
                 type="primary"
+                size="small"
                 data-action="view-matching"
                 @click="openMaterialMatching(row.operation.id)"
               >查看匹配</el-button>
@@ -271,6 +274,7 @@ watch(() => props.sheetId, () => void load());
                 v-if="canWrite && row.operation.status === 'draft'"
                 link
                 type="primary"
+                size="small"
                 data-action="publish"
                 @click="onPublish(row.operation.id)"
               >发布</el-button>
@@ -434,10 +438,19 @@ watch(() => props.sheetId, () => void load());
 }
 
 .operation-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0 12px;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.operation-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.data-table :deep(.el-table__header-wrapper th .cell) {
+  white-space: nowrap;
 }
 
 .compare-checkbox {

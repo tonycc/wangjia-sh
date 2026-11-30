@@ -5,14 +5,24 @@ import { useIdentityStore } from "../../stores/identity";
 import { useQuantityStore } from "../../stores/quantity";
 import type { QuantitySheetListItem } from "../../quantity/quantity.types";
 import { useLocalPagination } from "../../composables/useLocalPagination";
+import QuantityExportModal from "./QuantityExportModal.vue";
 
 const store = useQuantityStore();
 const identity = useIdentityStore();
 const router = useRouter();
 const keyword = ref("");
+const appliedKeyword = ref("");
 const statusFilter = ref<string>("all");
 const pendingOnly = ref(false);
-const canReadPrices = computed(() => identity.hasPermission("quantity:price:read"));
+const canReadPrices = computed(
+  () =>
+    identity.hasPermission("quantity:price:read")
+    && (identity.roles.length === 0 || identity.roles.includes("project-ops")),
+);
+const canExport = computed(() => identity.hasPermission("quantity:export"));
+
+const exportModalVisible = ref(false);
+const exportTarget = ref<QuantitySheetListItem | null>(null);
 
 const statusTabs = [
   { key: "all", label: "全部" },
@@ -36,7 +46,7 @@ const {
   pageSize,
   total,
   pagedItems: pagedSheets,
-} = useLocalPagination(displayedSheets, [keyword, statusFilter, pendingOnly]);
+} = useLocalPagination(displayedSheets, [appliedKeyword, statusFilter, pendingOnly]);
 
 function statusCount(key: string): number {
   if (key === "all") return store.sheets.length;
@@ -44,9 +54,17 @@ function statusCount(key: string): number {
 }
 
 function search() {
+  appliedKeyword.value = keyword.value.trim();
   void store.loadSheets({
-    keyword: keyword.value || undefined,
+    keyword: appliedKeyword.value || undefined,
   });
+}
+
+function resetSearch() {
+  keyword.value = "";
+  statusFilter.value = "all";
+  pendingOnly.value = false;
+  search();
 }
 
 function operationStatusTag(status?: string | null): { type: "info" | "success"; label: string } {
@@ -69,20 +87,45 @@ function formatAmount(row: QuantitySheetListItem): string {
   return row.total_amount;
 }
 
+function formatShanghaiDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value.replace("T", " ").replace("Z", "").slice(0, 16);
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+}
+
 function formatDateTime(value?: string | null) {
-  return value ? value.replace("T", " ").slice(0, 16) : "未推送";
+  return value ? formatShanghaiDateTime(value) : "未推送";
 }
 
 function formatUpdatedTime(value?: string | null) {
-  return value ? value.replace("T", " ").slice(0, 16) : "—";
+  return value ? formatShanghaiDateTime(value) : "—";
 }
 
 function formatVersion(value?: number | null) {
   return value != null ? `V${value}` : "未生成";
 }
 
-function formatModelSource(value?: string | null) {
-  return value || "未标注来源";
+function goDetail(id: string) {
+  void router.push(`/supply/quantities/${encodeURIComponent(id)}`);
+}
+
+function goVersions(id: string) {
+  void router.push(`/supply/quantities/${encodeURIComponent(id)}/versions`);
+}
+
+function openExport(row: QuantitySheetListItem) {
+  exportTarget.value = row;
+  exportModalVisible.value = true;
 }
 
 onMounted(search);
@@ -116,11 +159,13 @@ onMounted(search);
           v-model="keyword"
           clearable
           placeholder="搜索项目名称或编号"
-          style="width: 220px"
+          style="width: 240px"
           @keyup.enter="search"
           @clear="search"
         />
         <el-button type="primary" @click="search">查询</el-button>
+        <el-button @click="resetSearch">重置</el-button>
+        <el-button :loading="store.listLoading" @click="search">刷新</el-button>
         <div class="filter-divider"></div>
         <el-checkbox v-model="pendingOnly">仅待处理</el-checkbox>
       </div>
@@ -135,20 +180,24 @@ onMounted(search);
         size="small"
         style="width: 100%"
       >
-        <el-table-column label="项目" min-width="220">
+        <el-table-column label="项目" min-width="210">
           <template #default="{ row }">
             <div class="project-cell">
-              <span class="project-name">{{ row.name }}</span>
-              <span class="code-text">{{ row.project_code }}</span>
-              <span class="code-text">关联方案 {{ row.linked_design_name || "未关联方案" }}</span>
+              <span class="project-name ellipsis-cell" :title="row.name">{{ row.name }}</span>
+              <span class="code-text ellipsis-cell" :title="row.project_code">{{ row.project_code }}</span>
+              <span
+                v-if="row.linked_design_name"
+                class="code-text ellipsis-cell"
+                :title="`关联方案 ${row.linked_design_name}`"
+              >关联方案 {{ row.linked_design_name }}</span>
             </div>
           </template>
         </el-table-column>
         <el-table-column label="当前模型版本 / 运营版本" min-width="180">
           <template #default="{ row }">
             <div class="stack-cell">
-              <span>模型 {{ formatVersion(row.latest_model_version_no) }} · {{ formatModelSource(row.latest_model_source_version) }}</span>
-              <span class="operation-version-row">
+              <span class="nowrap-cell">模型 {{ formatVersion(row.latest_model_version_no) }}</span>
+              <span class="operation-version-row nowrap-cell">
                 运营 {{ formatVersion(row.latest_operation_version_no) }} ·
                 <el-tag
                   v-if="row.latest_operation_status"
@@ -161,10 +210,10 @@ onMounted(search);
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="匹配进度" min-width="180">
+        <el-table-column label="匹配进度" min-width="175">
           <template #default="{ row }">
             <div class="match-cell">
-              <div class="match-text">
+              <div class="match-text nowrap-cell">
                 <span>已匹配 {{ row.matched_part_count }}/{{ row.part_count }}</span>
                 <span v-if="row.unmatched_part_count > 0" class="match-pending">未匹配 {{ row.unmatched_part_count }}</span>
               </div>
@@ -178,23 +227,32 @@ onMounted(search);
             </div>
           </template>
         </el-table-column>
-        <el-table-column v-if="canReadPrices" label="方案总价" min-width="120">
-          <template #default="{ row }">{{ formatAmount(row) }}</template>
+        <el-table-column v-if="canReadPrices" label="方案总价" min-width="105" align="right">
+          <template #default="{ row }">
+            <span class="nowrap-cell numeric-cell">{{ formatAmount(row) }}</span>
+          </template>
         </el-table-column>
-        <el-table-column label="最近推送" min-width="150">
+        <el-table-column label="最近推送" min-width="155">
           <template #default="{ row }">
             <div class="stack-cell">
-              <span>{{ formatDateTime(row.last_synced_at) }}</span>
-              <span>更新 {{ formatUpdatedTime(row.updated_at) }}</span>
+              <span class="nowrap-cell numeric-cell">{{ formatDateTime(row.last_synced_at) }}</span>
+              <span class="nowrap-cell numeric-cell">更新 {{ formatUpdatedTime(row.updated_at) }}</span>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="280" fixed="right">
+        <el-table-column label="操作" width="205" fixed="right">
           <template #default="{ row }">
             <div class="operation-actions">
-              <el-button link type="primary" @click="router.push(`/supply/quantities/${row.id}`)">查看详情</el-button>
-              <el-button link type="primary" data-action="versions" @click="router.push(`/supply/quantities/${row.id}/versions`)">版本管理</el-button>
-              <el-button link type="primary" data-action="exports" @click="router.push(`/supply/quantities/${row.id}/exports`)">导出管理</el-button>
+              <el-button link type="primary" size="small" @click="goDetail(row.id)">查看详情</el-button>
+              <el-button link type="primary" size="small" data-action="versions" @click="goVersions(row.id)">版本管理</el-button>
+              <el-button
+                v-if="canExport"
+                link
+                type="primary"
+                size="small"
+                data-action="exports"
+                @click="openExport(row)"
+              >导出</el-button>
             </div>
           </template>
         </el-table-column>
@@ -212,6 +270,13 @@ onMounted(search);
         />
       </div>
     </section>
+
+    <QuantityExportModal
+      v-model:visible="exportModalVisible"
+      :sheet-id="exportTarget?.id || ''"
+      :sheet-name="exportTarget?.name"
+      :project-code="exportTarget?.project_code"
+    />
   </div>
 </template>
 
@@ -219,6 +284,7 @@ onMounted(search);
 .project-cell {
   display: grid;
   gap: 3px;
+  min-width: 0;
 }
 
 .operation-version-row {
@@ -247,6 +313,7 @@ onMounted(search);
 .match-rate {
   font-size: var(--font-size-badge);
   color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .project-name {
@@ -254,9 +321,34 @@ onMounted(search);
   font-weight: var(--font-weight-title);
 }
 
+.nowrap-cell {
+  white-space: nowrap;
+}
+
+.numeric-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+.ellipsis-cell {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-table :deep(.el-table__header-wrapper th .cell) {
+  white-space: nowrap;
+}
+
 .operation-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.operation-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 </style>

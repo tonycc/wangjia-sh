@@ -14,15 +14,18 @@ const identity = useIdentityStore();
 const selectedComponentId = ref<string | null>(null);
 const canWrite = computed(() => identity.hasPermission("quantity:write"));
 const canReadPrices = computed(() => identity.hasPermission("quantity:price:read"));
+const activeSheet = computed(() =>
+  store.currentSheet?.id === props.sheetId ? store.currentSheet : null,
+);
 const activeOperation = computed(() => {
-  const versions = store.currentSheet?.operation_versions || [];
+  const versions = activeSheet.value?.operation_versions || [];
   if (props.operationVersionId) {
     return versions.find((version) => version.id === props.operationVersionId) || null;
   }
   return versions[0] || null;
 });
 const canEdit = computed(() => canWrite.value && activeOperation.value?.status === "draft");
-const filteredParts = computed(() => store.currentSheet?.parts.filter((part) => !selectedComponentId.value || part.component_id === selectedComponentId.value) || []);
+const filteredParts = computed(() => activeSheet.value?.parts.filter((part) => !selectedComponentId.value || part.component_id === selectedComponentId.value) || []);
 
 async function load() {
   await store.loadDetail(props.sheetId, canReadPrices.value, props.operationVersionId);
@@ -45,11 +48,18 @@ watch(() => [props.sheetId, props.operationVersionId], () => void load());
 </script>
 
 <template>
-  <div class="ops-page quantity-matching-page">
-    <section v-if="store.currentSheet" class="detail-grid">
+  <div v-loading="store.detailLoading" class="ops-page quantity-matching-page">
+    <el-alert
+      v-if="store.error && !activeSheet"
+      :title="store.error"
+      type="error"
+      show-icon
+      @close="store.error = ''"
+    />
+    <section v-if="activeSheet" class="detail-grid">
       <div class="content-panel tree-panel">
         <h3>组件树</h3>
-        <ComponentTree :parts="store.currentSheet.parts" :selected-component-id="selectedComponentId" @select="selectedComponentId = $event" />
+        <ComponentTree :parts="activeSheet.parts" :selected-component-id="selectedComponentId" @select="selectedComponentId = $event" />
       </div>
       <div class="content-panel">
         <div class="panel-heading">

@@ -16,7 +16,7 @@ from app.domains.identity.models import (
     TenantModuleAccess,
 )
 from app.domains.identity.seed import (
-    _BRAND_PARTY_PERMISSIONS,
+    _DESIGN_SUPPLIER_PERMISSIONS,
     _DEV_ADMIN_EMAIL,
     _OPS_ADMIN_PERMISSIONS,
     _PERMISSIONS,
@@ -145,7 +145,15 @@ class TestSeed:
                 select(RolePermission).where(RolePermission.role_id == role.id)
             ).all()
         }
-        assert bound_codes == _BRAND_PARTY_PERMISSIONS
+        assert bound_codes == _DESIGN_SUPPLIER_PERMISSIONS
+        assert {
+            "project:read",
+            "quantity:read",
+            "quantity:sync:read",
+            "quantity:ingest",
+        } <= bound_codes
+        assert "project:write" not in bound_codes
+        assert "quantity:write" not in bound_codes
 
     def test_platform_admin_has_platform_permissions(self, db_session: Session):
         seed_identity(db_session)

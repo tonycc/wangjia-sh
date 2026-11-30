@@ -562,3 +562,182 @@ def test_retriable_failure_can_be_replayed():
             assert db.get(QuantitySyncFailure, "retry-failure").retriable is False
     finally:
         app.dependency_overrides.clear()
+
+
+def test_su_value_error_failure_uses_uuid_and_allows_repeated_failures():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    _AuditedBase.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine)
+    with Session() as db:
+        db.add(Tenant(id="tenant-val", code="tenant-val", name="T", status="active"))
+        db.add(
+            TenantModuleAccess(
+                id=str(uuid4()), tenant_id="tenant-val", module_code="project", enabled=True
+            )
+        )
+        db.commit()
+
+    def override_db():
+        with Session() as db:
+            yield db
+
+    subject = CurrentSubject(
+        identity_user_id="u",
+        tenant_id="tenant-val",
+        membership_id="m",
+        session_id="s",
+        client_id="su-plugin",
+        client_type="plugin",
+        subject_scope="tenant",
+        roles=[],
+        permissions=["quantity:ingest"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    app.dependency_overrides[get_db_session] = override_db
+    app.dependency_overrides[require_subject] = lambda: subject
+    long_idem = "very-long-idempotency-key-" + ("x" * 40)
+    bad_payload = {
+        "protocol_version": 99,
+        "idempotency_key": long_idem,
+        "project": {"code": "XM-BAD-1", "name": "异常项目"},
+        "model_key": "m",
+        "source_version": "v1",
+        "components": [],
+    }
+    try:
+        client = TestClient(app)
+        r1 = client.post("/api/v1/su/quantities", json=bad_payload)
+        r2 = client.post("/api/v1/su/quantities", json=bad_payload)
+        assert r1.status_code == 422
+        assert r2.status_code == 422
+        with Session() as db:
+            failures = db.query(QuantitySyncFailure).all()
+            assert len(failures) == 2
+            assert all(f.id != long_idem and len(f.id) == 36 for f in failures)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_project_rename_syncs_sheet_name_and_list_queries_avoid_n_plus_1():
+    from sqlalchemy import event
+
+    from app.domains.quantity.service import QuantityService
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    _AuditedBase.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine)
+    tenant_id = "tenant-perf"
+    with Session() as db:
+        db.add(Tenant(id=tenant_id, code=tenant_id, name="T", status="active"))
+        db.add(
+            TenantModuleAccess(
+                id=str(uuid4()), tenant_id=tenant_id, module_code="project", enabled=True
+            )
+        )
+        for index in range(6):
+            db.add(
+                Project(
+                    id=f"proj-{index}",
+                    tenant_id=tenant_id,
+                    code=f"XM-PERF-{index}",
+                    name=f"原项目名-{index}",
+                )
+            )
+        db.commit()
+
+    def override_db():
+        with Session() as db:
+            yield db
+
+    admin_su = CurrentSubject(
+        identity_user_id="admin-u",
+        tenant_id=tenant_id,
+        membership_id="m",
+        session_id="s",
+        client_id="su-plugin",
+        client_type="plugin",
+        subject_scope="tenant",
+        roles=["tenant-admin"],
+        permissions=["quantity:ingest", "quantity:read", "project:write", "project:read"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    app.dependency_overrides[get_db_session] = override_db
+    app.dependency_overrides[require_subject] = lambda: admin_su
+    try:
+        client = TestClient(app)
+        for index in range(6):
+            resp = client.post(
+                "/api/v1/su/quantities",
+                json={
+                    "protocol_version": 2,
+                    "idempotency_key": f"perf-idem-{index}",
+                    "project": {"code": f"XM-PERF-{index}", "name": f"SU旧名-{index}"},
+                    "model_key": f"model-{index}",
+                    "source_version": "v1",
+                    "components": [
+                        {
+                            "code": f"C-{index}",
+                            "name": "地面",
+                            "component_type": "surface",
+                            "faces": [
+                                {
+                                    "code": f"F-{index}",
+                                    "material_tag": "木地板",
+                                    "area_m2": "10",
+                                }
+                            ],
+                            "parts": [
+                                {
+                                    "code": f"P-{index}",
+                                    "name": "木地板",
+                                    "quantity": "10",
+                                    "unit": "㎡",
+                                }
+                            ],
+                        }
+                    ],
+                },
+            )
+            assert resp.status_code == 200
+
+        # 更新项目 0 的名称，算量单名称应自动同步
+        renamed = client.patch(
+            "/api/v1/supply/projects/proj-0",
+            json={"name": "改名后的项目0"},
+        )
+        assert renamed.status_code == 200
+
+        with Session() as db:
+            statements: list[str] = []
+
+            def record(_conn, _cursor, statement, _params, _ctx, _many):
+                statements.append(statement)
+
+            event.listen(engine, "before_cursor_execute", record)
+            try:
+                svc = QuantityService(db)
+                summaries = svc.list_sheet_summaries(tenant_id, can_read_price=True)
+                sheet_sql_count = len(statements)
+                statements.clear()
+                records = svc.list_sync_records(tenant_id)
+                sync_sql_count = len(statements)
+            finally:
+                event.remove(engine, "before_cursor_execute", record)
+
+        assert len(summaries) == 6
+        sheet0 = next(item for item in summaries if item["project_code"] == "XM-PERF-0")
+        assert sheet0["name"] == "改名后的项目0"
+        assert sheet0["part_count"] == 1
+        assert len(records) == 6
+        assert all(item["component_count"] == 1 and item["part_count"] == 1 for item in records)
+        # 无论 6 张还是更多算量单，查询次数应为常数级（无 N+1）
+        assert sheet_sql_count <= 8
+        assert sync_sql_count <= 6
+    finally:
+        app.dependency_overrides.clear()

@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -6,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
+from app.domains.material.image_storage import ProductImageStorage
 from app.domains.material.models import (
     MaterialBrand,
     MaterialCategory,
@@ -18,6 +20,7 @@ from app.domains.material.service import MaterialService
 from app.domains.outbox.service import OutboxService
 from app.domains.projects.models import Project, ProjectProduct
 from app.domains.quantity.errors import InvalidProjectProductError
+from app.domains.quantity.export import render_excel, render_pdf
 from app.domains.quantity.models import (
     QuantityComponent,
     QuantityExport,
@@ -39,6 +42,7 @@ class QuantityService:
         self.db_session = db_session
         self._audit = IdentityAuditService(db_session)
         self._outbox = OutboxService(db_session)
+        self._product_images = ProductImageStorage()
         self.visible_project_codes: set[str] | None = None
 
     def ingest(
@@ -49,6 +53,11 @@ class QuantityService:
     ) -> dict:
         if payload.protocol_version != 2:
             raise ValueError("Unsupported protocol version")
+        if (
+            self.visible_project_codes is not None
+            and payload.project.code not in self.visible_project_codes
+        ):
+            raise PermissionError("无权向该项目推送算量数据")
         existing = self.db_session.scalar(
             select(QuantityModelVersion).where(
                 QuantityModelVersion.tenant_id == tenant_id,
@@ -57,7 +66,15 @@ class QuantityService:
         )
         if existing:
             return {"sheet_id": existing.sheet_id, "model_version_id": existing.id}
-        self._validate_project_product_ids(tenant_id, payload)
+        resolved_project_products = self._resolve_project_product_ids(tenant_id, payload)
+        project = self.db_session.scalar(
+            select(Project).where(
+                Project.tenant_id == tenant_id,
+                Project.code == payload.project.code,
+                Project.deleted_at.is_(None),
+            )
+        )
+        sheet_name = project.name if project is not None else payload.project.name
         sheet = self.db_session.scalar(
             select(QuantitySheet).where(
                 QuantitySheet.tenant_id == tenant_id,
@@ -69,10 +86,12 @@ class QuantityService:
                 id=str(uuid4()),
                 tenant_id=tenant_id,
                 project_code=payload.project.code,
-                name=payload.project.name,
+                name=sheet_name,
             )
             self.db_session.add(sheet)
             self.db_session.flush()
+        elif project is not None and sheet.name != project.name:
+            sheet.name = project.name
         version_no = (
             self.db_session.scalar(
                 select(QuantityModelVersion.version_no)
@@ -109,7 +128,11 @@ class QuantityService:
                     if component_data.quantity_tag
                     else None
                 ),
-                project_product_id=component_data.project_product_id,
+                project_product_id=(
+                    resolved_project_products.get(component_data.project_product_id)
+                    if component_data.project_product_id is not None
+                    else None
+                ),
             )
             self.db_session.add(component)
             self.db_session.flush()
@@ -155,22 +178,22 @@ class QuantityService:
         self._inherit_previous_model_mapping(tenant_id, sheet.id, model, operation)
         return {"sheet_id": sheet.id, "model_version_id": model.id}
 
-    def _validate_project_product_ids(
+    def _resolve_project_product_ids(
         self,
         tenant_id: str,
         payload: SuQuantityPayload,
-    ) -> None:
-        project_product_ids = sorted(
+    ) -> dict[str, str]:
+        requested_ids = sorted(
             {
                 component.project_product_id
                 for component in payload.components
                 if component.project_product_id is not None
             }
         )
-        if not project_product_ids:
-            return
+        if not requested_ids:
+            return {}
 
-        valid_ids = set(
+        valid_mapping_ids = set(
             self.db_session.scalars(
                 select(ProjectProduct.id)
                 .join(
@@ -192,15 +215,65 @@ class QuantityService:
                 )
                 .where(
                     ProjectProduct.tenant_id == tenant_id,
-                    ProjectProduct.id.in_(project_product_ids),
+                    ProjectProduct.id.in_(requested_ids),
                     ProjectProduct.deleted_at.is_(None),
                     Project.code == payload.project.code,
                 )
             ).all()
         )
-        invalid_ids = sorted(set(project_product_ids) - valid_ids)
+        resolved: dict[str, str] = {mid: mid for mid in valid_mapping_ids}
+        remaining_ids = sorted(set(requested_ids) - valid_mapping_ids)
+        if remaining_ids:
+            project = self.db_session.scalar(
+                select(Project).where(
+                    Project.tenant_id == tenant_id,
+                    Project.code == payload.project.code,
+                    Project.deleted_at.is_(None),
+                )
+            )
+            if project is not None:
+                valid_products = list(
+                    self.db_session.scalars(
+                        select(MaterialProduct).where(
+                            MaterialProduct.tenant_id == tenant_id,
+                            MaterialProduct.id.in_(remaining_ids),
+                            MaterialProduct.deleted_at.is_(None),
+                            MaterialProduct.status == "active",
+                        )
+                    ).all()
+                )
+                if valid_products:
+                    product_ids = [p.id for p in valid_products]
+                    existing_by_product = {
+                        pp.product_id: pp.id
+                        for pp in self.db_session.scalars(
+                            select(ProjectProduct).where(
+                                ProjectProduct.tenant_id == tenant_id,
+                                ProjectProduct.project_id == project.id,
+                                ProjectProduct.product_id.in_(product_ids),
+                                ProjectProduct.deleted_at.is_(None),
+                            )
+                        ).all()
+                    }
+                    for product in valid_products:
+                        mapping_id = existing_by_product.get(product.id)
+                        if mapping_id is None:
+                            mapping = ProjectProduct(
+                                id=str(uuid4()),
+                                tenant_id=tenant_id,
+                                project_id=project.id,
+                                product_id=product.id,
+                                project_product_code="",
+                            )
+                            self.db_session.add(mapping)
+                            self.db_session.flush()
+                            mapping_id = mapping.id
+                        resolved[product.id] = mapping_id
+
+        invalid_ids = sorted(set(requested_ids) - set(resolved.keys()))
         if invalid_ids:
             raise InvalidProjectProductError(invalid_ids)
+        return resolved
 
     def record_transient_failure(
         self,
@@ -259,6 +332,31 @@ class QuantityService:
         ).all()
         return {component_id: name for component_id, name in rows}
 
+    def _product_spec_map(self, tenant_id: str, product_ids: list[str]) -> dict[str, str | None]:
+        if not product_ids:
+            return {}
+        specs_by_product: dict[str, list[str]] = {}
+        rows = self.db_session.execute(
+            select(MaterialSku.product_id, MaterialSku.spec)
+            .where(
+                MaterialSku.product_id.in_(product_ids),
+                MaterialSku.tenant_id == tenant_id,
+                MaterialSku.deleted_at.is_(None),
+                MaterialSku.status == "active",
+            )
+            .order_by(MaterialSku.code, MaterialSku.id)
+        ).all()
+        for product_id, raw_spec in rows:
+            spec = (raw_spec or "").strip()
+            if spec:
+                values = specs_by_product.setdefault(product_id, [])
+                if spec not in values:
+                    values.append(spec)
+        return {
+            product_id: " / ".join(specs_by_product.get(product_id, [])) or None
+            for product_id in product_ids
+        }
+
     def get_model_project_product_mappings(
         self, tenant_id: str, model_version_id: str,
     ) -> dict[str, dict[str, str | None]]:
@@ -268,8 +366,11 @@ class QuantityService:
                 QuantityComponent.id,
                 ProjectProduct.id.label("project_product_id"),
                 ProjectProduct.project_product_code,
+                MaterialProduct.id.label("product_id"),
                 MaterialProduct.code.label("catalog_code"),
                 MaterialProduct.name.label("product_name"),
+                MaterialProduct.model.label("model"),
+                MaterialProduct.primary_image_key.label("primary_image_key"),
             )
             .join(
                 QuantityModelVersion,
@@ -319,12 +420,20 @@ class QuantityService:
                 QuantityComponent.deleted_at.is_(None),
             )
         ).all()
+        spec_by_product = self._product_spec_map(
+            tenant_id, list({row.product_id for row in rows})
+        )
         return {
             row.id: {
                 "project_product_id": row.project_product_id,
                 "project_product_code": row.project_product_code or None,
                 "catalog_code": row.catalog_code,
                 "product_name": row.product_name,
+                "primary_image_url": self._product_images.url(
+                    tenant_id, row.product_id, row.primary_image_key
+                ),
+                "spec": spec_by_product.get(row.product_id),
+                "model": row.model or None,
             }
             for row in rows
         }
@@ -588,6 +697,98 @@ class QuantityService:
         )
         return export
 
+    def render_export_file(
+        self,
+        tenant_id: str,
+        sheet_id: str,
+        operation_version_id: str,
+        format: str,
+        template: str,
+        include_prices: bool,
+        subject,
+    ) -> tuple[bytes, str, str]:
+        sheet = self.get_sheet(tenant_id, sheet_id)
+        if format not in {"excel", "pdf"}:
+            raise ValueError("Invalid export format")
+        if template not in {"detailed", "simple"}:
+            raise ValueError("Invalid export template")
+        operation = self._get_operation(tenant_id, operation_version_id)
+        model = self.db_session.scalar(
+            select(QuantityModelVersion).where(
+                QuantityModelVersion.id == operation.model_version_id,
+                QuantityModelVersion.sheet_id == sheet_id,
+                QuantityModelVersion.tenant_id == tenant_id,
+            )
+        )
+        if model is None:
+            raise ValueError("Operation version does not belong to quantity sheet")
+
+        snapshots_by_part = {
+            snapshot.part_id: snapshot
+            for snapshot in self.db_session.scalars(
+                select(QuantityMaterialSnapshot).where(
+                    QuantityMaterialSnapshot.tenant_id == tenant_id,
+                    QuantityMaterialSnapshot.operation_version_id == operation.id,
+                )
+            )
+        }
+        rows: list[dict] = []
+        for part, component in self.db_session.execute(
+            select(QuantityPart, QuantityComponent)
+            .join(QuantityComponent, QuantityPart.component_id == QuantityComponent.id)
+            .where(
+                QuantityPart.tenant_id == tenant_id,
+                QuantityPart.model_version_id == operation.model_version_id,
+            )
+        ):
+            snapshot = snapshots_by_part.get(part.id)
+            rows.append(
+                {
+                    "component": component.name,
+                    "part": part.name,
+                    "material_tag": part.material_tag,
+                    "quantity": snapshot.quantity if snapshot else part.quantity,
+                    "unit": part.unit,
+                    "sku_name": snapshot.sku_name if snapshot else None,
+                    "unit_price": snapshot.unit_price if snapshot else None,
+                    "subtotal": snapshot.subtotal if snapshot else None,
+                }
+            )
+        project_info = {"code": sheet.project_code, "name": sheet.name}
+        content = (
+            render_excel(template, include_prices, project_info, rows)
+            if format == "excel"
+            else render_pdf(template, include_prices, project_info, rows)
+        )
+        content_type = (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            if format == "excel"
+            else "application/pdf"
+        )
+        extension = "xlsx" if format == "excel" else "pdf"
+        export = QuantityExport(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            operation_version_id=operation_version_id,
+            format=format,
+            template=template,
+            include_prices=include_prices,
+            status="completed",
+            completed_at=datetime.now(UTC),
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        self.db_session.add(export)
+        self.db_session.flush()
+        self._record_change(
+            subject,
+            "quantity.export.download",
+            export.id,
+            {"format": format, "template": template, "include_prices": include_prices},
+        )
+        filename = f"{sheet.project_code}_M{model.version_no}_V{operation.version_no}.{extension}"
+        return content, content_type, filename
+
     def set_export_task_id(self, tenant_id: str, export_id: str, task_id: str) -> None:
         export = self.get_export(tenant_id, export_id)
         export.celery_task_id = task_id
@@ -638,16 +839,65 @@ class QuantityService:
             )
         )
 
+    def _count_model_entities(
+        self, tenant_id: str, model_ids: list[str]
+    ) -> dict[str, tuple[int, int, int]]:
+        if not model_ids:
+            return {}
+        comp_counts = dict(
+            self.db_session.execute(
+                select(QuantityComponent.model_version_id, func.count(QuantityComponent.id))
+                .where(
+                    QuantityComponent.tenant_id == tenant_id,
+                    QuantityComponent.model_version_id.in_(model_ids),
+                    QuantityComponent.deleted_at.is_(None),
+                )
+                .group_by(QuantityComponent.model_version_id)
+            ).all()
+        )
+        face_counts = dict(
+            self.db_session.execute(
+                select(QuantityFace.model_version_id, func.count(QuantityFace.id))
+                .where(
+                    QuantityFace.tenant_id == tenant_id,
+                    QuantityFace.model_version_id.in_(model_ids),
+                    QuantityFace.deleted_at.is_(None),
+                )
+                .group_by(QuantityFace.model_version_id)
+            ).all()
+        )
+        part_counts = dict(
+            self.db_session.execute(
+                select(QuantityPart.model_version_id, func.count(QuantityPart.id))
+                .where(
+                    QuantityPart.tenant_id == tenant_id,
+                    QuantityPart.model_version_id.in_(model_ids),
+                    QuantityPart.deleted_at.is_(None),
+                )
+                .group_by(QuantityPart.model_version_id)
+            ).all()
+        )
+        return {
+            model_id: (
+                int(comp_counts.get(model_id, 0)),
+                int(face_counts.get(model_id, 0)),
+                int(part_counts.get(model_id, 0)),
+            )
+            for model_id in model_ids
+        }
+
     def list_sync_records(
         self,
         tenant_id: str,
         keyword: str | None = None,
         status: str | None = None,
     ) -> list[dict]:
+        if self.visible_project_codes is not None and not self.visible_project_codes:
+            return []
         records: list[dict] = []
         if status in (None, "success"):
-            models = self.db_session.scalars(
-                select(QuantityModelVersion)
+            stmt = (
+                select(QuantityModelVersion, QuantitySheet)
                 .join(QuantitySheet, QuantityModelVersion.sheet_id == QuantitySheet.id)
                 .where(
                     QuantityModelVersion.tenant_id == tenant_id,
@@ -657,13 +907,21 @@ class QuantityService:
                 )
                 .order_by(QuantityModelVersion.created_at.desc())
             )
-            for model in models:
-                sheet = self.db_session.get(QuantitySheet, model.sheet_id)
-                if sheet is not None:
-                    records.append(self._build_success_sync_record(sheet, model))
+            if self.visible_project_codes is not None:
+                stmt = stmt.where(QuantitySheet.project_code.in_(self.visible_project_codes))
+            rows = self.db_session.execute(stmt).all()
+            counts_by_model = self._count_model_entities(
+                tenant_id, [model.id for model, _ in rows]
+            )
+            for model, sheet in rows:
+                records.append(
+                    self._build_success_sync_record(
+                        sheet, model, counts=counts_by_model.get(model.id, (0, 0, 0))
+                    )
+                )
 
         if status in (None, "failed"):
-            failures = self.db_session.scalars(
+            failure_stmt = (
                 select(QuantitySyncFailure)
                 .where(
                     QuantitySyncFailure.tenant_id == tenant_id,
@@ -671,6 +929,11 @@ class QuantityService:
                 )
                 .order_by(QuantitySyncFailure.created_at.desc())
             )
+            if self.visible_project_codes is not None:
+                failure_stmt = failure_stmt.where(
+                    QuantitySyncFailure.project_code.in_(self.visible_project_codes)
+                )
+            failures = self.db_session.scalars(failure_stmt)
             records.extend(self._build_failure_sync_record(failure) for failure in failures)
 
         search = keyword.strip().casefold() if keyword else ""
@@ -680,17 +943,14 @@ class QuantityService:
                 for record in records
                 if search in record["project_code"].casefold()
                 or search in record["payload"]["design_name"].casefold()
-            ]
-        if self.visible_project_codes is not None:
-            records = [
-                record
-                for record in records
-                if record["project_code"] in self.visible_project_codes
+                or search in (record.get("designer_account") or "").casefold()
             ]
         records.sort(key=lambda record: record["synced_at"], reverse=True)
         return records
 
-    def get_sync_record(self, tenant_id: str, record_id: str) -> dict:
+    def get_sync_record(
+        self, tenant_id: str, record_id: str, *, include_prices: bool = False
+    ) -> dict:
         model = self.db_session.scalar(
             select(QuantityModelVersion)
             .join(QuantitySheet, QuantityModelVersion.sheet_id == QuantitySheet.id)
@@ -706,7 +966,9 @@ class QuantityService:
             sheet = self.db_session.get(QuantitySheet, model.sheet_id)
             if sheet is not None:
                 self._require_visible_project(sheet.project_code)
-                return self._build_success_sync_record(sheet, model, include_model=True)
+                return self._build_success_sync_record(
+                    sheet, model, include_model=True, include_prices=include_prices
+                )
 
         failure = self.db_session.scalar(
             select(QuantitySyncFailure).where(
@@ -720,17 +982,81 @@ class QuantityService:
             return self._build_failure_sync_record(failure, include_model=True)
         raise ValueError("Quantity sync record not found")
 
+    def _component_price_summary(
+        self, tenant_id: str, model_version_id: str
+    ) -> dict[str, tuple[Decimal | None, Decimal | None]]:
+        latest_op = self.db_session.scalar(
+            select(QuantityOperationVersion)
+            .where(
+                QuantityOperationVersion.tenant_id == tenant_id,
+                QuantityOperationVersion.model_version_id == model_version_id,
+                QuantityOperationVersion.deleted_at.is_(None),
+            )
+            .order_by(QuantityOperationVersion.version_no.desc())
+        )
+        if latest_op is None:
+            return {}
+        rows = self.db_session.execute(
+            select(
+                QuantityPart.component_id,
+                QuantityMaterialSnapshot.unit_price,
+                QuantityMaterialSnapshot.subtotal,
+            )
+            .join(
+                QuantityMaterialSnapshot,
+                and_(
+                    QuantityMaterialSnapshot.part_id == QuantityPart.id,
+                    QuantityMaterialSnapshot.operation_version_id == latest_op.id,
+                    QuantityMaterialSnapshot.tenant_id == tenant_id,
+                ),
+            )
+            .where(
+                QuantityPart.tenant_id == tenant_id,
+                QuantityPart.model_version_id == model_version_id,
+                QuantityPart.deleted_at.is_(None),
+            )
+        ).all()
+        unit_prices: dict[str, list[Decimal]] = {}
+        subtotals: dict[str, list[Decimal]] = {}
+        for comp_id, unit_price, subtotal in rows:
+            if unit_price is not None:
+                unit_prices.setdefault(comp_id, []).append(Decimal(unit_price))
+            if subtotal is not None:
+                subtotals.setdefault(comp_id, []).append(Decimal(subtotal))
+        result: dict[str, tuple[Decimal | None, Decimal | None]] = {}
+        for comp_id in set(unit_prices) | set(subtotals):
+            prices = unit_prices.get(comp_id, [])
+            subs = subtotals.get(comp_id, [])
+            resolved_unit = prices[0] if prices and len(set(prices)) == 1 else (
+                prices[0] if len(prices) == 1 else None
+            )
+            resolved_sub = sum(subs, Decimal(0)) if subs else None
+            result[comp_id] = (resolved_unit, resolved_sub)
+        return result
+
     def _build_success_sync_record(
         self,
         sheet: QuantitySheet,
         model: QuantityModelVersion,
         include_model: bool = False,
+        counts: tuple[int, int, int] | None = None,
+        include_prices: bool = False,
     ) -> dict:
-        model_components = self._get_sync_model_components(model.tenant_id, model.id)
-        component_count = len(model_components)
-        face_count = sum(len(component["faces"]) for component in model_components)
-        part_count = sum(len(component["parts"]) for component in model_components)
-        payload_model = model_components if include_model else []
+        if include_model or counts is None:
+            model_components = self._get_sync_model_components(model.tenant_id, model.id)
+            if include_model and include_prices:
+                price_by_comp = self._component_price_summary(model.tenant_id, model.id)
+                for comp in model_components:
+                    unit_price, subtotal = price_by_comp.get(comp["id"], (None, None))
+                    comp["unit_price"] = unit_price
+                    comp["subtotal"] = subtotal
+            component_count = len(model_components)
+            face_count = sum(len(component["faces"]) for component in model_components)
+            part_count = sum(len(component["parts"]) for component in model_components)
+            payload_model = model_components if include_model else []
+        else:
+            component_count, face_count, part_count = counts
+            payload_model = []
         raw_payload = model.payload_json if isinstance(model.payload_json, dict) else {}
         project = raw_payload.get("project")
         project = project if isinstance(project, dict) else {}
@@ -889,9 +1215,14 @@ class QuantityService:
             "project_product_code": None,
             "catalog_code": None,
             "product_name": None,
+            "primary_image_url": None,
+            "spec": None,
+            "model": None,
             "category_name": None,
             "brand_name": None,
             "tag_names": [],
+            "unit_price": None,
+            "subtotal": None,
         }
         if tenant_id is None:
             return [
@@ -963,11 +1294,17 @@ class QuantityService:
                 for product_id, tag_name in tag_rows:
                     tag_names_by_product.setdefault(product_id, []).append(tag_name)
 
+            spec_by_product = self._product_spec_map(tenant_id, product_ids)
             for mapping, product, category, brand in rows:
                 mapping_by_id[mapping.id] = {
                     "project_product_code": mapping.project_product_code or None,
                     "catalog_code": product.code,
                     "product_name": product.name,
+                    "primary_image_url": self._product_images.url(
+                        tenant_id, product.id, product.primary_image_key
+                    ),
+                    "spec": spec_by_product.get(product.id),
+                    "model": product.model or None,
                     "category_name": category.name,
                     "brand_name": brand.name if brand else None,
                     "tag_names": tag_names_by_product.get(product.id, []),
@@ -1127,6 +1464,189 @@ class QuantityService:
             and project_code not in self.visible_project_codes
         ):
             raise ValueError("Quantity sheet not found")
+
+    def list_sheet_summaries(
+        self, tenant_id: str, *, can_read_price: bool
+    ) -> list[dict]:
+        sheets = self.list_sheets(tenant_id)
+        if not sheets:
+            return []
+        sheet_ids = [sheet.id for sheet in sheets]
+
+        latest_model_by_sheet: dict[str, QuantityModelVersion] = {}
+        for model in self.db_session.scalars(
+            select(QuantityModelVersion)
+            .where(
+                QuantityModelVersion.tenant_id == tenant_id,
+                QuantityModelVersion.sheet_id.in_(sheet_ids),
+            )
+            .order_by(QuantityModelVersion.version_no.desc())
+        ):
+            latest_model_by_sheet.setdefault(model.sheet_id, model)
+
+        latest_op_by_sheet: dict[str, QuantityOperationVersion] = {}
+        for op, sheet_id in self.db_session.execute(
+            select(QuantityOperationVersion, QuantityModelVersion.sheet_id)
+            .join(
+                QuantityModelVersion,
+                QuantityOperationVersion.model_version_id == QuantityModelVersion.id,
+            )
+            .where(
+                QuantityOperationVersion.tenant_id == tenant_id,
+                QuantityModelVersion.sheet_id.in_(sheet_ids),
+            )
+            .order_by(
+                QuantityModelVersion.version_no.desc(),
+                QuantityOperationVersion.version_no.desc(),
+            )
+        ).all():
+            latest_op_by_sheet.setdefault(sheet_id, op)
+
+        op_model_ids = sorted({op.model_version_id for op in latest_op_by_sheet.values()})
+        op_ids = [op.id for op in latest_op_by_sheet.values()]
+
+        parts_by_model: dict[str, list[tuple[str, str]]] = {}
+        if op_model_ids:
+            for part_id, model_version_id, component_id in self.db_session.execute(
+                select(
+                    QuantityPart.id,
+                    QuantityPart.model_version_id,
+                    QuantityPart.component_id,
+                ).where(
+                    QuantityPart.tenant_id == tenant_id,
+                    QuantityPart.model_version_id.in_(op_model_ids),
+                )
+            ).all():
+                parts_by_model.setdefault(model_version_id, []).append((part_id, component_id))
+
+        mapped_components_by_model: dict[str, set[str]] = {}
+        if op_model_ids:
+            for comp_id, model_version_id in self.db_session.execute(
+                select(QuantityComponent.id, QuantityComponent.model_version_id)
+                .join(
+                    QuantityModelVersion,
+                    and_(
+                        QuantityModelVersion.id == QuantityComponent.model_version_id,
+                        QuantityModelVersion.tenant_id == tenant_id,
+                        QuantityModelVersion.deleted_at.is_(None),
+                    ),
+                )
+                .join(
+                    QuantitySheet,
+                    and_(
+                        QuantitySheet.id == QuantityModelVersion.sheet_id,
+                        QuantitySheet.tenant_id == tenant_id,
+                        QuantitySheet.deleted_at.is_(None),
+                    ),
+                )
+                .join(
+                    ProjectProduct,
+                    and_(
+                        ProjectProduct.id == QuantityComponent.project_product_id,
+                        ProjectProduct.tenant_id == tenant_id,
+                        ProjectProduct.deleted_at.is_(None),
+                    ),
+                )
+                .join(
+                    Project,
+                    and_(
+                        Project.id == ProjectProduct.project_id,
+                        Project.tenant_id == tenant_id,
+                        Project.code == QuantitySheet.project_code,
+                        Project.deleted_at.is_(None),
+                    ),
+                )
+                .join(
+                    MaterialProduct,
+                    and_(
+                        MaterialProduct.id == ProjectProduct.product_id,
+                        MaterialProduct.tenant_id == tenant_id,
+                        MaterialProduct.deleted_at.is_(None),
+                        MaterialProduct.status == "active",
+                    ),
+                )
+                .where(
+                    QuantityComponent.tenant_id == tenant_id,
+                    QuantityComponent.model_version_id.in_(op_model_ids),
+                    QuantityComponent.deleted_at.is_(None),
+                )
+            ).all():
+                mapped_components_by_model.setdefault(model_version_id, set()).add(comp_id)
+
+        matched_parts_by_op: dict[str, set[str]] = {}
+        totals_by_op: dict[str, Decimal] = {}
+        if op_ids:
+            for op_id, part_id in self.db_session.execute(
+                select(
+                    QuantityMaterialSnapshot.operation_version_id,
+                    QuantityMaterialSnapshot.part_id,
+                ).where(
+                    QuantityMaterialSnapshot.tenant_id == tenant_id,
+                    QuantityMaterialSnapshot.operation_version_id.in_(op_ids),
+                    QuantityMaterialSnapshot.sku_id.is_not(None),
+                )
+            ).all():
+                matched_parts_by_op.setdefault(op_id, set()).add(part_id)
+
+            if can_read_price:
+                for op_id, total in self.db_session.execute(
+                    select(
+                        QuantityMaterialSnapshot.operation_version_id,
+                        func.coalesce(func.sum(QuantityMaterialSnapshot.subtotal), 0),
+                    )
+                    .where(
+                        QuantityMaterialSnapshot.tenant_id == tenant_id,
+                        QuantityMaterialSnapshot.operation_version_id.in_(op_ids),
+                    )
+                    .group_by(QuantityMaterialSnapshot.operation_version_id)
+                ).all():
+                    totals_by_op[op_id] = Decimal(total)
+
+        summaries: list[dict] = []
+        for sheet in sheets:
+            latest_model = latest_model_by_sheet.get(sheet.id)
+            latest_op = latest_op_by_sheet.get(sheet.id)
+            parts = parts_by_model.get(latest_op.model_version_id, []) if latest_op else []
+            mapped_comps = (
+                mapped_components_by_model.get(latest_op.model_version_id, set())
+                if latest_op
+                else set()
+            )
+            matched_part_ids = matched_parts_by_op.get(latest_op.id, set()) if latest_op else set()
+            matched_part_count = sum(
+                1
+                for part_id, comp_id in parts
+                if comp_id in mapped_comps or part_id in matched_part_ids
+            )
+            part_count = len(parts)
+            summaries.append(
+                {
+                    "id": sheet.id,
+                    "project_code": sheet.project_code,
+                    "name": sheet.name,
+                    "status": sheet.status,
+                    "latest_model_version_no": latest_model.version_no if latest_model else None,
+                    "latest_model_source_version": (
+                        latest_model.source_version if latest_model else None
+                    ),
+                    "latest_operation_version_no": latest_op.version_no if latest_op else None,
+                    "latest_operation_status": latest_op.status if latest_op else None,
+                    "part_count": part_count,
+                    "matched_part_count": matched_part_count,
+                    "unmatched_part_count": part_count - matched_part_count,
+                    "match_rate": round((matched_part_count / part_count) * 100)
+                    if part_count
+                    else 0,
+                    "total_amount": (
+                        totals_by_op.get(latest_op.id, Decimal(0))
+                        if can_read_price and latest_op
+                        else None
+                    ),
+                    "last_synced_at": latest_model.created_at if latest_model else None,
+                    "updated_at": sheet.updated_at,
+                }
+            )
+        return summaries
 
     def get_model_versions(self, tenant_id: str, sheet_id: str) -> list[QuantityModelVersion]:
         return list(

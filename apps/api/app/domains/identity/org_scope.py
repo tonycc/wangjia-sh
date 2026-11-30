@@ -1,8 +1,9 @@
-"""项目运营的公司数据范围。
+"""项目运营与设计供应商的数据范围。
 
 总公司看本租户全部项目和算量，包括未分配公司的历史数据。
 其他公司看自己和全部下级公司，不再区分分公司和项目公司。
-没有项目运营角色的账号不按公司过滤。
+设计供应商账号只看关联到本设计供应商的项目和算量。
+没有项目运营或设计供应商角色的账号不按此规则过滤。
 """
 
 from dataclasses import dataclass
@@ -10,10 +11,13 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domains.brand_party.models import BrandParty, BrandPartyAccount
 from app.domains.identity.models import Organization, TenantMembership
 from app.domains.projects.models import Project
 
 PROJECT_OPS_ROLE = "project-ops"
+DESIGN_SUPPLIER_ROLE = "design-supplier"
+_UNRESTRICTED_ADMIN_ROLES = frozenset({"platform-admin", "tenant-admin"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +25,8 @@ class CompanyScope:
     unrestricted: bool
     organization_ids: frozenset[str]
     requires_company: bool
+    design_supplier_id: str | None = None
+    design_supplier_scoped: bool = False
 
     @classmethod
     def allow_all(cls) -> "CompanyScope":
@@ -29,6 +35,10 @@ class CompanyScope:
 
 def is_project_ops_code(code: str) -> bool:
     return code == PROJECT_OPS_ROLE
+
+
+def is_design_supplier_code(code: str) -> bool:
+    return code == DESIGN_SUPPLIER_ROLE
 
 
 def _company_and_descendant_ids(db: Session, tenant_id: str, root_id: str) -> set[str]:
@@ -47,30 +57,69 @@ def _company_and_descendant_ids(db: Session, tenant_id: str, root_id: str) -> se
     return ids
 
 
+def _resolve_design_supplier_id(db: Session, subject) -> str | None:
+    if not subject.tenant_id or not subject.identity_user_id:
+        return None
+    return db.scalar(
+        select(BrandParty.id)
+        .join(BrandPartyAccount, BrandPartyAccount.brand_party_id == BrandParty.id)
+        .where(
+            BrandPartyAccount.identity_user_id == subject.identity_user_id,
+            BrandPartyAccount.tenant_id == subject.tenant_id,
+            BrandPartyAccount.status == "active",
+            BrandPartyAccount.deleted_at.is_(None),
+            BrandParty.tenant_id == subject.tenant_id,
+            BrandParty.supplier_category == "design",
+            BrandParty.status == "active",
+            BrandParty.deleted_at.is_(None),
+        )
+    )
+
+
 def resolve_company_scope(db: Session, subject) -> CompanyScope:
-    requires_company = is_project_ops_code_in(subject.roles)
-    if not requires_company or not subject.membership_id or not subject.tenant_id:
-        return CompanyScope(True, frozenset(), False)
-    membership = db.get(TenantMembership, subject.membership_id)
-    if (
-        membership is None
-        or membership.deleted_at is not None
-        or membership.tenant_id != subject.tenant_id
+    roles = subject.roles or []
+    requires_company = is_project_ops_code_in(roles)
+    if requires_company:
+        if not subject.membership_id or not subject.tenant_id:
+            return CompanyScope(True, frozenset(), False)
+        membership = db.get(TenantMembership, subject.membership_id)
+        if (
+            membership is None
+            or membership.deleted_at is not None
+            or membership.tenant_id != subject.tenant_id
+        ):
+            return CompanyScope(False, frozenset(), True)
+        if membership.headquarters:
+            return CompanyScope(True, frozenset(), True)
+        if not membership.organization_id:
+            return CompanyScope(False, frozenset(), True)
+        org = db.get(Organization, membership.organization_id)
+        if org is None or org.deleted_at is not None or org.tenant_id != subject.tenant_id:
+            return CompanyScope(False, frozenset(), True)
+        visible_ids = _company_and_descendant_ids(db, subject.tenant_id, org.id)
+        return CompanyScope(False, frozenset(visible_ids), True)
+
+    if is_design_supplier_code_in(roles) and not any(
+        code in _UNRESTRICTED_ADMIN_ROLES for code in roles
     ):
-        return CompanyScope(False, frozenset(), True)
-    if membership.headquarters:
-        return CompanyScope(True, frozenset(), True)
-    if not membership.organization_id:
-        return CompanyScope(False, frozenset(), True)
-    org = db.get(Organization, membership.organization_id)
-    if org is None or org.deleted_at is not None or org.tenant_id != subject.tenant_id:
-        return CompanyScope(False, frozenset(), True)
-    visible_ids = _company_and_descendant_ids(db, subject.tenant_id, org.id)
-    return CompanyScope(False, frozenset(visible_ids), True)
+        supplier_id = _resolve_design_supplier_id(db, subject)
+        return CompanyScope(
+            unrestricted=False,
+            organization_ids=frozenset(),
+            requires_company=False,
+            design_supplier_id=supplier_id,
+            design_supplier_scoped=True,
+        )
+
+    return CompanyScope(True, frozenset(), False)
 
 
 def is_project_ops_code_in(roles: list[str] | None) -> bool:
     return any(is_project_ops_code(code) for code in roles or [])
+
+
+def is_design_supplier_code_in(roles: list[str] | None) -> bool:
+    return any(is_design_supplier_code(code) for code in roles or [])
 
 
 def visible_project_codes(
@@ -78,6 +127,18 @@ def visible_project_codes(
 ) -> set[str] | None:
     if scope.unrestricted or not tenant_id:
         return None
+    if scope.design_supplier_scoped:
+        if not scope.design_supplier_id:
+            return set()
+        return set(
+            db.scalars(
+                select(Project.code).where(
+                    Project.tenant_id == tenant_id,
+                    Project.deleted_at.is_(None),
+                    Project.design_supplier_id == scope.design_supplier_id,
+                )
+            ).all()
+        )
     if not scope.organization_ids:
         return set()
     return set(
