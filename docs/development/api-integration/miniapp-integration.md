@@ -54,8 +54,10 @@ Authorization: Bearer <session_token>
 | 户型 | `GET` | `/api/v1/floorplans/search` | 搜索户型（分页，返回 `total` + `items`） |
 | 户型 | `POST` | `/api/v1/floorplans/{plan_id}/snapshots` | 导入户型，创建结构快照 |
 | 户型 | `GET` | `/api/v1/structure-snapshots/{snapshot_id}` | 获取结构快照（墙体、门窗、空间） |
+| 户型 | `GET` | `/api/v1/plan-layout-seeds/{structure_snapshot_id}` | 读取运营已保存的布局种子（无种子或结构不匹配返回 404） |
 | 风格 | `GET` | `/api/v1/style-templates` | 风格模板列表（含 `cover_image_url`） |
 | 出图 | `POST` | `/api/v1/plan-render-cameras` | 按方案预览各房间自动机位与换角度候选（不建单、不扣额） |
+| 出图 | `POST` | `/api/v1/plan-furniture-models` | 获取结果页视角缩略图所需的风格家具 `preview_lod2` 模型（只读、不扣额） |
 | 出图 | `POST` | `/api/v1/plan-render-jobs` | 为单个房间建效果图任务（扣 1 次额度） |
 | 结果 | `GET` | `/api/v1/render-jobs/{job_id}` | 查询任务与效果图 |
 | 结果 | `GET` | `/api/v1/users/me/render-jobs` | 我的任务列表 |
@@ -213,7 +215,7 @@ POST /api/v1/floorplans/{plan_id}/snapshots
 Authorization: Bearer <session_token>
 ```
 
-返回结构快照；`GET /api/v1/structure-snapshots/{snapshot_id}` 读取墙体、门窗与空间。小程序据此生成方案文档（`PlanDocument`），`source.kujialePlanId` 与 `source.structureSnapshotId` 记录来源，之后的编辑只在本机进行。
+返回结构快照；`GET /api/v1/structure-snapshots/{snapshot_id}` 读取墙体、门窗与空间。小程序首次组布局时可调用 `GET /api/v1/plan-layout-seeds/{structure_snapshot_id}` 优先拉取运营已保存的布局种子（无种子或结构不匹配返回 `404`），再对空房间执行默认算法布局。小程序据此生成方案文档（`PlanDocument`），`source.kujialePlanId` 与 `source.structureSnapshotId` 记录来源，之后的编辑只在本机进行。
 
 ## 6. 方案出图
 
@@ -227,7 +229,17 @@ Content-Type: application/json
 
 请求体：`plan_id`、`document`、可选 `room_ids`（缺省为全部房间）、可选 `candidate_count`（1–4，缺省 1）。响应 `cameras[]` 逐房间给出 `camera`（与建单不传机位时的自动取景一致）与 `candidates`（按得分排序的换角度候选，第一个即 `camera`）；无法取景的房间 `camera` 为空并带 `error_code`（如 `document_room_unrenderable`、`no_safe_camera`）。不建单、不扣额。
 
-### 6.2 建单
+### 6.2 结果页风格家具模型（可选）
+
+```http
+POST /api/v1/plan-furniture-models
+Authorization: Bearer <session_token>
+Content-Type: application/json
+```
+
+请求体：`style_template_id` 与方案家具列表（`key`、`category_id`、宽深高毫米、可选 `room_type`，1–200 项）。逐项返回 `PlanFurnitureModel`：`resolved` 时返回资产 ID、轻量 `preview_lod2` 模型的 `content_hash`、短时签名 `url`（有效期见 `url_expires_in_seconds`，不得持久化）、`byte_size` 与 `default_orientation_deg`；无合适资产时为 `unavailable`（保留参数化模型）。仅用于结果页视角缩略图，只读、不扣额。
+
+### 6.3 建单
 
 ```http
 POST /api/v1/plan-render-jobs
@@ -242,7 +254,7 @@ Content-Type: application/json
 - 家具布局以提交的文档为准，服务端不重新求解；任务记录文档正文与哈希。
 - 响应为 `RenderJob`，`scenes[].plan_room_id` 对应编辑器房间。
 
-### 6.3 结果与重试
+### 6.4 结果与重试
 
 - 轮询 `GET /api/v1/render-jobs/{job_id}`，成功后读取效果图签名 URL。
 - 进入结果页时用 `GET /api/v1/users/me/render-jobs/space-summary` 恢复各房间最新任务。
@@ -250,8 +262,8 @@ Content-Type: application/json
 
 ## 7. api-client 版本与契约消费
 
-- 小程序通过 `@tonycc/api-client` 获取 TypeScript 类型，**固定精确版本**，当前为本地候选 **0.27.0**（`vendor/tonycc-api-client-0.27.0.tgz`，未发布 registry），版本说明见 `packages/api-client/README.md`。
-- 近期变更：0.24.0 新增 `/plan-render-jobs`；0.25.0 新增 `/plan-render-cameras`；0.26.0 新增换角度候选；0.27.0 删除云端方案同步接口。
+- 小程序通过 `@tonycc/api-client` 获取 TypeScript 类型，**固定精确版本**。当前平台最新本地候选合同为 **0.43.0**（未发布 registry）；C 端接口自 **0.31.0**（`vendor/tonycc-api-client-0.31.0.tgz`）起未发生变化，完整版本说明见 `packages/api-client/README.md`。
+- C 端相关近期变更：0.24.0 新增 `/plan-render-jobs`；0.25.0 新增 `/plan-render-cameras`；0.26.0 新增换角度候选；0.27.0 删除云端方案同步接口；0.28.0 新增 `/plan-furniture-models`；0.31.0 新增 `/plan-layout-seeds/{structure_snapshot_id}`。
 - 小程序不要自行拼对象存储键或 `storage://` 句柄，一律使用响应中的签名 URL。
 
 ## 8. 错误处理建议
