@@ -236,7 +236,6 @@ def test_project_links_only_a_design_supplier(client: TestClient):
     assert options.status_code == 200
     assert [(item["id"], item["status"]) for item in options.json()] == [
         ("design-active", "active"),
-        ("design-disabled", "disabled"),
     ]
 
     created = client.post(
@@ -247,6 +246,13 @@ def test_project_links_only_a_design_supplier(client: TestClient):
     project = created.json()
     assert project["design_supplier_id"] == "design-active"
     assert project["design_supplier_name"] == "优美设计室"
+
+    disabled_create = client.post(
+        "/api/v1/supply/projects",
+        json={"name": "新建选停用供应商", "design_supplier_id": "design-disabled"},
+    )
+    assert disabled_create.status_code == 422
+    assert disabled_create.json()["detail"]["message"] == "设计供应商已停用"
 
     rejected = client.post(
         "/api/v1/supply/projects",
@@ -262,14 +268,30 @@ def test_project_links_only_a_design_supplier(client: TestClient):
     assert missing.status_code == 422
     assert missing.json()["detail"]["message"] == "设计供应商不存在"
 
-    changed = client.patch(
+    disabled_change = client.patch(
         f"/api/v1/supply/projects/{project['id']}",
         json={"design_supplier_id": "design-disabled"},
     )
-    assert changed.status_code == 200
-    assert changed.json()["design_supplier_name"] == "辉煌设计院"
+    assert disabled_change.status_code == 422
+    assert disabled_change.json()["detail"]["message"] == "设计供应商已停用"
 
-    listed = client.get("/api/v1/supply/projects", params={"keyword": "辉煌设计院"})
+    # 原有关联的设计供应商停用后，编辑其他字段并保持该关联不变仍允许保存
+    with client.session_factory() as session:
+        party = session.get(BrandParty, "design-active")
+        assert party is not None
+        party.status = "disabled"
+        session.commit()
+
+    kept = client.patch(
+        f"/api/v1/supply/projects/{project['id']}",
+        json={"name": "保留原停用供应商", "design_supplier_id": "design-active"},
+    )
+    assert kept.status_code == 200
+    assert kept.json()["name"] == "保留原停用供应商"
+    assert kept.json()["design_supplier_id"] == "design-active"
+    assert kept.json()["design_supplier_name"] == "优美设计室"
+
+    listed = client.get("/api/v1/supply/projects", params={"keyword": "优美设计室"})
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [project["id"]]
 
@@ -280,6 +302,65 @@ def test_project_links_only_a_design_supplier(client: TestClient):
     assert cleared.status_code == 200
     assert cleared.json()["design_supplier_id"] is None
     assert cleared.json()["design_supplier_name"] is None
+
+
+def test_project_edit_keeps_disabled_company_but_rejects_switching_to_disabled(
+    client: TestClient,
+):
+    from app.domains.identity.models import Organization
+
+    with client.session_factory() as session:
+        session.add_all(
+            [
+                Organization(
+                    id="org-active",
+                    tenant_id=TENANT_ID,
+                    kind="branch",
+                    name="正常分公司",
+                    status="active",
+                ),
+                Organization(
+                    id="org-disabled",
+                    tenant_id=TENANT_ID,
+                    kind="branch",
+                    name="已停用分公司",
+                    status="disabled",
+                ),
+            ]
+        )
+        session.commit()
+
+    created = client.post(
+        "/api/v1/supply/projects",
+        json={"name": "分公司项目", "headquarters": False, "organization_id": "org-active"},
+    )
+    assert created.status_code == 201
+    project = created.json()
+
+    switch_disabled = client.patch(
+        f"/api/v1/supply/projects/{project['id']}",
+        json={"headquarters": False, "organization_id": "org-disabled"},
+    )
+    assert switch_disabled.status_code == 422
+    assert switch_disabled.json()["detail"]["message"] == "所属公司已停用"
+
+    with client.session_factory() as session:
+        org = session.get(Organization, "org-active")
+        assert org is not None
+        org.status = "disabled"
+        session.commit()
+
+    kept = client.patch(
+        f"/api/v1/supply/projects/{project['id']}",
+        json={
+            "name": "停用公司下更新名称",
+            "headquarters": False,
+            "organization_id": "org-active",
+        },
+    )
+    assert kept.status_code == 200
+    assert kept.json()["name"] == "停用公司下更新名称"
+    assert kept.json()["organization_id"] == "org-active"
 
 
 def test_quantity_permissions_do_not_grant_project_access(client: TestClient):
@@ -520,3 +601,262 @@ def test_project_product_display_uses_one_sku_and_one_tag_query_for_the_list(
     assert len(result) == 10
     assert sum("FROM materials_skus" in statement for statement in statements) == 1
     assert sum("FROM materials_product_tags" in statement for statement in statements) == 1
+
+
+def _su_payload(project_code: str, project_name: str, idempotency_key: str) -> dict:
+    return {
+        "protocol_version": 2,
+        "idempotency_key": idempotency_key,
+        "model_key": f"model-{project_code}",
+        "source_version": "su-2026",
+        "project": {"code": project_code, "name": project_name},
+        "components": [
+            {
+                "code": "COMP-001",
+                "name": "地面铺装",
+                "component_type": "surface",
+                "faces": [
+                    {"code": "FACE-001", "material_tag": "木地板", "area_m2": "12.5"},
+                ],
+                "parts": [
+                    {
+                        "code": "PART-001",
+                        "name": "实木地板",
+                        "quantity": "12.5",
+                        "unit": "㎡",
+                        "material_tag": "木地板",
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_design_supplier_employees_only_see_and_sync_assigned_projects(client: TestClient):
+    from app.domains.brand_party.models import BrandPartyAccount
+    from app.domains.identity.models import IdentityUser
+
+    with client.session_factory() as session:
+        session.add_all(
+            [
+                BrandParty(
+                    id="design-a",
+                    tenant_id=TENANT_ID,
+                    name="甲设计院",
+                    supplier_category="design",
+                    status="active",
+                ),
+                BrandParty(
+                    id="design-b",
+                    tenant_id=TENANT_ID,
+                    name="乙设计院",
+                    supplier_category="design",
+                    status="active",
+                ),
+                IdentityUser(
+                    id="emp-a1",
+                    email="a1@example.com",
+                    display_name="甲员工1",
+                    password_hash="x",
+                    status="active",
+                ),
+                IdentityUser(
+                    id="emp-a2",
+                    email="a2@example.com",
+                    display_name="甲员工2",
+                    password_hash="x",
+                    status="active",
+                ),
+                BrandPartyAccount(
+                    id="bpa-a1",
+                    tenant_id=TENANT_ID,
+                    brand_party_id="design-a",
+                    identity_user_id="emp-a1",
+                    status="active",
+                ),
+                BrandPartyAccount(
+                    id="bpa-a2",
+                    tenant_id=TENANT_ID,
+                    brand_party_id="design-a",
+                    identity_user_id="emp-a2",
+                    status="active",
+                ),
+            ]
+        )
+        session.commit()
+
+    project_a = client.post(
+        "/api/v1/supply/projects",
+        json={"code": "XM-DS-A", "name": "甲项目", "design_supplier_id": "design-a"},
+    ).json()
+    project_b = client.post(
+        "/api/v1/supply/projects",
+        json={"code": "XM-DS-B", "name": "乙项目", "design_supplier_id": "design-b"},
+    ).json()
+    project_unassigned = client.post(
+        "/api/v1/supply/projects",
+        json={"code": "XM-DS-C", "name": "未关联项目"},
+    ).json()
+
+    def supplier_subject(user_id: str, *, client_id: str = "supply-web") -> CurrentSubject:
+        return CurrentSubject(
+            identity_user_id=user_id,
+            tenant_id=TENANT_ID,
+            membership_id=f"mem-{user_id}",
+            session_id=f"sess-{user_id}",
+            client_id=client_id,
+            client_type="web" if client_id == "supply-web" else "desktop",
+            subject_scope="tenant",
+            roles=["design-supplier"],
+            permissions=[
+                "project:read",
+                "quantity:read",
+                "quantity:sync:read",
+                "quantity:ingest",
+            ],
+            permission_version=1,
+            session_expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+
+    try:
+        # 两位同属甲设计院的员工都能且只能看到甲项目，且均为只读
+        for emp_id in ("emp-a1", "emp-a2"):
+            app.dependency_overrides[require_subject] = lambda uid=emp_id: supplier_subject(uid)
+            listed = client.get("/api/v1/supply/projects")
+            assert listed.status_code == 200
+            assert [item["id"] for item in listed.json()] == [project_a["id"]]
+
+            assert client.get(f"/api/v1/supply/projects/{project_a['id']}").status_code == 200
+            assert client.get(f"/api/v1/supply/projects/{project_b['id']}").status_code == 404
+            assert (
+                client.get(f"/api/v1/supply/projects/{project_unassigned['id']}").status_code == 404
+            )
+            assert (
+                client.post("/api/v1/supply/projects", json={"name": "越权新建"}).status_code == 403
+            )
+            assert (
+                client.patch(
+                    f"/api/v1/supply/projects/{project_a['id']}", json={"name": "越权编辑"}
+                ).status_code
+                == 403
+            )
+
+        # 通过 SU 插件推送算量：允许推到甲项目，禁止推到乙项目或未关联项目
+        app.dependency_overrides[require_subject] = lambda: supplier_subject(
+            "emp-a1", client_id="su-plugin"
+        )
+        ok_sync = client.post(
+            "/api/v1/su/quantities",
+            json=_su_payload("XM-DS-A", "甲项目", "idem-ds-a-1"),
+        )
+        assert ok_sync.status_code == 200
+
+        denied_sync = client.post(
+            "/api/v1/su/quantities",
+            json=_su_payload("XM-DS-B", "乙项目", "idem-ds-b-1"),
+        )
+        assert denied_sync.status_code == 403
+        assert denied_sync.json()["detail"]["code"] == "PROJECT_SCOPE_DENIED"
+
+        # 管理员先给乙项目也推一条算量，确保甲员工查看算量时看不到乙项目
+        app.dependency_overrides[require_subject] = lambda: CurrentSubject(
+            identity_user_id="admin-user",
+            tenant_id=TENANT_ID,
+            membership_id="admin-mem",
+            session_id="admin-sess",
+            client_id="su-plugin",
+            client_type="desktop",
+            subject_scope="tenant",
+            roles=["tenant-admin"],
+            permissions=["quantity:ingest", "quantity:read"],
+            permission_version=1,
+            session_expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+        assert (
+            client.post(
+                "/api/v1/su/quantities",
+                json=_su_payload("XM-DS-B", "乙项目", "idem-ds-b-admin"),
+            ).status_code
+            == 200
+        )
+
+        # 甲员工2查看算量列表和同步记录，只能看到甲项目
+        app.dependency_overrides[require_subject] = lambda: supplier_subject("emp-a2")
+        sheets = client.get("/api/v1/supply/quantities")
+        assert sheets.status_code == 200
+        assert [item["project_code"] for item in sheets.json()["items"]] == ["XM-DS-A"]
+
+        sync_records = client.get("/api/v1/supply/quantities/sync-records")
+        assert sync_records.status_code == 200
+        assert [item["project_code"] for item in sync_records.json()["items"]] == ["XM-DS-A"]
+
+        # 停用甲设计院后，甲员工看不到任何项目也无法再推算量
+        with client.session_factory() as session:
+            party = session.get(BrandParty, "design-a")
+            assert party is not None
+            party.status = "disabled"
+            session.commit()
+
+        assert client.get("/api/v1/supply/projects").json() == []
+        app.dependency_overrides[require_subject] = lambda: supplier_subject(
+            "emp-a1", client_id="su-plugin"
+        )
+        assert (
+            client.post(
+                "/api/v1/su/quantities",
+                json=_su_payload("XM-DS-A", "甲项目", "idem-ds-a-after-disable"),
+            ).status_code
+            == 403
+        )
+    finally:
+        app.dependency_overrides[require_subject] = lambda: _make_subject()
+
+
+def test_project_exposes_all_active_platform_products_and_su_accepts_platform_product_id(
+    client: TestClient,
+):
+    with client.session_factory() as session:
+        session.add(
+            MaterialProduct(
+                id="product-disabled",
+                tenant_id=TENANT_ID,
+                category_id="category-floor",
+                brand_id="brand-floor",
+                code="MAT-DISABLED-001",
+                name="已停用产品",
+                status="disabled",
+            )
+        )
+        session.commit()
+
+    project = client.post(
+        "/api/v1/supply/projects",
+        json={"code": "XM-ALL-PROD", "name": "全量平台产品项目"},
+    ).json()
+
+    products = client.get(f"/api/v1/supply/projects/{project['id']}/products")
+    assert products.status_code == 200
+    product_ids = {item["product_id"] for item in products.json()}
+    assert {"product-floor", "product-wall"} <= product_ids
+    assert "product-disabled" not in product_ids
+
+    app.dependency_overrides[require_subject] = lambda: CurrentSubject(
+        identity_user_id="su-user",
+        tenant_id=TENANT_ID,
+        membership_id="su-mem",
+        session_id="su-sess",
+        client_id="su-plugin",
+        client_type="desktop",
+        subject_scope="tenant",
+        roles=["tenant-admin"],
+        permissions=["quantity:ingest", "quantity:read"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    try:
+        payload = _su_payload("XM-ALL-PROD", "全量平台产品项目", "idem-platform-prod-1")
+        payload["components"][0]["project_product_id"] = "product-floor"
+        synced = client.post("/api/v1/su/quantities", json=payload)
+        assert synced.status_code == 200
+    finally:
+        app.dependency_overrides[require_subject] = lambda: _make_subject()

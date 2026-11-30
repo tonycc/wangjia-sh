@@ -239,5 +239,36 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
             f"/api/v1/supply/quantities/{sheet_id}/sync-failures/failure-route/retry"
         )
         assert retried.status_code == 200
+
+        # 即时导出下载：无价格权限时禁止含价导出；授价格权限后直接返回 Excel 二进制流
+        forbidden_price_download = client.post(
+            f"/api/v1/supply/quantities/{sheet_id}/exports/download",
+            json={
+                "operation_version_id": operation_id,
+                "format": "excel",
+                "template": "detailed",
+                "include_prices": True,
+            },
+        )
+        assert forbidden_price_download.status_code == 403
+
+        subject.permissions.append("quantity:price:read")
+        downloaded = client.post(
+            f"/api/v1/supply/quantities/{sheet_id}/exports/download",
+            json={
+                "operation_version_id": operation_id,
+                "format": "excel",
+                "template": "detailed",
+                "include_prices": True,
+            },
+        )
+        assert downloaded.status_code == 200
+        assert (
+            downloaded.headers["content-type"]
+            == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        assert "attachment;" in downloaded.headers["content-disposition"]
+        assert downloaded.content[:2] == b"PK"
+        subject.permissions.remove("quantity:price:read")
     finally:
         app.dependency_overrides.clear()

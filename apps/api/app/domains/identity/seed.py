@@ -182,8 +182,13 @@ _BRAND_PARTY_PERMISSIONS = {
     "material:product:manage",
     "overview:read",
 }
-# 设计供应商单独成角。初始权限按产品供应商复制，之后可以按租户覆盖，不再锁死同一套。
-_DESIGN_SUPPLIER_PERMISSIONS = set(_BRAND_PARTY_PERMISSIONS)
+# 设计供应商单独成角：默认含供应商物料权限、项目只读及算量查看/推送权限，可按租户覆盖。
+_DESIGN_SUPPLIER_PERMISSIONS = set(_BRAND_PARTY_PERMISSIONS) | {
+    "project:read",
+    "quantity:read",
+    "quantity:sync:read",
+    "quantity:ingest",
+}
 
 _OPS_ADMIN_PERMISSIONS = {
     "admin:read",
@@ -466,7 +471,7 @@ def _seed_roles(db_session: Session) -> None:
             code="design-supplier",
             scope="tenant",
             name="设计供应商",
-            description="设计供应商登录账号。初始权限与供应商相同，可按租户单独调整。",
+            description="设计供应商登录账号。默认可维护本供应商物料，只读查看关联项目及算量并推送算量数据，可按租户单独调整。",
             is_system=True,
         )
         db_session.add(role)
@@ -478,7 +483,9 @@ def _seed_roles(db_session: Session) -> None:
     )
     if design_supplier is not None:
         design_supplier.name = "设计供应商"
-        design_supplier.description = "设计供应商登录账号。初始权限与供应商相同，可按租户单独调整。"
+        design_supplier.description = (
+            "设计供应商登录账号。默认可维护本供应商物料，只读查看关联项目及算量并推送算量数据，可按租户单独调整。"
+        )
 
     for role_code, permission_codes in {
         "platform-admin": _PLATFORM_ADMIN_PERMISSIONS,

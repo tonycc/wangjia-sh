@@ -25,8 +25,8 @@ describe("QuantitySyncRecordDetail", () => {
     component.parts = [{ ...component.parts![0], unit: "m2", quantity: "2.50" }];
     await flushPromises();
     const cells = wrapper.find("tr.component-row").findAll("td");
-    expect(cells[4].text()).toBe("2.50");
-    expect(cells[7].text()).toBe("-");
+    expect(cells[7].text()).toBe("2.50");
+    expect(cells[10].text()).toBe("-");
     wrapper.unmount();
   });
 

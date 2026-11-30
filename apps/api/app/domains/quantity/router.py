@@ -1,8 +1,9 @@
 from time import perf_counter
 from typing import Annotated
+from urllib.parse import quote
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,7 +16,11 @@ from app.domains.identity.dependencies import (
     require_subject,
 )
 from app.domains.identity.models import IdentityUser, TenantModuleAccess
-from app.domains.identity.org_scope import resolve_company_scope, visible_project_codes
+from app.domains.identity.org_scope import (
+    is_project_ops_code_in,
+    resolve_company_scope,
+    visible_project_codes,
+)
 from app.domains.quantity.errors import InvalidProjectProductError
 from app.domains.quantity.models import QuantityModelVersion, QuantitySyncFailure
 from app.domains.quantity.schemas import (
@@ -65,6 +70,13 @@ def _redact_comparison_prices(comparison: dict) -> dict:
         "deleted": [redact_item(item) for item in comparison["deleted"]],
         "changed": changed,
     }
+
+
+def _can_read_quantity_price(subject: CurrentSubject) -> bool:
+    """价格字段仅对具备 quantity:price:read 的项目运营角色可见。"""
+    if "quantity:price:read" not in subject.permissions:
+        return False
+    return not subject.roles or is_project_ops_code_in(subject.roles)
 
 
 def get_quantity_service(
@@ -133,6 +145,12 @@ def ingest_quantity(
             model.duration_ms = duration_ms
         db_session.commit()
         return result
+    except PermissionError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "PROJECT_SCOPE_DENIED", "message": str(error)},
+        ) from error
     except InvalidProjectProductError as error:
         duration_ms = max(0, int((perf_counter() - started_at) * 1000))
         db_session.rollback()
@@ -158,7 +176,7 @@ def ingest_quantity(
         db_session.rollback()
         db_session.add(
             QuantitySyncFailure(
-                id=payload.idempotency_key,
+                id=str(uuid4()),
                 tenant_id=subject.tenant_id,
                 project_code=payload.project.code,
                 designer_account=designer_account,
@@ -192,18 +210,45 @@ def retry_quantity_failure(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail={"code": "SYNC_FAILURE_NOT_FOUND"}
         )
+    if (
+        service.visible_project_codes is not None
+        and failure.project_code not in service.visible_project_codes
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "PROJECT_SCOPE_DENIED", "message": "无权向该项目推送算量数据"},
+        )
     if not failure.retriable or not failure.payload_json:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail={"code": "SYNC_FAILURE_NOT_RETRIABLE"}
         )
     payload = SuQuantityPayload.model_validate(failure.payload_json)
-    result = service.ingest(
-        subject.tenant_id,
-        payload,
-        designer_account=failure.designer_account or _designer_account_for_subject(
-            db_session, subject
-        ),
-    )
+    try:
+        result = service.ingest(
+            subject.tenant_id,
+            payload,
+            designer_account=failure.designer_account or _designer_account_for_subject(
+                db_session, subject
+            ),
+        )
+    except PermissionError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "PROJECT_SCOPE_DENIED", "message": str(error)},
+        ) from error
+    except InvalidProjectProductError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_PROJECT_PRODUCT", "message": str(error)},
+        ) from error
+    except ValueError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_QUANTITY_PAYLOAD", "message": str(error)},
+        ) from error
     failure.retriable = False
     db_session.commit()
     return result
@@ -218,58 +263,9 @@ def list_quantity_sheets(
     subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
     service: Annotated[QuantityService, Depends(get_quantity_service)],
 ) -> QuantitySheetListResponse:
-    sheets = service.list_sheets(subject.tenant_id)
-    items = []
-    can_read_price = "quantity:price:read" in subject.permissions
-    for sheet in sheets:
-        model_versions = service.get_model_versions(subject.tenant_id, sheet.id)
-        operation_versions = service.get_operation_versions(subject.tenant_id, sheet.id)
-        latest_model = model_versions[0] if model_versions else None
-        latest_operation = operation_versions[0] if operation_versions else None
-        parts = (
-            service.get_model_parts(subject.tenant_id, latest_operation.model_version_id)
-            if latest_operation
-            else []
-        )
-        component_products = (
-            service.get_model_project_product_mappings(
-                subject.tenant_id, latest_operation.model_version_id,
-            )
-            if latest_operation
-            else {}
-        )
-        matched_part_count = 0
-        if latest_operation:
-            for part in parts:
-                snapshot = service.get_part_snapshot(
-                    subject.tenant_id, latest_operation.id, part.id
-                )
-                if part.component_id in component_products or (snapshot and snapshot.sku_id):
-                    matched_part_count += 1
-        part_count = len(parts)
-        items.append(
-            QuantitySheetListItem(
-                id=sheet.id,
-                project_code=sheet.project_code,
-                name=sheet.name,
-                status=sheet.status,
-                latest_model_version_no=latest_model.version_no if latest_model else None,
-                latest_model_source_version=latest_model.source_version if latest_model else None,
-                latest_operation_version_no=latest_operation.version_no
-                if latest_operation
-                else None,
-                latest_operation_status=latest_operation.status if latest_operation else None,
-                part_count=part_count,
-                matched_part_count=matched_part_count,
-                unmatched_part_count=part_count - matched_part_count,
-                match_rate=round((matched_part_count / part_count) * 100) if part_count else 0,
-                total_amount=service.get_operation_total(subject.tenant_id, latest_operation.id)
-                if can_read_price and latest_operation
-                else None,
-                last_synced_at=latest_model.created_at if latest_model else None,
-                updated_at=sheet.updated_at,
-            )
-        )
+    can_read_price = _can_read_quantity_price(subject)
+    summaries = service.list_sheet_summaries(subject.tenant_id, can_read_price=can_read_price)
+    items = [QuantitySheetListItem(**summary) for summary in summaries]
     return QuantitySheetListResponse(total=len(items), items=items)
 
 
@@ -313,7 +309,11 @@ def get_quantity_sync_record(
     service: Annotated[QuantityService, Depends(get_quantity_service)],
 ) -> QuantitySyncRecordResponse:
     try:
-        record = service.get_sync_record(subject.tenant_id, record_id)
+        record = service.get_sync_record(
+            subject.tenant_id,
+            record_id,
+            include_prices=_can_read_quantity_price(subject),
+        )
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -354,7 +354,7 @@ def get_quantity_sheet(
     else:
         active_operation = operation_versions[0] if operation_versions else None
     active_operation_id = active_operation.id if active_operation else None
-    can_read_price = "quantity:price:read" in subject.permissions
+    can_read_price = _can_read_quantity_price(subject)
     component_names = (
         service.get_model_component_names(
             subject.tenant_id, active_operation.model_version_id
@@ -526,7 +526,7 @@ def list_quantity_exports(
     service: Annotated[QuantityService, Depends(get_quantity_service)],
 ) -> list[QuantityExportResponse]:
     service.get_sheet(subject.tenant_id, sheet_id)
-    own_exports_only = "quantity:price:read" not in subject.permissions
+    own_exports_only = not _can_read_quantity_price(subject)
     return [
         QuantityExportResponse.model_validate(export, from_attributes=True)
         for export in service.list_exports(
@@ -588,6 +588,18 @@ def retry_quantity_sync_failure(
         failure.retriable = False
         db_session.commit()
         return result
+    except PermissionError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "PROJECT_SCOPE_DENIED", "message": str(error)},
+        ) from error
+    except InvalidProjectProductError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_PROJECT_PRODUCT", "message": str(error)},
+        ) from error
     except ValueError as error:
         db_session.rollback()
         raise HTTPException(
@@ -672,7 +684,7 @@ def compare_quantity_operations(
         return QuantityComparisonResponse(
             **(
                 comparison
-                if "quantity:price:read" in subject.permissions
+                if _can_read_quantity_price(subject)
                 else _redact_comparison_prices(comparison)
             )
         )
@@ -696,7 +708,7 @@ def create_quantity_export(
     service: Annotated[QuantityService, Depends(get_quantity_service)],
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> QuantityExportResponse:
-    if data.include_prices and "quantity:price:read" not in subject.permissions:
+    if data.include_prices and not _can_read_quantity_price(subject):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "PRICE_EXPORT_FORBIDDEN"},
@@ -716,6 +728,49 @@ def create_quantity_export(
         service.set_export_task_id(subject.tenant_id, export.id, task.id)
         db_session.commit()
         return QuantityExportResponse.model_validate(export, from_attributes=True)
+    except ValueError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_QUANTITY_EXPORT", "message": str(error)},
+        ) from error
+
+
+@router.post("/api/v1/supply/quantities/{sheet_id}/exports/download")
+def download_quantity_export(
+    sheet_id: str,
+    data: QuantityExportCreate,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:export"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> Response:
+    if data.include_prices and not _can_read_quantity_price(subject):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "PRICE_EXPORT_FORBIDDEN"},
+        )
+    try:
+        content, content_type, filename = service.render_export_file(
+            subject.tenant_id,
+            sheet_id,
+            data.operation_version_id,
+            data.format,
+            data.template,
+            data.include_prices,
+            subject,
+        )
+        db_session.commit()
+        encoded_name = quote(filename)
+        return Response(
+            content=content,
+            media_type=content_type,
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="{encoded_name}"; '
+                    f"filename*=UTF-8''{encoded_name}"
+                ),
+            },
+        )
     except ValueError as error:
         db_session.rollback()
         raise HTTPException(

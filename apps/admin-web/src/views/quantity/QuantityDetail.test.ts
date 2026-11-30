@@ -100,8 +100,8 @@ describe("QuantityDetail", () => {
     await flushPromises();
     expect(wrapper.find(".inline-total").text()).toBe("方案总价 0");
     const cells = wrapper.findAll(".el-table__body tbody tr td");
-    expect(cells[5].text()).toBe("0");
-    expect(cells[6].text()).toBe("0");
+    expect(cells[7].text()).toBe("0");
+    expect(cells[8].text()).toBe("0");
     wrapper.unmount();
   });
 
@@ -141,17 +141,17 @@ describe("QuantityDetail", () => {
 
     const rows = wrapper.findAll(".el-table__body tbody tr");
     expect(rows).toHaveLength(4);
-    const productCells = rows.map((row) => row.findAll("td")[4]);
+    const productCells = rows.map((row) => row.findAll("td")[1]);
     expect(productCells[0].text()).toContain("项目洗面龙头");
     expect(productCells[0].findAll("small").map((node) => node.text())).toEqual(["项目产品编码：ST-03", "产品编码：CAT-BATH-03"]);
     expect(productCells[0].text()).not.toContain("未匹配");
     expect(productCells[1].text()).toContain("项目淋浴龙头");
-    expect(productCells[1].findAll("small").map((node) => node.text())).toContain("SKU：恒温规格SKU");
+    expect(productCells[1].text()).not.toContain("SKU：");
     expect(productCells[2].text()).toBe("旧款厨房产品");
     expect(productCells[3].text()).toBe("未匹配产品");
-    expect(rows[0].findAll("td")[5].text()).toBe("待计价");
-    expect(rows[0].findAll("td")[6].text()).toBe("待计价");
-    expect(rows[1].findAll("td")[5].text()).toBe("10.00");
+    expect(rows[0].findAll("td")[7].text()).toBe("待计价");
+    expect(rows[0].findAll("td")[8].text()).toBe("待计价");
+    expect(rows[1].findAll("td")[7].text()).toBe("10.00");
     expect(store.currentSheet!.parts[0].mapped_sku_id).toBeNull();
     expect(store.currentSheet!.parts[0].unit_price).toBeNull();
     wrapper.unmount();

@@ -3,6 +3,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.domains.brand_party.models import BrandParty
@@ -101,9 +102,16 @@ class ProjectService:
                 )
             )
         if not self.company_scope.unrestricted:
-            if not self.company_scope.organization_ids:
-                return []
-            stmt = stmt.where(Project.organization_id.in_(self.company_scope.organization_ids))
+            if self.company_scope.design_supplier_scoped:
+                if not self.company_scope.design_supplier_id:
+                    return []
+                stmt = stmt.where(
+                    Project.design_supplier_id == self.company_scope.design_supplier_id
+                )
+            else:
+                if not self.company_scope.organization_ids:
+                    return []
+                stmt = stmt.where(Project.organization_id.in_(self.company_scope.organization_ids))
         projects = self.db_session.scalars(
             stmt.order_by(Project.created_at.desc(), Project.name)
         ).all()
@@ -117,6 +125,7 @@ class ProjectService:
                 BrandParty.tenant_id == tenant_id,
                 BrandParty.deleted_at.is_(None),
                 BrandParty.supplier_category == "design",
+                BrandParty.status == "active",
             )
             .order_by(BrandParty.name, BrandParty.id)
         ).all()
@@ -155,7 +164,11 @@ class ProjectService:
         self._assign_company(project, data, tenant_id, creating=True)
         self._assign_design_supplier(project, data, tenant_id, creating=True)
         self.db_session.add(project)
-        self.db_session.flush()
+        try:
+            self.db_session.flush()
+        except IntegrityError as error:
+            self.db_session.rollback()
+            raise ProjectCodeExistsError(code) from error
         self._audit.record_event(
             **_make_audit_data(subject, "project.create", "project", project.id),
         )
@@ -177,7 +190,9 @@ class ProjectService:
             name = _clean(changes.pop("name"))
             if not name:
                 raise ValueError("项目名称不能为空")
-            project.name = name
+            if name != project.name:
+                project.name = name
+                self._sync_quantity_sheet_name(tenant_id, project.code, name)
         for field in ("client_name", "address", "designer_name", "phone", "remark"):
             if field in changes:
                 setattr(project, field, _clean(changes[field]))
@@ -197,6 +212,19 @@ class ProjectService:
             )
         return self._to_project_response(project)
 
+    def _sync_quantity_sheet_name(self, tenant_id: str, project_code: str, name: str) -> None:
+        from app.domains.quantity.models import QuantitySheet
+
+        sheet = self.db_session.scalar(
+            select(QuantitySheet).where(
+                QuantitySheet.tenant_id == tenant_id,
+                QuantitySheet.project_code == project_code,
+                QuantitySheet.deleted_at.is_(None),
+            )
+        )
+        if sheet is not None:
+            sheet.name = name
+
     def _get_project_or_raise(self, project_id: str, tenant_id: str) -> Project:
         project = self.db_session.scalar(
             select(Project).where(
@@ -215,7 +243,6 @@ class ProjectService:
         codes = self.db_session.scalars(
             select(Project.code).where(
                 Project.tenant_id == tenant_id,
-                Project.deleted_at.is_(None),
                 Project.code.like(f"{prefix}%"),
             )
         ).all()
@@ -233,7 +260,6 @@ class ProjectService:
             select(Project.id).where(
                 Project.tenant_id == tenant_id,
                 Project.code == code,
-                Project.deleted_at.is_(None),
             )
         )
         if exists is not None:
@@ -242,6 +268,11 @@ class ProjectService:
     def _project_visible(self, project: Project) -> bool:
         if self.company_scope.unrestricted:
             return True
+        if self.company_scope.design_supplier_scoped:
+            return (
+                self.company_scope.design_supplier_id is not None
+                and project.design_supplier_id == self.company_scope.design_supplier_id
+            )
         return project.organization_id in self.company_scope.organization_ids
 
     @staticmethod
@@ -252,9 +283,15 @@ class ProjectService:
         if not creating and not self._company_fields_set(data):
             return
         headquarters = bool(data.headquarters)
-        organization_id = data.organization_id
+        organization_id = _clean(data.organization_id) or None
         if headquarters and organization_id:
             raise ValueError("所属公司只能选择一个")
+        if (
+            not creating
+            and headquarters == project.headquarters
+            and organization_id == project.organization_id
+        ):
+            return
         if not headquarters and not organization_id:
             if self.company_scope.requires_company:
                 raise ValueError("请选择所属公司")
@@ -305,6 +342,8 @@ class ProjectService:
             raise ValueError("设计供应商不存在")
         if party.supplier_category != "design":
             raise ValueError("只能关联设计供应商")
+        if party.status != "active":
+            raise ValueError("设计供应商已停用")
         project.design_supplier_id = party.id
         self._supplier_names[party.id] = party.name
 
@@ -371,7 +410,40 @@ class ProjectService:
         keyword: str | None = None,
     ) -> list[ProjectProductResponse]:
         self._get_project_or_raise(project_id, tenant_id)
-        stmt = self._project_product_context_statement(tenant_id, project_id)
+        stmt = (
+            select(ProjectProduct, MaterialProduct, MaterialCategory, MaterialBrand)
+            .select_from(MaterialProduct)
+            .outerjoin(
+                ProjectProduct,
+                and_(
+                    ProjectProduct.product_id == MaterialProduct.id,
+                    ProjectProduct.tenant_id == tenant_id,
+                    ProjectProduct.project_id == project_id,
+                    ProjectProduct.deleted_at.is_(None),
+                ),
+            )
+            .outerjoin(
+                MaterialCategory,
+                and_(
+                    MaterialCategory.id == MaterialProduct.category_id,
+                    MaterialCategory.tenant_id == tenant_id,
+                    MaterialCategory.deleted_at.is_(None),
+                ),
+            )
+            .outerjoin(
+                MaterialBrand,
+                and_(
+                    MaterialBrand.id == MaterialProduct.brand_id,
+                    MaterialBrand.tenant_id == tenant_id,
+                    MaterialBrand.deleted_at.is_(None),
+                ),
+            )
+            .where(
+                MaterialProduct.tenant_id == tenant_id,
+                MaterialProduct.deleted_at.is_(None),
+                MaterialProduct.status == "active",
+            )
+        )
         normalized_keyword = _clean(keyword).lower()
         if normalized_keyword:
             pattern = f"%{normalized_keyword}%"
@@ -402,13 +474,17 @@ class ProjectService:
                 )
             )
         rows = self.db_session.execute(
-            stmt.order_by(ProjectProduct.created_at.desc())
+            stmt.order_by(MaterialProduct.created_at.desc(), MaterialProduct.code)
         ).all()
         display_fields = self._project_product_display_fields(
             tenant_id, [row[1].id for row in rows],
         )
         return [
-            self._to_project_product_response(*row, display_fields=display_fields[row[1].id])
+            self._to_project_product_response(
+                *row,
+                project_id=project_id,
+                display_fields=display_fields[row[1].id],
+            )
             for row in rows
         ]
 
@@ -795,11 +871,12 @@ class ProjectService:
 
     def _to_project_product_response(
         self,
-        mapping: ProjectProduct,
+        mapping: ProjectProduct | None,
         product: MaterialProduct,
-        category: MaterialCategory,
+        category: MaterialCategory | None,
         brand: MaterialBrand | None,
         *,
+        project_id: str | None = None,
         display_fields: dict | None = None,
     ) -> ProjectProductResponse:
         if display_fields is None:
@@ -807,12 +884,12 @@ class ProjectService:
                 product.tenant_id, [product.id],
             )[product.id]
         return ProjectProductResponse(
-            id=mapping.id,
-            project_id=mapping.project_id,
+            id=mapping.id if mapping is not None else product.id,
+            project_id=mapping.project_id if mapping is not None else (project_id or ""),
             product_id=product.id,
             catalog_code=product.code,
             product_name=product.name,
-            category_name=category.name,
+            category_name=category.name if category else "",
             brand_name=brand.name if brand else "",
             tag_names=display_fields["tag_names"],
             spec=display_fields["spec"],
@@ -820,8 +897,8 @@ class ProjectService:
             primary_image_url=self._product_images.url(
                 product.tenant_id, product.id, product.primary_image_key,
             ),
-            project_product_code=mapping.project_product_code,
-            added_at=mapping.created_at,
+            project_product_code=mapping.project_product_code if mapping is not None else "",
+            added_at=mapping.created_at if mapping is not None else product.created_at,
         )
 
     def _project_product_display_fields(

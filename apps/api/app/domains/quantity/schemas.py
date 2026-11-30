@@ -69,9 +69,14 @@ class QuantitySyncModelComponentResponse(BaseModel):
     project_product_code: str | None = None
     catalog_code: str | None = None
     product_name: str | None = None
+    primary_image_url: str | None = None
+    spec: str | None = None
+    model: str | None = None
     category_name: str | None = None
     brand_name: str | None = None
     tag_names: list[str] = Field(default_factory=list)
+    unit_price: Decimal | None = None
+    subtotal: Decimal | None = None
     faces: list[QuantitySyncModelFaceResponse] = Field(default_factory=list)
     parts: list[QuantitySyncModelPartResponse] = Field(default_factory=list)
 
@@ -170,6 +175,9 @@ class QuantityPartResponse(BaseModel):
     project_product_code: str | None = None
     catalog_code: str | None = None
     product_name: str | None = None
+    primary_image_url: str | None = None
+    spec: str | None = None
+    model: str | None = None
     mapped_sku_id: str | None = None
     mapped_sku_name: str | None = None
     notes: str | None = None

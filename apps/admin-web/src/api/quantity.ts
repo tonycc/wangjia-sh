@@ -1,5 +1,5 @@
 import type { components } from "../../../../packages/api-client/src/generated/schema";
-import { apiRequest } from "./client";
+import { apiPostDownload, apiRequest } from "./client";
 
 export type QuantitySheetListItem = components["schemas"]["QuantitySheetListItem"];
 export type QuantitySheetListResponse = components["schemas"]["QuantitySheetListResponse"];
@@ -128,4 +128,19 @@ export function getQuantitySyncRecord(recordId: string): Promise<QuantitySyncRec
     method: "GET",
     path: `/api/v1/supply/quantities/sync-records/${encodeURIComponent(recordId)}`,
   });
+}
+
+export function downloadQuantityExport(
+  sheetId: string,
+  body: {
+    operation_version_id: string;
+    format: string;
+    template: string;
+    include_prices: boolean;
+  },
+): Promise<{ blob: Blob; filename: string | null }> {
+  return apiPostDownload(
+    `/api/v1/supply/quantities/${encodeURIComponent(sheetId)}/exports/download`,
+    body,
+  );
 }

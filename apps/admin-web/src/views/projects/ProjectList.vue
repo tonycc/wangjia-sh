@@ -24,16 +24,14 @@ const dialogVisible = ref(false);
 const dialogIsEdit = ref(false);
 const dialogProjectId = ref("");
 const dialogCode = ref("");
+const editingDesignSupplierName = ref<string | null>(null);
+const submitting = ref(false);
 const formError = ref("");
 const pageError = ref("");
 const successMessage = ref("");
 const form = ref({
   name: "",
-  clientName: "",
   address: "",
-  designerName: "",
-  phone: "",
-  remark: "",
   companyId: "",
   designSupplierId: "",
 });
@@ -68,8 +66,25 @@ const selectedCompanyId = computed(() => {
 });
 
 const canWrite = computed(() => identity.hasPermission("project:write"));
+const isDesignSupplierView = computed(() =>
+  identity.roles.includes("design-supplier")
+  && !identity.roles.includes("tenant-admin")
+  && !identity.roles.includes("platform-admin")
+  && !identity.roles.includes("project-ops"),
+);
+const showProjectTable = computed(
+  () => isDesignSupplierView.value || Boolean(selectedCompanyId.value),
+);
+const selectedCompanyDisabled = computed(() => {
+  const id = selectedCompanyId.value;
+  if (!id || id === "headquarters" || id === "unassigned") return false;
+  return organizations.value.find((node) => node.id === id)?.status === "disabled";
+});
 const companyLocked = computed(() =>
-  !dialogIsEdit.value && Boolean(selectedCompanyId.value) && selectedCompanyId.value !== "unassigned",
+  !dialogIsEdit.value
+  && Boolean(selectedCompanyId.value)
+  && selectedCompanyId.value !== "unassigned"
+  && !selectedCompanyDisabled.value,
 );
 
 function companyKeyOf(project: Project): string {
@@ -154,6 +169,7 @@ function orderCompanies(rows: CompanyRow[]): CompanyRow[] {
 }
 
 const visibleProjects = computed(() => {
+  if (isDesignSupplierView.value) return store.projects;
   const companyId = selectedCompanyId.value;
   if (!companyId) return [];
   const ids = subtreeIds(companyId, directoryRows.value);
@@ -177,7 +193,10 @@ const dialogCompanyOptions = computed(() => {
   const options = [...companyChoices.value];
   const id = form.value.companyId;
   if (id && !options.some((option) => option.value === id)) {
-    options.unshift({ value: id, label: companyNameById(id) || id });
+    const node = organizations.value.find((item) => item.id === id);
+    const name = companyNameById(id) || id;
+    const label = node?.status === "disabled" ? `${name}（已停用）` : name;
+    options.unshift({ value: id, label });
   }
   return options;
 });
@@ -185,34 +204,37 @@ const dialogCompanyOptions = computed(() => {
 function resetForm() {
   form.value = {
     name: "",
-    clientName: "",
     address: "",
-    designerName: "",
-    phone: "",
-    remark: "",
     companyId: "",
     designSupplierId: "",
   };
+  editingDesignSupplierName.value = null;
   formError.value = "";
 }
 
-const designSupplierOptions = computed(() => {
-  const options = [...designSuppliers.value];
+interface DesignSupplierChoice {
+  id: string;
+  label: string;
+}
+
+const designSupplierOptions = computed<DesignSupplierChoice[]>(() => {
+  const options: DesignSupplierChoice[] = designSuppliers.value.map((option) => ({
+    id: option.id,
+    label: option.name,
+  }));
   const id = form.value.designSupplierId;
   if (id && !options.some((option) => option.id === id)) {
-    const current = store.projects.find((project) => project.designSupplierId === id);
+    const currentName =
+      editingDesignSupplierName.value
+      ?? store.projects.find((project) => project.designSupplierId === id)?.designSupplierName
+      ?? null;
     options.unshift({
       id,
-      name: current?.designSupplierName || "已删除的设计供应商",
-      status: "disabled",
+      label: currentName ? `${currentName}（已停用）` : "已删除的设计供应商",
     });
   }
   return options;
 });
-
-function supplierLabel(option: DesignSupplierOption): string {
-  return option.status === "active" ? option.name : `${option.name}（已停用）`;
-}
 
 async function loadDesignSuppliers() {
   suppliersLoading.value = true;
@@ -226,13 +248,23 @@ async function loadDesignSuppliers() {
 }
 
 async function openCreate() {
+  pageError.value = "";
   dialogIsEdit.value = false;
   dialogProjectId.value = "";
   resetForm();
-  if (selectedCompanyId.value && selectedCompanyId.value !== "unassigned") {
+  if (
+    selectedCompanyId.value
+    && selectedCompanyId.value !== "unassigned"
+    && !selectedCompanyDisabled.value
+  ) {
     form.value.companyId = selectedCompanyId.value;
   }
-  dialogCode.value = await store.previewNextCode();
+  try {
+    dialogCode.value = await store.previewNextCode();
+  } catch (error) {
+    pageError.value = error instanceof Error ? error.message : "获取项目编号失败";
+    return;
+  }
   dialogVisible.value = true;
   await loadDesignSuppliers();
 }
@@ -241,13 +273,10 @@ async function openEdit(project: Project) {
   dialogIsEdit.value = true;
   dialogProjectId.value = project.id;
   dialogCode.value = project.code;
+  editingDesignSupplierName.value = project.designSupplierName;
   form.value = {
     name: project.name,
-    clientName: project.clientName,
     address: project.address,
-    designerName: project.designerName,
-    phone: project.phone,
-    remark: project.remark,
     companyId: project.headquarters ? "headquarters" : project.organizationId || "",
     designSupplierId: project.designSupplierId || "",
   };
@@ -270,10 +299,6 @@ function validateForm(): boolean {
     formError.value = "请填写项目名称";
     return false;
   }
-  if (form.value.phone && !/^1\d{10}$/.test(form.value.phone)) {
-    formError.value = "请输入正确的联系电话";
-    return false;
-  }
   if (!form.value.companyId) {
     formError.value = "请选择所属公司";
     return false;
@@ -289,31 +314,36 @@ function companyFields() {
 }
 
 async function submit() {
+  if (submitting.value) return;
   successMessage.value = "";
   formError.value = "";
   if (!validateForm()) return;
+  submitting.value = true;
   try {
     const designSupplierId = form.value.designSupplierId || null;
     if (dialogIsEdit.value) {
       await store.updateProject(dialogProjectId.value, {
-        ...form.value,
+        name: form.value.name.trim(),
+        address: form.value.address.trim(),
         designSupplierId,
         ...companyFields(),
       });
     } else {
       await store.createProject({
-        code: dialogCode.value,
-        name: form.value.name,
-        address: form.value.address,
+        code: dialogCode.value.trim(),
+        name: form.value.name.trim(),
+        address: form.value.address.trim(),
         designSupplierId,
         ...companyFields(),
       });
     }
     dialogVisible.value = false;
     searchKeyword.value = "";
-    successMessage.value = "已更新本次会话中的项目数据";
+    successMessage.value = dialogIsEdit.value ? "项目已更新" : "项目已创建";
   } catch (err) {
     formError.value = err instanceof Error ? err.message : "保存项目失败";
+  } finally {
+    submitting.value = false;
   }
 }
 
@@ -337,13 +367,6 @@ function goDetail(project: Project) {
   });
 }
 
-function goProductLibrary(project: Project) {
-  router.push({
-    path: `/supply/projects/${encodeURIComponent(project.id)}/products`,
-    query: projectQuery(),
-  });
-}
-
 async function openCompany(id: string) {
   companyKeyword.value = "";
   searchKeyword.value = "";
@@ -361,7 +384,7 @@ onMounted(async () => {
   companiesLoading.value = true;
   try {
     await store.loadProjects();
-    if (identity.tenantId) {
+    if (identity.tenantId && !isDesignSupplierView.value) {
       const tree = await listOrganizations(identity.tenantId);
       organizations.value = tree.nodes;
       companyChoices.value = companyOptions(tree);
@@ -402,7 +425,7 @@ onMounted(async () => {
       @close="successMessage = ''"
     />
 
-    <div v-if="!selectedCompanyId" class="content-panel">
+    <div v-if="!showProjectTable" class="content-panel">
       <div class="filter-bar">
         <el-input
           v-model="companyKeyword"
@@ -413,7 +436,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div v-if="!selectedCompanyId" class="content-panel">
+    <div v-if="!showProjectTable" class="content-panel">
       <el-table
         :data="pagedCompanies"
         v-loading="companiesLoading || store.listLoading"
@@ -459,7 +482,7 @@ onMounted(async () => {
 
     <div v-else class="content-panel">
       <div class="filter-bar">
-        <span class="company-context">{{ selectedCompanyName }}</span>
+        <span v-if="selectedCompanyName" class="company-context">{{ selectedCompanyName }}</span>
         <el-input
           v-model="searchKeyword"
           placeholder="搜索项目编号、名称、地址或设计供应商"
@@ -475,7 +498,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div v-if="selectedCompanyId" class="content-panel">
+    <div v-if="showProjectTable" class="content-panel">
       <el-table :data="pagedProjects" v-loading="store.listLoading" class="data-table" empty-text="暂无匹配项目" style="width: 100%">
         <el-table-column prop="code" label="项目编号" width="210">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
@@ -490,18 +513,9 @@ onMounted(async () => {
         <el-table-column label="设计供应商" min-width="160">
           <template #default="{ row }">{{ row.designSupplierName || "—" }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
+        <el-table-column label="操作" width="130" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="goDetail(row)">详情</el-button>
-            <el-button
-              link
-              type="primary"
-              size="small"
-              data-action="project-products"
-              @click="goProductLibrary(row)"
-            >
-              产品库
-            </el-button>
             <el-button v-if="canWrite" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
           </template>
         </el-table-column>
@@ -531,24 +545,21 @@ onMounted(async () => {
       />
       <el-form label-position="top">
         <el-form-item label="项目编号" required>
-          <el-input v-model="dialogCode" :disabled="dialogIsEdit" placeholder="请输入项目编号" />
+          <el-input v-model="dialogCode" :disabled="dialogIsEdit" maxlength="64" placeholder="请输入项目编号" />
           <div class="field-hint">
             {{ dialogIsEdit ? "项目编号创建后不可修改。" : "系统自动生成，可手动修改。" }}
           </div>
         </el-form-item>
         <el-form-item label="项目名称" required>
-          <el-input v-model="form.name" placeholder="请输入项目名称" />
+          <el-input v-model="form.name" maxlength="128" placeholder="请输入项目名称" />
         </el-form-item>
         <el-form-item label="所属公司" required>
           <el-select v-model="form.companyId" placeholder="请选择所属公司" :disabled="companyLocked" style="width: 100%">
             <el-option v-for="option in dialogCompanyOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="dialogIsEdit" label="客户名称（选填）">
-          <el-input v-model="form.clientName" placeholder="请输入客户或业主名称" />
-        </el-form-item>
         <el-form-item label="项目地址（选填）">
-          <el-input v-model="form.address" placeholder="请输入项目地址" />
+          <el-input v-model="form.address" maxlength="255" placeholder="请输入项目地址" />
         </el-form-item>
         <el-form-item label="设计供应商（选填）">
           <el-select
@@ -563,24 +574,15 @@ onMounted(async () => {
             <el-option
               v-for="option in designSupplierOptions"
               :key="option.id"
-              :label="supplierLabel(option)"
+              :label="option.label"
               :value="option.id"
             />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="dialogIsEdit" label="负责设计师（选填）">
-          <el-input v-model="form.designerName" placeholder="请输入设计师姓名" />
-        </el-form-item>
-        <el-form-item v-if="dialogIsEdit" label="联系电话（选填）">
-          <el-input v-model="form.phone" placeholder="请输入 11 位手机号码" />
-        </el-form-item>
-        <el-form-item v-if="dialogIsEdit" label="备注（选填）">
-          <el-input v-model="form.remark" type="textarea" :rows="3" placeholder="请输入补充说明" />
-        </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submit">保存</el-button>
+        <el-button :disabled="submitting" @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submit">保存</el-button>
       </template>
     </el-dialog>
   </div>

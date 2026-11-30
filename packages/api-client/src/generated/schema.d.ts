@@ -2048,6 +2048,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supply/quantities/{sheet_id}/exports/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Quantity Export */
+        post: operations["download_quantity_export_api_v1_supply_quantities__sheet_id__exports_download_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/projects": {
         parameters: {
             query?: never;
@@ -6196,6 +6213,12 @@ export interface components {
             catalog_code?: string | null;
             /** Product Name */
             product_name?: string | null;
+            /** Primary Image Url */
+            primary_image_url?: string | null;
+            /** Spec */
+            spec?: string | null;
+            /** Model */
+            model?: string | null;
             /** Mapped Sku Id */
             mapped_sku_id?: string | null;
             /** Mapped Sku Name */
@@ -6325,12 +6348,22 @@ export interface components {
             catalog_code?: string | null;
             /** Product Name */
             product_name?: string | null;
+            /** Primary Image Url */
+            primary_image_url?: string | null;
+            /** Spec */
+            spec?: string | null;
+            /** Model */
+            model?: string | null;
             /** Category Name */
             category_name?: string | null;
             /** Brand Name */
             brand_name?: string | null;
             /** Tag Names */
             tag_names?: string[];
+            /** Unit Price */
+            unit_price?: string | null;
+            /** Subtotal */
+            subtotal?: string | null;
             /** Faces */
             faces?: components["schemas"]["QuantitySyncModelFaceResponse"][];
             /** Parts */
@@ -13018,6 +13051,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuantityComparisonResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_quantity_export_api_v1_supply_quantities__sheet_id__exports_download_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                sheet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuantityExportCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

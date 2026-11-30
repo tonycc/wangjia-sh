@@ -48,6 +48,8 @@ describe("QuantityList", () => {
   });
 
   it("opens quantity workflows from the action column", async () => {
+    const identity = useIdentityStore();
+    identity.me = { permissions: ["quantity:read", "quantity:export"] } as unknown as MeResponse;
     const wrapper = mount(QuantityList, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 
@@ -55,6 +57,7 @@ describe("QuantityList", () => {
     expect(wrapper.find('[data-action="material-matching"]').exists()).toBe(false);
     expect(wrapper.find('[data-action="versions"]').exists()).toBe(true);
     expect(wrapper.find('[data-action="exports"]').exists()).toBe(true);
+    expect(wrapper.get('[data-action="exports"]').text()).toBe("导出");
 
     await wrapper.get('[data-action="versions"]').trigger("click");
     expect(push).toHaveBeenCalledWith("/supply/quantities/quantity-sheet-001/versions");
