@@ -173,11 +173,11 @@ def get_su_material_service(
     service: Annotated[MaterialService, Depends(get_material_service)],
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> MaterialService:
-    # 设计供应商在 SU 插件内需要浏览租户全库物料进行选品；产品供应商仍仅限自有品牌。
-    if is_design_supplier_code_in(subject.roles):
-        service.owner_party_id = None
-    else:
-        service.owner_party_id = resolve_catalog_owner(db_session, subject)
+    # 先校验供应商账号与主体仍处于启用状态；设计供应商通过校验后可浏览租户全库物料。
+    owner_party_id = resolve_catalog_owner(db_session, subject)
+    service.owner_party_id = (
+        None if is_design_supplier_code_in(subject.roles) else owner_party_id
+    )
     return service
 
 

@@ -257,6 +257,37 @@ def test_su_material_search_keeps_product_supplier_scoped_to_own_brands():
         app.dependency_overrides.clear()
 
 
+def test_su_material_search_rejects_disabled_design_supplier():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    _AuditedBase.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    _seed_data(session_factory)
+    with session_factory() as db:
+        party = db.get(BrandParty, "party-design")
+        assert party is not None
+        party.status = "disabled"
+        db.commit()
+
+    def override_db():
+        with session_factory() as db:
+            yield db
+
+    app.dependency_overrides[get_db_session] = override_db
+    app.dependency_overrides[require_subject] = lambda: _make_subject(
+        identity_user_id="user-design-supplier",
+        roles=["design-supplier"],
+        permissions=["material:read", "material:own:write"],
+    )
+    try:
+        response = TestClient(app).get("/api/v1/su/materials")
+        assert response.status_code == 403
+        assert response.json()["detail"]["code"] == "CATALOG_SCOPE_DENIED"
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_su_material_search_rejects_non_su_client():
     client = _client_with_subject(_make_subject(client_id="supply-web"))
     try:
