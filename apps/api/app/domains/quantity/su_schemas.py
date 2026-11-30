@@ -1,4 +1,5 @@
 from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -41,6 +42,14 @@ class SuQuantityPayload(BaseModel):
     # 由插件用户在发起推送时填写；允许缺省以兼容尚未升级的旧插件。
     model_version_no: str | None = Field(default=None, min_length=1, max_length=64)
     update_content: str | None = Field(default=None, min_length=1, max_length=2000)
+    # 以下元数据仅用于同步记录展示与排查，不参与算量；允许缺省以兼容旧插件。
+    su_plugin_version: str | None = Field(default=None, max_length=64)
+    design_id: str | None = Field(default=None, max_length=128)
+    design_name: str | None = Field(default=None, max_length=256)
+    file_size_kb: int | None = Field(default=None, ge=0)
+    checksum: str | None = Field(default=None, max_length=256)
+    # 值类型放宽为任意 JSON，读取同步记录时统一转为字符串。
+    extras: dict[str, Any] | None = None
     components: list[SuQuantityComponent]
 
     @model_validator(mode="after")

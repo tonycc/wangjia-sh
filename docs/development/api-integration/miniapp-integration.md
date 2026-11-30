@@ -262,7 +262,7 @@ Content-Type: application/json
 
 ## 7. api-client 版本与契约消费
 
-- 小程序通过 `@tonycc/api-client` 获取 TypeScript 类型，**固定精确版本**。当前平台最新本地候选合同为 **0.43.0**（未发布 registry）；C 端接口自 **0.31.0**（`vendor/tonycc-api-client-0.31.0.tgz`）起未发生变化，完整版本说明见 `packages/api-client/README.md`。
+- 小程序通过 `@tonycc/api-client` 获取 TypeScript 类型，**固定精确版本**。当前平台最新本地候选合同为 **0.44.0**（未发布 registry）；C 端接口自 **0.31.0**（`vendor/tonycc-api-client-0.31.0.tgz`）起未发生变化，完整版本说明见 `packages/api-client/README.md`。
 - C 端相关近期变更：0.24.0 新增 `/plan-render-jobs`；0.25.0 新增 `/plan-render-cameras`；0.26.0 新增换角度候选；0.27.0 删除云端方案同步接口；0.28.0 新增 `/plan-furniture-models`；0.31.0 新增 `/plan-layout-seeds/{structure_snapshot_id}`。
 - 小程序不要自行拼对象存储键或 `storage://` 句柄，一律使用响应中的签名 URL。
 

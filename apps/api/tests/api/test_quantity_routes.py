@@ -39,6 +39,12 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
                 "source_version": "v1",
                 "model_version_no": "2026.08.05-01",
                 "update_content": "更新客厅墙面算量",
+                "su_plugin_version": "wangjia-su/1.4.2",
+                "design_id": "design-route-001",
+                "design_name": "客厅方案 A",
+                "file_size_kb": 2048,
+                "checksum": "sha256:route-model",
+                "extras": {"scene": "living", "layers": 3},
                 "components": [
                     {
                         "code": "component-1",
@@ -196,6 +202,12 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
         assert success_record["model_version_no"] == "2026.08.05-01"
         assert success_record["update_content"] == "更新客厅墙面算量"
         assert success_record["payload"]["model"] == []
+        assert success_record["payload"]["su_plugin_version"] == "wangjia-su/1.4.2"
+        assert success_record["payload"]["design_id"] == "design-route-001"
+        assert success_record["payload"]["design_name"] == "客厅方案 A"
+        assert success_record["payload"]["file_size_kb"] == 2048
+        assert success_record["payload"]["checksum"] == "sha256:route-model"
+        assert success_record["payload"]["extras"] == {"scene": "living", "layers": "3"}
 
         filtered = client.get(
             "/api/v1/supply/quantities/sync-records",

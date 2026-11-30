@@ -39,6 +39,16 @@ def test_openapi_exposes_optional_plugin_model_metadata():
     assert "update_content" in payload["properties"]
     assert "model_version_no" not in payload["required"]
     assert "update_content" not in payload["required"]
+    for field in (
+        "su_plugin_version",
+        "design_id",
+        "design_name",
+        "file_size_kb",
+        "checksum",
+        "extras",
+    ):
+        assert field in payload["properties"]
+        assert field not in payload["required"]
 
     sync_record = schema["QuantitySyncRecordResponse"]
     assert "model_version_no" in sync_record["properties"]
