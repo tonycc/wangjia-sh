@@ -2,8 +2,10 @@
 
 总公司看本租户全部项目和算量，包括未分配公司的历史数据。
 其他公司看自己和全部下级公司，不再区分分公司和项目公司。
-设计供应商账号只看关联到本设计供应商的项目和算量。
-没有项目运营或设计供应商角色的账号不按此规则过滤。
+设计供应商账号只看关联到本设计供应商的项目和算量。是否属于设计供应商以账号关联
+（brand_party_accounts 绑定到 supplier_category=design 的主体）为准，不依赖角色编码，
+因此只配自定义角色的设计师账号同样受限；关联或供应商停用后范围为空，不会放开。
+既不是项目运营、也没有设计供应商角色或关联的账号不按此规则过滤。
 """
 
 from dataclasses import dataclass
@@ -76,6 +78,30 @@ def _resolve_design_supplier_id(db: Session, subject) -> str | None:
     )
 
 
+def _is_linked_to_design_supplier(db: Session, subject) -> bool:
+    """账号是否仍绑定在某个设计供应商下。
+
+    只要关联未删除就算，不看账号或供应商是否启用：停用不能让账号退回到不受限。
+    """
+    if not subject.tenant_id or not subject.identity_user_id:
+        return False
+    return (
+        db.scalar(
+            select(BrandPartyAccount.id)
+            .join(BrandParty, BrandPartyAccount.brand_party_id == BrandParty.id)
+            .where(
+                BrandPartyAccount.identity_user_id == subject.identity_user_id,
+                BrandPartyAccount.tenant_id == subject.tenant_id,
+                BrandPartyAccount.deleted_at.is_(None),
+                BrandParty.tenant_id == subject.tenant_id,
+                BrandParty.supplier_category == "design",
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def resolve_company_scope(db: Session, subject) -> CompanyScope:
     roles = subject.roles or []
     requires_company = is_project_ops_code_in(roles)
@@ -99,8 +125,8 @@ def resolve_company_scope(db: Session, subject) -> CompanyScope:
         visible_ids = _company_and_descendant_ids(db, subject.tenant_id, org.id)
         return CompanyScope(False, frozenset(visible_ids), True)
 
-    if is_design_supplier_code_in(roles) and not any(
-        code in _UNRESTRICTED_ADMIN_ROLES for code in roles
+    if not any(code in _UNRESTRICTED_ADMIN_ROLES for code in roles) and (
+        is_design_supplier_code_in(roles) or _is_linked_to_design_supplier(db, subject)
     ):
         supplier_id = _resolve_design_supplier_id(db, subject)
         return CompanyScope(
