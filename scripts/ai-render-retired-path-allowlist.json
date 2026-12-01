@@ -119,11 +119,11 @@
       "reason": "ASSET-MODEL-003 的隔离 CPU-only Blender 只执行离线设计资产 ETL，不进入 API 镜像或在线效果图渲染链。"
     },
     {
-      "path_pattern": "^\\.github/workflows/deploy\\.yml$",
+      "path_pattern": "^\\.github/workflows/(ci|deploy)\\.yml$",
       "terms": [
         "blender"
       ],
-      "reason": "生产部署流水线构建/验收隔离的 blender-runtime 与 model-derivation 镜像，不恢复在线 Blender 效果图链。"
+      "reason": "CI 与生产部署流水线构建/验收隔离的 blender-runtime 与 model-derivation 镜像，不恢复在线 Blender 效果图链。"
     },
     {
       "path_pattern": "^(apps/api/app/core/config\\.py|infra/production/docker-compose\\.yml|infra/production/scripts/(bootstrap|deploy)\\.sh)$",
