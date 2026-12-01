@@ -388,6 +388,27 @@ def test_product_without_category_remains_a_valid_match(quantity_products):
     _assert_match_counts(_listing(env, ingested), total=1, matched=1)
 
 
+@pytest.mark.parametrize("has_category", [True, False], ids=["with-category", "no-category"])
+def test_sync_record_detail_shows_product_link_regardless_of_category(
+    quantity_products, has_category
+):
+    env = quantity_products
+    if not has_category:
+        with env.sessions() as db:
+            db.get(MaterialProduct, PRODUCT_ID).category_id = None
+            db.commit()
+    ingested = _ingest(env, [("part", PROJECT_PRODUCT_ID)])
+
+    response = env.client.get(
+        f"/api/v1/supply/quantities/sync-records/{ingested.model_version_id}"
+    )
+    assert response.status_code == 200, response.text
+    component = response.json()["payload"]["model"][0]
+    for field, expected in PRODUCT_FIELDS.items():
+        assert component.get(field) == expected, (field, component)
+    assert component.get("category_name") == ("卫浴" if has_category else None)
+
+
 def test_selected_operation_uses_its_own_model_product_links(quantity_products):
     env = quantity_products
     first = _ingest(env, [("same-part", PROJECT_PRODUCT_ID)], version="v1")
