@@ -1249,7 +1249,8 @@ class QuantityService:
                         MaterialProduct.deleted_at.is_(None),
                     ),
                 )
-                .join(
+                # 产品类目可为空，必须外连接，否则无类目产品的组件会显示为未关联。
+                .outerjoin(
                     MaterialCategory,
                     and_(
                         MaterialCategory.id == MaterialProduct.category_id,
@@ -1305,7 +1306,7 @@ class QuantityService:
                     ),
                     "spec": spec_by_product.get(product.id),
                     "model": product.model or None,
-                    "category_name": category.name,
+                    "category_name": category.name if category else None,
                     "brand_name": brand.name if brand else None,
                     "tag_names": tag_names_by_product.get(product.id, []),
                 }
