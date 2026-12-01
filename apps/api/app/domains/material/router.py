@@ -21,11 +21,14 @@ from app.domains.material.errors import (
     CategoryHierarchyError,
     CategoryNotFoundError,
     CodeExistsError,
+    InvalidValidityError,
     MaterialInUseError,
+    PriceRequiredError,
     ProductNotFoundError,
     SkuNotFoundError,
     TagGroupNotFoundError,
     TagNotFoundError,
+    ValidityRequiredError,
 )
 from app.domains.material.image_normalization import (
     MAX_PRODUCT_IMAGE_BYTES,
@@ -743,6 +746,21 @@ def create_product(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": "BRAND_REQUIRED", "message": str(error)},
         ) from error
+    except PriceRequiredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "PRICE_REQUIRED", "message": str(error)},
+        ) from error
+    except ValidityRequiredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "VALIDITY_REQUIRED", "message": str(error)},
+        ) from error
+    except InvalidValidityError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_VALIDITY", "message": str(error)},
+        ) from error
 
 
 def _guess_image_mime(filename: str) -> str | None:
@@ -794,6 +812,7 @@ async def preview_product_import(
         CurrentSubject,
         Depends(_PRODUCT_WRITE),
     ],
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     file: Annotated[UploadFile, File()],
 ) -> ProductImportPreviewResponse:
     # 分块读取并按上限截断:避免超大上传先把完整内容读入内存
@@ -806,7 +825,11 @@ async def preview_product_import(
         content.extend(chunk)
         remaining -= len(chunk)
     try:
-        parsed = parse_product_import(file.filename or "", bytes(content))
+        parsed = parse_product_import(
+            file.filename or "",
+            bytes(content),
+            require_price_and_validity=bool(service.owner_party_id),
+        )
     except ImportParseError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -1049,6 +1072,21 @@ def update_product(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": "BRAND_REQUIRED", "message": str(error)},
+        ) from error
+    except PriceRequiredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "PRICE_REQUIRED", "message": str(error)},
+        ) from error
+    except ValidityRequiredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "VALIDITY_REQUIRED", "message": str(error)},
+        ) from error
+    except InvalidValidityError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_VALIDITY", "message": str(error)},
         ) from error
 
 

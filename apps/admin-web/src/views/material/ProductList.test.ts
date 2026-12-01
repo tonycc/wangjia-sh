@@ -539,6 +539,7 @@ describe("ProductList", () => {
       is_centralized: null,
       remark: null,
       price: "128.00",
+      valid_until: null,
       tag_ids: [],
       initial_sku: {
         name: "新产品",
@@ -897,6 +898,8 @@ describe("ProductList", () => {
         sku_name: "石材",
         spec: "LM705A",
         unit: "piece",
+        price: null,
+        valid_until: null,
         usage: "电梯门套线",
         remark: null,
         is_delivery_standard: true,
@@ -992,6 +995,8 @@ describe("ProductList", () => {
         sku_name: "实木复合地板",
         spec: "1200x190x15mm",
         unit: "piece",
+        price: null,
+        valid_until: null,
         usage: "客厅",
         remark: null,
         is_delivery_standard: true,
@@ -1160,5 +1165,170 @@ describe("ProductList", () => {
     expect(wrapper.text()).toContain("图片批量更新完成：成功关联 1 张，未匹配 1 张（共 2 张图片）");
     expect(wrapper.text()).toContain("未找到匹配的产品");
     expect(wrapper.text()).toContain("双门冰箱");
+  });
+
+  it("displays product validity and expired badges and filters expired products", async () => {
+    listProducts.mockResolvedValue({
+      products: [
+        {
+          id: "p-valid",
+          code: "valid-001",
+          name: "有效产品",
+          category_id: "fridge",
+          brand_id: "brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: "¥100.00",
+          specs: "标准",
+          valid_until: "2099-12-31",
+          is_expired: false,
+          created_at: "2026-07-30T10:00:00Z",
+          updated_at: "2026-07-31T12:30:00Z",
+          status: "active",
+          tags: [],
+        },
+        {
+          id: "p-expired",
+          code: "exp-001",
+          name: "过期产品",
+          category_id: "fridge",
+          brand_id: "brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: "¥200.00",
+          specs: "标准",
+          valid_until: "2020-01-01",
+          is_expired: true,
+          created_at: "2026-07-30T10:00:00Z",
+          updated_at: "2026-07-31T12:30:00Z",
+          status: "active",
+          tags: [],
+        },
+      ],
+    });
+
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("有效期");
+    expect(wrapper.text()).toContain("2099-12-31");
+    expect(wrapper.text()).toContain("2020-01-01");
+    expect(wrapper.text()).toContain("已过期");
+
+    const store = useMaterialStore();
+    store.productListStatusFilter = "expired";
+    await flushPromises();
+    expect(wrapper.text()).toContain("过期产品");
+    expect(wrapper.text()).not.toContain("有效产品");
+
+    store.productListViewMode = "grid";
+    await flushPromises();
+    const card = wrapper.get(".product-card");
+    expect(card.classes()).toContain("is-expired");
+    expect(card.get(".product-card-expired").text()).toBe("已过期");
+  });
+
+  it("requires price and validity for supplier imports and submits them when filled", async () => {
+    const identity = useIdentityStore();
+    vi.spyOn(identity, "hasPermission").mockImplementation(
+      (code: string) => code === "material:own:write",
+    );
+    vi.mocked(identity.hasAnyPermission).mockImplementation(
+      (...codes: string[]) => codes.includes("material:own:write"),
+    );
+
+    previewProductImport.mockResolvedValue({
+      file_name: "supplier.xlsx",
+      sheet_name: "物料清单",
+      total: 1,
+      skipped: [],
+      rows: [
+        {
+          row_no: 2,
+          source_code: "ST.01",
+          section: "石材（ST）",
+          name: "供应商大理石",
+          model: "YSB-800",
+          usage: "客厅",
+          brand_name: "示例品牌",
+          spec: "800x800mm",
+          price: null,
+          valid_until: null,
+          is_delivery_standard: true,
+          is_centralized: false,
+          remark: null,
+          error: "缺少价格；缺少有效期",
+        },
+      ],
+    });
+    importProducts.mockResolvedValue({
+      total: 1,
+      created: 1,
+      failed: 0,
+      results: [{ row_no: 2, status: "created", product_id: "p-new", code: "prod_NEW" }],
+    });
+
+    const wrapper = mount(ProductList, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDialog: {
+            props: ["modelValue"],
+            template: "<div v-if=\"modelValue\"><slot /><slot name=\"footer\" /></div>",
+          },
+          ElDatePicker: {
+            inheritAttrs: false,
+            props: ["modelValue"],
+            emits: ["update:modelValue"],
+            template:
+              '<input data-testid="date-picker" :value="modelValue || \'\'" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get(".import-button").trigger("click");
+    await flushPromises();
+
+    const upload = wrapper.findComponent(ElUpload);
+    const file = new File(["xlsx"], "supplier.xlsx") as UploadFile["raw"];
+    upload.props("onChange")!({ raw: file, name: "supplier.xlsx", status: "ready", uid: 1 } as UploadFile, []);
+    await flushPromises();
+
+    const parseBtn = wrapper.findAll("button").find((b) => b.text().trim() === "解析文件");
+    await parseBtn!.trigger("click");
+    await flushPromises();
+
+    // 缺少价格与有效期时可导入行为 0，确认导入按钮禁用
+    expect(wrapper.text()).toContain("0 / 1 行可导入");
+    expect(wrapper.text()).toContain("缺少价格；缺少有效期");
+    const confirmBefore = wrapper.findAll("button").find((b) => b.text().includes("确认导入"));
+    expect(confirmBefore!.attributes("disabled")).toBeDefined();
+
+    // 填写价格并选择未来有效日期后可提交
+    await wrapper.get('input[data-field="import-row-price"]').setValue("380.50");
+    await wrapper.get('[data-testid="date-picker"]').setValue("2099-12-31");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("1 / 1 行可导入");
+    const confirmAfter = wrapper.findAll("button").find((b) => b.text().includes("确认导入"));
+    expect(confirmAfter!.attributes("disabled")).toBeUndefined();
+    await confirmAfter!.trigger("click");
+    await flushPromises();
+
+    expect(importProducts).toHaveBeenCalledWith([
+      expect.objectContaining({
+        row_no: 2,
+        name: "供应商大理石",
+        price: "380.50",
+        valid_until: "2099-12-31",
+      }),
+    ]);
   });
 });

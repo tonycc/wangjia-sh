@@ -41,7 +41,7 @@ export interface MaterialTagGroupItem extends Omit<TagGroupResponse, "tags"> {
   tags: MaterialTagItem[];
 }
 
-export interface ProductItem extends Omit<ProductResponse, "brand_id" | "tags" | "category_id"> {
+export interface ProductItem extends Omit<ProductResponse, "brand_id" | "tags" | "category_id" | "is_expired"> {
   category_id: string | null;
   brand_id: string | null;
   description: string | null;
@@ -55,6 +55,8 @@ export interface ProductItem extends Omit<ProductResponse, "brand_id" | "tags" |
   system_code?: string | null;
   unit?: string | null;
   price?: string | null;
+  valid_until?: string | null;
+  is_expired?: boolean;
   brand_name?: string | null;
 }
 
@@ -130,6 +132,8 @@ function normalizeProduct(product: ProductResponse): ProductItem {
     is_delivery_standard: product.is_delivery_standard ?? null,
     is_centralized: product.is_centralized ?? null,
     remark: product.remark ?? null,
+    valid_until: product.valid_until ?? null,
+    is_expired: Boolean(product.is_expired),
     tags: (product.tags ?? []).map(normalizeTag),
   };
 }

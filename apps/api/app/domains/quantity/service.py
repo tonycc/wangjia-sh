@@ -17,6 +17,7 @@ from app.domains.material.models import (
     MaterialTag,
 )
 from app.domains.material.service import MaterialService
+from app.domains.material.validity import is_product_expired, product_not_expired_clause
 from app.domains.outbox.service import OutboxService
 from app.domains.projects.models import Project, ProjectProduct
 from app.domains.quantity.errors import InvalidProjectProductError
@@ -211,6 +212,7 @@ class QuantityService:
                         MaterialProduct.tenant_id == tenant_id,
                         MaterialProduct.deleted_at.is_(None),
                         MaterialProduct.status == "active",
+                        product_not_expired_clause(),
                     ),
                 )
                 .where(
@@ -239,6 +241,7 @@ class QuantityService:
                             MaterialProduct.id.in_(remaining_ids),
                             MaterialProduct.deleted_at.is_(None),
                             MaterialProduct.status == "active",
+                            product_not_expired_clause(),
                         )
                     ).all()
                 )
@@ -412,6 +415,7 @@ class QuantityService:
                     MaterialProduct.tenant_id == tenant_id,
                     MaterialProduct.deleted_at.is_(None),
                     MaterialProduct.status == "active",
+                    product_not_expired_clause(),
                 ),
             )
             .where(
@@ -1564,6 +1568,7 @@ class QuantityService:
                         MaterialProduct.tenant_id == tenant_id,
                         MaterialProduct.deleted_at.is_(None),
                         MaterialProduct.status == "active",
+                        product_not_expired_clause(),
                     ),
                 )
                 .where(
@@ -1731,7 +1736,12 @@ class QuantityService:
         self, snapshot: QuantityMaterialSnapshot, tenant_id: str, sku_id: str
     ) -> None:
         row = self.db_session.execute(
-            select(MaterialSku.name, MaterialBrand.name)
+            select(
+                MaterialSku.name,
+                MaterialBrand.name,
+                MaterialProduct.status,
+                MaterialProduct.valid_until,
+            )
             .join(MaterialProduct, MaterialSku.product_id == MaterialProduct.id)
             .outerjoin(MaterialBrand, MaterialProduct.brand_id == MaterialBrand.id)
             .where(
@@ -1739,10 +1749,14 @@ class QuantityService:
                 MaterialSku.tenant_id == tenant_id,
                 MaterialSku.status == "active",
                 MaterialSku.deleted_at.is_(None),
+                MaterialProduct.tenant_id == tenant_id,
+                MaterialProduct.deleted_at.is_(None),
             )
         ).first()
-        if row is None:
+        if row is None or row[2] != "active":
             raise ValueError("SKU not found or inactive")
+        if is_product_expired(row[3]):
+            raise ValueError("产品已过有效期，不能再使用")
         snapshot.sku_id = sku_id
         snapshot.sku_name = row[0]
         snapshot.brand_name = row[1]

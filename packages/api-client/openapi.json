@@ -19594,6 +19594,23 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "is_expired": {
+            "type": "boolean",
+            "title": "Is Expired",
+            "default": false
           }
         },
         "type": "object",
@@ -22574,6 +22591,19 @@
             "title": "Price",
             "description": "首个 SKU 的初始价格，按人民币写入系统生成的初始价目表"
           },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until",
+            "description": "产品有效期（含当日），过了该日期即为过期产品"
+          },
           "tag_ids": {
             "items": {
               "type": "string"
@@ -22653,6 +22683,28 @@
             "type": "string",
             "title": "Unit",
             "default": "piece"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
           },
           "usage": {
             "anyOf": [
@@ -22884,6 +22936,28 @@
               }
             ],
             "title": "Spec"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
           },
           "is_delivery_standard": {
             "anyOf": [
@@ -23180,6 +23254,25 @@
             "title": "Specs",
             "description": "产品下 SKU 规格去重摘要，多规格以中文分号分隔"
           },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until",
+            "description": "产品有效期（含当日），过了该日期即为过期产品"
+          },
+          "is_expired": {
+            "type": "boolean",
+            "title": "Is Expired",
+            "description": "产品是否已过有效期",
+            "default": false
+          },
           "created_at": {
             "anyOf": [
               {
@@ -23307,6 +23400,18 @@
               }
             ],
             "title": "Remark"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
           },
           "status": {
             "anyOf": [

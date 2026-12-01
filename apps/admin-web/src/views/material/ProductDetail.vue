@@ -134,8 +134,11 @@ onMounted(async () => {
       <section class="content-panel detail-heading">
         <div>
           <div class="heading-tags">
-            <el-tag :type="product.status === 'active' ? 'success' : 'info'" size="small">
-              {{ product.status === "active" ? "启用" : "已停用" }}
+            <el-tag
+              :type="product.is_expired ? 'danger' : product.status === 'active' ? 'success' : 'info'"
+              size="small"
+            >
+              {{ product.is_expired ? "已过期" : product.status === "active" ? "启用" : "已停用" }}
             </el-tag>
             <el-tag v-for="tag in product.tags" :key="tag.id" size="small">{{ tag.name }}</el-tag>
           </div>
@@ -191,6 +194,12 @@ onMounted(async () => {
           <el-descriptions-item label="型号">{{ product.model || "—" }}</el-descriptions-item>
           <el-descriptions-item label="所属类目">{{ categoryPath }}</el-descriptions-item>
           <el-descriptions-item label="所属品牌">{{ brandName }}</el-descriptions-item>
+          <el-descriptions-item label="价格">{{ product.price || "—" }}</el-descriptions-item>
+          <el-descriptions-item label="有效期">
+            <span :class="{ 'expired-text': product.is_expired }">
+              {{ product.valid_until || "长期有效" }}{{ product.is_expired ? "（已过期，不可使用）" : "" }}
+            </span>
+          </el-descriptions-item>
           <el-descriptions-item label="是否交付标准">
             {{ product.is_delivery_standard === null ? "未设置" : product.is_delivery_standard ? "是" : "否" }}
           </el-descriptions-item>
@@ -277,6 +286,11 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.expired-text {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-title);
 }
 
 h2 {

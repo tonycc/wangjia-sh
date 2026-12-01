@@ -65,6 +65,8 @@ const dialogIsDeliveryStandard = ref<boolean | null>(null);
 const dialogIsCentralized = ref<boolean | null>(null);
 const dialogRemark = ref("");
 const dialogPrice = ref("");
+const dialogValidUntil = ref<string | null>(null);
+const dialogInitialValidUntil = ref<string | null>(null);
 const dialogStatus = ref<"active" | "discontinued">("active");
 const dialogTagIds = ref<string[]>([]);
 const dialogSkuName = ref("");
@@ -89,6 +91,8 @@ interface ImportRowState {
   usage: string | null;
   brand_name: string | null;
   spec: string | null;
+  price: string;
+  valid_until: string;
   image_filename?: string | null;
   image_preview_url?: string | null;
   temp_image_key?: string | null;
@@ -197,6 +201,38 @@ function formatTime(value?: string | null) {
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
+function todayIsoDate() {
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+function disablePastDate(date: Date) {
+  const localIso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return localIso < todayIsoDate();
+}
+
+function isValidIsoDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() + 1 === month
+    && parsed.getUTCDate() === day;
+}
+
+function normalizePriceText(raw: string) {
+  return raw.trim().replace(/[¥￥,\s元]/g, "");
+}
+
 watch(dialogName, (name) => {
   if (!dialogIsEdit.value && !dialogSkuNameCustomized.value) {
     dialogSkuName.value = name;
@@ -224,7 +260,13 @@ const filteredProducts = computed(() => {
     }
     if (brandId.value && product.brand_id !== brandId.value) return false;
     if (tagId.value && !product.tags.some((tag) => tag.id === tagId.value)) return false;
-    if (statusFilter.value && product.status !== statusFilter.value) return false;
+    if (statusFilter.value === "expired") {
+      if (!product.is_expired) return false;
+    } else if (statusFilter.value === "active") {
+      if (product.status !== "active" || product.is_expired) return false;
+    } else if (statusFilter.value && product.status !== statusFilter.value) {
+      return false;
+    }
     return true;
   });
 });
@@ -318,6 +360,8 @@ function openCreate() {
   dialogIsCentralized.value = null;
   dialogRemark.value = "";
   dialogPrice.value = "";
+  dialogValidUntil.value = null;
+  dialogInitialValidUntil.value = null;
   dialogStatus.value = "active";
   dialogTagIds.value = [];
   dialogSkuNameCustomized.value = false;
@@ -341,6 +385,8 @@ function openEdit(product: ProductItem) {
   dialogIsDeliveryStandard.value = product.is_delivery_standard;
   dialogIsCentralized.value = product.is_centralized;
   dialogRemark.value = product.remark || "";
+  dialogValidUntil.value = product.valid_until || null;
+  dialogInitialValidUntil.value = product.valid_until || null;
   dialogStatus.value = product.status === "discontinued" ? "discontinued" : "active";
   dialogTagIds.value = product.tags.map((tag) => tag.id);
   dialogVisible.value = true;
@@ -372,9 +418,29 @@ async function submitProduct() {
     return;
   }
   const normalizedPrice = dialogPrice.value.trim();
+  if (!dialogIsEdit.value && ownsCatalog.value && !normalizedPrice) {
+    errorMsg.value = "请填写价格";
+    return;
+  }
   if (normalizedPrice && !/^\d+(\.\d{1,2})?$/.test(normalizedPrice)) {
     errorMsg.value = "价格必须是大于等于 0 的数字，最多保留两位小数";
     return;
+  }
+  const normalizedValidUntil = (dialogValidUntil.value || "").trim() || null;
+  if (ownsCatalog.value && !normalizedValidUntil) {
+    errorMsg.value = "请选择有效期";
+    return;
+  }
+  if (normalizedValidUntil) {
+    if (!isValidIsoDate(normalizedValidUntil)) {
+      errorMsg.value = "有效期格式无效，请选择有效日期";
+      return;
+    }
+    const changedValidity = !dialogIsEdit.value || normalizedValidUntil !== dialogInitialValidUntil.value;
+    if (changedValidity && normalizedValidUntil < todayIsoDate()) {
+      errorMsg.value = "产品有效期不能早于今天";
+      return;
+    }
   }
   submitting.value = true;
   try {
@@ -387,6 +453,7 @@ async function submitProduct() {
         is_delivery_standard: dialogIsDeliveryStandard.value,
         is_centralized: dialogIsCentralized.value,
         remark: dialogRemark.value || null,
+        valid_until: normalizedValidUntil,
         status: dialogStatus.value,
         tag_ids: dialogTagIds.value,
       };
@@ -406,6 +473,7 @@ async function submitProduct() {
         is_centralized: dialogIsCentralized.value,
         remark: dialogRemark.value || null,
         price: normalizedPrice || null,
+        valid_until: normalizedValidUntil,
         tag_ids: dialogTagIds.value,
         initial_sku: {
           name: dialogSkuName.value,
@@ -521,6 +589,8 @@ async function parseImportFile() {
       usage: row.usage ?? null,
       brand_name: row.brand_name ?? null,
       spec: row.spec ?? null,
+      price: row.price ?? "",
+      valid_until: row.valid_until ?? "",
       image_filename: row.image_filename ?? null,
       image_preview_url: row.image_preview_url ?? null,
       temp_image_key: row.temp_image_key ?? null,
@@ -539,10 +609,36 @@ async function parseImportFile() {
   }
 }
 
-// 导入时类目保持为空,后续在列表中批量维护;可导入行只需有名称
-const importReadyCount = computed(
-  () => importRows.value.filter((row) => row.name.trim()).length,
+function importRowValidationError(row: ImportRowState) {
+  const errors: string[] = [];
+  if (!row.name.trim()) {
+    errors.push("缺少名称");
+  }
+  const cleanedPrice = normalizePriceText(row.price);
+  if (!cleanedPrice) {
+    if (ownsCatalog.value) errors.push("缺少价格");
+  } else if (!/^\d+(\.\d{1,2})?$/.test(cleanedPrice)) {
+    errors.push("价格格式无效");
+  }
+  const validity = (row.valid_until || "").trim();
+  if (!validity) {
+    if (ownsCatalog.value) errors.push("缺少有效期");
+  } else if (!isValidIsoDate(validity)) {
+    errors.push("有效期格式无效");
+  } else if (validity < todayIsoDate()) {
+    errors.push("有效期不能早于今天");
+  }
+  if (row.error && row.error.includes("图片处理失败")) {
+    errors.push(row.error);
+  }
+  return errors.join("；");
+}
+
+// 导入时类目保持为空,后续在列表中批量维护;供应商上传时需同时具备名称、价格与有效日期
+const importReadyRows = computed(
+  () => importRows.value.filter((row) => !importRowValidationError(row)),
 );
+const importReadyCount = computed(() => importReadyRows.value.length);
 const failedImportRows = computed<ProductImportRowResult[]>(
   () => (importResult.value?.results ?? []).filter((result) => result.status === "failed"),
 );
@@ -553,9 +649,11 @@ function importRowName(rowNo: number) {
 
 async function submitImport() {
   importError.value = "";
-  const readyRows = importRows.value.filter((row) => row.name.trim());
+  const readyRows = importReadyRows.value;
   if (!readyRows.length) {
-    importError.value = "请至少填写一行的产品名称";
+    importError.value = ownsCatalog.value
+      ? "请至少完善一行的产品名称、价格和有效期"
+      : "请至少填写一行的有效产品信息";
     return;
   }
   const items = readyRows.map((row) => ({
@@ -566,6 +664,8 @@ async function submitImport() {
     sku_name: row.name.trim() || null,
     spec: row.spec || null,
     unit: row.unit || "piece",
+    price: normalizePriceText(row.price) || null,
+    valid_until: (row.valid_until || "").trim() || null,
     usage: row.usage || null,
     remark: row.remark || null,
     is_delivery_standard: row.is_delivery_standard ?? null,
@@ -805,6 +905,7 @@ onMounted(async () => {
         </el-select>
         <el-select v-model="statusFilter" clearable placeholder="状态">
           <el-option label="启用" value="active" />
+          <el-option label="已过期" value="expired" />
           <el-option label="已停用" value="discontinued" />
         </el-select>
         </div>
@@ -855,7 +956,10 @@ onMounted(async () => {
             v-for="product in pagedProducts"
             :key="product.id"
             class="product-card"
-            :class="{ 'is-selected': selectedProductIds.has(product.id) }"
+            :class="{
+              'is-selected': selectedProductIds.has(product.id),
+              'is-expired': product.is_expired,
+            }"
             role="button"
             tabindex="0"
             :aria-label="`查看${product.name}详情`"
@@ -889,9 +993,17 @@ onMounted(async () => {
                 />
               </span>
               <div
-                v-if="!product.category_id || product.status !== 'active'"
+                v-if="!product.category_id || product.is_expired || product.status !== 'active'"
                 class="product-card-badges"
               >
+                <el-tag
+                  v-if="product.is_expired"
+                  class="product-card-expired"
+                  type="danger"
+                  size="small"
+                >
+                  已过期
+                </el-tag>
                 <el-tag
                   v-if="!product.category_id"
                   class="product-card-uncategorized"
@@ -1001,6 +1113,11 @@ onMounted(async () => {
         <el-table-column label="价格" width="140">
           <template #default="{ row }">{{ row.price || "—" }}</template>
         </el-table-column>
+        <el-table-column label="有效期" width="120">
+          <template #default="{ row }">
+            <span :class="{ 'expired-text': row.is_expired }">{{ row.valid_until || "长期有效" }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="标签" min-width="210">
           <template #default="{ row }">
             <div class="tag-cell">
@@ -1011,8 +1128,11 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">
-              {{ row.status === "active" ? "启用" : "已停用" }}
+            <el-tag
+              :type="row.is_expired ? 'danger' : row.status === 'active' ? 'success' : 'info'"
+              size="small"
+            >
+              {{ row.is_expired ? "已过期" : row.status === "active" ? "启用" : "已停用" }}
             </el-tag>
           </template>
         </el-table-column>
@@ -1086,16 +1206,30 @@ onMounted(async () => {
             <el-option v-for="brand in store.brands" :key="brand.id" :label="brand.name" :value="brand.id" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="!dialogIsEdit" label="价格（元，选填）">
-          <el-input
-            v-model="dialogPrice"
-            data-field="product-price"
-            min="0"
-            placeholder="如：128.00"
-            step="0.01"
-            type="number"
-          />
-        </el-form-item>
+        <div class="form-grid">
+          <el-form-item v-if="!dialogIsEdit" :label="ownsCatalog ? '价格（元）' : '价格（元，选填）'">
+            <el-input
+              v-model="dialogPrice"
+              data-field="product-price"
+              min="0"
+              placeholder="如：128.00"
+              step="0.01"
+              type="number"
+            />
+          </el-form-item>
+          <el-form-item :label="ownsCatalog ? '有效期' : '有效期（选填）'">
+            <el-date-picker
+              v-model="dialogValidUntil"
+              type="date"
+              value-format="YYYY-MM-DD"
+              :clearable="!ownsCatalog"
+              :disabled-date="disablePastDate"
+              data-field="product-valid-until"
+              placeholder="请选择有效期日期"
+              style="width: 100%"
+            />
+          </el-form-item>
+        </div>
         <el-form-item label="产品标签">
           <div class="tag-selector">
             <div v-for="group in activeTagGroups" :key="group.id" class="tag-selector-group">
@@ -1290,8 +1424,9 @@ onMounted(async () => {
           </el-button>
         </div>
         <p class="muted import-hint">
-          模板列：编号、名称、型号、规格、品牌/供应商、使用部位、产品图片、是否交付标准、是否集采、备注；
-          支持在 images/ 目录下放置主图并自动匹配。导入后产品类目为空，请在列表中批量维护。
+          模板列：编号、名称、型号、规格、品牌/供应商、价格（元）、有效期、使用部位、产品图片、是否交付标准、是否集采、备注；
+          支持在 images/ 目录下放置主图并自动匹配。供应商上传产品时须填写价格和有效期（过了有效期日期即为过期产品，不能再使用）。
+          导入后产品类目为空，请在列表中批量维护。
         </p>
       </div>
 
@@ -1300,11 +1435,11 @@ onMounted(async () => {
           type="info"
           :closable="false"
           show-icon
-          :title="`已解析 ${importRows.length} 条物料行${importSkipped.length ? `，跳过 ${importSkipped.length} 行非物料行` : ''}。导入后类目为空，可在产品列表中批量维护。`"
+          :title="`已解析 ${importRows.length} 条物料行${importSkipped.length ? `，跳过 ${importSkipped.length} 行非物料行` : ''}。${ownsCatalog ? '供应商上传须填写价格和有效期。' : ''}导入后类目为空，可在产品列表中批量维护。`"
         />
         <div class="import-batch-bar">
           <span class="muted import-ready-count">
-            {{ importReadyCount }} / {{ importRows.length }} 行可导入（需有名称）
+            {{ importReadyCount }} / {{ importRows.length }} 行可导入（{{ ownsCatalog ? "需有名称、价格和有效日期" : "需有名称且格式有效" }}）
           </span>
         </div>
         <el-table
@@ -1338,13 +1473,38 @@ onMounted(async () => {
               <el-input v-model="row.name" size="small" placeholder="必填" />
             </template>
           </el-table-column>
-          <el-table-column label="使用部位" width="120" show-overflow-tooltip>
+          <el-table-column label="价格（元）" width="120">
+            <template #default="{ row }">
+              <el-input
+                v-model="row.price"
+                data-field="import-row-price"
+                size="small"
+                :placeholder="ownsCatalog ? '必填' : '选填'"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column label="有效期" width="160">
+            <template #default="{ row }">
+              <el-date-picker
+                v-model="row.valid_until"
+                type="date"
+                value-format="YYYY-MM-DD"
+                size="small"
+                :clearable="!ownsCatalog"
+                :disabled-date="disablePastDate"
+                data-field="import-row-valid-until"
+                :placeholder="ownsCatalog ? '选择日期' : '可选'"
+                style="width: 100%"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column label="使用部位" width="110" show-overflow-tooltip>
             <template #default="{ row }">{{ row.usage || "—" }}</template>
           </el-table-column>
           <el-table-column label="品牌" width="110" show-overflow-tooltip>
             <template #default="{ row }">{{ row.brand_name || "—" }}</template>
           </el-table-column>
-          <el-table-column label="型号（规格）及颜色" min-width="160" show-overflow-tooltip>
+          <el-table-column label="型号（规格）及颜色" min-width="150" show-overflow-tooltip>
             <template #default="{ row }">{{ row.spec || "—" }}</template>
           </el-table-column>
           <el-table-column label="交付/集采" width="90">
@@ -1365,9 +1525,9 @@ onMounted(async () => {
               </el-select>
             </template>
           </el-table-column>
-          <el-table-column label="问题" width="90">
+          <el-table-column label="问题" min-width="130">
             <template #default="{ row }">
-              <span class="import-error-text">{{ row.error || "" }}</span>
+              <span class="import-error-text">{{ importRowValidationError(row) }}</span>
             </template>
           </el-table-column>
         </el-table>
@@ -1863,6 +2023,19 @@ onMounted(async () => {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-body);
+}
+
+.product-card.is-expired {
+  border-color: var(--color-border-strong);
+}
+
+.product-card.is-expired .product-card-media {
+  opacity: 0.72;
+}
+
+.expired-text {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-title);
 }
 
 .product-card-more {
