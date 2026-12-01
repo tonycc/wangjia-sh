@@ -7374,6 +7374,20 @@ export interface components {
             model_version_no?: string | null;
             /** Update Content */
             update_content?: string | null;
+            /** Su Plugin Version */
+            su_plugin_version?: string | null;
+            /** Design Id */
+            design_id?: string | null;
+            /** Design Name */
+            design_name?: string | null;
+            /** File Size Kb */
+            file_size_kb?: number | null;
+            /** Checksum */
+            checksum?: string | null;
+            /** Extras */
+            extras?: {
+                [key: string]: unknown;
+            } | null;
             /** Components */
             components: components["schemas"]["SuQuantityComponent"][];
         };

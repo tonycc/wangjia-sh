@@ -41,10 +41,11 @@ Authorization: Bearer <session_token>
 
 ## 2. 接口总览
 
-均为 C 端接口，除登录外需 `Authorization` 头：
+均为 C 端接口，除登录与应用配置外需 `Authorization` 头：
 
 | 阶段 | 方法 | 接口 | 用途 |
 | --- | --- | --- | --- |
+| 配置 | `GET` | `/api/v1/app-config` | 读取小程序公开开关（无需鉴权），如 `consult_lead_enabled` |
 | 登录 | `POST` | `/api/v1/auth/wechat-login` | 微信登录，得 `session_token` |
 | 登录 | `POST` | `/api/v1/users/me/phone/wechat` | 绑定手机号（微信手机号授权 code） |
 | 登录 | `POST` | `/api/v1/auth/consumer-logout` | 退出登录 |
@@ -64,7 +65,11 @@ Authorization: Bearer <session_token>
 | 结果 | `GET` | `/api/v1/users/me/render-jobs/space-summary` | 结果页恢复各房间最新任务 |
 | 结果 | `POST` | `/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry` | 失败房间免费重试 |
 | 结果 | `POST` | `/api/v1/render-jobs/{job_id}/quota-reversal` | 失败任务退还额度 |
-| 线索 | `POST` | `/api/v1/leads` | 提交咨询线索 |
+| 线索 | `POST` | `/api/v1/leads` | 提交咨询线索（`consult_lead_enabled` 关闭时返回 `403`） |
+
+> `GET /api/v1/app-config` 返回 `{"consult_lead_enabled": true}`，由管理端运行配置控制、默认开启；小程序据此显示或隐藏咨询入口。关闭后提交线索返回 `403`（「咨询预约功能暂未开放。」）。
+>
+> 本地联调可用 `POST /api/v1/auth/dev-login` 代替微信登录，仅 `local` 环境可用，其他环境返回 `404`。
 
 > 运维探活 `GET /healthz`、`GET /readyz` 无需鉴权，可用于联调前自检。
 
@@ -262,7 +267,8 @@ Content-Type: application/json
 
 ## 7. api-client 版本与契约消费
 
-- 小程序通过 `@tonycc/api-client` 获取 TypeScript 类型，**固定精确版本**。当前平台最新本地候选合同为 **0.43.0**（未发布 registry）；C 端接口自 **0.31.0**（`vendor/tonycc-api-client-0.31.0.tgz`）起未发生变化，完整版本说明见 `packages/api-client/README.md`。
+- 小程序通过 `@tonycc/api-client` 获取 TypeScript 类型，**固定精确版本**。小程序仓库当前锁定 **0.28.0**（`vendor/tonycc-api-client-0.28.0.tgz`）；平台最新本地候选合同为 **0.44.0**（均未发布 registry），完整版本说明见 `packages/api-client/README.md`。
+- 小程序在用接口中，0.28.0 之后只有 0.31.0 新增的 `GET /api/v1/plan-layout-seeds/{structure_snapshot_id}`，0.28.0 的生成类型不含该接口；其余在用接口从 0.28.0 至今请求与响应均未变化。需要该接口的类型时，将小程序升级到 0.31.0 或更高版本的契约包。
 - C 端相关近期变更：0.24.0 新增 `/plan-render-jobs`；0.25.0 新增 `/plan-render-cameras`；0.26.0 新增换角度候选；0.27.0 删除云端方案同步接口；0.28.0 新增 `/plan-furniture-models`；0.31.0 新增 `/plan-layout-seeds/{structure_snapshot_id}`。
 - 小程序不要自行拼对象存储键或 `storage://` 句柄，一律使用响应中的签名 URL。
 

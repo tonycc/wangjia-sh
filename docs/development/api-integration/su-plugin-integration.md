@@ -287,6 +287,12 @@ Authorization: Bearer <access_token>
   "source_version": "2026-07-27T10:30:00+08:00",
   "model_version_no": "V1.0",
   "update_content": "首次同步模型算量数据",
+  "su_plugin_version": "wangjia-su/1.4.2",
+  "design_id": "su-design-001",
+  "design_name": "样板房客厅方案",
+  "file_size_kb": 2048,
+  "checksum": "sha256:...",
+  "extras": {},
   "components": []
 }
 ```
@@ -303,6 +309,12 @@ Authorization: Bearer <access_token>
 | `source_version` | string | 是 | 插件侧模型来源版本或内容摘要，用于幂等和版本识别；不是页面展示的用户填写版本号 |
 | `model_version_no` | string | 否 | 用户在插件推送窗口填写的模型版本号，最长 64 个字符；旧插件未发送时后端保存为空 |
 | `update_content` | string | 否 | 用户在插件推送窗口填写的本次更新内容，最长 2000 个字符；旧插件未发送时后端保存为空 |
+| `su_plugin_version` | string | 否 | SU 插件版本号，最长 64 个字符；用于同步记录展示和问题排查，旧插件未发送时同步记录返回空字符串 |
+| `design_id` | string | 否 | SU 侧设计 ID，最长 128 个字符；用于同步记录展示，旧插件未发送时同步记录返回空字符串 |
+| `design_name` | string | 否 | 设计名称，最长 256 个字符；未发送时同步记录回退为项目名称 |
+| `file_size_kb` | integer | 否 | 模型文件大小（KB），非负整数；未发送时同步记录返回 `null` |
+| `checksum` | string | 否 | 模型文件校验值，最长 256 个字符；仅用于展示和排查，不参与幂等判断 |
+| `extras` | object | 否 | 其他扩展键值对；值可为任意 JSON，同步记录中统一转为字符串返回 |
 | `components` | array | 是 | 组件列表，可以为空数组 |
 
 插件应在用户点击推送后、正式发送请求前展示模型版本号和更新内容输入项，并将用户填写的值放在 payload 顶层。平台内部自动生成的 `version_no` 是算量单内的服务端顺序号，与插件填写的 `model_version_no` 不是同一个字段。
@@ -396,6 +408,8 @@ Authorization: Bearer <access_token>
   "source_version": "v001",
   "model_version_no": "V1.0",
   "update_content": "新增卫生间产品关联",
+  "su_plugin_version": "wangjia-su/1.4.2",
+  "design_id": "su-design-001",
   "components": [
     {
       "code": "cabinet-1",

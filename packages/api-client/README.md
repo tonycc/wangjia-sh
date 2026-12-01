@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.44.0 本地候选合同（SU 算量推送补充同步记录元数据，未发布）
+
+`POST /api/v1/su/quantities` 的请求体 `SuQuantityPayload` 增加 6 个可选字段：`su_plugin_version`（插件版本，最长 64 字符）、`design_id`（SU 设计 ID，最长 128 字符）、`design_name`（设计名称，最长 256 字符）、`file_size_kb`（模型文件大小 KB，非负整数）、`checksum`（模型校验值，最长 256 字符）和 `extras`（键值对，值可为任意 JSON，读取时统一转为字符串）。此前这些字段未在 schema 中声明，插件即使发送也会被丢弃，同步记录 `payload` 中对应值恒为空（`design_name` 回退为项目名）；现在会随原始 payload 保存并在同步记录中返回。纯新增可选请求字段，旧插件不发送时行为不变；但插件若此前发送了超长或类型不符的值（例如负数或小数 `file_size_kb`），现在会返回 `422`。管理端已按这些响应字段展示，无需改动；小程序当前消费的用户端接口未变。本版本尚未发布。
+
 ## 0.43.0 本地候选合同（SU 物料查询返回产品型号，未发布）
 
 `GET /api/v1/su/materials`（以及同结构的 `GET /api/v1/supply/materials`）响应中 `items[].product` 增加可选字段 `model`（产品型号，可为 `null`）；`keyword` 查询额外匹配产品编码和产品型号。设计供应商（`design-supplier`）调用 `GET /api/v1/su/materials` 可查询本租户全库物料，产品供应商仍只看到自有品牌和产品。纯新增可选响应字段，旧请求和旧客户端不受影响；小程序当前消费的用户端接口未变。本版本尚未发布。
