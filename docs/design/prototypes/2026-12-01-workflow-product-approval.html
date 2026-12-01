@@ -1,0 +1,2524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>原型 · 工作流审核模块（产品上架审批）</title>
+  <style>
+    /* =====================================================================
+     * Design Tokens — 严格对齐 apps/admin-web/src/styles.css
+     * ===================================================================== */
+    :root {
+      --color-bg-base: #FFFFFF;
+      --color-bg-page: #F9FAFB;
+      --color-bg-subtle: #F3F4F6;
+      --color-border: #E5E7EB;
+      --color-border-strong: #D1D5DB;
+      --color-text-muted: #9CA3AF;
+      --color-text-secondary: #6B7280;
+      --color-text-primary: #374151;
+      --color-text-heading: #111827;
+
+      --color-primary: #2563EB;
+      --color-primary-hover: #1D4ED8;
+      --color-primary-light: #EFF6FF;
+      --color-success: #10B981;
+      --color-success-light: #ECFDF5;
+      --color-warning: #F59E0B;
+      --color-warning-light: #FFFBEB;
+      --color-danger: #EF4444;
+      --color-danger-light: #FEF2F2;
+
+      --font-size-heading: 20px;
+      --font-size-title: 14px;
+      --font-size-body: 13px;
+      --font-size-caption: 12px;
+      --font-size-badge: 11px;
+
+      --spacing-card: 16px;
+      --spacing-section: 16px;
+      --radius-card: 10px;
+      --radius-button: 8px;
+      --radius-tag: 6px;
+
+      color: var(--color-text-primary);
+      background: var(--color-bg-page);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", sans-serif;
+      font-size: var(--font-size-body);
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 1180px; background: var(--color-bg-page); }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: 0.5; }
+
+    /* ---- 顶部原型演示切换条 ---- */
+    .proto-bar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      height: 44px;
+      padding: 0 16px;
+      background: #111827;
+      color: #F9FAFB;
+      font-size: 12px;
+    }
+    .proto-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #2563EB;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .proto-bar strong { font-weight: 600; }
+    .proto-bar .spacer { flex: 1; }
+    .proto-bar label { display: flex; align-items: center; gap: 8px; color: #D1D5DB; }
+    .proto-bar select {
+      height: 28px;
+      min-width: 300px;
+      border: 1px solid #374151;
+      border-radius: 6px;
+      background: #1F2937;
+      color: #F9FAFB;
+      padding: 0 10px;
+      outline: none;
+    }
+    .proto-bar button {
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid #374151;
+      border-radius: 6px;
+      background: transparent;
+      color: #F9FAFB;
+    }
+    .proto-bar button:hover { background: #1F2937; }
+
+    /* ---- SupplyLayout 壳层 ---- */
+    .shell { display: flex; min-height: calc(100vh - 44px); }
+    .sidebar {
+      width: 236px;
+      flex-shrink: 0;
+      background: var(--color-bg-base);
+      border-right: 1px solid var(--color-border);
+      display: flex;
+      flex-direction: column;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--color-bg-subtle);
+      font-weight: 700;
+      color: var(--color-text-heading);
+    }
+    .brand-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--color-text-heading);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .brand-sub {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--color-text-muted);
+    }
+    .nav-group { margin: 12px 0 4px; }
+    .nav-label {
+      padding: 6px 18px 4px;
+      color: var(--color-text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: calc(100% - 16px);
+      margin: 2px 8px;
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--color-text-secondary);
+      text-align: left;
+      transition: background 0.12s, color 0.12s;
+    }
+    .nav-item:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
+    .nav-item.active { background: var(--color-primary-light); color: var(--color-primary); font-weight: 600; }
+    .nav-item.disabled-placeholder { opacity: 0.45; cursor: default; }
+    .nav-item.disabled-placeholder:hover { background: transparent; color: var(--color-text-secondary); }
+    .nav-badge {
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--color-danger);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .header {
+      height: 50px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      background: var(--color-bg-base);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .header-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--color-text-heading);
+    }
+    .who { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--color-text-secondary); }
+    .role-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--color-bg-subtle);
+      color: var(--color-text-primary);
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--color-primary-light);
+      color: var(--color-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+    }
+
+    /* ---- 主内容区 (.ops-page) ---- */
+    .main {
+      padding: 16px 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-section);
+    }
+
+    .alert {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius-button);
+      border: 1px solid #BFDBFE;
+      background: var(--color-primary-light);
+      color: #1E40AF;
+      line-height: 1.45;
+    }
+    .alert.success { border-color: #A7F3D0; background: var(--color-success-light); color: #065F46; }
+    .alert.warning { border-color: #FDE68A; background: var(--color-warning-light); color: #92400E; }
+    .alert.error { border-color: #FECACA; background: var(--color-danger-light); color: #991B1B; }
+    .alert-close {
+      margin-left: auto;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-size: 16px;
+      line-height: 1;
+      padding: 0 4px;
+    }
+
+    .content-panel {
+      background: var(--color-bg-base);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+      padding: var(--spacing-card);
+    }
+    .filter-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px 16px 14px;
+    }
+
+    /* ---- 状态 Tabs ---- */
+    .status-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .status-tab {
+      padding: 8px 14px;
+      border: 0;
+      background: transparent;
+      color: var(--color-text-secondary);
+      border-bottom: 2px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: -1px;
+    }
+    .status-tab:hover { color: var(--color-text-primary); }
+    .status-tab.active {
+      color: var(--color-text-heading);
+      font-weight: 600;
+      border-bottom-color: var(--color-text-heading);
+    }
+    .tab-count {
+      font-size: var(--font-size-badge);
+      padding: 1px 6px;
+      border-radius: 10px;
+      background: var(--color-bg-subtle);
+      color: var(--color-text-secondary);
+    }
+    .status-tab.active .tab-count {
+      background: var(--color-text-heading);
+      color: #FFFFFF;
+    }
+
+    /* ---- 筛选栏与按钮 ---- */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .grow { margin-left: auto; }
+    .input, .select, .textarea {
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-button);
+      background: #FFFFFF;
+      outline: none;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--color-primary); }
+    .textarea { height: auto; padding: 8px 10px; width: 100%; resize: vertical; }
+
+    .btn {
+      height: 34px;
+      padding: 0 14px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-button);
+      background: #FFFFFF;
+      color: var(--color-text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--color-border-strong); background: var(--color-bg-page); }
+    .btn-primary {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+    .btn-success {
+      background: var(--color-success);
+      border-color: var(--color-success);
+      color: #FFFFFF;
+    }
+    .btn-success:hover:not(:disabled) { background: #059669; border-color: #059669; }
+    .btn-danger {
+      background: #FFFFFF;
+      border-color: #FCA5A5;
+      color: var(--color-danger);
+    }
+    .btn-danger:hover:not(:disabled) { background: var(--color-danger-light); border-color: var(--color-danger); }
+    .btn-danger-solid {
+      background: var(--color-danger);
+      border-color: var(--color-danger);
+      color: #FFFFFF;
+    }
+    .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+    .btn-link {
+      border: 0;
+      background: transparent;
+      color: var(--color-primary);
+      padding: 2px 4px;
+      height: auto;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .btn-link:hover:not(:disabled) { text-decoration: underline; }
+    .btn-link.danger { color: var(--color-danger); }
+    .btn-link.success { color: #059669; }
+    .btn-link.muted { color: var(--color-text-muted); }
+
+    /* ---- 批量选中工具条 ---- */
+    .batch-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border-radius: 8px;
+      background: var(--color-primary-light);
+      border: 1px solid #BFDBFE;
+      color: #1E3A8A;
+      font-size: 12px;
+    }
+
+    /* ---- 表格 ---- */
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    table.data-table th {
+      padding: 10px 12px;
+      background: var(--color-bg-page);
+      border-bottom: 1px solid var(--color-border);
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-badge);
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+    }
+    table.data-table td {
+      padding: 12px;
+      border-bottom: 1px solid var(--color-bg-subtle);
+      vertical-align: top;
+    }
+    table.data-table tbody tr:hover td { background: #FAFBFC; }
+
+    .prod-cell { display: flex; gap: 10px; align-items: flex-start; min-width: 190px; }
+    .prod-thumb {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      border: 1px solid var(--color-border);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+    .prod-name { font-weight: 600; color: var(--color-text-heading); line-height: 1.35; }
+    .meta-sub { color: var(--color-text-secondary); font-size: 12px; line-height: 1.45; margin-top: 2px; }
+    .code-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--color-text-muted); }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: var(--radius-tag);
+      font-size: var(--font-size-badge);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .tag-draft { background: var(--color-bg-subtle); color: var(--color-text-secondary); }
+    .tag-pending { background: var(--color-warning-light); color: #B45309; border: 1px solid #FDE68A; }
+    .tag-approved { background: var(--color-success-light); color: #047857; border: 1px solid #A7F3D0; }
+    .tag-discontinued { background: #F3F4F6; color: #4B5563; border: 1px solid #D1D5DB; }
+    .tag-rejected { background: var(--color-danger-light); color: #B91C1C; border: 1px solid #FECACA; }
+    .tag-batch { background: #EEF2FF; color: #4338CA; font-family: ui-monospace, monospace; }
+    .tag-expired { background: var(--color-danger-light); color: #B91C1C; }
+
+    .reject-hint {
+      margin-top: 5px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--color-danger-light);
+      color: #991B1B;
+      font-size: 11px;
+      max-width: 230px;
+      line-height: 1.4;
+    }
+    .node-hint {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--color-text-secondary);
+    }
+
+    .actions-cell { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; white-space: nowrap; }
+    .empty-box {
+      padding: 48px 20px;
+      text-align: center;
+      color: var(--color-text-muted);
+    }
+
+    /* ---- 审批流配置页 ---- */
+    .panel-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .panel-title { font-size: 15px; font-weight: 600; color: var(--color-text-heading); margin: 0; }
+    .flow-preview {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 16px;
+      border-radius: 10px;
+      background: var(--color-bg-page);
+      border: 1px dashed var(--color-border-strong);
+      margin-bottom: 18px;
+    }
+    .flow-step-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #FFFFFF;
+      border: 1px solid var(--color-border);
+      font-size: 12px;
+    }
+    .flow-step-chip.start { background: #F3F4F6; border-color: #D1D5DB; }
+    .flow-step-chip.end { background: var(--color-success-light); border-color: #A7F3D0; color: #065F46; }
+    .step-index {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--color-primary);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .flow-arrow { color: var(--color-text-muted); font-weight: 700; }
+
+    .node-editor-list { display: flex; flex-direction: column; gap: 10px; }
+    .node-card {
+      display: grid;
+      grid-template-columns: 74px 1fr 1.2fr auto;
+      gap: 12px;
+      align-items: center;
+      padding: 12px 14px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: #FFFFFF;
+    }
+    .node-card.has-warning { border-color: #FCA5A5; background: #FFFDFD; }
+    .node-order-badge {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--color-primary);
+      background: var(--color-primary-light);
+      padding: 4px 8px;
+      border-radius: 6px;
+      text-align: center;
+    }
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: var(--color-bg-page);
+    }
+
+    /* ---- 弹窗 & 抽屉 ---- */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(17, 24, 39, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .backdrop.drawer-mode { justify-content: flex-end; align-items: stretch; }
+    .modal {
+      width: 560px;
+      max-width: 94vw;
+      max-height: 90vh;
+      background: #FFFFFF;
+      border-radius: 12px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.18);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .drawer {
+      width: 640px;
+      max-width: 96vw;
+      background: #FFFFFF;
+      box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14);
+      display: flex;
+      flex-direction: column;
+    }
+    .modal-header, .drawer-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--color-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-header h3, .drawer-header h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--color-text-heading);
+    }
+    .modal-body, .drawer-body {
+      padding: 18px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+    .modal-footer, .drawer-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--color-border);
+      background: var(--color-bg-page);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 12px; font-weight: 500; color: var(--color-text-primary); }
+    .req { color: var(--color-danger); margin-left: 2px; }
+
+    /* ---- 抽屉内部步骤条与时间轴 ---- */
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--color-bg-page);
+      border: 1px solid var(--color-border);
+      overflow-x: auto;
+    }
+    .stepper-node {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+    .stepper-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--color-border);
+      color: var(--color-text-secondary);
+    }
+    .stepper-node.done .stepper-dot { background: var(--color-success); color: #FFFFFF; }
+    .stepper-node.current .stepper-dot { background: var(--color-primary); color: #FFFFFF; }
+    .stepper-node.rejected .stepper-dot { background: var(--color-danger); color: #FFFFFF; }
+    .stepper-line { flex: 1; min-width: 22px; height: 2px; background: var(--color-border); }
+    .stepper-line.done { background: var(--color-success); }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px 16px;
+      padding: 14px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: #FFFFFF;
+    }
+    .kv-item .k { font-size: 11px; color: var(--color-text-muted); margin-bottom: 2px; }
+    .kv-item .v { font-size: 13px; color: var(--color-text-heading); font-weight: 500; }
+
+    .timeline { display: flex; flex-direction: column; gap: 10px; }
+    .tl-item {
+      position: relative;
+      padding-left: 18px;
+      border-left: 2px solid var(--color-border);
+    }
+    .tl-item::before {
+      content: "";
+      position: absolute;
+      left: -5px;
+      top: 4px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--color-primary);
+    }
+    .tl-item.reject::before { background: var(--color-danger); }
+    .tl-item.approve::before { background: var(--color-success); }
+    .tl-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+    .tl-title { font-weight: 600; color: var(--color-text-heading); }
+    .tl-time { color: var(--color-text-muted); font-size: 11px; }
+    .tl-comment {
+      margin-top: 4px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--color-bg-page);
+      color: var(--color-text-primary);
+      font-size: 12px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- 原型视角切换栏 -->
+  <div class="proto-bar">
+    <span class="proto-badge">交互原型</span>
+    <strong>工作流审核模块 · 产品上架审批（方案 A）</strong>
+    <span class="spacer"></span>
+    <label>
+      当前模拟身份
+      <select id="personaSelect"></select>
+    </label>
+    <button type="button" id="guideBtn">演练路径说明</button>
+    <button type="button" id="resetBtn">重置演示数据</button>
+  </div>
+
+  <!-- SupplyLayout 主壳层 -->
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">W</div>
+        <div>
+          保利装饰供应链
+          <span class="brand-sub">租户工作台</span>
+        </div>
+      </div>
+      <nav id="sidebarNav"></nav>
+    </aside>
+
+    <div class="workspace">
+      <header class="header">
+        <h1 class="header-title" id="pageTitle">产品管理</h1>
+        <div class="who">
+          <span class="role-pill" id="userRolePill"></span>
+          <span id="userOrgText"></span>
+          <div class="avatar" id="userAvatar"></div>
+          <strong id="userNameText"></strong>
+        </div>
+      </header>
+
+      <main class="main">
+        <div id="globalAlert" class="alert hidden"></div>
+        <div id="pageContainer"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- 通用弹窗与抽屉挂载点 -->
+  <div id="modalRoot"></div>
+
+  <script>
+    // =====================================================================
+    // 1. 演示租户基础角色与模拟身份
+    // =====================================================================
+    const ROLES = [
+      { id: "role-tenant-admin", code: "tenant-admin", name: "企业管理员", isSystem: true, memberCount: 1 },
+      { id: "role-project-ops", code: "project-ops", name: "项目运营", isSystem: true, memberCount: 3 },
+      { id: "role-procurement-reviewer", code: "procurement-reviewer", name: "集采复审（自定义）", isSystem: false, memberCount: 2 },
+      { id: "role-design-director", code: "design-director", name: "设计总监（自定义）", isSystem: false, memberCount: 1 },
+      { id: "role-empty-legal", code: "legal-empty", name: "法务合规（0人测试）", isSystem: false, memberCount: 0 },
+      { id: "role-brand-party", code: "brand-party", name: "供应商", isSystem: true, memberCount: 6 },
+    ];
+
+    const PERSONAS = [
+      {
+        id: "user-sup-1",
+        name: "陈明",
+        avatar: "陈",
+        label: "产品供应商 · 陈明（诺贝尔瓷砖）",
+        roleIds: ["role-brand-party"],
+        roleDisplay: "供应商",
+        orgLabel: "诺贝尔瓷砖供应商",
+        partyId: "party-nobe",
+        permissions: ["material:read", "material:own:write", "material:product:manage"],
+      },
+      {
+        id: "user-ops-1",
+        name: "王芳",
+        avatar: "王",
+        label: "项目运营（第 1 级审核）· 王芳",
+        roleIds: ["role-project-ops"],
+        roleDisplay: "项目运营",
+        orgLabel: "总公司 · 项目运营部",
+        partyId: null,
+        permissions: ["material:read", "material:write", "material:product:manage", "material:product:review"],
+      },
+      {
+        id: "user-proc-1",
+        name: "李强",
+        avatar: "李",
+        label: "集采复审（第 2 级终审）· 李强",
+        roleIds: ["role-procurement-reviewer"],
+        roleDisplay: "集采复审",
+        orgLabel: "总公司 · 招标采购部",
+        partyId: null,
+        permissions: ["material:read", "material:product:review"],
+      },
+      {
+        id: "user-admin-1",
+        name: "张总",
+        avatar: "张",
+        label: "企业管理员（审批流配置/转交）· 张总",
+        roleIds: ["role-tenant-admin"],
+        roleDisplay: "企业管理员",
+        orgLabel: "总公司 · 系统管理",
+        partyId: null,
+        permissions: ["workflow:config:manage", "material:read", "material:product:review"],
+      },
+    ];
+
+    const BRANDS = [
+      { id: "brand-nobe", name: "诺贝尔瓷砖", partyId: "party-nobe", partyName: "诺贝尔瓷砖供应商" },
+      { id: "brand-kohler", name: "科勒卫浴", partyId: "party-kohler", partyName: "科勒华南总代" },
+      { id: "brand-self", name: "保利集采自营", partyId: null, partyName: "运营方自建" },
+    ];
+
+    const CATEGORIES = [
+      "墙地砖 / 抛釉砖",
+      "墙地砖 / 岩板",
+      "洁具五金 / 智能马桶",
+      "洁具五金 / 龙头花洒",
+      "木作地板 / 实木复合地板",
+    ];
+
+    const THUMB_COLORS = ["#3B82F6", "#6366F1", "#0EA5E9", "#14B8A6", "#8B5CF6", "#D97706"];
+
+    // =====================================================================
+    // 2. 初始业务状态（可一键重置）
+    // =====================================================================
+    function createInitialState() {
+      return {
+        currentPersonaId: "user-sup-1",
+        currentPage: "products", // products | reviews | workflow-config
+        alert: null,
+        productFilters: { tab: "all", keyword: "", partyId: "", batchId: "" },
+        productSelectedIds: [],
+        reviewFilters: { tab: "pending", keyword: "", partyId: "", batchId: "" },
+        reviewSelectedTaskIds: [],
+        nextSeq: 200,
+
+        workflowDefinition: {
+          id: "wf-def-1",
+          bizType: "material_product_listing",
+          name: "产品上架审批",
+          version: 2,
+          enabled: true,
+          allowSelfApproval: false,
+          nodes: [
+            { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
+            { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
+          ],
+        },
+
+        products: [
+          {
+            id: "prod-1",
+            code: "PROD-NB0101",
+            name: "雅士白柔光抛釉砖",
+            model: "RS80901",
+            brandId: "brand-nobe",
+            partyId: "party-nobe",
+            category: "墙地砖 / 抛釉砖",
+            spec: "800×800×10mm",
+            unit: "m2",
+            price: "168.00",
+            validUntil: "2027-06-30",
+            isDeliveryStandard: true,
+            isCentralized: true,
+            remark: "客厅/餐厅通铺主材",
+            thumbColor: "#3B82F6",
+            thumbText: "抛釉砖",
+            status: "active",
+            approvalStatus: "approved",
+            importBatchId: null,
+            latestInstanceId: "inst-100",
+            createdBy: "user-sup-1",
+            updatedAt: "2026-11-28 14:20",
+          },
+          {
+            id: "prod-2",
+            code: "PROD-NB0102",
+            name: "鱼肚白大板岩板",
+            model: "YB122408",
+            brandId: "brand-nobe",
+            partyId: "party-nobe",
+            category: "墙地砖 / 岩板",
+            spec: "1200×2400×9mm",
+            unit: "m2",
+            price: "420.00",
+            validUntil: "2027-03-31",
+            isDeliveryStandard: false,
+            isCentralized: true,
+            remark: "背景墙专用",
+            thumbColor: "#6366F1",
+            thumbText: "岩板",
+            status: "discontinued",
+            approvalStatus: "draft",
+            importBatchId: "BATCH-20261201A",
+            latestInstanceId: null,
+            createdBy: "user-sup-1",
+            updatedAt: "2026-12-01 10:15",
+          },
+          {
+            id: "prod-3",
+            code: "PROD-NB0103",
+            name: "暖灰哑光防滑地砖",
+            model: "RS60608",
+            brandId: "brand-nobe",
+            partyId: "party-nobe",
+            category: "墙地砖 / 抛釉砖",
+            spec: "600×600×9.5mm",
+            unit: "m2",
+            price: "112.00",
+            validUntil: "2027-05-01",
+            isDeliveryStandard: true,
+            isCentralized: true,
+            remark: "厨卫防滑 R10 等级",
+            thumbColor: "#0EA5E9",
+            thumbText: "防滑砖",
+            status: "discontinued",
+            approvalStatus: "pending",
+            importBatchId: "BATCH-20261201A",
+            latestInstanceId: "inst-101",
+            createdBy: "user-sup-1",
+            updatedAt: "2026-12-01 11:05",
+          },
+          {
+            id: "prod-4",
+            code: "PROD-NB0104",
+            name: "爵士白亮光墙砖",
+            model: "RS30602",
+            brandId: "brand-nobe",
+            partyId: "party-nobe",
+            category: "墙地砖 / 抛釉砖",
+            spec: "300×600×8mm",
+            unit: "m2",
+            price: "96.00",
+            validUntil: "2027-02-28",
+            isDeliveryStandard: true,
+            isCentralized: false,
+            remark: "卫生间墙面砖",
+            thumbColor: "#14B8A6",
+            thumbText: "墙砖",
+            status: "discontinued",
+            approvalStatus: "rejected",
+            importBatchId: "BATCH-20261201A",
+            latestInstanceId: "inst-102",
+            createdBy: "user-sup-1",
+            updatedAt: "2026-12-01 11:40",
+          },
+          {
+            id: "prod-5",
+            code: "PROD-KL0201",
+            name: "科勒星朗一体式智能马桶",
+            model: "K-28363T",
+            brandId: "brand-kohler",
+            partyId: "party-kohler",
+            category: "洁具五金 / 智能马桶",
+            spec: "坑距305mm / 虹吸式",
+            unit: "set",
+            price: "4680.00",
+            validUntil: "2027-08-31",
+            isDeliveryStandard: true,
+            isCentralized: true,
+            remark: "主卫交标件",
+            thumbColor: "#8B5CF6",
+            thumbText: "马桶",
+            status: "discontinued",
+            approvalStatus: "pending",
+            importBatchId: "BATCH-20261130K",
+            latestInstanceId: "inst-103",
+            createdBy: "user-sup-2",
+            updatedAt: "2026-12-01 09:30",
+          },
+          {
+            id: "prod-6",
+            code: "PROD-ZY0301",
+            name: "保利集采实木复合地板（胡桃木）",
+            model: "PL-FL2026",
+            brandId: "brand-self",
+            partyId: null,
+            category: "木作地板 / 实木复合地板",
+            spec: "1210×165×15mm",
+            unit: "m2",
+            price: "235.00",
+            validUntil: "2027-12-31",
+            isDeliveryStandard: true,
+            isCentralized: true,
+            remark: "运营方自建集采标准品（同样走审批流）",
+            thumbColor: "#D97706",
+            thumbText: "地板",
+            status: "discontinued",
+            approvalStatus: "pending",
+            importBatchId: null,
+            latestInstanceId: "inst-104",
+            createdBy: "user-ops-1",
+            updatedAt: "2026-12-01 15:10",
+          },
+        ],
+
+        instances: [
+          {
+            id: "inst-100",
+            definitionVersion: 2,
+            targetId: "prod-1",
+            batchId: null,
+            sourcePartyId: "party-nobe",
+            title: "诺贝尔瓷砖 - 雅士白柔光抛釉砖",
+            status: "approved",
+            currentStepOrder: 2,
+            totalSteps: 2,
+            applicantId: "user-sup-1",
+            applicantName: "陈明",
+            submittedAt: "2026-11-28 09:30",
+            completedAt: "2026-11-28 14:20",
+            rejectReason: null,
+            nodesSnapshot: [
+              { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
+              { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
+            ],
+            actions: [
+              { action: "submit", actorName: "陈明", actorRole: "供应商", time: "2026-11-28 09:30", comment: "提交新品上架审核" },
+              { action: "approve", actorName: "王芳", actorRole: "项目运营", time: "2026-11-28 11:05", comment: "规格型号与交标一致，初审通过" },
+              { action: "approve", actorName: "李强", actorRole: "集采复审", time: "2026-11-28 14:20", comment: "价格符合年度框架协议，同意上架" },
+            ],
+          },
+          {
+            id: "inst-101",
+            definitionVersion: 2,
+            targetId: "prod-3",
+            batchId: "BATCH-20261201A",
+            sourcePartyId: "party-nobe",
+            title: "诺贝尔瓷砖 - 暖灰哑光防滑地砖",
+            status: "pending",
+            currentStepOrder: 1,
+            totalSteps: 2,
+            applicantId: "user-sup-1",
+            applicantName: "陈明",
+            submittedAt: "2026-12-01 11:05",
+            completedAt: null,
+            rejectReason: null,
+            nodesSnapshot: [
+              { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
+              { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
+            ],
+            actions: [
+              { action: "submit", actorName: "陈明", actorRole: "供应商", time: "2026-12-01 11:05", comment: "批次 BATCH-20261201A 提交审核" },
+            ],
+          },
+          {
+            id: "inst-102",
+            definitionVersion: 2,
+            targetId: "prod-4",
+            batchId: "BATCH-20261201A",
+            sourcePartyId: "party-nobe",
+            title: "诺贝尔瓷砖 - 爵士白亮光墙砖",
+            status: "rejected",
+            currentStepOrder: 1,
+            totalSteps: 2,
+            applicantId: "user-sup-1",
+            applicantName: "陈明",
+            submittedAt: "2026-12-01 11:05",
+            completedAt: "2026-12-01 11:40",
+            rejectReason: "报价高于年度集采指导价（指导价 88 元/m²），请核对单价后重新提交",
+            nodesSnapshot: [
+              { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
+              { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
+            ],
+            actions: [
+              { action: "submit", actorName: "陈明", actorRole: "供应商", time: "2026-12-01 11:05", comment: "批次 BATCH-20261201A 提交审核" },
+              { action: "reject", actorName: "王芳", actorRole: "项目运营", time: "2026-12-01 11:40", comment: "报价高于年度集采指导价（指导价 88 元/m²），请核对单价后重新提交" },
+            ],
+          },
+          {
+            id: "inst-103",
+            definitionVersion: 2,
+            targetId: "prod-5",
+            batchId: "BATCH-20261130K",
+            sourcePartyId: "party-kohler",
+            title: "科勒卫浴 - 科勒星朗一体式智能马桶",
+            status: "pending",
+            currentStepOrder: 2,
+            totalSteps: 2,
+            applicantId: "user-sup-2",
+            applicantName: "周杰（科勒）",
+            submittedAt: "2026-12-01 09:30",
+            completedAt: null,
+            rejectReason: null,
+            nodesSnapshot: [
+              { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
+              { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
+            ],
+            actions: [
+              { action: "submit", actorName: "周杰（科勒）", actorRole: "供应商", time: "2026-12-01 09:30", comment: "提交主卫交标马桶审核" },
+              { action: "approve", actorName: "王芳", actorRole: "项目运营", time: "2026-12-01 10:15", comment: "资料与主图完整，请集采复核单价" },
+            ],
+          },
+          {
+            id: "inst-104",
+            definitionVersion: 2,
+            targetId: "prod-6",
+            batchId: null,
+            sourcePartyId: null,
+            title: "保利集采自营 - 保利集采实木复合地板（胡桃木）",
+            status: "pending",
+            currentStepOrder: 1,
+            totalSteps: 2,
+            applicantId: "user-ops-1",
+            applicantName: "王芳",
+            submittedAt: "2026-12-01 15:10",
+            completedAt: null,
+            rejectReason: null,
+            nodesSnapshot: [
+              { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
+              { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
+            ],
+            actions: [
+              { action: "submit", actorName: "王芳", actorRole: "项目运营", time: "2026-12-01 15:10", comment: "运营自建自营地板提交审批（用于演示防自审校验）" },
+            ],
+          },
+        ],
+
+        tasks: [
+          { id: "task-1", instanceId: "inst-100", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "approved", handledBy: "user-ops-1", handledAt: "2026-11-28 11:05", comment: "规格型号与交标一致，初审通过" },
+          { id: "task-2", instanceId: "inst-100", stepOrder: 2, nodeName: "集采复审", assigneeRoleId: "role-procurement-reviewer", status: "approved", handledBy: "user-proc-1", handledAt: "2026-11-28 14:20", comment: "价格符合年度框架协议，同意上架" },
+          { id: "task-3", instanceId: "inst-101", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "pending", handledBy: null, handledAt: null, comment: null },
+          { id: "task-4", instanceId: "inst-102", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "rejected", handledBy: "user-ops-1", handledAt: "2026-12-01 11:40", comment: "报价高于年度集采指导价（指导价 88 元/m²），请核对单价后重新提交" },
+          { id: "task-5", instanceId: "inst-103", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "approved", handledBy: "user-ops-1", handledAt: "2026-12-01 10:15", comment: "资料与主图完整，请集采复核单价" },
+          { id: "task-6", instanceId: "inst-103", stepOrder: 2, nodeName: "集采复审", assigneeRoleId: "role-procurement-reviewer", status: "pending", handledBy: null, handledAt: null, comment: null },
+          { id: "task-7", instanceId: "inst-104", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "pending", handledBy: null, handledAt: null, comment: null },
+        ],
+      };
+    }
+
+    let state = createInitialState();
+
+    // =====================================================================
+    // 3. 工具与权限辅助函数
+    // =====================================================================
+    const nowText = () => {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    const todayStr = () => {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    };
+    const esc = (str) => String(str ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
+    const getPersona = () => PERSONAS.find((p) => p.id === state.currentPersonaId);
+    const hasPerm = (code) => getPersona().permissions.includes(code);
+    const getRole = (id) => ROLES.find((r) => r.id === id);
+    const getBrand = (id) => BRANDS.find((b) => b.id === id);
+    const getProduct = (id) => state.products.find((p) => p.id === id);
+    const getInstance = (id) => state.instances.find((i) => i.id === id);
+    const isExpired = (dateStr) => Boolean(dateStr && dateStr < todayStr());
+
+    const unitLabel = (u) => ({ m2: "㎡", set: "套", piece: "件", m: "米", box: "箱" }[u] || u);
+
+    function showAlert(type, message) {
+      state.alert = { type, message };
+      renderAlert();
+    }
+
+    function clearAlert() {
+      state.alert = null;
+      renderAlert();
+    }
+
+    function canActOnTask(task, instance) {
+      const p = getPersona();
+      if (task.status !== "pending") return { ok: false, reason: "该任务已处理" };
+      if (!hasPerm("material:product:review")) return { ok: false, reason: "无审核权限" };
+      if (!p.roleIds.includes(task.assigneeRoleId)) return { ok: false, reason: "非当前节点审核角色" };
+      if (!state.workflowDefinition.allowSelfApproval && instance.applicantId === p.id) {
+        return { ok: false, reason: "不可审批自己提交的申请（可在审批流配置中开启允许自审）" };
+      }
+      return { ok: true, reason: "" };
+    }
+
+    function getMyPendingTasksCount() {
+      const p = getPersona();
+      if (!hasPerm("material:product:review")) return 0;
+      return state.tasks.filter((t) => t.status === "pending" && p.roleIds.includes(t.assigneeRoleId)).length;
+    }
+
+    function displayProductStatus(product) {
+      if (product.approvalStatus === "draft") return { key: "draft", label: "草稿", cls: "tag-draft" };
+      if (product.approvalStatus === "pending") return { key: "pending", label: "待审核", cls: "tag-pending" };
+      if (product.approvalStatus === "rejected") return { key: "rejected", label: "已驳回", cls: "tag-rejected" };
+      if (product.status === "active") return { key: "active", label: "已上架", cls: "tag-approved" };
+      return { key: "discontinued", label: "已下架", cls: "tag-discontinued" };
+    }
+
+    // =====================================================================
+    // 4. 核心业务动作（严格遵循设计规格）
+    // =====================================================================
+    function submitProductsForReview(productIds) {
+      const p = getPersona();
+      const def = state.workflowDefinition;
+      if (!def.enabled || def.nodes.length === 0) {
+        showAlert("error", "当前租户尚未启用产品上架审批流或未配置有效审核节点，请联系企业管理员。");
+        return;
+      }
+      const batchId = productIds.length > 1 ? `BATCH-${Date.now().toString().slice(-6)}` : null;
+      const okNames = [];
+      const errors = [];
+
+      for (const pid of productIds) {
+        const prod = getProduct(pid);
+        if (!prod) continue;
+        if (!["draft", "rejected"].includes(prod.approvalStatus)) {
+          errors.push(`${prod.name}（当前非草稿/已驳回状态）`);
+          continue;
+        }
+        if (isExpired(prod.validUntil)) {
+          errors.push(`${prod.name}（已过有效期 ${prod.validUntil}，请更新后再提审）`);
+          continue;
+        }
+        const wasRejected = prod.approvalStatus === "rejected";
+        const instId = `inst-${++state.nextSeq}`;
+        const firstNode = def.nodes[0];
+        const brand = getBrand(prod.brandId);
+        const now = nowText();
+
+        const inst = {
+          id: instId,
+          definitionVersion: def.version,
+          targetId: prod.id,
+          batchId: batchId || prod.importBatchId,
+          sourcePartyId: prod.partyId,
+          title: `${brand ? brand.name : "自营"} - ${prod.name}`,
+          status: "pending",
+          currentStepOrder: 1,
+          totalSteps: def.nodes.length,
+          applicantId: p.id,
+          applicantName: p.name,
+          submittedAt: now,
+          completedAt: null,
+          rejectReason: null,
+          nodesSnapshot: def.nodes.map((n) => ({ ...n })),
+          actions: [
+            {
+              action: wasRejected ? "resubmit" : "submit",
+              actorName: p.name,
+              actorRole: p.roleDisplay,
+              time: now,
+              comment: wasRejected ? "修改后重新提交审核" : "提交产品上架审核",
+            },
+          ],
+        };
+        state.instances.unshift(inst);
+
+        state.tasks.unshift({
+          id: `task-${++state.nextSeq}`,
+          instanceId: instId,
+          stepOrder: 1,
+          nodeName: firstNode.name,
+          assigneeRoleId: firstNode.approverRoleId,
+          status: "pending",
+          handledBy: null,
+          handledAt: null,
+          comment: null,
+        });
+
+        prod.approvalStatus = "pending";
+        prod.status = "discontinued";
+        prod.latestInstanceId = instId;
+        prod.updatedAt = now;
+        okNames.push(prod.name);
+      }
+
+      state.productSelectedIds = [];
+      if (okNames.length && !errors.length) {
+        const firstRole = getRole(def.nodes[0].approverRoleId);
+        showAlert(
+          "success",
+          `已提交 ${okNames.length} 款产品进入审核（当前节点：1/${def.nodes.length} ${def.nodes[0].name} · ${firstRole?.name || ""}）。可切换右上角身份到「项目运营」体验审批！`,
+        );
+      } else if (okNames.length && errors.length) {
+        showAlert("warning", `成功提交 ${okNames.length} 款；以下跳过：${errors.join("；")}`);
+      } else {
+        showAlert("error", `提交失败：${errors.join("；")}`);
+      }
+      renderAll();
+    }
+
+    function withdrawProductReview(productId) {
+      const prod = getProduct(productId);
+      const inst = prod && getInstance(prod.latestInstanceId);
+      if (!prod || !inst || inst.status !== "pending") return;
+      const p = getPersona();
+      if (inst.applicantId !== p.id && !hasPerm("workflow:config:manage")) {
+        showAlert("error", "仅发起人可撤回在途审核申请。");
+        return;
+      }
+      const now = nowText();
+      inst.status = "withdrawn";
+      inst.completedAt = now;
+      inst.actions.push({ action: "withdraw", actorName: p.name, actorRole: p.roleDisplay, time: now, comment: "发起人撤回申请，产品退回草稿" });
+      state.tasks.forEach((t) => {
+        if (t.instanceId === inst.id && t.status === "pending") {
+          t.status = "cancelled";
+        }
+      });
+      prod.approvalStatus = "draft";
+      prod.status = "discontinued";
+      prod.updatedAt = now;
+      showAlert("success", `已撤回「${prod.name}」的审核申请，现已恢复为草稿，可继续编辑。`);
+      renderAll();
+    }
+
+    function handleTasksDecision(taskIds, action, comment) {
+      const p = getPersona();
+      if (action === "reject" && !comment.trim()) {
+        showAlert("error", "驳回时必须填写驳回原因。");
+        return false;
+      }
+      const now = nowText();
+      let approvedFinal = 0;
+      let approvedNext = 0;
+      let rejectedCount = 0;
+      const blocked = [];
+
+      for (const tid of taskIds) {
+        const task = state.tasks.find((t) => t.id === tid);
+        if (!task) continue;
+        const inst = getInstance(task.instanceId);
+        const prod = getProduct(inst.targetId);
+        const check = canActOnTask(task, inst);
+        if (!check.ok) {
+          blocked.push(`${prod.name}（${check.reason}）`);
+          continue;
+        }
+        if (action === "approve" && isExpired(prod.validUntil)) {
+          blocked.push(`${prod.name}（已过有效期 ${prod.validUntil}，无法通过上架，请驳回更新）`);
+          continue;
+        }
+
+        task.status = action === "approve" ? "approved" : "rejected";
+        task.handledBy = p.id;
+        task.handledAt = now;
+        task.comment = comment.trim() || (action === "approve" ? "同意通过" : "");
+
+        inst.actions.push({
+          action,
+          actorName: p.name,
+          actorRole: p.roleDisplay,
+          time: now,
+          comment: task.comment,
+        });
+
+        if (action === "reject") {
+          inst.status = "rejected";
+          inst.completedAt = now;
+          inst.rejectReason = task.comment;
+          prod.approvalStatus = "rejected";
+          prod.status = "discontinued";
+          prod.updatedAt = now;
+          rejectedCount += 1;
+        } else {
+          const nextNode = inst.nodesSnapshot.find((n) => n.stepOrder === task.stepOrder + 1);
+          if (nextNode) {
+            inst.currentStepOrder = nextNode.stepOrder;
+            state.tasks.unshift({
+              id: `task-${++state.nextSeq}`,
+              instanceId: inst.id,
+              stepOrder: nextNode.stepOrder,
+              nodeName: nextNode.name,
+              assigneeRoleId: nextNode.approverRoleId,
+              status: "pending",
+              handledBy: null,
+              handledAt: null,
+              comment: null,
+            });
+            approvedNext += 1;
+          } else {
+            inst.status = "approved";
+            inst.completedAt = now;
+            prod.approvalStatus = "approved";
+            prod.status = "active";
+            prod.updatedAt = now;
+            approvedFinal += 1;
+          }
+        }
+      }
+
+      state.reviewSelectedTaskIds = [];
+      const msgs = [];
+      if (approvedFinal) msgs.push(`${approvedFinal} 条终审通过并自动上架`);
+      if (approvedNext) msgs.push(`${approvedNext} 条初审通过并流转至下一审核节点`);
+      if (rejectedCount) msgs.push(`${rejectedCount} 条已驳回`);
+      if (blocked.length) msgs.push(`未处理：${blocked.join("；")}`);
+      showAlert(blocked.length && !msgs.length ? "error" : blocked.length ? "warning" : "success", msgs.join("；") || "无符合条件的任务。");
+      renderAll();
+      return true;
+    }
+
+    function simulateBatchImport() {
+      const p = getPersona();
+      const batchId = `BATCH-${Date.now().toString().slice(-6)}`;
+      const brandId = p.partyId ? "brand-nobe" : "brand-self";
+      const partyId = p.partyId || null;
+      const now = nowText();
+      const samples = [
+        { name: "星辰灰微水泥质感砖", model: "WC-75150", spec: "750×1500×10mm", unit: "m2", price: "218.00", text: "微水泥" },
+        { name: "奶油白哑光通体砖", model: "NY-60120", spec: "600×1200×9mm", unit: "m2", price: "145.00", text: "通体砖" },
+        { name: "鱼骨拼原木纹砖", model: "YG-20100", spec: "200×1000×9mm", unit: "m2", price: "176.00", text: "木纹砖" },
+      ];
+      samples.forEach((s, idx) => {
+        const seq = ++state.nextSeq;
+        state.products.unshift({
+          id: `prod-${seq}`,
+          code: `PROD-IMP${seq}`,
+          name: s.name,
+          model: s.model,
+          brandId,
+          partyId,
+          category: "墙地砖 / 抛釉砖",
+          spec: s.spec,
+          unit: s.unit,
+          price: s.price,
+          validUntil: "2027-09-30",
+          isDeliveryStandard: true,
+          isCentralized: true,
+          remark: `来自 Excel 批量导入（${batchId}）`,
+          thumbColor: THUMB_COLORS[idx % THUMB_COLORS.length],
+          thumbText: s.text,
+          status: "discontinued",
+          approvalStatus: "draft",
+          importBatchId: batchId,
+          latestInstanceId: null,
+          createdBy: p.id,
+          updatedAt: now,
+        });
+      });
+      state.productFilters.tab = "draft";
+      state.productFilters.batchId = batchId;
+      showAlert("success", `已模拟 Excel 批量导入 3 款产品（批次 ${batchId}），全部先存为「草稿」。可核对后勾选并点击「批量提交审核」。`);
+      renderAll();
+    }
+
+    // =====================================================================
+    // 5. 渲染壳层与导航
+    // =====================================================================
+    function renderPersonaBar() {
+      const sel = document.getElementById("personaSelect");
+      sel.innerHTML = PERSONAS.map(
+        (p) => `<option value="${p.id}" ${p.id === state.currentPersonaId ? "selected" : ""}>${esc(p.label)}</option>`,
+      ).join("");
+    }
+
+    function renderHeaderAndSidebar() {
+      const p = getPersona();
+      const pendingCnt = getMyPendingTasksCount();
+
+      // 若切换角色后当前页无权限，自动跳回有权限的页面
+      if (state.currentPage === "workflow-config" && !hasPerm("workflow:config:manage")) {
+        state.currentPage = "products";
+      }
+      if (state.currentPage === "reviews" && !hasPerm("material:product:review")) {
+        state.currentPage = "products";
+      }
+
+      const titles = {
+        products: "产品管理",
+        reviews: "产品审核",
+        "workflow-config": "审批流配置",
+      };
+      document.getElementById("pageTitle").textContent = titles[state.currentPage] || "工作台";
+      document.getElementById("userRolePill").textContent = p.roleDisplay;
+      document.getElementById("userOrgText").textContent = p.orgLabel;
+      document.getElementById("userAvatar").textContent = p.avatar;
+      document.getElementById("userNameText").textContent = p.name;
+
+      const navHtml = `
+        <div class="nav-group">
+          <div class="nav-label">物料中心</div>
+          <button type="button" class="nav-item disabled-placeholder">类目管理</button>
+          <button type="button" class="nav-item disabled-placeholder">品牌管理</button>
+          <button type="button" class="nav-item ${state.currentPage === "products" ? "active" : ""}" data-nav="products">
+            <span>产品管理</span>
+          </button>
+          ${hasPerm("material:product:review") ? `
+            <button type="button" class="nav-item ${state.currentPage === "reviews" ? "active" : ""}" data-nav="reviews">
+              <span>产品审核</span>
+              ${pendingCnt > 0 ? `<span class="nav-badge">${pendingCnt}</span>` : ""}
+            </button>
+          ` : ""}
+        </div>
+        ${hasPerm("workflow:config:manage") ? `
+          <div class="nav-group">
+            <div class="nav-label">系统设置</div>
+            <button type="button" class="nav-item disabled-placeholder">组织架构</button>
+            <button type="button" class="nav-item disabled-placeholder">角色管理</button>
+            <button type="button" class="nav-item ${state.currentPage === "workflow-config" ? "active" : ""}" data-nav="workflow-config">
+              <span>审批流配置</span>
+            </button>
+          </div>
+        ` : ""}
+      `;
+      document.getElementById("sidebarNav").innerHTML = navHtml;
+    }
+
+    function renderAlert() {
+      const el = document.getElementById("globalAlert");
+      if (!state.alert) {
+        el.className = "alert hidden";
+        el.innerHTML = "";
+        return;
+      }
+      el.className = `alert ${state.alert.type}`;
+      el.innerHTML = `<span>${esc(state.alert.message)}</span><button type="button" class="alert-close" data-action="close-alert">&times;</button>`;
+    }
+
+    // =====================================================================
+    // 6. 页面 1：产品管理
+    // =====================================================================
+    function renderProductsPage() {
+      const p = getPersona();
+      const canWrite = hasPerm("material:write") || hasPerm("material:own:write");
+      const scopedProducts = state.products.filter((prod) => (!p.partyId ? true : prod.partyId === p.partyId));
+
+      const countByKey = (key) => {
+        if (key === "all") return scopedProducts.length;
+        return scopedProducts.filter((prod) => displayProductStatus(prod).key === key).length;
+      };
+
+      const batches = [...new Set(scopedProducts.map((x) => x.importBatchId).filter(Boolean))];
+      const f = state.productFilters;
+      const filtered = scopedProducts.filter((prod) => {
+        if (f.tab !== "all" && displayProductStatus(prod).key !== f.tab) return false;
+        if (f.partyId && (prod.partyId || "__internal__") !== f.partyId) return false;
+        if (f.batchId && prod.importBatchId !== f.batchId) return false;
+        if (f.keyword.trim()) {
+          const kw = f.keyword.trim().toLowerCase();
+          if (!`${prod.name} ${prod.model} ${prod.code}`.toLowerCase().includes(kw)) return false;
+        }
+        return true;
+      });
+
+      const selectableIds = filtered.filter((x) => ["draft", "rejected"].includes(x.approvalStatus)).map((x) => x.id);
+      const selectedValid = state.productSelectedIds.filter((id) => selectableIds.includes(id));
+
+      const tabs = [
+        { key: "all", label: "全部" },
+        { key: "draft", label: "草稿" },
+        { key: "pending", label: "待审核" },
+        { key: "rejected", label: "已驳回" },
+        { key: "active", label: "已上架" },
+        { key: "discontinued", label: "已下架" },
+      ];
+
+      const html = `
+        <section class="content-panel filter-panel">
+          <div class="status-tabs">
+            ${tabs.map((t) => `
+              <button type="button" class="status-tab ${f.tab === t.key ? "active" : ""}" data-prod-tab="${t.key}">
+                ${t.label} <span class="tab-count">${countByKey(t.key)}</span>
+              </button>
+            `).join("")}
+          </div>
+          <div class="filter-bar">
+            <input class="input" style="width:230px" id="prodKeyword" placeholder="搜索产品名称 / 型号 / 编码" value="${esc(f.keyword)}" />
+            ${!p.partyId ? `
+              <select class="select" id="prodPartyFilter">
+                <option value="">全部来源</option>
+                <option value="party-nobe" ${f.partyId === "party-nobe" ? "selected" : ""}>诺贝尔瓷砖供应商</option>
+                <option value="party-kohler" ${f.partyId === "party-kohler" ? "selected" : ""}>科勒华南总代</option>
+                <option value="__internal__" ${f.partyId === "__internal__" ? "selected" : ""}>运营方自建</option>
+              </select>
+            ` : ""}
+            <select class="select" id="prodBatchFilter">
+              <option value="">全部导入批次</option>
+              ${batches.map((b) => `<option value="${b}" ${f.batchId === b ? "selected" : ""}>批次 ${b}</option>`).join("")}
+            </select>
+            <button type="button" class="btn" data-action="reset-prod-filter">重置</button>
+            <span class="grow"></span>
+            ${canWrite ? `
+              <button type="button" class="btn" data-action="simulate-import">模拟 Excel 批量导入</button>
+              <button type="button" class="btn btn-primary" data-action="open-create-product">新建产品（草稿）</button>
+            ` : ""}
+          </div>
+        </section>
+
+        <section class="content-panel">
+          ${selectedValid.length > 0 && canWrite ? `
+            <div class="batch-bar">
+              <span>已选择 <strong>${selectedValid.length}</strong> 款草稿/已驳回产品</span>
+              <button type="button" class="btn btn-primary btn-sm" data-action="batch-submit-products">批量提交审核</button>
+              <button type="button" class="btn btn-sm" data-action="clear-prod-select">取消选择</button>
+            </div>
+          ` : ""}
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:36px">
+                    <input type="checkbox" id="prodCheckAll" ${selectableIds.length > 0 && selectedValid.length === selectableIds.length ? "checked" : ""} ${selectableIds.length === 0 ? "disabled" : ""} />
+                  </th>
+                  <th>产品信息</th>
+                  <th>品牌 / 来源</th>
+                  <th>规格与价格</th>
+                  <th>有效期 / 批次</th>
+                  <th style="min-width:155px">状态与审批进度</th>
+                  <th style="width:165px">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.length === 0 ? `
+                  <tr><td colspan="7"><div class="empty-box">当前筛选条件下暂无产品</div></td></tr>
+                ` : filtered.map((prod) => {
+                  const st = displayProductStatus(prod);
+                  const brand = getBrand(prod.brandId);
+                  const inst = prod.latestInstanceId ? getInstance(prod.latestInstanceId) : null;
+                  const canCheck = ["draft", "rejected"].includes(prod.approvalStatus) && canWrite;
+                  const currentNode = inst && inst.status === "pending"
+                    ? inst.nodesSnapshot.find((n) => n.stepOrder === inst.currentStepOrder)
+                    : null;
+                  const currentRole = currentNode ? getRole(currentNode.approverRoleId) : null;
+                  return `
+                    <tr>
+                      <td>
+                        <input type="checkbox" class="prod-check" data-id="${prod.id}" ${selectedValid.includes(prod.id) ? "checked" : ""} ${canCheck ? "" : "disabled"} />
+                      </td>
+                      <td>
+                        <div class="prod-cell">
+                          <div class="prod-thumb" style="background:${prod.thumbColor}">${esc(prod.thumbText)}</div>
+                          <div>
+                            <div class="prod-name">${esc(prod.name)}</div>
+                            <div class="meta-sub">型号：${esc(prod.model || "—")} · ${esc(prod.category)}</div>
+                            <div class="code-text">${esc(prod.code)}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div>${esc(brand ? brand.name : "—")}</div>
+                        <div class="meta-sub">${esc(brand ? brand.partyName : "运营方自建")}</div>
+                      </td>
+                      <td>
+                        <div>${esc(prod.spec)}</div>
+                        <div class="meta-sub"><strong>¥${esc(prod.price)}</strong> / ${unitLabel(prod.unit)}</div>
+                      </td>
+                      <td>
+                        <div>
+                          ${esc(prod.validUntil || "长期有效")}
+                          ${isExpired(prod.validUntil) ? `<span class="tag tag-expired">已过期</span>` : ""}
+                        </div>
+                        ${prod.importBatchId ? `<div class="meta-sub"><span class="tag tag-batch">${esc(prod.importBatchId)}</span></div>` : `<div class="meta-sub">单条维护</div>`}
+                      </td>
+                      <td>
+                        <span class="tag ${st.cls}">${st.label}</span>
+                        ${currentNode ? `<div class="node-hint">节点 ${inst.currentStepOrder}/${inst.totalSteps}：${esc(currentNode.name)}（${esc(currentRole?.name || "")}）</div>` : ""}
+                        ${prod.approvalStatus === "rejected" && inst?.rejectReason ? `<div class="reject-hint">驳回原因：${esc(inst.rejectReason)}</div>` : ""}
+                      </td>
+                      <td>
+                        <div class="actions-cell">
+                          ${prod.approvalStatus === "draft" && canWrite ? `
+                            <button type="button" class="btn-link" data-action="edit-product" data-id="${prod.id}">编辑</button>
+                            <button type="button" class="btn-link success" data-action="submit-product" data-id="${prod.id}">提交审核</button>
+                            <button type="button" class="btn-link danger" data-action="delete-product" data-id="${prod.id}">删除</button>
+                          ` : ""}
+                          ${prod.approvalStatus === "rejected" && canWrite ? `
+                            <button type="button" class="btn-link" data-action="edit-product" data-id="${prod.id}">修改</button>
+                            <button type="button" class="btn-link success" data-action="submit-product" data-id="${prod.id}">重新提交</button>
+                            ${inst ? `<button type="button" class="btn-link" data-action="view-instance" data-id="${inst.id}">审批记录</button>` : ""}
+                          ` : ""}
+                          ${prod.approvalStatus === "pending" ? `
+                            ${inst ? `<button type="button" class="btn-link" data-action="view-instance" data-id="${inst.id}">查看进度</button>` : ""}
+                            ${inst && (inst.applicantId === p.id || hasPerm("workflow:config:manage")) ? `
+                              <button type="button" class="btn-link danger" data-action="withdraw-product" data-id="${prod.id}">撤回</button>
+                            ` : `<span class="meta-sub">审核锁定中</span>`}
+                          ` : ""}
+                          ${prod.approvalStatus === "approved" && prod.status === "active" ? `
+                            ${canWrite ? `<button type="button" class="btn-link" data-action="edit-product" data-id="${prod.id}">编辑(重审)</button>` : ""}
+                            ${canWrite ? `<button type="button" class="btn-link danger" data-action="toggle-shelf" data-id="${prod.id}" data-target="discontinued">下架</button>` : ""}
+                            ${inst ? `<button type="button" class="btn-link" data-action="view-instance" data-id="${inst.id}">审批记录</button>` : ""}
+                          ` : ""}
+                          ${prod.approvalStatus === "approved" && prod.status === "discontinued" ? `
+                            ${canWrite ? `<button type="button" class="btn-link success" data-action="toggle-shelf" data-id="${prod.id}" data-target="active">恢复上架</button>` : ""}
+                            ${canWrite ? `<button type="button" class="btn-link" data-action="edit-product" data-id="${prod.id}">编辑(重审)</button>` : ""}
+                            ${inst ? `<button type="button" class="btn-link" data-action="view-instance" data-id="${inst.id}">审批记录</button>` : ""}
+                          ` : ""}
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+      document.getElementById("pageContainer").innerHTML = html;
+    }
+
+    // =====================================================================
+    // 7. 页面 2：产品审核工作台
+    // =====================================================================
+    function renderReviewsPage() {
+      const p = getPersona();
+      const f = state.reviewFilters;
+
+      const byTab = (tab) => {
+        if (tab === "pending") {
+          return state.tasks.filter((t) => t.status === "pending" && p.roleIds.includes(t.assigneeRoleId));
+        }
+        if (tab === "handled") {
+          return state.tasks.filter((t) => t.handledBy === p.id);
+        }
+        // all: 每个实例展示最新一条任务
+        const latestByInst = new Map();
+        for (const t of state.tasks) {
+          if (!latestByInst.has(t.instanceId) || t.stepOrder > latestByInst.get(t.instanceId).stepOrder) {
+            latestByInst.set(t.instanceId, t);
+          }
+        }
+        return [...latestByInst.values()];
+      };
+
+      const baseList = byTab(f.tab);
+      const batches = [...new Set(state.instances.map((i) => i.batchId).filter(Boolean))];
+
+      const filtered = baseList.filter((t) => {
+        const inst = getInstance(t.instanceId);
+        const prod = getProduct(inst.targetId);
+        if (f.partyId && (inst.sourcePartyId || "__internal__") !== f.partyId) return false;
+        if (f.batchId && inst.batchId !== f.batchId) return false;
+        if (f.keyword.trim()) {
+          const kw = f.keyword.trim().toLowerCase();
+          if (!`${prod.name} ${prod.model} ${inst.applicantName} ${inst.title}`.toLowerCase().includes(kw)) return false;
+        }
+        return true;
+      });
+
+      const batchableTaskIds = f.tab === "pending"
+        ? filtered.filter((t) => canActOnTask(t, getInstance(t.instanceId)).ok).map((t) => t.id)
+        : [];
+      const selectedValid = state.reviewSelectedTaskIds.filter((id) => batchableTaskIds.includes(id));
+
+      const statusBadge = (instStatus) => ({
+        pending: `<span class="tag tag-pending">审批中</span>`,
+        approved: `<span class="tag tag-approved">已通过 · 已上架</span>`,
+        rejected: `<span class="tag tag-rejected">已驳回</span>`,
+        withdrawn: `<span class="tag tag-draft">已撤回</span>`,
+      }[instStatus] || "");
+
+      const html = `
+        <section class="content-panel filter-panel">
+          <div class="status-tabs">
+            <button type="button" class="status-tab ${f.tab === "pending" ? "active" : ""}" data-rev-tab="pending">
+              待我审核 <span class="tab-count">${byTab("pending").length}</span>
+            </button>
+            <button type="button" class="status-tab ${f.tab === "handled" ? "active" : ""}" data-rev-tab="handled">
+              我已审核 <span class="tab-count">${byTab("handled").length}</span>
+            </button>
+            <button type="button" class="status-tab ${f.tab === "all" ? "active" : ""}" data-rev-tab="all">
+              全部记录 <span class="tab-count">${byTab("all").length}</span>
+            </button>
+          </div>
+          <div class="filter-bar">
+            <input class="input" style="width:230px" id="revKeyword" placeholder="搜索产品名 / 型号 / 发起人" value="${esc(f.keyword)}" />
+            <select class="select" id="revPartyFilter">
+              <option value="">全部供应商/来源</option>
+              <option value="party-nobe" ${f.partyId === "party-nobe" ? "selected" : ""}>诺贝尔瓷砖供应商</option>
+              <option value="party-kohler" ${f.partyId === "party-kohler" ? "selected" : ""}>科勒华南总代</option>
+              <option value="__internal__" ${f.partyId === "__internal__" ? "selected" : ""}>运营方自建</option>
+            </select>
+            <select class="select" id="revBatchFilter">
+              <option value="">全部提审批次</option>
+              ${batches.map((b) => `<option value="${b}" ${f.batchId === b ? "selected" : ""}>批次 ${b}</option>`).join("")}
+            </select>
+            <button type="button" class="btn" data-action="reset-rev-filter">重置</button>
+            <span class="grow"></span>
+            <span class="meta-sub">当前流程版本：<strong>v${state.workflowDefinition.version}</strong>（${state.workflowDefinition.nodes.map((n) => n.name).join(" → ")}）</span>
+          </div>
+        </section>
+
+        <section class="content-panel">
+          ${selectedValid.length > 0 ? `
+            <div class="batch-bar">
+              <span>已选中 <strong>${selectedValid.length}</strong> 条待审核任务</span>
+              <button type="button" class="btn btn-success btn-sm" data-action="batch-approve-tasks">批量通过</button>
+              <button type="button" class="btn btn-danger btn-sm" data-action="batch-reject-tasks">批量驳回</button>
+              <button type="button" class="btn btn-sm" data-action="clear-rev-select">取消选择</button>
+            </div>
+          ` : ""}
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  ${f.tab === "pending" ? `
+                    <th style="width:36px">
+                      <input type="checkbox" id="revCheckAll" ${batchableTaskIds.length > 0 && selectedValid.length === batchableTaskIds.length ? "checked" : ""} ${batchableTaskIds.length === 0 ? "disabled" : ""} />
+                    </th>
+                  ` : ""}
+                  <th>申请产品</th>
+                  <th>规格 / 报价 / 有效期</th>
+                  <th>供应商 / 发起人</th>
+                  <th>节点与状态</th>
+                  <th>提交时间</th>
+                  <th style="width:200px">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.length === 0 ? `
+                  <tr><td colspan="${f.tab === "pending" ? 7 : 6}"><div class="empty-box">暂无符合条件的审核任务</div></td></tr>
+                ` : filtered.map((task) => {
+                  const inst = getInstance(task.instanceId);
+                  const prod = getProduct(inst.targetId);
+                  const brand = getBrand(prod.brandId);
+                  const role = getRole(task.assigneeRoleId);
+                  const perm = canActOnTask(task, inst);
+                  const selfBlocked = task.status === "pending" && p.roleIds.includes(task.assigneeRoleId) && inst.applicantId === p.id && !state.workflowDefinition.allowSelfApproval;
+                  return `
+                    <tr>
+                      ${f.tab === "pending" ? `
+                        <td>
+                          <input type="checkbox" class="rev-check" data-id="${task.id}" ${selectedValid.includes(task.id) ? "checked" : ""} ${perm.ok ? "" : "disabled"} />
+                        </td>
+                      ` : ""}
+                      <td>
+                        <div class="prod-cell">
+                          <div class="prod-thumb" style="background:${prod.thumbColor}">${esc(prod.thumbText)}</div>
+                          <div>
+                            <div class="prod-name">${esc(prod.name)}</div>
+                            <div class="meta-sub">型号：${esc(prod.model)} · ${esc(brand ? brand.name : "—")}</div>
+                            ${inst.batchId ? `<span class="tag tag-batch">${esc(inst.batchId)}</span>` : ""}
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div>${esc(prod.spec)}</div>
+                        <div class="meta-sub"><strong>¥${esc(prod.price)}</strong> / ${unitLabel(prod.unit)} · 有效期至 ${esc(prod.validUntil)}</div>
+                      </td>
+                      <td>
+                        <div>${esc(brand ? brand.partyName : "运营方自建")}</div>
+                        <div class="meta-sub">发起人：${esc(inst.applicantName)}</div>
+                      </td>
+                      <td>
+                        ${statusBadge(inst.status)}
+                        <div class="node-hint">节点 ${task.stepOrder}/${inst.totalSteps}：${esc(task.nodeName)}（${esc(role?.name || "")}）</div>
+                        ${inst.rejectReason ? `<div class="reject-hint">${esc(inst.rejectReason)}</div>` : ""}
+                      </td>
+                      <td>
+                        <div>${esc(inst.submittedAt)}</div>
+                        <div class="code-text">流程 v${inst.definitionVersion}</div>
+                      </td>
+                      <td>
+                        <div class="actions-cell">
+                          <button type="button" class="btn-link" data-action="view-instance" data-id="${inst.id}" data-task-id="${task.id}">审核详情</button>
+                          ${perm.ok ? `
+                            <button type="button" class="btn-link success" data-action="quick-approve" data-id="${task.id}">通过</button>
+                            <button type="button" class="btn-link danger" data-action="open-reject-modal" data-id="${task.id}">驳回</button>
+                          ` : ""}
+                          ${selfBlocked ? `<span class="tag tag-draft" title="默认禁止审批自己提交的单据">禁止自审</span>` : ""}
+                          ${hasPerm("workflow:config:manage") && task.status === "pending" ? `
+                            <button type="button" class="btn-link" data-action="open-reassign-modal" data-id="${task.id}">转交</button>
+                          ` : ""}
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+      document.getElementById("pageContainer").innerHTML = html;
+    }
+
+    // =====================================================================
+    // 8. 页面 3：审批流配置（仅企业管理员可见）
+    // =====================================================================
+    let draftWorkflow = null;
+
+    function buildFlowPreviewHtml() {
+      return `
+        <div class="flow-step-chip start">提交上架申请</div>
+        ${draftWorkflow.nodes.map((n, idx) => {
+          const role = getRole(n.approverRoleId);
+          return `
+            <span class="flow-arrow">→</span>
+            <div class="flow-step-chip">
+              <span class="step-index">${idx + 1}</span>
+              <span><strong>${esc(n.name || "未命名节点")}</strong> · ${esc(role?.name || "未选角色")}</span>
+            </div>
+          `;
+        }).join("")}
+        <span class="flow-arrow">→</span>
+        <div class="flow-step-chip end">终审通过 · 自动上架</div>
+      `;
+    }
+
+    function renderWorkflowConfigPage() {
+      if (!draftWorkflow) {
+        draftWorkflow = JSON.parse(JSON.stringify(state.workflowDefinition));
+      }
+      const inFlightCount = state.instances.filter((i) => i.status === "pending").length;
+      const selectableRoles = ROLES.filter((r) => r.code !== "brand-party");
+
+      const previewHtml = `
+        <div class="flow-preview" id="wfFlowPreview">
+          ${buildFlowPreviewHtml()}
+        </div>
+      `;
+
+      const html = `
+        <section class="content-panel">
+          <div class="panel-heading">
+            <div>
+              <h2 class="panel-title">产品上架审批流（<code>${esc(draftWorkflow.bizType)}</code>）</h2>
+              <div class="meta-sub">当前已发布版本：<strong>v${state.workflowDefinition.version}</strong> · 当前在途审批实例：<strong>${inFlightCount}</strong> 条（修改配置不影响在途单据）</div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button type="button" class="btn" data-action="wf-reset-draft">放弃更改</button>
+              <button type="button" class="btn btn-primary" data-action="wf-save">保存并发布新版本</button>
+            </div>
+          </div>
+
+          ${previewHtml}
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
+            <div class="switch-row">
+              <div>
+                <div style="font-weight:600;color:var(--color-text-heading)">启用产品上架审批流</div>
+                <div class="meta-sub">全员（含供应商与运营方）新增及编辑产品均需审核通过后上架</div>
+              </div>
+              <input type="checkbox" id="wfEnabledToggle" ${draftWorkflow.enabled ? "checked" : ""} style="width:18px;height:18px" />
+            </div>
+            <div class="switch-row">
+              <div>
+                <div style="font-weight:600;color:var(--color-text-heading)">允许发起人自审（小团队兜底）</div>
+                <div class="meta-sub">默认关闭；若本企业某审核角色仅 1 名运营人员，可开启避免自建产品卡死</div>
+              </div>
+              <input type="checkbox" id="wfSelfToggle" ${draftWorkflow.allowSelfApproval ? "checked" : ""} style="width:18px;height:18px" />
+            </div>
+          </div>
+
+          <div class="panel-heading" style="margin-bottom:10px">
+            <h3 class="panel-title" style="font-size:14px">串行审批节点（1~N 级，同级角色内任一人通过即流转）</h3>
+            <button type="button" class="btn btn-sm" data-action="wf-add-node">+ 新增审批节点</button>
+          </div>
+
+          <div class="node-editor-list">
+            ${draftWorkflow.nodes.map((node, idx) => {
+              const role = getRole(node.approverRoleId);
+              const isEmptyRole = !role || role.memberCount === 0;
+              return `
+                <div class="node-card ${isEmptyRole ? "has-warning" : ""}">
+                  <div class="node-order-badge">第 ${idx + 1} 级</div>
+                  <div class="field">
+                    <label>节点名称</label>
+                    <input class="input wf-node-name" data-idx="${idx}" value="${esc(node.name)}" placeholder="例如：运营初审" />
+                  </div>
+                  <div class="field">
+                    <label>审核角色（支持系统角色与自定义角色）</label>
+                    <select class="select wf-node-role" data-idx="${idx}">
+                      ${selectableRoles.map((r) => `
+                        <option value="${r.id}" ${r.id === node.approverRoleId ? "selected" : ""}>
+                          ${esc(r.name)}（当前 ${r.memberCount} 人）
+                        </option>
+                      `).join("")}
+                    </select>
+                    ${isEmptyRole ? `<div style="font-size:11px;color:var(--color-danger)">警告：该角色下当前有 0 名有效成员，保存时将被拦截！</div>` : ""}
+                  </div>
+                  <div class="actions-cell">
+                    <button type="button" class="btn btn-sm" data-action="wf-move-up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>上移</button>
+                    <button type="button" class="btn btn-sm" data-action="wf-move-down" data-idx="${idx}" ${idx === draftWorkflow.nodes.length - 1 ? "disabled" : ""}>下移</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-action="wf-del-node" data-idx="${idx}" ${draftWorkflow.nodes.length <= 1 ? "disabled" : ""}>删除</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </section>
+      `;
+      document.getElementById("pageContainer").innerHTML = html;
+    }
+
+    // =====================================================================
+    // 9. 弹窗与抽屉（产品新建/编辑、审批详情抽屉、驳回、转交、演练说明）
+    // =====================================================================
+    function closeModal() {
+      document.getElementById("modalRoot").innerHTML = "";
+    }
+
+    function openProductModal(productId) {
+      const p = getPersona();
+      const isEdit = Boolean(productId);
+      const prod = isEdit ? getProduct(productId) : null;
+      const isApprovedEdit = isEdit && prod.approvalStatus === "approved";
+      const availableBrands = p.partyId ? BRANDS.filter((b) => b.partyId === p.partyId) : BRANDS;
+
+      document.getElementById("modalRoot").innerHTML = `
+        <div class="backdrop" data-backdrop="true">
+          <div class="modal">
+            <div class="modal-header">
+              <h3>${isEdit ? `编辑产品 · ${esc(prod.name)}` : "新建产品（保存为草稿）"}</h3>
+              <button type="button" class="alert-close" data-action="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+              ${isApprovedEdit ? `
+                <div class="alert warning">
+                  <span><strong>方案 A 提示：</strong>该产品当前为「${prod.status === "active" ? "已上架" : "已下架（已审核）"}」状态。保存修改后将自动转为<strong>草稿并暂时下架</strong>，需重新提交审核通过后方可上架。</span>
+                </div>
+              ` : `
+                <div class="alert">
+                  <span>新建或修改完成后将先保存为<strong>草稿</strong>，确认无误后在列表点击「提交审核」。</span>
+                </div>
+              `}
+              <div class="form-grid">
+                <div class="field">
+                  <label>产品名称<span class="req">*</span></label>
+                  <input class="input" id="fName" value="${esc(prod?.name || "")}" placeholder="如：鱼肚白柔光抛釉砖" />
+                </div>
+                <div class="field">
+                  <label>产品型号<span class="req">*</span></label>
+                  <input class="input" id="fModel" value="${esc(prod?.model || "")}" placeholder="如：RS80909" />
+                </div>
+                <div class="field">
+                  <label>所属品牌<span class="req">*</span></label>
+                  <select class="select" id="fBrand">
+                    ${availableBrands.map((b) => `<option value="${b.id}" ${b.id === prod?.brandId ? "selected" : ""}>${esc(b.name)}（${esc(b.partyName)}）</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field">
+                  <label>产品类目</label>
+                  <select class="select" id="fCategory">
+                    ${CATEGORIES.map((c) => `<option value="${c}" ${c === prod?.category ? "selected" : ""}>${esc(c)}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field">
+                  <label>规格参数<span class="req">*</span></label>
+                  <input class="input" id="fSpec" value="${esc(prod?.spec || "800×800×10mm")}" />
+                </div>
+                <div class="field">
+                  <label>计量单位<span class="req">*</span></label>
+                  <select class="select" id="fUnit">
+                    ${["m2", "set", "piece", "m", "box"].map((u) => `<option value="${u}" ${u === (prod?.unit || "m2") ? "selected" : ""}>${unitLabel(u)}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field">
+                  <label>单价（元）<span class="req">*</span></label>
+                  <input class="input" id="fPrice" type="number" step="0.01" value="${esc(prod?.price || "158.00")}" />
+                </div>
+                <div class="field">
+                  <label>有效期至<span class="req">*</span></label>
+                  <input class="input" id="fValidUntil" type="date" value="${esc(prod?.validUntil || "2027-06-30")}" />
+                </div>
+                <div class="field full">
+                  <label>备注</label>
+                  <textarea class="textarea" id="fRemark" rows="2" placeholder="可选填写适用空间、集采说明等">${esc(prod?.remark || "")}</textarea>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn" data-action="close-modal">取消</button>
+              <button type="button" class="btn btn-primary" data-action="save-product" data-id="${prod?.id || ""}">
+                ${isApprovedEdit ? "确认修改并转为草稿下架" : "保存为草稿"}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openInstanceDrawer(instanceId, explicitTaskId) {
+      const inst = getInstance(instanceId);
+      const prod = inst && getProduct(inst.targetId);
+      if (!inst || !prod) return;
+      const brand = getBrand(prod.brandId);
+      const activeTask = explicitTaskId
+        ? state.tasks.find((t) => t.id === explicitTaskId)
+        : state.tasks.find((t) => t.instanceId === inst.id && t.status === "pending");
+      const perm = activeTask ? canActOnTask(activeTask, inst) : { ok: false, reason: "" };
+
+      const actionLabel = (a) => ({
+        submit: "提交审核",
+        resubmit: "重新提交审核",
+        approve: "审批通过",
+        reject: "审批驳回",
+        withdraw: "撤回申请",
+        reassign: "管理员转交",
+      }[a] || a);
+
+      document.getElementById("modalRoot").innerHTML = `
+        <div class="backdrop drawer-mode" data-backdrop="true">
+          <div class="drawer">
+            <div class="drawer-header">
+              <div>
+                <h3>产品审核详情 · ${esc(prod.name)}</h3>
+                <div class="meta-sub">实例 ${esc(inst.id)} · 流程版本 v${inst.definitionVersion}${inst.batchId ? ` · 批次 ${esc(inst.batchId)}` : ""}</div>
+              </div>
+              <button type="button" class="alert-close" data-action="close-modal">&times;</button>
+            </div>
+            <div class="drawer-body">
+              <div class="stepper">
+                ${inst.nodesSnapshot.map((n, idx) => {
+                  const role = getRole(n.approverRoleId);
+                  let cls = "";
+                  if (inst.status === "approved" || n.stepOrder < inst.currentStepOrder) cls = "done";
+                  else if (inst.status === "rejected" && n.stepOrder === inst.currentStepOrder) cls = "rejected";
+                  else if (inst.status === "pending" && n.stepOrder === inst.currentStepOrder) cls = "current";
+                  return `
+                    <div class="stepper-node ${cls}">
+                      <span class="stepper-dot">${cls === "done" ? "✓" : cls === "rejected" ? "✕" : n.stepOrder}</span>
+                      <div>
+                        <div style="font-weight:600;color:var(--color-text-heading)">${esc(n.name)}</div>
+                        <div style="font-size:11px;color:var(--color-text-muted)">${esc(role?.name || "")}</div>
+                      </div>
+                    </div>
+                    ${idx < inst.nodesSnapshot.length - 1 ? `<div class="stepper-line ${cls === "done" ? "done" : ""}"></div>` : ""}
+                  `;
+                }).join("")}
+              </div>
+
+              ${inst.status === "rejected" && inst.rejectReason ? `
+                <div class="alert error"><span><strong>末次驳回原因：</strong>${esc(inst.rejectReason)}</span></div>
+              ` : ""}
+
+              <div>
+                <div class="panel-title" style="margin-bottom:8px">产品资料快照</div>
+                <div class="kv-grid">
+                  <div class="kv-item"><div class="k">产品名称</div><div class="v">${esc(prod.name)}</div></div>
+                  <div class="kv-item"><div class="k">型号 / 编码</div><div class="v">${esc(prod.model)} / <span class="code-text">${esc(prod.code)}</span></div></div>
+                  <div class="kv-item"><div class="k">品牌 / 来源</div><div class="v">${esc(brand?.name || "—")}（${esc(brand?.partyName || "运营方自建")}）</div></div>
+                  <div class="kv-item"><div class="k">所属类目</div><div class="v">${esc(prod.category)}</div></div>
+                  <div class="kv-item"><div class="k">规格与单价</div><div class="v">${esc(prod.spec)} · <strong>¥${esc(prod.price)}</strong> / ${unitLabel(prod.unit)}</div></div>
+                  <div class="kv-item"><div class="k">有效期至</div><div class="v">${esc(prod.validUntil)} ${isExpired(prod.validUntil) ? `<span class="tag tag-expired">已过期</span>` : ""}</div></div>
+                  <div class="kv-item" style="grid-column:1 / -1"><div class="k">备注说明</div><div class="v">${esc(prod.remark || "无")}</div></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="panel-title" style="margin-bottom:10px">审批流转时间轴</div>
+                <div class="timeline">
+                  ${inst.actions.map((act) => `
+                    <div class="tl-item ${act.action}">
+                      <div class="tl-head">
+                        <span class="tl-title">${actionLabel(act.action)} · ${esc(act.actorName)}（${esc(act.actorRole)}）</span>
+                        <span class="tl-time">${esc(act.time)}</span>
+                      </div>
+                      ${act.comment ? `<div class="tl-comment">${esc(act.comment)}</div>` : ""}
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+
+              ${perm.ok ? `
+                <div class="field" style="margin-top:4px">
+                  <label>审批意见（通过选填，驳回必填）</label>
+                  <textarea class="textarea" id="drawerComment" rows="3" placeholder="请输入审核意见或驳回整改要求..."></textarea>
+                </div>
+              ` : activeTask && activeTask.status === "pending" ? `
+                <div class="alert warning"><span>当前身份不可审批该任务：${esc(perm.reason)}</span></div>
+              ` : ""}
+            </div>
+            <div class="drawer-footer">
+              <button type="button" class="btn" data-action="close-modal">关闭</button>
+              ${perm.ok ? `
+                <button type="button" class="btn btn-danger-solid" data-action="drawer-reject" data-task-id="${activeTask.id}">驳回</button>
+                <button type="button" class="btn btn-success" data-action="drawer-approve" data-task-id="${activeTask.id}">通过</button>
+              ` : ""}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openRejectModal(taskIds) {
+      document.getElementById("modalRoot").innerHTML = `
+        <div class="backdrop" data-backdrop="true">
+          <div class="modal" style="width:460px">
+            <div class="modal-header">
+              <h3>驳回审批申请（共 ${taskIds.length} 条）</h3>
+              <button type="button" class="alert-close" data-action="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+              <div class="field">
+                <label>驳回原因<span class="req">*</span></label>
+                <textarea class="textarea" id="rejectReasonInput" rows="3" placeholder="请写明驳回原因（例如：价格超标、规格缺失、主图模糊），发起人修改后可重新提交"></textarea>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn" data-action="close-modal">取消</button>
+              <button type="button" class="btn btn-danger-solid" data-action="confirm-reject" data-ids="${taskIds.join(",")}">确认驳回</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openReassignModal(taskId) {
+      const selectableRoles = ROLES.filter((r) => r.code !== "brand-party" && r.memberCount > 0);
+      document.getElementById("modalRoot").innerHTML = `
+        <div class="backdrop" data-backdrop="true">
+          <div class="modal" style="width:460px">
+            <div class="modal-header">
+              <h3>管理员转交待办任务</h3>
+              <button type="button" class="alert-close" data-action="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+              <div class="alert"><span>当原审核角色人员离职或停用导致流程卡住时，可由企业管理员将任务转交至其他有效角色继续流转。</span></div>
+              <div class="field">
+                <label>转交目标角色<span class="req">*</span></label>
+                <select class="select" id="reassignRoleSelect">
+                  ${selectableRoles.map((r) => `<option value="${r.id}">${esc(r.name)}（${r.memberCount} 人）</option>`).join("")}
+                </select>
+              </div>
+              <div class="field">
+                <label>转交说明<span class="req">*</span></label>
+                <input class="input" id="reassignComment" value="原角色暂无人值守，转交处理" />
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn" data-action="close-modal">取消</button>
+              <button type="button" class="btn btn-primary" data-action="confirm-reassign" data-id="${taskId}">确认转交</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openGuideModal() {
+      document.getElementById("modalRoot").innerHTML = `
+        <div class="backdrop" data-backdrop="true">
+          <div class="modal" style="width:600px">
+            <div class="modal-header">
+              <h3>快速演练路径指引</h3>
+              <button type="button" class="alert-close" data-action="close-modal">&times;</button>
+            </div>
+            <div class="modal-body" style="line-height:1.65">
+              <div><strong>场景 1 · 供应商草稿提审 → 两级审批上架</strong><br/>在「产品供应商 · 陈明」视角下，对草稿产品「鱼肚白大板岩板」或点击「模拟 Excel 批量导入」后勾选批量提交审核 → 切到「项目运营 · 王芳」进「产品审核」通过第 1 级 → 切到「集采复审 · 李强」终审通过 → 返回「产品管理」看到产品已变为「已上架」。</div>
+              <div><strong>场景 2 · 方案 A 编辑已上架产品重审</strong><br/>在「产品管理」找到已上架的「雅士白柔光抛釉砖」点击「编辑(重审)」，修改单价并保存 → 产品自动转为「草稿」并暂下架 → 重新提交审核。</div>
+              <div><strong>场景 3 · 运营方自建走同流程 + 防自审兜底</strong><br/>切到「项目运营 · 王芳」进入「产品审核」，可以看到她自己提交的「保利集采实木复合地板」被标记为「禁止自审」；切到「企业管理员 · 张总」进入「审批流配置」开启「允许发起人自审」并保存后，再切回王芳即可放行。</div>
+              <div><strong>场景 4 · 审批流动态配置与 0 人拦截</strong><br/>在「企业管理员 · 张总」视角进入「审批流配置」，尝试把节点角色改成「法务合规（0人测试）」并保存，体验空角色防卡死校验；新增/删减节点保存后生成新版本且不影响在途申请。</div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-primary" data-action="close-modal">开始体验</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =====================================================================
+    // 10. 全局渲染与事件委托
+    // =====================================================================
+    function renderAll() {
+      renderPersonaBar();
+      renderHeaderAndSidebar();
+      renderAlert();
+      if (state.currentPage === "products") renderProductsPage();
+      else if (state.currentPage === "reviews") renderReviewsPage();
+      else if (state.currentPage === "workflow-config") renderWorkflowConfigPage();
+    }
+
+    document.getElementById("personaSelect").addEventListener("change", (e) => {
+      state.currentPersonaId = e.target.value;
+      state.productSelectedIds = [];
+      state.reviewSelectedTaskIds = [];
+      draftWorkflow = null;
+      clearAlert();
+      renderAll();
+    });
+
+    document.getElementById("guideBtn").addEventListener("click", openGuideModal);
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      state = createInitialState();
+      draftWorkflow = null;
+      closeModal();
+      showAlert("success", "已重置全部演示数据。");
+      renderAll();
+    });
+
+    document.body.addEventListener("click", (e) => {
+      const target = e.target.closest("[data-action], [data-nav], [data-prod-tab], [data-rev-tab], [data-backdrop]");
+      if (!target) return;
+
+      if (target.dataset.backdrop && e.target === target) {
+        closeModal();
+        return;
+      }
+      if (target.dataset.nav) {
+        state.currentPage = target.dataset.nav;
+        draftWorkflow = null;
+        clearAlert();
+        renderAll();
+        return;
+      }
+      if (target.dataset.prodTab) {
+        state.productFilters.tab = target.dataset.prodTab;
+        state.productSelectedIds = [];
+        renderProductsPage();
+        return;
+      }
+      if (target.dataset.revTab) {
+        state.reviewFilters.tab = target.dataset.revTab;
+        state.reviewSelectedTaskIds = [];
+        renderReviewsPage();
+        return;
+      }
+
+      const act = target.dataset.action;
+      if (!act) return;
+
+      if (act === "close-alert") clearAlert();
+      else if (act === "close-modal") closeModal();
+      else if (act === "reset-prod-filter") {
+        state.productFilters = { tab: "all", keyword: "", partyId: "", batchId: "" };
+        renderProductsPage();
+      } else if (act === "reset-rev-filter") {
+        state.reviewFilters = { ...state.reviewFilters, keyword: "", partyId: "", batchId: "" };
+        renderReviewsPage();
+      } else if (act === "simulate-import") simulateBatchImport();
+      else if (act === "open-create-product") openProductModal(null);
+      else if (act === "edit-product") openProductModal(target.dataset.id);
+      else if (act === "submit-product") submitProductsForReview([target.dataset.id]);
+      else if (act === "batch-submit-products") submitProductsForReview([...state.productSelectedIds]);
+      else if (act === "clear-prod-select") { state.productSelectedIds = []; renderProductsPage(); }
+      else if (act === "clear-rev-select") { state.reviewSelectedTaskIds = []; renderReviewsPage(); }
+      else if (act === "withdraw-product") withdrawProductReview(target.dataset.id);
+      else if (act === "delete-product") {
+        const prod = getProduct(target.dataset.id);
+        state.products = state.products.filter((x) => x.id !== target.dataset.id);
+        showAlert("success", `已删除草稿产品「${prod.name}」。`);
+        renderAll();
+      } else if (act === "toggle-shelf") {
+        const prod = getProduct(target.dataset.id);
+        const next = target.dataset.target;
+        if (next === "active" && isExpired(prod.validUntil)) {
+          showAlert("error", `「${prod.name}」已过有效期，请先编辑延长有效期并重新提审。`);
+          return;
+        }
+        prod.status = next;
+        prod.updatedAt = nowText();
+        showAlert("success", `已将「${prod.name}」${next === "active" ? "恢复上架" : "手动下架"}。`);
+        renderAll();
+      } else if (act === "save-product") {
+        const id = target.dataset.id;
+        const name = document.getElementById("fName").value.trim();
+        const model = document.getElementById("fModel").value.trim();
+        const brandId = document.getElementById("fBrand").value;
+        const category = document.getElementById("fCategory").value;
+        const spec = document.getElementById("fSpec").value.trim();
+        const unit = document.getElementById("fUnit").value;
+        const price = document.getElementById("fPrice").value.trim();
+        const validUntil = document.getElementById("fValidUntil").value;
+        const remark = document.getElementById("fRemark").value.trim();
+        if (!name || !model || !spec || !price || !validUntil) {
+          showAlert("error", "请补全必填字段（名称、型号、规格、单价、有效期）。");
+          return;
+        }
+        const brand = getBrand(brandId);
+        const now = nowText();
+        if (id) {
+          const prod = getProduct(id);
+          const wasApproved = prod.approvalStatus === "approved";
+          Object.assign(prod, { name, model, brandId, partyId: brand?.partyId ?? null, category, spec, unit, price: Number(price).toFixed(2), validUntil, remark, updatedAt: now });
+          if (wasApproved) {
+            prod.approvalStatus = "draft";
+            prod.status = "discontinued";
+            showAlert("warning", `已保存「${prod.name}」的修改。按方案 A 规则，该产品已转为「草稿」并暂时下架，请确认后重新提交审核。`);
+          } else {
+            showAlert("success", `已保存「${prod.name}」的草稿修改。`);
+          }
+        } else {
+          const seq = ++state.nextSeq;
+          state.products.unshift({
+            id: `prod-${seq}`,
+            code: `PROD-NEW${seq}`,
+            name,
+            model,
+            brandId,
+            partyId: brand?.partyId ?? null,
+            category,
+            spec,
+            unit,
+            price: Number(price).toFixed(2),
+            validUntil,
+            isDeliveryStandard: true,
+            isCentralized: false,
+            remark,
+            thumbColor: THUMB_COLORS[seq % THUMB_COLORS.length],
+            thumbText: name.slice(0, 3),
+            status: "discontinued",
+            approvalStatus: "draft",
+            importBatchId: null,
+            latestInstanceId: null,
+            createdBy: getPersona().id,
+            updatedAt: now,
+          });
+          state.productFilters.tab = "draft";
+          showAlert("success", `已创建草稿产品「${name}」，核对无误后点击「提交审核」。`);
+        }
+        closeModal();
+        renderAll();
+      } else if (act === "view-instance") {
+        openInstanceDrawer(target.dataset.id, target.dataset.taskId || null);
+      } else if (act === "quick-approve") {
+        handleTasksDecision([target.dataset.id], "approve", "快速审批通过");
+      } else if (act === "open-reject-modal") {
+        openRejectModal([target.dataset.id]);
+      } else if (act === "batch-approve-tasks") {
+        handleTasksDecision([...state.reviewSelectedTaskIds], "approve", "批量审批通过");
+      } else if (act === "batch-reject-tasks") {
+        openRejectModal([...state.reviewSelectedTaskIds]);
+      } else if (act === "confirm-reject") {
+        const ids = target.dataset.ids.split(",").filter(Boolean);
+        const reason = document.getElementById("rejectReasonInput").value;
+        if (handleTasksDecision(ids, "reject", reason)) closeModal();
+      } else if (act === "drawer-approve") {
+        const comment = document.getElementById("drawerComment").value;
+        if (handleTasksDecision([target.dataset.taskId], "approve", comment)) closeModal();
+      } else if (act === "drawer-reject") {
+        const comment = document.getElementById("drawerComment").value;
+        if (handleTasksDecision([target.dataset.taskId], "reject", comment)) closeModal();
+      } else if (act === "open-reassign-modal") {
+        openReassignModal(target.dataset.id);
+      } else if (act === "confirm-reassign") {
+        const task = state.tasks.find((t) => t.id === target.dataset.id);
+        const roleId = document.getElementById("reassignRoleSelect").value;
+        const comment = document.getElementById("reassignComment").value.trim() || "管理员转交";
+        const newRole = getRole(roleId);
+        const inst = getInstance(task.instanceId);
+        task.assigneeRoleId = roleId;
+        inst.actions.push({ action: "reassign", actorName: getPersona().name, actorRole: getPersona().roleDisplay, time: nowText(), comment: `转交至「${newRole.name}」：${comment}` });
+        closeModal();
+        showAlert("success", `已将任务转交至角色「${newRole.name}」。`);
+        renderAll();
+      } else if (act === "wf-add-node") {
+        draftWorkflow.nodes.push({ stepOrder: draftWorkflow.nodes.length + 1, name: `第 ${draftWorkflow.nodes.length + 1} 级审核`, approverRoleId: "role-design-director" });
+        renderWorkflowConfigPage();
+      } else if (act === "wf-del-node") {
+        draftWorkflow.nodes.splice(Number(target.dataset.idx), 1);
+        draftWorkflow.nodes.forEach((n, i) => { n.stepOrder = i + 1; });
+        renderWorkflowConfigPage();
+      } else if (act === "wf-move-up") {
+        const i = Number(target.dataset.idx);
+        [draftWorkflow.nodes[i - 1], draftWorkflow.nodes[i]] = [draftWorkflow.nodes[i], draftWorkflow.nodes[i - 1]];
+        draftWorkflow.nodes.forEach((n, idx) => { n.stepOrder = idx + 1; });
+        renderWorkflowConfigPage();
+      } else if (act === "wf-move-down") {
+        const i = Number(target.dataset.idx);
+        [draftWorkflow.nodes[i + 1], draftWorkflow.nodes[i]] = [draftWorkflow.nodes[i], draftWorkflow.nodes[i + 1]];
+        draftWorkflow.nodes.forEach((n, idx) => { n.stepOrder = idx + 1; });
+        renderWorkflowConfigPage();
+      } else if (act === "wf-reset-draft") {
+        draftWorkflow = null;
+        clearAlert();
+        renderWorkflowConfigPage();
+      } else if (act === "wf-save") {
+        if (draftWorkflow.nodes.length === 0) {
+          showAlert("error", "至少需要保留 1 个审批节点。");
+          return;
+        }
+        for (const n of draftWorkflow.nodes) {
+          if (!n.name.trim()) {
+            showAlert("error", "存在未填写名称的审批节点。");
+            return;
+          }
+          const role = getRole(n.approverRoleId);
+          if (!role || role.memberCount === 0) {
+            showAlert("error", `保存被拦截：节点「${n.name}」所选角色「${role?.name || "未知"}」当前有 0 名在职成员，请先在角色管理中分配成员或更换角色。`);
+            return;
+          }
+        }
+        draftWorkflow.version = state.workflowDefinition.version + 1;
+        state.workflowDefinition = JSON.parse(JSON.stringify(draftWorkflow));
+        draftWorkflow = null;
+        const inFlight = state.instances.filter((i) => i.status === "pending").length;
+        showAlert("success", `审批流配置已发布为 v${state.workflowDefinition.version}（新提交单据立即生效；当前 ${inFlight} 条在途申请继续按旧版本走完）。`);
+        renderAll();
+      }
+    });
+
+    document.body.addEventListener("input", (e) => {
+      if (e.target.id === "prodKeyword") {
+        const pos = e.target.selectionStart ?? e.target.value.length;
+        state.productFilters.keyword = e.target.value;
+        renderProductsPage();
+        const input = document.getElementById("prodKeyword");
+        if (input) { input.focus(); input.setSelectionRange(pos, pos); }
+      } else if (e.target.id === "revKeyword") {
+        const pos = e.target.selectionStart ?? e.target.value.length;
+        state.reviewFilters.keyword = e.target.value;
+        renderReviewsPage();
+        const input = document.getElementById("revKeyword");
+        if (input) { input.focus(); input.setSelectionRange(pos, pos); }
+      } else if (e.target.classList.contains("wf-node-name")) {
+        draftWorkflow.nodes[Number(e.target.dataset.idx)].name = e.target.value;
+        const preview = document.getElementById("wfFlowPreview");
+        if (preview) preview.innerHTML = buildFlowPreviewHtml();
+      }
+    });
+
+    document.body.addEventListener("change", (e) => {
+      const el = e.target;
+      if (el.id === "prodPartyFilter") { state.productFilters.partyId = el.value; renderProductsPage(); }
+      else if (el.id === "prodBatchFilter") { state.productFilters.batchId = el.value; renderProductsPage(); }
+      else if (el.id === "revPartyFilter") { state.reviewFilters.partyId = el.value; renderReviewsPage(); }
+      else if (el.id === "revBatchFilter") { state.reviewFilters.batchId = el.value; renderReviewsPage(); }
+      else if (el.id === "prodCheckAll") {
+        const boxes = [...document.querySelectorAll(".prod-check:not(:disabled)")];
+        state.productSelectedIds = el.checked ? boxes.map((b) => b.dataset.id) : [];
+        renderProductsPage();
+      } else if (el.classList.contains("prod-check")) {
+        const id = el.dataset.id;
+        if (el.checked && !state.productSelectedIds.includes(id)) state.productSelectedIds.push(id);
+        if (!el.checked) state.productSelectedIds = state.productSelectedIds.filter((x) => x !== id);
+        renderProductsPage();
+      } else if (el.id === "revCheckAll") {
+        const boxes = [...document.querySelectorAll(".rev-check:not(:disabled)")];
+        state.reviewSelectedTaskIds = el.checked ? boxes.map((b) => b.dataset.id) : [];
+        renderReviewsPage();
+      } else if (el.classList.contains("rev-check")) {
+        const id = el.dataset.id;
+        if (el.checked && !state.reviewSelectedTaskIds.includes(id)) state.reviewSelectedTaskIds.push(id);
+        if (!el.checked) state.reviewSelectedTaskIds = state.reviewSelectedTaskIds.filter((x) => x !== id);
+        renderReviewsPage();
+      } else if (el.classList.contains("wf-node-role")) {
+        draftWorkflow.nodes[Number(el.dataset.idx)].approverRoleId = el.value;
+        renderWorkflowConfigPage();
+      } else if (el.id === "wfEnabledToggle") {
+        draftWorkflow.enabled = el.checked;
+      } else if (el.id === "wfSelfToggle") {
+        draftWorkflow.allowSelfApproval = el.checked;
+      }
+    });
+
+    // 首次渲染
+    renderAll();
+  </script>
+</body>
+</html>
