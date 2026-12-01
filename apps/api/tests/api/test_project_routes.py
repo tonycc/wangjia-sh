@@ -812,6 +812,104 @@ def test_design_supplier_employees_only_see_and_sync_assigned_projects(client: T
         app.dependency_overrides[require_subject] = lambda: _make_subject()
 
 
+def test_custom_role_account_linked_to_design_supplier_is_scoped_by_link(
+    client: TestClient,
+):
+    """只配自定义角色、未配 design-supplier 预设角色的设计师账号，也按账号关联限制范围。"""
+    from app.domains.brand_party.models import BrandPartyAccount
+    from app.domains.identity.models import IdentityUser
+
+    with client.session_factory() as session:
+        session.add_all(
+            [
+                BrandParty(
+                    id="design-x",
+                    tenant_id=TENANT_ID,
+                    name="丙设计院",
+                    supplier_category="design",
+                    status="active",
+                ),
+                IdentityUser(
+                    id="designer-x",
+                    email="designer-x@example.com",
+                    display_name="丙设计师",
+                    password_hash="x",
+                    status="active",
+                ),
+                BrandPartyAccount(
+                    id="bpa-x",
+                    tenant_id=TENANT_ID,
+                    brand_party_id="design-x",
+                    identity_user_id="designer-x",
+                    status="active",
+                ),
+            ]
+        )
+        session.commit()
+
+    assigned = client.post(
+        "/api/v1/supply/projects",
+        json={"code": "XM-CR-A", "name": "丙项目", "design_supplier_id": "design-x"},
+    ).json()
+    client.post("/api/v1/supply/projects", json={"code": "XM-CR-B", "name": "其他项目"})
+
+    def designer(roles: list[str], *, client_id: str = "supply-web") -> CurrentSubject:
+        return CurrentSubject(
+            identity_user_id="designer-x",
+            tenant_id=TENANT_ID,
+            membership_id="mem-designer-x",
+            session_id="sess-designer-x",
+            client_id=client_id,
+            client_type="web" if client_id == "supply-web" else "desktop",
+            subject_scope="tenant",
+            roles=roles,
+            permissions=[
+                "project:read",
+                "quantity:read",
+                "quantity:sync:read",
+                "quantity:ingest",
+            ],
+            permission_version=1,
+            session_expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+
+    def listed_codes(roles: list[str]) -> list[str]:
+        app.dependency_overrides[require_subject] = lambda: designer(roles)
+        response = client.get("/api/v1/supply/projects")
+        assert response.status_code == 200
+        return sorted(item["code"] for item in response.json())
+
+    def sync(roles: list[str], code: str, key: str) -> int:
+        app.dependency_overrides[require_subject] = lambda: designer(roles, client_id="su-plugin")
+        return client.post(
+            "/api/v1/su/quantities", json=_su_payload(code, "项目", key)
+        ).status_code
+
+    try:
+        assert listed_codes(["role-sjs"]) == [assigned["code"]]
+        assert sync(["role-sjs"], "XM-CR-A", "idem-cr-a") == 200
+        assert sync(["role-sjs"], "XM-CR-B", "idem-cr-b") == 403
+
+        # 管理员角色仍不受限，即使账号挂在设计供应商下
+        assert listed_codes(["role-sjs", "tenant-admin"]) == ["XM-CR-A", "XM-CR-B"]
+
+        # 账号停用：不能因为取不到有效供应商就退回到不受限
+        with client.session_factory() as session:
+            session.get(BrandPartyAccount, "bpa-x").status = "disabled"
+            session.commit()
+        assert listed_codes(["role-sjs"]) == []
+        assert sync(["role-sjs"], "XM-CR-B", "idem-cr-b-2") == 403
+
+        # 供应商停用：同上
+        with client.session_factory() as session:
+            session.get(BrandPartyAccount, "bpa-x").status = "active"
+            session.get(BrandParty, "design-x").status = "disabled"
+            session.commit()
+        assert listed_codes(["role-sjs"]) == []
+    finally:
+        app.dependency_overrides[require_subject] = lambda: _make_subject()
+
+
 def test_project_exposes_all_active_platform_products_and_su_accepts_platform_product_id(
     client: TestClient,
 ):
