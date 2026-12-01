@@ -29,7 +29,6 @@ const canWrite = computed(() => identity.hasAnyPermission(
 const ownsCatalog = computed(
   () => identity.hasPermission("material:own:write") && !identity.hasPermission("material:write"),
 );
-const MAX_CARD_TAGS = 2;
 const previewVisible = ref(false);
 const previewImageUrls = ref<string[]>([]);
 const store = useMaterialStore();
@@ -644,7 +643,7 @@ function toggleProductSelection(product: ProductItem, checked: boolean) {
     : productSelection.value.filter((item) => item.id !== product.id);
 }
 
-// 图片视图卡片的一行摘要：品牌 · 型号 · 规格，空值跳过
+// 图片视图卡片的属性摘要：品牌 · 型号 · 规格，最多展示两行，空值跳过
 function productCardMeta(product: ProductItem) {
   const brand = product.brand_id ? brandById.value.get(product.brand_id)?.name : "";
   const spec = getProductSpec(product);
@@ -925,14 +924,7 @@ onMounted(async () => {
             </div>
             <div class="product-card-body">
               <div class="product-card-name" :title="product.name">{{ product.name }}</div>
-              <div class="product-code">{{ product.code }}</div>
               <div class="product-card-meta" :title="productCardMeta(product)">{{ productCardMeta(product) }}</div>
-              <div v-if="product.tags.length > 0" class="product-card-tags" :title="product.tags.map((tag) => tag.name).join('、')">
-                <span v-for="tag in product.tags.slice(0, MAX_CARD_TAGS)" :key="tag.id" class="product-tag">{{ tag.name }}</span>
-                <span v-if="product.tags.length > MAX_CARD_TAGS" class="product-tag product-tag-overflow">
-                  +{{ product.tags.length - MAX_CARD_TAGS }}
-                </span>
-              </div>
               <div class="product-card-footer">
                 <span
                   class="product-card-price"
@@ -1836,44 +1828,14 @@ onMounted(async () => {
 }
 
 .product-card-meta {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.product-code {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-family: 'SF Mono', 'Menlo', monospace;
-  font-size: var(--font-size-badge);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.product-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.product-tag {
-  max-width: 100%;
-  overflow: hidden;
-  padding: 0 6px;
-  border-radius: var(--radius-tag);
-  background: var(--color-primary-light);
-  color: var(--color-primary);
-  font-size: var(--font-size-badge);
-  line-height: 18px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.product-tag-overflow {
-  background: var(--color-bg-subtle);
-  color: var(--color-text-secondary);
+  line-height: 1.45;
+  word-break: break-word;
 }
 
 .product-card-footer {

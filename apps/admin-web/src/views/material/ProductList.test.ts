@@ -216,11 +216,13 @@ describe("ProductList", () => {
     expect(wrapper.find(".data-table").exists()).toBe(false);
     const card = wrapper.get(".product-card");
     expect(card.text()).toContain("进口双门冰箱");
-    expect(card.text()).toContain("fridge-001");
+    expect(card.find(".product-code").exists()).toBe(false);
+    expect(card.text()).not.toContain("fridge-001");
     expect(card.get(".product-card-meta").text()).toBe("示例品牌 · 600mm");
     expect(card.text()).not.toContain("厨卫电器");
     expect(card.get(".product-card-price").text()).toBe("¥128.00");
-    expect(card.text()).toContain("进口");
+    expect(card.find(".product-card-tags").exists()).toBe(false);
+    expect(card.find(".product-tag").exists()).toBe(false);
     expect(card.find(".product-card-status").exists()).toBe(false);
     expect(card.find('[aria-label="默认产品图片"]').exists()).toBe(true);
     expect(wrapper.find(".product-pagination").exists()).toBe(true);
@@ -253,12 +255,13 @@ describe("ProductList", () => {
     expect(batchButton!.attributes("disabled")).toBeDefined();
   });
 
-  it("renders uncategorized badge, empty price style, tag overflow, image preview, and keyboard navigation in grid view", async () => {
+  it("renders uncategorized badge, empty price style, hides code/tags, supports image preview and keyboard navigation in grid view", async () => {
     listProducts.mockResolvedValue({
       products: [{
         id: "product-rich",
         code: "rich-001",
         name: "极简岩板餐桌",
+        model: "YT-1600",
         category_id: null,
         brand_id: "brand",
         image_url: "https://images.example.com/table.webp",
@@ -302,13 +305,13 @@ describe("ProductList", () => {
     const card = wrapper.get(".product-card");
     expect(card.get(".product-card-uncategorized").text()).toBe("未分类");
     expect(card.get(".product-card-status").text()).toBe("已停用");
-    expect(card.get(".product-card-meta").text()).toBe("示例品牌 · 1600×900mm");
+    expect(card.get(".product-card-meta").text()).toBe("示例品牌 · YT-1600 · 1600×900mm");
     expect(card.get(".product-card-price").classes()).toContain("is-empty");
     expect(card.get(".product-card-price").text()).toBe("暂无价格");
-
-    const tags = card.findAll(".product-tag");
-    expect(tags.map((tag) => tag.text())).toEqual(["进口", "环保", "+1"]);
-    expect(card.get(".product-tag-overflow").text()).toBe("+1");
+    expect(card.find(".product-code").exists()).toBe(false);
+    expect(card.text()).not.toContain("rich-001");
+    expect(card.find(".product-card-tags").exists()).toBe(false);
+    expect(card.text()).not.toContain("环保");
 
     // 勾选后工具条显示已选数与总数
     await card.get(".product-card-check input").setValue(true);
