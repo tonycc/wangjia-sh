@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -160,6 +160,10 @@ class ProductCreate(BaseModel):
         decimal_places=2,
         description="首个 SKU 的初始价格，按人民币写入系统生成的初始价目表",
     )
+    valid_until: date | None = Field(
+        default=None,
+        description="产品有效期（含当日），过了该日期即为过期产品",
+    )
     tag_ids: list[str] = Field(default_factory=list)
     initial_sku: InitialSkuCreate
 
@@ -174,6 +178,7 @@ class ProductUpdate(BaseModel):
     is_delivery_standard: bool | None = None
     is_centralized: bool | None = None
     remark: str | None = Field(default=None, max_length=500)
+    valid_until: date | None = None
     status: ProductStatus | None = None
     tag_ids: list[str] | None = None
 
@@ -211,6 +216,14 @@ class ProductResponse(BaseModel):
         default=None,
         description="产品下 SKU 规格去重摘要，多规格以中文分号分隔",
     )
+    valid_until: date | None = Field(
+        default=None,
+        description="产品有效期（含当日），过了该日期即为过期产品",
+    )
+    is_expired: bool = Field(
+        default=False,
+        description="产品是否已过有效期",
+    )
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -229,6 +242,8 @@ class ProductImportRow(BaseModel):
     usage: str | None = None
     brand_name: str | None = None
     spec: str | None = None
+    price: str | None = None
+    valid_until: str | None = None
     is_delivery_standard: bool | None = None
     is_centralized: bool | None = None
     remark: str | None = None
@@ -263,6 +278,8 @@ class ProductImportItem(BaseModel):
     sku_name: str | None = None
     spec: str | None = None
     unit: str = "piece"
+    price: str | None = None
+    valid_until: str | None = None
     usage: str | None = None
     remark: str | None = None
     is_delivery_standard: bool | None = None
@@ -423,6 +440,8 @@ class DetailProductInfo(BaseModel):
     code: str
     name: str
     status: str
+    valid_until: date | None = None
+    is_expired: bool = False
 
 
 class DetailBrandInfo(BaseModel):

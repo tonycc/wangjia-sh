@@ -9,11 +9,15 @@
 
 import re
 import zipfile
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from pathlib import PurePosixPath
 
 import openpyxl
 import xlrd
+
+from app.domains.material.validity import current_business_date
 
 # 交付清单常嵌入样板图片,原始文件可能达到数十 MB
 MAX_IMPORT_FILE_BYTES = 80 * 1024 * 1024
@@ -42,6 +46,10 @@ class ImportParseError(Exception):
 def _cell_text(value) -> str:
     if value is None:
         return ""
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
     if isinstance(value, float):
         if value.is_integer():
             return str(int(value))
@@ -75,6 +83,15 @@ def _detect_format(file_name: str, content: bytes) -> str:
     raise ImportParseError("仅支持 .zip / .xlsx / .xls 格式的文件")
 
 
+def _xls_cell_text(workbook: xlrd.Book, cell: xlrd.sheet.Cell) -> str:
+    if cell.ctype == xlrd.XL_CELL_DATE:
+        try:
+            return xlrd.xldate_as_datetime(cell.value, workbook.datemode).date().isoformat()
+        except Exception:
+            return _cell_text(cell.value)
+    return _cell_text(cell.value)
+
+
 def _iter_xls_sheets(content: bytes) -> list[tuple[str, list[list[str]]]]:
     try:
         workbook = xlrd.open_workbook(file_contents=content, on_demand=True)
@@ -84,7 +101,10 @@ def _iter_xls_sheets(content: bytes) -> list[tuple[str, list[list[str]]]]:
     for sheet_name in workbook.sheet_names():
         sheet = workbook.sheet_by_name(sheet_name)
         rows = [
-            [_cell_text(sheet.cell_value(row_idx, col_idx)) for col_idx in range(sheet.ncols)]
+            [
+                _xls_cell_text(workbook, sheet.cell(row_idx, col_idx))
+                for col_idx in range(sheet.ncols)
+            ]
             for row_idx in range(sheet.nrows)
         ]
         sheets.append((sheet_name, rows))
@@ -282,6 +302,16 @@ def _locate_header(
                 exact=("产品图片", "图片", "图片文件名", "图片文件", "主图", "产品主图"),
                 contains=("图片",),
             )
+            price_index = _find_column(
+                row,
+                exact=("价格", "价格（元）", "价格(元)", "单价", "单价（元）", "单价(元)"),
+                contains=("价格", "单价"),
+            )
+            valid_until_index = _find_column(
+                row,
+                exact=("有效期", "有效期至", "有效日期", "截止日期", "过期日期"),
+                contains=("有效期",),
+            )
             columns = {
                 "code": code_index,
                 "name": name_index,
@@ -291,6 +321,8 @@ def _locate_header(
                     row, exact=("品牌/供应商", "品牌", "供应商"), contains=("品牌",)
                 ),
                 "spec": spec_index,
+                "price": price_index,
+                "valid_until": valid_until_index,
                 "image": image_index,
                 "delivery": _find_column(row, exact=("是否交付标准",)),
                 "centralized": _find_column(row, exact=("是否集采",)),
@@ -328,7 +360,53 @@ def _clean_brand(text: str) -> str | None:
     return normalized or None
 
 
-def parse_product_import(file_name: str, content: bytes) -> dict:
+_PRICE_PATTERN = re.compile(r"^\d+(\.\d{1,2})?$")
+_DATE_SEP_PATTERN = re.compile(r"^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[\sT].*)?$")
+_DATE_COMPACT_PATTERN = re.compile(r"^(\d{4})(\d{2})(\d{2})$")
+_MAX_PRICE = Decimal("9999999999.99")
+
+
+def parse_price_text(raw: str | None) -> tuple[Decimal | None, str | None]:
+    """解析导入价格文本，返回 (Decimal | None, error_message | None)。"""
+    text = _blank_token((raw or "").strip())
+    if not text:
+        return None, None
+    cleaned = re.sub(r"[¥￥,\s元]", "", text)
+    if not cleaned:
+        return None, None
+    if not _PRICE_PATTERN.match(cleaned):
+        return None, "价格必须是大于等于 0 的数字，最多保留两位小数"
+    try:
+        value = Decimal(cleaned)
+    except InvalidOperation:
+        return None, "价格格式无效"
+    if value < 0 or value > _MAX_PRICE:
+        return None, "价格超出有效范围"
+    return value.quantize(Decimal("0.01")), None
+
+
+def parse_valid_until_text(raw: str | None) -> tuple[date | None, str | None]:
+    """解析导入有效期文本，返回 (date | None, error_message | None)。"""
+    text = _blank_token((raw or "").strip())
+    if not text:
+        return None, None
+    match = _DATE_SEP_PATTERN.match(text) or _DATE_COMPACT_PATTERN.match(text)
+    if not match:
+        return None, "有效期格式无效，请使用 YYYY-MM-DD"
+    year, month, day = (int(part) for part in match.groups())
+    try:
+        parsed = date(year, month, day)
+    except ValueError:
+        return None, "有效期不是合法日期"
+    return parsed, None
+
+
+def parse_product_import(
+    file_name: str,
+    content: bytes,
+    *,
+    require_price_and_validity: bool = False,
+) -> dict:
     """解析上传的清单文件或 ZIP 压缩包,返回 preview schema 可直接使用的 dict。"""
     if not content:
         raise ImportParseError("文件内容为空")
@@ -351,6 +429,7 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
         )
     sheet_name, rows, header_index, columns = _locate_header(sheets)
 
+    today = current_business_date()
     items: list[dict] = []
     skipped: list[dict] = []
     section: str | None = None
@@ -365,11 +444,15 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
         usage = _blank_token(_cell(row, columns["usage"]))
         brand = _cell(row, columns["brand"])
         spec = _blank_token(_cell(row, columns["spec"]))
+        price_raw = _blank_token(_cell(row, columns.get("price")))
+        valid_until_raw = _blank_token(_cell(row, columns.get("valid_until")))
         specified_image = _blank_token(_cell(row, columns.get("image")))
         remark = _blank_token(_cell(row, columns["remark"]))
 
         # 分组行:编号列有文本、其余物料字段为空
-        if code and not any([name, model, usage, brand, spec, specified_image, remark]):
+        if code and not any(
+            [name, model, usage, brand, spec, price_raw, valid_until_raw, specified_image, remark]
+        ):
             if _match_section(code):
                 section = code
             else:
@@ -380,9 +463,24 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
             skipped.append({"row_no": row_no, "reason": "非物料行（缺少编号和名称）"})
             continue
 
-        error = None
+        row_errors: list[str] = []
         if not name:
-            error = "缺少名称"
+            row_errors.append("缺少名称")
+
+        parsed_price, price_err = parse_price_text(price_raw)
+        if price_err:
+            row_errors.append(price_err)
+        elif require_price_and_validity and parsed_price is None:
+            row_errors.append("缺少价格")
+
+        parsed_valid_until, validity_err = parse_valid_until_text(valid_until_raw)
+        if validity_err:
+            row_errors.append(validity_err)
+        elif parsed_valid_until is None:
+            if require_price_and_validity:
+                row_errors.append("缺少有效期")
+        elif parsed_valid_until < today:
+            row_errors.append("有效期不能早于今天")
 
         matched = _match_image(specified_image, code, name, images_map)
         image_filename = matched[0] if matched else (specified_image or None)
@@ -398,11 +496,21 @@ def parse_product_import(file_name: str, content: bytes) -> dict:
                 "usage": usage or None,
                 "brand_name": _clean_brand(brand),
                 "spec": spec or None,
+                "price": (
+                    f"{parsed_price:.2f}"
+                    if parsed_price is not None
+                    else (price_raw or None)
+                ),
+                "valid_until": (
+                    parsed_valid_until.isoformat()
+                    if parsed_valid_until is not None
+                    else (valid_until_raw or None)
+                ),
                 "image_filename": image_filename,
                 "is_delivery_standard": _parse_flag(_cell(row, columns["delivery"])),
                 "is_centralized": _parse_flag(_cell(row, columns["centralized"])),
                 "remark": remark or None,
-                "error": error,
+                "error": "；".join(row_errors) if row_errors else None,
                 "_raw_image_bytes": raw_image_bytes,
             }
         )
@@ -430,6 +538,8 @@ def generate_product_import_template() -> bytes:
         "型号",
         "规格",
         "品牌/供应商",
+        "价格（元）",
+        "有效期",
         "使用部位",
         "产品图片",
         "是否交付标准",
@@ -439,6 +549,7 @@ def generate_product_import_template() -> bytes:
     ws.append(headers)
 
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.worksheet.datavalidation import DataValidation
 
     header_fill = PatternFill(start_color="F2F4F7", end_color="F2F4F7", fill_type="solid")
     header_font = Font(name="Microsoft YaHei", size=11, bold=True, color="1F2937")
@@ -460,14 +571,17 @@ def generate_product_import_template() -> bytes:
         cell.border = thin_border
     ws.row_dimensions[1].height = 26
 
+    sample_valid_until = current_business_date() + timedelta(days=365)
     sample_rows = [
-        ["石材（ST）", "", "", "", "", "", "", "", "", ""],
+        ["石材（ST）", "", "", "", "", "", "", "", "", "", "", ""],
         [
             "ST.01",
             "雅士白大理石",
             "YSB-800",
             "800x800mm",
             "保利石业",
+            380.00,
+            sample_valid_until,
             "客厅地面",
             "images/ST01.png",
             "是",
@@ -480,19 +594,23 @@ def generate_product_import_template() -> bytes:
             "JSB-100",
             "100x800mm",
             "保利石业",
+            85.00,
+            sample_valid_until,
             "客餐厅踢脚线",
             "images/ST02.png",
             "是",
             "否",
             "",
         ],
-        ["洁具五金（JJ）", "", "", "", "", "", "", "", "", ""],
+        ["洁具五金（JJ）", "", "", "", "", "", "", "", "", "", "", ""],
         [
             "JJ.01",
             "连体坐便器",
             "CW886B",
             "坑距305mm",
             "科勒",
+            1299.00,
+            sample_valid_until,
             "主卫/次卫",
             "",
             "是",
@@ -505,6 +623,8 @@ def generate_product_import_template() -> bytes:
             "71120000",
             "出水嘴100mm",
             "汉斯格雅",
+            680.00,
+            sample_valid_until,
             "主卫台盆",
             "",
             "是",
@@ -514,7 +634,7 @@ def generate_product_import_template() -> bytes:
     ]
 
     for row_idx, row_data in enumerate(sample_rows, start=2):
-        is_section = bool(_SECTION_PATTERN.match(row_data[0])) and not any(row_data[1:])
+        is_section = bool(_SECTION_PATTERN.match(str(row_data[0]))) and not any(row_data[1:])
         ws.append(row_data)
         ws.row_dimensions[row_idx].height = 22
         for col_idx in range(1, len(headers) + 1):
@@ -526,10 +646,50 @@ def generate_product_import_template() -> bytes:
                 cell.alignment = Alignment(horizontal="left", vertical="center")
             else:
                 cell.font = data_font
-                if col_idx in (1, 8, 9):
+                if col_idx == 6:
+                    cell.number_format = "0.00"
+                    cell.alignment = Alignment(horizontal="right", vertical="center")
+                elif col_idx == 7:
+                    cell.number_format = "yyyy-mm-dd"
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+                elif col_idx in (1, 10, 11):
                     cell.alignment = Alignment(horizontal="center", vertical="center")
                 else:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
+
+    # 预设后续填报行的数字/日期格式与数据校验，便于 Excel / WPS 规范录入
+    price_validation = DataValidation(
+        type="decimal",
+        operator="greaterThanOrEqual",
+        formula1="0",
+        allow_blank=True,
+    )
+    price_validation.promptTitle = "价格（元）"
+    price_validation.prompt = "请输入大于等于 0 的价格（最多保留两位小数），供应商上传必填"
+    price_validation.errorTitle = "价格格式错误"
+    price_validation.error = "价格必须是大于等于 0 的数字"
+    ws.add_data_validation(price_validation)
+    price_validation.add("F2:F1000")
+
+    date_validation = DataValidation(
+        type="date",
+        operator="between",
+        formula1="2000-01-01",
+        formula2="2099-12-31",
+        allow_blank=True,
+    )
+    date_validation.promptTitle = "有效期（选择或输入日期）"
+    date_validation.prompt = (
+        "请选择或输入有效日期（YYYY-MM-DD），供应商上传必填；过期后产品不可使用"
+    )
+    date_validation.errorTitle = "有效期格式错误"
+    date_validation.error = "请输入有效日期，格式为 YYYY-MM-DD"
+    ws.add_data_validation(date_validation)
+    date_validation.add("G2:G1000")
+
+    for row_idx in range(len(sample_rows) + 2, 202):
+        ws.cell(row=row_idx, column=6).number_format = "0.00"
+        ws.cell(row=row_idx, column=7).number_format = "yyyy-mm-dd"
 
     col_widths = {
         "A": 16,  # 编号
@@ -537,11 +697,13 @@ def generate_product_import_template() -> bytes:
         "C": 18,  # 型号
         "D": 22,  # 规格
         "E": 18,  # 品牌/供应商
-        "F": 18,  # 使用部位
-        "G": 20,  # 产品图片
-        "H": 15,  # 是否交付标准
-        "I": 12,  # 是否集采
-        "J": 24,  # 备注
+        "F": 14,  # 价格（元）
+        "G": 16,  # 有效期
+        "H": 18,  # 使用部位
+        "I": 20,  # 产品图片
+        "J": 15,  # 是否交付标准
+        "K": 12,  # 是否集采
+        "L": 24,  # 备注
     }
     for col_letter, width in col_widths.items():
         ws.column_dimensions[col_letter].width = width
@@ -577,13 +739,16 @@ def generate_product_import_template_zip() -> bytes:
     readme_text = (
         "产品导入压缩包使用说明：\r\n\r\n"
         "1. 物料清单.xlsx 为基础信息表，请勿修改表头名称；\r\n"
-        "2. images/ 目录用于存放产品主图，支持 .png / .jpg / .jpeg / .webp 格式；\r\n"
-        "3. 图片关联规则（满足其一即可）：\r\n"
+        "2. 供应商上传产品时必须填写「价格（元）」和「有效期」"
+        "（YYYY-MM-DD，亦可在上传预览中通过日期选择器调整）；\r\n"
+        "   超过有效期日期的产品将自动变为过期产品，不能再被项目或选品使用；\r\n"
+        "3. images/ 目录用于存放产品主图，支持 .png / .jpg / .jpeg / .webp 格式；\r\n"
+        "4. 图片关联规则（满足其一即可）：\r\n"
         "   - 在 Excel「产品图片」列填写图片相对路径或文件名"
         "（如 images/ST01.png 或 ST01.png）；\r\n"
         "   - 直接将图片命名为物料编号（如 ST.01.png）；\r\n"
         "   - 将图片命名为产品名称（如 雅士白大理石.png）；\r\n"
-        "4. 将编辑好的物料清单和 images 文件夹打包为 .zip 压缩包上传即可。\r\n"
+        "5. 将编辑好的物料清单和 images 文件夹打包为 .zip 压缩包上传即可。\r\n"
     )
 
     zip_buf = BytesIO()

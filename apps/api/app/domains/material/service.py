@@ -16,12 +16,15 @@ from app.domains.material.errors import (
     CategoryHierarchyError,
     CategoryNotFoundError,
     CodeExistsError,
+    InvalidValidityError,
     MaterialInUseError,
+    PriceRequiredError,
     ProductImportRowError,
     ProductNotFoundError,
     SkuNotFoundError,
     TagGroupNotFoundError,
     TagNotFoundError,
+    ValidityRequiredError,
 )
 from app.domains.material.image_normalization import guess_image_mime, normalize_product_image
 from app.domains.material.image_storage import ProductImageStorage
@@ -36,6 +39,7 @@ from app.domains.material.models import (
     MaterialTag,
     MaterialTagGroup,
 )
+from app.domains.material.product_import import parse_price_text, parse_valid_until_text
 from app.domains.material.schemas import (
     BrandCreate,
     BrandResponse,
@@ -74,6 +78,11 @@ from app.domains.material.schemas import (
     TagGroupUpdate,
     TagResponse,
     TagUpdate,
+)
+from app.domains.material.validity import (
+    current_business_date,
+    is_product_expired,
+    product_not_expired_clause,
 )
 from app.domains.outbox.service import OutboxService
 
@@ -637,7 +646,13 @@ class MaterialService:
         if brand_id is not None:
             stmt = stmt.where(MaterialProduct.brand_id == brand_id)
         if status is not None:
-            stmt = stmt.where(MaterialProduct.status == status)
+            if status == "expired":
+                stmt = stmt.where(
+                    MaterialProduct.valid_until.is_not(None),
+                    MaterialProduct.valid_until < current_business_date(),
+                )
+            else:
+                stmt = stmt.where(MaterialProduct.status == status)
         if keyword:
             pattern = f"%{keyword}%"
             stmt = stmt.where(
@@ -685,8 +700,15 @@ class MaterialService:
     ) -> MaterialProduct:
         """插入产品 + 初始 SKU 记录,返回 ORM 对象。"""
         cat = self._require_second_level_category(data.category_id, tenant_id)
-        if self.owner_party_id and data.brand_id is None:
-            raise BrandRequiredError()
+        if self.owner_party_id:
+            if data.brand_id is None:
+                raise BrandRequiredError()
+            if data.price is None:
+                raise PriceRequiredError()
+            if data.valid_until is None:
+                raise ValidityRequiredError()
+        if data.valid_until is not None and data.valid_until < current_business_date():
+            raise InvalidValidityError()
         brand = (
             self._get_brand_or_raise(data.brand_id, tenant_id)
             if data.brand_id is not None
@@ -711,6 +733,7 @@ class MaterialService:
             is_delivery_standard=data.is_delivery_standard,
             is_centralized=data.is_centralized,
             remark=data.remark,
+            valid_until=data.valid_until,
             status="active",
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
@@ -738,6 +761,7 @@ class MaterialService:
                 product_name=data.name,
                 sku_id=initial_sku.id,
                 unit_price=data.price,
+                effective_to=data.valid_until,
                 subject=subject,
             )
         self._audit.record_event(
@@ -852,9 +876,21 @@ class MaterialService:
         remark = (item.remark or "").strip() or None
         if remark is not None and len(remark) > 500:
             raise ProductImportRowError("备注超过 500 字符")
+        parsed_price, price_error = parse_price_text(item.price)
+        if price_error:
+            raise ProductImportRowError(price_error)
+        parsed_valid_until, validity_error = parse_valid_until_text(item.valid_until)
+        if validity_error:
+            raise ProductImportRowError(validity_error)
+        if parsed_valid_until is not None and parsed_valid_until < current_business_date():
+            raise ProductImportRowError("有效期不能早于今天")
         owner_party_id = self.owner_party_id
         if owner_party_id and not brand_name:
             raise ProductImportRowError("缺少品牌")
+        if owner_party_id and parsed_price is None:
+            raise ProductImportRowError("缺少价格")
+        if owner_party_id and parsed_valid_until is None:
+            raise ProductImportRowError("缺少有效期")
         brand_id = None
         if brand_name:
             brand_key = brand_name.lower()
@@ -897,13 +933,14 @@ class MaterialService:
             is_delivery_standard=item.is_delivery_standard,
             is_centralized=item.is_centralized,
             remark=remark,
+            valid_until=parsed_valid_until,
             status="active",
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
         )
         self.db_session.add(product)
         self.db_session.flush()
-        self._insert_sku(
+        sku = self._insert_sku(
             tenant_id,
             SkuCreate(
                 name=sku_name,
@@ -913,6 +950,15 @@ class MaterialService:
             ),
             subject,
         )
+        if parsed_price is not None:
+            self._create_initial_price_list(
+                tenant_id=tenant_id,
+                product_name=name,
+                sku_id=sku.id,
+                unit_price=parsed_price,
+                effective_to=parsed_valid_until,
+                subject=subject,
+            )
         if item.temp_image_key:
             try:
                 final_key = self._product_images.commit_temp_image(
@@ -945,6 +991,7 @@ class MaterialService:
         product_name: str,
         sku_id: str,
         unit_price: Decimal,
+        effective_to: date | None = None,
         subject,
     ) -> None:
         price_list = MaterialPriceList(
@@ -958,7 +1005,8 @@ class MaterialService:
                 uppercase=True,
             ),
             name=f"{product_name[:116]}初始价格",
-            effective_from=date.today(),
+            effective_from=current_business_date(),
+            effective_to=effective_to,
             status="published",
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
@@ -990,6 +1038,40 @@ class MaterialService:
             ),
         )
 
+    def _sync_initial_price_list_validity(
+        self,
+        tenant_id: str,
+        product_id: str,
+        valid_until: date | None,
+        actor_id: str | None,
+    ) -> None:
+        """产品有效期调整时，同步更新该产品自动生成的初始价目表截止日期。"""
+        price_lists = self.db_session.scalars(
+            select(MaterialPriceList)
+            .join(
+                MaterialPriceListItem,
+                MaterialPriceListItem.price_list_id == MaterialPriceList.id,
+            )
+            .join(MaterialSku, MaterialPriceListItem.sku_id == MaterialSku.id)
+            .where(
+                MaterialSku.product_id == product_id,
+                MaterialSku.tenant_id == tenant_id,
+                MaterialSku.deleted_at.is_(None),
+                MaterialPriceListItem.tenant_id == tenant_id,
+                MaterialPriceListItem.deleted_at.is_(None),
+                MaterialPriceList.tenant_id == tenant_id,
+                MaterialPriceList.deleted_at.is_(None),
+                MaterialPriceList.name.like("%初始价格"),
+            )
+            .distinct()
+        ).all()
+        for price_list in price_lists:
+            price_list.effective_to = valid_until
+            if actor_id:
+                price_list.updated_by = actor_id
+        if price_lists:
+            self.db_session.flush()
+
     def update_product(
         self, tenant_id: str, product_id: str, data: ProductUpdate, subject
     ) -> ProductResponse:
@@ -1009,10 +1091,26 @@ class MaterialService:
             self._validate_tag_ids(tenant_id, tag_ids)
         if "model" in changes:
             changes["model"] = (changes["model"] or "").strip() or None
+        validity_changed = False
+        if "valid_until" in changes:
+            new_valid_until = changes["valid_until"]
+            if self.owner_party_id and new_valid_until is None:
+                raise ValidityRequiredError()
+            if (
+                new_valid_until is not None
+                and new_valid_until != product.valid_until
+                and new_valid_until < current_business_date()
+            ):
+                raise InvalidValidityError()
+            validity_changed = new_valid_until != product.valid_until
         for field, value in changes.items():
             setattr(product, field, value)
         if tag_ids is not None:
             self._set_product_tags(tenant_id, product.id, tag_ids, subject.identity_user_id)
+        if validity_changed:
+            self._sync_initial_price_list_validity(
+                tenant_id, product.id, product.valid_until, subject.identity_user_id
+            )
         product.updated_by = subject.identity_user_id
         product.version += 1
         self.db_session.flush()
@@ -1321,6 +1419,8 @@ class MaterialService:
                 [product.id],
             ).get(product.id),
             specs=resolved_specs,
+            valid_until=product.valid_until,
+            is_expired=is_product_expired(product.valid_until),
             created_at=product.created_at,
             updated_at=product.updated_at,
         )
@@ -1364,7 +1464,7 @@ class MaterialService:
         if not product_ids:
             return {}
 
-        today = date.today()
+        today = current_business_date()
         rows = self.db_session.execute(
             select(
                 MaterialSku.product_id,
@@ -1634,6 +1734,8 @@ class MaterialService:
         status: str | None = None,
         page: int = 1,
         page_size: int = 20,
+        *,
+        exclude_expired: bool = True,
     ) -> MaterialSearchResponse:
         # Base query: join sku -> product -> brand -> category
         stmt = (
@@ -1701,6 +1803,10 @@ class MaterialService:
             stmt = stmt.where(MaterialProduct.brand_id == brand_id)
         if status is not None:
             stmt = stmt.where(MaterialSku.status == status)
+            if status == "active":
+                stmt = stmt.where(MaterialProduct.status == "active")
+        if exclude_expired:
+            stmt = stmt.where(product_not_expired_clause())
         owner_party_id = self.owner_party_id
         if owner_party_id:
             stmt = stmt.where(MaterialBrand.brand_party_id == owner_party_id)
@@ -1809,6 +1915,8 @@ class MaterialService:
                 code=product.code,
                 name=product.name,
                 status=product.status,
+                valid_until=product.valid_until,
+                is_expired=is_product_expired(product.valid_until),
             ),
             brand=(
                 DetailBrandInfo(
@@ -1844,7 +1952,7 @@ class MaterialService:
 
     def get_current_price(self, sku_id: str, tenant_id: str) -> tuple | None:
         """Return current price tuple or None."""
-        today = date.today()
+        today = current_business_date()
         row = self.db_session.execute(
             select(
                 MaterialPriceListItem.unit_price,

@@ -11,6 +11,7 @@ from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
 from app.domains.identity.models import Organization, Tenant
 from app.domains.identity.org_scope import CompanyScope
+from app.domains.material.errors import ProductExpiredError
 from app.domains.material.image_storage import ProductImageStorage
 from app.domains.material.models import (
     MaterialBrand,
@@ -20,6 +21,7 @@ from app.domains.material.models import (
     MaterialSku,
     MaterialTag,
 )
+from app.domains.material.validity import is_product_expired, product_not_expired_clause
 from app.domains.projects.errors import (
     MaterialProductNotFoundError,
     ProjectCodeExistsError,
@@ -442,6 +444,7 @@ class ProjectService:
                 MaterialProduct.tenant_id == tenant_id,
                 MaterialProduct.deleted_at.is_(None),
                 MaterialProduct.status == "active",
+                product_not_expired_clause(),
             )
         )
         normalized_keyword = _clean(keyword).lower()
@@ -495,6 +498,8 @@ class ProjectService:
         product_filter = (
             MaterialProduct.tenant_id == tenant_id,
             MaterialProduct.deleted_at.is_(None),
+            MaterialProduct.status == "active",
+            product_not_expired_clause(),
         )
         ParentCategory = aliased(MaterialCategory)
         category_rows = self.db_session.execute(
@@ -609,6 +614,8 @@ class ProjectService:
             .where(
                 MaterialProduct.tenant_id == tenant_id,
                 MaterialProduct.deleted_at.is_(None),
+                MaterialProduct.status == "active",
+                product_not_expired_clause(),
                 ~assigned_exists,
             )
         )
@@ -679,8 +686,11 @@ class ProjectService:
         ).all()
         products_by_id = {product.id: product for product in products}
         for product_id in product_ids:
-            if product_id not in products_by_id:
+            product = products_by_id.get(product_id)
+            if product is None:
                 raise MaterialProductNotFoundError(product_id)
+            if is_product_expired(product.valid_until):
+                raise ProductExpiredError(product.id, product.name)
 
         assigned_product_ids = set(
             self.db_session.scalars(

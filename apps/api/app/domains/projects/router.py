@@ -11,6 +11,7 @@ from app.domains.identity.dependencies import (
     require_subject,
 )
 from app.domains.identity.org_scope import resolve_company_scope
+from app.domains.material.errors import ProductExpiredError
 from app.domains.projects.errors import (
     MaterialProductNotFoundError,
     ProjectCodeExistsError,
@@ -277,6 +278,11 @@ def add_project_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
         ) from error
+    except ProductExpiredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "PRODUCT_EXPIRED", "message": str(error)},
+        ) from error
     except ProjectProductExistsError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -317,6 +323,11 @@ def batch_add_project_products(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
+        ) from error
+    except ProductExpiredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "PRODUCT_EXPIRED", "message": str(error)},
         ) from error
     except ProjectProductExistsError as error:
         raise HTTPException(

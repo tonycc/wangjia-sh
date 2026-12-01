@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -69,12 +70,14 @@ class MaterialProduct(TenantScopedBase):
     is_delivery_standard: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     is_centralized: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     remark: Mapped[str | None] = mapped_column(Text, nullable=True)
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="active")
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "code", name="uq_products_tenant_code"),
         Index("ix_products_tenant_category", "tenant_id", "category_id"),
         Index("ix_products_tenant_brand", "tenant_id", "brand_id"),
+        Index("ix_products_tenant_valid_until", "tenant_id", "valid_until"),
     )
 
 

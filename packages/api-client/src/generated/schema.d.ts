@@ -4755,6 +4755,13 @@ export interface components {
             name: string;
             /** Status */
             status: string;
+            /** Valid Until */
+            valid_until?: string | null;
+            /**
+             * Is Expired
+             * @default false
+             */
+            is_expired: boolean;
         };
         /** DevLoginRequest */
         DevLoginRequest: {
@@ -5727,6 +5734,11 @@ export interface components {
              * @description 首个 SKU 的初始价格，按人民币写入系统生成的初始价目表
              */
             price?: number | string | null;
+            /**
+             * Valid Until
+             * @description 产品有效期（含当日），过了该日期即为过期产品
+             */
+            valid_until?: string | null;
             /** Tag Ids */
             tag_ids?: string[];
             initial_sku: components["schemas"]["InitialSkuCreate"];
@@ -5756,6 +5768,10 @@ export interface components {
              * @default piece
              */
             unit: string;
+            /** Price */
+            price?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
             /** Usage */
             usage?: string | null;
             /** Remark */
@@ -5817,6 +5833,10 @@ export interface components {
             brand_name?: string | null;
             /** Spec */
             spec?: string | null;
+            /** Price */
+            price?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
             /** Is Delivery Standard */
             is_delivery_standard?: boolean | null;
             /** Is Centralized */
@@ -5893,6 +5913,17 @@ export interface components {
              * @description 产品下 SKU 规格去重摘要，多规格以中文分号分隔
              */
             specs?: string | null;
+            /**
+             * Valid Until
+             * @description 产品有效期（含当日），过了该日期即为过期产品
+             */
+            valid_until?: string | null;
+            /**
+             * Is Expired
+             * @description 产品是否已过有效期
+             * @default false
+             */
+            is_expired: boolean;
             /** Created At */
             created_at?: string | null;
             /** Updated At */
@@ -5916,6 +5947,8 @@ export interface components {
             is_centralized?: boolean | null;
             /** Remark */
             remark?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
             /** Status */
             status?: ("active" | "discontinued") | null;
             /** Tag Ids */

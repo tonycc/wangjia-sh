@@ -12,6 +12,7 @@ from app.domains.brand_party.models import BrandParty
 from app.domains.identity.base import _AuditedBase
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.identity.models import IdentityUser, Role
+from app.domains.material.validity import current_business_date
 from app.main import app
 
 TENANT_ID = "test-tenant"
@@ -329,12 +330,15 @@ def test_brand_party_cannot_write_other_catalog_or_manage_parties(client: TestCl
     client.state_box["subject"] = _subject(user_id=owner_a, permissions=PARTY_PERMISSIONS)
     brand = client.post("/api/v1/supply/materials/brands", json={"name": "九牧"})
     assert brand.status_code == 201, brand.text
+    future_valid_until = (current_business_date() + timedelta(days=90)).isoformat()
     product = client.post(
         "/api/v1/supply/materials/products",
         json={
             "name": "坐便器",
             "category_id": category.json()["id"],
             "brand_id": brand.json()["id"],
+            "price": "599.00",
+            "valid_until": future_valid_until,
             "initial_sku": {"unit": "件"},
         },
     )
@@ -357,6 +361,8 @@ def test_brand_party_cannot_write_other_catalog_or_manage_parties(client: TestCl
             "name": "借用品牌",
             "category_id": category.json()["id"],
             "brand_id": brand.json()["id"],
+            "price": "599.00",
+            "valid_until": future_valid_until,
             "initial_sku": {"unit": "件"},
         },
     )
@@ -387,12 +393,15 @@ def test_admin_can_list_one_party_brands_and_products(client: TestClient):
     client.state_box["subject"] = _subject(user_id=owner_a, permissions=PARTY_PERMISSIONS)
     brand_a = client.post("/api/v1/supply/materials/brands", json={"name": "九牧"})
     assert brand_a.status_code == 201, brand_a.text
+    future_valid_until = (current_business_date() + timedelta(days=90)).isoformat()
     product_a = client.post(
         "/api/v1/supply/materials/products",
         json={
             "name": "坐便器",
             "category_id": category.json()["id"],
             "brand_id": brand_a.json()["id"],
+            "price": "599.00",
+            "valid_until": future_valid_until,
             "initial_sku": {"unit": "件"},
         },
     )
@@ -479,6 +488,7 @@ def test_supplier_profile_and_model_usage_share(client: TestClient):
     client.state_box["subject"] = _subject(user_id=owner, permissions=PARTY_PERMISSIONS)
     brand = client.post("/api/v1/supply/materials/brands", json={"name": "九牧"})
     assert brand.status_code == 201, brand.text
+    future_valid_until = (current_business_date() + timedelta(days=90)).isoformat()
     product_ids = []
     for name in ("坐便器", "面盆"):
         response = client.post(
@@ -487,6 +497,8 @@ def test_supplier_profile_and_model_usage_share(client: TestClient):
                 "name": name,
                 "category_id": category.json()["id"],
                 "brand_id": brand.json()["id"],
+                "price": "599.00",
+                "valid_until": future_valid_until,
                 "initial_sku": {"unit": "件"},
             },
         )
