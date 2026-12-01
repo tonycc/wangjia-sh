@@ -258,10 +258,10 @@
 当列表以卡片网格呈现（如产品管理）时：
 
 - 根容器仍为 `.ops-page` 派生（`.product-page` 等），`display:flex; flex-direction:column; gap:14–18px`。
-- 网格使用 `display:grid; grid-template-columns:repeat(4, minmax(220px, 1fr)); gap:18px;`，并在 `@media (max-width:1280px)` 降为 3 列。
-- 卡片使用 `.product-card` 风格：白底、1px 边框、`--radius-card`、hover 时 `border-color:var(--color-primary)` 与柔和阴影。
-- 卡片内编号用等宽小字（`.product-code`），标签用 `.product-tag`（`--color-primary` + `--color-primary-light`）。
-- 卡片操作区放在底部，与网格列表的操作列保持一致的文案与颜色语义。
+- 网格使用 `display:grid; grid-template-columns:repeat(auto-fill, minmax(212px, 1fr)); gap:14px;`，按容器宽度自动增减列数，图片区域 4:3 且底部以细边框与正文区隔。
+- 卡片使用 `.product-card` 风格：白底、1px 边框、`--radius-card`、hover 时 `border-color:var(--color-primary)` 与柔和阴影；正文区 `flex: 1`、底栏 `margin-top: auto` 保证同排卡片底栏严格对齐。
+- 卡片内不展示产品编号与标签，聚焦主图、标题与核心属性；标题和次要属性摘要（品牌、型号、规格等以 `·` 分隔）均最多展示 2 行，超长省略，不逐项竖排。有价格时使用 `--color-danger` 加粗突出，空价格以 `--color-text-muted` 常规小字弱化展示。
+- 点击卡片（支持 Enter/Space 键盘操作）进入详情；有主图时在图片右下角提供「查看大图」图标按钮触发预览；编辑、删除收进卡片底部的「更多」下拉菜单（删除项用 `--color-danger`），勾选框（带浅色底托保证深浅图对比度）与角标等卡片内控件需阻止冒泡，并遵循 §6.7 按写权限显隐。
 
 ### 6.9 样式作用域与命名
 

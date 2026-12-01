@@ -470,6 +470,53 @@ class TestProductCRUD:
         priced_product = next(product for product in result if product.id == product_id)
         assert priced_product.price == "¥128.00"
 
+    def test_list_products_includes_aggregated_specs(self, service: MaterialService):
+        cat_id = _create_cat(service, "SPEC-CAT", "Spec Cat")
+        with_specs = service.create_product(
+            TENANT_ID,
+            ProductCreate(
+                name="多规格产品",
+                category_id=cat_id,
+                initial_sku=InitialSkuCreate(name="A款", spec=" 600mm ", unit="piece"),
+            ),
+            _make_subject(),
+        )
+        service.create_sku(
+            TENANT_ID,
+            SkuCreate(name="B款", product_id=with_specs.id, spec="800mm", unit="piece"),
+            _make_subject(),
+        )
+        service.create_sku(
+            TENANT_ID,
+            SkuCreate(name="C款重复", product_id=with_specs.id, spec="600mm", unit="piece"),
+            _make_subject(),
+        )
+        service.create_sku(
+            TENANT_ID,
+            SkuCreate(name="D款空规格", product_id=with_specs.id, spec="   ", unit="piece"),
+            _make_subject(),
+        )
+        deleted_sku = service.create_sku(
+            TENANT_ID,
+            SkuCreate(name="E款已删", product_id=with_specs.id, spec="1200mm", unit="piece"),
+            _make_subject(),
+        )
+        service.delete_sku(TENANT_ID, deleted_sku.id, _make_subject())
+
+        without_specs = service.create_product(
+            TENANT_ID,
+            ProductCreate(
+                name="无规格产品",
+                category_id=cat_id,
+                initial_sku=InitialSkuCreate(name="默认款", spec=None, unit="piece"),
+            ),
+            _make_subject(),
+        )
+
+        result = {product.id: product for product in service.list_products(TENANT_ID)}
+        assert result[with_specs.id].specs == "600mm；800mm"
+        assert result[without_specs.id].specs is None
+
     def test_list_products_filter_category(self, service: MaterialService):
         cat_id = _create_cat(service, "FILTER-CAT", "Filter")
         brand_id = _create_brand(service, "FILTER-BR", "Filter")
