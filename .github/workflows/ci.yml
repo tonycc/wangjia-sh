@@ -1,0 +1,260 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      force_all:
+        description: 跳过路径过滤，执行全量校验（供生产发布调用）
+        required: false
+        type: boolean
+        default: false
+      rebuild_model:
+        description: 强制执行模型派生镜像验收（仅 force_all=true 时生效）
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      production: ${{ inputs.force_all == true || steps.filter.outputs.production == 'true' }}
+      api: ${{ inputs.force_all == true || steps.filter.outputs.api == 'true' }}
+      admin: ${{ inputs.force_all == true || steps.filter.outputs.admin == 'true' }}
+      contracts: ${{ inputs.force_all == true || steps.filter.outputs.contracts == 'true' }}
+      model: ${{ (inputs.force_all == true && inputs.rebuild_model == true) || steps.filter.outputs.model == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect repository changes
+        if: ${{ inputs.force_all != true }}
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            production:
+              - 'apps/api/app/**'
+              - 'apps/api/scripts/**'
+              - 'apps/api/Dockerfile'
+              - 'apps/api/alembic.ini'
+              - 'apps/api/entrypoint.sh'
+              - 'apps/api/gunicorn.conf.py'
+              - 'apps/api/pyproject.toml'
+              - 'apps/api/uv.lock'
+              - 'apps/admin-web/**'
+              - 'packages/api-client/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'infra/production/**'
+              - 'infra/model-derivation/**'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/deploy.yml'
+              - '.dockerignore'
+            api:
+              - 'apps/api/**'
+              - 'infra/model-derivation/**'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/deploy.yml'
+              - '.github/workflows/production-contract-migration.yml'
+            admin:
+              - 'apps/admin-web/**'
+              - 'packages/api-client/**'
+              - 'package.json'
+              - 'package-lock.json'
+            contracts:
+              - 'apps/api/**'
+              - 'packages/api-client/**'
+              - 'packages/shared-contracts/**'
+              - 'package.json'
+              - 'package-lock.json'
+            model:
+              # 只覆盖派生 Worker 实际执行的代码。其余 apps/api/app 改动复用已有镜像，
+              # 避免生产机为身份、物料等发布重新拉取含 Blender 的模型层。
+              - 'apps/api/app/domains/design_assets/**'
+              - 'apps/api/app/domains/identity/base.py'
+              - 'apps/api/app/workers/celery_app.py'
+              - 'apps/api/app/workers/design_asset_tasks.py'
+              - 'apps/api/app/core/config.py'
+              - 'apps/api/app/core/logging.py'
+              - 'apps/api/app/core/storage.py'
+              - 'apps/api/app/db/base.py'
+              - 'apps/api/app/db/session.py'
+              - 'apps/api/pyproject.toml'
+              - 'apps/api/uv.lock'
+              - 'infra/model-derivation/**'
+              - '.dockerignore'
+
+  verify-api:
+    if: ${{ needs.changes.outputs.api == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    concurrency:
+      group: verify-api-${{ github.workflow }}-${{ matrix.shard }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - run: cd apps/api && uv sync --frozen
+      - name: Run API test shard ${{ matrix.shard }} of 4
+        env:
+          PYTEST_SHARD_INDEX: ${{ matrix.shard }}
+          PYTEST_SHARD_TOTAL: 4
+        run: >-
+          cd apps/api && uv run pytest -n 4 --dist=worksteal
+          --durations=30 --durations-min=1.0 tests
+      - run: cd apps/api && uv run ruff check app tests
+
+  verify-model:
+    if: ${{ needs.changes.outputs.model == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-model-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Run Model Derivation image acceptance
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/model-derivation/Dockerfile
+          target: acceptance
+          platforms: linux/amd64
+          push: false
+          # Self-contained multi-stage build (inline blender-runtime). Production
+          # build-model replaces that stage via build-contexts from GHCR.
+          cache-from: |
+            type=gha,scope=blender-runtime
+            type=gha,scope=model-derivation
+          cache-to: type=gha,mode=max,scope=model-derivation
+
+  verify-admin:
+    if: ${{ needs.changes.outputs.admin == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-admin-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck:admin
+
+  verify-contracts:
+    if: ${{ needs.changes.outputs.contracts == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-contracts-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      # 漂移检查直接用 uv 运行后端导出 OpenAPI，需要 Python 与 uv。
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - run: cd apps/api && uv sync --frozen
+      - run: npm run check:openapi-drift
+
+  verify-policy:
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-policy-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm run check:ai-render-retired-paths
+
+  verify-production:
+    if: ${{ needs.changes.outputs.production == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-production-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n infra/production/scripts/*.sh
+      - run: >-
+          docker compose --project-name wangjia-prod
+          --file infra/production/docker-compose.yml
+          --env-file infra/production/.env.production.example
+          --env-file infra/production/.release.env.example
+          config >/dev/null
+
+  verify:
+    if: ${{ always() }}
+    needs:
+      - changes
+      - verify-api
+      - verify-model
+      - verify-admin
+      - verify-contracts
+      - verify-policy
+      - verify-production
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all selected verification jobs to pass
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          API_RESULT: ${{ needs.verify-api.result }}
+          MODEL_RESULT: ${{ needs.verify-model.result }}
+          ADMIN_RESULT: ${{ needs.verify-admin.result }}
+          CONTRACTS_RESULT: ${{ needs.verify-contracts.result }}
+          POLICY_RESULT: ${{ needs.verify-policy.result }}
+          PRODUCTION_RESULT: ${{ needs.verify-production.result }}
+        run: |
+          for result in \
+            "$CHANGES_RESULT" \
+            "$API_RESULT" \
+            "$MODEL_RESULT" \
+            "$ADMIN_RESULT" \
+            "$CONTRACTS_RESULT" \
+            "$POLICY_RESULT" \
+            "$PRODUCTION_RESULT"
+          do
+            case "$result" in
+              success|skipped) ;;
+              *)
+                echo "Verification job did not pass: $result" >&2
+                exit 1
+                ;;
+            esac
+          done

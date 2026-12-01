@@ -424,20 +424,20 @@ curl -fsS https://<PRODUCTION_DOMAIN>/admin/ -o /dev/null
 PRODUCTION_BOOTSTRAPPED=true
 ```
 
-### 9.3 验证一次自动发布
+### 9.3 验证与触发生产发布
 
-在 Actions 手工运行 `Build and Deploy Production`，确认 verify、build、package、deploy 全部成功。
+日常 PR 和合入 `main` 只会自动运行 `CI`（`.github/workflows/ci.yml`），不会自动构建镜像或部署到生产服务器。
+
+需要发版时，在 GitHub Actions 中针对 `main` 手动运行 `Build and Deploy Production`（或本地执行 `gh workflow run deploy.yml`，如需更新模型派生镜像则附加 `-f rebuild_model=true`），确认 `guard-main`、`verify`、`build`、`package`、`deploy` 全部成功。工作流会强制校验目标提交已合入 `origin/main`，拒绝直接从功能分支部署生产。
 
 API 全量 pytest 会按稳定 node ID 分成四个并行 shard，每个 shard 都输出最慢 30 个测试；四个
-shard 任一失败都会阻止发布。API 与 Admin Web 生产镜像由独立 job 并行构建；Model Derivation
-先推送按 Blender 版本打标的 `wangjia-sh-blender-runtime`，再构建薄的
-`wangjia-sh-model-derivation:<git-sha>`（`COPY --from` Blender）。Blender 验收与 model 镜像
-只在派生 Worker 实际执行的路径变化时构建：设计资产域、`identity/base.py`、派生 Worker
-入口、其直接依赖的配置/存储/数据库会话，以及后端依赖或 `infra/model-derivation/**`。
-身份、物料、项目等其余应用改动不重新拉取含 Blender 的模型镜像，部署以
-`MODEL_DERIVATION_REUSE=1` 保留既有不可变 model 标签。手工运行本工作流时同样复用，
-除非勾选「重新构建并拉取模型派生镜像」。普通测试、迁移辅助脚本和文档变化不会使
-Blender 验收层失效。仅测试文件变化仍会执行 API 验证，但不会构建或部署生产镜像。
+shard 任一失败都会阻止发布。API 与 Admin Web 生产镜像由独立 job 并行构建；默认情况下
+`rebuild_model=false`，部署以 `MODEL_DERIVATION_REUSE=1` 保留生产机既有的不可变 model 标签，
+避免每次发布重新拉取含 Blender 的模型层。只有涉及模型派生路径改动并在触发发布时勾选
+「重新构建并拉取模型派生镜像」（`rebuild_model=true`），才会执行模型镜像验收、推送
+`wangjia-sh-blender-runtime` 并构建推送 `wangjia-sh-model-derivation:<git-sha>`。日常 PR/main
+的 `CI` 仍按路径过滤，仅在派生 Worker 实际执行的路径变化时跑 Blender 验收，仅测试或文档变化
+不会使模型验收层失效。
 
 成功标准：服务器没有执行 `git pull`；新 API/Admin Git SHA 镜像（以及本次重建时的 model SHA）
 通过 migration 和 smoke 后才写入 `.release.env`。

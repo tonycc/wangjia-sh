@@ -2,6 +2,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+CI_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 WORKFLOW = ROOT / ".github/workflows/deploy.yml"
 CONTRACT_WORKFLOW = ROOT / ".github/workflows/production-contract-migration.yml"
 API_DOCKERFILE = ROOT / "apps/api/Dockerfile"
@@ -10,34 +11,16 @@ API_PYPROJECT = ROOT / "apps/api/pyproject.toml"
 DOCKERIGNORE = ROOT / ".dockerignore"
 
 
-def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> None:
-    source = WORKFLOW.read_text(encoding="utf-8")
-    for job in ("verify:", "build:", "package:", "deploy:"):
-        assert job in source
-    assert "git pull" not in source
-    assert ":latest" not in source
-    assert "environment: production" in source
-    assert "PRODUCTION_BOOTSTRAPPED" in source
-    assert "infra/production" in source
-    assert "github.sha" in source
-    assert "actions/upload-artifact" in source
-    assert "actions/download-artifact" in source
-    assert "smoke is executed inside deploy.sh" in source
+def test_ci_workflow_runs_on_pr_and_main_without_deploying_production() -> None:
+    source = CI_WORKFLOW.read_text(encoding="utf-8")
+
+    assert "pull_request:" in source
+    assert "branches: [main]" in source
+    assert "workflow_call:" in source
+    assert "deploy:" not in source
+    assert "environment: production" not in source
+    assert "appleboy/ssh-action" not in source
     assert "npm run check:ai-render-retired-paths" in source
-    assert "command_timeout: 180m" in source
-    assert "wangjia-sh-model-derivation:${{ github.sha }}" in source
-    assert "wangjia-sh-blender-runtime:" in source
-    assert "infra/model-derivation/Dockerfile" in source
-    assert "infra/model-derivation/Dockerfile.blender-runtime" in source
-    assert "build-contexts:" in source
-    assert "blender-runtime=docker-image://" in source
-    assert "platforms: linux/amd64" in source
-    assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2
-    assert source.count("needs.verify.result == 'success'") == 5
-    assert "needs.build.result == 'success'" in source
-    assert "needs.package.result == 'success'" in source
-    assert "MODEL_DERIVATION_REUSE" in source
-    assert "model_reuse" in source
     assert "shard: [0, 1, 2, 3]" in source
     assert "PYTEST_SHARD_INDEX: ${{ matrix.shard }}" in source
     assert "PYTEST_SHARD_TOTAL: 4" in source
@@ -46,10 +29,7 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "pytest --collect-only" not in source
     assert "verify-model:" in source
     assert "target: acceptance" in source
-    for job in ("build-api:", "build-admin:", "build-blender-runtime:", "build-model:"):
-        assert job in source
     assert "needs.changes.outputs.model == 'true'" in source
-    assert "target: runtime" in source
     assert "production:\n              - 'apps/api/**'" not in source
     assert "- 'apps/api/app/**'" in source
     assert "- 'apps/api/scripts/**'" in source
@@ -68,6 +48,47 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
         "infra/model-derivation/**",
     ):
         assert f"- '{path}'" in model_paths
+
+
+def test_deploy_workflow_is_manual_main_guarded_and_deploys_sha_images() -> None:
+    source = WORKFLOW.read_text(encoding="utf-8")
+    trigger_section = source.split("\nenv:\n", 1)[0]
+    assert "workflow_dispatch:" in trigger_section
+    assert "push:" not in trigger_section
+    assert "pull_request:" not in trigger_section
+
+    for job in ("guard-main:", "verify:", "build:", "package:", "deploy:"):
+        assert job in source
+    assert "git merge-base --is-ancestor \"$GITHUB_SHA\" origin/main" in source
+    assert "uses: ./.github/workflows/ci.yml" in source
+    assert "force_all: true" in source
+    assert "git pull" not in source
+    assert ":latest" not in source
+    assert "environment: production" in source
+    assert "PRODUCTION_BOOTSTRAPPED" in source
+    assert "infra/production" in source
+    assert "github.sha" in source
+    assert "actions/upload-artifact" in source
+    assert "actions/download-artifact" in source
+    assert "smoke is executed inside deploy.sh" in source
+    assert "command_timeout: 180m" in source
+    assert "wangjia-sh-model-derivation:${{ github.sha }}" in source
+    assert "wangjia-sh-blender-runtime:" in source
+    assert "infra/model-derivation/Dockerfile" in source
+    assert "infra/model-derivation/Dockerfile.blender-runtime" in source
+    assert "build-contexts:" in source
+    assert "blender-runtime=docker-image://" in source
+    assert "platforms: linux/amd64" in source
+    assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2
+    assert source.count("needs.verify.result == 'success'") == 6
+    assert "needs.build.result == 'success'" in source
+    assert "needs.package.result == 'success'" in source
+    assert "MODEL_DERIVATION_REUSE" in source
+    assert "model_reuse" in source
+    for job in ("build-api:", "build-admin:", "build-blender-runtime:", "build-model:"):
+        assert job in source
+    assert "target: runtime" in source
+    assert "inputs.rebuild_model" in source
 
 
 def test_contract_migration_workflow_is_manual_backed_up_and_release_bound() -> None:

@@ -167,10 +167,13 @@ ghcr.io/<owner>/wangjia-sh-model-derivation:<model-git-sha>
 
 ### 6.2 流水线阶段
 
-GitHub Actions 拆分为以下顺序：
+GitHub Actions 将日常 CI 验证与生产发版解耦为两条工作流：
 
-1. `verify`：运行后端测试与 ruff、管理端 typecheck、微信小程序 typecheck、契约漂移检查，以及部署脚本语法和 Compose 配置检查。
-2. `build`：构建并推送 API、Admin Web 的 Git SHA 镜像；仅当模型相关路径变化时，再构建/推送 Blender runtime 与 `linux/amd64` Model Derivation Git SHA 镜像（模型镜像构建必须真实执行自建 FBX 转换冒烟）。
+- **日常 CI（`.github/workflows/ci.yml`）**：在 PR 与推送 `main` 时自动触发，按变更路径执行对应的 `verify-*` 检查，不构建或部署生产镜像；同时通过 `workflow_call` 供生产发布工作流复用。
+- **生产发布（`.github/workflows/deploy.yml`）**：仅通过手动 `workflow_dispatch` 触发（先校验目标提交已合入 `origin/main`），按以下顺序执行：
+
+1. `verify`：调用 `ci.yml`（全量校验模式）运行后端测试与 ruff、管理端 typecheck、契约漂移检查、退役路径策略检查，以及部署脚本语法和 Compose 配置检查；勾选 `rebuild_model` 时额外执行模型镜像验收。
+2. `build`：构建并推送 API、Admin Web 的 Git SHA 镜像；仅当勾选 `rebuild_model` 时，再构建/推送 Blender runtime 与 `linux/amd64` Model Derivation Git SHA 镜像（模型镜像验收必须真实执行自建 FBX 转换冒烟）。
 3. `package`：打包 `infra/production/`，记录部署包版本。
 4. `deploy`：通过 SSH/SCP 更新服务器部署包和 `.release.env`，不执行 `git pull`；模型未重建时以 `MODEL_DERIVATION_REUSE=1` 保留既有不可变 model 标签。
 5. `smoke`：部署后运行冒烟测试并记录结果。
