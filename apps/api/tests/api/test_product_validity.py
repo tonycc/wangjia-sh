@@ -123,10 +123,10 @@ def client():
 
     app.dependency_overrides[get_db_session] = override_db
     app.dependency_overrides[require_subject] = override_subject
-    with TestClient(app) as tc:
-        tc.state_box = state_box  # type: ignore[attr-defined]
-        tc.session_factory = Session  # type: ignore[attr-defined]
-        yield tc
+    tc = TestClient(app)
+    tc.state_box = state_box  # type: ignore[attr-defined]
+    tc.session_factory = Session  # type: ignore[attr-defined]
+    yield tc
     app.dependency_overrides.clear()
     engine.dispose()
 
