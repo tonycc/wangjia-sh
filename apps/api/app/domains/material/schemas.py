@@ -207,6 +207,10 @@ class ProductResponse(BaseModel):
         default=None,
         description="当前生效价格；产品包含多个 SKU 且价格不同时返回价格区间",
     )
+    specs: str | None = Field(
+        default=None,
+        description="产品下 SKU 规格去重摘要，多规格以中文分号分隔",
+    )
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

@@ -1,7 +1,8 @@
 import { createPinia, setActivePinia } from "pinia";
-import ElementPlus, { ElCascader, ElSelect, ElTable, ElUpload, type UploadFile } from "element-plus";
+import ElementPlus, { ElCascader, ElDialog, ElDropdown, ElSelect, ElTable, ElUpload, type UploadFile } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useIdentityStore } from "../../stores/identity";
 import { useMaterialStore } from "../../stores/material";
 import ProductList from "./ProductList.vue";
 
@@ -84,7 +85,11 @@ vi.mock("../../material/materialRepository", () => ({
 
 describe("ProductList", () => {
   beforeEach(() => {
+    globalThis.localStorage?.clear();
     setActivePinia(createPinia());
+    vi.spyOn(useIdentityStore(), "hasAnyPermission").mockImplementation(
+      (...codes: string[]) => codes.includes("material:write"),
+    );
     route.query = {};
     push.mockReset();
     listProducts.mockReset();
@@ -198,6 +203,227 @@ describe("ProductList", () => {
     expect(priceColumnIndex).toBeGreaterThanOrEqual(0);
     expect(table.get(".el-table__row").findAll("td")[priceColumnIndex].text()).toBe(expected);
     wrapper.unmount();
+  });
+
+  it("switches to the image view and keeps card actions and selection", async () => {
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(wrapper.find('[data-view="grid"]').exists()).toBe(false);
+    useMaterialStore().productListViewMode = "grid";
+    await flushPromises();
+
+    expect(wrapper.find(".data-table").exists()).toBe(false);
+    const card = wrapper.get(".product-card");
+    expect(card.text()).toContain("进口双门冰箱");
+    expect(card.text()).toContain("fridge-001");
+    expect(card.get(".product-card-meta").text()).toBe("示例品牌 · 600mm");
+    expect(card.text()).not.toContain("厨卫电器");
+    expect(card.get(".product-card-price").text()).toBe("¥128.00");
+    expect(card.text()).toContain("进口");
+    expect(card.find(".product-card-status").exists()).toBe(false);
+    expect(card.find('[aria-label="默认产品图片"]').exists()).toBe(true);
+    expect(wrapper.find(".product-pagination").exists()).toBe(true);
+    expect(localStorage.getItem("material.productListViewMode")).toBe("grid");
+
+    await card.get(".product-card-check input").setValue(true);
+    await flushPromises();
+    const batchButton = wrapper.findAll("button")
+      .find((button) => button.text().includes("批量设置类目"));
+    expect(batchButton!.text()).toContain("（1）");
+    expect(batchButton!.attributes("disabled")).toBeUndefined();
+
+    expect(push).not.toHaveBeenCalled();
+    await card.trigger("click");
+    expect(push).toHaveBeenCalledWith("/supply/materials/products/product-fridge");
+    expect(card.findAll("button").map((button) => button.text())).not.toContain("详情");
+
+    await card.get(".product-card-check").trigger("click");
+    expect(push).toHaveBeenCalledTimes(1);
+    card.findComponent(ElDropdown).vm.$emit("command", "edit");
+    await flushPromises();
+    const editDialog = wrapper.findAllComponents(ElDialog)
+      .find((dialog) => dialog.props("title") === "编辑产品");
+    expect(editDialog?.props("modelValue")).toBe(true);
+    expect(push).toHaveBeenCalledTimes(1);
+
+    useMaterialStore().productListViewMode = "table";
+    await flushPromises();
+    expect(wrapper.find(".data-table").exists()).toBe(true);
+    expect(batchButton!.attributes("disabled")).toBeDefined();
+  });
+
+  it("renders uncategorized badge, empty price style, tag overflow, image preview, and keyboard navigation in grid view", async () => {
+    listProducts.mockResolvedValue({
+      products: [{
+        id: "product-rich",
+        code: "rich-001",
+        name: "极简岩板餐桌",
+        category_id: null,
+        brand_id: "brand",
+        image_url: "https://images.example.com/table.webp",
+        description: null,
+        is_delivery_standard: null,
+        is_centralized: null,
+        remark: null,
+        price: null,
+        specs: "1600×900mm",
+        created_at: "2026-07-30T10:00:00Z",
+        updated_at: "2026-07-31T12:30:00Z",
+        status: "discontinued",
+        tags: [
+          { id: "t1", group_id: "origin", code: "t1", name: "进口", description: null, sort_order: 1, status: "active" },
+          { id: "t2", group_id: "origin", code: "t2", name: "环保", description: null, sort_order: 2, status: "active" },
+          { id: "t3", group_id: "origin", code: "t3", name: "定制", description: null, sort_order: 3, status: "active" },
+        ],
+      }],
+    });
+
+    const wrapper = mount(ProductList, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElImageViewer: {
+            props: ["urlList"],
+            emits: ["close"],
+            template: '<div data-testid="image-viewer">{{ urlList?.join(",") }}</div>',
+          },
+        },
+      },
+    });
+    await flushPromises();
+    // 后端已返回 specs 时不再触发 N+1 的 listSkus 请求
+    expect(listSkus).not.toHaveBeenCalled();
+
+    useMaterialStore().productListViewMode = "grid";
+    await flushPromises();
+
+    const card = wrapper.get(".product-card");
+    expect(card.get(".product-card-uncategorized").text()).toBe("未分类");
+    expect(card.get(".product-card-status").text()).toBe("已停用");
+    expect(card.get(".product-card-meta").text()).toBe("示例品牌 · 1600×900mm");
+    expect(card.get(".product-card-price").classes()).toContain("is-empty");
+    expect(card.get(".product-card-price").text()).toBe("暂无价格");
+
+    const tags = card.findAll(".product-tag");
+    expect(tags.map((tag) => tag.text())).toEqual(["进口", "环保", "+1"]);
+    expect(card.get(".product-tag-overflow").text()).toBe("+1");
+
+    // 勾选后工具条显示已选数与总数
+    await card.get(".product-card-check input").setValue(true);
+    await flushPromises();
+    expect(wrapper.get(".product-selection-count").text()).toBe("已选 1 项");
+    expect(wrapper.get(".product-total-count").text()).toBe("共 1 件产品");
+
+    // 点击预览大图不误触发进入详情
+    await card.get('[data-action="preview-image"]').trigger("click");
+    await flushPromises();
+    expect(push).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-testid="image-viewer"]').text()).toBe("https://images.example.com/table.webp");
+
+    // Space 键支持打开产品详情
+    await card.trigger("keydown", { key: " ", code: "Space" });
+    expect(push).toHaveBeenCalledWith("/supply/materials/products/product-rich");
+  });
+
+  it("caches fallback SKU specs across pagination changes", async () => {
+    listProducts.mockResolvedValue({
+      products: [
+        {
+          id: "p-1",
+          code: "code-1",
+          name: "产品一",
+          category_id: "fridge",
+          brand_id: "brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: "¥10.00",
+          created_at: "2026-07-30T10:00:00Z",
+          updated_at: "2026-07-31T12:30:00Z",
+          status: "active",
+          tags: [],
+        },
+        {
+          id: "p-2",
+          code: "code-2",
+          name: "产品二",
+          category_id: "fridge",
+          brand_id: "brand",
+          description: null,
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          price: "¥20.00",
+          created_at: "2026-07-30T10:00:00Z",
+          updated_at: "2026-07-31T12:30:00Z",
+          status: "active",
+          tags: [],
+        },
+      ],
+    });
+    const store = useMaterialStore();
+    store.productListPageSize = 1;
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    expect(listSkus).toHaveBeenCalledTimes(1);
+    expect(listSkus).toHaveBeenCalledWith("p-1");
+
+    store.productListCurrentPage = 2;
+    await flushPromises();
+    expect(listSkus).toHaveBeenCalledTimes(2);
+    expect(listSkus).toHaveBeenLastCalledWith("p-2");
+
+    // 切回第 1 页命中缓存，不再重复请求
+    store.productListCurrentPage = 1;
+    await flushPromises();
+    expect(listSkus).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
+  it("hides write controls for read-only users in both table and grid views", async () => {
+    vi.mocked(useIdentityStore().hasAnyPermission).mockReturnValue(false);
+    listProducts.mockResolvedValue({
+      products: [{
+        id: "product-ro",
+        code: "ro-001",
+        name: "只读产品",
+        category_id: "fridge",
+        brand_id: "brand",
+        image_url: "https://images.example.com/ro.webp",
+        description: null,
+        is_delivery_standard: null,
+        is_centralized: null,
+        remark: null,
+        price: "¥99.00",
+        specs: "标准款",
+        created_at: "2026-07-30T10:00:00Z",
+        updated_at: "2026-07-31T12:30:00Z",
+        status: "active",
+        tags: [],
+      }],
+    });
+
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(wrapper.find(".filter-actions").exists()).toBe(false);
+    expect(wrapper.text()).toContain("详情");
+    expect(wrapper.text()).not.toContain("编辑");
+    expect(wrapper.text()).not.toContain("删除");
+
+    useMaterialStore().productListViewMode = "grid";
+    await flushPromises();
+
+    const card = wrapper.get(".product-card");
+    expect(wrapper.find('[data-action="grid-select-all"]').exists()).toBe(false);
+    expect(card.find(".product-card-check").exists()).toBe(false);
+    expect(card.find(".product-card-more").exists()).toBe(false);
+    expect(card.find('[data-action="preview-image"]').exists()).toBe(true);
+    await card.trigger("click");
+    expect(push).toHaveBeenCalledWith("/supply/materials/products/product-ro");
   });
 
   it("opens product detail", async () => {

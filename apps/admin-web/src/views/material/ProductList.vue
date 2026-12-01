@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, type UploadFile } from "element-plus";
-import { Download, Picture } from "@element-plus/icons-vue";
+import { Download, MoreFilled, Picture, ZoomIn } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
 import type {
   CategoryItem,
@@ -21,9 +21,17 @@ import { useMaterialStore } from "../../stores/material";
 const route = useRoute();
 const router = useRouter();
 const identity = useIdentityStore();
+const canWrite = computed(() => identity.hasAnyPermission(
+  "material:product:manage",
+  "material:write",
+  "material:own:write",
+));
 const ownsCatalog = computed(
   () => identity.hasPermission("material:own:write") && !identity.hasPermission("material:write"),
 );
+const MAX_CARD_TAGS = 2;
+const previewVisible = ref(false);
+const previewImageUrls = ref<string[]>([]);
 const store = useMaterialStore();
 const errorMsg = ref("");
 // 筛选/分页状态放在 store,跳转详情页返回后保留
@@ -36,7 +44,12 @@ const {
   productListStatusFilter: statusFilter,
   productListCurrentPage: currentPage,
   productListPageSize: pageSize,
+  productListViewMode: viewMode,
 } = storeToRefs(store);
+const viewModeOptions = [
+  { label: "列表视图", value: "table" },
+  { label: "图片视图", value: "grid" },
+];
 const UNCATEGORIZED_VALUE = "__uncategorized__";
 const submitting = ref(false);
 
@@ -223,11 +236,29 @@ const pagedProducts = computed(() => {
 });
 
 const productSpecs = ref<Record<string, string>>({});
+
+function getProductSpec(product: ProductItem) {
+  if (product.specs !== undefined) {
+    return product.specs?.trim() || "-";
+  }
+  return productSpecs.value[product.id] ?? "加载中…";
+}
+
+// 列表数据刷新后清空兜底缓存，避免展示旧规格
+watch(() => store.products, () => {
+  productSpecs.value = {};
+});
+
 watch(pagedProducts, async (products, _previous, onCleanup) => {
   let cancelled = false;
   onCleanup(() => { cancelled = true; });
-  productSpecs.value = {};
-  await Promise.all(products.map(async (product) => {
+  // 后端已直接聚合 specs 时无需额外请求；仅对未携带 specs 且尚未缓存的项做兜底拉取
+  const missing = products.filter(
+    (product) => product.specs === undefined
+      && (productSpecs.value[product.id] === undefined || productSpecs.value[product.id] === "加载失败"),
+  );
+  if (!missing.length) return;
+  await Promise.all(missing.map(async (product) => {
     try {
       const skus = await store.listProductSkus(product.id);
       const specs = [...new Set(skus.map((sku) => sku.spec?.trim()).filter(Boolean))];
@@ -596,6 +627,65 @@ function onProductSelectionChange(rows: ProductItem[]) {
   productSelection.value = rows;
 }
 
+// 图片视图的勾选：与表格一致，只在当前页内有效
+const selectedProductIds = computed(() => new Set(productSelection.value.map((product) => product.id)));
+const allPagedSelected = computed(
+  () => pagedProducts.value.length > 0
+    && pagedProducts.value.every((product) => selectedProductIds.value.has(product.id)),
+);
+const somePagedSelected = computed(
+  () => !allPagedSelected.value
+    && pagedProducts.value.some((product) => selectedProductIds.value.has(product.id)),
+);
+
+function toggleProductSelection(product: ProductItem, checked: boolean) {
+  productSelection.value = checked
+    ? [...productSelection.value.filter((item) => item.id !== product.id), product]
+    : productSelection.value.filter((item) => item.id !== product.id);
+}
+
+// 图片视图卡片的一行摘要：品牌 · 型号 · 规格，空值跳过
+function productCardMeta(product: ProductItem) {
+  const brand = product.brand_id ? brandById.value.get(product.brand_id)?.name : "";
+  const spec = getProductSpec(product);
+  const resolvedSpec = spec === "-" || spec === "加载失败" || spec === "加载中…" ? "" : spec;
+  return [brand, product.model, resolvedSpec]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(" · ") || "—";
+}
+
+function openImagePreview(imageUrl: string | null | undefined) {
+  if (!imageUrl) return;
+  previewImageUrls.value = [imageUrl];
+  previewVisible.value = true;
+}
+
+function closeImagePreview() {
+  previewVisible.value = false;
+}
+
+function onProductCardCommand(product: ProductItem, command: string) {
+  if (command === "edit") openEdit(product);
+  else if (command === "delete") void removeProduct(product);
+}
+
+function toggleAllPagedSelection(checked: boolean) {
+  productSelection.value = checked ? [...pagedProducts.value] : [];
+}
+
+// 切换视图时表格会重新挂载，清空勾选避免两边状态不一致
+watch(viewMode, () => {
+  productSelection.value = [];
+});
+
+watch(pagedProducts, (products) => {
+  if (viewMode.value !== "grid") return;
+  const visibleIds = new Set(products.map((product) => product.id));
+  const kept = productSelection.value.filter((product) => visibleIds.has(product.id));
+  if (kept.length !== productSelection.value.length) productSelection.value = kept;
+});
+
 function openBatchCategoryDialog() {
   if (!productSelection.value.length) return;
   batchDialogVisible.value = true;
@@ -719,7 +809,7 @@ onMounted(async () => {
           <el-option label="已停用" value="discontinued" />
         </el-select>
         </div>
-        <div class="filter-actions">
+        <div v-if="canWrite" class="filter-actions">
           <el-button class="import-button" @click="openImport">导入产品</el-button>
           <el-button class="batch-image-button" @click="openBatchImages">批量上传图片</el-button>
           <el-button
@@ -735,7 +825,141 @@ onMounted(async () => {
     </section>
 
     <section class="content-panel">
+      <div class="product-view-bar">
+        <div class="product-view-summary">
+          <el-checkbox
+            v-if="canWrite && viewMode === 'grid' && pagedProducts.length > 0"
+            :model-value="allPagedSelected"
+            :indeterminate="somePagedSelected"
+            data-action="grid-select-all"
+            @update:model-value="(checked: unknown) => toggleAllPagedSelection(Boolean(checked))"
+          >
+            全选本页
+          </el-checkbox>
+          <span v-if="canWrite && productSelection.length > 0" class="product-selection-count">
+            已选 {{ productSelection.length }} 项
+          </span>
+          <span v-if="filteredProducts.length > 0" class="product-total-count">
+            共 {{ filteredProducts.length }} 件产品
+          </span>
+        </div>
+        <el-segmented v-model="viewMode" class="product-view-switch" data-field="view-mode" :options="viewModeOptions" />
+      </div>
+      <div
+        v-if="viewMode === 'grid'"
+        v-loading="store.productsLoading"
+        class="product-grid-wrap"
+        data-view="grid"
+      >
+        <div v-if="pagedProducts.length > 0" class="product-grid">
+          <article
+            v-for="product in pagedProducts"
+            :key="product.id"
+            class="product-card"
+            :class="{ 'is-selected': selectedProductIds.has(product.id) }"
+            role="button"
+            tabindex="0"
+            :aria-label="`查看${product.name}详情`"
+            @click="openDetail(product)"
+            @keydown.enter.self="openDetail(product)"
+            @keydown.space.self.prevent="openDetail(product)"
+          >
+            <div class="product-card-media">
+              <el-image v-if="product.image_url" class="product-card-image" :src="product.image_url" :alt="product.name" fit="contain" lazy>
+                <template #placeholder>
+                  <div class="product-image-placeholder" role="img" aria-label="产品图片加载中">
+                    <el-icon><Picture /></el-icon>
+                  </div>
+                </template>
+                <template #error>
+                  <div class="product-image-placeholder" role="img" aria-label="默认产品图片">
+                    <el-icon><Picture /></el-icon>
+                  </div>
+                </template>
+              </el-image>
+              <div v-else class="product-card-image">
+                <div class="product-image-placeholder" role="img" aria-label="默认产品图片">
+                  <el-icon><Picture /></el-icon>
+                </div>
+              </div>
+              <span v-if="canWrite" class="product-card-check" @click.stop @keydown.stop>
+                <el-checkbox
+                  :model-value="selectedProductIds.has(product.id)"
+                  :aria-label="`选择${product.name}`"
+                  @update:model-value="(checked: unknown) => toggleProductSelection(product, Boolean(checked))"
+                />
+              </span>
+              <div
+                v-if="!product.category_id || product.status !== 'active'"
+                class="product-card-badges"
+              >
+                <el-tag
+                  v-if="!product.category_id"
+                  class="product-card-uncategorized"
+                  type="warning"
+                  size="small"
+                >
+                  未分类
+                </el-tag>
+                <el-tag
+                  v-if="product.status !== 'active'"
+                  class="product-card-status"
+                  type="info"
+                  size="small"
+                >
+                  已停用
+                </el-tag>
+              </div>
+              <button
+                v-if="product.image_url"
+                type="button"
+                class="product-card-preview"
+                data-action="preview-image"
+                :aria-label="`预览${product.name}大图`"
+                title="查看大图"
+                @click.stop="openImagePreview(product.image_url)"
+                @keydown.stop
+              >
+                <el-icon><ZoomIn /></el-icon>
+              </button>
+            </div>
+            <div class="product-card-body">
+              <div class="product-card-name" :title="product.name">{{ product.name }}</div>
+              <div class="product-code">{{ product.code }}</div>
+              <div class="product-card-meta" :title="productCardMeta(product)">{{ productCardMeta(product) }}</div>
+              <div v-if="product.tags.length > 0" class="product-card-tags" :title="product.tags.map((tag) => tag.name).join('、')">
+                <span v-for="tag in product.tags.slice(0, MAX_CARD_TAGS)" :key="tag.id" class="product-tag">{{ tag.name }}</span>
+                <span v-if="product.tags.length > MAX_CARD_TAGS" class="product-tag product-tag-overflow">
+                  +{{ product.tags.length - MAX_CARD_TAGS }}
+                </span>
+              </div>
+              <div class="product-card-footer">
+                <span
+                  class="product-card-price"
+                  :class="{ 'is-empty': !product.price }"
+                  :title="product.price || ''"
+                >
+                  {{ product.price || "暂无价格" }}
+                </span>
+                <span v-if="canWrite" @click.stop @keydown.stop>
+                  <el-dropdown trigger="click" @command="(command: string) => onProductCardCommand(product, command)">
+                    <el-button class="product-card-more" link :icon="MoreFilled" :aria-label="`${product.name}更多操作`" />
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="edit">编辑</el-dropdown-item>
+                        <el-dropdown-item command="delete" class="product-card-delete">删除</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </span>
+              </div>
+            </div>
+          </article>
+        </div>
+        <el-empty v-else-if="!store.productsLoading" description="暂无产品" />
+      </div>
       <el-table
+        v-else
         :data="pagedProducts"
         v-loading="store.productsLoading"
         class="data-table"
@@ -744,7 +968,7 @@ onMounted(async () => {
         style="width: 100%"
         @selection-change="onProductSelectionChange"
       >
-        <el-table-column type="selection" width="40" />
+        <el-table-column v-if="canWrite" type="selection" width="40" />
         <el-table-column label="产品编号" width="170">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
         </el-table-column>
@@ -774,7 +998,7 @@ onMounted(async () => {
           <template #default="{ row }">{{ row.model || "-" }}</template>
         </el-table-column>
         <el-table-column label="规格" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }">{{ productSpecs[row.id] ?? "加载中…" }}</template>
+          <template #default="{ row }">{{ getProductSpec(row) }}</template>
         </el-table-column>
         <el-table-column label="类目" min-width="180">
           <template #default="{ row }">{{ categoryPathLabel(row.category_id) }}</template>
@@ -806,11 +1030,11 @@ onMounted(async () => {
         <el-table-column label="更新时间" width="170">
           <template #default="{ row }">{{ formatTime(row.updated_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
+        <el-table-column label="操作" :width="canWrite ? 190 : 90" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
-            <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="danger" size="small" @click="removeProduct(row)">删除</el-button>
+            <el-button v-if="canWrite" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="canWrite" link type="danger" size="small" @click="removeProduct(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -1393,6 +1617,13 @@ onMounted(async () => {
         </el-button>
       </template>
     </el-dialog>
+
+    <el-image-viewer
+      v-if="previewVisible"
+      :url-list="previewImageUrls"
+      teleported
+      @close="closeImagePreview"
+    />
   </div>
 </template>
 
@@ -1451,6 +1682,234 @@ onMounted(async () => {
 
 .filter-actions :deep(.el-button) {
   margin-left: 0;
+}
+
+.product-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: var(--spacing-card);
+}
+
+.product-view-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.product-selection-count {
+  color: var(--color-primary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-title);
+}
+
+.product-total-count {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.product-view-switch {
+  margin-left: auto;
+}
+
+.product-grid-wrap {
+  min-height: 200px;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 14px;
+}
+
+.product-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--color-bg-base);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.product-card:hover,
+.product-card:focus-visible,
+.product-card.is-selected {
+  border-color: var(--color-primary);
+  box-shadow: 0 6px 18px rgb(15 23 42 / 8%);
+  outline: none;
+}
+
+.product-card-media {
+  position: relative;
+  background: var(--color-bg-subtle);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.product-card-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.product-card-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  background: rgb(255 255 255 / 92%);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-tag);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 10%);
+}
+
+.product-card-check :deep(.el-checkbox) {
+  height: auto;
+}
+
+.product-card-badges {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: calc(100% - 56px);
+}
+
+.product-card-preview {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-tag);
+  background: rgb(255 255 255 / 92%);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-title);
+  cursor: pointer;
+  opacity: 0.85;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 10%);
+  transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.product-card:hover .product-card-preview,
+.product-card-preview:hover,
+.product-card-preview:focus-visible {
+  opacity: 1;
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+  outline: none;
+}
+
+.product-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 8px;
+}
+
+.product-card-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--color-text-heading);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-title);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.product-card-meta {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.product-code {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-family: 'SF Mono', 'Menlo', monospace;
+  font-size: var(--font-size-badge);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.product-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.product-tag {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: var(--font-size-badge);
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.product-tag-overflow {
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+}
+
+.product-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-bg-subtle);
+}
+
+.product-card-price {
+  overflow: hidden;
+  color: var(--color-danger);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-title);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.product-card-price.is-empty {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-body);
+}
+
+.product-card-more {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+:global(.product-card-delete.el-dropdown-menu__item) {
+  color: var(--color-danger);
 }
 
 .product-pagination {

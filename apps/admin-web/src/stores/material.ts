@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { getErrorMessage } from "../api/client";
 import { materialRepository } from "../material/materialRepository";
 import {
@@ -8,6 +8,14 @@ import {
   type MaterialTagGroupItem,
   type ProductItem,
 } from "../api/material";
+
+function readStoredViewMode(key: string): "table" | "grid" {
+  try {
+    return globalThis.localStorage?.getItem(key) === "grid" ? "grid" : "table";
+  } catch {
+    return "table";
+  }
+}
 
 export const useMaterialStore = defineStore("material", () => {
   // Categories
@@ -37,6 +45,18 @@ export const useMaterialStore = defineStore("material", () => {
   const productListStatusFilter = ref("");
   const productListCurrentPage = ref(1);
   const productListPageSize = ref(20);
+  // 产品列表视图：table=列表视图，grid=图片视图；记住用户上次的选择
+  const PRODUCT_LIST_VIEW_MODE_KEY = "material.productListViewMode";
+  const productListViewMode = ref<"table" | "grid">(
+    readStoredViewMode(PRODUCT_LIST_VIEW_MODE_KEY),
+  );
+  watch(productListViewMode, (mode) => {
+    try {
+      globalThis.localStorage?.setItem(PRODUCT_LIST_VIEW_MODE_KEY, mode);
+    } catch {
+      // localStorage 不可用时仅在内存中保留
+    }
+  });
 
   const error = ref("");
 
@@ -247,7 +267,7 @@ export const useMaterialStore = defineStore("material", () => {
     products, currentProduct, productsLoading, productDetailLoading,
     productListKeyword, productListPrimaryCategoryId, productListSecondaryCategoryId,
     productListBrandId, productListTagId, productListStatusFilter,
-    productListCurrentPage, productListPageSize,
+    productListCurrentPage, productListPageSize, productListViewMode,
     error,
     loadCategories, addCategory, editCategory, removeCategory,
     loadBrands, addBrand, editBrand, removeBrand,

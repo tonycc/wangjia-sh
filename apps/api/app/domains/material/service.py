@@ -659,8 +659,18 @@ class MaterialService:
             )
         stmt = stmt.order_by(MaterialProduct.created_at.desc(), MaterialProduct.id)
         products = self.db_session.scalars(stmt).all()
-        prices = self._get_current_product_prices(tenant_id, [product.id for product in products])
-        return [self._to_product_response(product, prices.get(product.id)) for product in products]
+        product_ids = [product.id for product in products]
+        prices = self._get_current_product_prices(tenant_id, product_ids)
+        specs = self._get_product_specs(tenant_id, product_ids)
+        return [
+            self._to_product_response(
+                product,
+                prices.get(product.id),
+                specs=specs.get(product.id),
+                specs_loaded=True,
+            )
+            for product in products
+        ]
 
     def create_product(self, tenant_id: str, data: ProductCreate, subject) -> ProductResponse:
         return self._to_product_response(
@@ -1282,7 +1292,14 @@ class MaterialService:
         price: str | None = None,
         *,
         image_url: str | None = None,
+        specs: str | None = None,
+        specs_loaded: bool = False,
     ) -> ProductResponse:
+        resolved_specs = (
+            specs
+            if specs_loaded
+            else self._get_product_specs(product.tenant_id, [product.id]).get(product.id)
+        )
         return ProductResponse(
             id=product.id,
             code=product.code,
@@ -1303,9 +1320,41 @@ class MaterialService:
                 product.tenant_id,
                 [product.id],
             ).get(product.id),
+            specs=resolved_specs,
             created_at=product.created_at,
             updated_at=product.updated_at,
         )
+
+    def _get_product_specs(
+        self,
+        tenant_id: str,
+        product_ids: list[str],
+    ) -> dict[str, str | None]:
+        if not product_ids:
+            return {}
+        rows = self.db_session.execute(
+            select(MaterialSku.product_id, MaterialSku.spec)
+            .where(
+                MaterialSku.product_id.in_(product_ids),
+                MaterialSku.tenant_id == tenant_id,
+                MaterialSku.deleted_at.is_(None),
+            )
+            .order_by(MaterialSku.product_id, MaterialSku.name, MaterialSku.id)
+        ).all()
+        specs_by_product: dict[str, list[str]] = {}
+        for product_id, raw_spec in rows:
+            spec = (raw_spec or "").strip()
+            if not spec:
+                continue
+            bucket = specs_by_product.setdefault(product_id, [])
+            if spec not in bucket:
+                bucket.append(spec)
+        return {
+            product_id: "；".join(specs_by_product[product_id])
+            if product_id in specs_by_product
+            else None
+            for product_id in product_ids
+        }
 
     def _get_current_product_prices(
         self,

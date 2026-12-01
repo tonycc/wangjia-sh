@@ -5888,6 +5888,11 @@ export interface components {
              * @description 当前生效价格；产品包含多个 SKU 且价格不同时返回价格区间
              */
             price?: string | null;
+            /**
+             * Specs
+             * @description 产品下 SKU 规格去重摘要，多规格以中文分号分隔
+             */
+            specs?: string | null;
             /** Created At */
             created_at?: string | null;
             /** Updated At */
