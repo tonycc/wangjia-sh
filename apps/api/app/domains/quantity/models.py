@@ -66,6 +66,8 @@ class QuantityComponent(TenantScopedBase):
     name: Mapped[str] = mapped_column(String(256), nullable=False)
     component_type: Mapped[str] = mapped_column(String(64), nullable=False)
     quantity_tag: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    strategy: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Numeric(5, 4), nullable=True)
 
 
 class QuantityFace(TenantScopedBase):

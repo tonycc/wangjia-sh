@@ -2222,6 +2222,57 @@ export interface paths {
         patch: operations["update_project_product_code_api_v1_supply_projects__project_id__products__project_product_id__patch"];
         trace?: never;
     };
+    "/api/v1/su/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Su Projects */
+        get: operations["list_su_projects_api_v1_su_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/su/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Su Project */
+        get: operations["get_su_project_api_v1_su_projects__project_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/su/projects/{project_id}/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Su Project Products */
+        get: operations["list_su_project_products_api_v1_su_projects__project_id__products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/leads": {
         parameters: {
             query?: never;
@@ -6020,6 +6071,15 @@ export interface components {
             catalog_code: string;
             /** Product Name */
             product_name: string;
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Parent Id */
+            category_parent_id?: string | null;
+            /**
+             * Category Parent Name
+             * @default
+             */
+            category_parent_name: string;
             /** Category Name */
             category_name: string;
             /** Brand Name */
@@ -7362,12 +7422,18 @@ export interface components {
         SuQuantityComponent: {
             /** Code */
             code: string;
+            /** Parent Code */
+            parent_code?: string | null;
             /** Name */
             name: string;
             /** Component Type */
             component_type: string;
             /** Quantity Tag */
             quantity_tag?: string | null;
+            /** Strategy */
+            strategy?: string | null;
+            /** Confidence */
+            confidence?: number | string | null;
             /** Project Product Id */
             project_product_id?: string | null;
             /** Faces */
@@ -7383,6 +7449,18 @@ export interface components {
             material_tag?: string | null;
             /** Area M2 */
             area_m2: number | string;
+        };
+        /** SuQuantityIngestResponse */
+        SuQuantityIngestResponse: {
+            /** Sheet Id */
+            sheet_id: string;
+            /** Model Version Id */
+            model_version_id: string;
+            /**
+             * Deduplicated
+             * @default false
+             */
+            deduplicated: boolean;
         };
         /** SuQuantityPart */
         SuQuantityPart: {
@@ -12649,9 +12727,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SuQuantityIngestResponse"];
                 };
             };
             /** @description Validation Error */
@@ -12684,9 +12760,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SuQuantityIngestResponse"];
                 };
             };
             /** @description Validation Error */
@@ -13027,9 +13101,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SuQuantityIngestResponse"];
                 };
             };
             /** @description Validation Error */
@@ -13593,6 +13665,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectProductResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_su_projects_api_v1_su_projects_get: {
+        parameters: {
+            query?: {
+                keyword?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_su_project_api_v1_su_projects__project_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_su_project_products_api_v1_su_projects__project_id__products_get: {
+        parameters: {
+            query?: {
+                keyword?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProductResponse"][];
                 };
             };
             /** @description Validation Error */

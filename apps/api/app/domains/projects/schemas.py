@@ -64,6 +64,9 @@ class ProjectProductResponse(BaseModel):
     product_id: str
     catalog_code: str
     product_name: str
+    category_id: str | None = None
+    category_parent_id: str | None = None
+    category_parent_name: str = ""
     category_name: str
     brand_name: str
     tag_names: list[str] = Field(default_factory=list)

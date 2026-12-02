@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import (
     CurrentSubject,
+    require_client_id,
     require_module,
     require_permission,
     require_subject,
@@ -404,4 +405,77 @@ def remove_project_product(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PROJECT_PRODUCT_NOT_FOUND", "message": str(error)},
+        ) from error
+
+
+# ---------------------------------------------------------------------------
+# SU plugin dedicated read-only project routes
+# ---------------------------------------------------------------------------
+@router.get(
+    "/api/v1/su/projects",
+    response_model=list[ProjectResponse],
+)
+def list_su_projects(
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("project:read")),
+    ],
+    _client: Annotated[
+        CurrentSubject,
+        Depends(require_client_id("su-plugin")),
+    ],
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    keyword: str | None = Query(default=None),
+) -> list[ProjectResponse]:
+    return service.list_projects(subject.tenant_id, keyword)
+
+
+@router.get(
+    "/api/v1/su/projects/{project_id}",
+    response_model=ProjectResponse,
+)
+def get_su_project(
+    project_id: str,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("project:read")),
+    ],
+    _client: Annotated[
+        CurrentSubject,
+        Depends(require_client_id("su-plugin")),
+    ],
+    service: Annotated[ProjectService, Depends(get_project_service)],
+) -> ProjectResponse:
+    try:
+        return service.get_project(subject.tenant_id, project_id)
+    except ProjectNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "PROJECT_NOT_FOUND", "message": str(error)},
+        ) from error
+
+
+@router.get(
+    "/api/v1/su/projects/{project_id}/products",
+    response_model=list[ProjectProductResponse],
+)
+def list_su_project_products(
+    project_id: str,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("project:read")),
+    ],
+    _client: Annotated[
+        CurrentSubject,
+        Depends(require_client_id("su-plugin")),
+    ],
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    keyword: str | None = Query(default=None),
+) -> list[ProjectProductResponse]:
+    try:
+        return service.list_project_products(subject.tenant_id, project_id, keyword)
+    except ProjectNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "PROJECT_NOT_FOUND", "message": str(error)},
         ) from error

@@ -7,6 +7,14 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.47.0 本地候选合同（SU 插件项目接口、目录上级字段、算量契约完善与去重标志，未发布）
+
+- `ProjectProductResponse`（`GET /api/v1/supply/projects/{project_id}/products` 及新增的插件项目产品接口）新增可选字段 `category_id`、`category_parent_id` 与 `category_parent_name`，用于区分不同一级目录下的同名二级目录。
+- 新增专门面向 `su-plugin` 客户端的只读项目接口：`GET /api/v1/su/projects`、`GET /api/v1/su/projects/{project_id}`、`GET /api/v1/su/projects/{project_id}/products`（强校验 `client_id=su-plugin` 与 `project:read` 权限，按数据范围过滤）。
+- `POST /api/v1/su/quantities`（及失败重试接口）响应正式声明 `SuQuantityIngestResponse`，在原有 `sheet_id`、`model_version_id` 基础上新增 `deduplicated` 布尔标志，明确区分新建与幂等重放；命中幂等重放时会合并更新同步记录展示元数据（`su_plugin_version`、`file_size_kb`、`design_id`、`design_name`、`checksum`、`extras`）。
+- `SuQuantityPayload` 补齐单次推送条目上限（单次最多 5000 个组件、单组件最多 5000 面/5000 部品、总条目上限 50000）与编码字段长度/字符集校验（禁止控制字符与首尾空白，且同模型内 `face.code`、`part.code` 不可重复）；`SuQuantityComponent` 新增可选字段 `parent_code`、`strategy`、`confidence`。
+- 纯新增路径与可选字段，旧客户端与小程序消费的用户端接口不受影响。本版本尚未发布。
+
 ## 0.44.0 本地候选合同（SU 算量推送补充同步记录元数据，未发布）
 
 `POST /api/v1/su/quantities` 的请求体 `SuQuantityPayload` 增加 6 个可选字段：`su_plugin_version`（插件版本，最长 64 字符）、`design_id`（SU 设计 ID，最长 128 字符）、`design_name`（设计名称，最长 256 字符）、`file_size_kb`（模型文件大小 KB，非负整数）、`checksum`（模型校验值，最长 256 字符）和 `extras`（键值对，值可为任意 JSON，读取时统一转为字符串）。此前这些字段未在 schema 中声明，插件即使发送也会被丢弃，同步记录 `payload` 中对应值恒为空（`design_name` 回退为项目名）；现在会随原始 payload 保存并在同步记录中返回。纯新增可选请求字段，旧插件不发送时行为不变；但插件若此前发送了超长或类型不符的值（例如负数或小数 `file_size_kb`），现在会返回 `422`。管理端已按这些响应字段展示，无需改动；小程序当前消费的用户端接口未变。本版本尚未发布。

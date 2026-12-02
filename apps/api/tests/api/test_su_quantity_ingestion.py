@@ -741,3 +741,75 @@ def test_project_rename_syncs_sheet_name_and_list_queries_avoid_n_plus_1():
         assert sync_sql_count <= 6
     finally:
         app.dependency_overrides.clear()
+
+
+def test_duplicate_su_push_returns_deduplicated_flag_and_updates_sync_metadata():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    _AuditedBase.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine)
+    with Session() as db:
+        db.add(Tenant(id="tenant-dedup", code="tenant-dedup", name="T", status="active"))
+        db.add(
+            TenantModuleAccess(
+                id=str(uuid4()), tenant_id="tenant-dedup", module_code="project", enabled=True
+            )
+        )
+        db.commit()
+
+    def override_db():
+        with Session() as db:
+            yield db
+
+    subject = CurrentSubject(
+        identity_user_id="user-dedup",
+        tenant_id="tenant-dedup",
+        membership_id="m-dedup",
+        session_id="s-dedup",
+        client_id="su-plugin",
+        client_type="plugin",
+        subject_scope="tenant",
+        roles=[],
+        permissions=["quantity:ingest", "quantity:read", "quantity:sync:read"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    app.dependency_overrides[get_db_session] = override_db
+    app.dependency_overrides[require_subject] = lambda: subject
+    try:
+        client = TestClient(app)
+        base_payload = {
+            "protocol_version": 2,
+            "idempotency_key": "idem-meta-update-1",
+            "project": {"code": "XM-DEDUP", "name": "去重测试项目"},
+            "model_key": "model-dedup",
+            "source_version": "v1",
+            "su_plugin_version": "wangjia-su/1.0.0",
+            "file_size_kb": 1024,
+            "components": [],
+        }
+        first = client.post("/api/v1/su/quantities", json=base_payload)
+        assert first.status_code == 200
+        assert first.json()["deduplicated"] is False
+
+        second = client.post(
+            "/api/v1/su/quantities",
+            json={
+                **base_payload,
+                "su_plugin_version": "wangjia-su/1.5.0",
+                "file_size_kb": 2048,
+            },
+        )
+        assert second.status_code == 200
+        assert second.json()["deduplicated"] is True
+        assert second.json()["model_version_id"] == first.json()["model_version_id"]
+
+        records = client.get("/api/v1/supply/quantities/sync-records")
+        assert records.status_code == 200
+        items = records.json()["items"]
+        assert len(items) == 1
+        assert items[0]["payload"]["su_plugin_version"] == "wangjia-su/1.5.0"
+        assert items[0]["payload"]["file_size_kb"] == 2048
+    finally:
+        app.dependency_overrides.clear()

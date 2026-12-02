@@ -5,7 +5,8 @@
 设计供应商账号只看关联到本设计供应商的项目和算量。是否属于设计供应商以账号关联
 （brand_party_accounts 绑定到 supplier_category=design 的主体）为准，不依赖角色编码，
 因此只配自定义角色的设计师账号同样受限；关联或供应商停用后范围为空，不会放开。
-既不是项目运营、也没有设计供应商角色或关联的账号不按此规则过滤。
+非管理员自定义角色若既未关联设计供应商、也未归属总公司或有效组织，默认范围为空，
+不会放开到本租户全部项目。
 """
 
 from dataclasses import dataclass
@@ -102,32 +103,45 @@ def _is_linked_to_design_supplier(db: Session, subject) -> bool:
     )
 
 
+def _resolve_membership_org_scope(
+    db: Session,
+    subject,
+    *,
+    requires_company: bool,
+) -> CompanyScope:
+    if not subject.membership_id or not subject.tenant_id:
+        return (
+            CompanyScope(True, frozenset(), False)
+            if requires_company
+            else CompanyScope(False, frozenset(), False)
+        )
+    membership = db.get(TenantMembership, subject.membership_id)
+    if (
+        membership is None
+        or membership.deleted_at is not None
+        or membership.tenant_id != subject.tenant_id
+    ):
+        return CompanyScope(False, frozenset(), requires_company)
+    if membership.headquarters:
+        return CompanyScope(True, frozenset(), requires_company)
+    if not membership.organization_id:
+        return CompanyScope(False, frozenset(), requires_company)
+    org = db.get(Organization, membership.organization_id)
+    if org is None or org.deleted_at is not None or org.tenant_id != subject.tenant_id:
+        return CompanyScope(False, frozenset(), requires_company)
+    visible_ids = _company_and_descendant_ids(db, subject.tenant_id, org.id)
+    return CompanyScope(False, frozenset(visible_ids), requires_company)
+
+
 def resolve_company_scope(db: Session, subject) -> CompanyScope:
     roles = subject.roles or []
-    requires_company = is_project_ops_code_in(roles)
-    if requires_company:
-        if not subject.membership_id or not subject.tenant_id:
-            return CompanyScope(True, frozenset(), False)
-        membership = db.get(TenantMembership, subject.membership_id)
-        if (
-            membership is None
-            or membership.deleted_at is not None
-            or membership.tenant_id != subject.tenant_id
-        ):
-            return CompanyScope(False, frozenset(), True)
-        if membership.headquarters:
-            return CompanyScope(True, frozenset(), True)
-        if not membership.organization_id:
-            return CompanyScope(False, frozenset(), True)
-        org = db.get(Organization, membership.organization_id)
-        if org is None or org.deleted_at is not None or org.tenant_id != subject.tenant_id:
-            return CompanyScope(False, frozenset(), True)
-        visible_ids = _company_and_descendant_ids(db, subject.tenant_id, org.id)
-        return CompanyScope(False, frozenset(visible_ids), True)
+    if not roles or any(code in _UNRESTRICTED_ADMIN_ROLES for code in roles):
+        return CompanyScope(True, frozenset(), False)
 
-    if not any(code in _UNRESTRICTED_ADMIN_ROLES for code in roles) and (
-        is_design_supplier_code_in(roles) or _is_linked_to_design_supplier(db, subject)
-    ):
+    if is_project_ops_code_in(roles):
+        return _resolve_membership_org_scope(db, subject, requires_company=True)
+
+    if is_design_supplier_code_in(roles) or _is_linked_to_design_supplier(db, subject):
         supplier_id = _resolve_design_supplier_id(db, subject)
         return CompanyScope(
             unrestricted=False,
@@ -137,7 +151,9 @@ def resolve_company_scope(db: Session, subject) -> CompanyScope:
             design_supplier_scoped=True,
         )
 
-    return CompanyScope(True, frozenset(), False)
+    # 非管理员自定义角色：既未绑定设计供应商，则仅按成员所属公司/总公司授权；
+    # 未归属总公司或有效组织时范围为空，避免漏配设计供应商时看到全租户项目。
+    return _resolve_membership_org_scope(db, subject, requires_company=False)
 
 
 def is_project_ops_code_in(roles: list[str] | None) -> bool:

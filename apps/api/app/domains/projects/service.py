@@ -412,8 +412,15 @@ class ProjectService:
         keyword: str | None = None,
     ) -> list[ProjectProductResponse]:
         self._get_project_or_raise(project_id, tenant_id)
+        ParentCategory = aliased(MaterialCategory)
         stmt = (
-            select(ProjectProduct, MaterialProduct, MaterialCategory, MaterialBrand)
+            select(
+                ProjectProduct,
+                MaterialProduct,
+                MaterialCategory,
+                MaterialBrand,
+                ParentCategory,
+            )
             .select_from(MaterialProduct)
             .outerjoin(
                 ProjectProduct,
@@ -430,6 +437,14 @@ class ProjectService:
                     MaterialCategory.id == MaterialProduct.category_id,
                     MaterialCategory.tenant_id == tenant_id,
                     MaterialCategory.deleted_at.is_(None),
+                ),
+            )
+            .outerjoin(
+                ParentCategory,
+                and_(
+                    ParentCategory.id == MaterialCategory.parent_id,
+                    ParentCategory.tenant_id == tenant_id,
+                    ParentCategory.deleted_at.is_(None),
                 ),
             )
             .outerjoin(
@@ -456,6 +471,7 @@ class ProjectService:
                     MaterialProduct.code.ilike(pattern),
                     MaterialProduct.name.ilike(pattern),
                     MaterialCategory.name.ilike(pattern),
+                    ParentCategory.name.ilike(pattern),
                     MaterialBrand.name.ilike(pattern),
                     select(MaterialSku.id).where(
                         MaterialSku.product_id == MaterialProduct.id,
@@ -832,8 +848,15 @@ class ProjectService:
         )
 
     def _project_product_context_statement(self, tenant_id: str, project_id: str):
+        ParentCategory = aliased(MaterialCategory)
         return (
-            select(ProjectProduct, MaterialProduct, MaterialCategory, MaterialBrand)
+            select(
+                ProjectProduct,
+                MaterialProduct,
+                MaterialCategory,
+                MaterialBrand,
+                ParentCategory,
+            )
             .join(
                 MaterialProduct,
                 and_(
@@ -842,12 +865,20 @@ class ProjectService:
                     MaterialProduct.deleted_at.is_(None),
                 ),
             )
-            .join(
+            .outerjoin(
                 MaterialCategory,
                 and_(
                     MaterialCategory.id == MaterialProduct.category_id,
                     MaterialCategory.tenant_id == tenant_id,
                     MaterialCategory.deleted_at.is_(None),
+                ),
+            )
+            .outerjoin(
+                ParentCategory,
+                and_(
+                    ParentCategory.id == MaterialCategory.parent_id,
+                    ParentCategory.tenant_id == tenant_id,
+                    ParentCategory.deleted_at.is_(None),
                 ),
             )
             .outerjoin(
@@ -885,6 +916,7 @@ class ProjectService:
         product: MaterialProduct,
         category: MaterialCategory | None,
         brand: MaterialBrand | None,
+        parent_category: MaterialCategory | None = None,
         *,
         project_id: str | None = None,
         display_fields: dict | None = None,
@@ -899,6 +931,9 @@ class ProjectService:
             product_id=product.id,
             catalog_code=product.code,
             product_name=product.name,
+            category_id=category.id if category else None,
+            category_parent_id=parent_category.id if parent_category else None,
+            category_parent_name=parent_category.name if parent_category else "",
             category_name=category.name if category else "",
             brand_name=brand.name if brand else "",
             tag_names=display_fields["tag_names"],
