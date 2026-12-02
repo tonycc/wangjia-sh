@@ -31,9 +31,9 @@
 | 编号 | 规则项 | 定稿口径 |
 | --- | --- | --- |
 | R1 | 上传初始状态 | 无论单条新建还是模板导入，新产品均**先存为草稿**（`approval_status = "draft"`, `status = "discontinued"`），核对无误后再按批次提交审核；导入 0 行成功时不生成导入批次记录。 |
-| R2 | 已上架产品编辑边界 | **已审核通过（`approved`）的产品禁止供应商编辑与删除**（供应商仅可编辑 `draft` / `rejected` 产品）；具备全库写权限的运营方（`material:write`）可直接编辑已审产品（立即生效，不下架）或执行手动上下架。 |
-| R3 | 审批流形态与无流程兜底 | 首期支持 **1~N 级按角色串行或签审批**（兼容系统角色与租户自定义角色），不做条件路由与并行会签；当租户关闭审批流（`enabled = false`）或无启用流程时，提交审核**自动免审通过并上架**。 |
-| R4 | 适用对象与自审规则 | 供应商与运营方新建、导入的产品均走同一套草稿 → 批次提审 → 审批上架流程；**任何环境均允许自审**（不因发起人与审核人相同而拦截），只要当前主体拥有 `material:product:review` 且角色命中当前节点即可审批。 |
+| R2 | 已上架产品编辑边界 | **已审核通过（`approved`）的产品禁止供应商编辑与删除**（供应商仅可编辑 `draft` / `rejected` 产品）；若已审产品临近/已过有效期或需更换主图、规格等信息，**首期显式由供应商联系运营方（`material:write`）代为维护并直接生效**（操作记入审计日志），二期按需演进「变更申请先审后生效」审批流。 |
+| R3 | 审批流形态与停用兜底 | 首期支持 **1~N 级按角色串行或签审批**（兼容系统角色与租户自定义角色），不做条件路由与并行会签；**仅当租户显式存在流程定义且 `enabled = false` 时**，提交审核自动免审通过并上架；若流程定义缺失（Fail-Closed），拦截提交并返回 `503 WORKFLOW_DEFINITION_MISSING`。 |
+| R4 | 适用对象与自审/角色隔离 | 供应商与运营方新建、导入的产品均走同一套草稿 → 批次提审 → 审批上架流程；任何环境均允许内部审核人自审，但**严格禁止供应商角色（`brand-party`、`design-supplier`）及绑定供应商主体的账号参与审批**（保存配置、转交与审批执行三处共同拦截）。 |
 | R5 | 批次拆分与部分审核通过 | 拆开「导入来源批次（只读属性）」与「提审批次（提交时生成、不可变，单次上限 1000 款）」；「产品管理」默认保留「已上架」产品列表不变，「待审核 / 已驳回」以提审批次列表展示、「草稿」支持按导入来源分组一键提审与多选打包提审；「产品审核」全量以提审批次单行展示，支持整批通过、整批驳回、以及抽屉内逐条部分审核通过。 |
 | R6 | 过期产品处理 | 提审时若包含已过期产品，拦截提交并列出明细；终审通过瞬间若批次内个别产品在审批期间刚过期，**自动单条驳回该过期产品（写明过期原因）**，其余未过期产品正常上架，不卡死整批。 |
 
@@ -126,7 +126,7 @@ stateDiagram-v2
    - 已软删除记录回填 `approval_status = 'draft'`。
 2. **种子与测试 fixture 同步**：同步更新 `material/seed.py`、`seed_baoli_denghu_a4.py` 及写入 `status="active"` 的测试 fixture，显式设置 `approval_status = "approved"`。
 3. **非管理检索强制过滤 `approved`**：
-   - `GET /api/v1/su/materials`（SU 插件检索）与 `GET /api/v1/supply/materials`（SKU 选品检索）强制叠加 `MaterialProduct.approval_status == "approved"`，防止外部传 `status=discontinued` 或不传 `status` 查出草稿/待审产品；
+   - `GET /api/v1/su/materials`（SU 插件检索）、`GET /api/v1/supply/materials`（SKU 选品检索）以及 **`GET /api/v1/supply/materials/{sku_id}`（SKU 详情接口）**均强制叠加 `MaterialProduct.approval_status == "approved"`，防止外部传 `status=discontinued`、不传 `status` 或直接按 `sku_id` 查出草稿/待审产品；
    - `GET /api/v1/supply/materials/products` 新增 `approval_status`、`import_batch_id` 查询参数供管理端各页签筛选。
 
 ---
@@ -184,7 +184,7 @@ stateDiagram-v2
    - `definition_id`（FK → `workflow_definitions.id`）、`step_order`（`>= 1`）、`name`、`approver_role_id`（FK → `roles.id`）
    - 唯一索引：`uq_workflow_def_nodes_step (definition_id, step_order) WHERE deleted_at IS NULL`
 3. **`workflow_instances`（通用审批实例表）**
-   - `definition_id`（`NULL` 允许无审批流自动免审记录）、`definition_version`、`biz_type`、`target_type`（如 `material_approval_batch`）、`target_id`（业务单据 ID，无跨表外键）、`title`、`status`（`pending` / `approved` / `partially_approved` / `rejected` / `withdrawn` / `cancelled`）、`current_step_order`、`total_steps`、`applicant_id`（FK → `identity_users.id`）、`submitted_at`、`completed_at`、`reject_reason`、`payload_snapshot_json`（固化节点链与业务摘要快照）
+   - `definition_id`（FK → `workflow_definitions.id`）、`definition_version`、`biz_type`、`target_type`（如 `material_approval_batch`）、`target_id`（业务单据 ID，无跨表外键）、`title`、`status`（`pending` / `approved` / `partially_approved` / `rejected` / `withdrawn`）、`current_step_order`、`total_steps`、`applicant_id`（FK → `identity_users.id`）、`submitted_at`、`completed_at`、`reject_reason`、`payload_snapshot_json`（固化节点链与业务摘要快照）
    - 注：**不冗余存储计数字段**，列表与详情的通过/驳回/待审数统一按 `workflow_instance_items` 聚合查询。
 4. **`workflow_instance_items`（通用审批明细表）**
    - `instance_id`（FK → `workflow_instances.id`）、`target_type`（如 `material_product`）、`target_id`（`String(36)`，无跨表外键，彻底消除外键循环）、`item_status`（`pending` / `approved` / `rejected` / `withdrawn`）、`reject_reason`、`handled_step_order`、`handled_by`、`handled_at`、`snapshot_json`
@@ -217,15 +217,18 @@ stateDiagram-v2
 
 ### 6.2 核心业务防线
 
-1. **双保险审批鉴权（允许自审）**：
-   - 执行 `approve` / `reject` 时，校验：① 当前主体拥有 `material:product:review`；② 当前租户成员的有效角色集合包含 `task.assignee_role_id`。任何环境均允许发起人自审，不因 `applicant_id == actor_id` 拦截。
-2. **配置保存强校验**：
-   - `enabled = True` 时至少保留 1 个节点；每个节点的 `approver_role_id` 必须是本租户可用角色，**同时校验该角色具备 `material:product:review` 权限且在职启用成员数 `>= 1`**，否则拒绝保存并明确提示。
+1. **双保险审批鉴权与供应商隔离（允许内部自审）**：
+   - 执行 `approve` / `reject` 时，校验：① 当前主体**未绑定在有效或历史 `brand_party_accounts` 供应商账号下**（否则返回 `403 SUPPLIER_CANNOT_APPROVE`）；② 当前主体拥有 `material:product:review`；③ 当前租户成员的有效角色集合包含 `task.assignee_role_id`。满足上述条件时，任何环境均允许内部人员自审。
+2. **配置保存与管理员转交强校验**：
+   - `enabled = True` 时至少保留 1 个节点；
+   - 保存流程配置与执行管理员转交（`reassign`）共用同一目标角色校验：目标 `role_id` 必须是本租户可用角色、**不得为供应商角色（`brand-party`、`design-supplier`）**、具备 `material:product:review` 权限，且在职启用成员数 `>= 1`，否则拒绝保存/转交并明确提示。
 3. **统一行锁防竞态与防死锁**：
    - `approve`、`reject`、`withdraw`、`reassign` 统一使用 `SELECT ... FOR UPDATE` 锁定 **`workflow_instances` 行**（而非只锁 `workflow_tasks`），彻底杜绝「审批通过」与「发起人撤回」并发双成功；
    - `batch-action` 批量审批多张实例时，先按 `instance_id` 升序排序再逐一加锁，防止死锁。
-4. **无审批流自动免审**：
-   - 提交审核时若当前租户未配置或已关闭（`enabled = False`）该业务审批流，仍创建不可变 `materials_approval_batches` 与 `workflow_instances`（`status = "approved"`, `total_steps = 0`）并记录 `auto_approve` 审计流水，同事务将批次内合规未过期产品直接置 `approved` + `active` 上架。
+4. **显式停用自动免审（Fail-Closed 原则）**：
+   - 提交审核时必须查询本租户的 `workflow_definitions(biz_type="material_product_listing")`：
+     - **记录不存在（配置缺失）**：按 Fail-Closed 原则**拦截提交**，返回 `503 WORKFLOW_DEFINITION_MISSING`，绝不静默跳过审核；
+     - **记录存在且 `enabled = False`（管理员显式停用）**：创建不可变 `materials_approval_batches` 与 `workflow_instances`（`status = "approved"`, `total_steps = 0`）并记录 `auto_approve` 审计流水，同事务将批次内合规未过期产品直接置 `approved` + `active` 上架。
 5. **终审过期自动单条驳回**：
    - 提审时若包含已过期产品，直接拦截返回 `400 PRODUCT_EXPIRED_CANNOT_SUBMIT`；
    - 终审节点点击通过时，逐条复检 `valid_until`：若个别产品审批期间刚过期，自动将其标为 `rejected`（原因：“产品已过有效期，请更新有效期后重新提交”）并回写产品 `approval_status = "rejected"`，其余未过期产品正常上架（实例终态为 `partially_approved`；若全部过期则实例终态为 `rejected`）。
@@ -305,7 +308,7 @@ stateDiagram-v2
   - **`已上架` / `已下架`（产品明细列表）**：展示已审核产品；`已下架` 仅运营方可恢复上架或编辑。
   - **`草稿`（产品列表 + 导入批次快捷提审）**：顶部展示含待提审草稿的模板导入批次快捷条（显示导入批次号、文件名、待提审产品数，提供「详情」右侧抽屉与「整批提交审核」）；下方为草稿产品列表，支持按导入来源筛选、编辑/删除，以及勾选任意 1~1000 款草稿点击「打包提交审核」生成新提审批次。
   - **`待审核`（提审批次列表表格）**：1 行 = 1 个在途提审批次（批次号、批次名称与来源、产品数量、当前节点与进度、提交时间、操作：`详情`、`撤回整批`）；点击「详情」从右侧抽屉打开批次审批详情。
-  - **`已驳回`（提审批次列表表格）**：1 行 = 1 个含被驳回产品的提审批次（批次号、批次名称与来源、驳回产品数量、末次驳回原因摘要、时间、操作：`详情`、`重新提交`）；点击「详情」从右侧抽屉查看驳回原因、直接编辑整改，并可在抽屉底部一键「重新提交」生成新提审批次。
+  - **`已驳回`（提审批次列表表格）**：进入与退出条件明确为——**仅展示包含至少 1 款“当前 `approval_status == 'rejected'` 且 `latest_approval_batch_id == 该批次.id`”产品的提审批次**（1 行 = 1 个批次，展示批次号、名称与来源、当前仍处于驳回态的产品数、末次驳回原因摘要、时间、操作：`详情`、`重新提交`）。点击「详情」从右侧抽屉查看驳回原因、直接编辑整改；一旦批次内全部被驳回产品重新提交进了新批次（其 `latest_approval_batch_id` 指向新批次）或被删除，原旧批次自动从「已驳回」页签退出，不再永久滞留。
 
 ---
 

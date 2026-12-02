@@ -1,7 +1,7 @@
 # 工作流审核模块及产品导入后审批流程 — 整体技术设计方案与实施计划
 
-- 日期：2026-12-02（依据设计评审意见完成全量修订，与主规格 100% 同源）
-- 状态：设计定稿，待评审确认后启动 M0–M4 实施
+- 日期：2026-12-02（二轮评审全部闭环，与主规格 100% 同源）
+- 状态：设计定稿（评审通过，可进入 M0 实施）
 - 最高依据：[工作流审核模块设计](../specs/2026-12-01-workflow-approval-design.md)
 - 交互原型：[产品上架工作流审核原型](../prototypes/2026-12-01-workflow-product-approval.html)
 - UI 规范：[管理端 Web 全局设计规范](../specs/2026-06-28-admin-list-page-style-spec.md)
@@ -13,9 +13,9 @@
 本计划落地「通用轻量审批流引擎（`domains/workflow`）」与「产品导入/新建后的批次审批流程（`domains/material` + `apps/admin-web`）」，严格锁定以下 6 条业务规则：
 
 1. **先草稿、后提审（R1）**：模板批量导入（Excel/ZIP）与手工新建产品统一先落草稿（`approval_status = "draft"`, `status = "discontinued"`）；导入 0 行成功时不生成导入批次记录。
-2. **已上架产品禁止供应商编辑（R2）**：`approval_status == "approved"`（已上架/已下架）的产品对供应商完全只读（编辑、改图、改 SKU、删除均拦截返回 `409 PRODUCT_APPROVED_SUPPLIER_READONLY`）；具备全库写权限的运营方（`material:write`）可直接编辑已审产品（立即生效，不下架）及执行手动上下架。
-3. **轻量串行审批 + 无审批流自动免审（R3）**：支持租户按角色自由配置 1~N 级串行或签审批；当租户关闭审批流（`enabled = false`）或无启用流程时，提交审核自动免审通过并上架。
-4. **全员统一审批且任何环境允许自审（R4）**：供应商与运营方新建/导入的产品均走同一套审批链；任何环境均允许自审，仅校验主体拥有 `material:product:review` 且角色命中当前节点。
+2. **已上架产品禁止供应商编辑（R2）**：`approval_status == "approved"`（已上架/已下架）的产品对供应商完全只读（编辑、改图、改 SKU、删除均拦截返回 `409 PRODUCT_APPROVED_SUPPLIER_READONLY`）；已审产品如需延期/换图/修正，**首期显式由供应商联系运营方（`material:write`）代为维护并直接生效**（记入审计日志），二期按需演进变更申请审批流。
+3. **轻量串行审批 + 显式停用自动免审（R3）**：支持租户按角色自由配置 1~N 级串行或签审批；**仅当租户显式存在流程定义且 `enabled = false` 时**自动免审上架，若流程定义缺失则 Fail-Closed 拦截提交（`503 WORKFLOW_DEFINITION_MISSING`）。
+4. **全员统一审批、允许内部自审、严禁供应商审批（R4）**：供应商与运营方新建/导入的产品均走同一套审批链；任何环境允许内部审核人自审，但保存配置、转交与审批执行三处均**强制排除供应商角色（`brand-party`、`design-supplier`）及绑定供应商主体的账号**。
 5. **拆开「导入来源批次」与「提审批次」（R5）**：
    - 导入来源批次（`materials_import_batches`）只读不改写，仅用于草稿页签按来源筛选与一键打包提审；
    - 提审批次（`materials_approval_batches` + `workflow_instances`）仅在提交审核时生成且成单后不可变（单次上限 1000 款）；
@@ -106,9 +106,12 @@ sequenceDiagram
    - `workflow_definitions`、`workflow_definition_nodes`、`workflow_instances`、`workflow_instance_items`、`workflow_tasks`、`workflow_actions`
    - `workflow_instance_items` 部分唯一索引（同时声明 `postgresql_where` 与 `sqlite_where`）：
      - `uq_workflow_items_active_target (tenant_id, target_type, target_id) WHERE item_status = 'pending' AND deleted_at IS NULL`
-3. **Alembic `upgrade()` 必须包含的两段数据迁移**：
-   - **存量产品回填**：`UPDATE materials_products SET approval_status = 'approved' WHERE deleted_at IS NULL`（同时保留原 `active` 已上架与原 `discontinued` 已下架，不让存量已下架产品消失）；已软删记录置 `'draft'`。
-   - **已有角色覆盖补授权**：查询所有未删除的 `TenantSystemRoleOverride` 中指向 `project-ops` 的覆盖记录，若尚未授予 `material:product:review` 则自动插入 `TenantSystemRoleOverridePermission` 并递增对应成员 `permission_version`。
+3. **Alembic `upgrade()` 严格执行顺序（防止存量 `active` 行触发 CHECK 失败）**：
+   - **Step 1（建表与加列）**：先建 8 张新表，并为 `materials_products` 添加 `approval_status`（`server_default='draft'`）、`import_batch_id`、`latest_approval_batch_id`、`latest_reject_reason` 列（**此时暂不加 CHECK 约束**）；
+   - **Step 2（存量数据回填与覆盖补授权）**：
+     - 存量产品回填：`UPDATE materials_products SET approval_status = 'approved' WHERE deleted_at IS NULL`（保留原 `active` 与 `discontinued`），软删记录保持 `'draft'`；
+     - 已有角色覆盖补授权：对所有未删除且指向 `project-ops` 的 `TenantSystemRoleOverride` 自动补授 `material:product:review` 并递增对应成员 `permission_version`；
+   - **Step 3（加 CHECK 约束与索引）**：数据回填完成后，再为 `materials_products` 添加 `ck_products_active_must_approved`（`status <> 'active' OR approval_status = 'approved'`）约束与全部索引。
 
 ---
 
@@ -132,7 +135,8 @@ sequenceDiagram
   - `PATCH /api/v1/supply/materials/products/{product_id}`：先走 `_assert_product_writable`；若 `product.approval_status != "approved"` 且入参试图设 `status == "active"`，抛 `409 PRODUCT_NOT_APPROVED`；运营方对 `approved` 产品可直接改属性及手动上下架（改 `active` 时校验 `valid_until` 未过期）；
   - `DELETE /api/v1/supply/materials/products/{product_id}`、`POST .../products/{product_id}/image`、顶层 `POST/PATCH/DELETE /api/v1/supply/materials/skus`（先反查所属 `MaterialProduct`）：统一走 `_assert_product_writable`；
   - `POST .../products/batch-category`、`POST .../products/batch-images`：遇 `pending` 或供应商名下 `approved` 产品时跳过并在 `failed` 明细中标注原因，不中断其余合规产品；
-  - `GET /api/v1/su/materials` 与 `GET /api/v1/supply/materials`：强制过滤 `MaterialProduct.approval_status == "approved"`。
+  - `GET /api/v1/su/materials`、`GET /api/v1/supply/materials` 以及 **`GET /api/v1/supply/materials/{sku_id}`（SKU 详情）**：均强制过滤 `MaterialProduct.approval_status == "approved"`，杜绝草稿/待审 SKU 泄漏；
+  - 审批流配置保存与 `reassign` 转交共用目标角色强校验：排除供应商角色（`brand-party`、`design-supplier`），且校验角色具备 `material:product:review` 权限与在职成员 `>= 1`。
 
 ---
 
@@ -142,7 +146,7 @@ sequenceDiagram
    - 5 个页签：`已上架`（默认） / `草稿` / `待审核` / `已驳回` / `已下架`；
    - `已上架` / `已下架`：保持现有产品表格与图片视图；供应商（`ownsCatalog`）对已审产品不渲染编辑与删除按钮，运营方保留编辑与上下架；
    - `草稿`：顶部展示含待提审草稿的模板导入批次快捷条（批次号、文件名、待提审数、`详情`抽屉、`整批提交审核`）；下方草稿产品表格支持按导入来源筛选、编辑/删除及勾选打包提交（最多 1000 款）；
-   - `待审核` / `已驳回`：展示 6 列提审批次表格（`批次号`、`批次名称与来源`、`产品数量`、`节点进度/驳回摘要`、`时间`、`操作`），点击「详情」通过右侧抽屉查看/整改。
+   - `待审核` / `已驳回`：展示 6 列提审批次表格（`批次号`、`批次名称与来源`、`产品数量`、`节点进度/驳回摘要`、`时间`、`操作`），点击「详情」通过右侧抽屉查看/整改；其中 `已驳回` 页签仅展示仍存在至少 1 款 `approval_status == 'rejected' AND latest_approval_batch_id == batch.id` 产品的批次，全部重提或删除后自动退出该页签。
 2. **`src/views/material/ProductReviewList.vue` + `BatchReviewDrawer.vue`**：
    - 顶部 Tab：`待我审核` / `我已审核` / `全部批次`；1 行 = 1 提审批次；
    - 抽屉支持批内产品搜索与逐条 `[✓ 通过 | ✕ 驳回]` 切换、驳回原因填写、底部动态主按钮（`整批通过` / `确认部分通过（通过 X 款，驳回 Y 款）`）与 `整批驳回`，终态徽章区分「全部通过」与「部分通过」。
