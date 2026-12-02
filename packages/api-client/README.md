@@ -7,6 +7,12 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.48.0 本地候选合同（工作流审批引擎接口，未发布）
+
+- 新增审批流配置接口（需 `workflow:config:manage`）：`GET/PUT /api/v1/workflows/definitions/{biz_type}`，返回节点、可选审核角色（含有效成员数、是否具备审核权限、是否供应商角色）与在途数量；`GET /api/v1/workflows/instances/in-flight` 在途审批单监控；`POST /api/v1/workflows/tasks/{task_id}/reassign` 管理员转交。
+- 新增审核接口：`GET /api/v1/workflows/tasks`（`tab=pending|handled|all` 与 Tab 计数）、`GET /api/v1/workflows/instances/{instance_id}`（节点进度、操作时间轴与明细）、`POST /api/v1/workflows/tasks/{task_id}/approve`（可携带 `rejected_items` 部分驳回）、`POST /api/v1/workflows/tasks/{task_id}/reject`、`POST /api/v1/workflows/tasks/batch-action`、`POST /api/v1/workflows/instances/{instance_id}/withdraw`。
+- 纯新增路径，旧接口的请求和响应不变；小程序当前消费的用户端接口未变。本版本尚未发布。
+
 ## 0.47.0 本地候选合同（SU 插件项目接口、目录上级字段、算量契约完善与去重标志，未发布）
 
 - `ProjectProductResponse`（`GET /api/v1/supply/projects/{project_id}/products` 及新增的插件项目产品接口）新增可选字段 `category_id`、`category_parent_id` 与 `category_parent_name`，用于区分不同一级目录下的同名二级目录。
