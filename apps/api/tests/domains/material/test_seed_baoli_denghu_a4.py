@@ -169,6 +169,7 @@ def test_seed_migrates_legacy_codes() -> None:
         )
         legacy_product_code = f"{PROJECT_CODE}_st_01"
         product = MaterialProduct(
+            approval_status="approved",
             id=seed_material_id(tenant_id, "product", legacy_product_code),
             tenant_id=tenant_id,
             category_id=section.id,

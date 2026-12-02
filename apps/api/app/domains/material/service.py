@@ -716,6 +716,8 @@ class MaterialService:
         )
         self._validate_tag_ids(tenant_id, data.tag_ids)
         product = MaterialProduct(
+            # M2 切换为草稿提审前，保持既有「创建即上架」行为
+            approval_status="approved",
             id=str(uuid4()),
             tenant_id=tenant_id,
             code=self._generate_internal_code(
@@ -916,6 +918,8 @@ class MaterialService:
         # 导入的产品类目保持为空,后续在产品列表中批量维护;
         # 直接插库而不走 _create_product_record,避免强制的二级类目校验。
         product = MaterialProduct(
+            # M2 切换为草稿提审前，保持既有「创建即上架」行为
+            approval_status="approved",
             id=str(uuid4()),
             tenant_id=tenant_id,
             code=self._generate_internal_code(

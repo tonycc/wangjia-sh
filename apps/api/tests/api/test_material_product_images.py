@@ -168,6 +168,7 @@ def test_upload_requires_material_write_and_rejects_other_tenant_or_deleted_prod
     app.dependency_overrides[require_subject] = lambda: _make_subject()
     project_db.add(
         MaterialProduct(
+            approval_status="approved",
             id="other-product",
             tenant_id="other-tenant",
             code="OTHER",
@@ -176,6 +177,7 @@ def test_upload_requires_material_write_and_rejects_other_tenant_or_deleted_prod
     )
     project_db.add(
         MaterialProduct(
+            approval_status="approved",
             id="deleted-product",
             tenant_id=TENANT_ID,
             code="DELETED",

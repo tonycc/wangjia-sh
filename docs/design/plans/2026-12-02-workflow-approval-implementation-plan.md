@@ -1,7 +1,7 @@
 # 工作流审核模块及产品导入后审批流程 — 整体技术设计方案与实施计划
 
 - 日期：2026-12-02（二轮评审全部闭环，与主规格 100% 同源）
-- 状态：设计定稿（评审通过，可进入 M0 实施）
+- 状态：实施中（M0 已完成，下一步 M1 通用工作流引擎）
 - 最高依据：[工作流审核模块设计](../specs/2026-12-01-workflow-approval-design.md)
 - 交互原型：[产品上架工作流审核原型](../prototypes/2026-12-01-workflow-product-approval.html)
 - UI 规范：[管理端 Web 全局设计规范](../specs/2026-06-28-admin-list-page-style-spec.md)
@@ -109,7 +109,7 @@ sequenceDiagram
 3. **Alembic `upgrade()` 严格执行顺序（防止存量 `active` 行触发 CHECK 失败）**：
    - **Step 1（建表与加列）**：先建 8 张新表，并为 `materials_products` 添加 `approval_status`（`server_default='draft'`）、`import_batch_id`、`latest_approval_batch_id`、`latest_reject_reason` 列（**此时暂不加 CHECK 约束**）；
    - **Step 2（存量数据回填与覆盖补授权）**：
-     - 存量产品回填：`UPDATE materials_products SET approval_status = 'approved' WHERE deleted_at IS NULL`（保留原 `active` 与 `discontinued`），软删记录保持 `'draft'`；
+     - 存量产品回填：`UPDATE materials_products SET approval_status = 'approved'`（全部存量行，保留原 `active` 与 `discontinued`；软删行中含 `status='active'` 的记录，保持 `draft` 会违反 CHECK 约束）；
      - 已有角色覆盖补授权：对所有未删除且指向 `project-ops` 的 `TenantSystemRoleOverride` 自动补授 `material:product:review` 并递增对应成员 `permission_version`；
    - **Step 3（加 CHECK 约束与索引）**：数据回填完成后，再为 `materials_products` 添加 `ck_products_active_must_approved`（`status <> 'active' OR approval_status = 'approved'`）约束与全部索引。
 
@@ -160,7 +160,7 @@ sequenceDiagram
 
 | 阶段 | 任务范围 | 验收退出条件 |
 | --- | --- | --- |
-| **M0：数据层、回填与 IAM 基础** | 建 8 张新表与 `materials_products` 增量列/CHECK 约束；编写 Alembic 迁移（含未删存量产品全量回填 `approved` + `project-ops` 已有覆盖补授 `material:product:review`）；更新 `material/seed.py`、`seed_baoli_denghu_a4.py`、相关测试 fixture 及 `identity` 权限/导航 | `uv run alembic upgrade head` 成功；CHECK 约束生效；`ruff` 与既有 `identity`/`material` 测试全绿 |
+| **M0：数据层、回填与 IAM 基础** | 建 8 张新表与 `materials_products` 增量列/CHECK 约束；编写 Alembic 迁移（含未删存量产品全量回填 `approved` + `project-ops` 已有覆盖补授 `material:product:review`）；更新 `material/seed.py`、`seed_baoli_denghu_a4.py`、相关测试 fixture 及 `identity` 权限/导航 | ✅ 已完成（2026-12-02）：迁移 `261202_workflow_approval_m0` 本地 Postgres 升级/回滚/再升级通过；CHECK 约束生效；`ruff` 与全量后端 `pytest` 通过。M0 期间 `create_product`/`import_products` 仍写 `approved` + `active` 保持既有行为，M2 切换为草稿 |
 | **M1：通用工作流引擎** | 完成 `domains/workflow` 全部模型、服务、处理器注册表与路由（定义配置、实例级行锁、多级流转、部分通过、整批驳回、撤回、在途监控与转交、无流程自动免审、默认流程种子） | 新增 `tests/test_workflow_engine.py` 覆盖配置校验（无权限角色/0 人角色拦截）、多级部分通过、`partially_approved` 终态、自审放行、通过与撤回并发锁、管理员转交，全部通过 |
 | **M2：物料域全链路接入** | 改造 `create_product`/`import_products` 落草稿与导入批次；接入真实路由全写入口守卫；强制过滤 SU/选品检索 `approved`；实现导入批次查询、提审批次查询/提审接口及 `MaterialProductBatchHandler`（含终审过期自动单条驳回）；核查 `brand_party`/`quantity` 状态展示 | 新增 `tests/test_material_approval_flow.py` 覆盖全链路与全部异常码；全量后端 `pytest` 与 `ruff` 通过 |
 | **M3：OpenAPI 与契约同步** | 导出 `openapi.json`，生成 `packages/api-client` 类型并运行漂移与类型检查 | `npm run check:openapi-drift`、`api-client` 与 `shared-contracts` typecheck 全绿 |

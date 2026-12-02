@@ -67,6 +67,7 @@ def _seed_sku(db) -> str:
     category = MaterialCategory(id="category-1", tenant_id="tenant-op", code="cat", name="柜体")
     brand = MaterialBrand(id="brand-1", tenant_id="tenant-op", code="brand", name="好品牌")
     product = MaterialProduct(
+        approval_status="approved",
         id="product-1",
         tenant_id="tenant-op",
         category_id=category.id,

@@ -83,6 +83,7 @@ def client() -> TestClient:
         )
         seed_session.add(cat)
         p1 = MaterialProduct(
+            approval_status="approved",
             id="prod-uuid-1",
             tenant_id=TENANT_ID,
             code="PROD-MARBLE01",
@@ -92,6 +93,7 @@ def client() -> TestClient:
             status="active",
         )
         p2 = MaterialProduct(
+            approval_status="approved",
             id="prod-uuid-2",
             tenant_id=TENANT_ID,
             code="PROD-FAUCET02",

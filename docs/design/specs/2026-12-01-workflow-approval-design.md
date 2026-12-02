@@ -123,7 +123,7 @@ stateDiagram-v2
 
 1. **存量数据回填**（不让存量已下架产品消失）：
    - 所有 `deleted_at IS NULL` 的存量 `materials_products`（无论 `status = 'active'` 还是 `status = 'discontinued'`）统一回填 `approval_status = 'approved'`；原已下架产品继续停留在「已下架」页签，运营方可直接恢复上架。
-   - 已软删除记录回填 `approval_status = 'draft'`。
+   - 已软删除记录同样回填 `approval_status = 'approved'`：软删行中存在 `status = 'active'` 的记录，若回填 `draft` 会违反 `ck_products_active_must_approved` 约束；软删记录对所有查询不可见，回填为 `approved` 不影响业务。
 2. **种子与测试 fixture 同步**：同步更新 `material/seed.py`、`seed_baoli_denghu_a4.py` 及写入 `status="active"` 的测试 fixture，显式设置 `approval_status = "approved"`。
 3. **非管理检索强制过滤 `approved`**：
    - `GET /api/v1/su/materials`（SU 插件检索）、`GET /api/v1/supply/materials`（SKU 选品检索）以及 **`GET /api/v1/supply/materials/{sku_id}`（SKU 详情接口）**均强制叠加 `MaterialProduct.approval_status == "approved"`，防止外部传 `status=discontinued`、不传 `status` 或直接按 `sku_id` 查出草稿/待审产品；

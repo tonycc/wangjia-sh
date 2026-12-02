@@ -69,6 +69,7 @@ def _seed_data(session_factory) -> None:
             status="active",
         )
         product = MaterialProduct(
+            approval_status="approved",
             id="product-su",
             tenant_id=TENANT_ID,
             category_id=category.id,
@@ -127,6 +128,7 @@ def _seed_data(session_factory) -> None:
             status="active",
         )
         own_product = MaterialProduct(
+            approval_status="approved",
             id="product-own",
             tenant_id=TENANT_ID,
             category_id=category.id,

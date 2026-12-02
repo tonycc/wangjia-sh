@@ -230,6 +230,31 @@ class TestSeed:
         )
         assert role_codes == {"project-ops"}
 
+    @pytest.mark.parametrize(
+        ("code", "category", "category_name", "role_code"),
+        [
+            ("material:product:review", "material", "物料中心", "project-ops"),
+            ("workflow:config:manage", "system", "系统设置", "tenant-admin"),
+        ],
+    )
+    def test_workflow_approval_permissions_are_bound_to_default_roles(
+        self, db_session: Session, code, category, category_name, role_code
+    ):
+        seed_identity(db_session)
+        permission = db_session.scalar(select(Permission).where(Permission.code == code))
+        assert permission is not None
+        assert permission.scope == "tenant"
+        assert permission.category == category
+        assert permission.category_name == category_name
+        role_codes = set(
+            db_session.scalars(
+                select(Role.code)
+                .join(RolePermission, RolePermission.role_id == Role.id)
+                .where(RolePermission.permission_id == permission.id)
+            ).all()
+        )
+        assert role_codes == {role_code}
+
     def test_support_reply_is_its_own_category(self, db_session: Session):
         seed_identity(db_session)
         permission = db_session.scalar(select(Permission).where(Permission.code == "support:reply"))

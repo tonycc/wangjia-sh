@@ -182,6 +182,7 @@ class TestUniqueConstraints:
         brand = _create_brand(db_session)
 
         p1 = MaterialProduct(
+            approval_status="approved",
             id=str(uuid4()),
             tenant_id=TENANT_ID,
             code="PROD001",
@@ -193,6 +194,7 @@ class TestUniqueConstraints:
         db_session.flush()
 
         p2 = MaterialProduct(
+            approval_status="approved",
             id=str(uuid4()),
             tenant_id=TENANT_ID,
             code="PROD001",
@@ -330,6 +332,7 @@ class TestForeignKeyRelationships:
     def test_product_allows_missing_brand(self, db_session: Session):
         category = _create_category(db_session)
         product = MaterialProduct(
+            approval_status="approved",
             id=str(uuid4()),
             tenant_id=TENANT_ID,
             code="PROD-NO-BRAND",
@@ -344,6 +347,7 @@ class TestForeignKeyRelationships:
     def test_product_fails_with_invalid_category(self, db_session: Session):
         brand = _create_brand(db_session)
         p = MaterialProduct(
+            approval_status="approved",
             id=str(uuid4()),
             tenant_id=TENANT_ID,
             code="PROD-BAD",
@@ -358,6 +362,7 @@ class TestForeignKeyRelationships:
     def test_product_fails_with_invalid_brand(self, db_session: Session):
         cat = _create_category(db_session)
         p = MaterialProduct(
+            approval_status="approved",
             id=str(uuid4()),
             tenant_id=TENANT_ID,
             code="PROD-BAD2",
@@ -480,6 +485,7 @@ def _create_product(
     cat = _create_category(db_session)
     brand = _create_brand(db_session)
     product = MaterialProduct(
+        approval_status="approved",
         id=str(uuid4()),
         tenant_id=TENANT_ID,
         code=code,

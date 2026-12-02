@@ -97,6 +97,7 @@ def _seed_catalog(session):
             name=tag_name,
         )
         product = MaterialProduct(
+            approval_status="approved",
             id=f"product-{suffix}",
             tenant_id=TENANT_ID,
             category_id=category.id,
@@ -578,6 +579,7 @@ def test_project_product_display_uses_one_sku_and_one_tag_query_for_the_list(
     for index in range(8):
         product_id = f"display-product-{index}"
         project_db.add(MaterialProduct(
+            approval_status="approved",
             id=product_id, tenant_id=TENANT_ID, category_id="category-floor",
             code=f"DISPLAY-{index}", name=f"展示产品 {index}",
         ))
@@ -989,6 +991,7 @@ def test_su_project_routes_and_duplicate_subcategory_disambiguation(client: Test
             parent_id=p_wall.id,
         )
         prod_floor_tile = MaterialProduct(
+            approval_status="approved",
             id="prod-tile-floor",
             tenant_id=TENANT_ID,
             category_id=c_floor_tile.id,
@@ -998,6 +1001,7 @@ def test_su_project_routes_and_duplicate_subcategory_disambiguation(client: Test
             status="active",
         )
         prod_wall_tile = MaterialProduct(
+            approval_status="approved",
             id="prod-tile-wall",
             tenant_id=TENANT_ID,
             category_id=c_wall_tile.id,
