@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.domains.identity.identity_service import IdentityService
+from app.domains.identity.models import TenantModuleAccess
 from app.domains.workflow.errors import WorkflowError
 from app.domains.workflow.handlers import MATERIAL_PRODUCT_LISTING
 from app.domains.workflow.models import (
@@ -382,7 +383,9 @@ def test_reassign_moves_task_to_target_role(env, actors):
     service.approve_task(TENANT_ID, task.id, qc)
     assert instance.status == "approved"
     reassign = env.db.scalar(select(WorkflowAction).where(WorkflowAction.action == "reassign"))
-    assert reassign.actor_role_snapshot == "品控组"
+    # 时间轴记录管理员自己的角色，目标角色写在说明里
+    assert reassign.actor_role_snapshot == env.role("tenant-admin").name
+    assert "→ 品控组" in reassign.comment
     assert "运营组休假" in reassign.comment
 
 
@@ -488,3 +491,32 @@ def test_create_tenant_seeds_default_definition(env):
         select(WorkflowDefinition).where(WorkflowDefinition.tenant_id == info.id)
     )
     assert definition is not None and definition.enabled is True
+
+
+def test_review_requires_material_module(env, actors):
+    instance = env.submit(actors["applicant"], ["P1"])
+    access_row = env.db.scalar(
+        select(TenantModuleAccess).where(
+            TenantModuleAccess.tenant_id == TENANT_ID, TenantModuleAccess.module_code == "material"
+        )
+    )
+    access_row.enabled = False
+    env.db.flush()
+    service = WorkflowExecutionService(env.db)
+    task_id = _current_task(env, instance).id
+    error = _expect("MODULE_DISABLED", service.approve_task, TENANT_ID, task_id, actors["ops"])
+    assert error.status_code == 403
+    _expect(
+        "MODULE_DISABLED",
+        WorkflowQueryService(env.db).list_tasks,
+        TENANT_ID,
+        actors["ops"],
+        biz_type=BIZ,
+        tab="pending",
+        keyword=None,
+        page=1,
+        page_size=20,
+    )
+    # 审批流配置与撤回不受业务模块限制
+    service.withdraw_instance(TENANT_ID, instance.id, actors["applicant"])
+    assert instance.status == "withdrawn"

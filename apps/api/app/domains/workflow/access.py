@@ -13,9 +13,10 @@ from app.domains.identity.models import (
     Role,
     TenantMembership,
     TenantMembershipRole,
+    TenantModuleAccess,
 )
 from app.domains.identity.role_grants import permission_codes_for_role
-from app.domains.workflow.errors import bad_request, not_found
+from app.domains.workflow.errors import bad_request, forbidden, not_found
 
 SUPPLIER_ROLE_CODES = frozenset({"brand-party", "design-supplier"})
 
@@ -50,6 +51,18 @@ def is_supplier_account(db: Session, tenant_id: str, identity_user_id: str) -> b
         )
         is not None
     )
+
+
+def require_review_module(db: Session, tenant_id: str, module_code: str) -> None:
+    enabled = db.scalar(
+        select(TenantModuleAccess.id).where(
+            TenantModuleAccess.tenant_id == tenant_id,
+            TenantModuleAccess.module_code == module_code,
+            TenantModuleAccess.enabled.is_(True),
+        )
+    )
+    if enabled is None:
+        raise forbidden("MODULE_DISABLED", f"Required module not enabled: {module_code}")
 
 
 def membership_roles(db: Session, membership_id: str | None) -> list[Role]:

@@ -19,6 +19,8 @@ class BizTypeConfig:
     name: str
     # 审批该业务类型所需的权限码
     review_permission: str
+    # 审核动作所需的租户模块（审批流配置为公共基础权限，不受模块限制）
+    review_module: str
     # 租户默认流程：1 级节点绑定的系统角色与节点名
     default_role_code: str
     default_node_name: str
@@ -31,6 +33,7 @@ BIZ_TYPES: dict[str, BizTypeConfig] = {
         biz_type=MATERIAL_PRODUCT_LISTING,
         name="产品上架审批",
         review_permission="material:product:review",
+        review_module="material",
         default_role_code="project-ops",
         default_node_name="运营审核",
     ),

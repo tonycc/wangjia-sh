@@ -80,14 +80,17 @@ class WorkflowDefinitionService:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def find_definition(self, tenant_id: str, biz_type: str) -> WorkflowDefinition | None:
-        return self.db.scalar(
-            select(WorkflowDefinition).where(
-                WorkflowDefinition.tenant_id == tenant_id,
-                WorkflowDefinition.biz_type == biz_type,
-                WorkflowDefinition.deleted_at.is_(None),
-            )
+    def find_definition(
+        self, tenant_id: str, biz_type: str, *, lock: bool = False
+    ) -> WorkflowDefinition | None:
+        query = select(WorkflowDefinition).where(
+            WorkflowDefinition.tenant_id == tenant_id,
+            WorkflowDefinition.biz_type == biz_type,
+            WorkflowDefinition.deleted_at.is_(None),
         )
+        if lock:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        return self.db.scalar(query)
 
     def active_nodes(self, definition_id: str) -> list[WorkflowDefinitionNode]:
         return list(
@@ -129,7 +132,9 @@ class WorkflowDefinitionService:
                 self.db, tenant_id, node.approver_role_id, config.review_permission
             )
 
-        definition = self.find_definition(tenant_id, biz_type)
+        # 锁定定义行，避免并发保存丢失版本号或撞上节点唯一约束
+        definition = self.find_definition(tenant_id, biz_type, lock=True)
+        created = definition is None
         if definition is None:
             definition = WorkflowDefinition(
                 id=str(uuid4()),
@@ -149,7 +154,16 @@ class WorkflowDefinitionService:
             for node in self.active_nodes(definition.id):
                 node.deleted_at = now
                 node.updated_by = subject.identity_user_id
-        self.db.flush()
+        if created:
+            try:
+                with self.db.begin_nested():
+                    self.db.flush()
+            except IntegrityError as error:
+                raise conflict(
+                    "WORKFLOW_DEFINITION_CONFLICT", "审批流配置已被他人同时保存，请刷新后重试"
+                ) from error
+        else:
+            self.db.flush()
         for index, (node, name) in enumerate(zip(data.nodes, names, strict=True), start=1):
             self.db.add(
                 WorkflowDefinitionNode(
@@ -510,7 +524,10 @@ class WorkflowExecutionService:
             subject.identity_user_id,
             access.display_name(user),
             task=task,
-            role_name=target.name,
+            role_name="、".join(
+                role.name for role in access.membership_roles(self.db, subject.membership_id)
+            )
+            or None,
             comment=f"{previous.name if previous else '原角色'} → {target.name}：{reason}",
         )
         self.db.flush()
@@ -608,6 +625,7 @@ class WorkflowExecutionService:
         task: WorkflowTask,
         config: BizTypeConfig,
     ) -> _Reviewer:
+        access.require_review_module(self.db, tenant_id, config.review_module)
         roles = access.membership_roles(self.db, subject.membership_id)
         if access.is_supplier_subject(self.db, tenant_id, subject.identity_user_id, roles):
             raise forbidden("SUPPLIER_CANNOT_APPROVE", "供应商账号不能参与审批")
@@ -808,6 +826,7 @@ class WorkflowQueryService:
         page_size: int,
     ) -> WorkflowTaskListResponse:
         config = get_biz_type(biz_type)
+        access.require_review_module(self.db, tenant_id, config.review_module)
         if config.review_permission not in subject.permissions:
             raise forbidden("PERMISSION_DENIED", f"缺少审核权限 {config.review_permission}")
         roles = access.membership_roles(self.db, subject.membership_id)
