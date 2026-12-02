@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>原型 · 工作流审核模块（产品上架审批）</title>
+  <title>原型 · 工作流审核模块（产品上架与批次审批）</title>
   <style>
     /* =====================================================================
      * Design Tokens — 严格对齐 apps/admin-web/src/styles.css
@@ -22,6 +22,8 @@
       --color-primary: #2563EB;
       --color-primary-hover: #1D4ED8;
       --color-primary-light: #EFF6FF;
+      --color-indigo: #4338CA;
+      --color-indigo-light: #EEF2FF;
       --color-success: #10B981;
       --color-success-light: #ECFDF5;
       --color-warning: #F59E0B;
@@ -257,6 +259,40 @@
       padding: 12px 16px 14px;
     }
 
+    /* ---- 待提审导入批次快捷栏 ---- */
+    .batch-quick-panel {
+      background: var(--color-indigo-light);
+      border: 1px solid #C7D2FE;
+      border-radius: var(--radius-card);
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .batch-quick-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: #312E81;
+    }
+    .batch-quick-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .batch-quick-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #FFFFFF;
+      border: 1px solid #C7D2FE;
+      font-size: 12px;
+    }
+
     /* ---- 状态 Tabs ---- */
     .status-tabs {
       display: flex;
@@ -363,7 +399,6 @@
     .btn-link:hover:not(:disabled) { text-decoration: underline; }
     .btn-link.danger { color: var(--color-danger); }
     .btn-link.success { color: #059669; }
-    .btn-link.muted { color: var(--color-text-muted); }
 
     /* ---- 批量选中工具条 ---- */
     .batch-bar {
@@ -405,8 +440,8 @@
 
     .prod-cell { display: flex; gap: 10px; align-items: flex-start; min-width: 190px; }
     .prod-thumb {
-      width: 44px;
-      height: 44px;
+      width: 42px;
+      height: 42px;
       border-radius: 8px;
       border: 1px solid var(--color-border);
       flex-shrink: 0;
@@ -416,6 +451,11 @@
       font-size: 11px;
       font-weight: 700;
       color: #FFFFFF;
+    }
+    .prod-thumb.batch-icon {
+      background: var(--color-indigo);
+      border-color: var(--color-indigo);
+      font-size: 12px;
     }
     .prod-name { font-weight: 600; color: var(--color-text-heading); line-height: 1.35; }
     .meta-sub { color: var(--color-text-secondary); font-size: 12px; line-height: 1.45; margin-top: 2px; }
@@ -436,7 +476,9 @@
     .tag-approved { background: var(--color-success-light); color: #047857; border: 1px solid #A7F3D0; }
     .tag-discontinued { background: #F3F4F6; color: #4B5563; border: 1px solid #D1D5DB; }
     .tag-rejected { background: var(--color-danger-light); color: #B91C1C; border: 1px solid #FECACA; }
-    .tag-batch { background: #EEF2FF; color: #4338CA; font-family: ui-monospace, monospace; }
+    .tag-batch { background: var(--color-indigo-light); color: var(--color-indigo); font-family: ui-monospace, monospace; }
+    .tag-batch-pill { background: var(--color-indigo); color: #FFFFFF; font-weight: 600; }
+    .tag-single-pill { background: var(--color-bg-subtle); color: var(--color-text-secondary); }
     .tag-expired { background: var(--color-danger-light); color: #B91C1C; }
 
     .reject-hint {
@@ -446,7 +488,7 @@
       background: var(--color-danger-light);
       color: #991B1B;
       font-size: 11px;
-      max-width: 230px;
+      max-width: 220px;
       line-height: 1.4;
     }
     .node-hint {
@@ -562,13 +604,14 @@
       overflow: hidden;
     }
     .drawer {
-      width: 640px;
+      width: 660px;
       max-width: 96vw;
       background: #FFFFFF;
       box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14);
       display: flex;
       flex-direction: column;
     }
+    .drawer.drawer-wide { width: 780px; }
     .modal-header, .drawer-header {
       padding: 16px 20px;
       border-bottom: 1px solid var(--color-border);
@@ -605,7 +648,7 @@
     .field label { font-size: 12px; font-weight: 500; color: var(--color-text-primary); }
     .req { color: var(--color-danger); margin-left: 2px; }
 
-    /* ---- 抽屉内部步骤条与时间轴 ---- */
+    /* ---- 抽屉内部步骤条、明细与时间轴 ---- */
     .stepper {
       display: flex;
       align-items: center;
@@ -653,6 +696,43 @@
     .kv-item .k { font-size: 11px; color: var(--color-text-muted); margin-bottom: 2px; }
     .kv-item .v { font-size: 13px; color: var(--color-text-heading); font-weight: 500; }
 
+    .batch-items-box {
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .batch-items-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--color-bg-page);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .batch-item-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--color-bg-subtle);
+      background: #FFFFFF;
+    }
+    .batch-item-row:last-child { border-bottom: 0; }
+    .batch-item-row.marked-reject { background: #FFF7F7; }
+    .batch-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .batch-item-reject-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 52px;
+    }
+
     .timeline { display: flex; flex-direction: column; gap: 10px; }
     .tl-item {
       position: relative;
@@ -690,7 +770,7 @@
   <!-- 原型视角切换栏 -->
   <div class="proto-bar">
     <span class="proto-badge">交互原型</span>
-    <strong>工作流审核模块 · 产品上架审批（方案 A）</strong>
+    <strong>工作流审核模块 · 按批次提交与审核（方案 A）</strong>
     <span class="spacer"></span>
     <label>
       当前模拟身份
@@ -811,18 +891,19 @@
     const THUMB_COLORS = ["#3B82F6", "#6366F1", "#0EA5E9", "#14B8A6", "#8B5CF6", "#D97706"];
 
     // =====================================================================
-    // 2. 初始业务状态（可一键重置）
+    // 2. 初始业务状态（含草稿导入批次 + 在途批次审批单 + 单品申请）
     // =====================================================================
     function createInitialState() {
       return {
         currentPersonaId: "user-sup-1",
-        currentPage: "products", // products | reviews | workflow-config
+        currentPage: "products",
         alert: null,
         productFilters: { tab: "all", keyword: "", partyId: "", batchId: "" },
         productSelectedIds: [],
-        reviewFilters: { tab: "pending", keyword: "", partyId: "", batchId: "" },
+        reviewFilters: { tab: "pending", targetType: "", keyword: "", partyId: "", batchId: "" },
         reviewSelectedTaskIds: [],
         nextSeq: 200,
+        drawerState: null, // { instanceId, taskId, itemKeyword, markedRejects: { [productId]: reason } }
 
         workflowDefinition: {
           id: "wf-def-1",
@@ -850,8 +931,6 @@
             unit: "m2",
             price: "168.00",
             validUntil: "2027-06-30",
-            isDeliveryStandard: true,
-            isCentralized: true,
             remark: "客厅/餐厅通铺主材",
             thumbColor: "#3B82F6",
             thumbText: "抛釉砖",
@@ -859,9 +938,11 @@
             approvalStatus: "approved",
             importBatchId: null,
             latestInstanceId: "inst-100",
+            latestRejectReason: null,
             createdBy: "user-sup-1",
             updatedAt: "2026-11-28 14:20",
           },
+          // 诺贝尔模板导入批次（3 款草稿，可直接按批次一次性提交审核）
           {
             id: "prod-2",
             code: "PROD-NB0102",
@@ -874,17 +955,16 @@
             unit: "m2",
             price: "420.00",
             validUntil: "2027-03-31",
-            isDeliveryStandard: false,
-            isCentralized: true,
             remark: "背景墙专用",
             thumbColor: "#6366F1",
             thumbText: "岩板",
             status: "discontinued",
             approvalStatus: "draft",
-            importBatchId: "BATCH-20261201A",
+            importBatchId: "BATCH-20261202A",
             latestInstanceId: null,
+            latestRejectReason: null,
             createdBy: "user-sup-1",
-            updatedAt: "2026-12-01 10:15",
+            updatedAt: "2026-12-02 09:40",
           },
           {
             id: "prod-3",
@@ -898,21 +978,44 @@
             unit: "m2",
             price: "112.00",
             validUntil: "2027-05-01",
-            isDeliveryStandard: true,
-            isCentralized: true,
             remark: "厨卫防滑 R10 等级",
             thumbColor: "#0EA5E9",
             thumbText: "防滑砖",
             status: "discontinued",
-            approvalStatus: "pending",
-            importBatchId: "BATCH-20261201A",
-            latestInstanceId: "inst-101",
+            approvalStatus: "draft",
+            importBatchId: "BATCH-20261202A",
+            latestInstanceId: null,
+            latestRejectReason: null,
             createdBy: "user-sup-1",
-            updatedAt: "2026-12-01 11:05",
+            updatedAt: "2026-12-02 09:40",
           },
           {
             id: "prod-4",
             code: "PROD-NB0104",
+            name: "水磨石浅灰质感砖",
+            model: "MS75150",
+            brandId: "brand-nobe",
+            partyId: "party-nobe",
+            category: "墙地砖 / 抛釉砖",
+            spec: "750×1500×10mm",
+            unit: "m2",
+            price: "298.00",
+            validUntil: "2027-05-01",
+            remark: "高端大平层客餐厅推荐",
+            thumbColor: "#14B8A6",
+            thumbText: "水磨石",
+            status: "discontinued",
+            approvalStatus: "draft",
+            importBatchId: "BATCH-20261202A",
+            latestInstanceId: null,
+            latestRejectReason: null,
+            createdBy: "user-sup-1",
+            updatedAt: "2026-12-02 09:40",
+          },
+          // 诺贝尔单品已驳回
+          {
+            id: "prod-5",
+            code: "PROD-NB0105",
             name: "爵士白亮光墙砖",
             model: "RS30602",
             brandId: "brand-nobe",
@@ -922,20 +1025,20 @@
             unit: "m2",
             price: "96.00",
             validUntil: "2027-02-28",
-            isDeliveryStandard: true,
-            isCentralized: false,
             remark: "卫生间墙面砖",
-            thumbColor: "#14B8A6",
+            thumbColor: "#0284C7",
             thumbText: "墙砖",
             status: "discontinued",
             approvalStatus: "rejected",
-            importBatchId: "BATCH-20261201A",
+            importBatchId: null,
             latestInstanceId: "inst-102",
+            latestRejectReason: "报价高于年度集采指导价（指导价 88 元/㎡），请核对单价后重新提交",
             createdBy: "user-sup-1",
             updatedAt: "2026-12-01 11:40",
           },
+          // 科勒模板导入批次（3 款已打包为 1 张批次审批单，当前在第 1 级待王芳审核）
           {
-            id: "prod-5",
+            id: "prod-6",
             code: "PROD-KL0201",
             name: "科勒星朗一体式智能马桶",
             model: "K-28363T",
@@ -946,20 +1049,66 @@
             unit: "set",
             price: "4680.00",
             validUntil: "2027-08-31",
-            isDeliveryStandard: true,
-            isCentralized: true,
             remark: "主卫交标件",
             thumbColor: "#8B5CF6",
             thumbText: "马桶",
             status: "discontinued",
             approvalStatus: "pending",
-            importBatchId: "BATCH-20261130K",
+            importBatchId: "BATCH-20261201K",
             latestInstanceId: "inst-103",
+            latestRejectReason: null,
             createdBy: "user-sup-2",
-            updatedAt: "2026-12-01 09:30",
+            updatedAt: "2026-12-01 16:20",
           },
           {
-            id: "prod-6",
+            id: "prod-7",
+            code: "PROD-KL0202",
+            name: "科勒齐悦恒温淋浴花洒套装",
+            model: "K-77362T",
+            brandId: "brand-kohler",
+            partyId: "party-kohler",
+            category: "洁具五金 / 龙头花洒",
+            spec: "三出水 / 精铜主体",
+            unit: "set",
+            price: "2380.00",
+            validUntil: "2027-08-31",
+            remark: "主卫恒温花洒",
+            thumbColor: "#7C3AED",
+            thumbText: "花洒",
+            status: "discontinued",
+            approvalStatus: "pending",
+            importBatchId: "BATCH-20261201K",
+            latestInstanceId: "inst-103",
+            latestRejectReason: null,
+            createdBy: "user-sup-2",
+            updatedAt: "2026-12-01 16:20",
+          },
+          {
+            id: "prod-8",
+            code: "PROD-KL0203",
+            name: "科勒博纳陶瓷台下盆",
+            model: "K-2210T",
+            brandId: "brand-kohler",
+            partyId: "party-kohler",
+            category: "洁具五金 / 龙头花洒",
+            spec: "530×410×195mm",
+            unit: "piece",
+            price: "1180.00",
+            validUntil: "2027-08-31",
+            remark: "主/次卫通用台下盆",
+            thumbColor: "#6D28D9",
+            thumbText: "台下盆",
+            status: "discontinued",
+            approvalStatus: "pending",
+            importBatchId: "BATCH-20261201K",
+            latestInstanceId: "inst-103",
+            latestRejectReason: null,
+            createdBy: "user-sup-2",
+            updatedAt: "2026-12-01 16:20",
+          },
+          // 运营自建单品（演示全员走同流程 + 防自审拦截）
+          {
+            id: "prod-9",
             code: "PROD-ZY0301",
             name: "保利集采实木复合地板（胡桃木）",
             model: "PL-FL2026",
@@ -970,8 +1119,6 @@
             unit: "m2",
             price: "235.00",
             validUntil: "2027-12-31",
-            isDeliveryStandard: true,
-            isCentralized: true,
             remark: "运营方自建集采标准品（同样走审批流）",
             thumbColor: "#D97706",
             thumbText: "地板",
@@ -979,6 +1126,7 @@
             approvalStatus: "pending",
             importBatchId: null,
             latestInstanceId: "inst-104",
+            latestRejectReason: null,
             createdBy: "user-ops-1",
             updatedAt: "2026-12-01 15:10",
           },
@@ -988,6 +1136,7 @@
           {
             id: "inst-100",
             definitionVersion: 2,
+            targetType: "material_product",
             targetId: "prod-1",
             batchId: null,
             sourcePartyId: "party-nobe",
@@ -1000,6 +1149,9 @@
             submittedAt: "2026-11-28 09:30",
             completedAt: "2026-11-28 14:20",
             rejectReason: null,
+            items: [
+              { productId: "prod-1", status: "approved", rejectReason: null },
+            ],
             nodesSnapshot: [
               { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
               { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
@@ -1011,33 +1163,11 @@
             ],
           },
           {
-            id: "inst-101",
-            definitionVersion: 2,
-            targetId: "prod-3",
-            batchId: "BATCH-20261201A",
-            sourcePartyId: "party-nobe",
-            title: "诺贝尔瓷砖 - 暖灰哑光防滑地砖",
-            status: "pending",
-            currentStepOrder: 1,
-            totalSteps: 2,
-            applicantId: "user-sup-1",
-            applicantName: "陈明",
-            submittedAt: "2026-12-01 11:05",
-            completedAt: null,
-            rejectReason: null,
-            nodesSnapshot: [
-              { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
-              { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
-            ],
-            actions: [
-              { action: "submit", actorName: "陈明", actorRole: "供应商", time: "2026-12-01 11:05", comment: "批次 BATCH-20261201A 提交审核" },
-            ],
-          },
-          {
             id: "inst-102",
             definitionVersion: 2,
-            targetId: "prod-4",
-            batchId: "BATCH-20261201A",
+            targetType: "material_product",
+            targetId: "prod-5",
+            batchId: null,
             sourcePartyId: "party-nobe",
             title: "诺贝尔瓷砖 - 爵士白亮光墙砖",
             status: "rejected",
@@ -1047,44 +1177,53 @@
             applicantName: "陈明",
             submittedAt: "2026-12-01 11:05",
             completedAt: "2026-12-01 11:40",
-            rejectReason: "报价高于年度集采指导价（指导价 88 元/m²），请核对单价后重新提交",
+            rejectReason: "报价高于年度集采指导价（指导价 88 元/㎡），请核对单价后重新提交",
+            items: [
+              { productId: "prod-5", status: "rejected", rejectReason: "报价高于年度集采指导价（指导价 88 元/㎡），请核对单价后重新提交" },
+            ],
             nodesSnapshot: [
               { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
               { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
             ],
             actions: [
-              { action: "submit", actorName: "陈明", actorRole: "供应商", time: "2026-12-01 11:05", comment: "批次 BATCH-20261201A 提交审核" },
-              { action: "reject", actorName: "王芳", actorRole: "项目运营", time: "2026-12-01 11:40", comment: "报价高于年度集采指导价（指导价 88 元/m²），请核对单价后重新提交" },
+              { action: "submit", actorName: "陈明", actorRole: "供应商", time: "2026-12-01 11:05", comment: "单品提交上架审核" },
+              { action: "reject", actorName: "王芳", actorRole: "项目运营", time: "2026-12-01 11:40", comment: "报价高于年度集采指导价（指导价 88 元/㎡），请核对单价后重新提交" },
             ],
           },
           {
             id: "inst-103",
             definitionVersion: 2,
-            targetId: "prod-5",
-            batchId: "BATCH-20261130K",
+            targetType: "material_import_batch",
+            targetId: "BATCH-20261201K",
+            batchId: "BATCH-20261201K",
             sourcePartyId: "party-kohler",
-            title: "科勒卫浴 - 科勒星朗一体式智能马桶",
+            title: "科勒华南总代 模板导入批次（共 3 款产品）",
             status: "pending",
-            currentStepOrder: 2,
+            currentStepOrder: 1,
             totalSteps: 2,
             applicantId: "user-sup-2",
             applicantName: "周杰（科勒）",
-            submittedAt: "2026-12-01 09:30",
+            submittedAt: "2026-12-01 16:20",
             completedAt: null,
             rejectReason: null,
+            items: [
+              { productId: "prod-6", status: "pending", rejectReason: null },
+              { productId: "prod-7", status: "pending", rejectReason: null },
+              { productId: "prod-8", status: "pending", rejectReason: null },
+            ],
             nodesSnapshot: [
               { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
               { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
             ],
             actions: [
-              { action: "submit", actorName: "周杰（科勒）", actorRole: "供应商", time: "2026-12-01 09:30", comment: "提交主卫交标马桶审核" },
-              { action: "approve", actorName: "王芳", actorRole: "项目运营", time: "2026-12-01 10:15", comment: "资料与主图完整，请集采复核单价" },
+              { action: "submit", actorName: "周杰（科勒）", actorRole: "供应商", time: "2026-12-01 16:20", comment: "按模板导入批次 BATCH-20261201K 一次性提交 3 款洁具产品审核" },
             ],
           },
           {
             id: "inst-104",
             definitionVersion: 2,
-            targetId: "prod-6",
+            targetType: "material_product",
+            targetId: "prod-9",
             batchId: null,
             sourcePartyId: null,
             title: "保利集采自营 - 保利集采实木复合地板（胡桃木）",
@@ -1096,6 +1235,9 @@
             submittedAt: "2026-12-01 15:10",
             completedAt: null,
             rejectReason: null,
+            items: [
+              { productId: "prod-9", status: "pending", rejectReason: null },
+            ],
             nodesSnapshot: [
               { stepOrder: 1, name: "运营初审", approverRoleId: "role-project-ops" },
               { stepOrder: 2, name: "集采复审", approverRoleId: "role-procurement-reviewer" },
@@ -1109,10 +1251,8 @@
         tasks: [
           { id: "task-1", instanceId: "inst-100", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "approved", handledBy: "user-ops-1", handledAt: "2026-11-28 11:05", comment: "规格型号与交标一致，初审通过" },
           { id: "task-2", instanceId: "inst-100", stepOrder: 2, nodeName: "集采复审", assigneeRoleId: "role-procurement-reviewer", status: "approved", handledBy: "user-proc-1", handledAt: "2026-11-28 14:20", comment: "价格符合年度框架协议，同意上架" },
-          { id: "task-3", instanceId: "inst-101", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "pending", handledBy: null, handledAt: null, comment: null },
-          { id: "task-4", instanceId: "inst-102", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "rejected", handledBy: "user-ops-1", handledAt: "2026-12-01 11:40", comment: "报价高于年度集采指导价（指导价 88 元/m²），请核对单价后重新提交" },
-          { id: "task-5", instanceId: "inst-103", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "approved", handledBy: "user-ops-1", handledAt: "2026-12-01 10:15", comment: "资料与主图完整，请集采复核单价" },
-          { id: "task-6", instanceId: "inst-103", stepOrder: 2, nodeName: "集采复审", assigneeRoleId: "role-procurement-reviewer", status: "pending", handledBy: null, handledAt: null, comment: null },
+          { id: "task-4", instanceId: "inst-102", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "rejected", handledBy: "user-ops-1", handledAt: "2026-12-01 11:40", comment: "报价高于年度集采指导价（指导价 88 元/㎡），请核对单价后重新提交" },
+          { id: "task-6", instanceId: "inst-103", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "pending", handledBy: null, handledAt: null, comment: null },
           { id: "task-7", instanceId: "inst-104", stepOrder: 1, nodeName: "运营初审", assigneeRoleId: "role-project-ops", status: "pending", handledBy: null, handledAt: null, comment: null },
         ],
       };
@@ -1141,7 +1281,6 @@
     const getProduct = (id) => state.products.find((p) => p.id === id);
     const getInstance = (id) => state.instances.find((i) => i.id === id);
     const isExpired = (dateStr) => Boolean(dateStr && dateStr < todayStr());
-
     const unitLabel = (u) => ({ m2: "㎡", set: "套", piece: "件", m: "米", box: "箱" }[u] || u);
 
     function showAlert(type, message) {
@@ -1152,6 +1291,14 @@
     function clearAlert() {
       state.alert = null;
       renderAlert();
+    }
+
+    function instanceItemCounts(inst) {
+      const total = inst.items.length;
+      const pending = inst.items.filter((i) => i.status === "pending").length;
+      const approved = inst.items.filter((i) => i.status === "approved").length;
+      const rejected = inst.items.filter((i) => i.status === "rejected").length;
+      return { total, pending, approved, rejected };
     }
 
     function canActOnTask(task, instance) {
@@ -1180,207 +1327,338 @@
     }
 
     // =====================================================================
-    // 4. 核心业务动作（严格遵循设计规格）
+    // 4. 核心业务动作：单品提交、按批次打包提交、批次整批/部分剔除审核
     // =====================================================================
-    function submitProductsForReview(productIds) {
+    function submitApprovalPackage({ productIds, batchId = null, forceBatch = false }) {
       const p = getPersona();
       const def = state.workflowDefinition;
       if (!def.enabled || def.nodes.length === 0) {
         showAlert("error", "当前租户尚未启用产品上架审批流或未配置有效审核节点，请联系企业管理员。");
         return;
       }
-      const batchId = productIds.length > 1 ? `BATCH-${Date.now().toString().slice(-6)}` : null;
-      const okNames = [];
-      const errors = [];
 
-      for (const pid of productIds) {
-        const prod = getProduct(pid);
-        if (!prod) continue;
+      const candidates = productIds.map(getProduct).filter(Boolean);
+      const invalid = [];
+      const validProducts = [];
+
+      for (const prod of candidates) {
         if (!["draft", "rejected"].includes(prod.approvalStatus)) {
-          errors.push(`${prod.name}（当前非草稿/已驳回状态）`);
+          invalid.push(`${prod.name}（非草稿/已驳回状态）`);
           continue;
         }
         if (isExpired(prod.validUntil)) {
-          errors.push(`${prod.name}（已过有效期 ${prod.validUntil}，请更新后再提审）`);
+          invalid.push(`${prod.name}（已过有效期 ${prod.validUntil}）`);
           continue;
         }
-        const wasRejected = prod.approvalStatus === "rejected";
-        const instId = `inst-${++state.nextSeq}`;
-        const firstNode = def.nodes[0];
-        const brand = getBrand(prod.brandId);
-        const now = nowText();
+        validProducts.push(prod);
+      }
 
-        const inst = {
-          id: instId,
-          definitionVersion: def.version,
-          targetId: prod.id,
-          batchId: batchId || prod.importBatchId,
-          sourcePartyId: prod.partyId,
-          title: `${brand ? brand.name : "自营"} - ${prod.name}`,
+      if (invalid.length > 0) {
+        showAlert("error", `提交被拦截，以下产品不符合提审条件：${invalid.join("；")}`);
+        return;
+      }
+      if (validProducts.length === 0) {
+        showAlert("warning", "没有可提交审核的草稿或已驳回产品。");
+        return;
+      }
+
+      const isBatch = forceBatch || validProducts.length > 1 || Boolean(batchId);
+      const effectiveBatchId = isBatch ? (batchId || `BATCH-${Date.now().toString().slice(-6)}`) : null;
+      const firstProd = validProducts[0];
+      const brand = getBrand(firstProd.brandId);
+      const instId = `inst-${++state.nextSeq}`;
+      const firstNode = def.nodes[0];
+      const now = nowText();
+      const wasAllRejected = validProducts.every((x) => x.approvalStatus === "rejected");
+
+      const title = isBatch
+        ? `${brand ? brand.partyName : "运营方自建"} 模板导入批次（共 ${validProducts.length} 款产品）`
+        : `${brand ? brand.name : "自营"} - ${firstProd.name}`;
+
+      const inst = {
+        id: instId,
+        definitionVersion: def.version,
+        targetType: isBatch ? "material_import_batch" : "material_product",
+        targetId: isBatch ? effectiveBatchId : firstProd.id,
+        batchId: effectiveBatchId || firstProd.importBatchId,
+        sourcePartyId: firstProd.partyId,
+        title,
+        status: "pending",
+        currentStepOrder: 1,
+        totalSteps: def.nodes.length,
+        applicantId: p.id,
+        applicantName: p.name,
+        submittedAt: now,
+        completedAt: null,
+        rejectReason: null,
+        items: validProducts.map((prod) => ({
+          productId: prod.id,
           status: "pending",
-          currentStepOrder: 1,
-          totalSteps: def.nodes.length,
-          applicantId: p.id,
-          applicantName: p.name,
-          submittedAt: now,
-          completedAt: null,
           rejectReason: null,
-          nodesSnapshot: def.nodes.map((n) => ({ ...n })),
-          actions: [
-            {
-              action: wasRejected ? "resubmit" : "submit",
-              actorName: p.name,
-              actorRole: p.roleDisplay,
-              time: now,
-              comment: wasRejected ? "修改后重新提交审核" : "提交产品上架审核",
-            },
-          ],
-        };
-        state.instances.unshift(inst);
+        })),
+        nodesSnapshot: def.nodes.map((n) => ({ ...n })),
+        actions: [
+          {
+            action: wasAllRejected ? "resubmit" : "submit",
+            actorName: p.name,
+            actorRole: p.roleDisplay,
+            time: now,
+            comment: isBatch
+              ? `按批次 ${effectiveBatchId} 一次性打包提交 ${validProducts.length} 款产品审核`
+              : (wasAllRejected ? "修改后重新提交审核" : "单品提交上架审核"),
+          },
+        ],
+      };
 
-        state.tasks.unshift({
-          id: `task-${++state.nextSeq}`,
-          instanceId: instId,
-          stepOrder: 1,
-          nodeName: firstNode.name,
-          assigneeRoleId: firstNode.approverRoleId,
-          status: "pending",
-          handledBy: null,
-          handledAt: null,
-          comment: null,
-        });
+      state.instances.unshift(inst);
+      state.tasks.unshift({
+        id: `task-${++state.nextSeq}`,
+        instanceId: instId,
+        stepOrder: 1,
+        nodeName: firstNode.name,
+        assigneeRoleId: firstNode.approverRoleId,
+        status: "pending",
+        handledBy: null,
+        handledAt: null,
+        comment: null,
+      });
 
+      for (const prod of validProducts) {
         prod.approvalStatus = "pending";
         prod.status = "discontinued";
         prod.latestInstanceId = instId;
+        prod.latestRejectReason = null;
+        if (effectiveBatchId && !prod.importBatchId) prod.importBatchId = effectiveBatchId;
         prod.updatedAt = now;
-        okNames.push(prod.name);
       }
 
       state.productSelectedIds = [];
-      if (okNames.length && !errors.length) {
-        const firstRole = getRole(def.nodes[0].approverRoleId);
-        showAlert(
-          "success",
-          `已提交 ${okNames.length} 款产品进入审核（当前节点：1/${def.nodes.length} ${def.nodes[0].name} · ${firstRole?.name || ""}）。可切换右上角身份到「项目运营」体验审批！`,
-        );
-      } else if (okNames.length && errors.length) {
-        showAlert("warning", `成功提交 ${okNames.length} 款；以下跳过：${errors.join("；")}`);
-      } else {
-        showAlert("error", `提交失败：${errors.join("；")}`);
-      }
+      const firstRole = getRole(firstNode.approverRoleId);
+      showAlert(
+        "success",
+        isBatch
+          ? `已按批次 ${effectiveBatchId} 一次性提交 ${validProducts.length} 款产品，生成 1 张批次审批单（当前节点：1/${def.nodes.length} ${firstNode.name} · ${firstRole?.name || ""}）。切到「项目运营 · 王芳」即可单行整批审批！`
+          : `已提交「${firstProd.name}」进入审核（当前节点：1/${def.nodes.length} ${firstNode.name}）。`,
+      );
       renderAll();
     }
 
-    function withdrawProductReview(productId) {
-      const prod = getProduct(productId);
-      const inst = prod && getInstance(prod.latestInstanceId);
-      if (!prod || !inst || inst.status !== "pending") return;
+    function submitImportBatch(batchId) {
+      const p = getPersona();
+      const ids = state.products
+        .filter((prod) => (!p.partyId || prod.partyId === p.partyId) && prod.importBatchId === batchId && ["draft", "rejected"].includes(prod.approvalStatus))
+        .map((prod) => prod.id);
+      submitApprovalPackage({ productIds: ids, batchId, forceBatch: true });
+    }
+
+    function withdrawInstance(instanceId) {
+      const inst = getInstance(instanceId);
+      if (!inst || inst.status !== "pending") return;
       const p = getPersona();
       if (inst.applicantId !== p.id && !hasPerm("workflow:config:manage")) {
         showAlert("error", "仅发起人可撤回在途审核申请。");
         return;
       }
       const now = nowText();
-      inst.status = "withdrawn";
-      inst.completedAt = now;
-      inst.actions.push({ action: "withdraw", actorName: p.name, actorRole: p.roleDisplay, time: now, comment: "发起人撤回申请，产品退回草稿" });
-      state.tasks.forEach((t) => {
-        if (t.instanceId === inst.id && t.status === "pending") {
-          t.status = "cancelled";
+      let withdrawnCount = 0;
+      inst.items.forEach((item) => {
+        if (item.status === "pending") {
+          item.status = "withdrawn";
+          const prod = getProduct(item.productId);
+          if (prod) {
+            prod.approvalStatus = "draft";
+            prod.status = "discontinued";
+            prod.updatedAt = now;
+          }
+          withdrawnCount += 1;
         }
       });
-      prod.approvalStatus = "draft";
-      prod.status = "discontinued";
-      prod.updatedAt = now;
-      showAlert("success", `已撤回「${prod.name}」的审核申请，现已恢复为草稿，可继续编辑。`);
+      inst.status = "withdrawn";
+      inst.completedAt = now;
+      inst.actions.push({
+        action: "withdraw",
+        actorName: p.name,
+        actorRole: p.roleDisplay,
+        time: now,
+        comment: inst.targetType === "material_import_batch"
+          ? `撤回整批在途申请，${withdrawnCount} 款在审产品已退回草稿`
+          : "发起人撤回申请，产品退回草稿",
+      });
+      state.tasks.forEach((t) => {
+        if (t.instanceId === inst.id && t.status === "pending") t.status = "cancelled";
+      });
+      showAlert("success", `已撤回「${inst.title}」，${withdrawnCount} 款产品已退回草稿。`);
       renderAll();
     }
 
-    function handleTasksDecision(taskIds, action, comment) {
+    function handleTaskDecision(taskId, action, comment, rejectedItemsMap = {}) {
       const p = getPersona();
+      const task = state.tasks.find((t) => t.id === taskId);
+      if (!task) return false;
+      const inst = getInstance(task.instanceId);
+      const check = canActOnTask(task, inst);
+      if (!check.ok) {
+        showAlert("error", check.reason);
+        return false;
+      }
       if (action === "reject" && !comment.trim()) {
         showAlert("error", "驳回时必须填写驳回原因。");
         return false;
       }
+
+      const pendingItems = inst.items.filter((i) => i.status === "pending");
       const now = nowText();
-      let approvedFinal = 0;
-      let approvedNext = 0;
-      let rejectedCount = 0;
-      const blocked = [];
 
-      for (const tid of taskIds) {
-        const task = state.tasks.find((t) => t.id === tid);
-        if (!task) continue;
-        const inst = getInstance(task.instanceId);
-        const prod = getProduct(inst.targetId);
-        const check = canActOnTask(task, inst);
-        if (!check.ok) {
-          blocked.push(`${prod.name}（${check.reason}）`);
-          continue;
-        }
-        if (action === "approve" && isExpired(prod.validUntil)) {
-          blocked.push(`${prod.name}（已过有效期 ${prod.validUntil}，无法通过上架，请驳回更新）`);
-          continue;
-        }
-
-        task.status = action === "approve" ? "approved" : "rejected";
+      if (action === "reject") {
+        // 整单/整批驳回
+        task.status = "rejected";
         task.handledBy = p.id;
         task.handledAt = now;
-        task.comment = comment.trim() || (action === "approve" ? "同意通过" : "");
-
+        task.comment = comment.trim();
+        inst.status = "rejected";
+        inst.completedAt = now;
+        inst.rejectReason = task.comment;
+        pendingItems.forEach((item) => {
+          item.status = "rejected";
+          item.rejectReason = task.comment;
+          const prod = getProduct(item.productId);
+          if (prod) {
+            prod.approvalStatus = "rejected";
+            prod.status = "discontinued";
+            prod.latestRejectReason = task.comment;
+            prod.updatedAt = now;
+          }
+        });
         inst.actions.push({
-          action,
+          action: "reject",
           actorName: p.name,
           actorRole: p.roleDisplay,
           time: now,
-          comment: task.comment,
+          comment: inst.targetType === "material_import_batch"
+            ? `整批驳回（${pendingItems.length} 款）：${task.comment}`
+            : task.comment,
         });
+        showAlert("success", `已驳回「${inst.title}」（共 ${pendingItems.length} 款退回修改）。`);
+        renderAll();
+        return true;
+      }
 
-        if (action === "reject") {
-          inst.status = "rejected";
-          inst.completedAt = now;
-          inst.rejectReason = task.comment;
-          prod.approvalStatus = "rejected";
-          prod.status = "discontinued";
-          prod.updatedAt = now;
-          rejectedCount += 1;
-        } else {
-          const nextNode = inst.nodesSnapshot.find((n) => n.stepOrder === task.stepOrder + 1);
-          if (nextNode) {
-            inst.currentStepOrder = nextNode.stepOrder;
-            state.tasks.unshift({
-              id: `task-${++state.nextSeq}`,
-              instanceId: inst.id,
-              stepOrder: nextNode.stepOrder,
-              nodeName: nextNode.name,
-              assigneeRoleId: nextNode.approverRoleId,
-              status: "pending",
-              handledBy: null,
-              handledAt: null,
-              comment: null,
-            });
-            approvedNext += 1;
-          } else {
-            inst.status = "approved";
-            inst.completedAt = now;
-            prod.approvalStatus = "approved";
-            prod.status = "active";
-            prod.updatedAt = now;
-            approvedFinal += 1;
+      // 审批通过（支持整批通过，或剔除部分 rejectedItemsMap 后其余通过）
+      const toReject = [];
+      const toApprove = [];
+      for (const item of pendingItems) {
+        if (Object.prototype.hasOwnProperty.call(rejectedItemsMap, item.productId)) {
+          const reason = (rejectedItemsMap[item.productId] || "").trim();
+          if (!reason) {
+            const prod = getProduct(item.productId);
+            showAlert("error", `请为被标记驳回的产品「${prod?.name || item.productId}」填写具体驳回原因。`);
+            return false;
           }
+          toReject.push({ item, reason });
+        } else {
+          const prod = getProduct(item.productId);
+          if (prod && isExpired(prod.validUntil)) {
+            showAlert("error", `「${prod.name}」已过有效期 ${prod.validUntil}，请标记驳回该产品或整批驳回。`);
+            return false;
+          }
+          toApprove.push(item);
         }
       }
 
+      if (toApprove.length === 0) {
+        showAlert("error", "当前批次内全部待审产品均已标记为驳回，请直接使用「整批驳回」按钮。");
+        return false;
+      }
+
+      // 先落盘本次被剔除驳回的产品（立刻退回发起人可整改）
+      toReject.forEach(({ item, reason }) => {
+        item.status = "rejected";
+        item.rejectReason = reason;
+        const prod = getProduct(item.productId);
+        if (prod) {
+          prod.approvalStatus = "rejected";
+          prod.status = "discontinued";
+          prod.latestRejectReason = reason;
+          prod.updatedAt = now;
+        }
+      });
+
+      task.status = "approved";
+      task.handledBy = p.id;
+      task.handledAt = now;
+      const summaryComment = comment.trim()
+        || (toReject.length > 0
+          ? `通过 ${toApprove.length} 款，剔除驳回 ${toReject.length} 款`
+          : (inst.targetType === "material_import_batch" ? `整批通过（${toApprove.length} 款）` : "同意通过"));
+      task.comment = summaryComment;
+
+      inst.actions.push({
+        action: "approve",
+        actorName: p.name,
+        actorRole: p.roleDisplay,
+        time: now,
+        comment: summaryComment,
+      });
+
+      const nextNode = inst.nodesSnapshot.find((n) => n.stepOrder === task.stepOrder + 1);
+      if (nextNode) {
+        inst.currentStepOrder = nextNode.stepOrder;
+        state.tasks.unshift({
+          id: `task-${++state.nextSeq}`,
+          instanceId: inst.id,
+          stepOrder: nextNode.stepOrder,
+          nodeName: nextNode.name,
+          assigneeRoleId: nextNode.approverRoleId,
+          status: "pending",
+          handledBy: null,
+          handledAt: null,
+          comment: null,
+        });
+        const nextRole = getRole(nextNode.approverRoleId);
+        showAlert(
+          "success",
+          toReject.length > 0
+            ? `初审完成：${toReject.length} 款已单独驳回退回供应商，其余 ${toApprove.length} 款已流转至下一节点「${nextNode.name} · ${nextRole?.name || ""}」。`
+            : `已通过「${inst.title}」（${toApprove.length} 款），自动流转至下一节点「${nextNode.name} · ${nextRole?.name || ""}」。`,
+        );
+      } else {
+        inst.status = "approved";
+        inst.completedAt = now;
+        toApprove.forEach((item) => {
+          item.status = "approved";
+          const prod = getProduct(item.productId);
+          if (prod) {
+            prod.approvalStatus = "approved";
+            prod.status = "active";
+            prod.updatedAt = now;
+          }
+        });
+        showAlert(
+          "success",
+          toReject.length > 0
+            ? `终审完成：${toApprove.length} 款产品已自动上架，${toReject.length} 款已驳回退回修改。`
+            : `终审通过！「${inst.title}」共 ${toApprove.length} 款产品已全部自动上架。`,
+        );
+      }
+
       state.reviewSelectedTaskIds = [];
-      const msgs = [];
-      if (approvedFinal) msgs.push(`${approvedFinal} 条终审通过并自动上架`);
-      if (approvedNext) msgs.push(`${approvedNext} 条初审通过并流转至下一审核节点`);
-      if (rejectedCount) msgs.push(`${rejectedCount} 条已驳回`);
-      if (blocked.length) msgs.push(`未处理：${blocked.join("；")}`);
-      showAlert(blocked.length && !msgs.length ? "error" : blocked.length ? "warning" : "success", msgs.join("；") || "无符合条件的任务。");
       renderAll();
       return true;
+    }
+
+    function handleBatchTasksDecision(taskIds, action, comment) {
+      if (action === "reject" && !comment.trim()) {
+        showAlert("error", "批量驳回时必须填写驳回原因。");
+        return false;
+      }
+      let ok = 0;
+      for (const tid of taskIds) {
+        if (handleTaskDecision(tid, action, comment, {})) ok += 1;
+      }
+      if (ok > 1) {
+        showAlert("success", `已批量${action === "approve" ? "通过" : "驳回"} ${ok} 张审批单。`);
+      }
+      return ok > 0;
     }
 
     function simulateBatchImport() {
@@ -1393,6 +1671,7 @@
         { name: "星辰灰微水泥质感砖", model: "WC-75150", spec: "750×1500×10mm", unit: "m2", price: "218.00", text: "微水泥" },
         { name: "奶油白哑光通体砖", model: "NY-60120", spec: "600×1200×9mm", unit: "m2", price: "145.00", text: "通体砖" },
         { name: "鱼骨拼原木纹砖", model: "YG-20100", spec: "200×1000×9mm", unit: "m2", price: "176.00", text: "木纹砖" },
+        { name: "云朵拉灰大规格岩板", model: "YD-90180", spec: "900×1800×9mm", unit: "m2", price: "368.00", text: "大岩板" },
       ];
       samples.forEach((s, idx) => {
         const seq = ++state.nextSeq;
@@ -1408,22 +1687,21 @@
           unit: s.unit,
           price: s.price,
           validUntil: "2027-09-30",
-          isDeliveryStandard: true,
-          isCentralized: true,
-          remark: `来自 Excel 批量导入（${batchId}）`,
+          remark: `来自 Excel 模板导入（${batchId}）`,
           thumbColor: THUMB_COLORS[idx % THUMB_COLORS.length],
           thumbText: s.text,
           status: "discontinued",
           approvalStatus: "draft",
           importBatchId: batchId,
           latestInstanceId: null,
+          latestRejectReason: null,
           createdBy: p.id,
           updatedAt: now,
         });
       });
       state.productFilters.tab = "draft";
       state.productFilters.batchId = batchId;
-      showAlert("success", `已模拟 Excel 批量导入 3 款产品（批次 ${batchId}），全部先存为「草稿」。可核对后勾选并点击「批量提交审核」。`);
+      showAlert("success", `已通过模板批量导入 4 款产品（批次 ${batchId}），全部先存为草稿。可直接点击上方紫蓝色「按批次一次性提交审核」按钮打包提交！`);
       renderAll();
     }
 
@@ -1441,13 +1719,8 @@
       const p = getPersona();
       const pendingCnt = getMyPendingTasksCount();
 
-      // 若切换角色后当前页无权限，自动跳回有权限的页面
-      if (state.currentPage === "workflow-config" && !hasPerm("workflow:config:manage")) {
-        state.currentPage = "products";
-      }
-      if (state.currentPage === "reviews" && !hasPerm("material:product:review")) {
-        state.currentPage = "products";
-      }
+      if (state.currentPage === "workflow-config" && !hasPerm("workflow:config:manage")) state.currentPage = "products";
+      if (state.currentPage === "reviews" && !hasPerm("material:product:review")) state.currentPage = "products";
 
       const titles = {
         products: "产品管理",
@@ -1460,7 +1733,7 @@
       document.getElementById("userAvatar").textContent = p.avatar;
       document.getElementById("userNameText").textContent = p.name;
 
-      const navHtml = `
+      document.getElementById("sidebarNav").innerHTML = `
         <div class="nav-group">
           <div class="nav-label">物料中心</div>
           <button type="button" class="nav-item disabled-placeholder">类目管理</button>
@@ -1486,7 +1759,6 @@
           </div>
         ` : ""}
       `;
-      document.getElementById("sidebarNav").innerHTML = navHtml;
     }
 
     function renderAlert() {
@@ -1501,12 +1773,23 @@
     }
 
     // =====================================================================
-    // 6. 页面 1：产品管理
+    // 6. 页面 1：产品管理（含导入批次快捷一键提审栏）
     // =====================================================================
     function renderProductsPage() {
       const p = getPersona();
       const canWrite = hasPerm("material:write") || hasPerm("material:own:write");
       const scopedProducts = state.products.filter((prod) => (!p.partyId ? true : prod.partyId === p.partyId));
+
+      // 统计待提审的导入批次
+      const readyBatchesMap = new Map();
+      scopedProducts.forEach((prod) => {
+        if (prod.importBatchId && ["draft", "rejected"].includes(prod.approvalStatus)) {
+          const item = readyBatchesMap.get(prod.importBatchId) || { batchId: prod.importBatchId, count: 0 };
+          item.count += 1;
+          readyBatchesMap.set(prod.importBatchId, item);
+        }
+      });
+      const readyBatches = [...readyBatchesMap.values()];
 
       const countByKey = (key) => {
         if (key === "all") return scopedProducts.length;
@@ -1539,6 +1822,24 @@
       ];
 
       const html = `
+        ${canWrite && readyBatches.length > 0 ? `
+          <section class="batch-quick-panel">
+            <div class="batch-quick-header">
+              <span>待提交的模板导入批次（支持按批次打包为 1 张审批单一次性提交与审核）</span>
+            </div>
+            <div class="batch-quick-list">
+              ${readyBatches.map((b) => `
+                <div class="batch-quick-card">
+                  <span class="tag tag-batch">${esc(b.batchId)}</span>
+                  <span>含 <strong>${b.count}</strong> 款草稿/已驳回产品</span>
+                  <button type="button" class="btn btn-sm" data-action="filter-by-batch" data-batch="${esc(b.batchId)}">查看明细</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-action="submit-import-batch" data-batch="${esc(b.batchId)}">按批次一次性提交审核</button>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+        ` : ""}
+
         <section class="content-panel filter-panel">
           <div class="status-tabs">
             ${tabs.map((t) => `
@@ -1548,7 +1849,7 @@
             `).join("")}
           </div>
           <div class="filter-bar">
-            <input class="input" style="width:230px" id="prodKeyword" placeholder="搜索产品名称 / 型号 / 编码" value="${esc(f.keyword)}" />
+            <input class="input" style="width:220px" id="prodKeyword" placeholder="搜索产品名称 / 型号 / 编码" value="${esc(f.keyword)}" />
             ${!p.partyId ? `
               <select class="select" id="prodPartyFilter">
                 <option value="">全部来源</option>
@@ -1564,7 +1865,7 @@
             <button type="button" class="btn" data-action="reset-prod-filter">重置</button>
             <span class="grow"></span>
             ${canWrite ? `
-              <button type="button" class="btn" data-action="simulate-import">模拟 Excel 批量导入</button>
+              <button type="button" class="btn" data-action="simulate-import">模拟模板批量导入</button>
               <button type="button" class="btn btn-primary" data-action="open-create-product">新建产品（草稿）</button>
             ` : ""}
           </div>
@@ -1574,7 +1875,7 @@
           ${selectedValid.length > 0 && canWrite ? `
             <div class="batch-bar">
               <span>已选择 <strong>${selectedValid.length}</strong> 款草稿/已驳回产品</span>
-              <button type="button" class="btn btn-primary btn-sm" data-action="batch-submit-products">批量提交审核</button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="batch-submit-products">打包为 1 张批次单提交审核</button>
               <button type="button" class="btn btn-sm" data-action="clear-prod-select">取消选择</button>
             </div>
           ` : ""}
@@ -1589,8 +1890,8 @@
                   <th>品牌 / 来源</th>
                   <th>规格与价格</th>
                   <th>有效期 / 批次</th>
-                  <th style="min-width:155px">状态与审批进度</th>
-                  <th style="width:165px">操作</th>
+                  <th style="min-width:165px">状态与审批进度</th>
+                  <th style="width:170px">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -1605,6 +1906,7 @@
                     ? inst.nodesSnapshot.find((n) => n.stepOrder === inst.currentStepOrder)
                     : null;
                   const currentRole = currentNode ? getRole(currentNode.approverRoleId) : null;
+                  const isBatchInst = inst && inst.targetType === "material_import_batch";
                   return `
                     <tr>
                       <td>
@@ -1637,8 +1939,8 @@
                       </td>
                       <td>
                         <span class="tag ${st.cls}">${st.label}</span>
-                        ${currentNode ? `<div class="node-hint">节点 ${inst.currentStepOrder}/${inst.totalSteps}：${esc(currentNode.name)}（${esc(currentRole?.name || "")}）</div>` : ""}
-                        ${prod.approvalStatus === "rejected" && inst?.rejectReason ? `<div class="reject-hint">驳回原因：${esc(inst.rejectReason)}</div>` : ""}
+                        ${currentNode ? `<div class="node-hint">${isBatchInst ? "[批次审] " : ""}节点 ${inst.currentStepOrder}/${inst.totalSteps}：${esc(currentNode.name)}（${esc(currentRole?.name || "")}）</div>` : ""}
+                        ${prod.approvalStatus === "rejected" && prod.latestRejectReason ? `<div class="reject-hint">驳回原因：${esc(prod.latestRejectReason)}</div>` : ""}
                       </td>
                       <td>
                         <div class="actions-cell">
@@ -1655,7 +1957,7 @@
                           ${prod.approvalStatus === "pending" ? `
                             ${inst ? `<button type="button" class="btn-link" data-action="view-instance" data-id="${inst.id}">查看进度</button>` : ""}
                             ${inst && (inst.applicantId === p.id || hasPerm("workflow:config:manage")) ? `
-                              <button type="button" class="btn-link danger" data-action="withdraw-product" data-id="${prod.id}">撤回</button>
+                              <button type="button" class="btn-link danger" data-action="withdraw-instance" data-id="${inst.id}">${isBatchInst ? "撤回整批" : "撤回"}</button>
                             ` : `<span class="meta-sub">审核锁定中</span>`}
                           ` : ""}
                           ${prod.approvalStatus === "approved" && prod.status === "active" ? `
@@ -1682,7 +1984,7 @@
     }
 
     // =====================================================================
-    // 7. 页面 2：产品审核工作台
+    // 7. 页面 2：产品审核工作台（单品/批次均单行呈现）
     // =====================================================================
     function renderReviewsPage() {
       const p = getPersona();
@@ -1695,7 +1997,6 @@
         if (tab === "handled") {
           return state.tasks.filter((t) => t.handledBy === p.id);
         }
-        // all: 每个实例展示最新一条任务
         const latestByInst = new Map();
         for (const t of state.tasks) {
           if (!latestByInst.has(t.instanceId) || t.stepOrder > latestByInst.get(t.instanceId).stepOrder) {
@@ -1710,12 +2011,13 @@
 
       const filtered = baseList.filter((t) => {
         const inst = getInstance(t.instanceId);
-        const prod = getProduct(inst.targetId);
+        if (f.targetType && inst.targetType !== f.targetType) return false;
         if (f.partyId && (inst.sourcePartyId || "__internal__") !== f.partyId) return false;
         if (f.batchId && inst.batchId !== f.batchId) return false;
         if (f.keyword.trim()) {
           const kw = f.keyword.trim().toLowerCase();
-          if (!`${prod.name} ${prod.model} ${inst.applicantName} ${inst.title}`.toLowerCase().includes(kw)) return false;
+          const itemNames = inst.items.map((it) => getProduct(it.productId)?.name || "").join(" ");
+          if (!`${inst.title} ${inst.applicantName} ${inst.batchId || ""} ${itemNames}`.toLowerCase().includes(kw)) return false;
         }
         return true;
       });
@@ -1725,12 +2027,17 @@
         : [];
       const selectedValid = state.reviewSelectedTaskIds.filter((id) => batchableTaskIds.includes(id));
 
-      const statusBadge = (instStatus) => ({
-        pending: `<span class="tag tag-pending">审批中</span>`,
-        approved: `<span class="tag tag-approved">已通过 · 已上架</span>`,
-        rejected: `<span class="tag tag-rejected">已驳回</span>`,
-        withdrawn: `<span class="tag tag-draft">已撤回</span>`,
-      }[instStatus] || "");
+      const statusBadge = (inst) => {
+        const cnt = instanceItemCounts(inst);
+        if (inst.status === "pending") return `<span class="tag tag-pending">审批中</span>`;
+        if (inst.status === "approved") {
+          return cnt.rejected > 0
+            ? `<span class="tag tag-approved">部分通过（上架 ${cnt.approved} / 驳回 ${cnt.rejected}）</span>`
+            : `<span class="tag tag-approved">已通过 · 已上架</span>`;
+        }
+        if (inst.status === "rejected") return `<span class="tag tag-rejected">已驳回</span>`;
+        return `<span class="tag tag-draft">已撤回</span>`;
+      };
 
       const html = `
         <section class="content-panel filter-panel">
@@ -1746,7 +2053,12 @@
             </button>
           </div>
           <div class="filter-bar">
-            <input class="input" style="width:230px" id="revKeyword" placeholder="搜索产品名 / 型号 / 发起人" value="${esc(f.keyword)}" />
+            <input class="input" style="width:210px" id="revKeyword" placeholder="搜索批次 / 产品名 / 发起人" value="${esc(f.keyword)}" />
+            <select class="select" id="revTypeFilter">
+              <option value="">全部申请类型</option>
+              <option value="material_import_batch" ${f.targetType === "material_import_batch" ? "selected" : ""}>批次申请</option>
+              <option value="material_product" ${f.targetType === "material_product" ? "selected" : ""}>单品申请</option>
+            </select>
             <select class="select" id="revPartyFilter">
               <option value="">全部供应商/来源</option>
               <option value="party-nobe" ${f.partyId === "party-nobe" ? "selected" : ""}>诺贝尔瓷砖供应商</option>
@@ -1754,19 +2066,19 @@
               <option value="__internal__" ${f.partyId === "__internal__" ? "selected" : ""}>运营方自建</option>
             </select>
             <select class="select" id="revBatchFilter">
-              <option value="">全部提审批次</option>
-              ${batches.map((b) => `<option value="${b}" ${f.batchId === b ? "selected" : ""}>批次 ${b}</option>`).join("")}
+              <option value="">全部批次号</option>
+              ${batches.map((b) => `<option value="${b}" ${f.batchId === b ? "selected" : ""}>${b}</option>`).join("")}
             </select>
             <button type="button" class="btn" data-action="reset-rev-filter">重置</button>
             <span class="grow"></span>
-            <span class="meta-sub">当前流程版本：<strong>v${state.workflowDefinition.version}</strong>（${state.workflowDefinition.nodes.map((n) => n.name).join(" → ")}）</span>
+            <span class="meta-sub">当前流程：<strong>v${state.workflowDefinition.version}</strong>（${state.workflowDefinition.nodes.map((n) => n.name).join(" → ")}）</span>
           </div>
         </section>
 
         <section class="content-panel">
           ${selectedValid.length > 0 ? `
             <div class="batch-bar">
-              <span>已选中 <strong>${selectedValid.length}</strong> 条待审核任务</span>
+              <span>已选中 <strong>${selectedValid.length}</strong> 张待审核申请单</span>
               <button type="button" class="btn btn-success btn-sm" data-action="batch-approve-tasks">批量通过</button>
               <button type="button" class="btn btn-danger btn-sm" data-action="batch-reject-tasks">批量驳回</button>
               <button type="button" class="btn btn-sm" data-action="clear-rev-select">取消选择</button>
@@ -1781,12 +2093,12 @@
                       <input type="checkbox" id="revCheckAll" ${batchableTaskIds.length > 0 && selectedValid.length === batchableTaskIds.length ? "checked" : ""} ${batchableTaskIds.length === 0 ? "disabled" : ""} />
                     </th>
                   ` : ""}
-                  <th>申请产品</th>
-                  <th>规格 / 报价 / 有效期</th>
+                  <th>审批单内容（单品 / 批次）</th>
+                  <th>产品明细概要</th>
                   <th>供应商 / 发起人</th>
                   <th>节点与状态</th>
                   <th>提交时间</th>
-                  <th style="width:200px">操作</th>
+                  <th style="width:205px">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -1794,11 +2106,14 @@
                   <tr><td colspan="${f.tab === "pending" ? 7 : 6}"><div class="empty-box">暂无符合条件的审核任务</div></td></tr>
                 ` : filtered.map((task) => {
                   const inst = getInstance(task.instanceId);
-                  const prod = getProduct(inst.targetId);
-                  const brand = getBrand(prod.brandId);
+                  const isBatch = inst.targetType === "material_import_batch";
+                  const cnt = instanceItemCounts(inst);
+                  const firstProd = getProduct(inst.items[0]?.productId);
+                  const brand = firstProd ? getBrand(firstProd.brandId) : null;
                   const role = getRole(task.assigneeRoleId);
                   const perm = canActOnTask(task, inst);
                   const selfBlocked = task.status === "pending" && p.roleIds.includes(task.assigneeRoleId) && inst.applicantId === p.id && !state.workflowDefinition.allowSelfApproval;
+                  const sampleNames = inst.items.slice(0, 2).map((it) => getProduct(it.productId)?.name || "").join("、");
                   return `
                     <tr>
                       ${f.tab === "pending" ? `
@@ -1808,24 +2123,45 @@
                       ` : ""}
                       <td>
                         <div class="prod-cell">
-                          <div class="prod-thumb" style="background:${prod.thumbColor}">${esc(prod.thumbText)}</div>
+                          ${isBatch
+                            ? `<div class="prod-thumb batch-icon">批次</div>`
+                            : `<div class="prod-thumb" style="background:${firstProd?.thumbColor || "#3B82F6"}">${esc(firstProd?.thumbText || "产品")}</div>`
+                          }
                           <div>
-                            <div class="prod-name">${esc(prod.name)}</div>
-                            <div class="meta-sub">型号：${esc(prod.model)} · ${esc(brand ? brand.name : "—")}</div>
+                            <div class="prod-name">
+                              ${isBatch ? `<span class="tag tag-batch-pill">批次 · ${cnt.total}款</span> ` : `<span class="tag tag-single-pill">单品</span> `}
+                              ${esc(inst.title)}
+                            </div>
+                            <div class="meta-sub">
+                              ${isBatch
+                                ? `包含：${esc(sampleNames)}${cnt.total > 2 ? ` 等 ${cnt.total} 款` : ""}`
+                                : `型号：${esc(firstProd?.model || "—")} · ${esc(brand?.name || "—")}`
+                              }
+                            </div>
                             ${inst.batchId ? `<span class="tag tag-batch">${esc(inst.batchId)}</span>` : ""}
                           </div>
                         </div>
                       </td>
                       <td>
-                        <div>${esc(prod.spec)}</div>
-                        <div class="meta-sub"><strong>¥${esc(prod.price)}</strong> / ${unitLabel(prod.unit)} · 有效期至 ${esc(prod.validUntil)}</div>
+                        ${isBatch ? `
+                          <div>共 <strong>${cnt.total}</strong> 款产品</div>
+                          <div class="meta-sub">
+                            ${inst.status === "pending"
+                              ? `待审 <strong>${cnt.pending}</strong> 款${cnt.rejected > 0 ? ` · 已剔除 <span style="color:var(--color-danger)">${cnt.rejected}</span> 款` : ""}`
+                              : `上架 ${cnt.approved} 款 · 驳回 ${cnt.rejected} 款`
+                            }
+                          </div>
+                        ` : `
+                          <div>${esc(firstProd?.spec || "—")}</div>
+                          <div class="meta-sub"><strong>¥${esc(firstProd?.price || "—")}</strong> / ${unitLabel(firstProd?.unit)} · 有效期 ${esc(firstProd?.validUntil || "—")}</div>
+                        `}
                       </td>
                       <td>
                         <div>${esc(brand ? brand.partyName : "运营方自建")}</div>
                         <div class="meta-sub">发起人：${esc(inst.applicantName)}</div>
                       </td>
                       <td>
-                        ${statusBadge(inst.status)}
+                        ${statusBadge(inst)}
                         <div class="node-hint">节点 ${task.stepOrder}/${inst.totalSteps}：${esc(task.nodeName)}（${esc(role?.name || "")}）</div>
                         ${inst.rejectReason ? `<div class="reject-hint">${esc(inst.rejectReason)}</div>` : ""}
                       </td>
@@ -1835,10 +2171,10 @@
                       </td>
                       <td>
                         <div class="actions-cell">
-                          <button type="button" class="btn-link" data-action="view-instance" data-id="${inst.id}" data-task-id="${task.id}">审核详情</button>
+                          <button type="button" class="btn-link" data-action="view-instance" data-id="${inst.id}" data-task-id="${task.id}">${isBatch ? "批次详情" : "审核详情"}</button>
                           ${perm.ok ? `
-                            <button type="button" class="btn-link success" data-action="quick-approve" data-id="${task.id}">通过</button>
-                            <button type="button" class="btn-link danger" data-action="open-reject-modal" data-id="${task.id}">驳回</button>
+                            <button type="button" class="btn-link success" data-action="quick-approve" data-id="${task.id}">${isBatch ? "整批通过" : "通过"}</button>
+                            <button type="button" class="btn-link danger" data-action="open-reject-modal" data-id="${task.id}">${isBatch ? "整批驳回" : "驳回"}</button>
                           ` : ""}
                           ${selfBlocked ? `<span class="tag tag-draft" title="默认禁止审批自己提交的单据">禁止自审</span>` : ""}
                           ${hasPerm("workflow:config:manage") && task.status === "pending" ? `
@@ -1864,7 +2200,7 @@
 
     function buildFlowPreviewHtml() {
       return `
-        <div class="flow-step-chip start">提交上架申请</div>
+        <div class="flow-step-chip start">提交单品 / 批次申请</div>
         ${draftWorkflow.nodes.map((n, idx) => {
           const role = getRole(n.approverRoleId);
           return `
@@ -1887,18 +2223,12 @@
       const inFlightCount = state.instances.filter((i) => i.status === "pending").length;
       const selectableRoles = ROLES.filter((r) => r.code !== "brand-party");
 
-      const previewHtml = `
-        <div class="flow-preview" id="wfFlowPreview">
-          ${buildFlowPreviewHtml()}
-        </div>
-      `;
-
       const html = `
         <section class="content-panel">
           <div class="panel-heading">
             <div>
               <h2 class="panel-title">产品上架审批流（<code>${esc(draftWorkflow.bizType)}</code>）</h2>
-              <div class="meta-sub">当前已发布版本：<strong>v${state.workflowDefinition.version}</strong> · 当前在途审批实例：<strong>${inFlightCount}</strong> 条（修改配置不影响在途单据）</div>
+              <div class="meta-sub">当前已发布版本：<strong>v${state.workflowDefinition.version}</strong> · 当前在途审批单：<strong>${inFlightCount}</strong> 张（修改配置不影响在途单据）</div>
             </div>
             <div style="display:flex;gap:8px">
               <button type="button" class="btn" data-action="wf-reset-draft">放弃更改</button>
@@ -1906,20 +2236,20 @@
             </div>
           </div>
 
-          ${previewHtml}
+          <div class="flow-preview" id="wfFlowPreview">${buildFlowPreviewHtml()}</div>
 
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
             <div class="switch-row">
               <div>
                 <div style="font-weight:600;color:var(--color-text-heading)">启用产品上架审批流</div>
-                <div class="meta-sub">全员（含供应商与运营方）新增及编辑产品均需审核通过后上架</div>
+                <div class="meta-sub">全员（含供应商与运营方）单品与模板批次均走统一审核流</div>
               </div>
               <input type="checkbox" id="wfEnabledToggle" ${draftWorkflow.enabled ? "checked" : ""} style="width:18px;height:18px" />
             </div>
             <div class="switch-row">
               <div>
                 <div style="font-weight:600;color:var(--color-text-heading)">允许发起人自审（小团队兜底）</div>
-                <div class="meta-sub">默认关闭；若本企业某审核角色仅 1 名运营人员，可开启避免自建产品卡死</div>
+                <div class="meta-sub">默认关闭；若某审核角色仅 1 名运营人员，可开启避免自建产品卡死</div>
               </div>
               <input type="checkbox" id="wfSelfToggle" ${draftWorkflow.allowSelfApproval ? "checked" : ""} style="width:18px;height:18px" />
             </div>
@@ -1967,9 +2297,10 @@
     }
 
     // =====================================================================
-    // 9. 弹窗与抽屉（产品新建/编辑、审批详情抽屉、驳回、转交、演练说明）
+    // 9. 弹窗与抽屉（含批次产品明细与部分剔除审核）
     // =====================================================================
     function closeModal() {
+      state.drawerState = null;
       document.getElementById("modalRoot").innerHTML = "";
     }
 
@@ -1990,11 +2321,11 @@
             <div class="modal-body">
               ${isApprovedEdit ? `
                 <div class="alert warning">
-                  <span><strong>方案 A 提示：</strong>该产品当前为「${prod.status === "active" ? "已上架" : "已下架（已审核）"}」状态。保存修改后将自动转为<strong>草稿并暂时下架</strong>，需重新提交审核通过后方可上架。</span>
+                  <span><strong>方案 A 提示：</strong>该产品当前为「${prod.status === "active" ? "已上架" : "已下架（已审核）"}」状态。保存修改后将自动转为<strong>草稿并暂时下架</strong>，需重新提交审核通过后方可上架（不影响同批次其他已上架产品）。</span>
                 </div>
               ` : `
                 <div class="alert">
-                  <span>新建或修改完成后将先保存为<strong>草稿</strong>，确认无误后在列表点击「提交审核」。</span>
+                  <span>新建或修改完成后将先保存为<strong>草稿</strong>，确认无误后可单条或按批次提交审核。</span>
                 </div>
               `}
               <div class="form-grid">
@@ -2054,14 +2385,37 @@
     }
 
     function openInstanceDrawer(instanceId, explicitTaskId) {
-      const inst = getInstance(instanceId);
-      const prod = inst && getProduct(inst.targetId);
-      if (!inst || !prod) return;
-      const brand = getBrand(prod.brandId);
-      const activeTask = explicitTaskId
-        ? state.tasks.find((t) => t.id === explicitTaskId)
+      state.drawerState = {
+        instanceId,
+        taskId: explicitTaskId || null,
+        itemKeyword: "",
+        markedRejects: {},
+        comment: "",
+      };
+      renderInstanceDrawer();
+    }
+
+    function renderInstanceDrawer() {
+      const ds = state.drawerState;
+      if (!ds) return;
+      const inst = getInstance(ds.instanceId);
+      if (!inst) return;
+      const isBatch = inst.targetType === "material_import_batch";
+      const activeTask = ds.taskId
+        ? state.tasks.find((t) => t.id === ds.taskId)
         : state.tasks.find((t) => t.instanceId === inst.id && t.status === "pending");
       const perm = activeTask ? canActOnTask(activeTask, inst) : { ok: false, reason: "" };
+
+      const pendingItems = inst.items.filter((i) => i.status === "pending");
+      const markedIds = Object.keys(ds.markedRejects);
+      const approveCount = pendingItems.length - markedIds.length;
+
+      const filteredItems = inst.items.filter((it) => {
+        if (!ds.itemKeyword.trim()) return true;
+        const prod = getProduct(it.productId);
+        const kw = ds.itemKeyword.trim().toLowerCase();
+        return `${prod?.name || ""} ${prod?.model || ""} ${prod?.code || ""}`.toLowerCase().includes(kw);
+      });
 
       const actionLabel = (a) => ({
         submit: "提交审核",
@@ -2072,12 +2426,97 @@
         reassign: "管理员转交",
       }[a] || a);
 
+      const itemBadge = (st) => ({
+        pending: `<span class="tag tag-pending">待审</span>`,
+        approved: `<span class="tag tag-approved">已上架</span>`,
+        rejected: `<span class="tag tag-rejected">已驳回</span>`,
+        withdrawn: `<span class="tag tag-draft">已撤回</span>`,
+      }[st] || "");
+
+      let bodyDetailsHtml = "";
+      if (!isBatch) {
+        const prod = getProduct(inst.items[0]?.productId);
+        const brand = prod ? getBrand(prod.brandId) : null;
+        bodyDetailsHtml = `
+          <div>
+            <div class="panel-title" style="margin-bottom:8px">产品资料快照</div>
+            <div class="kv-grid">
+              <div class="kv-item"><div class="k">产品名称</div><div class="v">${esc(prod?.name)}</div></div>
+              <div class="kv-item"><div class="k">型号 / 编码</div><div class="v">${esc(prod?.model)} / <span class="code-text">${esc(prod?.code)}</span></div></div>
+              <div class="kv-item"><div class="k">品牌 / 来源</div><div class="v">${esc(brand?.name || "—")}（${esc(brand?.partyName || "运营方自建")}）</div></div>
+              <div class="kv-item"><div class="k">所属类目</div><div class="v">${esc(prod?.category)}</div></div>
+              <div class="kv-item"><div class="k">规格与单价</div><div class="v">${esc(prod?.spec)} · <strong>¥${esc(prod?.price)}</strong> / ${unitLabel(prod?.unit)}</div></div>
+              <div class="kv-item"><div class="k">有效期至</div><div class="v">${esc(prod?.validUntil)} ${isExpired(prod?.validUntil) ? `<span class="tag tag-expired">已过期</span>` : ""}</div></div>
+              <div class="kv-item" style="grid-column:1 / -1"><div class="k">备注说明</div><div class="v">${esc(prod?.remark || "无")}</div></div>
+            </div>
+          </div>
+        `;
+      } else {
+        bodyDetailsHtml = `
+          <div>
+            <div class="panel-heading" style="margin-bottom:8px">
+              <div class="panel-title">批次产品明细（共 ${inst.items.length} 款${pendingItems.length > 0 ? `，当前待审 ${pendingItems.length} 款` : ""}）</div>
+              ${perm.ok ? `<span class="meta-sub">默认整批通过；若发现个别问题产品，可点右侧「标记驳回」单独剔除</span>` : ""}
+            </div>
+            <div class="batch-items-box">
+              <div class="batch-items-toolbar">
+                <input class="input" style="width:240px;height:30px" id="drawerItemSearch" placeholder="筛选批次内产品名称 / 型号" value="${esc(ds.itemKeyword)}" />
+                <span class="meta-sub">显示 ${filteredItems.length} / ${inst.items.length} 款</span>
+              </div>
+              <div>
+                ${filteredItems.map((it) => {
+                  const prod = getProduct(it.productId);
+                  const isMarked = Object.prototype.hasOwnProperty.call(ds.markedRejects, it.productId);
+                  return `
+                    <div class="batch-item-row ${isMarked ? "marked-reject" : ""}">
+                      <div class="batch-item-top">
+                        <div class="prod-cell" style="min-width:0">
+                          <div class="prod-thumb" style="width:38px;height:38px;background:${prod?.thumbColor || "#3B82F6"}">${esc(prod?.thumbText || "产品")}</div>
+                          <div>
+                            <div class="prod-name">${esc(prod?.name)} <span class="code-text">${esc(prod?.model)}</span></div>
+                            <div class="meta-sub">${esc(prod?.spec)} · <strong>¥${esc(prod?.price)}</strong> / ${unitLabel(prod?.unit)} · 有效期至 ${esc(prod?.validUntil)}</div>
+                          </div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+                          ${isMarked ? `<span class="tag tag-rejected">待剔除驳回</span>` : itemBadge(it.status)}
+                          ${perm.ok && it.status === "pending" ? (
+                            isMarked
+                              ? `<button type="button" class="btn btn-sm" data-action="unmark-item-reject" data-pid="${it.productId}">取消驳回</button>`
+                              : `<button type="button" class="btn btn-danger btn-sm" data-action="mark-item-reject" data-pid="${it.productId}">标记驳回</button>`
+                          ) : ""}
+                        </div>
+                      </div>
+                      ${isMarked ? `
+                        <div class="batch-item-reject-box">
+                          <input class="input drawer-item-reason" style="flex:1;height:30px" data-pid="${it.productId}" value="${esc(ds.markedRejects[it.productId])}" placeholder="必填：填写该产品的驳回原因（例如：报价偏高 / 规格有误）" />
+                        </div>
+                      ` : ""}
+                      ${it.status === "rejected" && it.rejectReason ? `
+                        <div class="batch-item-reject-box">
+                          <span style="font-size:11px;color:#991B1B">驳回原因：${esc(it.rejectReason)}</span>
+                        </div>
+                      ` : ""}
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      const approveBtnLabel = !isBatch
+        ? "通过"
+        : (markedIds.length > 0
+          ? `提交结果（通过 ${approveCount} 款，驳回 ${markedIds.length} 款）`
+          : `整批通过（全部 ${pendingItems.length} 款）`);
+
       document.getElementById("modalRoot").innerHTML = `
         <div class="backdrop drawer-mode" data-backdrop="true">
-          <div class="drawer">
+          <div class="drawer ${isBatch ? "drawer-wide" : ""}">
             <div class="drawer-header">
               <div>
-                <h3>产品审核详情 · ${esc(prod.name)}</h3>
+                <h3>${isBatch ? "批次审核详情" : "产品审核详情"} · ${esc(inst.title)}</h3>
                 <div class="meta-sub">实例 ${esc(inst.id)} · 流程版本 v${inst.definitionVersion}${inst.batchId ? ` · 批次 ${esc(inst.batchId)}` : ""}</div>
               </div>
               <button type="button" class="alert-close" data-action="close-modal">&times;</button>
@@ -2104,21 +2543,10 @@
               </div>
 
               ${inst.status === "rejected" && inst.rejectReason ? `
-                <div class="alert error"><span><strong>末次驳回原因：</strong>${esc(inst.rejectReason)}</span></div>
+                <div class="alert error"><span><strong>驳回原因：</strong>${esc(inst.rejectReason)}</span></div>
               ` : ""}
 
-              <div>
-                <div class="panel-title" style="margin-bottom:8px">产品资料快照</div>
-                <div class="kv-grid">
-                  <div class="kv-item"><div class="k">产品名称</div><div class="v">${esc(prod.name)}</div></div>
-                  <div class="kv-item"><div class="k">型号 / 编码</div><div class="v">${esc(prod.model)} / <span class="code-text">${esc(prod.code)}</span></div></div>
-                  <div class="kv-item"><div class="k">品牌 / 来源</div><div class="v">${esc(brand?.name || "—")}（${esc(brand?.partyName || "运营方自建")}）</div></div>
-                  <div class="kv-item"><div class="k">所属类目</div><div class="v">${esc(prod.category)}</div></div>
-                  <div class="kv-item"><div class="k">规格与单价</div><div class="v">${esc(prod.spec)} · <strong>¥${esc(prod.price)}</strong> / ${unitLabel(prod.unit)}</div></div>
-                  <div class="kv-item"><div class="k">有效期至</div><div class="v">${esc(prod.validUntil)} ${isExpired(prod.validUntil) ? `<span class="tag tag-expired">已过期</span>` : ""}</div></div>
-                  <div class="kv-item" style="grid-column:1 / -1"><div class="k">备注说明</div><div class="v">${esc(prod.remark || "无")}</div></div>
-                </div>
-              </div>
+              ${bodyDetailsHtml}
 
               <div>
                 <div class="panel-title" style="margin-bottom:10px">审批流转时间轴</div>
@@ -2137,8 +2565,8 @@
 
               ${perm.ok ? `
                 <div class="field" style="margin-top:4px">
-                  <label>审批意见（通过选填，驳回必填）</label>
-                  <textarea class="textarea" id="drawerComment" rows="3" placeholder="请输入审核意见或驳回整改要求..."></textarea>
+                  <label>审批意见（通过选填；若点「${isBatch ? "整批驳回" : "驳回"}」则必填）</label>
+                  <textarea class="textarea" id="drawerComment" rows="2" placeholder="请输入审核意见或整批驳回原因...">${esc(ds.comment)}</textarea>
                 </div>
               ` : activeTask && activeTask.status === "pending" ? `
                 <div class="alert warning"><span>当前身份不可审批该任务：${esc(perm.reason)}</span></div>
@@ -2147,8 +2575,8 @@
             <div class="drawer-footer">
               <button type="button" class="btn" data-action="close-modal">关闭</button>
               ${perm.ok ? `
-                <button type="button" class="btn btn-danger-solid" data-action="drawer-reject" data-task-id="${activeTask.id}">驳回</button>
-                <button type="button" class="btn btn-success" data-action="drawer-approve" data-task-id="${activeTask.id}">通过</button>
+                <button type="button" class="btn btn-danger-solid" data-action="drawer-reject" data-task-id="${activeTask.id}">${isBatch ? "整批驳回" : "驳回"}</button>
+                <button type="button" class="btn btn-success" data-action="drawer-approve" data-task-id="${activeTask.id}" ${approveCount <= 0 ? "disabled" : ""}>${approveBtnLabel}</button>
               ` : ""}
             </div>
           </div>
@@ -2161,7 +2589,7 @@
         <div class="backdrop" data-backdrop="true">
           <div class="modal" style="width:460px">
             <div class="modal-header">
-              <h3>驳回审批申请（共 ${taskIds.length} 条）</h3>
+              <h3>驳回审批单（共 ${taskIds.length} 张）</h3>
               <button type="button" class="alert-close" data-action="close-modal">&times;</button>
             </div>
             <div class="modal-body">
@@ -2213,16 +2641,16 @@
     function openGuideModal() {
       document.getElementById("modalRoot").innerHTML = `
         <div class="backdrop" data-backdrop="true">
-          <div class="modal" style="width:600px">
+          <div class="modal" style="width:620px">
             <div class="modal-header">
               <h3>快速演练路径指引</h3>
               <button type="button" class="alert-close" data-action="close-modal">&times;</button>
             </div>
             <div class="modal-body" style="line-height:1.65">
-              <div><strong>场景 1 · 供应商草稿提审 → 两级审批上架</strong><br/>在「产品供应商 · 陈明」视角下，对草稿产品「鱼肚白大板岩板」或点击「模拟 Excel 批量导入」后勾选批量提交审核 → 切到「项目运营 · 王芳」进「产品审核」通过第 1 级 → 切到「集采复审 · 李强」终审通过 → 返回「产品管理」看到产品已变为「已上架」。</div>
-              <div><strong>场景 2 · 方案 A 编辑已上架产品重审</strong><br/>在「产品管理」找到已上架的「雅士白柔光抛釉砖」点击「编辑(重审)」，修改单价并保存 → 产品自动转为「草稿」并暂下架 → 重新提交审核。</div>
-              <div><strong>场景 3 · 运营方自建走同流程 + 防自审兜底</strong><br/>切到「项目运营 · 王芳」进入「产品审核」，可以看到她自己提交的「保利集采实木复合地板」被标记为「禁止自审」；切到「企业管理员 · 张总」进入「审批流配置」开启「允许发起人自审」并保存后，再切回王芳即可放行。</div>
-              <div><strong>场景 4 · 审批流动态配置与 0 人拦截</strong><br/>在「企业管理员 · 张总」视角进入「审批流配置」，尝试把节点角色改成「法务合规（0人测试）」并保存，体验空角色防卡死校验；新增/删减节点保存后生成新版本且不影响在途申请。</div>
+              <div><strong>场景 1 · 按模板导入批次一次性提交 → 整批审核（含个别剔除）</strong><br/>在「产品供应商 · 陈明」视角下，点击顶部紫蓝色快捷栏中 <code>BATCH-20261202A</code>（3 款草稿）的<strong>「按批次一次性提交审核」</strong> → 切到「项目运营 · 王芳」进入「产品审核」看到该批次仅占 <strong>1 行</strong> → 点「批次详情」在抽屉内标记驳回 1 款问题产品、其余 2 款点「提交结果（通过 2 款，驳回 1 款）」→ 切到「集采复审 · 李强」点<strong>「整批通过」</strong>，2 款一次性上架！</div>
+              <div><strong>场景 2 · 列表一键整批秒审</strong><br/>在「项目运营 · 王芳」视角下，对科勒的 3 款洁具批次单 <code>BATCH-20261201K</code>，无需逐个点开，直接在列表行内点<strong>「整批通过」</strong>即可一步流转至集采复审。</div>
+              <div><strong>场景 3 · 方案 A 编辑已上架产品重审</strong><br/>在「产品管理」找到已上架的「雅士白柔光抛釉砖」点击「编辑(重审)」，保存后自动转为「草稿」并暂下架（不影响同批次其他已上架产品）。</div>
+              <div><strong>场景 4 · 审批流配置与防自审 / 0 人拦截</strong><br/>切到「企业管理员 · 张总」进入「审批流配置」，体验增删改排序节点、0 人角色拦截保存、开启「允许发起人自审」放行王芳自建地板。</div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-primary" data-action="close-modal">开始体验</button>
@@ -2249,6 +2677,7 @@
       state.productSelectedIds = [];
       state.reviewSelectedTaskIds = [];
       draftWorkflow = null;
+      closeModal();
       clearAlert();
       renderAll();
     });
@@ -2266,10 +2695,7 @@
       const target = e.target.closest("[data-action], [data-nav], [data-prod-tab], [data-rev-tab], [data-backdrop]");
       if (!target) return;
 
-      if (target.dataset.backdrop && e.target === target) {
-        closeModal();
-        return;
-      }
+      if (target.dataset.backdrop && e.target === target) { closeModal(); return; }
       if (target.dataset.nav) {
         state.currentPage = target.dataset.nav;
         draftWorkflow = null;
@@ -2299,16 +2725,22 @@
         state.productFilters = { tab: "all", keyword: "", partyId: "", batchId: "" };
         renderProductsPage();
       } else if (act === "reset-rev-filter") {
-        state.reviewFilters = { ...state.reviewFilters, keyword: "", partyId: "", batchId: "" };
+        state.reviewFilters = { ...state.reviewFilters, targetType: "", keyword: "", partyId: "", batchId: "" };
         renderReviewsPage();
+      } else if (act === "filter-by-batch") {
+        state.productFilters.tab = "all";
+        state.productFilters.batchId = target.dataset.batch;
+        renderProductsPage();
+      } else if (act === "submit-import-batch") {
+        submitImportBatch(target.dataset.batch);
       } else if (act === "simulate-import") simulateBatchImport();
       else if (act === "open-create-product") openProductModal(null);
       else if (act === "edit-product") openProductModal(target.dataset.id);
-      else if (act === "submit-product") submitProductsForReview([target.dataset.id]);
-      else if (act === "batch-submit-products") submitProductsForReview([...state.productSelectedIds]);
+      else if (act === "submit-product") submitApprovalPackage({ productIds: [target.dataset.id] });
+      else if (act === "batch-submit-products") submitApprovalPackage({ productIds: [...state.productSelectedIds], forceBatch: true });
       else if (act === "clear-prod-select") { state.productSelectedIds = []; renderProductsPage(); }
       else if (act === "clear-rev-select") { state.reviewSelectedTaskIds = []; renderReviewsPage(); }
-      else if (act === "withdraw-product") withdrawProductReview(target.dataset.id);
+      else if (act === "withdraw-instance") withdrawInstance(target.dataset.id);
       else if (act === "delete-product") {
         const prod = getProduct(target.dataset.id);
         state.products = state.products.filter((x) => x.id !== target.dataset.id);
@@ -2367,8 +2799,6 @@
             unit,
             price: Number(price).toFixed(2),
             validUntil,
-            isDeliveryStandard: true,
-            isCentralized: false,
             remark,
             thumbColor: THUMB_COLORS[seq % THUMB_COLORS.length],
             thumbText: name.slice(0, 3),
@@ -2376,6 +2806,7 @@
             approvalStatus: "draft",
             importBatchId: null,
             latestInstanceId: null,
+            latestRejectReason: null,
             createdBy: getPersona().id,
             updatedAt: now,
           });
@@ -2386,24 +2817,35 @@
         renderAll();
       } else if (act === "view-instance") {
         openInstanceDrawer(target.dataset.id, target.dataset.taskId || null);
+      } else if (act === "mark-item-reject") {
+        if (state.drawerState) {
+          state.drawerState.markedRejects[target.dataset.pid] = "报价高于指导价，请核对后重提";
+          renderInstanceDrawer();
+        }
+      } else if (act === "unmark-item-reject") {
+        if (state.drawerState) {
+          delete state.drawerState.markedRejects[target.dataset.pid];
+          renderInstanceDrawer();
+        }
       } else if (act === "quick-approve") {
-        handleTasksDecision([target.dataset.id], "approve", "快速审批通过");
+        handleTaskDecision(target.dataset.id, "approve", "", {});
       } else if (act === "open-reject-modal") {
         openRejectModal([target.dataset.id]);
       } else if (act === "batch-approve-tasks") {
-        handleTasksDecision([...state.reviewSelectedTaskIds], "approve", "批量审批通过");
+        handleBatchTasksDecision([...state.reviewSelectedTaskIds], "approve", "批量通过");
       } else if (act === "batch-reject-tasks") {
         openRejectModal([...state.reviewSelectedTaskIds]);
       } else if (act === "confirm-reject") {
         const ids = target.dataset.ids.split(",").filter(Boolean);
         const reason = document.getElementById("rejectReasonInput").value;
-        if (handleTasksDecision(ids, "reject", reason)) closeModal();
+        if (handleBatchTasksDecision(ids, "reject", reason)) closeModal();
       } else if (act === "drawer-approve") {
-        const comment = document.getElementById("drawerComment").value;
-        if (handleTasksDecision([target.dataset.taskId], "approve", comment)) closeModal();
+        const comment = document.getElementById("drawerComment")?.value || "";
+        const marked = state.drawerState ? state.drawerState.markedRejects : {};
+        if (handleTaskDecision(target.dataset.taskId, "approve", comment, marked)) closeModal();
       } else if (act === "drawer-reject") {
-        const comment = document.getElementById("drawerComment").value;
-        if (handleTasksDecision([target.dataset.taskId], "reject", comment)) closeModal();
+        const comment = document.getElementById("drawerComment")?.value || "";
+        if (handleTaskDecision(target.dataset.taskId, "reject", comment, {})) closeModal();
       } else if (act === "open-reassign-modal") {
         openReassignModal(target.dataset.id);
       } else if (act === "confirm-reassign") {
@@ -2444,13 +2886,10 @@
           return;
         }
         for (const n of draftWorkflow.nodes) {
-          if (!n.name.trim()) {
-            showAlert("error", "存在未填写名称的审批节点。");
-            return;
-          }
+          if (!n.name.trim()) { showAlert("error", "存在未填写名称的审批节点。"); return; }
           const role = getRole(n.approverRoleId);
           if (!role || role.memberCount === 0) {
-            showAlert("error", `保存被拦截：节点「${n.name}」所选角色「${role?.name || "未知"}」当前有 0 名在职成员，请先在角色管理中分配成员或更换角色。`);
+            showAlert("error", `保存被拦截：节点「${n.name}」所选角色「${role?.name || "未知"}」当前有 0 名在职成员，请先分配成员或更换角色。`);
             return;
           }
         }
@@ -2458,7 +2897,7 @@
         state.workflowDefinition = JSON.parse(JSON.stringify(draftWorkflow));
         draftWorkflow = null;
         const inFlight = state.instances.filter((i) => i.status === "pending").length;
-        showAlert("success", `审批流配置已发布为 v${state.workflowDefinition.version}（新提交单据立即生效；当前 ${inFlight} 条在途申请继续按旧版本走完）。`);
+        showAlert("success", `审批流配置已发布为 v${state.workflowDefinition.version}（新提交单据立即生效；当前 ${inFlight} 张在途申请继续按旧版本走完）。`);
         renderAll();
       }
     });
@@ -2476,6 +2915,16 @@
         renderReviewsPage();
         const input = document.getElementById("revKeyword");
         if (input) { input.focus(); input.setSelectionRange(pos, pos); }
+      } else if (e.target.id === "drawerItemSearch" && state.drawerState) {
+        const pos = e.target.selectionStart ?? e.target.value.length;
+        state.drawerState.itemKeyword = e.target.value;
+        renderInstanceDrawer();
+        const input = document.getElementById("drawerItemSearch");
+        if (input) { input.focus(); input.setSelectionRange(pos, pos); }
+      } else if (e.target.id === "drawerComment" && state.drawerState) {
+        state.drawerState.comment = e.target.value;
+      } else if (e.target.classList.contains("drawer-item-reason") && state.drawerState) {
+        state.drawerState.markedRejects[e.target.dataset.pid] = e.target.value;
       } else if (e.target.classList.contains("wf-node-name")) {
         draftWorkflow.nodes[Number(e.target.dataset.idx)].name = e.target.value;
         const preview = document.getElementById("wfFlowPreview");
@@ -2487,6 +2936,7 @@
       const el = e.target;
       if (el.id === "prodPartyFilter") { state.productFilters.partyId = el.value; renderProductsPage(); }
       else if (el.id === "prodBatchFilter") { state.productFilters.batchId = el.value; renderProductsPage(); }
+      else if (el.id === "revTypeFilter") { state.reviewFilters.targetType = el.value; renderReviewsPage(); }
       else if (el.id === "revPartyFilter") { state.reviewFilters.partyId = el.value; renderReviewsPage(); }
       else if (el.id === "revBatchFilter") { state.reviewFilters.batchId = el.value; renderReviewsPage(); }
       else if (el.id === "prodCheckAll") {

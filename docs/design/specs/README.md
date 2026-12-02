@@ -24,7 +24,7 @@
 - [AI 模型配置中心设计](2026-06-30-ai-model-registry-design.md) — 模型注册、租户默认模型与渲染协议工厂。
 - [管理端 Web 全局设计规范](2026-06-28-admin-list-page-style-spec.md)
 - [供应链能力扩展设计](2026-06-05-supply-chain-extension-design.md)（v3.0 主 spec）与 [L3 详细设计参考](2026-06-05-supply-chain-extension-l3-reference.md)（配套 v3.0）
-- [工作流审核模块设计](2026-12-01-workflow-approval-design.md) — 租户可配置串行角色审批流与产品上架/编辑重审（方案 A）设计定稿，配套[交互原型](../prototypes/2026-12-01-workflow-product-approval.html)。
+- [工作流审核模块设计](2026-12-01-workflow-approval-design.md) — 租户可配置串行角色审批流、按模板导入批次一次性提审与整批/部分剔除审核、产品编辑重审（方案 A）设计定稿，配套[交互原型](../prototypes/2026-12-01-workflow-product-approval.html)。
 - [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md)、[项目管理前端设计](2026-06-21-project-management-frontend-design.md)、[智能算量数据接入与紧凑列表设计](2026-06-22-quantity-mock-ui-design.md)、[智能算量只读详情与操作页导航设计](2026-06-23-quantity-readonly-detail-operation-navigation-design.md)
 - [轻量应用服务器规范化生产部署设计](2026-07-02-lighthouse-production-deployment-design.md) — 操作步骤见 `docs/release/runbooks/`。
 
