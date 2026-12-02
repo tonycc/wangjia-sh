@@ -1428,9 +1428,6 @@
       if (task.status !== "pending") return { ok: false, reason: "该任务已处理" };
       if (!hasPerm("material:product:review")) return { ok: false, reason: "无审核权限" };
       if (!p.roleIds.includes(task.assigneeRoleId)) return { ok: false, reason: "非当前节点审核角色" };
-      if (!state.workflowDefinition.allowSelfApproval && instance.applicantId === p.id) {
-        return { ok: false, reason: "不可审批自己提交的批次（可在审批流配置中开启允许自审）" };
-      }
       return { ok: true, reason: "" };
     }
 
@@ -1476,14 +1473,9 @@
     function submitBatchForReview({ batchNo = null, productIds = null }) {
       const p = getPersona();
       const def = state.workflowDefinition;
-      if (!def.enabled || def.nodes.length === 0) {
-        showAlert("error", "当前租户尚未启用产品上架审批流或未配置有效审核节点，请联系企业管理员。");
-        return;
-      }
 
       let candidates = [];
-      let effectiveBatchNo = batchNo;
-      let batchMeta = batchNo ? getBatchMeta(batchNo) : null;
+      let sourceMeta = batchNo ? getBatchMeta(batchNo) : null;
 
       if (productIds && productIds.length > 0) {
         candidates = productIds.map(getProduct).filter(Boolean);
@@ -1512,40 +1504,84 @@
         return;
       }
       if (validProducts.length === 0) {
-        showAlert("warning", "当前批次没有可提交审核的草稿或已驳回产品。");
+        showAlert("warning", "没有可提交审核的草稿或已驳回产品。");
         return;
       }
 
       const allRejected = validProducts.every((pr) => pr.approvalStatus === "rejected");
       const now = nowText();
+      // 提审批次在提交时生成且不可变，不改写原始导入批次号
+      const approvalBatchNo = `APR-${++state.nextSeq}`;
+      const firstBrand = getBrand(validProducts[0].brandId);
+      const sourceKind = allRejected ? "resubmit" : (sourceMeta?.sourceKind === "import" ? "import" : "manual");
+      const title = sourceMeta && !allRejected && sourceMeta.sourceKind === "import"
+        ? sourceMeta.title
+        : `${firstBrand ? firstBrand.name : "自营"} ${allRejected ? "驳回整改重提批次" : "产品提审批次"}`;
 
-      // 若是勾选提交或从历史已部分通过批次中重提驳回品，生成一个新的提审批次号
-      const batchHasApprovedOrPending = effectiveBatchNo && state.products.some(
-        (pr) => pr.batchNo === effectiveBatchNo && ["approved", "pending"].includes(pr.approvalStatus),
-      );
-      if (!effectiveBatchNo || batchHasApprovedOrPending) {
-        effectiveBatchNo = `BATCH-${allRejected ? "R" : "M"}${++state.nextSeq}`;
-        const firstBrand = getBrand(validProducts[0].brandId);
-        batchMeta = {
-          batchNo: effectiveBatchNo,
-          title: `${firstBrand ? firstBrand.name : "自营"} ${allRejected ? "驳回整改重提批次" : "打包提审批次"}`,
-          sourceKind: allRejected ? "resubmit" : "manual",
-          partyId: validProducts[0].partyId,
-          createdAt: now,
-        };
-        state.batches.unshift(batchMeta);
-        state.expandedBatches[effectiveBatchNo] = true;
-      }
+      state.batches.unshift({
+        batchNo: approvalBatchNo,
+        title,
+        sourceKind,
+        partyId: validProducts[0].partyId,
+        createdAt: now,
+      });
 
       const instId = `inst-${++state.nextSeq}`;
-      const firstNode = def.nodes[0];
-      const sourceKind = batchMeta?.sourceKind || (allRejected ? "resubmit" : "manual");
-      const title = batchMeta?.title || `批次 ${effectiveBatchNo}`;
 
+      // 无启用审批流 → 自动免审通过并上架
+      if (!def.enabled || def.nodes.length === 0) {
+        const inst = {
+          id: instId,
+          definitionVersion: def.version,
+          batchNo: approvalBatchNo,
+          sourceKind,
+          sourcePartyId: validProducts[0].partyId,
+          title,
+          status: "approved",
+          currentStepOrder: 0,
+          totalSteps: 0,
+          applicantId: p.id,
+          applicantName: p.name,
+          submittedAt: now,
+          completedAt: now,
+          rejectReason: null,
+          items: validProducts.map((prod) => ({
+            productId: prod.id,
+            status: "approved",
+            rejectReason: null,
+          })),
+          nodesSnapshot: [],
+          actions: [
+            {
+              action: "auto_approve",
+              actorName: p.name,
+              actorRole: p.roleDisplay,
+              time: now,
+              comment: `当前未启用审批流，批次 ${approvalBatchNo}（${validProducts.length} 款）自动免审通过并上架`,
+            },
+          ],
+        };
+        state.instances.unshift(inst);
+        for (const prod of validProducts) {
+          prod.batchNo = approvalBatchNo;
+          prod.approvalStatus = "approved";
+          prod.status = "active";
+          prod.latestInstanceId = instId;
+          prod.latestRejectReason = null;
+          prod.updatedAt = now;
+        }
+        state.productSelectedIds = [];
+        state.productFilters.tab = "active";
+        showAlert("success", `当前租户未启用审批流，批次 ${approvalBatchNo} 共 ${validProducts.length} 款产品已自动免审上架！`);
+        renderAll();
+        return;
+      }
+
+      const firstNode = def.nodes[0];
       const inst = {
         id: instId,
         definitionVersion: def.version,
-        batchNo: effectiveBatchNo,
+        batchNo: approvalBatchNo,
         sourceKind,
         sourcePartyId: validProducts[0].partyId,
         title,
@@ -1569,7 +1605,7 @@
             actorName: p.name,
             actorRole: p.roleDisplay,
             time: now,
-            comment: `按批次 ${effectiveBatchNo} 提交 ${validProducts.length} 款产品审核`,
+            comment: `按提审批次 ${approvalBatchNo} 提交 ${validProducts.length} 款产品审核`,
           },
         ],
       };
@@ -1588,7 +1624,7 @@
       });
 
       for (const prod of validProducts) {
-        prod.batchNo = effectiveBatchNo;
+        prod.batchNo = approvalBatchNo;
         prod.approvalStatus = "pending";
         prod.status = "discontinued";
         prod.latestInstanceId = instId;
@@ -1601,7 +1637,7 @@
       const firstRole = getRole(firstNode.approverRoleId);
       showAlert(
         "success",
-        `已按批次 ${effectiveBatchNo} 提交 ${validProducts.length} 款产品审核（当前节点：1/${def.nodes.length} ${firstNode.name} · ${firstRole?.name || ""}）。该批次已移至「待审核」页签，切到「项目运营 · 王芳」即可在「产品审核」按批次审核并支持部分通过！`,
+        `已生成提审批次 ${approvalBatchNo}（共 ${validProducts.length} 款），当前节点：1/${def.nodes.length} ${firstNode.name}（${firstRole?.name || ""}）。`,
       );
       renderAll();
     }
@@ -1693,7 +1729,8 @@
         return true;
       }
 
-      // 整批通过 / 部分审核通过
+      // 整批通过 / 部分审核通过（终审时过期品自动单条驳回，不卡死整批）
+      const nextNode = inst.nodesSnapshot.find((n) => n.stepOrder === task.stepOrder + 1);
       const toReject = [];
       const toApprove = [];
       for (const item of pendingItems) {
@@ -1707,15 +1744,15 @@
           toReject.push({ item, reason });
         } else {
           const prod = getProduct(item.productId);
-          if (prod && isExpired(prod.validUntil)) {
-            showAlert("error", `「${prod.name}」已过有效期 ${prod.validUntil}，请将其设为驳回后再提交。`);
-            return false;
+          if (!nextNode && prod && isExpired(prod.validUntil)) {
+            toReject.push({ item, reason: `产品已过有效期（${prod.validUntil}），请更新有效期后重新提交` });
+          } else {
+            toApprove.push(item);
           }
-          toApprove.push(item);
         }
       }
 
-      if (toApprove.length === 0) {
+      if (toApprove.length === 0 && nextNode) {
         showAlert("error", "批次内全部待审产品均已设为驳回，请点击「整批驳回」按钮提交。");
         return false;
       }
@@ -1749,7 +1786,6 @@
         comment: summaryComment,
       });
 
-      const nextNode = inst.nodesSnapshot.find((n) => n.stepOrder === task.stepOrder + 1);
       if (nextNode) {
         inst.currentStepOrder = nextNode.stepOrder;
         state.tasks.unshift({
@@ -1771,8 +1807,6 @@
             : `批次 ${inst.batchNo} 整批通过（${toApprove.length} 款），已流转至下一节点「${nextNode.name} · ${nextRole?.name || ""}」。`,
         );
       } else {
-        inst.status = "approved";
-        inst.completedAt = now;
         toApprove.forEach((item) => {
           item.status = "approved";
           const prod = getProduct(item.productId);
@@ -1782,11 +1816,15 @@
             prod.updatedAt = now;
           }
         });
+        const totalRejected = inst.items.filter((i) => i.status === "rejected").length;
+        const totalApproved = inst.items.filter((i) => i.status === "approved").length;
+        inst.status = totalApproved === 0 ? "rejected" : (totalRejected > 0 ? "partially_approved" : "approved");
+        inst.completedAt = now;
         showAlert(
           "success",
-          toReject.length > 0
-            ? `批次 ${inst.batchNo} 终审部分通过：${toApprove.length} 款产品已自动上架，${toReject.length} 款已驳回退回修改。`
-            : `批次 ${inst.batchNo} 终审整批通过！共 ${toApprove.length} 款产品已全部自动上架。`,
+          totalRejected > 0
+            ? `批次 ${inst.batchNo} 终审部分通过：${totalApproved} 款产品已自动上架，${totalRejected} 款已驳回退回修改。`
+            : `批次 ${inst.batchNo} 终审全部通过！共 ${totalApproved} 款产品已全部自动上架。`,
         );
       }
 
@@ -2048,14 +2086,15 @@
                         <td><span class="tag ${st.cls}">${st.label}</span></td>
                         <td>
                           <div class="actions-cell">
-                            ${f.tab === "active" && canWrite ? `
-                              <button type="button" class="btn-link" data-action="edit-product" data-id="${prod.id}">编辑(重审)</button>
+                            ${f.tab === "active" && hasPerm("material:write") ? `
+                              <button type="button" class="btn-link" data-action="edit-product" data-id="${prod.id}">编辑</button>
                               <button type="button" class="btn-link danger" data-action="toggle-shelf" data-id="${prod.id}" data-target="discontinued">下架</button>
                             ` : ""}
-                            ${f.tab === "discontinued" && canWrite ? `
+                            ${f.tab === "discontinued" && hasPerm("material:write") ? `
                               <button type="button" class="btn-link success" data-action="toggle-shelf" data-id="${prod.id}" data-target="active">恢复上架</button>
-                              <button type="button" class="btn-link" data-action="edit-product" data-id="${prod.id}">编辑(重审)</button>
+                              <button type="button" class="btn-link" data-action="edit-product" data-id="${prod.id}">编辑</button>
                             ` : ""}
+                            ${!hasPerm("material:write") ? `<span class="tag tag-draft" title="已上架产品禁止供应商编辑">已审只读</span>` : ""}
                             ${inst ? `<button type="button" class="btn-link" data-action="view-instance" data-id="${inst.id}">审批记录</button>` : ""}
                           </div>
                         </td>
@@ -2253,10 +2292,11 @@
       const statusBadge = (inst) => {
         const cnt = instanceItemCounts(inst);
         if (inst.status === "pending") return `<span class="tag tag-pending">审批中</span>`;
+        if (inst.status === "partially_approved") {
+          return `<span class="tag tag-approved">部分通过（上架 ${cnt.approved} / 驳回 ${cnt.rejected}）</span>`;
+        }
         if (inst.status === "approved") {
-          return cnt.rejected > 0
-            ? `<span class="tag tag-approved">部分通过（上架 ${cnt.approved} / 驳回 ${cnt.rejected}）</span>`
-            : `<span class="tag tag-approved">全部通过（上架 ${cnt.approved}）</span>`;
+          return `<span class="tag tag-approved">全部通过（上架 ${cnt.approved}）</span>`;
         }
         if (inst.status === "rejected") return `<span class="tag tag-rejected">整批驳回</span>`;
         return `<span class="tag tag-draft">已撤回</span>`;
@@ -2331,7 +2371,6 @@
                   const brand = firstProd ? getBrand(firstProd.brandId) : null;
                   const role = getRole(task.assigneeRoleId);
                   const perm = canActOnTask(task, inst);
-                  const selfBlocked = task.status === "pending" && p.roleIds.includes(task.assigneeRoleId) && inst.applicantId === p.id && !state.workflowDefinition.allowSelfApproval;
                   const sampleNames = inst.items.slice(0, 2).map((it) => getProduct(it.productId)?.name || "").join("、");
                   return `
                     <tr>
@@ -2382,10 +2421,6 @@
                             <button type="button" class="btn-link success" data-action="quick-approve" data-id="${task.id}">整批通过</button>
                             <button type="button" class="btn-link danger" data-action="open-reject-modal" data-id="${task.id}">整批驳回</button>
                           ` : ""}
-                          ${selfBlocked ? `<span class="tag tag-draft" title="默认禁止审批自己提交的批次">禁止自审</span>` : ""}
-                          ${hasPerm("workflow:config:manage") && task.status === "pending" ? `
-                            <button type="button" class="btn-link" data-action="open-reassign-modal" data-id="${task.id}">转交</button>
-                          ` : ""}
                         </div>
                       </td>
                     </tr>
@@ -2425,7 +2460,8 @@
       if (!draftWorkflow) {
         draftWorkflow = JSON.parse(JSON.stringify(state.workflowDefinition));
       }
-      const inFlightCount = state.instances.filter((i) => i.status === "pending").length;
+      const inFlightInstances = state.instances.filter((i) => i.status === "pending");
+      const inFlightCount = inFlightInstances.length;
       const selectableRoles = ROLES.filter((r) => r.code !== "brand-party");
 
       document.getElementById("pageContainer").innerHTML = `
@@ -2433,7 +2469,7 @@
           <div class="panel-heading">
             <div>
               <h2 class="panel-title">产品上架审批流（<code>${esc(draftWorkflow.bizType)}</code>）</h2>
-              <div class="meta-sub">当前已发布版本：<strong>v${state.workflowDefinition.version}</strong> · 当前在途审批批次：<strong>${inFlightCount}</strong> 个（修改配置不影响在途批次）</div>
+              <div class="meta-sub">当前已发布版本：<strong>v${state.workflowDefinition.version}</strong> · 当前在途审批批次：<strong>${inFlightCount}</strong> 个（修改配置不影响在途批次；任何环境均允许自审）</div>
             </div>
             <div style="display:flex;gap:8px">
               <button type="button" class="btn" data-action="wf-reset-draft">放弃更改</button>
@@ -2443,20 +2479,13 @@
 
           <div class="flow-preview" id="wfFlowPreview">${buildFlowPreviewHtml()}</div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
+          <div style="margin-bottom:18px">
             <div class="switch-row">
               <div>
                 <div style="font-weight:600;color:var(--color-text-heading)">启用产品上架审批流</div>
-                <div class="meta-sub">全员（供应商与运营方）均按批次维度提交与审核，支持部分审核通过</div>
+                <div class="meta-sub">开启后按下方节点串行审批（支持部分通过）；<strong>关闭时提交审核将自动免审通过并直接上架</strong></div>
               </div>
               <input type="checkbox" id="wfEnabledToggle" ${draftWorkflow.enabled ? "checked" : ""} style="width:18px;height:18px" />
-            </div>
-            <div class="switch-row">
-              <div>
-                <div style="font-weight:600;color:var(--color-text-heading)">允许发起人自审（小团队兜底）</div>
-                <div class="meta-sub">默认关闭；若某审核角色仅 1 名运营人员，可开启避免自建批次卡死</div>
-              </div>
-              <input type="checkbox" id="wfSelfToggle" ${draftWorkflow.allowSelfApproval ? "checked" : ""} style="width:18px;height:18px" />
             </div>
           </div>
 
@@ -2495,6 +2524,47 @@
                 </div>
               `;
             }).join("")}
+          </div>
+        </section>
+
+        <section class="content-panel">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">在途审批批次监控（管理员转交兜底）</h3>
+              <div class="meta-sub">无需额外授予产品审核权限，企业管理员可在此直接将在途卡住的批次转交至其他有效角色</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:155px">批次号</th>
+                  <th>批次标题</th>
+                  <th>当前节点与审核角色</th>
+                  <th style="width:140px">提交时间</th>
+                  <th style="width:120px">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${inFlightInstances.length === 0 ? `
+                  <tr><td colspan="5"><div class="empty-box" style="padding:24px">当前无在途审批批次</div></td></tr>
+                ` : inFlightInstances.map((inst) => {
+                  const pendingTask = state.tasks.find((t) => t.instanceId === inst.id && t.status === "pending");
+                  const role = pendingTask ? getRole(pendingTask.assigneeRoleId) : null;
+                  return `
+                    <tr>
+                      <td><span class="tag tag-batch">${esc(inst.batchNo)}</span></td>
+                      <td>${esc(inst.title)}（共 ${inst.items.length} 款）</td>
+                      <td>节点 ${inst.currentStepOrder}/${inst.totalSteps}：${esc(pendingTask?.nodeName || "—")}（${esc(role?.name || "—")}）</td>
+                      <td>${esc(inst.submittedAt)}</td>
+                      <td>
+                        ${pendingTask ? `<button type="button" class="btn btn-sm" data-action="open-reassign-modal" data-id="${pendingTask.id}">转交角色</button>` : ""}
+                      </td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
           </div>
         </section>
       `;
@@ -2649,12 +2719,12 @@
             </div>
             <div class="modal-body">
               ${isApprovedEdit ? `
-                <div class="alert warning">
-                  <span><strong>方案 A 提示：</strong>该产品当前为「${prod.status === "active" ? "已上架" : "已下架（已审核）"}」状态。保存修改后将自动转为<strong>草稿并暂时下架</strong>，归入「手工维护待提审批次」，重新按批提交审核通过后恢复上架。</span>
+                <div class="alert">
+                  <span>运营方编辑已审核产品将直接保存生效，不会中断线上选品与算量（已审产品对供应商只读）。</span>
                 </div>
               ` : `
                 <div class="alert">
-                  <span>新建或修改完成后先保存为<strong>草稿</strong>，自动归入对应待提审批次，核对无误后以批次维度统一提交审核。</span>
+                  <span>新建或修改完成后先保存为<strong>草稿</strong>，核对无误后按批次统一提交审核。</span>
                 </div>
               `}
               <div class="form-grid">
@@ -2705,7 +2775,7 @@
             <div class="modal-footer">
               <button type="button" class="btn" data-action="close-modal">取消</button>
               <button type="button" class="btn btn-primary" data-action="save-product" data-id="${prod?.id || ""}">
-                ${isApprovedEdit ? "确认修改并转入草稿批次" : "保存为草稿"}
+                ${isApprovedEdit ? "保存修改" : "保存为草稿"}
               </button>
             </div>
           </div>
@@ -2958,8 +3028,8 @@
             </div>
             <div class="modal-body" style="line-height:1.65">
               <div><strong>场景 1 · 默认已上架列表不变 + 草稿/待审批次列表提审与部分通过</strong><br/>在「产品供应商 · 陈明」视角下，默认打开即为<strong>「已上架」产品列表</strong> → 切到<strong>「草稿（批次）」</strong>页签看到 <code>BATCH-20261202A</code>（共 3 款，点<strong>「详情」</strong>从右侧抽屉查看/编辑批内产品）并点击<strong>「提交审核」</strong> → 批次自动进入<strong>「待审核（批次）」</strong>页签 → 切到「项目运营 · 王芳」进入「产品审核」点击「进入批次审核」，将「水磨石浅灰质感砖」切为 <strong>✕ 驳回</strong>，点<strong>「确认部分通过（通过 2 款，驳回 1 款）」</strong> → 切到「集采复审 · 李强」点「整批通过」，2 款自动出现在供应商「已上架」列表、1 款出现在「已驳回（批次）」页签！</div>
-              <div><strong>场景 2 · 方案 A 编辑已上架产品自动入草稿批次</strong><br/>在默认「已上架」列表中点击「雅士白柔光抛釉砖」的「编辑(重审)」，保存后自动暂下架并跳转到「草稿（批次）」页签的新手工维护批次，按批提交重审。</div>
-              <div><strong>场景 4 · 审批流配置与防自审 / 0 人拦截</strong><br/>切到「企业管理员 · 张总」进入「审批流配置」，增删改排序节点、体验 0 人角色拦截、开启「允许发起人自审」放行王芳自建批次。</div>
+              <div><strong>场景 2 · 已上架产品供应商只读（运营方可直接维护）</strong><br/>在「产品供应商 · 陈明」的「已上架」列表中，产品标记为「已审只读」不可编辑/下架；切到「项目运营 · 王芳」即可直接编辑或手动下架且不打回重审。</div>
+              <div><strong>场景 3 · 允许自审 & 无审批流自动免审 & 管理员配置页转交</strong><br/>在「项目运营 · 王芳」视角下可直接审批自己提交的地板批次；切到「企业管理员 · 张总」进入「审批流配置」可体验关闭审批流后提审自动免审上架，以及在页面下半区「在途审批批次监控」直接转交角色。</div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-primary" data-action="close-modal">开始体验</button>
@@ -3104,19 +3174,10 @@
         const now = nowText();
         if (id) {
           const prod = getProduct(id);
-          const wasApproved = prod.approvalStatus === "approved";
           Object.assign(prod, { name, model, brandId, partyId, category, spec, unit, price: Number(price).toFixed(2), validUntil, remark, updatedAt: now });
-          if (wasApproved) {
-            const targetBatchNo = ensureManualDraftBatch(partyId);
-            prod.batchNo = targetBatchNo;
-            prod.approvalStatus = "draft";
-            prod.status = "discontinued";
-            state.productFilters.tab = "draft";
-            state.expandedBatches[targetBatchNo] = true;
-            showAlert("warning", `已保存「${prod.name}」的修改。按方案 A 规则，该产品已暂下架并归入「草稿」批次 ${targetBatchNo}，请按批次重新提交审核。`);
-          } else {
-            showAlert("success", `已保存「${prod.name}」的修改。`);
-          }
+          showAlert("success", prod.approvalStatus === "approved"
+            ? `已保存「${prod.name}」的修改并立即生效（运营方维护已审产品不触发下架）。`
+            : `已保存「${prod.name}」的修改。`);
         } else {
           const seq = ++state.nextSeq;
           const targetBatchNo = ensureManualDraftBatch(partyId);
