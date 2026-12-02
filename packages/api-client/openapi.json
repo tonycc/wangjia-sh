@@ -8538,9 +8538,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Ingest Quantity Api V1 Su Quantities Post"
+                  "$ref": "#/components/schemas/SuQuantityIngestResponse"
                 }
               }
             }
@@ -8598,9 +8596,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Retry Quantity Failure Api V1 Su Quantities Failures  Failure Id  Retry Post"
+                  "$ref": "#/components/schemas/SuQuantityIngestResponse"
                 }
               }
             }
@@ -9254,9 +9250,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Retry Quantity Sync Failure Api V1 Supply Quantities  Sheet Id  Sync Failures  Failure Id  Retry Post"
+                  "$ref": "#/components/schemas/SuQuantityIngestResponse"
                 }
               }
             }
@@ -10352,6 +10346,202 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/su/projects": {
+      "get": {
+        "summary": "List Su Projects",
+        "operationId": "list_su_projects_api_v1_su_projects_get",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectResponse"
+                  },
+                  "title": "Response List Su Projects Api V1 Su Projects Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/su/projects/{project_id}": {
+      "get": {
+        "summary": "Get Su Project",
+        "operationId": "get_su_project_api_v1_su_projects__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/su/projects/{project_id}/products": {
+      "get": {
+        "summary": "List Su Project Products",
+        "operationId": "list_su_project_products_api_v1_su_projects__project_id__products_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectProductResponse"
+                  },
+                  "title": "Response List Su Project Products Api V1 Su Projects  Project Id  Products Get"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -23648,6 +23838,33 @@
             "type": "string",
             "title": "Product Name"
           },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Parent Id"
+          },
+          "category_parent_name": {
+            "type": "string",
+            "title": "Category Parent Name",
+            "default": ""
+          },
           "category_name": {
             "type": "string",
             "title": "Category Name"
@@ -27725,6 +27942,19 @@
             "minLength": 1,
             "title": "Code"
           },
+          "parent_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Code"
+          },
           "name": {
             "type": "string",
             "maxLength": 256,
@@ -27750,6 +27980,35 @@
             ],
             "title": "Quantity Tag"
           },
+          "strategy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
           "project_product_id": {
             "anyOf": [
               {
@@ -27767,6 +28026,7 @@
               "$ref": "#/components/schemas/SuQuantityFace"
             },
             "type": "array",
+            "maxItems": 5000,
             "title": "Faces"
           },
           "parts": {
@@ -27774,6 +28034,7 @@
               "$ref": "#/components/schemas/SuQuantityPart"
             },
             "type": "array",
+            "maxItems": 5000,
             "title": "Parts"
           }
         },
@@ -27824,6 +28085,29 @@
           "area_m2"
         ],
         "title": "SuQuantityFace"
+      },
+      "SuQuantityIngestResponse": {
+        "properties": {
+          "sheet_id": {
+            "type": "string",
+            "title": "Sheet Id"
+          },
+          "model_version_id": {
+            "type": "string",
+            "title": "Model Version Id"
+          },
+          "deduplicated": {
+            "type": "boolean",
+            "title": "Deduplicated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "sheet_id",
+          "model_version_id"
+        ],
+        "title": "SuQuantityIngestResponse"
       },
       "SuQuantityPart": {
         "properties": {
@@ -27886,6 +28170,7 @@
           },
           "idempotency_key": {
             "type": "string",
+            "maxLength": 128,
             "minLength": 1,
             "title": "Idempotency Key"
           },
@@ -27894,11 +28179,13 @@
           },
           "model_key": {
             "type": "string",
+            "maxLength": 128,
             "minLength": 1,
             "title": "Model Key"
           },
           "source_version": {
             "type": "string",
+            "maxLength": 64,
             "minLength": 1,
             "title": "Source Version"
           },
@@ -28005,6 +28292,7 @@
               "$ref": "#/components/schemas/SuQuantityComponent"
             },
             "type": "array",
+            "maxItems": 5000,
             "title": "Components"
           }
         },
@@ -28023,11 +28311,13 @@
         "properties": {
           "code": {
             "type": "string",
+            "maxLength": 64,
             "minLength": 1,
             "title": "Code"
           },
           "name": {
             "type": "string",
+            "maxLength": 256,
             "minLength": 1,
             "title": "Name"
           }

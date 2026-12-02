@@ -40,7 +40,7 @@ from app.domains.quantity.schemas import (
     QuantitySyncRecordResponse,
 )
 from app.domains.quantity.service import QuantityService
-from app.domains.quantity.su_schemas import SuQuantityPayload
+from app.domains.quantity.su_schemas import SuQuantityIngestResponse, SuQuantityPayload
 from app.workers.quantity_export_tasks import export_quantity
 
 router = APIRouter(
@@ -127,7 +127,11 @@ def _designer_account_for_subject(db_session: Session, subject: CurrentSubject) 
     return user.display_name or user.email or user.phone or subject.identity_user_id
 
 
-@router.post("/api/v1/su/quantities", status_code=status.HTTP_200_OK)
+@router.post(
+    "/api/v1/su/quantities",
+    status_code=status.HTTP_200_OK,
+    response_model=SuQuantityIngestResponse,
+)
 def ingest_quantity(
     payload: SuQuantityPayload,
     subject: Annotated[CurrentSubject, Depends(require_quantity_ingest_access())],
@@ -193,7 +197,10 @@ def ingest_quantity(
         ) from error
 
 
-@router.post("/api/v1/su/quantities/failures/{failure_id}/retry")
+@router.post(
+    "/api/v1/su/quantities/failures/{failure_id}/retry",
+    response_model=SuQuantityIngestResponse,
+)
 def retry_quantity_failure(
     failure_id: str,
     subject: Annotated[CurrentSubject, Depends(require_quantity_ingest_access())],
@@ -553,7 +560,10 @@ def list_quantity_sync_failures(
     ]
 
 
-@router.post("/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry")
+@router.post(
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry",
+    response_model=SuQuantityIngestResponse,
+)
 def retry_quantity_sync_failure(
     sheet_id: str,
     failure_id: str,

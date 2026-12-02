@@ -958,3 +958,204 @@ def test_project_exposes_all_active_platform_products_and_su_accepts_platform_pr
         assert synced.status_code == 200
     finally:
         app.dependency_overrides[require_subject] = lambda: _make_subject()
+
+
+def test_su_project_routes_and_duplicate_subcategory_disambiguation(client: TestClient):
+    with client.session_factory() as session:
+        p_floor = MaterialCategory(
+            id="cat-p-tile-floor",
+            tenant_id=TENANT_ID,
+            code="CAT-P-TF",
+            name="地面大类",
+        )
+        p_wall = MaterialCategory(
+            id="cat-p-tile-wall",
+            tenant_id=TENANT_ID,
+            code="CAT-P-TW",
+            name="墙面大类",
+        )
+        c_floor_tile = MaterialCategory(
+            id="cat-tile-floor",
+            tenant_id=TENANT_ID,
+            code="CAT-TF",
+            name="瓷砖",
+            parent_id=p_floor.id,
+        )
+        c_wall_tile = MaterialCategory(
+            id="cat-tile-wall",
+            tenant_id=TENANT_ID,
+            code="CAT-TW",
+            name="瓷砖",
+            parent_id=p_wall.id,
+        )
+        prod_floor_tile = MaterialProduct(
+            id="prod-tile-floor",
+            tenant_id=TENANT_ID,
+            category_id=c_floor_tile.id,
+            brand_id="brand-floor",
+            code="MAT-TILE-F1",
+            name="地砖产品",
+            status="active",
+        )
+        prod_wall_tile = MaterialProduct(
+            id="prod-tile-wall",
+            tenant_id=TENANT_ID,
+            category_id=c_wall_tile.id,
+            brand_id="brand-wall",
+            code="MAT-TILE-W1",
+            name="墙砖产品",
+            status="active",
+        )
+        session.add_all(
+            [p_floor, p_wall, c_floor_tile, c_wall_tile, prod_floor_tile, prod_wall_tile]
+        )
+        session.commit()
+
+    project = client.post(
+        "/api/v1/supply/projects",
+        json={"code": "XM-SU-CAT", "name": "同名二级目录测试"},
+    ).json()
+
+    # 非 su-plugin 客户端不可调用 /api/v1/su/projects*
+    wrong_client = client.get("/api/v1/su/projects")
+    assert wrong_client.status_code == 403
+    assert wrong_client.json()["detail"]["code"] == "WRONG_CLIENT"
+
+    su_subject = CurrentSubject(
+        identity_user_id="su-reader",
+        tenant_id=TENANT_ID,
+        membership_id="su-reader-mem",
+        session_id="su-reader-sess",
+        client_id="su-plugin",
+        client_type="plugin",
+        subject_scope="tenant",
+        roles=["tenant-admin"],
+        permissions=["project:read"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    app.dependency_overrides[require_subject] = lambda: su_subject
+    try:
+        listed = client.get("/api/v1/su/projects")
+        assert listed.status_code == 200
+        assert any(item["id"] == project["id"] for item in listed.json())
+
+        detail = client.get(f"/api/v1/su/projects/{project['id']}")
+        assert detail.status_code == 200
+        assert detail.json()["code"] == "XM-SU-CAT"
+
+        products = client.get(f"/api/v1/su/projects/{project['id']}/products")
+        assert products.status_code == 200
+        by_product = {item["product_id"]: item for item in products.json()}
+
+        floor_item = by_product["prod-tile-floor"]
+        wall_item = by_product["prod-tile-wall"]
+        assert floor_item["category_name"] == "瓷砖"
+        assert wall_item["category_name"] == "瓷砖"
+        assert floor_item["category_id"] == "cat-tile-floor"
+        assert wall_item["category_id"] == "cat-tile-wall"
+        assert floor_item["category_parent_id"] == "cat-p-tile-floor"
+        assert wall_item["category_parent_id"] == "cat-p-tile-wall"
+        assert floor_item["category_parent_name"] == "地面大类"
+        assert wall_item["category_parent_name"] == "墙面大类"
+    finally:
+        app.dependency_overrides[require_subject] = lambda: _make_subject()
+
+
+def test_unlinked_custom_role_cannot_see_all_projects_or_ingest_quantities(client: TestClient):
+    from app.domains.identity.models import Organization, TenantMembership
+
+    with client.session_factory() as session:
+        branch = Organization(
+            id="org-custom-branch",
+            tenant_id=TENANT_ID,
+            kind="branch",
+            name="自定义角色分公司",
+            status="active",
+        )
+        session.add(branch)
+        session.add_all(
+            [
+                TenantMembership(
+                    id="mem-custom-unbound",
+                    tenant_id=TENANT_ID,
+                    identity_user_id="user-custom-unbound",
+                    status="active",
+                    headquarters=False,
+                    organization_id=None,
+                ),
+                TenantMembership(
+                    id="mem-custom-branch",
+                    tenant_id=TENANT_ID,
+                    identity_user_id="user-custom-branch",
+                    status="active",
+                    headquarters=False,
+                    organization_id=branch.id,
+                ),
+                TenantMembership(
+                    id="mem-custom-hq",
+                    tenant_id=TENANT_ID,
+                    identity_user_id="user-custom-hq",
+                    status="active",
+                    headquarters=True,
+                    organization_id=None,
+                ),
+            ]
+        )
+        session.commit()
+
+    client.post(
+        "/api/v1/supply/projects",
+        json={"code": "XM-CR-BRANCH", "name": "分公司项目", "organization_id": "org-custom-branch"},
+    )
+    client.post(
+        "/api/v1/supply/projects",
+        json={"code": "XM-CR-OTHER", "name": "未分配项目"},
+    )
+
+    def make_custom_subject(
+        *, user_id: str, membership_id: str, client_id: str = "su-plugin"
+    ) -> CurrentSubject:
+        return CurrentSubject(
+            identity_user_id=user_id,
+            tenant_id=TENANT_ID,
+            membership_id=membership_id,
+            session_id=f"sess-{user_id}",
+            client_id=client_id,
+            client_type="plugin" if client_id == "su-plugin" else "web",
+            subject_scope="tenant",
+            roles=["custom-designer-role"],
+            permissions=["project:read", "quantity:ingest", "quantity:read"],
+            permission_version=1,
+            session_expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+
+    try:
+        # 既未关联设计供应商，也未归属总公司/组织 -> 看不到任何项目、推送返回 403
+        app.dependency_overrides[require_subject] = lambda: make_custom_subject(
+            user_id="user-custom-unbound", membership_id="mem-custom-unbound"
+        )
+        assert client.get("/api/v1/su/projects").json() == []
+        assert client.get("/api/v1/supply/projects").json() == []
+        blocked = client.post(
+            "/api/v1/su/quantities",
+            json=_su_payload("XM-CR-OTHER", "未分配项目", "idem-unbound-1"),
+        )
+        assert blocked.status_code == 403
+        assert blocked.json()["detail"]["code"] == "PROJECT_SCOPE_DENIED"
+
+        # 归属分公司的自定义角色 -> 仅可见分公司项目
+        app.dependency_overrides[require_subject] = lambda: make_custom_subject(
+            user_id="user-custom-branch", membership_id="mem-custom-branch"
+        )
+        branch_codes = [item["code"] for item in client.get("/api/v1/su/projects").json()]
+        assert branch_codes == ["XM-CR-BRANCH"]
+
+        # 归属总公司的自定义角色 -> 可见全部项目
+        app.dependency_overrides[require_subject] = lambda: make_custom_subject(
+            user_id="user-custom-hq", membership_id="mem-custom-hq"
+        )
+        hq_codes = {item["code"] for item in client.get("/api/v1/su/projects").json()}
+        assert {"XM-CR-BRANCH", "XM-CR-OTHER"} <= hq_codes
+    finally:
+        app.dependency_overrides[require_subject] = lambda: _make_subject()

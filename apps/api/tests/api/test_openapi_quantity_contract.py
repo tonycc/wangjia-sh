@@ -53,3 +53,20 @@ def test_openapi_exposes_optional_plugin_model_metadata():
     sync_record = schema["QuantitySyncRecordResponse"]
     assert "model_version_no" in sync_record["properties"]
     assert "update_content" in sync_record["properties"]
+
+    component = schema["SuQuantityComponent"]
+    for field in ("parent_code", "strategy", "confidence"):
+        assert field in component["properties"]
+        assert field not in component["required"]
+
+    ingest_resp = schema["SuQuantityIngestResponse"]
+    assert {"sheet_id", "model_version_id", "deduplicated"} <= set(ingest_resp["properties"])
+
+    paths = app.openapi()["paths"]
+    assert "/api/v1/su/projects" in paths
+    assert "/api/v1/su/projects/{project_id}" in paths
+    assert "/api/v1/su/projects/{project_id}/products" in paths
+
+    project_product = schema["ProjectProductResponse"]
+    for field in ("category_id", "category_parent_id", "category_parent_name"):
+        assert field in project_product["properties"]

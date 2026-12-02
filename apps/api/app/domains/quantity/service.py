@@ -66,7 +66,12 @@ class QuantityService:
             )
         )
         if existing:
-            return {"sheet_id": existing.sheet_id, "model_version_id": existing.id}
+            self._merge_sync_metadata(existing, payload)
+            return {
+                "sheet_id": existing.sheet_id,
+                "model_version_id": existing.id,
+                "deduplicated": True,
+            }
         resolved_project_products = self._resolve_project_product_ids(tenant_id, payload)
         project = self.db_session.scalar(
             select(Project).where(
@@ -116,6 +121,8 @@ class QuantityService:
         )
         self.db_session.add(model)
         self.db_session.flush()
+        component_by_code: dict[str, QuantityComponent] = {}
+        parent_code_links: list[tuple[QuantityComponent, str]] = []
         for component_data in payload.components:
             component = QuantityComponent(
                 id=str(uuid4()),
@@ -129,6 +136,12 @@ class QuantityService:
                     if component_data.quantity_tag
                     else None
                 ),
+                strategy=(
+                    component_data.strategy.strip()
+                    if component_data.strategy and component_data.strategy.strip()
+                    else None
+                ),
+                confidence=component_data.confidence,
                 project_product_id=(
                     resolved_project_products.get(component_data.project_product_id)
                     if component_data.project_product_id is not None
@@ -137,6 +150,9 @@ class QuantityService:
             )
             self.db_session.add(component)
             self.db_session.flush()
+            component_by_code[component.code] = component
+            if component_data.parent_code:
+                parent_code_links.append((component, component_data.parent_code))
             for face_data in component_data.faces:
                 self.db_session.add(
                     QuantityFace(
@@ -167,6 +183,12 @@ class QuantityService:
                         ),
                     )
                 )
+        for component, parent_code in parent_code_links:
+            parent_component = component_by_code.get(parent_code)
+            if parent_component is not None:
+                component.parent_id = parent_component.id
+        if parent_code_links:
+            self.db_session.flush()
         operation = QuantityOperationVersion(
             id=str(uuid4()),
             tenant_id=tenant_id,
@@ -177,7 +199,30 @@ class QuantityService:
         self.db_session.add(operation)
         self.db_session.flush()
         self._inherit_previous_model_mapping(tenant_id, sheet.id, model, operation)
-        return {"sheet_id": sheet.id, "model_version_id": model.id}
+        return {"sheet_id": sheet.id, "model_version_id": model.id, "deduplicated": False}
+
+    @staticmethod
+    def _merge_sync_metadata(
+        existing: QuantityModelVersion,
+        payload: SuQuantityPayload,
+    ) -> None:
+        """幂等重放时仅更新同步记录展示元数据（插件版本、文件大小等），不动算量主体。"""
+        base = dict(existing.payload_json) if isinstance(existing.payload_json, dict) else {}
+        updated = False
+        for field in (
+            "su_plugin_version",
+            "design_id",
+            "design_name",
+            "file_size_kb",
+            "checksum",
+            "extras",
+        ):
+            value = getattr(payload, field)
+            if value is not None and base.get(field) != value:
+                base[field] = value
+                updated = True
+        if updated:
+            existing.payload_json = base
 
     def _resolve_project_product_ids(
         self,
