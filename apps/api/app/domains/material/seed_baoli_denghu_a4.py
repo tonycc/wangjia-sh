@@ -322,6 +322,7 @@ def seed_baoli_denghu_a4_materials(
                     migrated_products += 1
         if product is None:
             product = MaterialProduct(
+                approval_status="approved",
                 id=seed_material_id(tenant_id, "product", product_code),
                 tenant_id=tenant_id,
                 category_id=category.id,

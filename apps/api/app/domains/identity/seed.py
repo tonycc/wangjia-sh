@@ -130,6 +130,7 @@ _PERMISSIONS = [
     ("material:tag:manage", "tenant", "标签管理", "material", "物料中心", 50),
     ("material:brand:manage", "tenant", "品牌管理", "material", "物料中心", 50),
     ("material:product:manage", "tenant", "产品管理", "material", "物料中心", 50),
+    ("material:product:review", "tenant", "产品审核", "material", "物料中心", 50),
     ("brand_party:manage", "tenant", "产品供应商和设计供应商", "supplier", "供应商管理", 45),
     (
         "brand_party:account:own:manage",
@@ -141,6 +142,7 @@ _PERMISSIONS = [
     ),
     ("material:price:write", "tenant", "价格写入", "material", "物料中心", 50),
     ("admin:config:write", "tenant", "运营配置", "system", "系统设置", 60),
+    ("workflow:config:manage", "tenant", "审批流配置", "system", "系统设置", 60),
 ]
 
 # 报价域已切换到智能算量，重试渲染场景也不再有对应功能。这些权限没有目录分组，
@@ -172,6 +174,7 @@ _TENANT_ADMIN_PERMISSIONS = {
     "tenant:permission:read",
     "tenant:role:manage",
     "tenant:invite",
+    "workflow:config:manage",
     "overview:read",
 }
 
@@ -210,6 +213,7 @@ _OPS_ADMIN_PERMISSIONS = {
     "material:tag:manage",
     "material:brand:manage",
     "material:product:manage",
+    "material:product:review",
     "material:price:write",
     "quantity:sync:read",
     "brand_party:manage",

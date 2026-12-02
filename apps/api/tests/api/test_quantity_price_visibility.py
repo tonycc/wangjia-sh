@@ -51,6 +51,7 @@ def _seed_quantity_with_price(db) -> str:
     category = MaterialCategory(id="cat", tenant_id="tenant-price", code="cat", name="分类")
     brand = MaterialBrand(id="brand", tenant_id="tenant-price", code="brand", name="品牌")
     product = MaterialProduct(
+        approval_status="approved",
         id="product",
         tenant_id="tenant-price",
         category_id="cat",

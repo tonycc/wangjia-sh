@@ -789,8 +789,10 @@ from app.domains.identity.models import (  # noqa: E402, F401
 
 # Material domain models
 from app.domains.material.models import (  # noqa: E402, F401
+    MaterialApprovalBatch,
     MaterialBrand,
     MaterialCategory,
+    MaterialImportBatch,
     MaterialPriceList,
     MaterialPriceListItem,
     MaterialProduct,
@@ -816,3 +818,11 @@ from app.domains.quantity.models import (  # noqa: E402, F401
     QuantitySyncFailure,
 )
 from app.domains.support.models import SupportMessage, SupportTicket  # noqa: E402, F401
+from app.domains.workflow.models import (  # noqa: E402, F401
+    WorkflowAction,
+    WorkflowDefinition,
+    WorkflowDefinitionNode,
+    WorkflowInstance,
+    WorkflowInstanceItem,
+    WorkflowTask,
+)

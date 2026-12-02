@@ -75,6 +75,7 @@ def quantity_products():
                     id="category", tenant_id=TENANT_ID, code="category", name="卫浴"
                 ),
                 MaterialProduct(
+                    approval_status="approved",
                     id=PRODUCT_ID,
                     tenant_id=TENANT_ID,
                     category_id="category",
@@ -91,6 +92,7 @@ def quantity_products():
                 ),
                 # 人工 SKU 使用另一产品，避免把组件选品误当成 SKU 选型或价格来源。
                 MaterialProduct(
+                    approval_status="approved",
                     id="sku-product", tenant_id=TENANT_ID, code="SKU-PRODUCT", name="SKU 产品"
                 ),
                 MaterialSku(

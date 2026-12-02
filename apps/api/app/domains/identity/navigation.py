@@ -58,6 +58,7 @@ NAVIGATION: tuple[NavigationDefinition, ...] = (
     NavigationDefinition("item:/supply/materials/tags", "item", "标签管理", "group:material"),
     NavigationDefinition("item:/supply/materials/brands", "item", "品牌管理", "group:material"),
     NavigationDefinition("item:/supply/materials/products", "item", "产品管理", "group:material"),
+    NavigationDefinition("item:/supply/materials/reviews", "item", "产品审核", "group:material"),
     NavigationDefinition("group:system", "group", "系统设置"),
     NavigationDefinition("item:/supply/admin/config", "item", "运营配置", "group:system"),
     NavigationDefinition("item:/supply/settings/profile", "item", "基础信息", "group:system"),
@@ -65,6 +66,9 @@ NAVIGATION: tuple[NavigationDefinition, ...] = (
     NavigationDefinition("item:/supply/settings/organization", "item", "组织架构", "group:system"),
     NavigationDefinition("item:/supply/permissions", "item", "权限目录", "group:system"),
     NavigationDefinition("item:/supply/roles", "item", "角色管理", "group:system"),
+    NavigationDefinition(
+        "item:/supply/settings/workflows", "item", "审批流配置", "group:system",
+    ),
     NavigationDefinition("item:/supply/users", "item", "用户管理", "group:system"),
     NavigationDefinition("item:/supply/users/sessions", "item", "用户会话", "group:system"),
 )

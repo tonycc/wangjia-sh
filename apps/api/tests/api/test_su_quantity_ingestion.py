@@ -139,6 +139,7 @@ def test_su_plugin_stores_project_product_and_default_material_tags():
         )
         db.add(
             MaterialProduct(
+                approval_status="approved",
                 id="catalog-product",
                 tenant_id="tenant-product",
                 category_id="category-product",
@@ -355,6 +356,7 @@ def test_invalid_project_product_returns_contract_error():
             )
             db.add(
                 MaterialProduct(
+                    approval_status="approved",
                     id=product_id,
                     tenant_id=tenant_id,
                     category_id=category_id,

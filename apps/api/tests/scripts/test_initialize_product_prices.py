@@ -30,6 +30,7 @@ def db():
 
 def _product(db, product_id="product-a", tenant_id="tenant-a", **kwargs):
     product = MaterialProduct(
+        approval_status="approved",
         id=product_id,
         tenant_id=tenant_id,
         code=product_id,
