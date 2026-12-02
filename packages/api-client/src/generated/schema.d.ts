@@ -3124,6 +3124,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows/definitions/{biz_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Definition */
+        get: operations["get_definition_api_v1_workflows_definitions__biz_type__get"];
+        /** Update Definition */
+        put: operations["update_definition_api_v1_workflows_definitions__biz_type__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/instances/in-flight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List In Flight */
+        get: operations["list_in_flight_api_v1_workflows_instances_in_flight_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/tasks/{task_id}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reassign Task */
+        post: operations["reassign_task_api_v1_workflows_tasks__task_id__reassign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tasks */
+        get: operations["list_tasks_api_v1_workflows_tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/instances/{instance_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Instance */
+        get: operations["get_instance_api_v1_workflows_instances__instance_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/tasks/batch-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch Task Action */
+        post: operations["batch_task_action_api_v1_workflows_tasks_batch_action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/tasks/{task_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Task */
+        post: operations["approve_task_api_v1_workflows_tasks__task_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/tasks/{task_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Task */
+        post: operations["reject_task_api_v1_workflows_tasks__task_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/instances/{instance_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw Instance */
+        post: operations["withdraw_instance_api_v1_workflows_instances__instance_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3418,6 +3572,13 @@ export interface components {
             /** Consult Lead Enabled */
             consult_lead_enabled: boolean;
         };
+        /** ApproveTaskRequest */
+        ApproveTaskRequest: {
+            /** Comment */
+            comment?: string | null;
+            /** Rejected Items */
+            rejected_items?: components["schemas"]["RejectedItemInput"][];
+        };
         /** AuthSession */
         AuthSession: {
             /** User Id */
@@ -3429,6 +3590,34 @@ export interface components {
              * @default false
              */
             phone_bound: boolean;
+        };
+        /** BatchTaskActionFailure */
+        BatchTaskActionFailure: {
+            /** Task Id */
+            task_id: string;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** BatchTaskActionRequest */
+        BatchTaskActionRequest: {
+            /** Task Ids */
+            task_ids: string[];
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "reject";
+            /** Comment */
+            comment?: string | null;
+        };
+        /** BatchTaskActionResponse */
+        BatchTaskActionResponse: {
+            /** Succeeded */
+            succeeded: string[];
+            /** Failed */
+            failed: components["schemas"]["BatchTaskActionFailure"][];
         };
         /** Body_batch_upload_product_images_api_v1_supply_materials_products_batch_images_post */
         Body_batch_upload_product_images_api_v1_supply_materials_products_batch_images_post: {
@@ -6598,10 +6787,29 @@ export interface components {
             /** Remaining */
             remaining: number;
         };
+        /** ReassignTaskRequest */
+        ReassignTaskRequest: {
+            /** Assignee Role Id */
+            assignee_role_id: string;
+            /** Comment */
+            comment: string;
+        };
         /** RefreshRequest */
         RefreshRequest: {
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** RejectTaskRequest */
+        RejectTaskRequest: {
+            /** Comment */
+            comment: string;
+        };
+        /** RejectedItemInput */
+        RejectedItemInput: {
+            /** Target Id */
+            target_id: string;
+            /** Reason */
+            reason: string;
         };
         /** RenderAsset */
         RenderAsset: {
@@ -8016,6 +8224,13 @@ export interface components {
             /** Status */
             status?: ("active" | "suspended") | null;
         };
+        /** UpdateWorkflowDefinitionRequest */
+        UpdateWorkflowDefinitionRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Nodes */
+            nodes?: components["schemas"]["WorkflowNodeInput"][];
+        };
         /** UserDetail */
         UserDetail: {
             /** Id */
@@ -8089,6 +8304,358 @@ export interface components {
              * @example phone-code-001
              */
             code: string;
+        };
+        /** WithdrawInstanceRequest */
+        WithdrawInstanceRequest: {
+            /** Comment */
+            comment?: string | null;
+        };
+        /** WorkflowActionResponse */
+        WorkflowActionResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "submit" | "resubmit" | "auto_approve" | "approve" | "reject" | "withdraw" | "reassign";
+            /** Task Id */
+            task_id?: string | null;
+            /** Actor Id */
+            actor_id: string;
+            /** Actor Name */
+            actor_name: string;
+            /** Actor Role */
+            actor_role?: string | null;
+            /** Comment */
+            comment?: string | null;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** WorkflowDefinitionResponse */
+        WorkflowDefinitionResponse: {
+            /** Id */
+            id: string;
+            /** Biz Type */
+            biz_type: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /** Version */
+            version: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Nodes */
+            nodes: components["schemas"]["WorkflowNodeResponse"][];
+            /** Available Roles */
+            available_roles: components["schemas"]["WorkflowRoleOption"][];
+            /** In Flight Count */
+            in_flight_count: number;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** WorkflowInFlightListResponse */
+        WorkflowInFlightListResponse: {
+            /** Items */
+            items: components["schemas"]["WorkflowInstanceSummary"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** WorkflowInstanceDetail */
+        WorkflowInstanceDetail: {
+            /** Id */
+            id: string;
+            /** Biz Type */
+            biz_type: string;
+            /** Target Type */
+            target_type: string;
+            /** Target Id */
+            target_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "partially_approved" | "rejected" | "withdrawn";
+            /** Current Step Order */
+            current_step_order: number;
+            /** Total Steps */
+            total_steps: number;
+            /** Current Node Name */
+            current_node_name?: string | null;
+            /** Current Task Id */
+            current_task_id?: string | null;
+            /** Current Assignee Role Id */
+            current_assignee_role_id?: string | null;
+            /** Current Assignee Role Name */
+            current_assignee_role_name?: string | null;
+            /** Applicant Id */
+            applicant_id: string;
+            /** Applicant Name */
+            applicant_name?: string | null;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Reject Reason */
+            reject_reason?: string | null;
+            counts: components["schemas"]["WorkflowItemCounts"];
+            /**
+             * Can Review
+             * @default false
+             */
+            can_review: boolean;
+            /**
+             * Can Withdraw
+             * @default false
+             */
+            can_withdraw: boolean;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+            /** Definition Version */
+            definition_version: number;
+            /** Steps */
+            steps: components["schemas"]["WorkflowStepProgress"][];
+            /** Tasks */
+            tasks: components["schemas"]["WorkflowTaskResponse"][];
+            /** Actions */
+            actions: components["schemas"]["WorkflowActionResponse"][];
+            /** Items */
+            items: components["schemas"]["WorkflowItemResponse"][];
+        };
+        /** WorkflowInstanceSummary */
+        WorkflowInstanceSummary: {
+            /** Id */
+            id: string;
+            /** Biz Type */
+            biz_type: string;
+            /** Target Type */
+            target_type: string;
+            /** Target Id */
+            target_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "partially_approved" | "rejected" | "withdrawn";
+            /** Current Step Order */
+            current_step_order: number;
+            /** Total Steps */
+            total_steps: number;
+            /** Current Node Name */
+            current_node_name?: string | null;
+            /** Current Task Id */
+            current_task_id?: string | null;
+            /** Current Assignee Role Id */
+            current_assignee_role_id?: string | null;
+            /** Current Assignee Role Name */
+            current_assignee_role_name?: string | null;
+            /** Applicant Id */
+            applicant_id: string;
+            /** Applicant Name */
+            applicant_name?: string | null;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Reject Reason */
+            reject_reason?: string | null;
+            counts: components["schemas"]["WorkflowItemCounts"];
+            /**
+             * Can Review
+             * @default false
+             */
+            can_review: boolean;
+            /**
+             * Can Withdraw
+             * @default false
+             */
+            can_withdraw: boolean;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+        };
+        /** WorkflowItemCounts */
+        WorkflowItemCounts: {
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /**
+             * Approved
+             * @default 0
+             */
+            approved: number;
+            /**
+             * Rejected
+             * @default 0
+             */
+            rejected: number;
+            /**
+             * Withdrawn
+             * @default 0
+             */
+            withdrawn: number;
+        };
+        /** WorkflowItemResponse */
+        WorkflowItemResponse: {
+            /** Id */
+            id: string;
+            /** Target Type */
+            target_type: string;
+            /** Target Id */
+            target_id: string;
+            /**
+             * Item Status
+             * @enum {string}
+             */
+            item_status: "pending" | "approved" | "rejected" | "withdrawn";
+            /** Reject Reason */
+            reject_reason?: string | null;
+            /** Handled Step Order */
+            handled_step_order?: number | null;
+            /** Handled By */
+            handled_by?: string | null;
+            /** Handled By Name */
+            handled_by_name?: string | null;
+            /** Handled At */
+            handled_at?: string | null;
+            /** Snapshot */
+            snapshot?: {
+                [key: string]: unknown;
+            };
+        };
+        /** WorkflowNodeInput */
+        WorkflowNodeInput: {
+            /** Name */
+            name: string;
+            /** Approver Role Id */
+            approver_role_id: string;
+        };
+        /** WorkflowNodeResponse */
+        WorkflowNodeResponse: {
+            /** Step Order */
+            step_order: number;
+            /** Name */
+            name: string;
+            /** Approver Role Id */
+            approver_role_id: string;
+            /** Approver Role Name */
+            approver_role_name?: string | null;
+        };
+        /** WorkflowRoleOption */
+        WorkflowRoleOption: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Is System */
+            is_system: boolean;
+            /** Member Count */
+            member_count: number;
+            /** Has Review Permission */
+            has_review_permission: boolean;
+            /** Is Supplier Role */
+            is_supplier_role: boolean;
+            /** Eligible */
+            eligible: boolean;
+        };
+        /** WorkflowStepProgress */
+        WorkflowStepProgress: {
+            /** Step Order */
+            step_order: number;
+            /** Name */
+            name: string;
+            /** Approver Role Id */
+            approver_role_id: string;
+            /** Approver Role Name */
+            approver_role_name?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "done" | "current" | "upcoming" | "skipped";
+        };
+        /** WorkflowTabCounts */
+        WorkflowTabCounts: {
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /**
+             * Handled
+             * @default 0
+             */
+            handled: number;
+            /**
+             * All
+             * @default 0
+             */
+            all: number;
+        };
+        /** WorkflowTaskListResponse */
+        WorkflowTaskListResponse: {
+            /** Items */
+            items: components["schemas"]["WorkflowInstanceSummary"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            tab_counts: components["schemas"]["WorkflowTabCounts"];
+        };
+        /** WorkflowTaskResponse */
+        WorkflowTaskResponse: {
+            /** Id */
+            id: string;
+            /** Step Order */
+            step_order: number;
+            /** Node Name */
+            node_name: string;
+            /** Assignee Role Id */
+            assignee_role_id: string;
+            /** Assignee Role Name */
+            assignee_role_name?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected" | "cancelled";
+            /** Handled By */
+            handled_by?: string | null;
+            /** Handled By Name */
+            handled_by_name?: string | null;
+            /** Handled At */
+            handled_at?: string | null;
+            /** Comment */
+            comment?: string | null;
         };
         /** WritePlanLayoutResult */
         WritePlanLayoutResult: {
@@ -16031,6 +16598,368 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_definition_api_v1_workflows_definitions__biz_type__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                biz_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_definition_api_v1_workflows_definitions__biz_type__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                biz_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkflowDefinitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_in_flight_api_v1_workflows_instances_in_flight_get: {
+        parameters: {
+            query?: {
+                biz_type?: string;
+                keyword?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowInFlightListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reassign_task_api_v1_workflows_tasks__task_id__reassign_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReassignTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowInstanceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tasks_api_v1_workflows_tasks_get: {
+        parameters: {
+            query?: {
+                biz_type?: string;
+                tab?: "pending" | "handled" | "all";
+                keyword?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTaskListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instance_api_v1_workflows_instances__instance_id__get: {
+        parameters: {
+            query?: {
+                item_status?: ("pending" | "approved" | "rejected" | "withdrawn") | null;
+                keyword?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowInstanceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_task_action_api_v1_workflows_tasks_batch_action_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchTaskActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchTaskActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_task_api_v1_workflows_tasks__task_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowInstanceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_task_api_v1_workflows_tasks__task_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowInstanceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_instance_api_v1_workflows_instances__instance_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawInstanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowInstanceDetail"];
                 };
             };
             /** @description Validation Error */
