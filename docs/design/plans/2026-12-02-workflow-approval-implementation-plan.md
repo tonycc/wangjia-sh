@@ -1,7 +1,7 @@
 # 工作流审核模块及产品导入后审批流程 — 整体技术设计方案与实施计划
 
 - 日期：2026-12-02（二轮评审全部闭环，与主规格 100% 同源）
-- 状态：实施中（M0 已完成，下一步 M1 通用工作流引擎）
+- 状态：实施中（M0、M1 已完成，下一步 M2 物料域全链路接入）
 - 最高依据：[工作流审核模块设计](../specs/2026-12-01-workflow-approval-design.md)
 - 交互原型：[产品上架工作流审核原型](../prototypes/2026-12-01-workflow-product-approval.html)
 - UI 规范：[管理端 Web 全局设计规范](../specs/2026-06-28-admin-list-page-style-spec.md)
@@ -161,7 +161,7 @@ sequenceDiagram
 | 阶段 | 任务范围 | 验收退出条件 |
 | --- | --- | --- |
 | **M0：数据层、回填与 IAM 基础** | 建 8 张新表与 `materials_products` 增量列/CHECK 约束；编写 Alembic 迁移（含未删存量产品全量回填 `approved` + `project-ops` 已有覆盖补授 `material:product:review`）；更新 `material/seed.py`、`seed_baoli_denghu_a4.py`、相关测试 fixture 及 `identity` 权限/导航 | ✅ 已完成（2026-12-02）：迁移 `261202_workflow_approval_m0` 本地 Postgres 升级/回滚/再升级通过；CHECK 约束生效；`ruff` 与全量后端 `pytest` 通过。M0 期间 `create_product`/`import_products` 仍写 `approved` + `active` 保持既有行为，M2 切换为草稿 |
-| **M1：通用工作流引擎** | 完成 `domains/workflow` 全部模型、服务、处理器注册表与路由（定义配置、实例级行锁、多级流转、部分通过、整批驳回、撤回、在途监控与转交、无流程自动免审、默认流程种子） | 新增 `tests/test_workflow_engine.py` 覆盖配置校验（无权限角色/0 人角色拦截）、多级部分通过、`partially_approved` 终态、自审放行、通过与撤回并发锁、管理员转交，全部通过 |
+| **M1：通用工作流引擎** | 完成 `domains/workflow` 全部模型、服务、处理器注册表与路由（定义配置、实例级行锁、多级流转、部分通过、整批驳回、撤回、在途监控与转交、无流程自动免审、默认流程种子） | ✅ 已完成（2026-12-02）：新增 `domains/workflow/{access,errors,handlers,schemas,service,router,seed}.py`，`main.py` 挂载路由并在 `lifespan` 补建默认流程，`create_tenant` 同步建默认 1 级「运营审核」流程。`tests/domains/workflow/test_workflow_engine.py` 与 `test_workflow_routes.py` 覆盖配置校验（供应商角色/无权限角色/0 人角色/供应商账号不计人数）、版本快照、Fail-Closed 503、停用免审、多级部分通过、`partially_approved`、终审阻断自动驳回、自审放行、供应商拦截、撤回与通过互斥、管理员转交、批量操作与查询；本地 Postgres 实测审批持锁期间撤回阻塞、释放后返回 409。OpenAPI 已导出并重新生成 `api-client`（原 M3 的契约同步随各里程碑增量完成）。`GET /tasks` 的 `source_kind`/`source_party_id` 筛选依赖物料批次表，顺延至 M2 实现 |
 | **M2：物料域全链路接入** | 改造 `create_product`/`import_products` 落草稿与导入批次；接入真实路由全写入口守卫；强制过滤 SU/选品检索 `approved`；实现导入批次查询、提审批次查询/提审接口及 `MaterialProductBatchHandler`（含终审过期自动单条驳回）；核查 `brand_party`/`quantity` 状态展示 | 新增 `tests/test_material_approval_flow.py` 覆盖全链路与全部异常码；全量后端 `pytest` 与 `ruff` 通过 |
 | **M3：OpenAPI 与契约同步** | 导出 `openapi.json`，生成 `packages/api-client` 类型并运行漂移与类型检查 | `npm run check:openapi-drift`、`api-client` 与 `shared-contracts` typecheck 全绿 |
 | **M4：管理端落地与联调验收** | 落地路由、侧边栏、`api/workflow.ts`、`stores/workflow.ts` 及 3 页面 + 2 抽屉；补齐 Vitest 组件单测并完成本地端到端联调 | `npm run typecheck:admin`、`lint:admin`、`validate:ui`、`test` 全绿，端到端验证通过 |

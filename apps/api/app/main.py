@@ -45,6 +45,8 @@ from app.domains.styles.router import router as styles_router
 from app.domains.styles.seed import seed_default_style_templates
 from app.domains.support.router import router as support_router
 from app.domains.users.router import router as users_router
+from app.domains.workflow.router import router as workflow_router
+from app.domains.workflow.seed import seed_workflow_defaults
 
 
 @asynccontextmanager
@@ -56,6 +58,7 @@ async def lifespan(app: FastAPI):
         seed_identity(db, environment=settings.environment)
         seed_default_material_catalog(db)
         seed_default_style_templates(db)
+        seed_workflow_defaults(db)
         db.commit()
     finally:
         db.close()
@@ -184,6 +187,7 @@ def create_app() -> FastAPI:
     app.include_router(ai_models_router)
     app.include_router(admin_router)
     app.include_router(design_assets_router)
+    app.include_router(workflow_router)
 
     return app
 

@@ -122,6 +122,10 @@ class IdentityService:
                 )
             )
         self.db.flush()
+        # 局部导入避免 identity ↔ workflow 循环依赖；新租户默认 1 级运营审核流程
+        from app.domains.workflow.seed import ensure_default_definitions
+
+        ensure_default_definitions(self.db, tenant.id)
         return self._tenant_to_management_info(tenant)
 
     def update_tenant(
