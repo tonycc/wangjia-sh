@@ -7,13 +7,30 @@ const AUTH_STORAGE_KEYS = {
 };
 
 export class ApiClientError extends Error {
+  /** 后端结构化错误码（`detail.code`），无则为 undefined */
+  readonly code: string | undefined;
+  /** 后端原始 `detail` 对象，供页面展示附加明细（如提审失败的产品列表） */
+  readonly detail: Record<string, unknown> | undefined;
+
   constructor(
     message: string,
     readonly statusCode: number,
+    data?: unknown,
   ) {
     super(message);
     this.name = "ApiClientError";
+    const detail = typeof data === "object" && data !== null && "detail" in data
+      ? (data as { detail?: unknown }).detail
+      : undefined;
+    this.detail = typeof detail === "object" && detail !== null && !Array.isArray(detail)
+      ? detail as Record<string, unknown>
+      : undefined;
+    this.code = typeof this.detail?.code === "string" ? this.detail.code : undefined;
   }
+}
+
+export function getErrorCode(error: unknown): string | undefined {
+  return error instanceof ApiClientError ? error.code : undefined;
 }
 
 function getStoredToken(key: string): string | null {
@@ -176,7 +193,7 @@ export async function apiRequest<TResponse>(options: ApiRequestOptions): Promise
   const data = await parseResponse(response);
 
   if (!response.ok) {
-    throw new ApiClientError(formatApiError(response.status, data), response.status);
+    throw new ApiClientError(formatApiError(response.status, data), response.status, data);
   }
 
   return data as TResponse;
@@ -199,7 +216,7 @@ export async function apiUpload<TResponse>(options: ApiUploadOptions): Promise<T
   const data = await parseResponse(response);
 
   if (!response.ok) {
-    throw new ApiClientError(formatApiError(response.status, data), response.status);
+    throw new ApiClientError(formatApiError(response.status, data), response.status, data);
   }
 
   return data as TResponse;
@@ -213,7 +230,7 @@ export async function apiDownload(path: string): Promise<Blob> {
 
   if (!response.ok) {
     const data = await parseResponse(response);
-    throw new ApiClientError(formatApiError(response.status, data), response.status);
+    throw new ApiClientError(formatApiError(response.status, data), response.status, data);
   }
 
   return response.blob();
@@ -245,7 +262,7 @@ export async function apiPostDownload(
 
   if (!response.ok) {
     const data = await parseResponse(response);
-    throw new ApiClientError(formatApiError(response.status, data), response.status);
+    throw new ApiClientError(formatApiError(response.status, data), response.status, data);
   }
 
   return {
@@ -1484,6 +1501,6 @@ export async function uploadDesignAssetLod(
     false,
   );
   const data = await parseResponse(response);
-  if (!response.ok) throw new ApiClientError(formatApiError(response.status, data), response.status);
+  if (!response.ok) throw new ApiClientError(formatApiError(response.status, data), response.status, data);
   return data as DesignAsset;
 }

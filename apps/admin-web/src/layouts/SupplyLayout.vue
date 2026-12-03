@@ -22,14 +22,18 @@ import {
   Share,
   ChatDotRound,
   EditPen,
+  Stamp,
+  Operation,
 } from "@element-plus/icons-vue";
 import SupportWidget from "../components/support/SupportWidget.vue";
 import { useNavigationStore } from "../stores/navigation";
+import { useWorkflowStore } from "../stores/workflow";
 
 const icons = {
   DataAnalysis, Picture, Document, User, Brush, Setting,
   Folder, PriceTag, Grid,
   Key, UserFilled, Link, Refresh, OfficeBuilding, Management, Share, ChatDotRound, EditPen,
+  Stamp, Operation,
 };
 for (const v of Object.values(icons)) markRaw(v);
 
@@ -38,6 +42,7 @@ const route = useRoute();
 const auth = useAuthStore();
 const identity = useIdentityStore();
 const navigation = useNavigationStore();
+const workflow = useWorkflowStore();
 
 interface MenuGroup {
   key: string;
@@ -53,6 +58,8 @@ interface MenuItem {
   icon?: Component;
   permission?: string | string[];
   module?: string | string[];
+  /** 待办徽标来源：review=产品审核待我审核数 */
+  badge?: "review";
 }
 
 interface HeaderBackConfig {
@@ -120,6 +127,7 @@ const menuGroups = ref<MenuGroup[]>([
       { key: "item:/supply/materials/tags", path: "/supply/materials/tags", label: "标签管理", icon: PriceTag, permission: "material:tag:manage", module: "material" },
       { key: "item:/supply/materials/brands", path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:brand:manage", module: "material" },
       { key: "item:/supply/materials/products", path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: ["material:product:manage", "material:write", "material:own:write"], module: "material" },
+      { key: "item:/supply/materials/reviews", path: "/supply/materials/reviews", label: "产品审核", icon: Stamp, permission: "material:product:review", module: "material", badge: "review" },
     ],
   },
   {
@@ -131,6 +139,7 @@ const menuGroups = ref<MenuGroup[]>([
       { key: "item:/supply/settings/profile", path: "/supply/settings/profile", label: "基础信息", icon: Management, permission: "tenant:profile:manage" },
       { key: "item:/supply/settings/navigation", path: "/supply/settings/navigation", label: "菜单名称", icon: EditPen, permission: "tenant:navigation:manage" },
       { key: "item:/supply/settings/organization", path: "/supply/settings/organization", label: "组织架构", icon: Share, permission: "tenant:organization:manage" },
+      { key: "item:/supply/settings/workflows", path: "/supply/settings/workflows", label: "审批流配置", icon: Operation, permission: "workflow:config:manage" },
       { key: "item:/supply/permissions", path: "/supply/permissions", label: "权限目录", icon: Document, permission: "tenant:permission:read" },
       { key: "item:/supply/roles", path: "/supply/roles", label: "角色管理", icon: Key, permission: "tenant:role:manage" },
       { key: "item:/supply/users", path: "/supply/users", label: "用户管理", icon: UserFilled, permission: "tenant:user:manage" },
@@ -150,6 +159,23 @@ watch(
   },
   { immediate: true },
 );
+
+watch(
+  () => [identity.tenantId, identity.me?.permissions?.length ?? 0] as const,
+  ([tenantId]) => {
+    if (tenantId) void workflow.refreshPendingCount();
+    else workflow.reset();
+  },
+  { immediate: true },
+);
+
+function badgeCount(item: MenuItem): number {
+  return item.badge === "review" ? workflow.pendingCount : 0;
+}
+
+function formatBadge(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
 
 function toggleGroup(index: number) {
   menuGroups.value[index].collapsed = !menuGroups.value[index].collapsed;
@@ -278,6 +304,12 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
                 >
                   <component :is="item.icon" v-if="item.icon" class="nav-icon" />
                   <span class="nav-label">{{ menuLabel(item.key, item.label) }}</span>
+                  <span
+                    v-if="badgeCount(item) > 0"
+                    class="nav-badge"
+                    data-field="nav-badge"
+                    :aria-label="`${badgeCount(item)} 个待办`"
+                  >{{ formatBadge(badgeCount(item)) }}</span>
                 </router-link>
               </template>
             </template>
@@ -426,6 +458,18 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  background: var(--color-danger);
+  color: var(--color-bg-base);
+  font-size: var(--font-size-badge);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
 }
 .nav-item:hover {
   background: var(--color-bg-subtle);

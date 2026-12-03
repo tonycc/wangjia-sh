@@ -6,8 +6,13 @@ import {
   type CategoryItem,
   type BrandItem,
   type MaterialTagGroupItem,
+  type ImportBatchItem,
   type ProductItem,
+  type SubmitApprovalBatchInput,
 } from "../api/material";
+
+/** 产品管理页签：已上架 / 草稿 / 待审核 / 已驳回 / 已下架 */
+export type ProductListTab = "active" | "draft" | "pending" | "rejected" | "discontinued";
 
 function readStoredViewMode(key: string): "table" | "grid" {
   try {
@@ -43,6 +48,12 @@ export const useMaterialStore = defineStore("material", () => {
   const productListBrandId = ref("");
   const productListTagId = ref("");
   const productListStatusFilter = ref("");
+  const productListTab = ref<ProductListTab>("active");
+  const productListImportBatchId = ref("");
+
+  // 含待提审草稿的导入批次（草稿页签快捷条）
+  const importBatches = ref<ImportBatchItem[]>([]);
+  const importBatchesLoading = ref(false);
   const productListCurrentPage = ref(1);
   const productListPageSize = ref(20);
   // 产品列表视图：table=列表视图，grid=图片视图；记住用户上次的选择
@@ -233,13 +244,33 @@ export const useMaterialStore = defineStore("material", () => {
 
   async function importProducts(
     items: Parameters<typeof materialRepository.importProducts>[0],
+    sourceFilename?: string | null,
   ) {
-    const result = await materialRepository.importProducts(items);
+    const result = await materialRepository.importProducts(items, sourceFilename);
     if (result.created > 0) {
       await loadProducts();
       await loadBrands();
+      await loadImportBatches();
     }
     return result;
+  }
+
+  // ---- Approval batches ----
+  async function loadImportBatches() {
+    importBatchesLoading.value = true;
+    try {
+      importBatches.value = await materialRepository.listImportBatches({ has_drafts: true });
+    } catch (err) {
+      error.value = getErrorMessage(err);
+    } finally {
+      importBatchesLoading.value = false;
+    }
+  }
+
+  async function submitApprovalBatch(body: SubmitApprovalBatchInput) {
+    const batch = await materialRepository.submitApprovalBatch(body);
+    await Promise.all([loadProducts(), loadImportBatches()]);
+    return batch;
   }
 
   async function batchUpdateCategory(productIds: string[], categoryId: string) {
@@ -267,6 +298,8 @@ export const useMaterialStore = defineStore("material", () => {
     products, currentProduct, productsLoading, productDetailLoading,
     productListKeyword, productListPrimaryCategoryId, productListSecondaryCategoryId,
     productListBrandId, productListTagId, productListStatusFilter,
+    productListTab, productListImportBatchId,
+    importBatches, importBatchesLoading,
     productListCurrentPage, productListPageSize, productListViewMode,
     error,
     loadCategories, addCategory, editCategory, removeCategory,
@@ -277,6 +310,7 @@ export const useMaterialStore = defineStore("material", () => {
     addProduct, editProduct, removeProduct, uploadProductImage,
     downloadImportTemplate,
     previewImport, importProducts, batchUpdateCategory, batchUploadProductImages,
+    loadImportBatches, submitApprovalBatch,
     clearError,
   };
 });

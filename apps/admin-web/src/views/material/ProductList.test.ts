@@ -1,5 +1,14 @@
 import { createPinia, setActivePinia } from "pinia";
-import ElementPlus, { ElCascader, ElDialog, ElDropdown, ElSelect, ElTable, ElUpload, type UploadFile } from "element-plus";
+import ElementPlus, {
+  ElCascader,
+  ElDialog,
+  ElDropdown,
+  ElMessageBox,
+  ElSelect,
+  ElTable,
+  ElUpload,
+  type UploadFile,
+} from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useIdentityStore } from "../../stores/identity";
@@ -18,6 +27,9 @@ const downloadProductImportTemplate = vi.hoisted(() => vi.fn());
 const importProducts = vi.hoisted(() => vi.fn());
 const batchUpdateCategory = vi.hoisted(() => vi.fn());
 const batchUploadProductImages = vi.hoisted(() => vi.fn());
+const listImportBatches = vi.hoisted(() => vi.fn());
+const listApprovalBatches = vi.hoisted(() => vi.fn());
+const submitApprovalBatch = vi.hoisted(() => vi.fn());
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push }),
   useRoute: () => route,
@@ -80,6 +92,9 @@ vi.mock("../../material/materialRepository", () => ({
     importProducts,
     batchUpdateCategory,
     batchUploadProductImages,
+    listImportBatches,
+    listApprovalBatches,
+    submitApprovalBatch,
   },
 }));
 
@@ -102,6 +117,11 @@ describe("ProductList", () => {
     importProducts.mockReset();
     batchUpdateCategory.mockReset();
     batchUploadProductImages.mockReset();
+    listImportBatches.mockReset();
+    listApprovalBatches.mockReset();
+    submitApprovalBatch.mockReset();
+    listImportBatches.mockResolvedValue([]);
+    listApprovalBatches.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 1 });
     listProducts.mockResolvedValue({
       products: [{
         id: "product-fridge",
@@ -300,11 +320,12 @@ describe("ProductList", () => {
     expect(listSkus).not.toHaveBeenCalled();
 
     useMaterialStore().productListViewMode = "grid";
+    useMaterialStore().productListTab = "discontinued";
     await flushPromises();
 
     const card = wrapper.get(".product-card");
     expect(card.get(".product-card-uncategorized").text()).toBe("未分类");
-    expect(card.get(".product-card-status").text()).toBe("已停用");
+    expect(card.get(".product-card-status").text()).toBe("已下架");
     expect(card.get(".product-card-meta").text()).toBe("示例品牌 · YT-1600 · 1600×900mm");
     expect(card.get(".product-card-price").classes()).toContain("is-empty");
     expect(card.get(".product-card-price").text()).toBe("暂无价格");
@@ -906,7 +927,7 @@ describe("ProductList", () => {
         is_centralized: true,
         temp_image_key: null,
       },
-    ]);
+    ], "清单.xlsx");
     expect(wrapper.text()).toContain("导入完成：成功 1 条，失败 0 条");
   });
 
@@ -1003,7 +1024,7 @@ describe("ProductList", () => {
         is_centralized: false,
         temp_image_key: "tenants/t1/materials/temp_imports/b1/img1.png",
       },
-    ]);
+    ], "物料包.zip");
   });
 
   it("downloads product import template from the import dialog", async () => {
@@ -1329,6 +1350,216 @@ describe("ProductList", () => {
         price: "380.50",
         valid_until: "2099-12-31",
       }),
-    ]);
+    ], "supplier.xlsx");
+  });
+
+  describe("approval tabs", () => {
+    function product(overrides: Record<string, unknown>) {
+      return {
+        code: "code",
+        category_id: "fridge",
+        brand_id: "brand",
+        description: null,
+        is_delivery_standard: null,
+        is_centralized: null,
+        remark: null,
+        price: "¥10.00",
+        specs: "标准",
+        created_at: "2026-07-30T10:00:00Z",
+        updated_at: "2026-07-31T12:30:00Z",
+        status: "discontinued",
+        approval_status: "approved",
+        import_batch_id: null,
+        latest_approval_batch_id: null,
+        latest_reject_reason: null,
+        tags: [],
+        ...overrides,
+      };
+    }
+
+    beforeEach(() => {
+      listProducts.mockResolvedValue({
+        products: [
+          product({ id: "p-active", name: "上架产品", status: "active" }),
+          product({ id: "p-off", name: "下架产品" }),
+          product({ id: "p-draft", name: "草稿产品", approval_status: "draft", import_batch_id: "imp-1" }),
+          product({ id: "p-draft-2", name: "手工草稿", approval_status: "draft" }),
+          product({ id: "p-pending", name: "审核中产品", approval_status: "pending" }),
+        ],
+      });
+      listApprovalBatches.mockImplementation(async (params: { status: string }) => ({
+        items: [],
+        total: params.status === "pending" ? 3 : 1,
+        page: 1,
+        page_size: 1,
+      }));
+      listImportBatches.mockResolvedValue([{
+        id: "imp-1",
+        batch_no: "IMP-20261204-ABC123",
+        source_filename: "清单.xlsx",
+        source_party_id: null,
+        source_party_name: null,
+        imported_count: 2,
+        draft_count: 1,
+        created_by_name: "运营",
+        created_at: "2026-12-04T02:00:00Z",
+      }]);
+    });
+
+    function tabButton(wrapper: ReturnType<typeof mount>, key: string) {
+      return wrapper.get(`[data-field="product-tabs"] [data-tab="${key}"]`);
+    }
+
+    it("splits products into tabs and shows counts from products and batches", async () => {
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+      await flushPromises();
+
+      expect(tabButton(wrapper, "active").text()).toContain("已上架");
+      expect(tabButton(wrapper, "active").get(".tab-count").text()).toBe("1");
+      expect(tabButton(wrapper, "draft").get(".tab-count").text()).toBe("2");
+      expect(tabButton(wrapper, "pending").get(".tab-count").text()).toBe("3");
+      expect(tabButton(wrapper, "rejected").get(".tab-count").text()).toBe("1");
+      expect(tabButton(wrapper, "discontinued").get(".tab-count").text()).toBe("1");
+
+      expect(wrapper.text()).toContain("上架产品");
+      expect(wrapper.text()).not.toContain("下架产品");
+      expect(wrapper.text()).not.toContain("草稿产品");
+      expect(wrapper.text()).not.toContain("审核中产品");
+
+      await tabButton(wrapper, "discontinued").trigger("click");
+      await flushPromises();
+      expect(wrapper.text()).toContain("下架产品");
+      expect(wrapper.text()).not.toContain("上架产品");
+    });
+
+    it("submits selected drafts as one approval batch", async () => {
+      vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+      submitApprovalBatch.mockResolvedValue({ id: "apr-1", batch_no: "APR-20261204-000001", status: "pending" });
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+      await flushPromises();
+
+      await tabButton(wrapper, "draft").trigger("click");
+      await flushPromises();
+      expect(wrapper.text()).toContain("草稿产品");
+      expect(wrapper.text()).toContain("手工草稿");
+      expect(wrapper.get('[data-field="import-batch-strip"]').text()).toContain("IMP-20261204-ABC123");
+
+      const submit = wrapper.get('[data-action="submit-drafts"]');
+      expect(submit.attributes("disabled")).toBeDefined();
+      const store = useMaterialStore();
+      wrapper.findComponent(ElTable).vm.$emit("selection-change", store.products.filter((item) => item.approval_status === "draft"));
+      await flushPromises();
+      expect(submit.text()).toContain("提交审核（2）");
+      await submit.trigger("click");
+      await flushPromises();
+
+      expect(submitApprovalBatch).toHaveBeenCalledWith({ product_ids: ["p-draft", "p-draft-2"] });
+    });
+
+    it("filters drafts by import batch and submits a whole import batch", async () => {
+      vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+      submitApprovalBatch.mockResolvedValue({ id: "apr-2", batch_no: "APR-20261204-000002", status: "pending" });
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+      await flushPromises();
+      await tabButton(wrapper, "draft").trigger("click");
+      await flushPromises();
+
+      await wrapper.get('[data-action="view-import-batch"]').trigger("click");
+      await flushPromises();
+      expect(useMaterialStore().productListImportBatchId).toBe("imp-1");
+      expect(wrapper.text()).toContain("草稿产品");
+      expect(wrapper.text()).not.toContain("手工草稿");
+
+      await wrapper.get('[data-action="submit-import-batch"]').trigger("click");
+      await flushPromises();
+      expect(submitApprovalBatch).toHaveBeenCalledWith({ import_batch_id: "imp-1" });
+    });
+
+    it("shows product names from submit errors", async () => {
+      vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+      const { ApiClientError } = await import("../../api/client");
+      submitApprovalBatch.mockRejectedValue(new ApiClientError("部分产品不可提交", 409, {
+        detail: {
+          code: "PRODUCT_NOT_SUBMITTABLE",
+          message: "部分产品不可提交",
+          products: [{ product_id: "p-draft", reason: "审核中" }],
+        },
+      }));
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+      await flushPromises();
+      await tabButton(wrapper, "draft").trigger("click");
+      await flushPromises();
+      wrapper.findComponent(ElTable).vm.$emit("selection-change", [useMaterialStore().products[2]]);
+      await flushPromises();
+      await wrapper.get('[data-action="submit-drafts"]').trigger("click");
+      await flushPromises();
+
+      expect(wrapper.text()).toContain("部分产品不可提交：草稿产品（审核中）");
+    });
+
+    it("hides edit and delete for suppliers on approved products but keeps them for drafts", async () => {
+      vi.spyOn(useIdentityStore(), "hasPermission").mockImplementation((code: string) => code === "material:own:write");
+      vi.mocked(useIdentityStore().hasAnyPermission).mockImplementation(
+        (...codes: string[]) => codes.includes("material:own:write"),
+      );
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+      await flushPromises();
+
+      expect(wrapper.find('[data-action="edit"]').exists()).toBe(false);
+      expect(wrapper.find('[data-action="delete"]').exists()).toBe(false);
+
+      await tabButton(wrapper, "draft").trigger("click");
+      await flushPromises();
+      expect(wrapper.findAll('[data-action="edit"]').length).toBe(2);
+    });
+
+    it("loads approval batches for the pending tab", async () => {
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+      await flushPromises();
+      listApprovalBatches.mockClear();
+      listApprovalBatches.mockResolvedValue({
+        items: [{
+          id: "apr-1",
+          batch_no: "APR-20261204-000001",
+          title: "12 月新品",
+          source_kind: "import",
+          import_batch_id: "imp-1",
+          import_batch_no: "IMP-20261204-ABC123",
+          source_party_id: null,
+          source_party_name: null,
+          workflow_instance_id: "wf-1",
+          status: "pending",
+          current_node_name: "运营审核",
+          current_step_order: 1,
+          total_steps: 2,
+          counts: { total: 5, pending: 5, approved: 0, rejected: 0, withdrawn: 0 },
+          open_rejected_count: 0,
+          latest_reject_reason: null,
+          applicant_id: "u-1",
+          applicant_name: "运营",
+          can_withdraw: true,
+          submitted_at: "2026-12-04T02:00:00Z",
+          completed_at: null,
+        }],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      });
+
+      await tabButton(wrapper, "pending").trigger("click");
+      await flushPromises();
+
+      expect(listApprovalBatches).toHaveBeenCalledWith(expect.objectContaining({ status: "pending", page: 1 }));
+      const panel = wrapper.get('[data-view="batches-pending"]');
+      expect(panel.text()).toContain("APR-20261204-000001");
+      expect(panel.text()).toContain("节点 1/2：运营审核");
+      expect(panel.find('[data-action="withdraw-batch"]').exists()).toBe(true);
+    });
+
+    it("passes the source filename when importing", async () => {
+      const store = useMaterialStore();
+      await store.importProducts([], "清单.xlsx").catch(() => undefined);
+      expect(importProducts).toHaveBeenCalledWith([], "清单.xlsx");
+    });
   });
 });
