@@ -914,7 +914,7 @@ def get_approval_service(
     response_model=list[ImportBatchResponse],
 )
 def list_import_batches(
-    subject: Annotated[CurrentSubject, Depends(_PRODUCT_READ)],
+    subject: Annotated[CurrentSubject, Depends(_PRODUCT_WRITE)],
     service: Annotated[MaterialApprovalService, Depends(get_approval_service)],
     has_drafts: bool | None = None,
     limit: int = Query(default=100, ge=1, le=200),
@@ -927,7 +927,7 @@ def list_import_batches(
     response_model=ApprovalBatchListResponse,
 )
 def list_approval_batches(
-    subject: Annotated[CurrentSubject, Depends(_PRODUCT_READ)],
+    subject: Annotated[CurrentSubject, Depends(_PRODUCT_WRITE)],
     service: Annotated[MaterialApprovalService, Depends(get_approval_service)],
     status_filter: Annotated[
         Literal["pending", "rejected", "approved", "partially_approved", "withdrawn"] | None,

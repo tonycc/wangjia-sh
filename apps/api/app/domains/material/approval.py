@@ -333,11 +333,12 @@ class MaterialApprovalService:
             if category_ids
             else {}
         )
+        # 按创建时间升序转 dict，保留每个产品最新 SKU 的单位
         units = dict(
             self.db.execute(
                 select(MaterialSku.product_id, MaterialSku.unit)
                 .where(MaterialSku.product_id.in_(ids), MaterialSku.deleted_at.is_(None))
-                .order_by(MaterialSku.product_id, MaterialSku.created_at.desc())
+                .order_by(MaterialSku.product_id, MaterialSku.created_at)
             ).all()
         )
         return [
