@@ -145,6 +145,8 @@ def list_tasks(
     biz_type: str = MATERIAL_PRODUCT_LISTING,
     tab: TaskTab = "pending",
     keyword: str | None = None,
+    source_kind: str | None = None,
+    source_party_id: str | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> WorkflowTaskListResponse:
@@ -158,6 +160,7 @@ def list_tasks(
             keyword=keyword,
             page=page,
             page_size=page_size,
+            filters={"source_kind": source_kind, "source_party_id": source_party_id},
         )
     )
 

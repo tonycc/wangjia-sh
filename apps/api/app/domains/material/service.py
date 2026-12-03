@@ -21,6 +21,7 @@ from app.domains.material.errors import (
     PriceRequiredError,
     ProductImportRowError,
     ProductNotFoundError,
+    ProductStateError,
     SkuNotFoundError,
     TagGroupNotFoundError,
     TagNotFoundError,
@@ -627,11 +628,17 @@ class MaterialService:
         keyword: str | None = None,
         tag_id: str | None = None,
         brand_party_id: str | None = None,
+        approval_status: str | None = None,
+        import_batch_id: str | None = None,
     ) -> list[ProductResponse]:
         stmt = select(MaterialProduct).where(
             MaterialProduct.tenant_id == tenant_id,
             MaterialProduct.deleted_at.is_(None),
         )
+        if approval_status is not None:
+            stmt = stmt.where(MaterialProduct.approval_status == approval_status)
+        if import_batch_id is not None:
+            stmt = stmt.where(MaterialProduct.import_batch_id == import_batch_id)
         if tag_id is not None:
             stmt = stmt.join(
                 MaterialProductTag,
@@ -716,8 +723,8 @@ class MaterialService:
         )
         self._validate_tag_ids(tenant_id, data.tag_ids)
         product = MaterialProduct(
-            # M2 切换为草稿提审前，保持既有「创建即上架」行为
-            approval_status="approved",
+            # 新产品一律先存草稿，按批次提交审核通过后才上架
+            approval_status="draft",
             id=str(uuid4()),
             tenant_id=tenant_id,
             code=self._generate_internal_code(
@@ -736,7 +743,7 @@ class MaterialService:
             is_centralized=data.is_centralized,
             remark=data.remark,
             valid_until=data.valid_until,
-            status="active",
+            status="discontinued",
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
         )
@@ -779,10 +786,13 @@ class MaterialService:
         tenant_id: str,
         items: list[ProductImportItem],
         subject,
+        *,
+        source_filename: str | None = None,
     ) -> ProductImportResponse:
         """逐行创建产品,行级失败互不影响并回执原始 Excel 行号。"""
         results: list[ProductImportRowResult] = []
         created = 0
+        created_products: list[MaterialProduct] = []
         # 批量导入内的租户级品牌缓存:相同品牌名只按名查询/创建一次。
         # 新建品牌的 id 需等该行 savepoint 提交成功后再写入缓存,
         # 避免行回滚后缓存指向未落库的品牌。
@@ -799,6 +809,7 @@ class MaterialService:
                         new_brands=new_brands,
                     )
                 brand_cache.update(new_brands)
+                created_products.append(product)
                 results.append(
                     ProductImportRowResult(
                         row_no=item.row_no,
@@ -834,11 +845,29 @@ class MaterialService:
                         error=f"导入失败:{str(error)[:180]}",
                     )
                 )
+        import_batch = None
+        if created_products:
+            # 至少 1 行成功才建只读导入来源批次，0 行成功不留空批次
+            from app.domains.material.approval import MaterialApprovalService
+
+            import_batch = MaterialApprovalService(
+                self.db_session, self.owner_party_id
+            ).create_import_batch(
+                tenant_id,
+                source_filename=source_filename,
+                imported_count=len(created_products),
+                actor_id=subject.identity_user_id,
+            )
+            for product in created_products:
+                product.import_batch_id = import_batch.id
+            self.db_session.flush()
         return ProductImportResponse(
             total=len(items),
             created=created,
             failed=len(items) - created,
             results=results,
+            import_batch_id=import_batch.id if import_batch else None,
+            import_batch_no=import_batch.batch_no if import_batch else None,
         )
 
     def _create_imported_product(
@@ -918,8 +947,8 @@ class MaterialService:
         # 导入的产品类目保持为空,后续在产品列表中批量维护;
         # 直接插库而不走 _create_product_record,避免强制的二级类目校验。
         product = MaterialProduct(
-            # M2 切换为草稿提审前，保持既有「创建即上架」行为
-            approval_status="approved",
+            # 导入产品先存草稿，归入导入来源批次后按批次提交审核
+            approval_status="draft",
             id=str(uuid4()),
             tenant_id=tenant_id,
             code=self._generate_internal_code(
@@ -938,7 +967,7 @@ class MaterialService:
             is_centralized=item.is_centralized,
             remark=remark,
             valid_until=parsed_valid_until,
-            status="active",
+            status="discontinued",
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
         )
@@ -1079,10 +1108,21 @@ class MaterialService:
     def update_product(
         self, tenant_id: str, product_id: str, data: ProductUpdate, subject
     ) -> ProductResponse:
-        product = self._get_product_or_raise(product_id, tenant_id)
+        product = self.get_writable_product(product_id, tenant_id)
         changes = data.model_dump(exclude_unset=True)
         if not changes:
             return self._to_product_response(product)
+        if changes.get("status") == "active":
+            if product.approval_status != "approved":
+                raise ProductStateError(
+                    "PRODUCT_NOT_APPROVED", "产品尚未审核通过，请按批次提交审核后再上架"
+                )
+            if is_product_expired(changes.get("valid_until", product.valid_until)):
+                raise ProductStateError(
+                    "PRODUCT_EXPIRED_CANNOT_LIST", "产品已过有效期，请先更新有效期再上架"
+                )
+        elif "status" in changes and changes["status"] is None:
+            changes.pop("status")
         tag_ids = changes.pop("tag_ids", None)
         # Validate cross-references
         if "category_id" in changes and changes["category_id"] is not None:
@@ -1153,6 +1193,18 @@ class MaterialService:
                         product_id=product_id,
                         status="failed",
                         error=str(ProductNotFoundError(product_id)),
+                    )
+                )
+                continue
+            try:
+                self._assert_product_writable(product)
+            except ProductStateError as error:
+                results.append(
+                    ProductBatchCategoryRowResult(
+                        product_id=product_id,
+                        status="failed",
+                        error=str(error),
+                        error_code=error.code,
                     )
                 )
                 continue
@@ -1266,6 +1318,21 @@ class MaterialService:
 
             for target_product in targets:
                 try:
+                    self._assert_product_writable(target_product)
+                except ProductStateError as error:
+                    matched_items.append(
+                        ProductBatchImageItem(
+                            filename=filename,
+                            product_id=target_product.id,
+                            product_name=target_product.name,
+                            product_code=target_product.code,
+                            status="failed",
+                            error=str(error),
+                            error_code=error.code,
+                        )
+                    )
+                    continue
+                try:
                     mime = guess_image_mime(filename)
                     png_bytes, _, _ = normalize_product_image(data, mime)
                     key, _ = self._product_images.save(
@@ -1314,7 +1381,7 @@ class MaterialService:
         )
 
     def delete_product(self, tenant_id: str, product_id: str, subject) -> None:
-        product = self._get_product_or_raise(product_id, tenant_id)
+        product = self.get_writable_product(product_id, tenant_id)
         # A product is created together with an initial SKU, and the admin UI
         # does not expose a separate SKU deletion flow.  Keep the deletion
         # soft and cascade it to every live SKU so the product can be removed
@@ -1350,7 +1417,7 @@ class MaterialService:
         self, tenant_id: str, product_id: str, content: bytes,
         content_type: str | None, subject,
     ) -> ProductResponse:
-        product = self._get_product_or_raise(product_id, tenant_id)
+        product = self.get_writable_product(product_id, tenant_id)
         png, _width, _height = normalize_product_image(content, content_type)
         key, image_url = self._product_images.save(tenant_id, product.id, png)
         product.primary_image_key = key
@@ -1373,6 +1440,23 @@ class MaterialService:
         if product is None or not self._product_visible(product):
             raise ProductNotFoundError(product_id)
         return product
+
+    def get_writable_product(self, product_id: str, tenant_id: str) -> MaterialProduct:
+        """读取并校验产品当前审核状态允许本主体写入（编辑、改图、改 SKU、删除）。"""
+        product = self._get_product_or_raise(product_id, tenant_id)
+        self._assert_product_writable(product)
+        return product
+
+    def _assert_product_writable(self, product: MaterialProduct) -> None:
+        if product.approval_status == "pending":
+            raise ProductStateError(
+                "PRODUCT_UNDER_REVIEW", "产品正在审核中，撤回或审核结束前不能修改或删除"
+            )
+        if product.approval_status == "approved" and self.owner_party_id:
+            raise ProductStateError(
+                "PRODUCT_APPROVED_SUPPLIER_READONLY",
+                "已审核通过的产品供应商不能修改或删除，请联系运营方维护",
+            )
 
     def _product_visible(self, product: MaterialProduct) -> bool:
         owner_party_id = self.owner_party_id
@@ -1425,6 +1509,10 @@ class MaterialService:
             specs=resolved_specs,
             valid_until=product.valid_until,
             is_expired=is_product_expired(product.valid_until),
+            approval_status=product.approval_status,
+            import_batch_id=product.import_batch_id,
+            latest_approval_batch_id=product.latest_approval_batch_id,
+            latest_reject_reason=product.latest_reject_reason,
             created_at=product.created_at,
             updated_at=product.updated_at,
         )
@@ -1646,7 +1734,7 @@ class MaterialService:
         return [self._to_sku_response(s) for s in skus]
 
     def create_sku(self, tenant_id: str, data: SkuCreate, subject) -> SkuResponse:
-        self._get_product_or_raise(data.product_id, tenant_id)
+        self.get_writable_product(data.product_id, tenant_id)
         return self._to_sku_response(self._insert_sku(tenant_id, data, subject))
 
     def _insert_sku(self, tenant_id: str, data: SkuCreate, subject) -> MaterialSku:
@@ -1678,6 +1766,7 @@ class MaterialService:
 
     def update_sku(self, tenant_id: str, sku_id: str, data: SkuUpdate, subject) -> SkuResponse:
         sku = self._get_sku_or_raise(sku_id, tenant_id)
+        self.get_writable_product(sku.product_id, tenant_id)
         changes = data.model_dump(exclude_unset=True)
         if not changes:
             return self._to_sku_response(sku)
@@ -1693,6 +1782,7 @@ class MaterialService:
 
     def delete_sku(self, tenant_id: str, sku_id: str, subject) -> None:
         sku = self._get_sku_or_raise(sku_id, tenant_id)
+        self.get_writable_product(sku.product_id, tenant_id)
         sku.deleted_at = datetime.now(UTC)
         sku.updated_by = subject.identity_user_id
         self.db_session.flush()
@@ -1786,6 +1876,8 @@ class MaterialService:
                 MaterialSku.deleted_at.is_(None),
                 MaterialProduct.tenant_id == tenant_id,
                 MaterialProduct.deleted_at.is_(None),
+                # 选品与 SU 检索只暴露已审核产品，草稿/待审/驳回一律不可见
+                MaterialProduct.approval_status == "approved",
             )
         )
 
@@ -1890,6 +1982,8 @@ class MaterialService:
     def get_material_detail(self, tenant_id: str, sku_id: str) -> MaterialDetailResponse:
         sku = self._get_sku_or_raise(sku_id, tenant_id)
         product = self._get_product_or_raise(sku.product_id, tenant_id)
+        if product.approval_status != "approved":
+            raise SkuNotFoundError(sku_id)
         brand = (
             self._get_brand_or_raise(product.brand_id, tenant_id)
             if product.brand_id is not None

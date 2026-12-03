@@ -89,3 +89,35 @@ class TagNotFoundError(Exception):
 
 class ProductImportRowError(Exception):
     """Row-level validation failure during product import."""
+
+
+class ProductStateError(Exception):
+    """产品审核状态守卫失败：待审锁定、已审供应商只读、未审不可上架等。"""
+
+    def __init__(self, code: str, message: str, *, status_code: int = 409) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
+
+
+class ApprovalSubmitError(Exception):
+    """提交审核前置校验失败，可附带逐条产品明细。"""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        status_code: int = 400,
+        products: list[dict] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
+        self.products = products or []
+
+
+class ImportBatchNotFoundError(Exception):
+    def __init__(self, batch_id: str) -> None:
+        self.batch_id = batch_id
+        super().__init__(f"Import batch not found: {batch_id}")

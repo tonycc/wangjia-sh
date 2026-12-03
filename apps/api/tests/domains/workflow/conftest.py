@@ -23,6 +23,7 @@ from app.domains.identity.models import (
 )
 from app.domains.identity.role_grants import permission_codes_for_role
 from app.domains.identity.seed import seed_identity
+from app.domains.workflow import handlers as workflow_handlers
 from app.domains.workflow.handlers import (
     MATERIAL_PRODUCT_LISTING,
     register_handler,
@@ -176,9 +177,13 @@ def session_factory():
 @pytest.fixture
 def handler():
     fake = FakeHandler()
+    # 保存并还原真实处理器，避免同一 worker 上后续用例丢失物料处理器
+    previous = workflow_handlers._HANDLERS.get(fake.biz_type)
     register_handler(fake)
     yield fake
     unregister_handler(fake.biz_type)
+    if previous is not None:
+        register_handler(previous)
 
 
 @pytest.fixture

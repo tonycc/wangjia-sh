@@ -1,7 +1,7 @@
 # 工作流审核模块及产品导入后审批流程 — 整体技术设计方案与实施计划
 
 - 日期：2026-12-02（二轮评审全部闭环，与主规格 100% 同源）
-- 状态：实施中（M0、M1 已完成，下一步 M2 物料域全链路接入）
+- 状态：实施中（M0、M1、M2 已完成，下一步 M4 管理端落地与联调；M3 契约同步已随各里程碑增量完成）
 - 最高依据：[工作流审核模块设计](../specs/2026-12-01-workflow-approval-design.md)
 - 交互原型：[产品上架工作流审核原型](../prototypes/2026-12-01-workflow-product-approval.html)
 - UI 规范：[管理端 Web 全局设计规范](../specs/2026-06-28-admin-list-page-style-spec.md)
@@ -162,7 +162,7 @@ sequenceDiagram
 | --- | --- | --- |
 | **M0：数据层、回填与 IAM 基础** | 建 8 张新表与 `materials_products` 增量列/CHECK 约束；编写 Alembic 迁移（含未删存量产品全量回填 `approved` + `project-ops` 已有覆盖补授 `material:product:review`）；更新 `material/seed.py`、`seed_baoli_denghu_a4.py`、相关测试 fixture 及 `identity` 权限/导航 | ✅ 已完成（2026-12-02）：迁移 `261202_workflow_approval_m0` 本地 Postgres 升级/回滚/再升级通过；CHECK 约束生效；`ruff` 与全量后端 `pytest` 通过。M0 期间 `create_product`/`import_products` 仍写 `approved` + `active` 保持既有行为，M2 切换为草稿 |
 | **M1：通用工作流引擎** | 完成 `domains/workflow` 全部模型、服务、处理器注册表与路由（定义配置、实例级行锁、多级流转、部分通过、整批驳回、撤回、在途监控与转交、无流程自动免审、默认流程种子） | ✅ 已完成（2026-12-02）：新增 `domains/workflow/{access,errors,handlers,schemas,service,router,seed}.py`，`main.py` 挂载路由并在 `lifespan` 补建默认流程，`create_tenant` 同步建默认 1 级「运营审核」流程。`tests/domains/workflow/test_workflow_engine.py` 与 `test_workflow_routes.py` 覆盖配置校验（供应商角色/无权限角色/0 人角色/供应商账号不计人数）、版本快照、Fail-Closed 503、停用免审、多级部分通过、`partially_approved`、终审阻断自动驳回、自审放行、供应商拦截、撤回与通过互斥、管理员转交、批量操作与查询；审核动作与工作台校验 `material` 模块开关（审批流配置、撤回不受限）；流程定义保存锁定义行防并发丢版本。实例行锁的并发互斥由本地 Postgres 手工脚本验证（审批持锁期间撤回阻塞、释放后返回 409），仓库暂无 Postgres 门控测试，未纳入自动化。OpenAPI 已导出并重新生成 `api-client`（原 M3 的契约同步随各里程碑增量完成）。`GET /tasks` 的 `source_kind`/`source_party_id` 筛选依赖物料批次表，顺延至 M2 实现 |
-| **M2：物料域全链路接入** | 改造 `create_product`/`import_products` 落草稿与导入批次；接入真实路由全写入口守卫；强制过滤 SU/选品检索 `approved`；实现导入批次查询、提审批次查询/提审接口及 `MaterialProductBatchHandler`（含终审过期自动单条驳回）；核查 `brand_party`/`quantity` 状态展示 | 新增 `tests/test_material_approval_flow.py` 覆盖全链路与全部异常码；全量后端 `pytest` 与 `ruff` 通过 |
+| **M2：物料域全链路接入** | 改造 `create_product`/`import_products` 落草稿与导入批次；接入真实路由全写入口守卫；强制过滤 SU/选品检索 `approved`；实现导入批次查询、提审批次查询/提审接口及 `MaterialProductBatchHandler`（含终审过期自动单条驳回）；核查 `brand_party`/`quantity` 状态展示 | ✅ 已完成（2026-12-03）：新建/导入落 `draft` + `discontinued`，导入至少 1 行成功才建导入来源批次；新增 `material/{approval,workflow_handler}.py` 与导入批次、提审批次、批次提交 3 个接口；全写入口守卫（含批量设类目/传图跳过并返回 `error_code`）；选品、SU 检索与 SKU 详情强制 `approved`；`MaterialProductBatchHandler` 同事务回写产品状态并实现终审过期/已删自动单条驳回。工作流引擎新增可选处理器钩子：`target_filter`（`GET /tasks` 的 `source_kind`/`source_party_id` 筛选）、`enrich_items`（明细实时图片地址，快照不存签名 URL）、`can_view`（同一供应商其他账号可查看本供应商批次详情）。`projects`/`quantity` 已按 `status == 'active'` 过滤，CHECK 约束保证其等价于已审核，无需改动；`brand_party` 分析只统计已被项目选用的产品，不受草稿影响。`tests/domains/material/test_material_approval_flow.py` 覆盖全链路与异常码；全量后端 `pytest`、`ruff`、契约漂移、`typecheck:admin` 通过，`api-client` 递增至 0.49.0 |
 | **M3：OpenAPI 与契约同步** | 导出 `openapi.json`，生成 `packages/api-client` 类型并运行漂移与类型检查 | `npm run check:openapi-drift`、`api-client` 与 `shared-contracts` typecheck 全绿 |
 | **M4：管理端落地与联调验收** | 落地路由、侧边栏、`api/workflow.ts`、`stores/workflow.ts` 及 3 页面 + 2 抽屉；补齐 Vitest 组件单测并完成本地端到端联调 | `npm run typecheck:admin`、`lint:admin`、`validate:ui`、`test` 全绿，端到端验证通过 |
 

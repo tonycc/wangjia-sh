@@ -23,6 +23,7 @@ from app.domains.projects.models import Project
 from app.domains.quantity.models import QuantityMaterialSnapshot
 from app.domains.quantity.service import QuantityService
 from app.main import app
+from tests.helpers.material import mark_products_listed
 
 TENANT_ID = "validity-tenant"
 ADMIN_ID = "validity-admin"
@@ -385,6 +386,8 @@ def test_expired_products_cannot_be_used_across_projects_su_and_quantity(client:
 
     # 模拟时间推移使该产品过了有效期日期
     with client.session_factory() as db:
+        # 本用例只关心下游过期拦截，直接把两个草稿产品置为已上架
+        mark_products_listed(db, valid_product_id, expired_product_id)
         prod = db.get(MaterialProduct, expired_product_id)
         assert prod is not None
         prod.valid_until = yesterday

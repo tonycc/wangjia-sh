@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field, model_validator
 
 MaterialEntityStatus = Literal["active", "inactive"]
 ProductStatus = Literal["active", "discontinued"]
+ProductApprovalStatus = Literal["draft", "pending", "approved", "rejected"]
+ApprovalBatchSourceKind = Literal["import", "manual", "resubmit"]
 
 
 # ---------------------------------------------------------------------------
@@ -224,6 +226,13 @@ class ProductResponse(BaseModel):
         default=False,
         description="产品是否已过有效期",
     )
+    approval_status: ProductApprovalStatus = Field(
+        default="approved",
+        description="审核状态：draft 草稿 / pending 待审核 / approved 已审核 / rejected 已驳回",
+    )
+    import_batch_id: str | None = None
+    latest_approval_batch_id: str | None = None
+    latest_reject_reason: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -289,6 +298,11 @@ class ProductImportItem(BaseModel):
 
 class ProductImportRequest(BaseModel):
     items: list[ProductImportItem] = Field(min_length=1, max_length=1000)
+    source_filename: str | None = Field(
+        default=None,
+        max_length=255,
+        description="上传的模板原始文件名，记入导入来源批次",
+    )
 
 
 class ProductImportRowResult(BaseModel):
@@ -310,6 +324,7 @@ class ProductBatchCategoryRowResult(BaseModel):
     product_id: str
     status: Literal["updated", "failed"]
     error: str | None = None
+    error_code: str | None = None
 
 
 class ProductBatchCategoryResponse(BaseModel):
@@ -324,6 +339,9 @@ class ProductImportResponse(BaseModel):
     created: int
     failed: int
     results: list[ProductImportRowResult] = Field(default_factory=list)
+    # 至少 1 行导入成功时生成只读导入来源批次，否则为 null
+    import_batch_id: str | None = None
+    import_batch_no: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -336,6 +354,7 @@ class ProductBatchImageItem(BaseModel):
     product_code: str
     status: Literal["updated", "failed"]
     error: str | None = None
+    error_code: str | None = None
 
 
 class ProductBatchImagesUnmatched(BaseModel):
@@ -467,3 +486,72 @@ class MaterialDetailResponse(BaseModel):
 # ---------------------------------------------------------------------------
 class CategoryTreeResponse(BaseModel):
     categories: list[CategoryResponse] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# 导入来源批次与提审批次（产品上架审批）
+# ---------------------------------------------------------------------------
+class ImportBatchResponse(BaseModel):
+    id: str
+    batch_no: str
+    source_filename: str
+    source_party_id: str | None = None
+    source_party_name: str | None = None
+    imported_count: int
+    draft_count: int = Field(description="该导入批次中仍为草稿、可整批提审的产品数")
+    created_by_name: str | None = None
+    created_at: datetime | None = None
+
+
+class SubmitApprovalBatchRequest(BaseModel):
+    import_batch_id: str | None = None
+    product_ids: list[str] = Field(default_factory=list, max_length=1000)
+    title: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def require_one_source(self):
+        if bool(self.import_batch_id) == bool(self.product_ids):
+            raise ValueError("import_batch_id 与 product_ids 必须且只能传一个")
+        return self
+
+
+class ApprovalBatchItemCounts(BaseModel):
+    total: int = 0
+    pending: int = 0
+    approved: int = 0
+    rejected: int = 0
+    withdrawn: int = 0
+
+
+class ApprovalBatchResponse(BaseModel):
+    id: str
+    batch_no: str
+    title: str
+    source_kind: ApprovalBatchSourceKind
+    import_batch_id: str | None = None
+    import_batch_no: str | None = None
+    source_party_id: str | None = None
+    source_party_name: str | None = None
+    workflow_instance_id: str | None = None
+    status: Literal["pending", "approved", "partially_approved", "rejected", "withdrawn"]
+    current_node_name: str | None = None
+    current_step_order: int = 0
+    total_steps: int = 0
+    counts: ApprovalBatchItemCounts = Field(default_factory=ApprovalBatchItemCounts)
+    open_rejected_count: int = Field(
+        default=0,
+        description="仍停留在本批次驳回态（未重提、未删除）的产品数",
+    )
+    latest_reject_reason: str | None = None
+    applicant_id: str | None = None
+    applicant_name: str | None = None
+    can_withdraw: bool = False
+    submitted_at: datetime | None = None
+    completed_at: datetime | None = None
+
+
+class ApprovalBatchListResponse(BaseModel):
+    items: list[ApprovalBatchResponse]
+    total: int
+    page: int
+    page_size: int

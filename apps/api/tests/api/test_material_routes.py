@@ -389,7 +389,9 @@ class TestProductRoutes:
         assert data["code"].startswith("prod_")
         assert len(data["code"]) == 15
         assert data["code"][5:] == data["code"][5:].upper()
-        assert data["status"] == "active"
+        # 新建产品先存草稿，按批次提交审核通过后才上架
+        assert data["status"] == "discontinued"
+        assert data["approval_status"] == "draft"
         skus = client.get(
             "/api/v1/supply/materials/skus",
             params={"product_id": data["id"]},

@@ -89,6 +89,22 @@ def unregister_handler(biz_type: str) -> None:
     _HANDLERS.pop(biz_type, None)
 
 
+# ---------------------------------------------------------------------------
+# 可选钩子：处理器按需实现，引擎缺省时跳过
+#
+# - ``target_filter(db, tenant_id, filters) -> Select | None``：按业务筛选条件
+#   （如来源、供应商）返回可匹配实例 ``target_id`` 的子查询；
+# - ``enrich_items(db, instance, items) -> dict[target_id, dict]``：为明细快照补充
+#   实时字段（如带签名、会过期的图片地址），不改写不可变快照；
+# - ``can_view(db, instance, subject) -> bool``：发起人、审核人与配置管理员以外，
+#   业务侧额外允许查看审批单详情的主体（如同一供应商的其他账号）。
+# ---------------------------------------------------------------------------
+def optional_hook(biz_type: str, name: str):
+    handler = _HANDLERS.get(biz_type)
+    hook = getattr(handler, name, None) if handler is not None else None
+    return hook if callable(hook) else None
+
+
 def get_handler(biz_type: str) -> WorkflowTargetHandler:
     handler = _HANDLERS.get(biz_type)
     if handler is None:

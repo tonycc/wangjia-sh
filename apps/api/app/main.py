@@ -34,6 +34,7 @@ from app.domains.identity.seed import seed_identity
 from app.domains.leads.router import router as leads_router
 from app.domains.material.router import router as material_router
 from app.domains.material.seed import seed_default_material_catalog
+from app.domains.material.workflow_handler import register_material_workflow_handler
 from app.domains.ops_plan_layouts.admin_router import router as ops_plan_layouts_admin_router
 from app.domains.ops_plan_layouts.router import router as ops_plan_layouts_router
 from app.domains.projects.router import router as projects_router
@@ -188,6 +189,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_router)
     app.include_router(design_assets_router)
     app.include_router(workflow_router)
+    register_material_workflow_handler()
 
     return app
 

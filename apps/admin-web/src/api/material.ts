@@ -321,6 +321,8 @@ export async function searchMaterials(
       is_centralized: null,
       remark: null,
       status: item.status,
+      // 选品检索只返回已审核产品
+      approval_status: "approved",
       tags: [],
       image_url: item.primary_image_url ?? null,
       model: item.spec ?? null,
@@ -379,6 +381,8 @@ export async function getMaterialSku(skuId: string): Promise<ProductItem> {
     is_centralized: null,
     remark: null,
     status: response.status,
+    // SKU 详情只返回已审核产品
+    approval_status: "approved",
     tags: [],
     model: response.spec ?? null,
     system_code: response.product.code,

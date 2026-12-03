@@ -260,6 +260,12 @@ stateDiagram-v2
 | `POST /api/v1/supply/materials/approval-batches/submit` | **统一按批次提交审核**（上限 1000 款） | 入参：`import_batch_id?: str` 或 `product_ids?: list[str]`、`title?: str`；创建不可变提审批次与审批实例（若流程停用则自动免审上架） |
 | `POST /api/v1/workflows/instances/{instance_id}/withdraw` | 发起人或企业管理员撤回整批在途审批 | 锁实例行，仅将仍在审明细与产品退回 `draft` |
 
+提交审核的实现口径（M2 落地）：
+
+- `source_kind`：传 `import_batch_id` 时为 `import`（只打包该导入批次中仍为 `draft` 的产品）；传 `product_ids` 且全部为 `rejected` 时为 `resubmit`，否则为 `manual`。
+- 前置校验错误码（`detail.products` 列出逐条明细）：`404 PRODUCT_NOT_FOUND`（不存在或不归属当前供应商）、`409 PRODUCT_NOT_SUBMITTABLE`（`pending`/`approved`）、`400 PRODUCT_EXPIRED_CANNOT_SUBMIT`、`400 APPROVAL_BATCH_EMPTY`、`400 APPROVAL_BATCH_TOO_LARGE`、`404 IMPORT_BATCH_NOT_FOUND`。
+- 运营方恢复上架已过期产品返回 `409 PRODUCT_EXPIRED_CANNOT_LIST`；同一请求内更新有效期后再上架可通过。
+
 ### 7.3 审核工作台接口（`material:product:review`）
 
 | 方法与路径 | 说明 | 核心请求 / 响应 |
