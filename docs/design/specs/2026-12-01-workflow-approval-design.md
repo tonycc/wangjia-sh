@@ -1,7 +1,7 @@
 # 工作流审核模块设计（产品上架审批）
 
-- 日期：2026-12-01（2026-12-02 依据设计评审完成结构修订）
-- 状态：第 1~9 章已实施（M0–M4 于 2026-12-04 全部合入 main；实施计划已完成并删除，有效结论已回写本文）；第 10 章「供应商独立审批流程与节点指定审批人」为增量设计，已实施（后端、契约与管理端均已合入），待回写主章节
+- 日期：2026-12-01（2026-12-02 依据设计评审完成结构修订；2026-12-04 回写供应商独立审批流程与节点指定审批人）
+- 状态：已实施。M0–M4 于 2026-12-04 合入 main；「供应商独立审批流程与节点指定审批人」增量同日合入（迁移 `261205_workflow_scoped_flows`、契约包 `@tonycc/api-client` 0.50.0）。实施计划与增量设计章节均已完成，有效结论已回写本文
 - 适用范围：后端 `apps/api/app/domains/workflow/`、`apps/api/app/domains/material/`、`apps/api/app/domains/identity/`，以及管理端 `apps/admin-web/`
 - 关联文档：
   - [供应链能力扩展设计](2026-06-05-supply-chain-extension-design.md)
@@ -22,6 +22,7 @@
 2. **保护线上已上架产品**：已审核通过的产品禁止供应商单方面编辑或下架，避免在售商品从选品、算量与 SU 检索中意外消失；运营方（`material:write`）可维护已审产品及手动上下架。
 3. **导入来源与提审批次解耦**：模板导入批次仅作为只读来源属性便于筛选与一键打包，审批批次仅在提交审核时生成且成单后不可变。
 4. **轻量可配置与高效批审**：支持 1~N 级按角色串行或签审批、无审批流自动免审、按批次提交与审核，以及批次内部分产品审核通过。
+5. **按人分工对接供应商**：在默认流程之外可按供应商配置独立审批流程，节点可在审核角色内指定审批人，让不同供应商的产品由各自负责的运营人员审核。
 
 ---
 
@@ -31,10 +32,13 @@
 | --- | --- | --- |
 | R1 | 上传初始状态 | 无论单条新建还是模板导入，新产品均**先存为草稿**（`approval_status = "draft"`, `status = "discontinued"`），核对无误后再按批次提交审核；导入 0 行成功时不生成导入批次记录。 |
 | R2 | 已上架产品编辑边界 | **已审核通过（`approved`）的产品禁止供应商编辑与删除**（供应商仅可编辑 `draft` / `rejected` 产品）；若已审产品临近/已过有效期或需更换主图、规格等信息，**首期显式由供应商联系运营方（`material:write`）代为维护并直接生效**（操作记入审计日志），二期按需演进「变更申请先审后生效」审批流。 |
-| R3 | 审批流形态与停用兜底 | 首期支持 **1~N 级按角色串行或签审批**（兼容系统角色与租户自定义角色），不做条件路由与并行会签（增量设计见 [§10](#10-增量设计供应商独立审批流程与节点指定审批人待评审)：按供应商匹配独立流程、节点在角色内指定审批人）；**仅当租户显式存在流程定义且 `enabled = false` 时**，提交审核自动免审通过并上架；若流程定义缺失（Fail-Closed），拦截提交并返回 `503 WORKFLOW_DEFINITION_MISSING`。 |
+| R3 | 审批流形态与停用兜底 | 支持 **1~N 级按角色串行或签审批**（兼容系统角色与租户自定义角色），不做条件路由与并行会签；**默认流程的 `enabled` 即本业务的免审总开关**：仅当租户显式存在默认流程且 `enabled = false` 时，全部提交（含有独立流程的供应商）自动免审通过并上架；若默认流程缺失（Fail-Closed），即使存在供应商独立流程也拦截提交并返回 `503 WORKFLOW_DEFINITION_MISSING`。 |
 | R4 | 适用对象与自审/角色隔离 | 供应商与运营方新建、导入的产品均走同一套草稿 → 批次提审 → 审批上架流程；任何环境均允许内部审核人自审，但**严格禁止供应商角色（`brand-party`、`design-supplier`）及绑定供应商主体的账号参与审批**（保存配置、转交与审批执行三处共同拦截）。 |
 | R5 | 批次拆分与部分审核通过 | 拆开「导入来源批次（只读属性）」与「提审批次（提交时生成、不可变，单次上限 1000 款）」；「产品管理」默认保留「已上架」产品列表不变，「待审核 / 已驳回」以提审批次列表展示、「草稿」支持按导入来源分组一键提审与多选打包提审；「产品审核」全量以提审批次单行展示，支持整批通过、整批驳回、以及抽屉内逐条部分审核通过。 |
 | R6 | 过期产品处理 | 提审时若包含已过期产品，拦截提交并列出明细；终审通过瞬间若批次内个别产品在审批期间刚过期，**自动单条驳回该过期产品（写明过期原因）**，其余未过期产品正常上架，不卡死整批。 |
+| R7 | 默认流程与供应商独立流程 | 每个租户每个 `biz_type` 有且只有 1 条**默认流程**（不可删除），以及 0~N 条**供应商独立流程**（每个产品供应商最多 1 条）。按**提交方**匹配：批次 `source_party_id` 非空（供应商自己提交）且该供应商有生效的独立流程时走独立流程，否则走默认流程；运营方提交的批次（含代建、代导入供应商品牌的产品）一律走默认流程，不按产品所属品牌拆分。供应商被停用或删除时其独立流程不参与匹配，恢复后自动生效。供应商流程不提供免审开关，删除即回到默认流程。不做对接人关联表、按品牌或品类拆分流程。 |
+| R8 | 节点先选角色、再选人 | 所有流程的每个节点必须选择 1 个审核角色，可再指定该角色下 1~20 名审批人（重复人员自动去重）：未指定 = 该角色全部成员可审批；指定后 = 仅被指定的人可审批，同级仍为或签。**角色是权限边界**：被移出角色的人即使仍在名单中也不能审批。 |
+| R9 | 指定人员失效兜底 | 某节点指定的人员全部失效（离职、成员停用、被移出该角色）时，该待办自动放开给整个角色审批（`assignee_mode = fallback`），不拦截提交、不卡住在途批次；配置列表与在途监控标出提醒管理员处理。 |
 
 ---
 
@@ -64,11 +68,13 @@ flowchart LR
   - 仅通过通用的 `biz_type`、`target_type`、`target_id`、`snapshot_json` 管理审批流模板、实例、明细、任务与不可变审计流水；
   - 并发控制统一锁定 **`workflow_instances` 行**（`SELECT ... FOR UPDATE`），避免「通过」与「撤回」竞态；批量审批多张实例时按 `instance_id` 升序加锁防死锁；
   - 通过注册表 `WorkflowTargetHandler` 在同事务内回调业务域（`on_items_rejected`、`on_batch_approved`、`on_batch_withdrawn`，以及终审前的 `final_approval_blockers`）；
-  - 处理器可选实现三个查询钩子（经 `optional_hook(biz_type, name)` 按需查找，未实现即跳过）：`target_filter`（为 `GET /tasks` 提供 `source_kind` / `source_party_id` 筛选）、`enrich_items`（为明细补充实时字段，如图片地址与当前审批状态，快照中不存签名 URL）、`can_view`（允许同一供应商的其他账号查看本供应商批次详情）；
+  - 处理器可选实现五个钩子（经 `optional_hook(biz_type, name)` 按需查找，未实现即跳过）：`target_filter`（为 `GET /tasks` 提供 `source_kind` / `source_party_id` 筛选）、`enrich_items`（为明细补充实时字段，如图片地址与当前审批状态，快照中不存签名 URL）、`can_view`（允许同一供应商的其他账号查看本供应商批次详情）、`scope_options(db, tenant_id, scope_type)`（可配置独立流程的适用对象列表）、`scope_is_active(db, tenant_id, scope_type, scope_id)`（适用对象是否有效，决定独立流程是否参与匹配）；未实现 `scope_options` 的 `biz_type` 不支持独立流程，新建时返回 `400 WORKFLOW_SCOPE_UNSUPPORTED`；
+  - 流程匹配通过 `start_instance(..., scope=(scope_type, scope_id))` 完成，`workflow` 域不感知供应商业务字段；
   - 审核工作台与审批动作额外校验 `material` 模块开关（关闭时返回 `MODULE_DISABLED`）；审批流配置与发起人撤回不受模块开关限制。
 - **`material` 域**：
   - 承载导入批次（`materials_import_batches`）、提审批次（`materials_approval_batches`）及产品主数据；
-  - 负责产品写入口权限与状态守卫、提审前置校验、以及实现 `MaterialProductBatchHandler` 回调。
+  - 负责产品写入口权限与状态守卫、提审前置校验、以及实现 `MaterialProductBatchHandler` 回调；
+  - 提交时传入 `scope=("brand_party", source_party_id)`（运营方提交为空）；`scope_options` 只返回产品供应商（`supplier_category = "product"`，含已停用以便标注），`scope_is_active` 要求产品供应商未删除且 `status = "active"`。
 - **单一事实来源**：
   - 产品线上可用性与当前审核阶段以 `materials_products.status` + `materials_products.approval_status` 为唯一事实来源，并由数据库 CHECK 约束强制保障；
   - 单次批次审批的明细结论以 `workflow_instance_items.item_status` 为唯一事实来源，批次汇总计数一律按明细表聚合查询，**不在实例表冗余存储计数字段**。
@@ -152,10 +158,11 @@ sequenceDiagram
     Sup->>Mat: POST /api/v1/supply/materials/approval-batches/submit (import_batch_id 或 product_ids)
     Mat->>Mat: 校验 <= 1000 款、均为 draft/rejected 且未过期、归属合法
     Mat->>Mat: 创建不可变 materials_approval_batches
-    alt 审批流已启用 (enabled=true)
-        Mat->>Wf: 同事务创建 WorkflowInstance + N条 WorkflowInstanceItem + 第1级 Task
+    alt 审批流已启用 (默认流程 enabled=true)
+        Mat->>Wf: start_instance(scope=供应商) 按提交方匹配独立流程或默认流程
+        Mat->>Wf: 同事务创建 WorkflowInstance + N条 WorkflowInstanceItem + 第1级 Task（角色 + 指定人员）
         Mat->>Mat: 将 N 款产品置 approval_status="pending"（锁定编辑与删除）
-    else 无启用审批流 (enabled=false)
+    else 总开关关闭 (默认流程 enabled=false)
         Mat->>Wf: 同事务创建已通过实例(status="approved", auto_approve 流水)
         Mat->>Mat: 将 N 款产品直接置 approval_status="approved", status="active" 上架
     end
@@ -174,7 +181,7 @@ sequenceDiagram
 
 ---
 
-## 5. 数据模型设计（共 8 张新表 + `materials_products` 增量列）
+## 5. 数据模型设计（共 10 张新表 + `materials_products` 增量列）
 
 所有新表均继承 `TenantScopedBase`（`id`, `tenant_id`, `created_at`, `updated_at`, `created_by`, `updated_by`, `deleted_at`）。
 
@@ -218,32 +225,54 @@ sequenceDiagram
 - `ix_products_tenant_approval (tenant_id, approval_status)`
 - `ix_products_tenant_import_batch (tenant_id, import_batch_id)`
 
-### 5.2 工作流域表结构（6 张通用表，零物料字段与外键）
+### 5.2 工作流域表结构（8 张通用表，零物料字段与外键）
 
 1. **`workflow_definitions`（审批流定义表）**
    - `biz_type`（`String(64)`，如 `material_product_listing`）、`name`、`description`、`version`（`Integer`, default `1`）、`enabled`（`Boolean`, default `True`）
-   - 唯一索引：`uq_workflow_definitions_tenant_biz (tenant_id, biz_type) WHERE deleted_at IS NULL`
+   - `scope_type`（`String(32)`, `NULL`，当前仅 `brand_party`）、`scope_id`（`String(36)`, `NULL`，适用对象 ID，无跨域外键）：两者均为空表示默认流程，`CHECK ((scope_type IS NULL) = (scope_id IS NULL))`（`ck_workflow_definitions_scope`）
+   - 唯一索引：`uq_workflow_definitions_default (tenant_id, biz_type) WHERE scope_id IS NULL AND deleted_at IS NULL`、`uq_workflow_definitions_scope (tenant_id, biz_type, scope_type, scope_id) WHERE scope_id IS NOT NULL AND deleted_at IS NULL`
+   - 供应商流程的 `enabled` 固定为 `true`，不参与免审判断（R3）
 2. **`workflow_definition_nodes`（流程节点模板表）**
    - `definition_id`（FK → `workflow_definitions.id`）、`step_order`（`>= 1`）、`name`、`approver_role_id`（FK → `roles.id`）
    - 唯一索引：`uq_workflow_def_nodes_step (definition_id, step_order) WHERE deleted_at IS NULL`
-3. **`workflow_instances`（通用审批实例表）**
-   - `definition_id`（FK → `workflow_definitions.id`）、`definition_version`、`biz_type`、`target_type`（如 `material_approval_batch`）、`target_id`（业务单据 ID，无跨表外键）、`title`、`status`（`pending` / `approved` / `partially_approved` / `rejected` / `withdrawn`）、`current_step_order`、`total_steps`、`applicant_id`（FK → `identity_users.id`）、`submitted_at`、`completed_at`、`reject_reason`、`payload_snapshot_json`（固化节点链与业务摘要快照）
+3. **`workflow_definition_node_approvers`（节点指定审批人表）**
+   - `node_id`（FK → `workflow_definition_nodes.id`）、`identity_user_id`（FK → `identity_users.id`）；无记录表示该角色全部成员可审批
+   - 唯一索引：`uq_workflow_node_approvers_user (node_id, identity_user_id) WHERE deleted_at IS NULL`；保存流程时随节点一起软删重建
+4. **`workflow_instances`（通用审批实例表）**
+   - `definition_id`（FK → `workflow_definitions.id`）、`definition_version`、`biz_type`、`target_type`（如 `material_approval_batch`）、`target_id`（业务单据 ID，无跨表外键）、`title`、`status`（`pending` / `approved` / `partially_approved` / `rejected` / `withdrawn`）、`current_step_order`、`total_steps`、`applicant_id`（FK → `identity_users.id`）、`submitted_at`、`completed_at`、`reject_reason`、`payload_snapshot_json`（固化业务摘要、匹配到的流程 `scope`（`{type, id, name}`，默认流程为 `null`）与节点链，节点含 `approver_user_ids` / `approver_user_names`）
    - 注：**不冗余存储计数字段**，列表与详情的通过/驳回/待审数统一按 `workflow_instance_items` 聚合查询。
-4. **`workflow_instance_items`（通用审批明细表）**
+5. **`workflow_instance_items`（通用审批明细表）**
    - `instance_id`（FK → `workflow_instances.id`）、`target_type`（如 `material_product`）、`target_id`（`String(36)`，无跨表外键，彻底消除外键循环）、`item_status`（`pending` / `approved` / `rejected` / `withdrawn`）、`reject_reason`、`handled_step_order`、`handled_by`、`handled_at`、`snapshot_json`
    - **防重复在途唯一索引**（PostgreSQL 与 SQLite 双兼容）：`uq_workflow_items_active_target (tenant_id, target_type, target_id) WHERE item_status = 'pending' AND deleted_at IS NULL`
    - `uq_workflow_items_inst_target (instance_id, target_type, target_id)`
-5. **`workflow_tasks`（待办任务表）**
+6. **`workflow_tasks`（待办任务表）**
    - `instance_id`（FK → `workflow_instances.id`）、`step_order`、`node_name`、`assignee_role_id`（FK → `roles.id`）、`status`（`pending` / `approved` / `rejected` / `cancelled`）、`handled_by`、`handled_at`、`comment`
    - 索引：`(tenant_id, assignee_role_id, status, created_at)`、`(tenant_id, handled_by, handled_at)`
-6. **`workflow_actions`（不可变审计流水表）**
-   - `instance_id`、`task_id`、`action`（`submit` / `resubmit` / `auto_approve` / `approve` / `reject` / `withdraw` / `reassign`）、`actor_id`、`actor_name_snapshot`、`actor_role_snapshot`、`comment`
+7. **`workflow_task_assignees`（任务指定审批人表）**
+   - `task_id`（FK → `workflow_tasks.id`）、`identity_user_id`（FK → `identity_users.id`）；每级任务创建时按快照写入该节点的指定人员，无记录表示对整个角色开放
+   - 唯一索引：`uq_workflow_task_assignees_user (task_id, identity_user_id) WHERE deleted_at IS NULL`；索引：`ix_workflow_task_assignees_user (tenant_id, identity_user_id)`
+8. **`workflow_actions`（不可变审计流水表）**
+   - `instance_id`、`task_id`、`action`（`submit` / `resubmit` / `auto_approve` / `approve` / `reject` / `withdraw` / `reassign`）、`actor_id`、`actor_name_snapshot`、`actor_role_snapshot`、`comment`、`detail_json`（`NULL`；转交时记录转交前后的角色与指定人员，评论形如「品控组（指定 张三） → 品控组（指定 王五）：原因」）
 
 ### 5.3 默认初始化与在途隔离
 
 1. **租户默认种子**：在 `seed_workflow_defaults` 及新建租户逻辑中，幂等初始化 `biz_type = "material_product_listing"` 的 v1 默认流程（1 级节点：`运营审核`，绑定 `project-ops` 角色，`enabled = True`）。
 2. **存量角色覆盖补授权**：Alembic 迁移同步为已存在 `TenantSystemRoleOverride` 的 `project-ops` 租户覆盖记录补授 `material:product:review` 权限，避免自定义过角色的租户默认节点无人可审。
-3. **在途单据版本隔离**：提审时将节点链固化到 `payload_snapshot_json.nodes`；后续修改流程配置递增 `version`，不影响已在途批次。
+3. **在途单据版本隔离**：每条流程独立维护 `version`；提审时把匹配到的流程、节点链和指定人员固化到 `payload_snapshot_json`，后续修改或删除流程不影响已在途批次。
+4. **流程匹配与派发**：
+
+   ```mermaid
+   flowchart TD
+       A["提交审核（material 域）"] --> B{"默认流程 enabled？"}
+       B -- 否 --> Z["自动免审上架"]
+       B -- 是 --> C{"source_party_id 非空<br/>且该供应商有生效的独立流程？"}
+       C -- 是 --> D["使用供应商独立流程"]
+       C -- 否 --> E["使用默认流程"]
+       D --> F["快照节点链 + 指定人员<br/>创建第 1 级任务（角色 + 指定人员）"]
+       E --> F
+   ```
+
+5. **独立流程迁移与回滚**（迁移 `261205_workflow_scoped_flows`）：只加列、加表、把原 `uq_workflow_definitions_tenant_biz` 拆为两条部分唯一索引，存量流程自动成为默认流程，无需回填；SQLite 批量改表会重建表，需先删部分索引、改表后再建。回滚时先软删全部供应商流程，再恢复原唯一索引并删除新增列和表；回滚会丢失供应商流程与指定人员配置，在途实例按快照继续流转但指定人员限制失效、退回按角色审批。
 
 ---
 
@@ -261,17 +290,18 @@ sequenceDiagram
 ### 6.2 核心业务防线
 
 1. **双保险审批鉴权与供应商隔离（允许内部自审）**：
-   - 执行 `approve` / `reject` 时，校验：① 当前主体**未绑定在有效或历史 `brand_party_accounts` 供应商账号下**（否则返回 `403 SUPPLIER_CANNOT_APPROVE`）；② 当前主体拥有 `material:product:review`；③ 当前租户成员的有效角色集合包含 `task.assignee_role_id`。满足上述条件时，任何环境均允许内部人员自审。
+   - 执行 `approve` / `reject` 时，校验：① 当前主体**未绑定在有效或历史 `brand_party_accounts` 供应商账号下**（否则返回 `403 SUPPLIER_CANNOT_APPROVE`）；② 当前主体拥有 `material:product:review`；③ 当前租户成员的有效角色集合包含 `task.assignee_role_id`；④ 任务存在有效指定人员时，当前主体必须在其中（否则返回 `403 WORKFLOW_TASK_NOT_ASSIGNED`，见第 8 条）。满足上述条件时，任何环境均允许内部人员自审。
 2. **配置保存与管理员转交强校验**：
    - `enabled = True` 时至少保留 1 个节点；
-   - 保存流程配置与执行管理员转交（`reassign`）共用同一目标角色校验：目标 `role_id` 必须是本租户可用角色、**不得为供应商角色（`brand-party`、`design-supplier`）**、具备 `material:product:review` 权限，且在职启用成员数 `>= 1`，否则拒绝保存/转交并明确提示。
+   - 保存流程配置与执行管理员转交（`reassign`）共用同一目标角色校验：目标 `role_id` 必须是本租户可用角色、**不得为供应商角色（`brand-party`、`design-supplier`）**、具备 `material:product:review` 权限，且在职启用成员数 `>= 1`，否则拒绝保存/转交并明确提示；
+   - 两处同样共用指定人员校验（`access.validate_approvers`）：每节点最多 20 人、重复自动去重，每人必须是本租户启用成员、当前持有该角色、未绑定供应商账号，否则返回 `400 WORKFLOW_APPROVER_INVALID` 并在 `detail.users` 列出 `user_id`、`name`、`reason`。
 3. **统一行锁防竞态与防死锁**：
    - `approve`、`reject`、`withdraw`、`reassign` 统一使用 `SELECT ... FOR UPDATE` 锁定 **`workflow_instances` 行**（而非只锁 `workflow_tasks`），彻底杜绝「审批通过」与「发起人撤回」并发双成功；
    - `batch-action` 批量审批多张实例时，先按 `instance_id` 升序排序再逐一加锁，防止死锁。
 4. **显式停用自动免审（Fail-Closed 原则）**：
-   - 提交审核时必须查询本租户的 `workflow_definitions(biz_type="material_product_listing")`：
+   - 提交审核时必须查询本租户 `biz_type="material_product_listing"` 的默认流程（`scope_id IS NULL`）：
      - **记录不存在（配置缺失）**：按 Fail-Closed 原则**拦截提交**，返回 `503 WORKFLOW_DEFINITION_MISSING`，绝不静默跳过审核；
-     - **记录存在且 `enabled = False`（管理员显式停用）**：创建不可变 `materials_approval_batches` 与 `workflow_instances`（`status = "approved"`, `total_steps = 0`）并记录 `auto_approve` 审计流水，同事务将批次内合规未过期产品直接置 `approved` + `active` 上架。
+     - **记录存在且 `enabled = False`（管理员显式停用总开关，含有独立流程的供应商）**：创建不可变 `materials_approval_batches` 与 `workflow_instances`（`status = "approved"`, `total_steps = 0`）并记录 `auto_approve` 审计流水，同事务将批次内合规未过期产品直接置 `approved` + `active` 上架。
 5. **终审过期自动单条驳回**：
    - 提审时若包含已过期产品，直接拦截返回 `400 PRODUCT_EXPIRED_CANNOT_SUBMIT`；
    - 终审节点点击通过时，逐条复检 `valid_until`：若个别产品审批期间刚过期，自动将其标为 `rejected`（原因：“产品已过有效期，请更新有效期后重新提交”）并回写产品 `approval_status = "rejected"`，其余未过期产品正常上架（实例终态为 `partially_approved`；若全部过期则实例终态为 `rejected`）。
@@ -280,6 +310,10 @@ sequenceDiagram
    - 多级审批中第 1 级驳回的个别产品立即回写 `approval_status = "rejected"`，其余产品继续流转下一级；终审通过后若本批次累计存在任意被驳回明细，实例终态记为 `partially_approved`，全部通过则记为 `approved`。
 7. **撤回权限**：
    - 发起人（`applicant_id`）或企业管理员（持 `workflow:config:manage`）可撤回在途批次；撤回仅将当前仍为 `pending` 的产品退回 `draft`，此前节点已单独驳回的产品保持 `rejected`。
+8. **指定人员的运行时判定（单一实现）**：
+   - 对任务 T（角色 R，指定人员集合 A）：有效指定人员 `valid(A)` = A 中仍为本租户启用成员、仍持有 R 且未绑定供应商账号的人；`A` 为空或 `valid(A)` 为空时，满足第 1 条前三项即可审批，否则还要求当前用户 `∈ valid(A)`；
+   - 判定集中在 `workflow/access.py`（`task_open_to_user` 关联子查询、`tasks_open_to_user`、`task_assignee_states`），统一用于：`GET /tasks` 的「待我审核」过滤与 Tab 计数、侧边栏待办数、列表与详情的 `can_review`、`approve` / `reject` / `batch-action` 的 `_authorize_review`，不得只在前端隐藏；
+   - 任务对外暴露派发方式 `assignee_mode`：`role`（整个角色）、`users`（指定人员）、`fallback`（指定人员已全部失效，已放开给整个角色）。
 
 ---
 
@@ -289,10 +323,16 @@ sequenceDiagram
 
 | 方法与路径 | 说明 | 核心请求 / 响应 |
 | --- | --- | --- |
-| `GET /api/v1/workflows/definitions/{biz_type}` | 获取流程定义与可选角色列表（含各角色有效人数与是否具备审核权限） | 返回 `id`, `version`, `enabled`, `nodes[]`, `available_roles[]` |
-| `PUT /api/v1/workflows/definitions/{biz_type}` | 更新流程节点与启停开关（版本号 +1） | 入参：`enabled`, `nodes: [{name, approver_role_id}]` |
-| `GET /api/v1/workflows/instances/in-flight` | 管理员查看在途批次列表（用于卡死转交） | 查询参数：`biz_type`, `keyword`, `page`, `page_size` |
-| `POST /api/v1/workflows/tasks/{task_id}/reassign` | 管理员转交在途待办任务 | 入参：`assignee_role_id`, `comment` |
+| `GET /api/v1/workflows/definitions?biz_type=` | 流程列表（默认流程置顶） | 返回 `master_enabled`（默认流程开关）与 `items[]`：`id`、`scope`（`null` 或 `{type, id, name, status}`）、`version`、`enabled`、`node_count`、`in_flight_count`、`updated_at`、`issues[]`（如适用对象已停用、某级指定人员已失效） |
+| `GET /api/v1/workflows/definitions/scope-options?biz_type=&scope_type=brand_party` | 可新建独立流程的产品供应商 | 返回 `items[]`：`id`、`name`、`status`、`has_definition` |
+| `GET /api/v1/workflows/definitions/{definition_id}` | 获取流程定义与可选角色 | 返回 `id`、`version`、`enabled`、`master_enabled`、`scope`、`nodes[]`（含 `approver_users[]`：`id`、`name`、`valid`）、`available_roles[]`（含有效人数、是否具备审核权限与 `members[]` 可指定成员）、`in_flight_count`；不存在返回 `404 WORKFLOW_DEFINITION_NOT_FOUND` |
+| `POST /api/v1/workflows/definitions` | 新建供应商独立流程（201） | 入参：`biz_type`、`scope_type`（`brand_party`）、`scope_id`、`nodes[]`（至少 1 个）；重复创建 `409 WORKFLOW_SCOPE_DUPLICATE`，供应商不存在或已停用 `400 WORKFLOW_SCOPE_INVALID` |
+| `PUT /api/v1/workflows/definitions/{definition_id}` | 更新流程节点与启停开关（版本号 +1） | 入参：`enabled?`（仅默认流程；供应商流程传 `false` 返回 `400 WORKFLOW_SCOPE_SWITCH_UNSUPPORTED`）、`nodes: [{name, approver_role_id, approver_user_ids: []}]` |
+| `DELETE /api/v1/workflows/definitions/{definition_id}` | 删除供应商独立流程（软删除，在途不受影响） | 返回最新流程列表；默认流程返回 `400 WORKFLOW_DEFAULT_UNDELETABLE` |
+| `GET /api/v1/workflows/instances/in-flight` | 管理员查看在途批次列表（用于卡死转交） | 查询参数：`biz_type`, `keyword`, `page`, `page_size`；返回含 `definition_scope_name`（默认流程为空）、`assignee_mode`、`current_assignee_user_names[]` |
+| `POST /api/v1/workflows/tasks/{task_id}/reassign` | 管理员转交在途待办任务（可换角色或同角色换人） | 入参：`assignee_role_id`、`assignee_user_ids?: []`、`comment`；角色与人员都不变返回 `400 REASSIGN_NO_CHANGE` |
+
+> 契约演进：供应商独立流程上线时删除了原 `GET/PUT /api/v1/workflows/definitions/{biz_type}`，并把 `REASSIGN_SAME_ROLE` 改为 `REASSIGN_NO_CHANGE`（破坏性变更）。当时只有管理端审批流配置页调用，与管理端同版本干净切换、不保留旧路径；契约包升级为 0.50.0，小程序独立仓库 `wangjia-sh-app` 锁定旧版本且不调用审批流接口，不受影响。
 
 ### 7.2 物料批次查询、提审与撤回接口（产品写权限 + 归属校验）
 
@@ -313,8 +353,8 @@ sequenceDiagram
 
 | 方法与路径 | 说明 | 核心请求 / 响应 |
 | --- | --- | --- |
-| `GET /api/v1/workflows/tasks` | 审核工作台列表（1 行 = 1 个审批批次） | 查询参数：`tab=pending\|handled\|all`, `biz_type`, `source_kind`, `source_party_id`, `keyword`, `page`, `page_size`；聚合返回批内各状态计数与 Tab 计数 |
-| `GET /api/v1/workflows/instances/{instance_id}` | 批次审批详情（右侧抽屉展示用） | 返回批次摘要、节点进度条、`actions[]` 时间轴及 `items[]`（产品快照、明细状态与驳回原因） |
+| `GET /api/v1/workflows/tasks` | 审核工作台列表（1 行 = 1 个审批批次） | 查询参数：`tab=pending\|handled\|all`, `biz_type`, `source_kind`, `source_party_id`, `keyword`, `page`, `page_size`；聚合返回批内各状态计数与 Tab 计数，当前任务含 `assignee_mode`、`current_assignee_user_names[]`；「待我审核」按 §6.2 第 8 条过滤 |
+| `GET /api/v1/workflows/instances/{instance_id}` | 批次审批详情（右侧抽屉展示用） | 返回批次摘要、节点进度条（`steps[]` 含 `approver_user_names`）、`tasks[]`（含 `assignee_mode`、`assignee_user_names`）、`actions[]` 时间轴（含转交 `detail`）及 `items[]`（产品快照、明细状态与驳回原因） |
 | `POST /api/v1/workflows/tasks/{task_id}/approve` | **整批通过 / 批次内部分审核通过** | 入参：`comment?: str`, `rejected_items?: [{target_id, reason}]`；终审自动单条驳回已过期产品 |
 | `POST /api/v1/workflows/tasks/{task_id}/reject` | **整批驳回** | 入参：`comment: str`（必填）；全部仍在审明细与产品置 `rejected` |
 | `POST /api/v1/workflows/tasks/batch-action` | 多选批次批量整批通过/驳回 | 入参：`task_ids: list[str]`, `action: "approve"\|"reject"`, `comment?: str`；按 `instance_id` 升序加锁防死锁 |
@@ -337,18 +377,23 @@ sequenceDiagram
 | 菜单分组 | 新增菜单项 | 路由路径 | 权限要求 | 说明 |
 | --- | --- | --- | --- | --- |
 | 物料中心 (`group:material`) | **产品审核** | `/supply/materials/reviews` | `material:product:review` | 紧邻「产品管理」下方，展示待我审核批次徽标计数 |
-| 系统设置 (`group:system`) | **审批流配置** | `/supply/settings/workflows` | `workflow:config:manage` | 配置租户审批链、启停开关与在途批次转交 |
+| 系统设置 (`group:system`) | **审批流配置** | `/supply/settings/workflows` | `workflow:config:manage` | 配置默认流程与供应商独立流程、总开关与在途批次转交 |
 
 ### 8.2 页面 1：系统设置 → 审批流配置 (`/supply/settings/workflows`)
 
-- 上半区为「产品上架审批流配置」：展示版本号、在途批次数、「启用审批流（关闭后提交自动免审上架）」开关、可交互流程图（提交审核 → 1~N 级节点 → 上架）。节点编排直接在流程图内完成：点击节点卡片在下方展开该节点的配置（节点名称、审核角色、前移 / 后移 / 删除），流程图末尾「添加节点」追加新节点并自动选中；审核角色只能选择具备 `material:product:review` 权限的角色，显示在职人数，0 人禁选，未配置完整的节点标红并阻止保存。
-- 下半区为「在途批次管理（管理员兜底）」：列出当前全部 `pending` 批次与卡住节点，支持 `tenant-admin` 一键转交至其他有效审核角色。
-- 增量设计（待评审）：本页将扩展为「默认流程 + 供应商独立流程」列表，节点配置增加指定审批人，详见 [§10.7](#107-管理端交互扩展-82-审批流配置页)。
+- 上半区为「产品上架审批流」，左侧流程列表、右侧流程编辑器：
+  - **流程列表**：置顶「默认流程」，其下为各供应商独立流程（供应商名称、节点数、在途数，已停用的供应商标「已停用」，存在 `issues` 时标红并说明）；顶部提供供应商名称搜索与「新建供应商流程」。
+  - **总开关**：启用开关只在默认流程上显示，文案「启用审批流（关闭后全部提交自动免审上架，含供应商独立流程）」；总开关关闭时供应商流程只读并提示「总开关已关闭，当前全部免审」，且不能新建供应商流程。
+  - **新建 / 删除供应商流程**：弹窗选择供应商（已有独立流程或已停用的不可选），默认勾选「复制默认流程的节点」（只保留仍有效的指定人员）；确认后进入未保存的草稿编辑，点「保存配置」才创建。供应商流程右上角「删除流程」，二次确认说明「删除后该供应商的新提交回到默认流程，在途批次不受影响」。切换流程或新建时，若当前有未保存修改需确认放弃。
+  - **流程图编辑**：展示版本号、在途批次数与可交互流程图（提交审核 → 1~N 级节点 → 上架）。点击节点卡片在下方展开配置框（跟随节点定位）：节点名称、审核角色、审核人员、前移 / 后移 / 删除；流程图末尾「添加节点」追加新节点并自动选中。审核角色只能选择具备 `material:product:review` 权限的角色，显示在职人数，0 人禁选；「审核人员」多选候选为所选角色的在职成员，占位「不选则该角色全部成员可审批」，切换角色清空已选人员，已失效人员以红色标签列出并阻止保存。未配置完整的节点标红并阻止保存。
+  - **节点卡片副标题**：「项目运营 · 全部 2 人」或「项目运营 · 指定 张三、李四」（超过 2 人显示「指定 张三等 3 人」）。
+- 下半区为「在途批次监控与转交（管理员兜底）」：列出当前全部 `pending` 批次，含「适用流程」列（默认流程 / 供应商名称）与当前节点派发方式，`fallback` 标出「指定人员已失效，已放开给整个角色」；`tenant-admin` 可转交至其他有效审核角色或同角色内的指定人员（接收角色下方为可选的「指定人员」多选，规则同节点配置）。
 
 ### 8.3 页面 2：物料中心 → 产品审核 (`/supply/materials/reviews`)
 
 - 顶部 `.status-tabs`：`待我审核` / `我已审核` / `全部批次`；筛选栏：关键词、批次来源、供应商、重置。
-- 表格 1 行 = 1 个审批批次，列包含：复选框、审批批次信息（批次号 + 来源徽章 + 标题 + 代表产品）、批次明细统计（共 N 款 / 待审 / 上架 / 驳回）、供应商/发起人、节点与状态（区分 `全部通过` 与 `部分通过`）、提交时间、操作（`进入批次审核` / `整批通过` / `整批驳回`）。
+- 表格 1 行 = 1 个审批批次，列包含：复选框、审批批次信息（批次号 + 来源徽章 + 标题 + 代表产品）、批次明细统计（共 N 款 / 待审 / 上架 / 驳回）、供应商/发起人、节点与状态（区分 `全部通过` 与 `部分通过`；审核中显示如「运营审核（项目运营 · 指定 张三等 3 人）」，`fallback` 时提示指定人员已失效）、提交时间、操作（`进入批次审核` / `整批通过` / `整批驳回`，仅可审批的人可见）。
+- 审批进度步骤条在角色后展示节点指定人员；当前节点以实际待办为准（转交后同步）。
 - 右侧批次审核抽屉（`760px`）：步骤条 + 批次产品明细列表（支持搜索、逐条 `[✓ 通过 | ✕ 驳回]` 分段开关及驳回原因输入）+ 审批时间轴 + 底部动态主按钮（`整批通过（全部 N 款）` 或 `确认部分通过（通过 X 款，驳回 Y 款）`）与 `整批驳回`。
 
 ### 8.4 页面 3：物料中心 → 产品管理改造 (`/supply/materials/products`)
@@ -362,7 +407,7 @@ sequenceDiagram
 
 ### 8.5 管理端实现要点
 
-- **前端分层**：`src/api/workflow.ts` 封装审批流与审核接口；`src/stores/workflow.ts` 只维护「待我审核」计数，在侧边栏、审核工作台、产品管理提审 / 撤回 / 重提后主动刷新，**不轮询**。
+- **前端分层**：`src/api/workflow.ts` 封装审批流与审核接口，并提供 `designatedText` / `assigneeCaption` 统一指定人员文案；`src/stores/workflow.ts` 只维护「待我审核」计数，在侧边栏、审核工作台、产品管理提审 / 撤回 / 重提后主动刷新，**不轮询**。
 - **错误码识别**：`ApiClientError` 携带后端 `detail.code` 与 `detail`：`TASK_ALREADY_HANDLED` 提示「已被他人处理」并刷新抽屉；提审失败时按 `detail.products` 列出具体产品与原因；`WORKFLOW_DEFINITION_MISSING` 提示联系企业管理员。
 - **组件拆分**：`ProductList.vue`（5 页签）、`ApprovalBatchPanel.vue`（待审核 / 已驳回批次表）、`BatchDetailDrawer.vue`（发起人视角：进度、撤回、修改并勾选重提被驳回产品）、`ProductReviewList.vue` + `BatchReviewDrawer.vue`（审核人视角）、`WorkflowProgress.vue`（步骤条 + 时间轴，两种抽屉共用）、`tenant-admin/WorkflowConfig.vue`。
 - **按钮显隐与后端守卫一致**：审核中产品对所有人、已审核产品对供应商隐藏编辑 / 删除 / 上传主图；编辑弹窗仅对已审核产品（运营方）显示上下架切换；按钮依据接口返回的 `can_review`、`can_withdraw` 渲染，不在前端重算。
@@ -379,161 +424,14 @@ sequenceDiagram
 3. **已上架供应商只读**：已上架/已下架产品供应商调 `PATCH`/`DELETE`/`image`/`sku` 均返回 `409 PRODUCT_APPROVED_SUPPLIER_READONLY`；运营方（`material:write`）可直接编辑与上下架。
 4. **多级串行与部分审核通过**：2 级流程下，第 1 级驳回 1 款、通过 4 款 → 1 款立即变为 `rejected` 出现在「已驳回」批次列表，4 款流转第 2 级；第 2 级终审通过（且若有 1 款刚过期则自动单条驳回）→ 剩余未过期产品自动上架，实例终态为 `partially_approved`。
 5. **自审、并发与转交**：同一人提交并审批命中节点允许通过；并发触发「通过」与「撤回」因锁定 `workflow_instances` 行仅 1 个成功；`tenant-admin` 可在审批流配置页转交在途批次。
+6. **流程匹配**：供应商 A 有独立 2 级流程、供应商 B 没有：A 提交走 2 级独立流程，B 提交走默认流程，运营方代 A 导入的产品走默认流程；A 停用后其独立流程不参与匹配，恢复后自动生效。
+7. **指定人员与角色边界**：节点指定张三、李四：两人在「待我审核」中可见并可审批，同角色的王五不可见，直接调用审批接口返回 `403 WORKFLOW_TASK_NOT_ASSIGNED`，侧边栏待办数与列表一致；张三被移出该角色后即使仍在名单中也不能审批。
+8. **失效兜底与总开关**：指定人员全部失效后在途任务 `assignee_mode` 变为 `fallback`、整个角色可审批，配置列表与在途监控显示提醒；关闭默认流程开关后供应商 A 提交也自动免审上架，重新开启后 A 恢复走独立流程。
+9. **在途隔离、转交与校验**：A 的批次在审期间修改或删除 A 的独立流程，原批次按快照继续流转；同角色内把指定人员从张三改为李四可转交，角色与人员都不变返回 `REASSIGN_NO_CHANGE`；指定不在该角色内的成员、停用成员或供应商账号返回 `WORKFLOW_APPROVER_INVALID`，同一供应商重复新建返回 `WORKFLOW_SCOPE_DUPLICATE`，删除默认流程返回 `WORKFLOW_DEFAULT_UNDELETABLE`。
 
 ### 9.2 后续演进路线
 
 - **Phase 1（已完成）**：落地上述通用 `workflow` 引擎、`material` 批次审批全链路与管理端 3 页面。实例行锁的并发互斥已用本地 Postgres 手工脚本验证（审批持锁期间撤回阻塞、释放后返回 409），仓库暂无 Postgres 门控测试，未纳入自动化。
-- **Phase 1.5（供应商独立流程与指定审批人，待评审）**：见第 10 章。
+- **Phase 1.5（已完成）**：默认流程 + 供应商独立流程、节点在角色内指定审批人、失效兜底与转交换人（见 R7~R9、§5.2、§6.2 第 8 条、§7.1、§8.2）。
 - **Phase 2（通知与治理）**：复用 `domains/outbox` 推送站内待办消息/企微邮件提醒，按需补充审批超时提醒与按组织范围（`identity_organizations`）隔离审核人视野。
 - **Phase 3（横向扩展）**：直接复用无业务耦合的 `workflow` 引擎接入供应商入驻、价目表、算量单审批，按需再增加条件路由或会签能力。
-
----
-
-## 10. 增量设计：供应商独立审批流程与节点指定审批人（已实施）
-
-> 状态：2026-12-04 评审通过并实施完成：后端、迁移与 API 契约（契约包 0.50.0）与管理端配置页均已合入。本章是在第 1~9 章已实施基线上的增量；全部实施后，有效结论回写到对应章节，本章删除。
-
-### 10.1 背景与目标
-
-运营方按人分工对接供应商：不同供应商提交的产品需要由不同的运营人员审核，部分供应商还需要与默认流程不同的审核层级。基线只有「每个租户每个业务一条流程、节点按角色派发」，无法满足。
-
-本增量提供两项能力：
-
-1. **默认流程 + 供应商独立流程**：在默认审批流程之外，可按供应商新建独立审批流程；有独立流程的供应商按独立流程审核，其余走默认流程。
-2. **节点先选角色、再选人**：所有流程的每个节点都必须选择审核角色，并可在该角色成员中再指定 1~N 名审批人；不指定人员时该角色全部成员均可审批。
-
-不做：对接人关联表、按产品品牌或品类拆分流程、供应商流程单独免审、并行会签。
-
-### 10.2 业务规则
-
-| 编号 | 规则项 | 定稿口径 |
-| --- | --- | --- |
-| S1 | 流程构成 | 每个租户每个 `biz_type` 有且只有 1 条**默认流程**（基线已有，不可删除），以及 0~N 条**供应商独立流程**（每个供应商最多 1 条）。 |
-| S2 | 流程匹配 | 按**提交方**匹配：批次 `source_party_id` 非空（供应商自己提交）且该供应商有生效的独立流程时，走独立流程；否则走默认流程。运营方提交的批次（`source_party_id` 为空，含代建、代导入供应商品牌的产品）一律走默认流程，不按产品所属品牌拆分。 |
-| S3 | 节点审批人 | 节点必须选择 1 个审核角色（规则同基线 §6.2 第 2 条）；可选再指定该角色下的 1~20 名审批人。未指定人员 = 该角色全部成员可审批；指定后 = 仅被指定的人可审批，同级仍为或签（任一人通过即流转）。 |
-| S4 | 角色是权限边界 | 审批人必须同时满足「当前仍持有该节点角色」与「未指定人员，或本人在指定名单中」；被移出角色的人即使仍在名单中也不能审批。 |
-| S5 | 指定人员失效兜底 | 某节点指定的人员全部失效（离职、成员停用、被移出该角色）时，该节点自动放开给整个角色审批，不拦截提交、不卡住在途批次；配置列表与在途监控标出「指定人员已失效」提醒管理员处理。 |
-| S6 | 免审总开关 | 默认流程的 `enabled` 即本业务的**总开关**：关闭后全部提交（含有独立流程的供应商）自动免审上架，独立流程配置保留但不生效。供应商独立流程本身不提供免审开关；删除独立流程即回到默认流程。 |
-| S7 | 版本与在途隔离 | 每条流程独立维护 `version`；提交时把匹配到的流程、节点链和指定人员固化到实例快照，之后修改或删除流程不影响在途批次。 |
-| S8 | 供应商失效 | 供应商被停用或删除时，其独立流程不再参与匹配（S2 视为无独立流程），配置列表标出「供应商已停用」；供应商恢复后独立流程自动恢复生效。 |
-
-### 10.3 流程匹配与派发
-
-```mermaid
-flowchart TD
-    A["提交审核（material 域）"] --> B{"默认流程 enabled？"}
-    B -- 否 --> Z["自动免审上架（基线逻辑）"]
-    B -- 是 --> C{"source_party_id 非空<br/>且该供应商有生效的独立流程？"}
-    C -- 是 --> D["使用供应商独立流程"]
-    C -- 否 --> E["使用默认流程"]
-    D --> F["快照节点链 + 指定人员<br/>创建第 1 级任务（角色 + 指定人员）"]
-    E --> F
-```
-
-- `workflow` 域保持零物料依赖：`start_instance` 新增可选参数 `scope=(scope_type, scope_id)`，由 `material` 域传入 `("brand_party", source_party_id)`；`workflow` 域按 S2 规则查找流程，供应商是否有效通过处理器可选钩子判断（见 10.4）。
-- 默认流程缺失时仍按基线 Fail-Closed 返回 `503 WORKFLOW_DEFINITION_MISSING`（即使存在供应商独立流程）。
-- 每级任务创建时，把该节点的 `approver_role_id` 写入 `workflow_tasks.assignee_role_id`，把指定人员写入 `workflow_task_assignees`；未指定人员则不写。
-
-### 10.4 数据模型变更
-
-1. **`workflow_definitions` 增量列**（保持零业务外键）：
-
-   | 字段名 | 类型 | 约束 | 说明 |
-   | --- | --- | --- | --- |
-   | `scope_type` | `String(32)` | `NULL` | 流程适用范围类型，当前仅 `brand_party`；为空表示默认流程 |
-   | `scope_id` | `String(36)` | `NULL` | 适用对象 ID（如供应商 ID），无跨域外键 |
-
-   - `CHECK ((scope_type IS NULL) = (scope_id IS NULL))`；
-   - 原唯一索引 `uq_workflow_definitions_tenant_biz` 拆为两条：
-     - `uq_workflow_definitions_default (tenant_id, biz_type) WHERE scope_id IS NULL AND deleted_at IS NULL`；
-     - `uq_workflow_definitions_scope (tenant_id, biz_type, scope_type, scope_id) WHERE scope_id IS NOT NULL AND deleted_at IS NULL`。
-   - 供应商流程的 `enabled` 固定为 `true`，不参与免审判断（S6）。
-
-2. **新表 `workflow_definition_node_approvers`**（节点指定审批人）：
-   - `node_id`（FK → `workflow_definition_nodes.id`）、`identity_user_id`（FK → `identity_users.id`）；
-   - 唯一索引：`(node_id, identity_user_id) WHERE deleted_at IS NULL`；
-   - 保存流程时随节点一起软删重建（与基线节点版本化方式一致）。
-
-3. **新表 `workflow_task_assignees`**（任务指定审批人）：
-   - `task_id`（FK → `workflow_tasks.id`）、`identity_user_id`（FK → `identity_users.id`）；
-   - 唯一索引：`(task_id, identity_user_id) WHERE deleted_at IS NULL`；索引：`(tenant_id, identity_user_id)`；
-   - 无记录 = 该任务对整个角色开放。
-
-4. **`workflow_actions` 增量列**：`detail_json`（`JSON`, `NULL`），用于转交流水记录转交前后的角色与指定人员快照，时间轴据此展示「由 A 转交给 B（指定 张三、李四）」。
-
-5. **实例快照**：`payload_snapshot_json` 增加 `scope`（`{type, id, name}`，默认流程为 `null`）与 `nodes[].approver_user_ids`、`nodes[].approver_user_names`。
-
-6. **处理器可选钩子**（经 `optional_hook` 查找，未实现的 `biz_type` 不支持供应商流程，创建时返回 `400 WORKFLOW_SCOPE_UNSUPPORTED`）：
-   - `scope_options(db, tenant_id)`：返回可选供应商列表（`id`、`name`、`status`），由 `MaterialProductBatchHandler` 读取 `brand_parties`；
-   - `scope_is_active(db, tenant_id, scope_type, scope_id)`：供 S2 / S8 判断供应商是否有效。
-
-7. **迁移与回滚**：
-   - 迁移只加列、加表、替换唯一索引，存量流程自动成为默认流程（`scope_id` 为空），无需回填；
-   - 回滚时先把全部供应商流程软删除（`deleted_at = now()`），再恢复原唯一索引并删除新增列和表；在途实例按快照继续流转，但回滚后其指定人员限制失效、退回按角色审批。回滚会丢失供应商流程与指定人员配置，需在发布说明中注明。
-
-### 10.5 鉴权与运行时判定
-
-对任务 T（角色 R，指定人员集合 A），当前用户 U 可审批的条件：
-
-1. 基线条件不变：U 未绑定供应商账号、持有 `material:product:review`、当前有效角色包含 R；
-2. 计算有效指定人员 `valid(A)` = A 中仍为本租户启用成员且仍持有 R 的人；
-3. `A` 为空或 `valid(A)` 为空（S5 兜底）时，满足第 1 条即可审批；否则还要求 `U ∈ valid(A)`。
-
-上述判定在以下 4 处统一使用同一实现，不得只在前端隐藏：
-
-- `GET /api/v1/workflows/tasks` 的「待我审核」过滤与 Tab 计数（在基线 `pending_clause` 上追加 `NOT EXISTS 有效指定人员 OR EXISTS 指定人员 = U` 条件）；
-- 侧边栏待办数（复用同一查询）；
-- 实例详情与列表中的 `can_review`；
-- `approve` / `reject` / `batch-action` 执行时的 `_authorize_review`（不满足返回 `403 WORKFLOW_TASK_NOT_ASSIGNED`）。
-
-任务对外暴露派发方式 `assignee_mode`：`role`（整个角色）、`users`（指定人员）、`fallback`（指定人员已全部失效，已放开给整个角色）。
-
-### 10.6 API 契约变更
-
-| 方法与路径 | 变更 | 说明 |
-| --- | --- | --- |
-| `GET /api/v1/workflows/definitions?biz_type=` | 新增 | 流程列表：`master_enabled`（默认流程开关）与 `items[]`（`id`、`scope`（`null` 或 `{type, id, name, status}`）、`version`、`node_count`、`in_flight_count`、`updated_at`、`issues[]`，如「供应商已停用」「第 N 级指定人员已失效」） |
-| `GET /api/v1/workflows/definitions/scope-options?biz_type=` | 新增 | 可新建独立流程的供应商列表（`id`、`name`、`status`、`has_definition`） |
-| `GET /api/v1/workflows/definitions/{definition_id}` | 替换原 `GET /definitions/{biz_type}` | 不存在或已删除返回 `404 WORKFLOW_DEFINITION_NOT_FOUND`；返回基线字段 + `scope`、`master_enabled`；`nodes[]` 增加 `approver_users[]`（`id`、`name`、`valid`）；`available_roles[]` 增加 `members[]`（该角色下可被指定的在职成员 `id`、`name`） |
-| `POST /api/v1/workflows/definitions` | 新增 | 新建供应商独立流程：`biz_type`、`scope_type`（`brand_party`）、`scope_id`、`nodes[]`；同一供应商重复创建返回 `409 WORKFLOW_SCOPE_DUPLICATE`，供应商不存在或已停用返回 `400 WORKFLOW_SCOPE_INVALID` |
-| `PUT /api/v1/workflows/definitions/{definition_id}` | 替换原 `PUT /definitions/{biz_type}` | 入参：`enabled?`（仅默认流程可传；供应商流程传 `false` 返回 `400 WORKFLOW_SCOPE_SWITCH_UNSUPPORTED`）、`nodes: [{name, approver_role_id, approver_user_ids: []}]`；版本号 +1 |
-| `DELETE /api/v1/workflows/definitions/{definition_id}` | 新增 | 删除供应商独立流程（软删除，在途批次不受影响），返回最新流程列表；默认流程返回 `400 WORKFLOW_DEFAULT_UNDELETABLE` |
-| `POST /api/v1/workflows/tasks/{task_id}/reassign` | 入参扩展 | `assignee_role_id`、`assignee_user_ids?: []`、`comment`；角色与人员均不变时返回 `400 REASSIGN_NO_CHANGE`（替换原 `REASSIGN_SAME_ROLE`，同角色换人允许转交） |
-| `GET /tasks`、`GET /instances/{id}`、`GET /instances/in-flight` | 响应扩展 | 当前任务增加 `assignee_mode`、`current_assignee_user_names[]`；`steps[]` 增加指定人员；在途列表增加 `definition_scope_name`（默认流程为空） |
-
-**指定人员校验**（保存流程与转交共用）：每个节点最多 20 人，重复的人员自动去重；每人必须是本租户启用成员、当前持有该节点角色、未绑定供应商账号，否则返回 `400 WORKFLOW_APPROVER_INVALID` 并在 `detail.users` 列出不合规人员及原因。
-
-**破坏性变更与兼容策略**：
-
-- 删除 `GET/PUT /api/v1/workflows/definitions/{biz_type}`、错误码 `REASSIGN_SAME_ROLE` 改为 `REASSIGN_NO_CHANGE`，属于破坏性变更；
-- 影响范围：上述接口目前只有管理端「审批流配置」页面调用，小程序独立仓库 `wangjia-sh-app` 不涉及审批流配置（实施前需在该仓库确认无引用）；
-- 兼容策略：与管理端改造同一版本干净切换，不保留旧路径；执行 OpenAPI 导出、重新生成 `@tonycc/api-client` 并运行漂移检查，契约包版本按破坏性变更升级。
-
-### 10.7 管理端交互（扩展 §8.2 审批流配置页）
-
-- **流程选择**：「产品上架审批流」面板左侧为流程列表：置顶「默认流程」，其下为各供应商独立流程（显示供应商名称、节点数、在途数，存在 `issues` 时标红并在悬停时说明）；顶部提供供应商名称搜索与「新建供应商流程」按钮。右侧为选中流程的流程图编辑器（沿用 §8.2 的点击节点编辑交互）。
-- **总开关**：启用开关只在默认流程上显示，文案为「启用审批流（关闭后全部提交自动免审上架，含供应商独立流程）」；总开关关闭时，供应商流程只读并提示「总开关已关闭，当前全部免审」。
-- **新建供应商流程**：弹窗选择供应商（已有独立流程或已停用的供应商不可选），默认勾选「复制默认流程的节点」；确认后打开该流程编辑。供应商流程右上角提供「删除流程」，二次确认说明「删除后该供应商的新提交回到默认流程，在途批次不受影响」。
-- **节点配置框**：在「审核角色」下方新增「审核人员」多选（可搜索），候选项为所选角色下的在职成员，占位文案「不选则该角色全部成员可审批」；切换角色时清空已选人员；已失效人员以红色标签展示并阻止保存，提示移除。
-- **流程图节点卡片**：副标题显示「项目运营 · 全部 2 人」或「项目运营 · 指定 张三、李四」（超过 2 人显示「指定 张三等 3 人」）。
-- **在途批次监控与转交**：列表新增「适用流程」列（默认流程 / 供应商名称），「当前节点」列展示派发方式；`fallback` 状态标出「指定人员已失效」。转交弹窗在接收角色下方增加可选的「指定人员」多选，规则同节点配置。
-- **产品审核工作台**：「节点与状态」列在角色后展示指定人员（如「运营审核（项目运营 · 指定 张三等 2 人）」），只有可审批的人看到「进入批次审核 / 整批通过 / 整批驳回」，依据接口返回的 `can_review` 渲染。
-
-### 10.8 验收用例
-
-1. **流程匹配**：供应商 A 有独立 2 级流程、供应商 B 没有：A 提交走 2 级独立流程，B 提交走默认流程，运营方代 A 导入的产品走默认流程。
-2. **指定人员**：节点指定张三、李四：两人在「待我审核」中可见并可审批，同角色的王五不可见，直接调用审批接口返回 `403 WORKFLOW_TASK_NOT_ASSIGNED`；侧边栏待办数与列表一致。
-3. **角色边界**：张三被移出该角色后，即使仍在指定名单中也看不到、不能审批该任务。
-4. **失效兜底**：指定人员全部离职后，在途任务 `assignee_mode` 变为 `fallback`，该角色全部成员可审批；配置列表与在途监控显示「指定人员已失效」。
-5. **总开关**：关闭默认流程开关后，供应商 A 提交也自动免审上架；重新开启后 A 恢复走独立流程。
-6. **在途隔离**：A 的批次在审期间修改或删除 A 的独立流程，原批次按快照继续流转；之后的新提交按新配置或默认流程。
-7. **供应商停用**：供应商 A 停用后其独立流程不参与匹配，恢复后自动生效。
-8. **转交换人**：同角色内把指定人员从张三改为李四可转交成功；角色与人员都不变返回 `REASSIGN_NO_CHANGE`。
-9. **校验拦截**：指定不在该角色内的成员、已停用成员或绑定供应商的账号，保存与转交均返回 `WORKFLOW_APPROVER_INVALID`；同一供应商重复新建返回 `WORKFLOW_SCOPE_DUPLICATE`；删除默认流程返回 `WORKFLOW_DEFAULT_UNDELETABLE`。
-
-### 10.9 上下游影响
-
-- **后端**：`workflow` 域（模型、迁移、`DefinitionService`、`start_instance`、`_authorize_review`、任务列表与详情查询、转交）；`material` 域（`submit` 传入 `scope`、实现 `scope_options` / `scope_is_active` 钩子）；`identity` 域只读角色成员，不改结构。
-- **契约**：按 10.6 导出 OpenAPI、重新生成 api-client、漂移检查；同步更新相关 pytest。
-- **管理端**：`api/workflow.ts`、`tenant-admin/WorkflowConfig.vue`（流程列表、新建 / 删除、人员多选、转交扩展）、`ProductReviewList.vue` 与审批抽屉的节点展示；`validate-ui-contract` 校验锚点按需补充。
-- **不受影响**：产品状态机、提审批次结构、`material` 写入口拦截矩阵、权限码与导航均不变。
