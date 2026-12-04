@@ -33,10 +33,14 @@ def _expect(code: str, fn, *args, **kwargs) -> WorkflowError:
     return info.value
 
 
+def _default_id(env) -> str:
+    return WorkflowDefinitionService(env.db).find_default(TENANT_ID, BIZ).id
+
+
 def _configure(env, admin, *roles, enabled: bool = True):
     return WorkflowDefinitionService(env.db).update_definition(
         TENANT_ID,
-        BIZ,
+        _default_id(env),
         UpdateWorkflowDefinitionRequest(
             enabled=enabled,
             nodes=[
@@ -71,7 +75,7 @@ def actors(env):
 # 流程定义
 # ---------------------------------------------------------------------------
 def test_default_definition_seeded_with_project_ops(env, actors):
-    response = WorkflowDefinitionService(env.db).get_definition(TENANT_ID, BIZ)
+    response = WorkflowDefinitionService(env.db).get_definition(TENANT_ID, _default_id(env))
     assert response.enabled is True
     assert response.version == 1
     assert [(n.step_order, n.name, n.approver_role_id) for n in response.nodes] == [
@@ -358,7 +362,7 @@ def test_reassign_moves_task_to_target_role(env, actors):
         comment="",
     )
     _expect(
-        "REASSIGN_SAME_ROLE",
+        "REASSIGN_NO_CHANGE",
         service.reassign_task,
         TENANT_ID,
         task.id,

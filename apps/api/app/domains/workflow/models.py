@@ -1,7 +1,10 @@
-"""通用审批工作流表结构（6 张表，零业务字段与跨域外键）。
+"""通用审批工作流表结构（8 张表，零业务字段与跨域外键）。
 
 流程定义的配置版本号直接复用基类 ``version`` 字段：每次修改节点或开关时递增，
 提审时固化到 ``workflow_instances.definition_version``。
+
+每个租户每种业务有 1 条默认流程（``scope_id`` 为空）与 0~N 条按适用范围（如供应商）
+匹配的独立流程；范围只存通用的 ``scope_type`` / ``scope_id``，不建跨域外键。
 """
 
 from datetime import datetime
@@ -44,8 +47,15 @@ def _in_clause(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({quoted})"
 
 
+DEFAULT_SCOPE_WHERE = "scope_id IS NULL AND deleted_at IS NULL"
+SCOPED_WHERE = "scope_id IS NOT NULL AND deleted_at IS NULL"
+
+
 class WorkflowDefinition(TenantScopedBase):
-    """租户级审批流定义，每个 biz_type 在租户内仅一条有效记录。"""
+    """租户级审批流定义：每个 biz_type 1 条默认流程 + 每个适用范围最多 1 条独立流程。
+
+    默认流程的 ``enabled`` 是该业务的免审总开关；独立流程的 ``enabled`` 固定为 true。
+    """
 
     __tablename__ = "workflow_definitions"
 
@@ -55,15 +65,31 @@ class WorkflowDefinition(TenantScopedBase):
     enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
+    # 适用范围：为空表示默认流程；当前仅支持 brand_party（供应商）
+    scope_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     __table_args__ = (
         Index(
-            "uq_workflow_definitions_tenant_biz",
+            "uq_workflow_definitions_default",
             "tenant_id",
             "biz_type",
             unique=True,
-            postgresql_where=text("deleted_at IS NULL"),
-            sqlite_where=text("deleted_at IS NULL"),
+            postgresql_where=text(DEFAULT_SCOPE_WHERE),
+            sqlite_where=text(DEFAULT_SCOPE_WHERE),
+        ),
+        Index(
+            "uq_workflow_definitions_scope",
+            "tenant_id",
+            "biz_type",
+            "scope_type",
+            "scope_id",
+            unique=True,
+            postgresql_where=text(SCOPED_WHERE),
+            sqlite_where=text(SCOPED_WHERE),
+        ),
+        CheckConstraint(
+            "(scope_type IS NULL) = (scope_id IS NULL)", name="ck_workflow_definitions_scope"
         ),
     )
 
@@ -92,6 +118,30 @@ class WorkflowDefinitionNode(TenantScopedBase):
             sqlite_where=text("deleted_at IS NULL"),
         ),
         CheckConstraint("step_order >= 1", name="ck_workflow_def_nodes_step_order"),
+    )
+
+
+class WorkflowDefinitionNodeApprover(TenantScopedBase):
+    """节点指定审批人：必须是节点角色成员；无记录表示该角色全部成员可审批。"""
+
+    __tablename__ = "workflow_definition_node_approvers"
+
+    node_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workflow_definition_nodes.id"), nullable=False
+    )
+    identity_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("identity_users.id"), nullable=False
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_workflow_node_approvers_user",
+            "node_id",
+            "identity_user_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
     )
 
 
@@ -178,9 +228,7 @@ class WorkflowInstanceItem(TenantScopedBase):
             "instance_id", "target_type", "target_id", name="uq_workflow_items_inst_target"
         ),
         Index("ix_workflow_items_inst_status", "instance_id", "item_status"),
-        CheckConstraint(
-            _in_clause("item_status", ITEM_STATUSES), name="ck_workflow_items_status"
-        ),
+        CheckConstraint(_in_clause("item_status", ITEM_STATUSES), name="ck_workflow_items_status"),
     )
 
 
@@ -220,6 +268,31 @@ class WorkflowTask(TenantScopedBase):
     )
 
 
+class WorkflowTaskAssignee(TenantScopedBase):
+    """待办指定审批人：无记录或全部失效时，该任务对整个审核角色开放。"""
+
+    __tablename__ = "workflow_task_assignees"
+
+    task_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workflow_tasks.id"), nullable=False
+    )
+    identity_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("identity_users.id"), nullable=False
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_workflow_task_assignees_user",
+            "task_id",
+            "identity_user_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
+        Index("ix_workflow_task_assignees_user", "tenant_id", "identity_user_id"),
+    )
+
+
 class WorkflowAction(TenantScopedBase):
     """不可变审计流水：只追加，不更新、不删除。"""
 
@@ -238,6 +311,8 @@ class WorkflowAction(TenantScopedBase):
     actor_name_snapshot: Mapped[str] = mapped_column(String(128), nullable=False)
     actor_role_snapshot: Mapped[str | None] = mapped_column(String(128), nullable=True)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 结构化补充信息，如转交前后的角色与指定人员快照
+    detail_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     __table_args__ = (
         Index("ix_workflow_actions_instance", "instance_id", "created_at"),

@@ -15,6 +15,8 @@ from app.domains.workflow.handlers import (
 from app.domains.workflow.models import WorkflowInstance, WorkflowInstanceItem
 
 APPROVAL_BATCH_TARGET = "material_approval_batch"
+# 供应商独立审批流程的适用范围类型
+SUPPLIER_SCOPE = "brand_party"
 PRODUCT_TARGET = "material_product"
 EXPIRED_REJECT_REASON = "产品已过有效期，请更新有效期后重新提交"
 
@@ -121,6 +123,44 @@ class MaterialProductBatchHandler:
                 "approval_status": product.approval_status,
             }
         return live
+
+    def scope_options(self, db, tenant_id: str, scope_type: str) -> list[dict]:
+        """可配置独立审批流程的产品供应商（含已停用，供配置列表标注状态）。"""
+        if scope_type != SUPPLIER_SCOPE:
+            return []
+        parties = db.scalars(
+            select(BrandParty)
+            .where(
+                BrandParty.tenant_id == tenant_id,
+                BrandParty.supplier_category == "product",
+                BrandParty.deleted_at.is_(None),
+            )
+            .order_by(BrandParty.name, BrandParty.id)
+        ).all()
+        return [
+            {
+                "id": party.id,
+                "name": party.name,
+                "status": "active" if party.status == "active" else "inactive",
+            }
+            for party in parties
+        ]
+
+    def scope_is_active(self, db, tenant_id: str, scope_type: str, scope_id: str) -> bool:
+        if scope_type != SUPPLIER_SCOPE:
+            return False
+        return (
+            db.scalar(
+                select(BrandParty.id).where(
+                    BrandParty.id == scope_id,
+                    BrandParty.tenant_id == tenant_id,
+                    BrandParty.supplier_category == "product",
+                    BrandParty.status == "active",
+                    BrandParty.deleted_at.is_(None),
+                )
+            )
+            is not None
+        )
 
     def can_view(self, db, instance, subject) -> bool:
         # 与 resolve_catalog_owner 同口径：material:write 为运营方；持

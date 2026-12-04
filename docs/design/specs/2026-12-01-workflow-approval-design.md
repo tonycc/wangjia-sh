@@ -1,7 +1,7 @@
 # 工作流审核模块设计（产品上架审批）
 
 - 日期：2026-12-01（2026-12-02 依据设计评审完成结构修订）
-- 状态：第 1~9 章已实施（M0–M4 于 2026-12-04 全部合入 main；实施计划已完成并删除，有效结论已回写本文）；第 10 章「供应商独立审批流程与节点指定审批人」为增量设计，待评审
+- 状态：第 1~9 章已实施（M0–M4 于 2026-12-04 全部合入 main；实施计划已完成并删除，有效结论已回写本文）；第 10 章「供应商独立审批流程与节点指定审批人」为增量设计，已评审通过，实施中（后端与契约先行，管理端随后）
 - 适用范围：后端 `apps/api/app/domains/workflow/`、`apps/api/app/domains/material/`、`apps/api/app/domains/identity/`，以及管理端 `apps/admin-web/`
 - 关联文档：
   - [供应链能力扩展设计](2026-06-05-supply-chain-extension-design.md)
@@ -391,7 +391,7 @@ sequenceDiagram
 
 ## 10. 增量设计：供应商独立审批流程与节点指定审批人（待评审）
 
-> 状态：设计待评审，尚未实施。本章是在第 1~9 章已实施基线上的增量；评审通过并实施后，有效结论回写到对应章节，本章删除。
+> 状态：2026-12-04 评审通过，实施中：后端、迁移与 API 契约先行合入，管理端配置页随后。本章是在第 1~9 章已实施基线上的增量；全部实施后，有效结论回写到对应章节，本章删除。
 
 ### 10.1 背景与目标
 
@@ -494,14 +494,14 @@ flowchart TD
 | --- | --- | --- |
 | `GET /api/v1/workflows/definitions?biz_type=` | 新增 | 流程列表：`master_enabled`（默认流程开关）与 `items[]`（`id`、`scope`（`null` 或 `{type, id, name, status}`）、`version`、`node_count`、`in_flight_count`、`updated_at`、`issues[]`，如「供应商已停用」「第 N 级指定人员已失效」） |
 | `GET /api/v1/workflows/definitions/scope-options?biz_type=` | 新增 | 可新建独立流程的供应商列表（`id`、`name`、`status`、`has_definition`） |
-| `GET /api/v1/workflows/definitions/{definition_id}` | 替换原 `GET /definitions/{biz_type}` | 返回基线字段 + `scope`；`nodes[]` 增加 `approver_users[]`（`id`、`name`、`valid`）；`available_roles[]` 增加 `members[]`（该角色下可被指定的在职成员 `id`、`name`） |
+| `GET /api/v1/workflows/definitions/{definition_id}` | 替换原 `GET /definitions/{biz_type}` | 不存在或已删除返回 `404 WORKFLOW_DEFINITION_NOT_FOUND`；返回基线字段 + `scope`、`master_enabled`；`nodes[]` 增加 `approver_users[]`（`id`、`name`、`valid`）；`available_roles[]` 增加 `members[]`（该角色下可被指定的在职成员 `id`、`name`） |
 | `POST /api/v1/workflows/definitions` | 新增 | 新建供应商独立流程：`biz_type`、`scope_type`（`brand_party`）、`scope_id`、`nodes[]`；同一供应商重复创建返回 `409 WORKFLOW_SCOPE_DUPLICATE`，供应商不存在或已停用返回 `400 WORKFLOW_SCOPE_INVALID` |
 | `PUT /api/v1/workflows/definitions/{definition_id}` | 替换原 `PUT /definitions/{biz_type}` | 入参：`enabled?`（仅默认流程可传；供应商流程传 `false` 返回 `400 WORKFLOW_SCOPE_SWITCH_UNSUPPORTED`）、`nodes: [{name, approver_role_id, approver_user_ids: []}]`；版本号 +1 |
-| `DELETE /api/v1/workflows/definitions/{definition_id}` | 新增 | 删除供应商独立流程（软删除，在途批次不受影响）；默认流程返回 `400 WORKFLOW_DEFAULT_UNDELETABLE` |
+| `DELETE /api/v1/workflows/definitions/{definition_id}` | 新增 | 删除供应商独立流程（软删除，在途批次不受影响），返回最新流程列表；默认流程返回 `400 WORKFLOW_DEFAULT_UNDELETABLE` |
 | `POST /api/v1/workflows/tasks/{task_id}/reassign` | 入参扩展 | `assignee_role_id`、`assignee_user_ids?: []`、`comment`；角色与人员均不变时返回 `400 REASSIGN_NO_CHANGE`（替换原 `REASSIGN_SAME_ROLE`，同角色换人允许转交） |
 | `GET /tasks`、`GET /instances/{id}`、`GET /instances/in-flight` | 响应扩展 | 当前任务增加 `assignee_mode`、`current_assignee_user_names[]`；`steps[]` 增加指定人员；在途列表增加 `definition_scope_name`（默认流程为空） |
 
-**指定人员校验**（保存流程与转交共用）：每个节点最多 20 人、不得重复；每人必须是本租户启用成员、当前持有该节点角色、未绑定供应商账号，否则返回 `400 WORKFLOW_APPROVER_INVALID` 并在 `detail.users` 列出不合规人员及原因。
+**指定人员校验**（保存流程与转交共用）：每个节点最多 20 人，重复的人员自动去重；每人必须是本租户启用成员、当前持有该节点角色、未绑定供应商账号，否则返回 `400 WORKFLOW_APPROVER_INVALID` 并在 `detail.users` 列出不合规人员及原因。
 
 **破坏性变更与兼容策略**：
 

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowConfig from "./WorkflowConfig.vue";
 
 const api = vi.hoisted(() => ({
-  getWorkflowDefinition: vi.fn(),
+  getDefaultWorkflowDefinition: vi.fn(),
   updateWorkflowDefinition: vi.fn(),
   listInFlightInstances: vi.fn(),
   reassignWorkflowTask: vi.fn(),
@@ -62,7 +62,7 @@ function mountPage() {
 describe("WorkflowConfig", () => {
   beforeEach(() => {
     Object.values(api).forEach((mock) => mock.mockReset());
-    api.getWorkflowDefinition.mockResolvedValue(definition());
+    api.getDefaultWorkflowDefinition.mockResolvedValue(definition());
     api.listInFlightInstances.mockResolvedValue({
       items: [{
         id: "wf-1",
@@ -138,18 +138,18 @@ describe("WorkflowConfig", () => {
 
     await wrapper.get('[data-action="save-workflow"]').trigger("click");
     await flushPromises();
-    expect(api.updateWorkflowDefinition).toHaveBeenCalledWith({
+    expect(api.updateWorkflowDefinition).toHaveBeenCalledWith("def-1", {
       enabled: true,
       nodes: [
-        { name: "运营审核", approver_role_id: "role-ops" },
-        { name: "主管终审", approver_role_id: "role-lead" },
+        { name: "运营审核", approver_role_id: "role-ops", approver_user_ids: [] },
+        { name: "主管终审", approver_role_id: "role-lead", approver_user_ids: [] },
       ],
     });
     expect(wrapper.text()).toContain("当前版本 v4");
   });
 
   it("edits the node clicked in the flow and keeps selection when reordering", async () => {
-    api.getWorkflowDefinition.mockResolvedValue(definition({
+    api.getDefaultWorkflowDefinition.mockResolvedValue(definition({
       nodes: [
         { step_order: 1, name: "运营审核", approver_role_id: "role-ops" },
         { step_order: 2, name: "主管终审", approver_role_id: "role-lead" },
@@ -177,7 +177,7 @@ describe("WorkflowConfig", () => {
   });
 
   it("positions the node editor under the selected flow node", async () => {
-    api.getWorkflowDefinition.mockResolvedValue(definition({
+    api.getDefaultWorkflowDefinition.mockResolvedValue(definition({
       nodes: [
         { step_order: 1, name: "运营审核", approver_role_id: "role-ops" },
         { step_order: 2, name: "主管终审", approver_role_id: "role-lead" },
@@ -214,6 +214,28 @@ describe("WorkflowConfig", () => {
     expect(style).toContain("margin-left: 520px");
     expect(style).toContain("--caret-left: 350px");
     rectSpy.mockRestore();
+  });
+
+  it("keeps existing designated approvers when the role is unchanged", async () => {
+    api.getDefaultWorkflowDefinition.mockResolvedValue(definition({
+      nodes: [{
+        step_order: 1,
+        name: "运营审核",
+        approver_role_id: "role-ops",
+        approver_users: [{ id: "user-1", name: "张三", valid: true }],
+      }],
+    }));
+    api.updateWorkflowDefinition.mockResolvedValue(definition({ version: 4 }));
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('input[data-field="node-name"]').setValue("运营初审");
+    await wrapper.get('[data-action="save-workflow"]').trigger("click");
+    await flushPromises();
+    expect(api.updateWorkflowDefinition).toHaveBeenCalledWith("def-1", {
+      enabled: true,
+      nodes: [{ name: "运营初审", approver_role_id: "role-ops", approver_user_ids: ["user-1"] }],
+    });
   });
 
   it("confirms before disabling the workflow", async () => {

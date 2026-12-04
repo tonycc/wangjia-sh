@@ -30,7 +30,11 @@ from app.domains.material.schemas import (
     SubmitApprovalBatchRequest,
 )
 from app.domains.material.validity import current_business_date, is_product_expired
-from app.domains.material.workflow_handler import APPROVAL_BATCH_TARGET, PRODUCT_TARGET
+from app.domains.material.workflow_handler import (
+    APPROVAL_BATCH_TARGET,
+    PRODUCT_TARGET,
+    SUPPLIER_SCOPE,
+)
 from app.domains.workflow.access import display_name
 from app.domains.workflow.handlers import MATERIAL_PRODUCT_LISTING
 from app.domains.workflow.models import WorkflowInstance, WorkflowInstanceItem, WorkflowTask
@@ -239,6 +243,8 @@ class MaterialApprovalService:
             ],
             applicant_id=actor_id,
             action="resubmit" if source_kind == "resubmit" else "submit",
+            # 供应商自己提交时按其独立审批流程匹配；运营方提交一律走默认流程
+            scope=(SUPPLIER_SCOPE, self.owner_party_id) if self.owner_party_id else None,
             summary={
                 "batch_no": batch.batch_no,
                 "source_kind": source_kind,

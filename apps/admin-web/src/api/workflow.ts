@@ -10,6 +10,14 @@ export type WorkflowRoleOption = Schemas["WorkflowRoleOption"];
 export type WorkflowNode = Schemas["WorkflowNodeResponse"];
 export type WorkflowNodeInput = Schemas["WorkflowNodeInput"];
 export type UpdateWorkflowDefinitionInput = Schemas["UpdateWorkflowDefinitionRequest"];
+export type CreateWorkflowDefinitionInput = Schemas["CreateWorkflowDefinitionRequest"];
+export type WorkflowDefinitionList = Schemas["WorkflowDefinitionListResponse"];
+export type WorkflowDefinitionListItem = Schemas["WorkflowDefinitionListItem"];
+export type WorkflowScope = Schemas["WorkflowScope"];
+export type WorkflowScopeOption = Schemas["WorkflowScopeOption"];
+export type WorkflowNodeApprover = Schemas["WorkflowNodeApprover"];
+export type WorkflowUserOption = Schemas["WorkflowUserOption"];
+export type WorkflowAssigneeMode = NonNullable<Schemas["WorkflowInstanceSummary"]["assignee_mode"]>;
 export type WorkflowInstanceSummary = Schemas["WorkflowInstanceSummary"];
 export type WorkflowInstanceDetail = Schemas["WorkflowInstanceDetail"];
 export type WorkflowInstanceStatus = WorkflowInstanceSummary["status"];
@@ -92,21 +100,59 @@ export function readItemSnapshot(snapshot: Record<string, unknown> | undefined):
 // ---------------------------------------------------------------------------
 // 流程定义与在途监控（企业管理员）
 // ---------------------------------------------------------------------------
-export function getWorkflowDefinition(bizType = PRODUCT_LISTING_BIZ_TYPE): Promise<WorkflowDefinition> {
+export function listWorkflowDefinitions(bizType = PRODUCT_LISTING_BIZ_TYPE): Promise<WorkflowDefinitionList> {
   return apiRequest({
     method: "GET",
-    path: `/api/v1/workflows/definitions/${encodeURIComponent(bizType)}`,
+    path: "/api/v1/workflows/definitions",
+    query: { biz_type: bizType },
   });
 }
 
-export function updateWorkflowDefinition(
-  body: UpdateWorkflowDefinitionInput,
+export function getWorkflowDefinition(definitionId: string): Promise<WorkflowDefinition> {
+  return apiRequest({
+    method: "GET",
+    path: `/api/v1/workflows/definitions/${encodeURIComponent(definitionId)}`,
+  });
+}
+
+/** 默认流程：列表首项固定为默认流程（适用范围为空） */
+export async function getDefaultWorkflowDefinition(
   bizType = PRODUCT_LISTING_BIZ_TYPE,
+): Promise<WorkflowDefinition> {
+  const list = await listWorkflowDefinitions(bizType);
+  const fallback = list.items.find((item) => !item.scope) ?? list.items[0];
+  return getWorkflowDefinition(fallback.id);
+}
+
+export function updateWorkflowDefinition(
+  definitionId: string,
+  body: UpdateWorkflowDefinitionInput,
 ): Promise<WorkflowDefinition> {
   return apiRequest({
     body,
     method: "PUT",
-    path: `/api/v1/workflows/definitions/${encodeURIComponent(bizType)}`,
+    path: `/api/v1/workflows/definitions/${encodeURIComponent(definitionId)}`,
+  });
+}
+
+export function createWorkflowDefinition(body: CreateWorkflowDefinitionInput): Promise<WorkflowDefinition> {
+  return apiRequest({ body, method: "POST", path: "/api/v1/workflows/definitions" });
+}
+
+export function deleteWorkflowDefinition(definitionId: string): Promise<WorkflowDefinitionList> {
+  return apiRequest({
+    method: "DELETE",
+    path: `/api/v1/workflows/definitions/${encodeURIComponent(definitionId)}`,
+  });
+}
+
+export function listWorkflowScopeOptions(
+  bizType = PRODUCT_LISTING_BIZ_TYPE,
+): Promise<Schemas["WorkflowScopeOptionListResponse"]> {
+  return apiRequest({
+    method: "GET",
+    path: "/api/v1/workflows/definitions/scope-options",
+    query: { biz_type: bizType, scope_type: "brand_party" },
   });
 }
 
@@ -134,7 +180,7 @@ export function listInFlightInstances(
 
 export function reassignWorkflowTask(
   taskId: string,
-  body: { assignee_role_id: string; comment?: string | null },
+  body: { assignee_role_id: string; assignee_user_ids?: string[]; comment?: string | null },
 ): Promise<WorkflowInstanceDetail> {
   return apiRequest({
     body,

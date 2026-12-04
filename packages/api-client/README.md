@@ -7,6 +7,16 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.50.0 本地候选合同（供应商独立审批流程与节点指定审批人，未发布，含破坏性变更）
+
+- **破坏性变更**：删除 `GET/PUT /api/v1/workflows/definitions/{biz_type}`，改为 `GET /api/v1/workflows/definitions`（流程列表与 `master_enabled` 免审总开关）、`GET /api/v1/workflows/definitions/scope-options`（可配置独立流程的供应商）、`POST /api/v1/workflows/definitions`（新建供应商独立流程）、`GET/PUT/DELETE /api/v1/workflows/definitions/{definition_id}`。
+- **破坏性变更**：转交错误码 `REASSIGN_SAME_ROLE` 改为 `REASSIGN_NO_CHANGE`（同角色更换指定人员允许转交）。
+- `WorkflowNodeInput` 与 `ReassignTaskRequest` 新增可选 `approver_user_ids` / `assignee_user_ids`（在审核角色内指定审批人，最多 20 人）；`UpdateWorkflowDefinitionRequest.enabled` 改为可选（仅默认流程可修改）。
+- `WorkflowDefinitionResponse` 新增 `master_enabled`、`scope`；节点新增 `approver_users`；可选角色新增 `members`。
+- `WorkflowInstanceSummary` 新增 `assignee_mode`（`role`/`users`/`fallback`）、`current_assignee_user_names`、`definition_scope_name`；节点进度与待办新增指定人员；操作流水新增 `detail`。
+- 新增错误码：`403 WORKFLOW_TASK_NOT_ASSIGNED`、`404 WORKFLOW_DEFINITION_NOT_FOUND`、`400 WORKFLOW_APPROVER_INVALID`（`detail.users` 列出不合规人员）、`409 WORKFLOW_SCOPE_DUPLICATE`、`400 WORKFLOW_SCOPE_INVALID`、`400 WORKFLOW_SCOPE_UNSUPPORTED`、`400 WORKFLOW_SCOPE_SWITCH_UNSUPPORTED`、`400 WORKFLOW_DEFAULT_UNDELETABLE`。
+- 仅管理端审批流配置使用这些接口，小程序当前消费的用户端接口未变。本版本尚未发布。
+
 ## 0.49.0 本地候选合同（产品上架审批：草稿、导入批次与按批次提审，未发布）
 
 - **状态语义变更**：`POST /api/v1/supply/materials/products` 与 `POST /api/v1/supply/materials/products/import` 新建的产品不再直接上架，统一返回 `approval_status = "draft"`、`status = "discontinued"`，需按批次提交审核、审批通过后才变为 `approved` + `active`。依赖「创建即可检索」的调用方需改为提审流程。

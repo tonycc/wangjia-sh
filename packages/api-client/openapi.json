@@ -14925,21 +14925,207 @@
         }
       }
     },
-    "/api/v1/workflows/definitions/{biz_type}": {
+    "/api/v1/workflows/definitions": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "List Definitions",
+        "operationId": "list_definitions_api_v1_workflows_definitions_get",
+        "parameters": [
+          {
+            "name": "biz_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "material_product_listing",
+              "title": "Biz Type"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDefinitionListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Create Definition",
+        "operationId": "create_definition_api_v1_workflows_definitions_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkflowDefinitionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDefinitionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/definitions/scope-options": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "List Scope Options",
+        "operationId": "list_scope_options_api_v1_workflows_definitions_scope_options_get",
+        "parameters": [
+          {
+            "name": "biz_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "material_product_listing",
+              "title": "Biz Type"
+            }
+          },
+          {
+            "name": "scope_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "brand_party",
+              "type": "string",
+              "default": "brand_party",
+              "title": "Scope Type"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowScopeOptionListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/definitions/{definition_id}": {
       "get": {
         "tags": [
           "workflows"
         ],
         "summary": "Get Definition",
-        "operationId": "get_definition_api_v1_workflows_definitions__biz_type__get",
+        "operationId": "get_definition_api_v1_workflows_definitions__definition_id__get",
         "parameters": [
           {
-            "name": "biz_type",
+            "name": "definition_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Biz Type"
+              "title": "Definition Id"
             }
           },
           {
@@ -14987,15 +15173,15 @@
           "workflows"
         ],
         "summary": "Update Definition",
-        "operationId": "update_definition_api_v1_workflows_definitions__biz_type__put",
+        "operationId": "update_definition_api_v1_workflows_definitions__definition_id__put",
         "parameters": [
           {
-            "name": "biz_type",
+            "name": "definition_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Biz Type"
+              "title": "Definition Id"
             }
           },
           {
@@ -15032,6 +15218,62 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkflowDefinitionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Delete Definition",
+        "operationId": "delete_definition_api_v1_workflows_definitions__definition_id__delete",
+        "parameters": [
+          {
+            "name": "definition_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Definition Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDefinitionListResponse"
                 }
               }
             }
@@ -19030,6 +19272,44 @@
           "password"
         ],
         "title": "CreateTenantUserRequest"
+      },
+      "CreateWorkflowDefinitionRequest": {
+        "properties": {
+          "biz_type": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Biz Type"
+          },
+          "scope_type": {
+            "type": "string",
+            "const": "brand_party",
+            "title": "Scope Type"
+          },
+          "scope_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Scope Id"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowNodeInput"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Nodes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "biz_type",
+          "scope_type",
+          "scope_id",
+          "nodes"
+        ],
+        "title": "CreateWorkflowDefinitionRequest"
       },
       "CurrentUser": {
         "properties": {
@@ -27133,6 +27413,14 @@
             "minLength": 1,
             "title": "Assignee Role Id"
           },
+          "assignee_user_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Assignee User Ids"
+          },
           "comment": {
             "type": "string",
             "maxLength": 1000,
@@ -31863,7 +32151,14 @@
       "UpdateWorkflowDefinitionRequest": {
         "properties": {
           "enabled": {
-            "type": "boolean",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Enabled"
           },
           "nodes": {
@@ -31876,9 +32171,6 @@
           }
         },
         "type": "object",
-        "required": [
-          "enabled"
-        ],
         "title": "UpdateWorkflowDefinitionRequest"
       },
       "UserDetail": {
@@ -32165,6 +32457,18 @@
             ],
             "title": "Comment"
           },
+          "detail": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -32186,6 +32490,94 @@
           "actor_name"
         ],
         "title": "WorkflowActionResponse"
+      },
+      "WorkflowDefinitionListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "node_count": {
+            "type": "integer",
+            "title": "Node Count"
+          },
+          "in_flight_count": {
+            "type": "integer",
+            "title": "In Flight Count"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "enabled",
+          "node_count",
+          "in_flight_count"
+        ],
+        "title": "WorkflowDefinitionListItem"
+      },
+      "WorkflowDefinitionListResponse": {
+        "properties": {
+          "biz_type": {
+            "type": "string",
+            "title": "Biz Type"
+          },
+          "master_enabled": {
+            "type": "boolean",
+            "title": "Master Enabled"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowDefinitionListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "biz_type",
+          "master_enabled",
+          "items"
+        ],
+        "title": "WorkflowDefinitionListResponse"
       },
       "WorkflowDefinitionResponse": {
         "properties": {
@@ -32219,6 +32611,20 @@
           "enabled": {
             "type": "boolean",
             "title": "Enabled"
+          },
+          "master_enabled": {
+            "type": "boolean",
+            "title": "Master Enabled"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "nodes": {
             "items": {
@@ -32258,6 +32664,7 @@
           "name",
           "version",
           "enabled",
+          "master_enabled",
           "nodes",
           "available_roles",
           "in_flight_count"
@@ -32379,6 +32786,40 @@
               }
             ],
             "title": "Current Assignee Role Name"
+          },
+          "assignee_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "role",
+                  "users",
+                  "fallback"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Mode"
+          },
+          "current_assignee_user_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Current Assignee User Names"
+          },
+          "definition_scope_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Definition Scope Name"
           },
           "applicant_id": {
             "type": "string",
@@ -32579,6 +33020,40 @@
               }
             ],
             "title": "Current Assignee Role Name"
+          },
+          "assignee_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "role",
+                  "users",
+                  "fallback"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Mode"
+          },
+          "current_assignee_user_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Current Assignee User Names"
+          },
+          "definition_scope_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Definition Scope Name"
           },
           "applicant_id": {
             "type": "string",
@@ -32784,6 +33259,29 @@
         ],
         "title": "WorkflowItemResponse"
       },
+      "WorkflowNodeApprover": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "valid"
+        ],
+        "title": "WorkflowNodeApprover"
+      },
       "WorkflowNodeInput": {
         "properties": {
           "name": {
@@ -32797,6 +33295,14 @@
             "maxLength": 36,
             "minLength": 1,
             "title": "Approver Role Id"
+          },
+          "approver_user_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Approver User Ids"
           }
         },
         "type": "object",
@@ -32830,6 +33336,13 @@
               }
             ],
             "title": "Approver Role Name"
+          },
+          "approver_users": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowNodeApprover"
+            },
+            "type": "array",
+            "title": "Approver Users"
           }
         },
         "type": "object",
@@ -32873,6 +33386,13 @@
           "eligible": {
             "type": "boolean",
             "title": "Eligible"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowUserOption"
+            },
+            "type": "array",
+            "title": "Members"
           }
         },
         "type": "object",
@@ -32887,6 +33407,93 @@
           "eligible"
         ],
         "title": "WorkflowRoleOption"
+      },
+      "WorkflowScope": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "brand_party",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "name",
+          "status"
+        ],
+        "title": "WorkflowScope"
+      },
+      "WorkflowScopeOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "title": "Status"
+          },
+          "has_definition": {
+            "type": "boolean",
+            "title": "Has Definition"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "has_definition"
+        ],
+        "title": "WorkflowScopeOption"
+      },
+      "WorkflowScopeOptionListResponse": {
+        "properties": {
+          "scope_type": {
+            "type": "string",
+            "const": "brand_party",
+            "title": "Scope Type"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowScopeOption"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope_type",
+          "items"
+        ],
+        "title": "WorkflowScopeOptionListResponse"
       },
       "WorkflowStepProgress": {
         "properties": {
@@ -32912,6 +33519,13 @@
               }
             ],
             "title": "Approver Role Name"
+          },
+          "approver_user_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Approver User Names"
           },
           "state": {
             "type": "string",
@@ -33018,6 +33632,23 @@
             ],
             "title": "Assignee Role Name"
           },
+          "assignee_mode": {
+            "type": "string",
+            "enum": [
+              "role",
+              "users",
+              "fallback"
+            ],
+            "title": "Assignee Mode",
+            "default": "role"
+          },
+          "assignee_user_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assignee User Names"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -33083,6 +33714,24 @@
           "status"
         ],
         "title": "WorkflowTaskResponse"
+      },
+      "WorkflowUserOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "WorkflowUserOption"
       },
       "WritePlanLayoutResult": {
         "properties": {
