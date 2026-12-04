@@ -121,7 +121,7 @@ describe("SupplyLayout", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("产品审核");
-    expect(wrapper.text()).toContain("审批流配置");
+    expect(wrapper.text()).toContain("审批配置");
     expect(listWorkflowTasks).toHaveBeenCalledWith({ tab: "pending", page: 1, page_size: 1 });
     expect(wrapper.get('[data-field="nav-badge"]').text()).toBe("5");
     identityState.tenantId = null;

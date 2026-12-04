@@ -106,8 +106,29 @@ const router = createRouter({
         },
         {
           path: "settings/workflows",
+          component: () => import("./views/tenant-admin/WorkflowList.vue"),
+          meta: { title: "审批配置", permission: "workflow:config:manage" },
+        },
+        {
+          // 新建供应商独立流程：query 携带 scope_id 与 copy（是否复制默认流程节点），保存后才创建
+          path: "settings/workflows/new",
           component: () => import("./views/tenant-admin/WorkflowConfig.vue"),
-          meta: { title: "审批流配置", permission: "workflow:config:manage" },
+          props: () => ({ definitionId: "" }),
+          meta: {
+            title: "新建审批流程",
+            permission: "workflow:config:manage",
+            backTo: { label: "返回审批配置", to: "/supply/settings/workflows" },
+          },
+        },
+        {
+          path: "settings/workflows/:definitionId",
+          component: () => import("./views/tenant-admin/WorkflowConfig.vue"),
+          props: (route) => ({ definitionId: String(route.params.definitionId || "") }),
+          meta: {
+            title: "审批流程配置",
+            permission: "workflow:config:manage",
+            backTo: { label: "返回审批配置", to: "/supply/settings/workflows" },
+          },
         },
         {
           path: "permissions",

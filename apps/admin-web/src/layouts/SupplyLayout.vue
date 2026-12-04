@@ -139,7 +139,7 @@ const menuGroups = ref<MenuGroup[]>([
       { key: "item:/supply/settings/profile", path: "/supply/settings/profile", label: "基础信息", icon: Management, permission: "tenant:profile:manage" },
       { key: "item:/supply/settings/navigation", path: "/supply/settings/navigation", label: "菜单名称", icon: EditPen, permission: "tenant:navigation:manage" },
       { key: "item:/supply/settings/organization", path: "/supply/settings/organization", label: "组织架构", icon: Share, permission: "tenant:organization:manage" },
-      { key: "item:/supply/settings/workflows", path: "/supply/settings/workflows", label: "审批流配置", icon: Operation, permission: "workflow:config:manage" },
+      { key: "item:/supply/settings/workflows", path: "/supply/settings/workflows", label: "审批配置", icon: Operation, permission: "workflow:config:manage" },
       { key: "item:/supply/permissions", path: "/supply/permissions", label: "权限目录", icon: Document, permission: "tenant:permission:read" },
       { key: "item:/supply/roles", path: "/supply/roles", label: "角色管理", icon: Key, permission: "tenant:role:manage" },
       { key: "item:/supply/users", path: "/supply/users", label: "用户管理", icon: UserFilled, permission: "tenant:user:manage" },

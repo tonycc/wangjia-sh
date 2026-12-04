@@ -67,7 +67,7 @@ NAVIGATION: tuple[NavigationDefinition, ...] = (
     NavigationDefinition("item:/supply/permissions", "item", "权限目录", "group:system"),
     NavigationDefinition("item:/supply/roles", "item", "角色管理", "group:system"),
     NavigationDefinition(
-        "item:/supply/settings/workflows", "item", "审批流配置", "group:system",
+        "item:/supply/settings/workflows", "item", "审批配置", "group:system",
     ),
     NavigationDefinition("item:/supply/users", "item", "用户管理", "group:system"),
     NavigationDefinition("item:/supply/users/sessions", "item", "用户会话", "group:system"),
