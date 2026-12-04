@@ -658,7 +658,16 @@ onMounted(() => {
               placeholder="搜索供应商"
               data-field="flow-keyword"
             />
-            <el-button size="small" type="primary" plain :icon="Plus" data-action="create-flow" @click="openCreate">
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :icon="Plus"
+              :disabled="!masterEnabled"
+              :title="masterEnabled ? '' : '总开关已关闭，开启默认流程后再新建'"
+              data-action="create-flow"
+              @click="openCreate"
+            >
               新建供应商流程
             </el-button>
           </div>

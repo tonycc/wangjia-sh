@@ -377,6 +377,7 @@ describe("WorkflowConfig", () => {
     expect(wrapper.find('[data-field="node-editor"]').exists()).toBe(false);
     expect(wrapper.find('[data-action="add-node"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-field="workflow-node"]')).toHaveLength(2);
+    expect(wrapper.get('[data-action="create-flow"]').attributes("disabled")).toBeDefined();
   });
 
   it("clears designated approvers when the node role changes", async () => {
@@ -387,16 +388,17 @@ describe("WorkflowConfig", () => {
     await wrapper.findAll('[data-field="flow-item"]')[1].trigger("click");
     await flushPromises();
 
-    const selects = () => wrapper.get('[data-field="node-editor"]').findAllComponents({ name: "ElSelect" });
-    const userSelect = selects().find((select) => select.attributes("data-field") === "node-users")!;
+    const select = (field: string) => wrapper.findAllComponents({ name: "ElSelect" })
+      .find((item) => item.attributes("data-field") === field)!;
+    const userSelect = select("node-users");
     expect(userSelect.props("modelValue")).toEqual(["user-1", "user-2"]);
     expect(userSelect.findAll(".stub-option").map((option) => option.text())).toEqual(["张三", "李四", "王五"]);
 
-    selects().find((select) => select.attributes("data-field") === "node-role")!.vm.$emit("update:modelValue", "role-lead");
+    select("node-role").vm.$emit("update:modelValue", "role-lead");
     await flushPromises();
     expect(wrapper.findAll('[data-field="workflow-node"]')[0].text()).toContain("运营主管 · 全部 1 人");
 
-    selects().find((select) => select.attributes("data-field") === "node-users")!.vm.$emit("update:modelValue", ["user-9"]);
+    select("node-users").vm.$emit("update:modelValue", ["user-9"]);
     await flushPromises();
     await wrapper.get('[data-action="save-workflow"]').trigger("click");
     await flushPromises();
