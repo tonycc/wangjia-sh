@@ -90,8 +90,12 @@ describe("WorkflowConfig", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("当前版本 v3");
-    expect(wrapper.get('[data-field="workflow-preview"]').text()).toContain("1. 运营审核");
-    expect(wrapper.findAll('[data-field="workflow-node"]')).toHaveLength(1);
+    const flowNodes = wrapper.findAll('[data-field="workflow-node"]');
+    expect(flowNodes).toHaveLength(1);
+    expect(flowNodes[0].text()).toContain("运营审核");
+    expect(flowNodes[0].text()).toContain("运营 · 3 人");
+    expect(flowNodes[0].classes()).toContain("is-selected");
+    expect(wrapper.get('[data-field="node-editor"]').text()).toContain("第 1 级节点配置");
     expect(wrapper.text()).toContain("APR-20261204-000001");
     expect(wrapper.text()).toContain("模板导入 · 示例供应商");
     expect(wrapper.get('[data-action="save-workflow"]').attributes("disabled")).toBeDefined();
@@ -101,12 +105,14 @@ describe("WorkflowConfig", () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    const options = wrapper.get('[data-field="workflow-node"]').findAll(".stub-option");
+    const options = wrapper.get('[data-field="node-editor"]').findAll(".stub-option");
     expect(options.map((option) => option.text())).toEqual(["运营（3 人）", "运营主管（1 人）", "空角色（0 人）"]);
     expect(options[2].attributes("data-disabled")).toBe("true");
 
     await wrapper.get('[data-action="add-node"]').trigger("click");
     await flushPromises();
+    expect(wrapper.get('[data-field="node-editor"]').text()).toContain("第 2 级节点配置");
+    expect(wrapper.findAll('[data-field="workflow-node"]')[1].classes()).toEqual(expect.arrayContaining(["is-selected", "is-invalid"]));
     expect(wrapper.get('[data-field="workflow-validation"]').text()).toContain("第 2 级节点：请选择审核角色");
     expect(wrapper.get('[data-action="save-workflow"]').attributes("disabled")).toBeDefined();
   });
@@ -124,10 +130,11 @@ describe("WorkflowConfig", () => {
 
     await wrapper.get('[data-action="add-node"]').trigger("click");
     await flushPromises();
-    const nodeRows = wrapper.findAll('[data-field="workflow-node"]');
-    await nodeRows[1].get("input").setValue("主管终审");
-    nodeRows[1].findComponent({ name: "ElSelect" }).vm.$emit("update:modelValue", "role-lead");
+    const editor = wrapper.get('[data-field="node-editor"]');
+    await editor.get('input[data-field="node-name"]').setValue("主管终审");
+    editor.findComponent({ name: "ElSelect" }).vm.$emit("update:modelValue", "role-lead");
     await flushPromises();
+    expect(wrapper.findAll('[data-field="workflow-node"]')[1].text()).toContain("主管终审");
 
     await wrapper.get('[data-action="save-workflow"]').trigger("click");
     await flushPromises();
@@ -141,6 +148,74 @@ describe("WorkflowConfig", () => {
     expect(wrapper.text()).toContain("当前版本 v4");
   });
 
+  it("edits the node clicked in the flow and keeps selection when reordering", async () => {
+    api.getWorkflowDefinition.mockResolvedValue(definition({
+      nodes: [
+        { step_order: 1, name: "运营审核", approver_role_id: "role-ops" },
+        { step_order: 2, name: "主管终审", approver_role_id: "role-lead" },
+      ],
+    }));
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.findAll('[data-action="select-node"]')[1].trigger("click");
+    const editor = () => wrapper.get('[data-field="node-editor"]');
+    expect(editor().text()).toContain("第 2 级节点配置");
+    expect((editor().get('input[data-field="node-name"]').element as HTMLInputElement).value).toBe("主管终审");
+    expect(editor().get('[data-action="move-next"]').attributes("disabled")).toBeDefined();
+
+    await editor().get('[data-action="move-prev"]').trigger("click");
+    const names = () => wrapper.findAll('[data-field="workflow-node"]').map((node) => node.text());
+    expect(names()[0]).toContain("主管终审");
+    expect(editor().text()).toContain("第 1 级节点配置");
+    expect(wrapper.findAll('[data-field="workflow-node"]')[0].classes()).toContain("is-selected");
+
+    await editor().get('[data-action="remove-node"]').trigger("click");
+    expect(names()).toHaveLength(1);
+    expect(names()[0]).toContain("运营审核");
+    expect(wrapper.findAll('[data-field="workflow-node"]')[0].classes()).toContain("is-selected");
+  });
+
+  it("positions the node editor under the selected flow node", async () => {
+    api.getWorkflowDefinition.mockResolvedValue(definition({
+      nodes: [
+        { step_order: 1, name: "运营审核", approver_role_id: "role-ops" },
+        { step_order: 2, name: "主管终审", approver_role_id: "role-lead" },
+      ],
+    }));
+    const rects: Record<string, { left: number; width: number }> = {
+      track: { left: 100, width: 1000 },
+      node0: { left: 200, width: 140 },
+      node1: { left: 900, width: 140 },
+    };
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const key = this.classList.contains("workflow-flow-track")
+        ? "track"
+        : this.dataset.action === "select-node"
+          ? `node${[...this.parentElement!.querySelectorAll('[data-action="select-node"]')].indexOf(this)}`
+          : "";
+      const rect = rects[key] ?? { left: 0, width: 0 };
+      return { ...rect, top: 0, height: 40, right: rect.left + rect.width, bottom: 40, x: rect.left, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.findAll('[data-action="select-node"]')[0].trigger("click");
+    await flushPromises();
+    // 第 1 个节点靠左：配置框贴左边，小三角对准节点中心（200 + 70 - 100 = 170）
+    let style = wrapper.get('[data-field="node-editor"]').attributes("style");
+    expect(style).toContain("margin-left: 0px");
+    expect(style).toContain("--caret-left: 170px");
+
+    await wrapper.findAll('[data-action="select-node"]')[1].trigger("click");
+    await flushPromises();
+    // 第 2 个节点中心 870 超出右侧可居中范围：配置框贴右（1000 - 480 = 520），小三角 870 - 520 = 350
+    style = wrapper.get('[data-field="node-editor"]').attributes("style");
+    expect(style).toContain("margin-left: 520px");
+    expect(style).toContain("--caret-left: 350px");
+    rectSpy.mockRestore();
+  });
+
   it("confirms before disabling the workflow", async () => {
     const confirm = vi.spyOn(ElMessageBox, "confirm").mockRejectedValue("cancel");
     const wrapper = mountPage();
@@ -149,6 +224,8 @@ describe("WorkflowConfig", () => {
     await wrapper.get('[data-field="workflow-enabled"]').trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("自动免审");
+    expect(wrapper.find('[data-field="workflow-node"]').exists()).toBe(false);
+    expect(wrapper.find('[data-field="node-editor"]').exists()).toBe(false);
     await wrapper.get('[data-action="save-workflow"]').trigger("click");
     await flushPromises();
     expect(confirm).toHaveBeenCalled();
