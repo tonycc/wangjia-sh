@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { ArrowLeft, ArrowRight, Delete, Plus, Search } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
@@ -97,6 +97,47 @@ async function loadDefinition() {
     loading.value = false;
   }
 }
+
+// 配置框跟随选中节点：水平居中对齐节点并限制在流程图内，小三角指向节点
+const EDITOR_MAX_WIDTH = 480;
+const CARET_INSET = 20;
+const flowTrackRef = ref<HTMLElement | null>(null);
+const editorOffset = ref(0);
+const caretOffset = ref(CARET_INSET);
+let trackObserver: ResizeObserver | null = null;
+
+const editorStyle = computed(() => ({
+  marginLeft: `${editorOffset.value}px`,
+  "--caret-left": `${caretOffset.value}px`,
+}));
+
+function updateEditorPosition() {
+  const track = flowTrackRef.value;
+  const nodeEl = track?.querySelector<HTMLElement>(`[data-node-key="${selectedKey.value}"]`);
+  if (!track || !nodeEl) return;
+  const trackRect = track.getBoundingClientRect();
+  const nodeRect = nodeEl.getBoundingClientRect();
+  const editorWidth = Math.min(EDITOR_MAX_WIDTH, trackRect.width);
+  const nodeCenter = nodeRect.left - trackRect.left + nodeRect.width / 2;
+  const offset = Math.min(Math.max(nodeCenter - editorWidth / 2, 0), Math.max(trackRect.width - editorWidth, 0));
+  editorOffset.value = offset;
+  caretOffset.value = Math.min(Math.max(nodeCenter - offset, CARET_INSET), Math.max(editorWidth - CARET_INSET, CARET_INSET));
+}
+
+watch(
+  () => [enabled.value, selectedKey.value, nodes.value.map((node) => `${node.key}:${node.name}:${node.approver_role_id}`).join("|")],
+  () => void nextTick(updateEditorPosition),
+);
+
+watch(flowTrackRef, (track) => {
+  trackObserver?.disconnect();
+  if (track && typeof ResizeObserver !== "undefined") {
+    trackObserver = new ResizeObserver(() => updateEditorPosition());
+    trackObserver.observe(track);
+  }
+});
+
+onBeforeUnmount(() => trackObserver?.disconnect());
 
 function selectNode(key: number) {
   selectedKey.value = key;
@@ -311,7 +352,7 @@ onMounted(() => {
         <p class="workflow-flow-hint">
           串行审核（1~{{ MAX_NODES }} 级，同一角色内任一成员通过即流转）<template v-if="enabled">，点击节点可编辑配置</template>
         </p>
-        <div class="workflow-flow-track">
+        <div ref="flowTrackRef" class="workflow-flow-track">
           <span class="workflow-flow-step is-edge">提交审核</span>
           <template v-if="enabled">
             <template v-for="(node, index) in nodes" :key="node.key">
@@ -326,6 +367,7 @@ onMounted(() => {
                 :aria-pressed="node.key === selectedKey"
                 data-field="workflow-node"
                 data-action="select-node"
+                :data-node-key="node.key"
                 @click="selectNode(node.key)"
               >
                 <span class="workflow-flow-node-title">
@@ -353,9 +395,9 @@ onMounted(() => {
 
         <el-form
           v-if="enabled && selectedNode"
-          :key="selectedNode.key"
           label-position="top"
           class="workflow-node-editor"
+          :style="editorStyle"
           data-field="node-editor"
           @submit.prevent
         >
@@ -681,12 +723,35 @@ onMounted(() => {
   font-weight: 600;
 }
 .workflow-node-editor {
+  position: relative;
   max-width: 480px;
   margin-top: var(--spacing-section);
+  transition: margin-left 0.2s ease;
   padding: var(--spacing-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-bg-base);
+}
+/* 指向选中节点的小三角：外层描边 + 内层填充 */
+.workflow-node-editor::before,
+.workflow-node-editor::after {
+  content: "";
+  position: absolute;
+  left: var(--caret-left);
+  width: 0;
+  height: 0;
+  border: 8px solid transparent;
+  border-top-width: 0;
+  transform: translateX(-50%);
+  transition: left 0.2s ease;
+}
+.workflow-node-editor::before {
+  top: -8px;
+  border-bottom-color: var(--color-border);
+}
+.workflow-node-editor::after {
+  top: -7px;
+  border-bottom-color: var(--color-bg-base);
 }
 .workflow-node-editor-header {
   display: flex;

@@ -176,6 +176,46 @@ describe("WorkflowConfig", () => {
     expect(wrapper.findAll('[data-field="workflow-node"]')[0].classes()).toContain("is-selected");
   });
 
+  it("positions the node editor under the selected flow node", async () => {
+    api.getWorkflowDefinition.mockResolvedValue(definition({
+      nodes: [
+        { step_order: 1, name: "运营审核", approver_role_id: "role-ops" },
+        { step_order: 2, name: "主管终审", approver_role_id: "role-lead" },
+      ],
+    }));
+    const rects: Record<string, { left: number; width: number }> = {
+      track: { left: 100, width: 1000 },
+      node0: { left: 200, width: 140 },
+      node1: { left: 900, width: 140 },
+    };
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const key = this.classList.contains("workflow-flow-track")
+        ? "track"
+        : this.dataset.action === "select-node"
+          ? `node${[...this.parentElement!.querySelectorAll('[data-action="select-node"]')].indexOf(this)}`
+          : "";
+      const rect = rects[key] ?? { left: 0, width: 0 };
+      return { ...rect, top: 0, height: 40, right: rect.left + rect.width, bottom: 40, x: rect.left, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.findAll('[data-action="select-node"]')[0].trigger("click");
+    await flushPromises();
+    // 第 1 个节点靠左：配置框贴左边，小三角对准节点中心（200 + 70 - 100 = 170）
+    let style = wrapper.get('[data-field="node-editor"]').attributes("style");
+    expect(style).toContain("margin-left: 0px");
+    expect(style).toContain("--caret-left: 170px");
+
+    await wrapper.findAll('[data-action="select-node"]')[1].trigger("click");
+    await flushPromises();
+    // 第 2 个节点中心 870 超出右侧可居中范围：配置框贴右（1000 - 480 = 520），小三角 870 - 520 = 350
+    style = wrapper.get('[data-field="node-editor"]').attributes("style");
+    expect(style).toContain("margin-left: 520px");
+    expect(style).toContain("--caret-left: 350px");
+    rectSpy.mockRestore();
+  });
+
   it("confirms before disabling the workflow", async () => {
     const confirm = vi.spyOn(ElMessageBox, "confirm").mockRejectedValue("cancel");
     const wrapper = mountPage();
