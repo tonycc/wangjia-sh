@@ -654,7 +654,7 @@ class WorkflowExecutionService:
             # Fail-Closed：流程定义缺失绝不静默跳过审核
             raise unavailable(
                 "WORKFLOW_DEFINITION_MISSING",
-                "审批流尚未初始化，请联系企业管理员在「审批流配置」中保存一次配置",
+                "审批流尚未初始化，请联系企业管理员在「审批配置」中保存一次配置",
             )
         # 总开关关闭时一律按默认流程自动免审，独立流程配置保留但不生效
         definition = matched if default.enabled else default

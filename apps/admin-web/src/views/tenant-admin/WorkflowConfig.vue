@@ -1,30 +1,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { ArrowLeft, ArrowRight, Delete, Plus, Search } from "@element-plus/icons-vue";
+import { ArrowLeft, ArrowRight, Delete, Plus } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
 import {
-  assigneeCaption,
   createWorkflowDefinition,
   designatedText,
   deleteWorkflowDefinition,
   formatDateTime,
   getWorkflowDefinition,
-  listInFlightInstances,
   listWorkflowDefinitions,
   listWorkflowScopeOptions,
   PRODUCT_LISTING_BIZ_TYPE,
-  readBatchSummary,
-  reassignWorkflowTask,
-  SOURCE_KIND_LABELS,
   updateWorkflowDefinition,
   type WorkflowDefinition,
-  type WorkflowDefinitionList,
-  type WorkflowDefinitionListItem,
-  type WorkflowInstanceSummary,
   type WorkflowRoleOption,
-  type WorkflowScopeOption,
 } from "../../api/workflow";
+
+// 单条审批流程配置：definitionId 为空时是新建供应商流程的草稿（来自 query 的 scope_id / copy）
+const props = defineProps<{ definitionId: string }>();
+const route = useRoute();
+const router = useRouter();
+const LIST_PATH = "/supply/settings/workflows";
 
 const MAX_NODES = 10;
 const MAX_NODE_APPROVERS = 20;
@@ -42,21 +40,6 @@ const errorMsg = ref("");
 const loading = ref(false);
 const saving = ref(false);
 
-// ---------------------------------------------------------------------------
-// 流程列表：默认流程置顶，其下为供应商独立流程
-// ---------------------------------------------------------------------------
-const flowList = ref<WorkflowDefinitionList | null>(null);
-const flowKeyword = ref("");
-const selectedFlowId = ref("");
-const masterEnabled = computed(() => flowList.value?.master_enabled ?? true);
-const defaultFlowItem = computed(() => flowList.value?.items.find((item) => !item.scope) ?? null);
-const supplierFlowItems = computed(() => {
-  const keyword = flowKeyword.value.trim().toLowerCase();
-  return (flowList.value?.items ?? [])
-    .filter((item) => item.scope)
-    .filter((item) => !keyword || (item.scope?.name ?? "").toLowerCase().includes(keyword));
-});
-
 const definition = ref<WorkflowDefinition | null>(null);
 const enabled = ref(true);
 const nodes = ref<EditableNode[]>([]);
@@ -67,6 +50,8 @@ const selectedIndex = computed(() => nodes.value.findIndex((node) => node.key ==
 const selectedNode = computed(() => (selectedIndex.value >= 0 ? nodes.value[selectedIndex.value] : null));
 
 const isDraft = computed(() => definition.value?.id === DRAFT_ID);
+// 默认流程的启用状态即免审总开关
+const masterEnabled = computed(() => definition.value?.master_enabled ?? true);
 const isDefaultFlow = computed(() => !!definition.value && !definition.value.scope);
 // 总开关关闭时供应商流程不生效，只读展示
 const readOnly = computed(() => !isDefaultFlow.value && !masterEnabled.value);
@@ -181,65 +166,71 @@ function applyDefinition(value: WorkflowDefinition, keepPosition = true) {
   selectedKey.value = nodes.value[keepIndex]?.key ?? null;
 }
 
-async function loadFlows(preferId?: string) {
+async function loadDefinition() {
   loading.value = true;
   errorMsg.value = "";
   try {
-    const list = await listWorkflowDefinitions();
-    flowList.value = list;
-    const target = list.items.find((item) => item.id === preferId)
-      ?? list.items.find((item) => !item.scope)
-      ?? list.items[0];
-    if (target) await openFlow(target.id);
+    if (props.definitionId) {
+      applyDefinition(await getWorkflowDefinition(props.definitionId), false);
+    } else {
+      await loadDraft();
+    }
   } catch (error) {
-    errorMsg.value = getErrorMessage(error, "审批流配置加载失败");
+    errorMsg.value = getErrorMessage(error, "审批流程加载失败");
   } finally {
     loading.value = false;
   }
 }
 
-async function openFlow(definitionId: string) {
-  const value = await getWorkflowDefinition(definitionId);
-  selectedFlowId.value = definitionId;
-  applyDefinition(value, false);
+// 新建供应商流程草稿：以默认流程的最新版本为底稿，可选复制节点（只保留仍有效的指定人员）
+async function loadDraft() {
+  const scopeId = typeof route.query.scope_id === "string" ? route.query.scope_id : "";
+  const copy = route.query.copy !== "0";
+  const [list, options] = await Promise.all([listWorkflowDefinitions(), listWorkflowScopeOptions()]);
+  const option = options.items.find((item) => item.id === scopeId);
+  if (!option) {
+    errorMsg.value = "供应商不存在或不可选，请返回列表重新选择";
+    return;
+  }
+  if (option.has_definition) {
+    errorMsg.value = `「${option.name}」已有独立流程，请返回列表直接配置`;
+    return;
+  }
+  const defaultItem = list.items.find((item) => !item.scope);
+  if (!defaultItem) return;
+  const base = await getWorkflowDefinition(defaultItem.id);
+  const draft: WorkflowDefinition = {
+    ...base,
+    id: DRAFT_ID,
+    version: 0,
+    enabled: true,
+    scope: { type: "brand_party", id: option.id, name: option.name, status: option.status },
+    nodes: copy ? base.nodes : [],
+    in_flight_count: 0,
+    updated_at: null,
+  };
+  definition.value = draft;
+  enabled.value = true;
+  rememberUserNames(base);
+  nodes.value = toEditableNodes(draft.nodes, false);
+  selectedKey.value = nodes.value[0]?.key ?? null;
 }
 
-async function confirmDiscard() {
-  if (!dirty.value) return true;
+// 离开页面（含返回列表）时若有未保存修改需确认
+let skipLeaveGuard = false;
+onBeforeRouteLeave(async () => {
+  if (skipLeaveGuard || !dirty.value) return true;
   try {
-    await ElMessageBox.confirm("当前流程有未保存的修改，切换后将丢失。确认切换？", "切换流程", {
+    await ElMessageBox.confirm("当前流程有未保存的修改，离开后将丢失。确认离开？", "离开页面", {
       type: "warning",
       confirmButtonText: "放弃修改",
-      cancelButtonText: "取消",
+      cancelButtonText: "继续编辑",
     });
     return true;
   } catch {
     return false;
   }
-}
-
-async function selectFlow(item: WorkflowDefinitionListItem) {
-  if (item.id === selectedFlowId.value) return;
-  if (!(await confirmDiscard())) return;
-  loading.value = true;
-  errorMsg.value = "";
-  try {
-    await openFlow(item.id);
-  } catch (error) {
-    errorMsg.value = getErrorMessage(error, "审批流加载失败");
-  } finally {
-    loading.value = false;
-  }
-}
-
-function flowName(item: WorkflowDefinitionListItem) {
-  return item.scope?.name ?? "默认流程";
-}
-
-function flowMeta(item: WorkflowDefinitionListItem) {
-  if (!item.scope && !item.enabled) return `已关闭 · 在途 ${item.in_flight_count}`;
-  return `${item.node_count} 级 · 在途 ${item.in_flight_count}`;
-}
+});
 
 const panelTitle = computed(() => {
   const scope = definition.value?.scope;
@@ -389,10 +380,11 @@ async function saveDefinition() {
         scope_id: current.scope.id,
         nodes: nodesPayload(),
       });
-      selectedFlowId.value = created.id;
       applyDefinition(created);
-      flowList.value = await listWorkflowDefinitions();
       ElMessage.success("供应商审批流已创建");
+      skipLeaveGuard = true;
+      await router.replace(`${LIST_PATH}/${encodeURIComponent(created.id)}`);
+      skipLeaveGuard = false;
       return;
     }
     const saved = await updateWorkflowDefinition(current.id, {
@@ -400,7 +392,6 @@ async function saveDefinition() {
       nodes: nodesPayload(),
     });
     applyDefinition(saved);
-    flowList.value = await listWorkflowDefinitions();
     ElMessage.success("审批流已保存");
   } catch (error) {
     errorMsg.value = getErrorMessage(error, "审批流保存失败");
@@ -410,77 +401,9 @@ async function saveDefinition() {
 }
 
 // ---------------------------------------------------------------------------
-// 新建与删除供应商流程
+// 放弃新建与删除供应商流程
 // ---------------------------------------------------------------------------
-const createVisible = ref(false);
-const createLoading = ref(false);
-const createError = ref("");
-const scopeOptions = ref<WorkflowScopeOption[]>([]);
-const createScopeId = ref("");
-const copyDefaultNodes = ref(true);
-
-async function openCreate() {
-  if (!(await confirmDiscard())) return;
-  createVisible.value = true;
-  createError.value = "";
-  createScopeId.value = "";
-  copyDefaultNodes.value = true;
-  createLoading.value = true;
-  try {
-    scopeOptions.value = (await listWorkflowScopeOptions()).items;
-  } catch (error) {
-    createError.value = getErrorMessage(error, "供应商列表加载失败");
-  } finally {
-    createLoading.value = false;
-  }
-}
-
-function scopeOptionLabel(option: WorkflowScopeOption) {
-  if (option.has_definition) return `${option.name}（已有独立流程）`;
-  if (option.status !== "active") return `${option.name}（已停用）`;
-  return option.name;
-}
-
-async function confirmCreate() {
-  const option = scopeOptions.value.find((item) => item.id === createScopeId.value);
-  if (!option) {
-    createError.value = "请选择供应商";
-    return;
-  }
-  const defaultId = defaultFlowItem.value?.id;
-  if (!defaultId) return;
-  createLoading.value = true;
-  createError.value = "";
-  try {
-    // 复制默认流程时以最新保存版本为准，并只保留仍有效的指定人员
-    const base = await getWorkflowDefinition(defaultId);
-    const draft: WorkflowDefinition = {
-      ...base,
-      id: DRAFT_ID,
-      version: 0,
-      enabled: true,
-      scope: { type: "brand_party", id: option.id, name: option.name, status: option.status },
-      nodes: copyDefaultNodes.value ? base.nodes : [],
-      in_flight_count: 0,
-      updated_at: null,
-    };
-    definition.value = draft;
-    enabled.value = true;
-    rememberUserNames(base);
-    nodes.value = toEditableNodes(draft.nodes, false);
-    selectedKey.value = nodes.value[0]?.key ?? null;
-    selectedFlowId.value = DRAFT_ID;
-    createVisible.value = false;
-  } catch (error) {
-    createError.value = getErrorMessage(error, "默认流程加载失败");
-  } finally {
-    createLoading.value = false;
-  }
-}
-
 async function cancelDraft() {
-  const defaultId = defaultFlowItem.value?.id;
-  if (!defaultId) return;
   try {
     await ElMessageBox.confirm("放弃新建该供应商流程？", "放弃新建", {
       type: "warning",
@@ -490,7 +413,8 @@ async function cancelDraft() {
   } catch {
     return;
   }
-  await openFlow(defaultId);
+  skipLeaveGuard = true;
+  await router.push(LIST_PATH);
 }
 
 async function deleteFlow() {
@@ -508,10 +432,10 @@ async function deleteFlow() {
   saving.value = true;
   errorMsg.value = "";
   try {
-    flowList.value = await deleteWorkflowDefinition(current.id);
+    await deleteWorkflowDefinition(current.id);
     ElMessage.success("供应商流程已删除");
-    const defaultId = defaultFlowItem.value?.id;
-    if (defaultId) await openFlow(defaultId);
+    skipLeaveGuard = true;
+    await router.push(LIST_PATH);
   } catch (error) {
     errorMsg.value = getErrorMessage(error, "删除流程失败");
   } finally {
@@ -519,111 +443,14 @@ async function deleteFlow() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 在途批次监控与转交
-// ---------------------------------------------------------------------------
-const inFlightItems = ref<WorkflowInstanceSummary[]>([]);
-const inFlightTotal = ref(0);
-const inFlightLoading = ref(false);
-const inFlightKeyword = ref("");
-const inFlightPage = ref(1);
-const inFlightPageSize = ref(20);
-
-async function loadInFlight() {
-  inFlightLoading.value = true;
-  try {
-    const response = await listInFlightInstances({
-      keyword: inFlightKeyword.value.trim(),
-      page: inFlightPage.value,
-      page_size: inFlightPageSize.value,
-    });
-    inFlightItems.value = response.items;
-    inFlightTotal.value = response.total;
-  } catch (error) {
-    errorMsg.value = getErrorMessage(error, "在途批次加载失败");
-  } finally {
-    inFlightLoading.value = false;
-  }
-}
-
-function searchInFlight() {
-  inFlightPage.value = 1;
-  void loadInFlight();
-}
-
-watch([inFlightPage, inFlightPageSize], () => {
-  void loadInFlight();
+watch(() => props.definitionId, (value, previous) => {
+  // 新建保存后路由切到正式 ID，此时已是最新数据，无需重复加载
+  if (value && value === definition.value?.id) return;
+  if (value !== previous) void loadDefinition();
 });
-
-const reassignVisible = ref(false);
-const reassignTarget = ref<WorkflowInstanceSummary | null>(null);
-const reassignRoleId = ref("");
-const reassignUserIds = ref<string[]>([]);
-const reassignComment = ref("");
-const reassignError = ref("");
-const reassigning = ref(false);
-
-const reassignMembers = computed(() => roleById.value.get(reassignRoleId.value)?.members ?? []);
-
-watch(reassignRoleId, () => {
-  reassignUserIds.value = [];
-});
-
-function openReassign(row: WorkflowInstanceSummary) {
-  reassignTarget.value = row;
-  reassignRoleId.value = "";
-  reassignUserIds.value = [];
-  reassignComment.value = "";
-  reassignError.value = "";
-  reassignVisible.value = true;
-}
-
-async function submitReassign() {
-  const target = reassignTarget.value;
-  if (!target?.current_task_id) return;
-  if (!reassignRoleId.value) {
-    reassignError.value = "请选择接收角色";
-    return;
-  }
-  if (!reassignComment.value.trim()) {
-    reassignError.value = "请填写转交原因";
-    return;
-  }
-  reassigning.value = true;
-  reassignError.value = "";
-  try {
-    await reassignWorkflowTask(target.current_task_id, {
-      assignee_role_id: reassignRoleId.value,
-      assignee_user_ids: [...reassignUserIds.value],
-      comment: reassignComment.value.trim(),
-    });
-    reassignVisible.value = false;
-    ElMessage.success("已转交");
-    await loadInFlight();
-  } catch (error) {
-    reassignError.value = getErrorMessage(error, "转交失败");
-  } finally {
-    reassigning.value = false;
-  }
-}
-
-function currentAssigneeText(row: WorkflowInstanceSummary) {
-  return assigneeCaption(row.current_assignee_role_name, row.assignee_mode, row.current_assignee_user_names);
-}
-
-function batchNo(row: WorkflowInstanceSummary) {
-  return readBatchSummary(row.summary).batch_no ?? "-";
-}
-
-function sourceText(row: WorkflowInstanceSummary) {
-  const summary = readBatchSummary(row.summary);
-  const kind = summary.source_kind ? SOURCE_KIND_LABELS[summary.source_kind] : "";
-  return [kind, summary.source_party_name || "运营方自建"].filter(Boolean).join(" · ");
-}
 
 onMounted(() => {
-  void loadFlows();
-  void loadInFlight();
+  void loadDefinition();
 });
 </script>
 
@@ -638,477 +465,237 @@ onMounted(() => {
     />
 
     <section v-loading="loading" class="content-panel">
-      <div class="panel-heading">
-        <div class="heading-text">
-          <h2 class="panel-title">产品上架审批流</h2>
-          <p class="panel-subtitle">
-            供应商提交的批次优先走该供应商的独立流程，其余提交（含运营方代建）走默认流程
-          </p>
-        </div>
-      </div>
-
-      <div class="workflow-layout">
-        <aside class="workflow-flow-list" data-field="flow-list">
-          <div class="workflow-flow-list-tools">
-            <el-input
-              v-model="flowKeyword"
-              clearable
-              size="small"
-              :prefix-icon="Search"
-              placeholder="搜索供应商"
-              data-field="flow-keyword"
-            />
-            <el-button
-              size="small"
-              type="primary"
-              plain
-              :icon="Plus"
-              :disabled="!masterEnabled"
-              :title="masterEnabled ? '' : '总开关已关闭，开启默认流程后再新建'"
-              data-action="create-flow"
-              @click="openCreate"
-            >
-              新建供应商流程
-            </el-button>
-          </div>
-          <button
-            v-if="defaultFlowItem"
-            type="button"
-            class="workflow-flow-item"
-            :class="{ 'is-active': selectedFlowId === defaultFlowItem.id, 'has-issue': defaultFlowItem.issues?.length }"
-            data-field="flow-item"
-            :data-flow-id="defaultFlowItem.id"
-            @click="selectFlow(defaultFlowItem)"
-          >
-            <span class="workflow-flow-item-name">默认流程</span>
-            <small>{{ flowMeta(defaultFlowItem) }}</small>
-            <small v-if="defaultFlowItem.issues?.length" class="workflow-flow-item-issue">{{ defaultFlowItem.issues?.join("；") }}</small>
-          </button>
-          <p class="workflow-flow-group">供应商独立流程</p>
-          <button
-            v-if="isDraft && definition?.scope"
-            type="button"
-            class="workflow-flow-item is-active"
-            data-field="flow-item-draft"
-          >
-            <span class="workflow-flow-item-name">{{ definition.scope.name }}</span>
-            <small>新建中，未保存</small>
-          </button>
-          <button
-            v-for="item in supplierFlowItems"
-            :key="item.id"
-            type="button"
-            class="workflow-flow-item"
-            :class="{ 'is-active': selectedFlowId === item.id, 'has-issue': item.issues?.length }"
-            :title="item.issues?.join('；')"
-            data-field="flow-item"
-            :data-flow-id="item.id"
-            @click="selectFlow(item)"
-          >
-            <span class="workflow-flow-item-name">
-              {{ flowName(item) }}
-              <span v-if="item.scope?.status !== 'active'" class="status-tag closed">已停用</span>
-            </span>
-            <small>{{ flowMeta(item) }}</small>
-            <small v-if="item.issues?.length" class="workflow-flow-item-issue">{{ item.issues?.join("；") }}</small>
-          </button>
-          <p v-if="supplierFlowItems.length === 0 && !isDraft" class="workflow-flow-empty">
-            {{ flowKeyword.trim() ? "没有匹配的供应商流程" : "暂无供应商独立流程" }}
-          </p>
-        </aside>
-
-        <div v-if="definition" class="workflow-editor">
-          <div class="workflow-editor-heading">
-            <div class="heading-text">
-              <h3 class="workflow-editor-title" data-field="flow-title">{{ panelTitle }}</h3>
-              <p class="panel-subtitle">
-                <template v-if="isDraft">新建流程，保存后生效</template>
-                <template v-else>
-                  当前版本 v{{ definition.version }} · 最近更新 {{ formatDateTime(definition.updated_at) }}
-                  <template v-if="definition.in_flight_count > 0"> · 在途批次 {{ definition.in_flight_count }} 个</template>
-                </template>
-              </p>
-            </div>
-            <div class="panel-actions">
-              <el-button v-if="isDraft" :disabled="saving" data-action="cancel-draft" @click="cancelDraft">放弃新建</el-button>
-              <el-button
-                v-else-if="definition.scope"
-                type="danger"
-                plain
-                :disabled="saving"
-                data-action="delete-flow"
-                @click="deleteFlow"
-              >
-                删除流程
-              </el-button>
-              <el-button v-if="!isDraft" :disabled="!dirty || saving" data-action="reset-workflow" @click="resetChanges">撤销修改</el-button>
-              <el-button
-                type="primary"
-                :loading="saving"
-                :disabled="!dirty || !!validationError || readOnly"
-                data-action="save-workflow"
-                @click="saveDefinition"
-              >
-                保存配置
-              </el-button>
-            </div>
-          </div>
-
-          <div v-if="isDefaultFlow" class="workflow-switch-row">
-            <el-switch v-model="enabled" data-field="workflow-enabled" />
-            <span class="workflow-switch-text">
-              {{ enabled
-                ? "启用审批流（关闭后全部提交自动免审上架，含供应商独立流程）"
-                : "已关闭：全部新提交（含供应商独立流程）自动免审直接上架" }}
-            </span>
-          </div>
-          <el-alert
-            v-else-if="readOnly"
-            title="总开关已关闭，当前全部免审；供应商流程配置保留但不生效"
-            type="warning"
-            show-icon
-            :closable="false"
-            class="workflow-readonly-alert"
-            data-field="flow-readonly"
-          />
-          <el-alert
-            v-else-if="definition.scope && definition.scope.status !== 'active'"
-            title="供应商已停用，该流程暂不参与匹配；供应商恢复后自动生效"
-            type="warning"
-            show-icon
-            :closable="false"
-            class="workflow-readonly-alert"
-          />
-
-          <div class="workflow-flow" data-field="workflow-preview">
-            <p class="workflow-flow-hint">
-              串行审核（1~{{ MAX_NODES }} 级，同级任一审核人通过即流转）<template v-if="editable">，点击节点可编辑配置</template>
-            </p>
-            <div ref="flowTrackRef" class="workflow-flow-track">
-              <span class="workflow-flow-step is-edge">提交审核</span>
-              <template v-if="flowActive">
-                <template v-for="(node, index) in nodes" :key="node.key">
-                  <span class="workflow-flow-arrow" aria-hidden="true">→</span>
-                  <button
-                    type="button"
-                    class="workflow-flow-node"
-                    :class="{
-                      'is-selected': editable && node.key === selectedKey,
-                      'is-invalid': !node.name.trim() || !!nodeIssue(node),
-                    }"
-                    :aria-pressed="node.key === selectedKey"
-                    :disabled="!editable"
-                    data-field="workflow-node"
-                    data-action="select-node"
-                    :data-node-key="node.key"
-                    @click="selectNode(node.key)"
-                  >
-                    <span class="workflow-flow-node-title">
-                      <span class="workflow-node-index">{{ index + 1 }}</span>
-                      {{ node.name.trim() || "未命名节点" }}
-                    </span>
-                    <small>{{ nodeRoleCaption(node) }}</small>
-                  </button>
-                </template>
-                <template v-if="editable && nodes.length < MAX_NODES">
-                  <span class="workflow-flow-arrow" aria-hidden="true">→</span>
-                  <button type="button" class="workflow-flow-add" data-action="add-node" @click="addNode">
-                    <el-icon><Plus /></el-icon>
-                    添加节点
-                  </button>
-                </template>
-              </template>
+      <template v-if="definition">
+        <div class="workflow-editor-heading">
+          <div class="heading-text">
+            <h3 class="workflow-editor-title" data-field="flow-title">{{ panelTitle }}</h3>
+            <p class="panel-subtitle">
+              <template v-if="isDraft">新建流程，保存后生效</template>
               <template v-else>
-                <span class="workflow-flow-arrow" aria-hidden="true">→</span>
-                <span class="workflow-flow-step is-muted">自动免审</span>
+                当前版本 v{{ definition.version }} · 最近更新 {{ formatDateTime(definition.updated_at) }}
+                <template v-if="definition.in_flight_count > 0"> · 在途批次 {{ definition.in_flight_count }} 个</template>
               </template>
-              <span class="workflow-flow-arrow" aria-hidden="true">→</span>
-              <span class="workflow-flow-step is-edge">上架</span>
-            </div>
-
-            <el-form
-              v-if="editable && selectedNode"
-              label-position="top"
-              class="workflow-node-editor"
-              :style="editorStyle"
-              data-field="node-editor"
-              @submit.prevent
-            >
-              <div class="workflow-node-editor-header">
-                <h3 class="workflow-section-title">第 {{ selectedIndex + 1 }} 级节点配置</h3>
-                <div class="workflow-node-actions">
-                  <el-button
-                    size="small"
-                    :icon="ArrowLeft"
-                    :disabled="selectedIndex === 0"
-                    data-action="move-prev"
-                    @click="moveNode(selectedIndex, -1)"
-                  >
-                    前移
-                  </el-button>
-                  <el-button
-                    size="small"
-                    :icon="ArrowRight"
-                    :disabled="selectedIndex === nodes.length - 1"
-                    data-action="move-next"
-                    @click="moveNode(selectedIndex, 1)"
-                  >
-                    后移
-                  </el-button>
-                  <el-button
-                    size="small"
-                    type="danger"
-                    plain
-                    :icon="Delete"
-                    data-action="remove-node"
-                    @click="removeNode(selectedIndex)"
-                  >
-                    删除节点
-                  </el-button>
-                </div>
-              </div>
-              <div class="workflow-node-fields">
-                <el-form-item label="节点名称" :error="selectedNode.name.trim() ? '' : '节点名称不能为空'">
-                  <el-input v-model="selectedNode.name" maxlength="64" placeholder="如：运营审核" data-field="node-name" />
-                </el-form-item>
-                <el-form-item
-                  label="审核角色"
-                  class="workflow-node-role"
-                  :error="selectedNode.approver_role_id ? nodeRoleIssue(selectedNode) : ''"
-                >
-                  <el-select
-                    :model-value="selectedNode.approver_role_id"
-                    placeholder="选择具备产品审核权限的角色"
-                    filterable
-                    data-field="node-role"
-                    @update:model-value="changeNodeRole(selectedNode, $event)"
-                  >
-                    <el-option
-                      v-for="role in roleOptions"
-                      :key="role.id"
-                      :label="roleLabel(role)"
-                      :value="role.id"
-                      :disabled="role.member_count < 1"
-                    >
-                      <span>{{ role.name }}</span>
-                      <span class="role-member-count" :class="{ 'is-empty': role.member_count < 1 }">
-                        {{ role.member_count }} 人
-                      </span>
-                    </el-option>
-                  </el-select>
-                </el-form-item>
-                <el-form-item
-                  label="审核人员"
-                  class="workflow-node-role"
-                  :error="invalidUserIds(selectedNode).length ? '已失效的人员不能审批，请移除后保存' : ''"
-                >
-                  <el-select
-                    :model-value="validUserIds(selectedNode)"
-                    multiple
-                    filterable
-                    collapse-tags
-                    collapse-tags-tooltip
-                    :max-collapse-tags="3"
-                    :multiple-limit="MAX_NODE_APPROVERS"
-                    :disabled="!selectedNode.approver_role_id"
-                    :placeholder="selectedNode.approver_role_id ? '不选则该角色全部成员可审批' : '请先选择审核角色'"
-                    data-field="node-users"
-                    @update:model-value="setNodeUsers(selectedNode, $event)"
-                  >
-                    <el-option
-                      v-for="member in roleById.get(selectedNode.approver_role_id)?.members ?? []"
-                      :key="member.id"
-                      :label="member.name"
-                      :value="member.id"
-                    />
-                  </el-select>
-                  <div v-if="invalidUserIds(selectedNode).length" class="workflow-invalid-users" data-field="node-invalid-users">
-                    <el-tag
-                      v-for="userId in invalidUserIds(selectedNode)"
-                      :key="userId"
-                      type="danger"
-                      closable
-                      size="small"
-                      @close="removeNodeUser(selectedNode, userId)"
-                    >
-                      {{ userName(userId) }}（已失效）
-                    </el-tag>
-                  </div>
-                </el-form-item>
-              </div>
-            </el-form>
-            <el-empty
-              v-else-if="editable && nodes.length === 0"
-              description="暂无审核节点，点击流程图中的「添加节点」开始配置"
-              :image-size="60"
-            />
-            <p v-if="validationError && dirty" class="workflow-validation" data-field="workflow-validation">
-              {{ validationError }}
             </p>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="content-panel">
-      <div class="panel-heading">
-        <div class="heading-text">
-          <h2 class="panel-title">在途批次监控与转交</h2>
-          <p class="panel-subtitle">审核人无人处理时，可将当前节点待办转交给其他角色或同角色内的指定人员</p>
-        </div>
-      </div>
-      <div class="in-flight-toolbar">
-        <div class="filter-bar">
-        <el-input
-          v-model="inFlightKeyword"
-          class="keyword-input"
-          clearable
-          :prefix-icon="Search"
-          placeholder="搜索批次名称"
-          @keyup.enter="searchInFlight"
-          @clear="searchInFlight"
-        />
-        <el-button @click="searchInFlight">查询</el-button>
-        </div>
-      </div>
-      <el-table
-        v-loading="inFlightLoading"
-        :data="inFlightItems"
-        class="data-table"
-        empty-text="暂无在途批次"
-        row-key="id"
-      >
-        <el-table-column label="批次号" width="210">
-          <template #default="{ row }"><span class="code-text">{{ batchNo(row) }}</span></template>
-        </el-table-column>
-        <el-table-column label="批次名称与来源" min-width="220">
-          <template #default="{ row }">
-            <div class="cell-main">{{ row.title }}</div>
-            <div class="cell-sub">{{ sourceText(row) }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column label="适用流程" min-width="140">
-          <template #default="{ row }">{{ row.definition_scope_name || "默认流程" }}</template>
-        </el-table-column>
-        <el-table-column label="产品数量" width="110">
-          <template #default="{ row }">{{ row.counts.total }} 款</template>
-        </el-table-column>
-        <el-table-column label="当前节点" min-width="200">
-          <template #default="{ row }">
-            <span class="status-tag processing">节点 {{ row.current_step_order }}/{{ row.total_steps }}</span>
-            <div class="cell-sub">{{ row.current_node_name || "-" }} · {{ currentAssigneeText(row) }}</div>
-            <div v-if="row.assignee_mode === 'fallback'" class="cell-sub is-danger" data-field="assignee-fallback">
-              指定人员已失效，已放开给整个角色
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="发起人" width="140">
-          <template #default="{ row }">{{ row.applicant_name || "-" }}</template>
-        </el-table-column>
-        <el-table-column label="提交时间" width="160">
-          <template #default="{ row }">{{ formatDateTime(row.submitted_at) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
-          <template #default="{ row }">
+          <div class="panel-actions">
+            <el-button v-if="isDraft" :disabled="saving" data-action="cancel-draft" @click="cancelDraft">放弃新建</el-button>
             <el-button
-              v-if="row.current_task_id"
-              link
-              type="primary"
-              size="small"
-              data-action="reassign"
-              @click="openReassign(row)"
+              v-else-if="definition.scope"
+              type="danger"
+              plain
+              :disabled="saving"
+              data-action="delete-flow"
+              @click="deleteFlow"
             >
-              转交
+              删除流程
             </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div v-if="inFlightTotal > 0" class="list-pagination">
-        <el-pagination
-          v-model:current-page="inFlightPage"
-          v-model:page-size="inFlightPageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="inFlightTotal"
-          background
-          layout="total, sizes, prev, pager, next"
-          size="small"
+            <el-button v-if="!isDraft" :disabled="!dirty || saving" data-action="reset-workflow" @click="resetChanges">撤销修改</el-button>
+            <el-button
+              type="primary"
+              :loading="saving"
+              :disabled="!dirty || !!validationError || readOnly"
+              data-action="save-workflow"
+              @click="saveDefinition"
+            >
+              保存配置
+            </el-button>
+          </div>
+        </div>
+
+        <div v-if="isDefaultFlow" class="workflow-switch-row">
+          <el-switch v-model="enabled" data-field="workflow-enabled" />
+          <span class="workflow-switch-text">
+            {{ enabled
+              ? "启用审批流（关闭后全部提交自动免审上架，含供应商独立流程）"
+              : "已关闭：全部新提交（含供应商独立流程）自动免审直接上架" }}
+          </span>
+        </div>
+        <el-alert
+          v-else-if="readOnly"
+          title="总开关已关闭，当前全部免审；供应商流程配置保留但不生效"
+          type="warning"
+          show-icon
+          :closable="false"
+          class="workflow-readonly-alert"
+          data-field="flow-readonly"
         />
-      </div>
-    </section>
+        <el-alert
+          v-else-if="definition.scope && definition.scope.status !== 'active'"
+          title="供应商已停用，该流程暂不参与匹配；供应商恢复后自动生效"
+          type="warning"
+          show-icon
+          :closable="false"
+          class="workflow-readonly-alert"
+        />
 
-    <el-dialog v-model="reassignVisible" title="转交当前节点待办" width="520px">
-      <el-alert v-if="reassignError" :title="reassignError" type="error" show-icon :closable="false" />
-      <el-form label-position="top" @submit.prevent>
-        <el-form-item label="批次">
-          <span>{{ reassignTarget?.title }}（当前：{{ reassignTarget ? currentAssigneeText(reassignTarget) : "-" }}）</span>
-        </el-form-item>
-        <el-form-item label="接收角色" required>
-          <el-select v-model="reassignRoleId" placeholder="选择接收角色" filterable data-field="reassign-role">
-            <el-option
-              v-for="role in roleOptions"
-              :key="role.id"
-              :label="roleLabel(role)"
-              :value="role.id"
-              :disabled="role.member_count < 1"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="指定人员">
-          <el-select
-            v-model="reassignUserIds"
-            multiple
-            filterable
-            collapse-tags
-            collapse-tags-tooltip
-            :max-collapse-tags="3"
-            :multiple-limit="MAX_NODE_APPROVERS"
-            :disabled="!reassignRoleId"
-            :placeholder="reassignRoleId ? '不选则该角色全部成员可审批' : '请先选择接收角色'"
-            data-field="reassign-users"
+        <div class="workflow-flow" data-field="workflow-preview">
+          <p class="workflow-flow-hint">
+            串行审核（1~{{ MAX_NODES }} 级，同级任一审核人通过即流转）<template v-if="editable">，点击节点可编辑配置</template>
+          </p>
+          <div ref="flowTrackRef" class="workflow-flow-track">
+            <span class="workflow-flow-step is-edge">提交审核</span>
+            <template v-if="flowActive">
+              <template v-for="(node, index) in nodes" :key="node.key">
+                <span class="workflow-flow-arrow" aria-hidden="true">→</span>
+                <button
+                  type="button"
+                  class="workflow-flow-node"
+                  :class="{
+                    'is-selected': editable && node.key === selectedKey,
+                    'is-invalid': !node.name.trim() || !!nodeIssue(node),
+                  }"
+                  :aria-pressed="node.key === selectedKey"
+                  :disabled="!editable"
+                  data-field="workflow-node"
+                  data-action="select-node"
+                  :data-node-key="node.key"
+                  @click="selectNode(node.key)"
+                >
+                  <span class="workflow-flow-node-title">
+                    <span class="workflow-node-index">{{ index + 1 }}</span>
+                    {{ node.name.trim() || "未命名节点" }}
+                  </span>
+                  <small>{{ nodeRoleCaption(node) }}</small>
+                </button>
+              </template>
+              <template v-if="editable && nodes.length < MAX_NODES">
+                <span class="workflow-flow-arrow" aria-hidden="true">→</span>
+                <button type="button" class="workflow-flow-add" data-action="add-node" @click="addNode">
+                  <el-icon><Plus /></el-icon>
+                  添加节点
+                </button>
+              </template>
+            </template>
+            <template v-else>
+              <span class="workflow-flow-arrow" aria-hidden="true">→</span>
+              <span class="workflow-flow-step is-muted">自动免审</span>
+            </template>
+            <span class="workflow-flow-arrow" aria-hidden="true">→</span>
+            <span class="workflow-flow-step is-edge">上架</span>
+          </div>
+
+          <el-form
+            v-if="editable && selectedNode"
+            label-position="top"
+            class="workflow-node-editor"
+            :style="editorStyle"
+            data-field="node-editor"
+            @submit.prevent
           >
-            <el-option v-for="member in reassignMembers" :key="member.id" :label="member.name" :value="member.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="转交原因" required>
-          <el-input
-            v-model="reassignComment"
-            type="textarea"
-            :rows="3"
-            maxlength="1000"
-            placeholder="如：原审核人休假，转交运营主管处理"
-            data-field="reassign-comment"
+            <div class="workflow-node-editor-header">
+              <h3 class="workflow-section-title">第 {{ selectedIndex + 1 }} 级节点配置</h3>
+              <div class="workflow-node-actions">
+                <el-button
+                  size="small"
+                  :icon="ArrowLeft"
+                  :disabled="selectedIndex === 0"
+                  data-action="move-prev"
+                  @click="moveNode(selectedIndex, -1)"
+                >
+                  前移
+                </el-button>
+                <el-button
+                  size="small"
+                  :icon="ArrowRight"
+                  :disabled="selectedIndex === nodes.length - 1"
+                  data-action="move-next"
+                  @click="moveNode(selectedIndex, 1)"
+                >
+                  后移
+                </el-button>
+                <el-button
+                  size="small"
+                  type="danger"
+                  plain
+                  :icon="Delete"
+                  data-action="remove-node"
+                  @click="removeNode(selectedIndex)"
+                >
+                  删除节点
+                </el-button>
+              </div>
+            </div>
+            <div class="workflow-node-fields">
+              <el-form-item label="节点名称" :error="selectedNode.name.trim() ? '' : '节点名称不能为空'">
+                <el-input v-model="selectedNode.name" maxlength="64" placeholder="如：运营审核" data-field="node-name" />
+              </el-form-item>
+              <el-form-item
+                label="审核角色"
+                class="workflow-node-role"
+                :error="selectedNode.approver_role_id ? nodeRoleIssue(selectedNode) : ''"
+              >
+                <el-select
+                  :model-value="selectedNode.approver_role_id"
+                  placeholder="选择具备产品审核权限的角色"
+                  filterable
+                  data-field="node-role"
+                  @update:model-value="changeNodeRole(selectedNode, $event)"
+                >
+                  <el-option
+                    v-for="role in roleOptions"
+                    :key="role.id"
+                    :label="roleLabel(role)"
+                    :value="role.id"
+                    :disabled="role.member_count < 1"
+                  >
+                    <span>{{ role.name }}</span>
+                    <span class="role-member-count" :class="{ 'is-empty': role.member_count < 1 }">
+                      {{ role.member_count }} 人
+                    </span>
+                  </el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item
+                label="审核人员"
+                class="workflow-node-role"
+                :error="invalidUserIds(selectedNode).length ? '已失效的人员不能审批，请移除后保存' : ''"
+              >
+                <el-select
+                  :model-value="validUserIds(selectedNode)"
+                  multiple
+                  filterable
+                  collapse-tags
+                  collapse-tags-tooltip
+                  :max-collapse-tags="3"
+                  :multiple-limit="MAX_NODE_APPROVERS"
+                  :disabled="!selectedNode.approver_role_id"
+                  :placeholder="selectedNode.approver_role_id ? '不选则该角色全部成员可审批' : '请先选择审核角色'"
+                  data-field="node-users"
+                  @update:model-value="setNodeUsers(selectedNode, $event)"
+                >
+                  <el-option
+                    v-for="member in roleById.get(selectedNode.approver_role_id)?.members ?? []"
+                    :key="member.id"
+                    :label="member.name"
+                    :value="member.id"
+                  />
+                </el-select>
+                <div v-if="invalidUserIds(selectedNode).length" class="workflow-invalid-users" data-field="node-invalid-users">
+                  <el-tag
+                    v-for="userId in invalidUserIds(selectedNode)"
+                    :key="userId"
+                    type="danger"
+                    closable
+                    size="small"
+                    @close="removeNodeUser(selectedNode, userId)"
+                  >
+                    {{ userName(userId) }}（已失效）
+                  </el-tag>
+                </div>
+              </el-form-item>
+            </div>
+          </el-form>
+          <el-empty
+            v-else-if="editable && nodes.length === 0"
+            description="暂无审核节点，点击流程图中的「添加节点」开始配置"
+            :image-size="60"
           />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="reassignVisible = false">取消</el-button>
-        <el-button type="primary" :loading="reassigning" data-action="confirm-reassign" @click="submitReassign">确认转交</el-button>
+          <p v-if="validationError && dirty" class="workflow-validation" data-field="workflow-validation">
+            {{ validationError }}
+          </p>
+        </div>
       </template>
-    </el-dialog>
-
-    <el-dialog v-model="createVisible" title="新建供应商流程" width="480px">
-      <el-alert v-if="createError" :title="createError" type="error" show-icon :closable="false" />
-      <el-form v-loading="createLoading" label-position="top" @submit.prevent>
-        <el-form-item label="供应商" required>
-          <el-select v-model="createScopeId" placeholder="选择产品供应商" filterable data-field="create-scope">
-            <el-option
-              v-for="option in scopeOptions"
-              :key="option.id"
-              :label="scopeOptionLabel(option)"
-              :value="option.id"
-              :disabled="option.has_definition || option.status !== 'active'"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-checkbox v-model="copyDefaultNodes" data-field="create-copy-default">复制默认流程的节点</el-checkbox>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="createLoading" data-action="confirm-create" @click="confirmCreate">确认</el-button>
-      </template>
-    </el-dialog>
+    </section>
   </div>
 </template>
 
@@ -1120,76 +707,6 @@ onMounted(() => {
   margin: 4px 0 0;
   font-size: var(--font-size-caption);
   color: var(--color-text-secondary);
-}
-.workflow-layout {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: var(--spacing-section);
-  align-items: start;
-}
-.workflow-flow-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-right: var(--spacing-section);
-  border-right: 1px solid var(--color-border);
-}
-.workflow-flow-list-tools {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.workflow-flow-list-tools .el-button {
-  margin-left: 0;
-}
-.workflow-flow-group {
-  margin: 8px 0 0;
-  font-size: var(--font-size-caption);
-  color: var(--color-text-secondary);
-}
-.workflow-flow-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-button);
-  background: transparent;
-  font: inherit;
-  font-size: var(--font-size-body);
-  color: var(--color-text-heading);
-  text-align: left;
-  cursor: pointer;
-}
-.workflow-flow-item:hover {
-  background: var(--color-bg-subtle);
-}
-.workflow-flow-item.is-active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-light);
-}
-.workflow-flow-item.has-issue {
-  border-color: var(--color-danger);
-}
-.workflow-flow-item-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
-.workflow-flow-item small {
-  font-size: var(--font-size-caption);
-  color: var(--color-text-secondary);
-}
-.workflow-flow-item small.workflow-flow-item-issue {
-  color: var(--color-danger);
-}
-.workflow-flow-empty {
-  margin: 4px 0 0;
-  font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
 }
 .workflow-editor-heading {
   display: flex;
@@ -1218,9 +735,6 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 6px;
-}
-.cell-sub.is-danger {
-  color: var(--color-danger);
 }
 .workflow-switch-row {
   display: flex;
@@ -1409,24 +923,5 @@ onMounted(() => {
   margin: 8px 0 0;
   font-size: var(--font-size-caption);
   color: var(--color-danger);
-}
-.in-flight-toolbar {
-  margin-bottom: 12px;
-}
-.keyword-input {
-  width: 240px;
-}
-.cell-main {
-  color: var(--color-text-heading);
-}
-.cell-sub {
-  margin-top: 2px;
-  font-size: var(--font-size-caption);
-  color: var(--color-text-secondary);
-}
-.list-pagination {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: var(--spacing-section);
 }
 </style>

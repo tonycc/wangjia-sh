@@ -8,7 +8,7 @@ export function describeSubmitError(
 ): string {
   const message = getErrorMessage(error, "提交审核失败");
   if (!(error instanceof ApiClientError)) return message;
-  if (error.code === "WORKFLOW_DEFINITION_MISSING") return "审批流未配置或不可用，请联系企业管理员检查审批流配置";
+  if (error.code === "WORKFLOW_DEFINITION_MISSING") return "审批流未配置或不可用，请联系企业管理员检查审批配置";
   const products = error.detail?.products;
   if (!Array.isArray(products) || products.length === 0) return message;
   const lines = products.slice(0, 5).map((entry) => {
