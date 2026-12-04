@@ -1,11 +1,15 @@
 import ElementPlus, { ElMessageBox } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowConfig from "./WorkflowConfig.vue";
 
 const api = vi.hoisted(() => ({
-  getDefaultWorkflowDefinition: vi.fn(),
+  listWorkflowDefinitions: vi.fn(),
+  getWorkflowDefinition: vi.fn(),
   updateWorkflowDefinition: vi.fn(),
+  createWorkflowDefinition: vi.fn(),
+  deleteWorkflowDefinition: vi.fn(),
+  listWorkflowScopeOptions: vi.fn(),
   listInFlightInstances: vi.fn(),
   reassignWorkflowTask: vi.fn(),
 }));
@@ -16,8 +20,14 @@ vi.mock("../../api/workflow", async (importOriginal) => {
 });
 
 const roles = [
-  { id: "role-ops", code: "project-ops", name: "运营", is_system: true, member_count: 3, has_review_permission: true, is_supplier_role: false, eligible: true },
-  { id: "role-lead", code: "lead", name: "运营主管", is_system: false, member_count: 1, has_review_permission: true, is_supplier_role: false, eligible: true },
+  {
+    id: "role-ops", code: "project-ops", name: "运营", is_system: true, member_count: 3, has_review_permission: true, is_supplier_role: false, eligible: true,
+    members: [{ id: "user-1", name: "张三" }, { id: "user-2", name: "李四" }, { id: "user-3", name: "王五" }],
+  },
+  {
+    id: "role-lead", code: "lead", name: "运营主管", is_system: false, member_count: 1, has_review_permission: true, is_supplier_role: false, eligible: true,
+    members: [{ id: "user-9", name: "赵主管" }],
+  },
   { id: "role-empty", code: "empty", name: "空角色", is_system: false, member_count: 0, has_review_permission: true, is_supplier_role: false, eligible: false },
   { id: "role-supplier", code: "brand-party", name: "供应商", is_system: true, member_count: 5, has_review_permission: true, is_supplier_role: true, eligible: false },
 ];
@@ -29,12 +39,51 @@ function definition(overrides: Record<string, unknown> = {}) {
     name: "产品上架审批",
     version: 3,
     enabled: true,
+    master_enabled: true,
+    scope: null,
     nodes: [{ step_order: 1, name: "运营审核", approver_role_id: "role-ops", approver_role_name: "运营" }],
     available_roles: roles,
     in_flight_count: 0,
     updated_at: "2026-12-04T02:00:00Z",
     ...overrides,
   };
+}
+
+const supplierScope = { type: "brand_party", id: "party-a", name: "供应商甲", status: "active" };
+
+function flowList(overrides: Record<string, unknown> = {}) {
+  return {
+    biz_type: "material_product_listing",
+    master_enabled: true,
+    items: [
+      { id: "def-1", scope: null, version: 3, enabled: true, node_count: 1, in_flight_count: 0, issues: [] },
+      { id: "def-a", scope: supplierScope, version: 1, enabled: true, node_count: 2, in_flight_count: 1, issues: ["第 1 级节点指定人员已全部失效"] },
+    ],
+    ...overrides,
+  };
+}
+
+function supplierDefinition(overrides: Record<string, unknown> = {}) {
+  return definition({
+    id: "def-a",
+    version: 1,
+    scope: supplierScope,
+    nodes: [
+      {
+        step_order: 1,
+        name: "品控审核",
+        approver_role_id: "role-ops",
+        approver_users: [{ id: "user-1", name: "张三", valid: true }, { id: "user-2", name: "李四", valid: true }],
+      },
+      { step_order: 2, name: "主管终审", approver_role_id: "role-lead" },
+    ],
+    in_flight_count: 1,
+    ...overrides,
+  });
+}
+
+function mockDefinitions(byId: Record<string, unknown>) {
+  api.getWorkflowDefinition.mockImplementation((id: string) => Promise.resolve(byId[id]));
 }
 
 function mountPage() {
@@ -60,9 +109,14 @@ function mountPage() {
 }
 
 describe("WorkflowConfig", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     Object.values(api).forEach((mock) => mock.mockReset());
-    api.getDefaultWorkflowDefinition.mockResolvedValue(definition());
+    api.listWorkflowDefinitions.mockResolvedValue(flowList());
+    mockDefinitions({ "def-1": definition(), "def-a": supplierDefinition() });
     api.listInFlightInstances.mockResolvedValue({
       items: [{
         id: "wf-1",
@@ -93,7 +147,7 @@ describe("WorkflowConfig", () => {
     const flowNodes = wrapper.findAll('[data-field="workflow-node"]');
     expect(flowNodes).toHaveLength(1);
     expect(flowNodes[0].text()).toContain("运营审核");
-    expect(flowNodes[0].text()).toContain("运营 · 3 人");
+    expect(flowNodes[0].text()).toContain("运营 · 全部 3 人");
     expect(flowNodes[0].classes()).toContain("is-selected");
     expect(wrapper.get('[data-field="node-editor"]').text()).toContain("第 1 级节点配置");
     expect(wrapper.text()).toContain("APR-20261204-000001");
@@ -105,7 +159,7 @@ describe("WorkflowConfig", () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    const options = wrapper.get('[data-field="node-editor"]').findAll(".stub-option");
+    const options = wrapper.get('[data-field="node-role"]').findAll(".stub-option");
     expect(options.map((option) => option.text())).toEqual(["运营（3 人）", "运营主管（1 人）", "空角色（0 人）"]);
     expect(options[2].attributes("data-disabled")).toBe("true");
 
@@ -149,12 +203,12 @@ describe("WorkflowConfig", () => {
   });
 
   it("edits the node clicked in the flow and keeps selection when reordering", async () => {
-    api.getDefaultWorkflowDefinition.mockResolvedValue(definition({
+    mockDefinitions({ "def-1": definition({
       nodes: [
         { step_order: 1, name: "运营审核", approver_role_id: "role-ops" },
         { step_order: 2, name: "主管终审", approver_role_id: "role-lead" },
       ],
-    }));
+    }) });
     const wrapper = mountPage();
     await flushPromises();
 
@@ -177,12 +231,12 @@ describe("WorkflowConfig", () => {
   });
 
   it("positions the node editor under the selected flow node", async () => {
-    api.getDefaultWorkflowDefinition.mockResolvedValue(definition({
+    mockDefinitions({ "def-1": definition({
       nodes: [
         { step_order: 1, name: "运营审核", approver_role_id: "role-ops" },
         { step_order: 2, name: "主管终审", approver_role_id: "role-lead" },
       ],
-    }));
+    }) });
     const rects: Record<string, { left: number; width: number }> = {
       track: { left: 100, width: 1000 },
       node0: { left: 200, width: 140 },
@@ -217,14 +271,14 @@ describe("WorkflowConfig", () => {
   });
 
   it("keeps existing designated approvers when the role is unchanged", async () => {
-    api.getDefaultWorkflowDefinition.mockResolvedValue(definition({
+    mockDefinitions({ "def-1": definition({
       nodes: [{
         step_order: 1,
         name: "运营审核",
         approver_role_id: "role-ops",
         approver_users: [{ id: "user-1", name: "张三", valid: true }],
       }],
-    }));
+    }) });
     api.updateWorkflowDefinition.mockResolvedValue(definition({ version: 4 }));
     const wrapper = mountPage();
     await flushPromises();
@@ -264,7 +318,7 @@ describe("WorkflowConfig", () => {
     const roleSelect = wrapper.findAllComponents({ name: "ElSelect" })
       .find((select) => select.attributes("data-field") === "reassign-role")!;
     const values = roleSelect.findAll(".stub-option").map((option) => option.attributes("data-value"));
-    expect(values).toEqual(["role-lead", "role-empty"]);
+    expect(values).toEqual(["role-ops", "role-lead", "role-empty"]);
 
     await wrapper.get('[data-action="confirm-reassign"]').trigger("click");
     await flushPromises();
@@ -277,8 +331,240 @@ describe("WorkflowConfig", () => {
 
     expect(api.reassignWorkflowTask).toHaveBeenCalledWith("task-1", {
       assignee_role_id: "role-lead",
+      assignee_user_ids: [],
       comment: "原审核人休假",
     });
     expect(api.listInFlightInstances).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists the default and supplier flows and opens a supplier flow", async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const items = wrapper.findAll('[data-field="flow-item"]');
+    expect(items.map((item) => item.get(".workflow-flow-item-name").text())).toEqual(["默认流程", "供应商甲"]);
+    expect(items[1].classes()).toContain("has-issue");
+    expect(items[1].text()).toContain("指定人员已全部失效");
+
+    await items[1].trigger("click");
+    await flushPromises();
+    expect(api.getWorkflowDefinition).toHaveBeenLastCalledWith("def-a");
+    expect(wrapper.get('[data-field="flow-title"]').text()).toBe("供应商甲 · 独立审批流");
+    expect(wrapper.find('[data-field="workflow-enabled"]').exists()).toBe(false);
+    expect(wrapper.find('[data-action="delete-flow"]').exists()).toBe(true);
+    const flowNodes = wrapper.findAll('[data-field="workflow-node"]');
+    expect(flowNodes[0].text()).toContain("运营 · 指定 张三、李四");
+    expect(flowNodes[1].text()).toContain("运营主管 · 全部 1 人");
+  });
+
+  it("filters supplier flows by name", async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('input[data-field="flow-keyword"]').setValue("乙");
+    expect(wrapper.findAll('[data-field="flow-item"]')).toHaveLength(1);
+    expect(wrapper.text()).toContain("没有匹配的供应商流程");
+  });
+
+  it("shows supplier flows read-only while the master switch is off", async () => {
+    api.listWorkflowDefinitions.mockResolvedValue(flowList({ master_enabled: false }));
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.findAll('[data-field="flow-item"]')[1].trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-field="flow-readonly"]').text()).toContain("总开关已关闭");
+    expect(wrapper.find('[data-field="node-editor"]').exists()).toBe(false);
+    expect(wrapper.find('[data-action="add-node"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-field="workflow-node"]')).toHaveLength(2);
+  });
+
+  it("clears designated approvers when the node role changes", async () => {
+    vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+    api.updateWorkflowDefinition.mockResolvedValue(supplierDefinition({ version: 2 }));
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.findAll('[data-field="flow-item"]')[1].trigger("click");
+    await flushPromises();
+
+    const selects = () => wrapper.get('[data-field="node-editor"]').findAllComponents({ name: "ElSelect" });
+    const userSelect = selects().find((select) => select.attributes("data-field") === "node-users")!;
+    expect(userSelect.props("modelValue")).toEqual(["user-1", "user-2"]);
+    expect(userSelect.findAll(".stub-option").map((option) => option.text())).toEqual(["张三", "李四", "王五"]);
+
+    selects().find((select) => select.attributes("data-field") === "node-role")!.vm.$emit("update:modelValue", "role-lead");
+    await flushPromises();
+    expect(wrapper.findAll('[data-field="workflow-node"]')[0].text()).toContain("运营主管 · 全部 1 人");
+
+    selects().find((select) => select.attributes("data-field") === "node-users")!.vm.$emit("update:modelValue", ["user-9"]);
+    await flushPromises();
+    await wrapper.get('[data-action="save-workflow"]').trigger("click");
+    await flushPromises();
+    // 供应商流程不提交启用开关
+    expect(api.updateWorkflowDefinition).toHaveBeenCalledWith("def-a", {
+      nodes: [
+        { name: "品控审核", approver_role_id: "role-lead", approver_user_ids: ["user-9"] },
+        { name: "主管终审", approver_role_id: "role-lead", approver_user_ids: [] },
+      ],
+    });
+  });
+
+  it("flags approvers who left the role and blocks saving until removed", async () => {
+    mockDefinitions({
+      "def-1": definition({
+        nodes: [{
+          step_order: 1,
+          name: "运营审核",
+          approver_role_id: "role-ops",
+          approver_users: [{ id: "user-1", name: "张三", valid: true }, { id: "user-gone", name: "离职员工", valid: false }],
+        }],
+      }),
+    });
+    api.updateWorkflowDefinition.mockResolvedValue(definition({ version: 4 }));
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('input[data-field="node-name"]').setValue("运营初审");
+    const invalid = wrapper.get('[data-field="node-invalid-users"]');
+    expect(invalid.text()).toContain("离职员工（已失效）");
+    expect(wrapper.get('[data-field="workflow-validation"]').text()).toContain("存在已失效的审核人员");
+    expect(wrapper.get('[data-action="save-workflow"]').attributes("disabled")).toBeDefined();
+
+    await invalid.get(".el-tag__close").trigger("click");
+    await flushPromises();
+    await wrapper.get('[data-action="save-workflow"]').trigger("click");
+    await flushPromises();
+    expect(api.updateWorkflowDefinition).toHaveBeenCalledWith("def-1", {
+      enabled: true,
+      nodes: [{ name: "运营初审", approver_role_id: "role-ops", approver_user_ids: ["user-1"] }],
+    });
+  });
+
+  it("creates a supplier flow from a copy of the default flow", async () => {
+    api.listWorkflowScopeOptions.mockResolvedValue({
+      scope_type: "brand_party",
+      items: [
+        { id: "party-a", name: "供应商甲", status: "active", has_definition: true },
+        { id: "party-b", name: "供应商乙", status: "active", has_definition: false },
+        { id: "party-c", name: "供应商丙", status: "inactive", has_definition: false },
+      ],
+    });
+    api.createWorkflowDefinition.mockResolvedValue(supplierDefinition({
+      id: "def-b",
+      scope: { type: "brand_party", id: "party-b", name: "供应商乙", status: "active" },
+    }));
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('[data-action="create-flow"]').trigger("click");
+    await flushPromises();
+    const scopeSelect = wrapper.findAllComponents({ name: "ElSelect" })
+      .find((select) => select.attributes("data-field") === "create-scope")!;
+    expect(scopeSelect.findAll(".stub-option").map((option) => option.attributes("data-disabled"))).toEqual(["true", "false", "true"]);
+    await wrapper.get('[data-action="confirm-create"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("请选择供应商");
+
+    scopeSelect.vm.$emit("update:modelValue", "party-b");
+    await wrapper.get('[data-action="confirm-create"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-field="flow-title"]').text()).toBe("供应商乙 · 独立审批流");
+    expect(wrapper.get('[data-field="flow-item-draft"]').text()).toContain("新建中");
+    expect(wrapper.findAll('[data-field="workflow-node"]')[0].text()).toContain("运营审核");
+
+    await wrapper.get('[data-action="save-workflow"]').trigger("click");
+    await flushPromises();
+    expect(api.createWorkflowDefinition).toHaveBeenCalledWith({
+      biz_type: "material_product_listing",
+      scope_type: "brand_party",
+      scope_id: "party-b",
+      nodes: [{ name: "运营审核", approver_role_id: "role-ops", approver_user_ids: [] }],
+    });
+    expect(api.listWorkflowDefinitions).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes a supplier flow after confirmation and returns to the default flow", async () => {
+    vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+    api.deleteWorkflowDefinition.mockResolvedValue(flowList({ items: [flowList().items[0]] }));
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.findAll('[data-field="flow-item"]')[1].trigger("click");
+    await flushPromises();
+
+    await wrapper.get('[data-action="delete-flow"]').trigger("click");
+    await flushPromises();
+    expect(api.deleteWorkflowDefinition).toHaveBeenCalledWith("def-a");
+    expect(wrapper.get('[data-field="flow-title"]').text()).toBe("默认审批流");
+    expect(wrapper.findAll('[data-field="flow-item"]')).toHaveLength(1);
+  });
+
+  it("shows the matched flow and assignee mode for in-flight batches", async () => {
+    api.listInFlightInstances.mockResolvedValue({
+      items: [
+        {
+          id: "wf-2",
+          title: "供应商甲新品",
+          status: "pending",
+          current_step_order: 1,
+          total_steps: 2,
+          current_node_name: "品控审核",
+          current_task_id: "task-2",
+          current_assignee_role_id: "role-ops",
+          current_assignee_role_name: "运营",
+          assignee_mode: "users",
+          current_assignee_user_names: ["张三", "李四", "王五"],
+          definition_scope_name: "供应商甲",
+          submitted_at: "2026-12-04T02:00:00Z",
+          counts: { total: 2, pending: 2, approved: 0, rejected: 0, withdrawn: 0 },
+          summary: {},
+        },
+        {
+          id: "wf-3",
+          title: "失效批次",
+          status: "pending",
+          current_step_order: 1,
+          total_steps: 1,
+          current_node_name: "运营审核",
+          current_task_id: "task-3",
+          current_assignee_role_id: "role-ops",
+          current_assignee_role_name: "运营",
+          assignee_mode: "fallback",
+          current_assignee_user_names: [],
+          definition_scope_name: null,
+          submitted_at: "2026-12-04T02:00:00Z",
+          counts: { total: 1, pending: 1, approved: 0, rejected: 0, withdrawn: 0 },
+          summary: {},
+        },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+    });
+    api.reassignWorkflowTask.mockResolvedValue({});
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const text = wrapper.text();
+    expect(text).toContain("供应商甲");
+    expect(text).toContain("默认流程");
+    expect(text).toContain("品控审核 · 运营 · 指定 张三等 3 人");
+    expect(wrapper.findAll('[data-field="assignee-fallback"]')).toHaveLength(1);
+
+    await wrapper.findAll('[data-action="reassign"]')[0].trigger("click");
+    await flushPromises();
+    const select = (field: string) => wrapper.findAllComponents({ name: "ElSelect" })
+      .find((item) => item.attributes("data-field") === field)!;
+    select("reassign-role").vm.$emit("update:modelValue", "role-ops");
+    await flushPromises();
+    expect(select("reassign-users").findAll(".stub-option").map((option) => option.text())).toEqual(["张三", "李四", "王五"]);
+    select("reassign-users").vm.$emit("update:modelValue", ["user-3"]);
+    await wrapper.get('textarea[data-field="reassign-comment"]').setValue("张三请假");
+    await wrapper.get('[data-action="confirm-reassign"]').trigger("click");
+    await flushPromises();
+    expect(api.reassignWorkflowTask).toHaveBeenCalledWith("task-2", {
+      assignee_role_id: "role-ops",
+      assignee_user_ids: ["user-3"],
+      comment: "张三请假",
+    });
   });
 });

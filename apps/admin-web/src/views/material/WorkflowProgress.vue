@@ -2,8 +2,11 @@
 import { computed } from "vue";
 import {
   ACTION_LABELS,
+  assigneeCaption,
+  designatedText,
   formatDateTime,
   type WorkflowInstanceDetail,
+  type WorkflowStep,
 } from "../../api/workflow";
 
 const props = defineProps<{ detail: WorkflowInstanceDetail }>();
@@ -14,6 +17,17 @@ const activeIndex = computed(() => {
   const index = props.detail.steps.findIndex((step) => step.state === "current");
   return index >= 0 ? index : props.detail.steps.length;
 });
+
+// 当前节点以实际待办为准（可能已被转交），其余节点展示提交时的快照
+function stepCaption(step: WorkflowStep): string {
+  const detail = props.detail;
+  if (step.state === "current" && detail.status === "pending" && detail.current_assignee_role_name) {
+    const caption = assigneeCaption(detail.current_assignee_role_name, detail.assignee_mode, detail.current_assignee_user_names);
+    return detail.assignee_mode === "fallback" ? `${caption}（指定人员已失效）` : caption;
+  }
+  const designated = designatedText(step.approver_user_names);
+  return [step.approver_role_name, designated].filter(Boolean).join(" · ");
+}
 
 function stepStatus(state: string): StepStatus {
   if (state === "done") return "success";
@@ -46,7 +60,7 @@ const timelineTone: Record<string, "primary" | "success" | "warning" | "danger" 
         v-for="step in detail.steps"
         :key="step.step_order"
         :title="step.name"
-        :description="step.approver_role_name || ''"
+        :description="stepCaption(step)"
         :status="stepStatus(step.state)"
       />
     </el-steps>

@@ -323,6 +323,22 @@ export function unitLabel(unit?: string | null): string {
   return UNIT_LABELS[unit] ?? unit;
 }
 
+/** 指定人员摘要：「指定 张三、李四」，超过 2 人显示「指定 张三等 3 人」 */
+export function designatedText(names: string[] = []): string {
+  if (names.length === 0) return "";
+  return names.length > 2 ? `指定 ${names[0]}等 ${names.length} 人` : `指定 ${names.join("、")}`;
+}
+
+/** 待办派发说明：角色名，指定人员时追加人员摘要；fallback（指定人员已失效）只显示角色 */
+export function assigneeCaption(
+  roleName: string | null | undefined,
+  mode: WorkflowAssigneeMode | null | undefined,
+  names: string[] = [],
+): string {
+  const role = roleName || "-";
+  return mode === "users" && names.length ? `${role} · ${designatedText(names)}` : role;
+}
+
 export function formatDateTime(value?: string | null): string {
   if (!value) return "-";
   const date = new Date(value);
