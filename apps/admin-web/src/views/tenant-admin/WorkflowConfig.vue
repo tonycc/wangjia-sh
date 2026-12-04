@@ -681,6 +681,7 @@ onMounted(() => {
   font-weight: 600;
 }
 .workflow-node-editor {
+  max-width: 480px;
   margin-top: var(--spacing-section);
   padding: var(--spacing-card);
   border: 1px solid var(--color-border);
@@ -704,12 +705,7 @@ onMounted(() => {
   display: flex;
   gap: 4px;
 }
-.workflow-node-fields {
-  display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(240px, 1.4fr);
-  gap: 16px;
-}
-.workflow-node-fields :deep(.el-form-item) {
+.workflow-node-fields :deep(.el-form-item:last-child) {
   margin-bottom: 0;
 }
 .workflow-node-role :deep(.el-select) {
