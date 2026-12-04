@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { getErrorMessage } from "../../api/client";
 import {
+  assigneeCaption,
   batchWorkflowTaskAction,
   formatDateTime,
   INSTANCE_STATUS_META,
@@ -310,7 +311,10 @@ onMounted(() => {
               {{ INSTANCE_STATUS_META[row.status as keyof typeof INSTANCE_STATUS_META].label }}
             </span>
             <div v-if="row.status === 'pending'" class="cell-sub">
-              节点 {{ row.current_step_order }}/{{ row.total_steps }}：{{ row.current_node_name || "-" }}（{{ row.current_assignee_role_name || "-" }}）
+              节点 {{ row.current_step_order }}/{{ row.total_steps }}：{{ row.current_node_name || "-" }}（{{ assigneeCaption(row.current_assignee_role_name, row.assignee_mode, row.current_assignee_user_names) }}）
+            </div>
+            <div v-if="row.status === 'pending' && row.assignee_mode === 'fallback'" class="cell-sub reject-text">
+              指定人员已失效，已放开给整个角色
             </div>
             <div v-else-if="row.reject_reason" class="cell-sub reject-text">{{ row.reject_reason }}</div>
           </template>

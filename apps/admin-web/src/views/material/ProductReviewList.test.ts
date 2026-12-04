@@ -84,6 +84,24 @@ describe("ProductReviewList", () => {
     expect(wrapper.find('[data-action="view"]').exists()).toBe(true);
   });
 
+  it("shows designated reviewers and the fallback notice on the node column", async () => {
+    api.listWorkflowTasks.mockResolvedValue({
+      items: [
+        row("1", { assignee_mode: "users", current_assignee_user_names: ["张三", "李四"] }),
+        row("2", { assignee_mode: "fallback", current_assignee_user_names: [] }),
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+      tab_counts: { pending: 2, handled: 0, all: 2 },
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("节点 1/2：运营审核（运营 · 指定 张三、李四）");
+    expect(wrapper.text()).toContain("指定人员已失效，已放开给整个角色");
+  });
+
   it("switches tabs and filters by source kind", async () => {
     const wrapper = mountPage();
     await flushPromises();
