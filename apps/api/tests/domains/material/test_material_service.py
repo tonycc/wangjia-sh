@@ -49,6 +49,7 @@ from app.domains.material.schemas import (
     TagUpdate,
 )
 from app.domains.material.service import MaterialService
+from tests.helpers.material import mark_products_listed
 
 TENANT_ID = "test-tenant"
 
@@ -570,7 +571,9 @@ class TestProductCRUD:
         assert result.code[5:] == result.code[5:].upper()
         assert result.category_id == cat_id
         assert result.brand_id == brand_id
-        assert result.status == "active"
+        # 新建产品先存草稿，审核通过后才上架
+        assert result.status == "discontinued"
+        assert result.approval_status == "draft"
         skus = service.list_skus(TENANT_ID, product_id=result.id)
         assert len(skus) == 1
         assert skus[0].code.startswith("sku_")
@@ -749,6 +752,7 @@ class TestSearchMaterials:
             _make_subject(),
         )
         sku_id = _create_sku(service, "SRCH-SKU", "Cement 42.5", product_id=prod_id)
+        mark_products_listed(service.db_session)
         return sku_id, cat_id, brand_id
 
     def test_search_returns_results(self, service: MaterialService):
@@ -798,6 +802,7 @@ class TestSearchMaterials:
         """Create 5 SKUs and test pagination with page_size=2."""
         for i in range(5):
             _create_sku(service, f"PAG-SKU-{i}", f"Paginated SKU {i}")
+        mark_products_listed(service.db_session)
 
         page1 = service.search_materials(TENANT_ID, page=1, page_size=2)
         assert len(page1.items) == 2
@@ -838,6 +843,7 @@ class TestSearchMaterials:
             ),
             _make_subject(),
         )
+        mark_products_listed(service.db_session, product.id)
         result = service.search_materials(TENANT_ID, keyword="Unbranded SKU")
         assert result.total == 1
         assert result.items[0].product.id == product.id
@@ -865,6 +871,7 @@ class TestMaterialDetail:
             spec="50kg",
         )
         sku = service.create_sku(TENANT_ID, sku_data, _make_subject())
+        mark_products_listed(service.db_session, prod.id)
 
         detail = service.get_material_detail(TENANT_ID, sku.id)
         assert detail.sku_id == sku.id
@@ -888,6 +895,7 @@ class TestMaterialDetail:
             _make_subject(),
         )
         sku = service.list_skus(TENANT_ID, product_id=product.id)[0]
+        mark_products_listed(service.db_session, product.id)
         detail = service.get_material_detail(TENANT_ID, sku.id)
         assert detail.brand is None
 

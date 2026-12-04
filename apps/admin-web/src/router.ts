@@ -105,6 +105,11 @@ const router = createRouter({
           meta: { title: "组织架构", permission: "tenant:organization:manage" },
         },
         {
+          path: "settings/workflows",
+          component: () => import("./views/tenant-admin/WorkflowConfig.vue"),
+          meta: { title: "审批流配置", permission: "workflow:config:manage" },
+        },
+        {
           path: "permissions",
           component: () => import("./views/platform/PermissionCatalog.vue"),
           meta: { title: "权限目录", permission: "tenant:permission:read" },
@@ -316,6 +321,11 @@ const router = createRouter({
             permission: ["material:product:manage", "material:write", "material:own:write"],
             module: "material",
           },
+        },
+        {
+          path: "materials/reviews",
+          component: () => import("./views/material/ProductReviewList.vue"),
+          meta: { title: "产品审核", permission: "material:product:review", module: "material" },
         },
         {
           path: "materials/products/:id",

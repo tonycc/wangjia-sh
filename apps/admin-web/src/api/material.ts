@@ -78,6 +78,8 @@ export interface ProductSearchParams {
 }
 
 export interface ProductListParams {
+  approval_status?: ProductApprovalStatus;
+  import_batch_id?: string;
   keyword?: string;
   category_id?: string;
   brand_id?: string;
@@ -290,6 +292,8 @@ export async function listMaterialProducts(
       brand_party_id: params.brand_party_id,
       tag_id: params.tag_id,
       status: params.status,
+      approval_status: params.approval_status,
+      import_batch_id: params.import_batch_id,
     },
   });
   return { products: response.map(normalizeProduct) };
@@ -321,6 +325,8 @@ export async function searchMaterials(
       is_centralized: null,
       remark: null,
       status: item.status,
+      // 选品检索只返回已审核产品
+      approval_status: "approved",
       tags: [],
       image_url: item.primary_image_url ?? null,
       model: item.spec ?? null,
@@ -379,6 +385,8 @@ export async function getMaterialSku(skuId: string): Promise<ProductItem> {
     is_centralized: null,
     remark: null,
     status: response.status,
+    // SKU 详情只返回已审核产品
+    approval_status: "approved",
     tags: [],
     model: response.spec ?? null,
     system_code: response.product.code,
@@ -441,9 +449,10 @@ export function downloadProductImportTemplate(): Promise<Blob> {
 
 export function importMaterialProducts(
   items: ProductImportItemInput[],
+  sourceFilename?: string | null,
 ): Promise<ProductImportResponse> {
   return apiRequest({
-    body: { items },
+    body: { items, source_filename: sourceFilename || null },
     method: "POST",
     path: "/api/v1/supply/materials/products/import",
   });
@@ -484,5 +493,60 @@ export function batchUploadProductImages(
     body: form,
     method: "POST",
     path: "/api/v1/supply/materials/products/batch-images",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 导入批次与提审批次（产品上架审批）
+// ---------------------------------------------------------------------------
+export type ProductApprovalStatus = ProductResponse["approval_status"];
+export type ImportBatchItem = components["schemas"]["ImportBatchResponse"];
+export type ApprovalBatchItem = components["schemas"]["ApprovalBatchResponse"];
+export type ApprovalBatchListResponse = components["schemas"]["ApprovalBatchListResponse"];
+export type SubmitApprovalBatchInput = components["schemas"]["SubmitApprovalBatchRequest"];
+export type ApprovalBatchStatus = ApprovalBatchItem["status"];
+
+export function listImportBatches(
+  params: { has_drafts?: boolean; limit?: number } = {},
+): Promise<ImportBatchItem[]> {
+  return apiRequest({
+    method: "GET",
+    path: "/api/v1/supply/materials/import-batches",
+    query: {
+      has_drafts: params.has_drafts === undefined ? undefined : String(params.has_drafts),
+      limit: params.limit ? String(params.limit) : undefined,
+    },
+  });
+}
+
+export interface ApprovalBatchListParams {
+  status?: ApprovalBatchStatus;
+  source_kind?: ApprovalBatchItem["source_kind"] | "";
+  keyword?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export function listApprovalBatches(
+  params: ApprovalBatchListParams = {},
+): Promise<ApprovalBatchListResponse> {
+  return apiRequest({
+    method: "GET",
+    path: "/api/v1/supply/materials/approval-batches",
+    query: {
+      status: params.status,
+      source_kind: params.source_kind || undefined,
+      keyword: params.keyword || undefined,
+      page: params.page ? String(params.page) : undefined,
+      page_size: params.page_size ? String(params.page_size) : undefined,
+    },
+  });
+}
+
+export function submitApprovalBatch(body: SubmitApprovalBatchInput): Promise<ApprovalBatchItem> {
+  return apiRequest({
+    body,
+    method: "POST",
+    path: "/api/v1/supply/materials/approval-batches/submit",
   });
 }

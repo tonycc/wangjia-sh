@@ -1,5 +1,5 @@
 import ElementPlus from "element-plus";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SupplyLayout from "./SupplyLayout.vue";
@@ -27,10 +27,15 @@ const { identityState } = vi.hoisted(() => ({
       organization_name: "上海分公司" as string | null,
     },
     tenant: { name: "测试租户" },
+    tenantId: null as string | null,
     hasPermission: () => true,
     hasModule: () => true,
   },
 }));
+
+const listWorkflowTasks = vi.hoisted(() => vi.fn());
+vi.mock("../api/workflow", () => ({ listWorkflowTasks }));
+vi.mock("../api/navigation", () => ({ getNavigation: vi.fn(async () => ({ entries: [] })), updateNavigation: vi.fn() }));
 
 vi.mock("../stores/identity", () => ({
   useIdentityStore: () => identityState,
@@ -101,5 +106,24 @@ describe("SupplyLayout", () => {
     expect(business?.text()).not.toContain("客服工单");
     expect(business?.text()).not.toContain("工单列表");
     expect(support?.text()).toContain("工单列表");
+  });
+
+  it("shows workflow entries and the pending review badge", async () => {
+    listWorkflowTasks.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 1,
+      tab_counts: { pending: 5, handled: 0, all: 5 },
+    });
+    identityState.tenantId = "tenant-1";
+    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus, createPinia()] } });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("产品审核");
+    expect(wrapper.text()).toContain("审批流配置");
+    expect(listWorkflowTasks).toHaveBeenCalledWith({ tab: "pending", page: 1, page_size: 1 });
+    expect(wrapper.get('[data-field="nav-badge"]').text()).toBe("5");
+    identityState.tenantId = null;
   });
 });

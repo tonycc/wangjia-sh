@@ -25,7 +25,12 @@ from app.domains.workflow.errors import (
     not_found,
     unavailable,
 )
-from app.domains.workflow.handlers import BizTypeConfig, get_biz_type, get_handler
+from app.domains.workflow.handlers import (
+    BizTypeConfig,
+    get_biz_type,
+    get_handler,
+    optional_hook,
+)
 from app.domains.workflow.models import (
     WorkflowAction,
     WorkflowDefinition,
@@ -824,6 +829,7 @@ class WorkflowQueryService:
         keyword: str | None,
         page: int,
         page_size: int,
+        filters: dict[str, str] | None = None,
     ) -> WorkflowTaskListResponse:
         config = get_biz_type(biz_type)
         access.require_review_module(self.db, tenant_id, config.review_module)
@@ -840,6 +846,17 @@ class WorkflowQueryService:
         ]
         if _clean(keyword):
             base.append(WorkflowInstance.title.ilike(f"%{_clean(keyword)}%"))
+        active_filters = {key: value for key, value in (filters or {}).items() if value}
+        if active_filters:
+            target_filter = optional_hook(biz_type, "target_filter")
+            subquery = (
+                target_filter(self.db, tenant_id, active_filters) if target_filter else None
+            )
+            if subquery is None:
+                raise bad_request(
+                    "WORKFLOW_FILTER_UNSUPPORTED", "该审批业务类型不支持按来源或供应商筛选"
+                )
+            base.append(WorkflowInstance.target_id.in_(subquery))
         pending_clause = exists().where(
             WorkflowTask.instance_id == WorkflowInstance.id,
             WorkflowTask.status == "pending",
@@ -946,6 +963,9 @@ class WorkflowQueryService:
             or WORKFLOW_CONFIG_PERMISSION in subject.permissions
         )
         if not can_view:
+            business_view = optional_hook(instance.biz_type, "can_view")
+            can_view = bool(business_view and business_view(self.db, instance, subject))
+        if not can_view:
             raise forbidden("WORKFLOW_INSTANCE_ACCESS_DENIED", "无权查看该审批单")
         roles = access.membership_roles(self.db, subject.membership_id)
         supplier = access.is_supplier_subject(self.db, tenant_id, subject.identity_user_id, roles)
@@ -991,6 +1011,9 @@ class WorkflowQueryService:
                     needle in str(value).lower() for value in (item.snapshot_json or {}).values()
                 )
             ]
+
+        enrich = optional_hook(instance.biz_type, "enrich_items")
+        live: dict[str, dict] = enrich(self.db, instance, items) if enrich and items else {}
 
         role_names = self._role_names(
             {task.assignee_role_id for task in tasks}
@@ -1043,7 +1066,7 @@ class WorkflowQueryService:
                     handled_by=item.handled_by,
                     handled_by_name=user_names.get(item.handled_by) if item.handled_by else None,
                     handled_at=item.handled_at,
-                    snapshot=item.snapshot_json or {},
+                    snapshot={**(item.snapshot_json or {}), **live.get(item.target_id, {})},
                 )
                 for item in items
             ],

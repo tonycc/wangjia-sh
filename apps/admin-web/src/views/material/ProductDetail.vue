@@ -8,6 +8,12 @@ import { useIdentityStore } from "../../stores/identity";
 import type { SkuItem } from "../../api/material";
 import { useMaterialStore } from "../../stores/material";
 
+const APPROVAL_LABELS: Record<string, string> = {
+  draft: "草稿",
+  pending: "审核中",
+  rejected: "已驳回",
+  approved: "已下架",
+};
 const route = useRoute();
 const store = useMaterialStore();
 const identity = useIdentityStore();
@@ -16,6 +22,15 @@ const canWrite = computed(() => identity.hasAnyPermission(
   "material:write",
   "material:own:write",
 ));
+const ownsCatalog = computed(
+  () => identity.hasPermission("material:own:write") && !identity.hasPermission("material:write"),
+);
+// 审核中产品不可写；供应商不可修改已审核产品（与后端写入守卫一致）
+const canEditImage = computed(() => {
+  const approval = store.currentProduct?.approval_status ?? "approved";
+  if (!canWrite.value || approval === "pending") return false;
+  return !(approval === "approved" && ownsCatalog.value);
+});
 const imageUploading = ref(false);
 const imageError = ref("");
 const product = computed(() => store.currentProduct);
@@ -74,7 +89,7 @@ function formatTime(value?: string | null) {
 
 async function uploadImage(upload: UploadFile) {
   const file = upload.raw;
-  if (!file || !product.value || !canWrite.value || imageUploading.value) return;
+  if (!file || !product.value || !canEditImage.value || imageUploading.value) return;
   imageError.value = "";
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
     imageError.value = "产品主图仅支持 PNG、JPEG 或 WebP，请重新选择图片。";
@@ -138,7 +153,7 @@ onMounted(async () => {
               :type="product.is_expired ? 'danger' : product.status === 'active' ? 'success' : 'info'"
               size="small"
             >
-              {{ product.is_expired ? "已过期" : product.status === "active" ? "启用" : "已停用" }}
+              {{ product.is_expired ? "已过期" : product.status === "active" ? "已上架" : APPROVAL_LABELS[product.approval_status ?? "approved"] }}
             </el-tag>
             <el-tag v-for="tag in product.tags" :key="tag.id" size="small">{{ tag.name }}</el-tag>
           </div>
@@ -152,7 +167,7 @@ onMounted(async () => {
         <div class="panel-toolbar">
           <h2 id="product-image-heading" class="product-image-title">产品主图</h2>
           <el-upload
-            v-if="canWrite"
+            v-if="canEditImage"
             accept="image/png,image/jpeg,image/webp"
             :auto-upload="false"
             :show-file-list="false"
@@ -181,7 +196,7 @@ onMounted(async () => {
             <span>暂无产品图片</span>
           </div>
           <p class="product-image-help">
-            用于产品管理和插件选品展示。<template v-if="canWrite">支持 PNG、JPEG、WebP，单张不超过 10 MB。</template>
+            用于产品管理和插件选品展示。<template v-if="canEditImage">支持 PNG、JPEG、WebP，单张不超过 10 MB。</template>
           </p>
         </div>
       </section>

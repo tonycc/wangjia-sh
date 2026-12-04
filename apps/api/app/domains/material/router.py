@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -14,17 +14,21 @@ from app.domains.identity.dependencies import (
     require_subject,
 )
 from app.domains.identity.org_scope import is_design_supplier_code_in
+from app.domains.material.approval import MaterialApprovalService
 from app.domains.material.catalog_scope import resolve_catalog_owner
 from app.domains.material.errors import (
+    ApprovalSubmitError,
     BrandNotFoundError,
     BrandRequiredError,
     CategoryHierarchyError,
     CategoryNotFoundError,
     CodeExistsError,
+    ImportBatchNotFoundError,
     InvalidValidityError,
     MaterialInUseError,
     PriceRequiredError,
     ProductNotFoundError,
+    ProductStateError,
     SkuNotFoundError,
     TagGroupNotFoundError,
     TagNotFoundError,
@@ -44,6 +48,9 @@ from app.domains.material.product_import import (
     unpack_images_zip,
 )
 from app.domains.material.schemas import (
+    ApprovalBatchListResponse,
+    ApprovalBatchResponse,
+    ApprovalBatchSourceKind,
     BrandCreate,
     BrandResponse,
     BrandUpdate,
@@ -51,8 +58,10 @@ from app.domains.material.schemas import (
     CategoryResponse,
     CategoryTreeResponse,
     CategoryUpdate,
+    ImportBatchResponse,
     MaterialDetailResponse,
     MaterialSearchResponse,
+    ProductApprovalStatus,
     ProductBatchCategoryResponse,
     ProductBatchCategoryUpdate,
     ProductBatchImagesResponse,
@@ -65,6 +74,7 @@ from app.domains.material.schemas import (
     SkuCreate,
     SkuResponse,
     SkuUpdate,
+    SubmitApprovalBatchRequest,
     TagCreate,
     TagGroupCreate,
     TagGroupResponse,
@@ -73,6 +83,7 @@ from app.domains.material.schemas import (
     TagUpdate,
 )
 from app.domains.material.service import MaterialService
+from app.domains.workflow.errors import WorkflowError
 
 router = APIRouter(
     tags=["material"],
@@ -129,6 +140,13 @@ def get_material_service(
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> MaterialService:
     return MaterialService(db_session=db_session)
+
+
+def _state_http_error(error: ProductStateError) -> HTTPException:
+    return HTTPException(
+        status_code=error.status_code,
+        detail={"code": error.code, "message": str(error)},
+    )
 
 
 def get_scoped_material_service(
@@ -690,6 +708,8 @@ def list_products(
     keyword: str | None = None,
     tag_id: str | None = None,
     brand_party_id: str | None = None,
+    approval_status: ProductApprovalStatus | None = None,
+    import_batch_id: str | None = None,
 ) -> list[ProductResponse]:
     return service.list_products(
         tenant_id=subject.tenant_id,
@@ -699,6 +719,8 @@ def list_products(
         keyword=keyword,
         tag_id=tag_id,
         brand_party_id=brand_party_id,
+        approval_status=approval_status,
+        import_batch_id=import_batch_id,
     )
 
 
@@ -870,9 +892,93 @@ def import_products(
     service: Annotated[MaterialService, Depends(get_scoped_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ProductImportResponse:
-    result = service.import_products(subject.tenant_id, data.items, subject)
+    result = service.import_products(
+        subject.tenant_id, data.items, subject, source_filename=data.source_filename
+    )
     db.commit()
     return result
+
+
+# ---------------------------------------------------------------------------
+# 导入来源批次与提审批次（须注册在 /api/v1/supply/materials/{sku_id} 之前）
+# ---------------------------------------------------------------------------
+def get_approval_service(
+    service: Annotated[MaterialService, Depends(get_scoped_material_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> MaterialApprovalService:
+    return MaterialApprovalService(db_session, service.owner_party_id)
+
+
+@router.get(
+    "/api/v1/supply/materials/import-batches",
+    response_model=list[ImportBatchResponse],
+)
+def list_import_batches(
+    subject: Annotated[CurrentSubject, Depends(_PRODUCT_WRITE)],
+    service: Annotated[MaterialApprovalService, Depends(get_approval_service)],
+    has_drafts: bool | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[ImportBatchResponse]:
+    return service.list_import_batches(subject.tenant_id, has_drafts=has_drafts, limit=limit)
+
+
+@router.get(
+    "/api/v1/supply/materials/approval-batches",
+    response_model=ApprovalBatchListResponse,
+)
+def list_approval_batches(
+    subject: Annotated[CurrentSubject, Depends(_PRODUCT_WRITE)],
+    service: Annotated[MaterialApprovalService, Depends(get_approval_service)],
+    status_filter: Annotated[
+        Literal["pending", "rejected", "approved", "partially_approved", "withdrawn"] | None,
+        Query(alias="status"),
+    ] = None,
+    source_kind: ApprovalBatchSourceKind | None = None,
+    keyword: str | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+) -> ApprovalBatchListResponse:
+    return service.list_approval_batches(
+        subject.tenant_id,
+        subject,
+        status=status_filter,
+        source_kind=source_kind,
+        keyword=keyword,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.post(
+    "/api/v1/supply/materials/approval-batches/submit",
+    response_model=ApprovalBatchResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def submit_approval_batch(
+    data: SubmitApprovalBatchRequest,
+    subject: Annotated[CurrentSubject, Depends(_PRODUCT_WRITE)],
+    service: Annotated[MaterialApprovalService, Depends(get_approval_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> ApprovalBatchResponse:
+    try:
+        result = service.submit(subject.tenant_id, data, subject)
+        db.commit()
+        return result
+    except ImportBatchNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "IMPORT_BATCH_NOT_FOUND", "message": str(error)},
+        ) from error
+    except ApprovalSubmitError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail={"code": error.code, "message": str(error), "products": error.products},
+        ) from error
+    except WorkflowError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail={"code": error.code, "message": str(error)},
+        ) from error
 
 
 @router.post(
@@ -985,7 +1091,7 @@ def upload_product_image(
 ) -> ProductResponse:
     try:
         # 权限和产品归属校验先于读取图片、创建存储客户端或写入对象。
-        service._get_product_or_raise(product_id, subject.tenant_id)
+        service.get_writable_product(product_id, subject.tenant_id)
         content = bytearray()
         remaining = MAX_PRODUCT_IMAGE_BYTES + 1
         while remaining > 0:
@@ -1009,6 +1115,8 @@ def upload_product_image(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
         ) from error
+    except ProductStateError as error:
+        raise _state_http_error(error) from error
     except ProductImageValidationError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -1047,6 +1155,8 @@ def update_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
         ) from error
+    except ProductStateError as error:
+        raise _state_http_error(error) from error
     except (CategoryNotFoundError, BrandNotFoundError) as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1111,6 +1221,8 @@ def delete_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
         ) from error
+    except ProductStateError as error:
+        raise _state_http_error(error) from error
     except MaterialInUseError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1170,6 +1282,8 @@ def create_sku(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PRODUCT_NOT_FOUND", "message": str(error)},
         ) from error
+    except ProductStateError as error:
+        raise _state_http_error(error) from error
 
 
 @router.get(
@@ -1216,6 +1330,8 @@ def update_sku(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "SKU_NOT_FOUND", "message": str(error)},
         ) from error
+    except ProductStateError as error:
+        raise _state_http_error(error) from error
 
 
 @router.delete(
@@ -1239,6 +1355,8 @@ def delete_sku(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "SKU_NOT_FOUND", "message": str(error)},
         ) from error
+    except ProductStateError as error:
+        raise _state_http_error(error) from error
 
 
 # ---------------------------------------------------------------------------

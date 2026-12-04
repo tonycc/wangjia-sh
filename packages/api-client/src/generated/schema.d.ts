@@ -1218,6 +1218,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supply/materials/import-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Import Batches */
+        get: operations["list_import_batches_api_v1_supply_materials_import_batches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/materials/approval-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Approval Batches */
+        get: operations["list_approval_batches_api_v1_supply_materials_approval_batches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/materials/approval-batches/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Approval Batch */
+        post: operations["submit_approval_batch_api_v1_supply_materials_approval_batches_submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/materials/products/batch-category": {
         parameters: {
             query?: never;
@@ -3572,6 +3623,108 @@ export interface components {
             /** Consult Lead Enabled */
             consult_lead_enabled: boolean;
         };
+        /** ApprovalBatchItemCounts */
+        ApprovalBatchItemCounts: {
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /**
+             * Approved
+             * @default 0
+             */
+            approved: number;
+            /**
+             * Rejected
+             * @default 0
+             */
+            rejected: number;
+            /**
+             * Withdrawn
+             * @default 0
+             */
+            withdrawn: number;
+        };
+        /** ApprovalBatchListResponse */
+        ApprovalBatchListResponse: {
+            /** Items */
+            items: components["schemas"]["ApprovalBatchResponse"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** ApprovalBatchResponse */
+        ApprovalBatchResponse: {
+            /** Id */
+            id: string;
+            /** Batch No */
+            batch_no: string;
+            /** Title */
+            title: string;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "import" | "manual" | "resubmit";
+            /** Import Batch Id */
+            import_batch_id?: string | null;
+            /** Import Batch No */
+            import_batch_no?: string | null;
+            /** Source Party Id */
+            source_party_id?: string | null;
+            /** Source Party Name */
+            source_party_name?: string | null;
+            /** Workflow Instance Id */
+            workflow_instance_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "partially_approved" | "rejected" | "withdrawn";
+            /** Current Node Name */
+            current_node_name?: string | null;
+            /**
+             * Current Step Order
+             * @default 0
+             */
+            current_step_order: number;
+            /**
+             * Total Steps
+             * @default 0
+             */
+            total_steps: number;
+            counts?: components["schemas"]["ApprovalBatchItemCounts"];
+            /**
+             * Open Rejected Count
+             * @description 仍停留在本批次驳回态（未重提、未删除）的产品数
+             * @default 0
+             */
+            open_rejected_count: number;
+            /** Latest Reject Reason */
+            latest_reject_reason?: string | null;
+            /** Applicant Id */
+            applicant_id?: string | null;
+            /** Applicant Name */
+            applicant_name?: string | null;
+            /**
+             * Can Withdraw
+             * @default false
+             */
+            can_withdraw: boolean;
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+        };
         /** ApproveTaskRequest */
         ApproveTaskRequest: {
             /** Comment */
@@ -5146,6 +5299,30 @@ export interface components {
             /** Users */
             users: components["schemas"]["IdentityUserInfo"][];
         };
+        /** ImportBatchResponse */
+        ImportBatchResponse: {
+            /** Id */
+            id: string;
+            /** Batch No */
+            batch_no: string;
+            /** Source Filename */
+            source_filename: string;
+            /** Source Party Id */
+            source_party_id?: string | null;
+            /** Source Party Name */
+            source_party_name?: string | null;
+            /** Imported Count */
+            imported_count: number;
+            /**
+             * Draft Count
+             * @description 该导入批次中仍为草稿、可整批提审的产品数
+             */
+            draft_count: number;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Created At */
+            created_at?: string | null;
+        };
         /** InitialSkuCreate */
         InitialSkuCreate: {
             /** Name */
@@ -5864,6 +6041,8 @@ export interface components {
             status: "updated" | "failed";
             /** Error */
             error?: string | null;
+            /** Error Code */
+            error_code?: string | null;
         };
         /**
          * ProductBatchCategoryUpdate
@@ -5892,6 +6071,8 @@ export interface components {
             status: "updated" | "failed";
             /** Error */
             error?: string | null;
+            /** Error Code */
+            error_code?: string | null;
         };
         /** ProductBatchImagesResponse */
         ProductBatchImagesResponse: {
@@ -6040,6 +6221,11 @@ export interface components {
         ProductImportRequest: {
             /** Items */
             items: components["schemas"]["ProductImportItem"][];
+            /**
+             * Source Filename
+             * @description 上传的模板原始文件名，记入导入来源批次
+             */
+            source_filename?: string | null;
         };
         /** ProductImportResponse */
         ProductImportResponse: {
@@ -6051,6 +6237,10 @@ export interface components {
             failed: number;
             /** Results */
             results?: components["schemas"]["ProductImportRowResult"][];
+            /** Import Batch Id */
+            import_batch_id?: string | null;
+            /** Import Batch No */
+            import_batch_no?: string | null;
         };
         /**
          * ProductImportRow
@@ -6164,6 +6354,19 @@ export interface components {
              * @default false
              */
             is_expired: boolean;
+            /**
+             * Approval Status
+             * @description 审核状态：draft 草稿 / pending 待审核 / approved 已审核 / rejected 已驳回
+             * @default approved
+             * @enum {string}
+             */
+            approval_status: "draft" | "pending" | "approved" | "rejected";
+            /** Import Batch Id */
+            import_batch_id?: string | null;
+            /** Latest Approval Batch Id */
+            latest_approval_batch_id?: string | null;
+            /** Latest Reject Reason */
+            latest_reject_reason?: string | null;
             /** Created At */
             created_at?: string | null;
             /** Updated At */
@@ -7721,6 +7924,15 @@ export interface components {
             code: string;
             /** Name */
             name: string;
+        };
+        /** SubmitApprovalBatchRequest */
+        SubmitApprovalBatchRequest: {
+            /** Import Batch Id */
+            import_batch_id?: string | null;
+            /** Product Ids */
+            product_ids?: string[];
+            /** Title */
+            title?: string | null;
         };
         /** SupplierAnalysisResponse */
         SupplierAnalysisResponse: {
@@ -11602,6 +11814,8 @@ export interface operations {
                 keyword?: string | null;
                 tag_id?: string | null;
                 brand_party_id?: string | null;
+                approval_status?: ("draft" | "pending" | "approved" | "rejected") | null;
+                import_batch_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
@@ -11752,6 +11966,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_import_batches_api_v1_supply_materials_import_batches_get: {
+        parameters: {
+            query?: {
+                has_drafts?: boolean | null;
+                limit?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_approval_batches_api_v1_supply_materials_approval_batches_get: {
+        parameters: {
+            query?: {
+                status?: ("pending" | "rejected" | "approved" | "partially_approved" | "withdrawn") | null;
+                source_kind?: ("import" | "manual" | "resubmit") | null;
+                keyword?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalBatchListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_approval_batch_api_v1_supply_materials_approval_batches_submit_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitApprovalBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalBatchResponse"];
                 };
             };
             /** @description Validation Error */
@@ -16760,6 +17080,8 @@ export interface operations {
                 biz_type?: string;
                 tab?: "pending" | "handled" | "all";
                 keyword?: string | null;
+                source_kind?: string | null;
+                source_party_id?: string | null;
                 page?: number;
                 page_size?: number;
             };

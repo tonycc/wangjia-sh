@@ -22,6 +22,7 @@ from app.db.session import get_db_session
 from app.domains.identity.base import _AuditedBase
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.main import app
+from tests.helpers.material import mark_products_listed
 
 TENANT_ID = "test-tenant"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -115,8 +116,17 @@ def client() -> TestClient:
     app.dependency_overrides[get_db_session] = override_db
     app.dependency_overrides[require_subject] = _make_subject
 
-    yield TestClient(app)
+    test_client = TestClient(app)
+    test_client.session_factory = SessionLocal
+    yield test_client
     app.dependency_overrides.clear()
+
+
+def _list_all_drafts(client: TestClient) -> None:
+    """导入产品默认是草稿；只关心下游检索的用例直接置为已上架。"""
+    with client.session_factory() as session:
+        mark_products_listed(session)
+        session.commit()
 
 
 def _sample_rows() -> list[list[str]]:
@@ -373,6 +383,7 @@ class TestImportConfirm:
             "/api/v1/supply/materials/products/import",
             json={"items": [{"row_no": 1, "name": "石材", "unit": "m2"}]},
         )
+        _list_all_drafts(client)
         response = client.get("/api/v1/supply/materials")
         assert response.status_code == 200
         data = response.json()
@@ -388,6 +399,7 @@ class TestImportConfirm:
             json={"items": [{"row_no": 1, "name": "石材", "unit": "m2"}]},
         )
         product_id = resp.json()["results"][0]["product_id"]
+        _list_all_drafts(client)
         skus = client.get(
             "/api/v1/supply/materials/skus",
             params={"product_id": product_id},

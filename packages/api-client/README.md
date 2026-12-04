@@ -7,6 +7,16 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.49.0 本地候选合同（产品上架审批：草稿、导入批次与按批次提审，未发布）
+
+- **状态语义变更**：`POST /api/v1/supply/materials/products` 与 `POST /api/v1/supply/materials/products/import` 新建的产品不再直接上架，统一返回 `approval_status = "draft"`、`status = "discontinued"`，需按批次提交审核、审批通过后才变为 `approved` + `active`。依赖「创建即可检索」的调用方需改为提审流程。
+- `ProductResponse` 新增 `approval_status`（`draft`/`pending`/`approved`/`rejected`）、`import_batch_id`、`latest_approval_batch_id`、`latest_reject_reason`；`GET /api/v1/supply/materials/products` 新增查询参数 `approval_status`、`import_batch_id`。
+- `ProductImportRequest` 新增可选 `source_filename`；`ProductImportResponse` 新增 `import_batch_id`、`import_batch_no`（0 行成功时为 `null`）。批量设类目、批量传图结果行新增可选 `error_code`。
+- 新增 `GET /api/v1/supply/materials/import-batches`、`GET /api/v1/supply/materials/approval-batches`、`POST /api/v1/supply/materials/approval-batches/submit`。
+- `GET /api/v1/workflows/tasks` 新增查询参数 `source_kind`、`source_party_id`。
+- 产品写入口新增 `409 PRODUCT_UNDER_REVIEW`、`409 PRODUCT_APPROVED_SUPPLIER_READONLY`、`409 PRODUCT_NOT_APPROVED`、`409 PRODUCT_EXPIRED_CANNOT_LIST`；选品、SU 检索与 SKU 详情只返回已审核产品。
+- 小程序当前消费的用户端接口未变。本版本尚未发布。
+
 ## 0.48.0 本地候选合同（工作流审批引擎接口，未发布）
 
 - 新增审批流配置接口（需 `workflow:config:manage`）：`GET/PUT /api/v1/workflows/definitions/{biz_type}`，返回节点、可选审核角色（含有效成员数、是否具备审核权限、是否供应商角色）与在途数量；`GET /api/v1/workflows/instances/in-flight` 在途审批单监控；`POST /api/v1/workflows/tasks/{task_id}/reassign` 管理员转交。

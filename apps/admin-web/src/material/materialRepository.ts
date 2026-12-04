@@ -18,6 +18,9 @@ import {
   listMaterialBrands,
   listMaterialCategories,
   listMaterialProducts,
+  listApprovalBatches,
+  listImportBatches,
+  submitApprovalBatch,
   listMaterialSkus,
   listMaterialTagGroups,
   previewProductImport,
@@ -60,4 +63,7 @@ export const materialRepository = {
   importProducts: importMaterialProducts,
   batchUpdateCategory: batchUpdateProductCategory,
   batchUploadProductImages,
+  listImportBatches,
+  listApprovalBatches,
+  submitApprovalBatch,
 };
