@@ -501,7 +501,7 @@ flowchart TD
 | `POST /api/v1/workflows/tasks/{task_id}/reassign` | 入参扩展 | `assignee_role_id`、`assignee_user_ids?: []`、`comment`；角色与人员均不变时返回 `400 REASSIGN_NO_CHANGE`（替换原 `REASSIGN_SAME_ROLE`，同角色换人允许转交） |
 | `GET /tasks`、`GET /instances/{id}`、`GET /instances/in-flight` | 响应扩展 | 当前任务增加 `assignee_mode`、`current_assignee_user_names[]`；`steps[]` 增加指定人员；在途列表增加 `definition_scope_name`（默认流程为空） |
 
-**指定人员校验**（保存流程与转交共用）：每个节点最多 20 人、不得重复；每人必须是本租户启用成员、当前持有该节点角色、未绑定供应商账号，否则返回 `400 WORKFLOW_APPROVER_INVALID` 并在 `detail.users` 列出不合规人员及原因。
+**指定人员校验**（保存流程与转交共用）：每个节点最多 20 人，重复的人员自动去重；每人必须是本租户启用成员、当前持有该节点角色、未绑定供应商账号，否则返回 `400 WORKFLOW_APPROVER_INVALID` 并在 `detail.users` 列出不合规人员及原因。
 
 **破坏性变更与兼容策略**：
 

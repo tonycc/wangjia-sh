@@ -154,6 +154,7 @@ class MaterialProductBatchHandler:
                 select(BrandParty.id).where(
                     BrandParty.id == scope_id,
                     BrandParty.tenant_id == tenant_id,
+                    BrandParty.supplier_category == "product",
                     BrandParty.status == "active",
                     BrandParty.deleted_at.is_(None),
                 )
