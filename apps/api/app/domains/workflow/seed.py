@@ -41,6 +41,7 @@ def _ensure_definition(db: Session, tenant_id: str, config: BizTypeConfig) -> bo
         select(WorkflowDefinition.id).where(
             WorkflowDefinition.tenant_id == tenant_id,
             WorkflowDefinition.biz_type == config.biz_type,
+            WorkflowDefinition.scope_id.is_(None),
             WorkflowDefinition.deleted_at.is_(None),
         )
     )

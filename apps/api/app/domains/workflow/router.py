@@ -18,15 +18,19 @@ from app.domains.workflow.schemas import (
     ApproveTaskRequest,
     BatchTaskActionRequest,
     BatchTaskActionResponse,
+    CreateWorkflowDefinitionRequest,
     ItemStatus,
     ReassignTaskRequest,
     RejectTaskRequest,
+    ScopeType,
     TaskTab,
     UpdateWorkflowDefinitionRequest,
     WithdrawInstanceRequest,
+    WorkflowDefinitionListResponse,
     WorkflowDefinitionResponse,
     WorkflowInFlightListResponse,
     WorkflowInstanceDetail,
+    WorkflowScopeOptionListResponse,
     WorkflowTaskListResponse,
 )
 from app.domains.workflow.service import (
@@ -60,32 +64,68 @@ def _run[T](fn: Callable[[], T]) -> T:
     except WorkflowError as error:
         raise HTTPException(
             status_code=error.status_code,
-            detail={"code": error.code, "message": str(error)},
+            detail={**error.detail, "code": error.code, "message": str(error)},
         ) from error
 
 
 # ---------------------------------------------------------------------------
 # 流程定义（企业管理员）
 # ---------------------------------------------------------------------------
-@router.get("/definitions/{biz_type}", response_model=WorkflowDefinitionResponse)
-def get_definition(
-    biz_type: str, subject: ConfigManager, db: DbSession
+# 固定路径须声明在 /definitions/{definition_id} 之前
+@router.get("/definitions", response_model=WorkflowDefinitionListResponse)
+def list_definitions(
+    subject: ConfigManager, db: DbSession, biz_type: str = MATERIAL_PRODUCT_LISTING
+) -> WorkflowDefinitionListResponse:
+    service = WorkflowDefinitionService(db)
+    return _run(lambda: service.list_definitions(subject.tenant_id or "", biz_type))
+
+
+@router.get("/definitions/scope-options", response_model=WorkflowScopeOptionListResponse)
+def list_scope_options(
+    subject: ConfigManager,
+    db: DbSession,
+    biz_type: str = MATERIAL_PRODUCT_LISTING,
+    scope_type: ScopeType = "brand_party",
+) -> WorkflowScopeOptionListResponse:
+    service = WorkflowDefinitionService(db)
+    return _run(lambda: service.scope_options(subject.tenant_id or "", biz_type, scope_type))
+
+
+@router.post("/definitions", response_model=WorkflowDefinitionResponse, status_code=201)
+def create_definition(
+    payload: CreateWorkflowDefinitionRequest, subject: ConfigManager, db: DbSession
 ) -> WorkflowDefinitionResponse:
     service = WorkflowDefinitionService(db)
-    return _run(lambda: service.get_definition(subject.tenant_id or "", biz_type))
+    return _run(lambda: service.create_definition(subject.tenant_id or "", payload, subject))
 
 
-@router.put("/definitions/{biz_type}", response_model=WorkflowDefinitionResponse)
+@router.get("/definitions/{definition_id}", response_model=WorkflowDefinitionResponse)
+def get_definition(
+    definition_id: str, subject: ConfigManager, db: DbSession
+) -> WorkflowDefinitionResponse:
+    service = WorkflowDefinitionService(db)
+    return _run(lambda: service.get_definition(subject.tenant_id or "", definition_id))
+
+
+@router.put("/definitions/{definition_id}", response_model=WorkflowDefinitionResponse)
 def update_definition(
-    biz_type: str,
+    definition_id: str,
     payload: UpdateWorkflowDefinitionRequest,
     subject: ConfigManager,
     db: DbSession,
 ) -> WorkflowDefinitionResponse:
     service = WorkflowDefinitionService(db)
     return _run(
-        lambda: service.update_definition(subject.tenant_id or "", biz_type, payload, subject)
+        lambda: service.update_definition(subject.tenant_id or "", definition_id, payload, subject)
     )
+
+
+@router.delete("/definitions/{definition_id}", response_model=WorkflowDefinitionListResponse)
+def delete_definition(
+    definition_id: str, subject: ConfigManager, db: DbSession
+) -> WorkflowDefinitionListResponse:
+    service = WorkflowDefinitionService(db)
+    return _run(lambda: service.delete_definition(subject.tenant_id or "", definition_id, subject))
 
 
 # ---------------------------------------------------------------------------
@@ -128,6 +168,7 @@ def reassign_task(
             task_id,
             subject,
             assignee_role_id=payload.assignee_role_id,
+            assignee_user_ids=payload.assignee_user_ids,
             comment=payload.comment,
         )
         return WorkflowQueryService(db).get_instance(tenant_id, instance.id, subject)

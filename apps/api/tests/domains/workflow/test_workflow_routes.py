@@ -62,20 +62,32 @@ def _submit(api, targets):
 
 def test_definition_routes_require_config_permission(api):
     api.act_as("admin")
-    response = api.get(f"/api/v1/workflows/definitions/{BIZ}")
+    listing = api.get("/api/v1/workflows/definitions", params={"biz_type": BIZ})
+    assert listing.status_code == 200, listing.text
+    assert listing.json()["master_enabled"] is True
+    default_id = listing.json()["items"][0]["id"]
+    assert listing.json()["items"][0]["scope"] is None
+
+    response = api.get(f"/api/v1/workflows/definitions/{default_id}")
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["version"] == 1 and body["enabled"] is True
+    assert body["version"] == 1 and body["enabled"] is True and body["master_enabled"] is True
 
-    response = api.put(f"/api/v1/workflows/definitions/{BIZ}", json={"enabled": True, "nodes": []})
+    response = api.put(
+        f"/api/v1/workflows/definitions/{default_id}", json={"enabled": True, "nodes": []}
+    )
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "WORKFLOW_NODES_REQUIRED"
 
-    response = api.get("/api/v1/workflows/definitions/unknown_type")
+    response = api.get("/api/v1/workflows/definitions", params={"biz_type": "unknown_type"})
     assert response.json()["detail"]["code"] == "WORKFLOW_BIZ_TYPE_UNKNOWN"
+    response = api.get("/api/v1/workflows/definitions/not-exists")
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "WORKFLOW_DEFINITION_NOT_FOUND"
 
     api.act_as("ops")
-    assert api.get(f"/api/v1/workflows/definitions/{BIZ}").status_code == 403
+    assert api.get("/api/v1/workflows/definitions").status_code == 403
+    assert api.get(f"/api/v1/workflows/definitions/{default_id}").status_code == 403
     assert api.get("/api/v1/workflows/instances/in-flight").status_code == 403
 
 

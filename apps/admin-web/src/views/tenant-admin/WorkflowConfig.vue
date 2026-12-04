@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, Delete, Plus, Search } from "@element-plus/icons
 import { getErrorMessage } from "../../api/client";
 import {
   formatDateTime,
-  getWorkflowDefinition,
+  getDefaultWorkflowDefinition,
   listInFlightInstances,
   readBatchSummary,
   reassignWorkflowTask,
@@ -22,6 +22,9 @@ interface EditableNode {
   key: number;
   name: string;
   approver_role_id: string;
+  // 已配置的指定审批人；仅在审核角色未改动时随保存原样提交
+  approver_user_ids: string[];
+  approver_user_role_id: string;
 }
 
 const errorMsg = ref("");
@@ -80,6 +83,8 @@ function applyDefinition(value: WorkflowDefinition) {
     key: ++nodeKeySeed,
     name: node.name,
     approver_role_id: node.approver_role_id,
+    approver_user_ids: (node.approver_users ?? []).map((user) => user.id),
+    approver_user_role_id: node.approver_role_id,
   }));
   // 保存或撤销后尽量停留在原位置的节点上
   const keepIndex = Math.min(Math.max(previousIndex, 0), nodes.value.length - 1);
@@ -90,7 +95,7 @@ async function loadDefinition() {
   loading.value = true;
   errorMsg.value = "";
   try {
-    applyDefinition(await getWorkflowDefinition());
+    applyDefinition(await getDefaultWorkflowDefinition());
   } catch (error) {
     errorMsg.value = getErrorMessage(error, "审批流配置加载失败");
   } finally {
@@ -145,7 +150,13 @@ function selectNode(key: number) {
 
 function addNode() {
   if (nodes.value.length >= MAX_NODES) return;
-  const node = { key: ++nodeKeySeed, name: `第${nodes.value.length + 1}级审核`, approver_role_id: "" };
+  const node = {
+    key: ++nodeKeySeed,
+    name: `第${nodes.value.length + 1}级审核`,
+    approver_role_id: "",
+    approver_user_ids: [],
+    approver_user_role_id: "",
+  };
   nodes.value.push(node);
   selectedKey.value = node.key;
 }
@@ -182,6 +193,8 @@ async function saveDefinition() {
     errorMsg.value = validationError.value;
     return;
   }
+  const definitionId = definition.value?.id;
+  if (!definitionId) return;
   const inFlight = definition.value?.in_flight_count ?? 0;
   const message = !enabled.value
     ? "关闭后新提交的产品批次将自动免审直接上架，确认保存？"
@@ -198,9 +211,13 @@ async function saveDefinition() {
   saving.value = true;
   errorMsg.value = "";
   try {
-    applyDefinition(await updateWorkflowDefinition({
+    applyDefinition(await updateWorkflowDefinition(definitionId, {
       enabled: enabled.value,
-      nodes: nodes.value.map((node) => ({ name: node.name.trim(), approver_role_id: node.approver_role_id })),
+      nodes: nodes.value.map((node) => ({
+        name: node.name.trim(),
+        approver_role_id: node.approver_role_id,
+        approver_user_ids: node.approver_role_id === node.approver_user_role_id ? node.approver_user_ids : [],
+      })),
     }));
     ElMessage.success("审批流已保存");
   } catch (error) {

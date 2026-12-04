@@ -3175,7 +3175,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/workflows/definitions/{biz_type}": {
+    "/api/v1/workflows/definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Definitions */
+        get: operations["list_definitions_api_v1_workflows_definitions_get"];
+        put?: never;
+        /** Create Definition */
+        post: operations["create_definition_api_v1_workflows_definitions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/definitions/scope-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Scope Options */
+        get: operations["list_scope_options_api_v1_workflows_definitions_scope_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/definitions/{definition_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3183,11 +3218,12 @@ export interface paths {
             cookie?: never;
         };
         /** Get Definition */
-        get: operations["get_definition_api_v1_workflows_definitions__biz_type__get"];
+        get: operations["get_definition_api_v1_workflows_definitions__definition_id__get"];
         /** Update Definition */
-        put: operations["update_definition_api_v1_workflows_definitions__biz_type__put"];
+        put: operations["update_definition_api_v1_workflows_definitions__definition_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Definition */
+        delete: operations["delete_definition_api_v1_workflows_definitions__definition_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4433,6 +4469,20 @@ export interface components {
             headquarters: boolean;
             /** Organization Id */
             organization_id?: string | null;
+        };
+        /** CreateWorkflowDefinitionRequest */
+        CreateWorkflowDefinitionRequest: {
+            /** Biz Type */
+            biz_type: string;
+            /**
+             * Scope Type
+             * @constant
+             */
+            scope_type: "brand_party";
+            /** Scope Id */
+            scope_id: string;
+            /** Nodes */
+            nodes: components["schemas"]["WorkflowNodeInput"][];
         };
         /** CurrentUser */
         CurrentUser: {
@@ -6994,6 +7044,8 @@ export interface components {
         ReassignTaskRequest: {
             /** Assignee Role Id */
             assignee_role_id: string;
+            /** Assignee User Ids */
+            assignee_user_ids?: string[];
             /** Comment */
             comment: string;
         };
@@ -8439,7 +8491,7 @@ export interface components {
         /** UpdateWorkflowDefinitionRequest */
         UpdateWorkflowDefinitionRequest: {
             /** Enabled */
-            enabled: boolean;
+            enabled?: boolean | null;
             /** Nodes */
             nodes?: components["schemas"]["WorkflowNodeInput"][];
         };
@@ -8541,8 +8593,39 @@ export interface components {
             actor_role?: string | null;
             /** Comment */
             comment?: string | null;
+            /** Detail */
+            detail?: {
+                [key: string]: unknown;
+            } | null;
             /** Created At */
             created_at?: string | null;
+        };
+        /** WorkflowDefinitionListItem */
+        WorkflowDefinitionListItem: {
+            /** Id */
+            id: string;
+            scope?: components["schemas"]["WorkflowScope"] | null;
+            /** Version */
+            version: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Node Count */
+            node_count: number;
+            /** In Flight Count */
+            in_flight_count: number;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Issues */
+            issues?: string[];
+        };
+        /** WorkflowDefinitionListResponse */
+        WorkflowDefinitionListResponse: {
+            /** Biz Type */
+            biz_type: string;
+            /** Master Enabled */
+            master_enabled: boolean;
+            /** Items */
+            items: components["schemas"]["WorkflowDefinitionListItem"][];
         };
         /** WorkflowDefinitionResponse */
         WorkflowDefinitionResponse: {
@@ -8558,6 +8641,9 @@ export interface components {
             version: number;
             /** Enabled */
             enabled: boolean;
+            /** Master Enabled */
+            master_enabled: boolean;
+            scope?: components["schemas"]["WorkflowScope"] | null;
             /** Nodes */
             nodes: components["schemas"]["WorkflowNodeResponse"][];
             /** Available Roles */
@@ -8607,6 +8693,12 @@ export interface components {
             current_assignee_role_id?: string | null;
             /** Current Assignee Role Name */
             current_assignee_role_name?: string | null;
+            /** Assignee Mode */
+            assignee_mode?: ("role" | "users" | "fallback") | null;
+            /** Current Assignee User Names */
+            current_assignee_user_names?: string[];
+            /** Definition Scope Name */
+            definition_scope_name?: string | null;
             /** Applicant Id */
             applicant_id: string;
             /** Applicant Name */
@@ -8675,6 +8767,12 @@ export interface components {
             current_assignee_role_id?: string | null;
             /** Current Assignee Role Name */
             current_assignee_role_name?: string | null;
+            /** Assignee Mode */
+            assignee_mode?: ("role" | "users" | "fallback") | null;
+            /** Current Assignee User Names */
+            current_assignee_user_names?: string[];
+            /** Definition Scope Name */
+            definition_scope_name?: string | null;
             /** Applicant Id */
             applicant_id: string;
             /** Applicant Name */
@@ -8760,12 +8858,23 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** WorkflowNodeApprover */
+        WorkflowNodeApprover: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Valid */
+            valid: boolean;
+        };
         /** WorkflowNodeInput */
         WorkflowNodeInput: {
             /** Name */
             name: string;
             /** Approver Role Id */
             approver_role_id: string;
+            /** Approver User Ids */
+            approver_user_ids?: string[];
         };
         /** WorkflowNodeResponse */
         WorkflowNodeResponse: {
@@ -8777,6 +8886,8 @@ export interface components {
             approver_role_id: string;
             /** Approver Role Name */
             approver_role_name?: string | null;
+            /** Approver Users */
+            approver_users?: components["schemas"]["WorkflowNodeApprover"][];
         };
         /** WorkflowRoleOption */
         WorkflowRoleOption: {
@@ -8796,6 +8907,49 @@ export interface components {
             is_supplier_role: boolean;
             /** Eligible */
             eligible: boolean;
+            /** Members */
+            members?: components["schemas"]["WorkflowUserOption"][];
+        };
+        /** WorkflowScope */
+        WorkflowScope: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "brand_party";
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "inactive";
+        };
+        /** WorkflowScopeOption */
+        WorkflowScopeOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "inactive";
+            /** Has Definition */
+            has_definition: boolean;
+        };
+        /** WorkflowScopeOptionListResponse */
+        WorkflowScopeOptionListResponse: {
+            /**
+             * Scope Type
+             * @constant
+             */
+            scope_type: "brand_party";
+            /** Items */
+            items: components["schemas"]["WorkflowScopeOption"][];
         };
         /** WorkflowStepProgress */
         WorkflowStepProgress: {
@@ -8807,6 +8961,8 @@ export interface components {
             approver_role_id: string;
             /** Approver Role Name */
             approver_role_name?: string | null;
+            /** Approver User Names */
+            approver_user_names?: string[];
             /**
              * State
              * @enum {string}
@@ -8856,6 +9012,14 @@ export interface components {
             /** Assignee Role Name */
             assignee_role_name?: string | null;
             /**
+             * Assignee Mode
+             * @default role
+             * @enum {string}
+             */
+            assignee_mode: "role" | "users" | "fallback";
+            /** Assignee User Names */
+            assignee_user_names?: string[];
+            /**
              * Status
              * @enum {string}
              */
@@ -8868,6 +9032,13 @@ export interface components {
             handled_at?: string | null;
             /** Comment */
             comment?: string | null;
+        };
+        /** WorkflowUserOption */
+        WorkflowUserOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** WritePlanLayoutResult */
         WritePlanLayoutResult: {
@@ -16931,14 +17102,116 @@ export interface operations {
             };
         };
     };
-    get_definition_api_v1_workflows_definitions__biz_type__get: {
+    list_definitions_api_v1_workflows_definitions_get: {
+        parameters: {
+            query?: {
+                biz_type?: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_definition_api_v1_workflows_definitions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkflowDefinitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_scope_options_api_v1_workflows_definitions_scope_options_get: {
+        parameters: {
+            query?: {
+                biz_type?: string;
+                scope_type?: "brand_party";
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowScopeOptionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_definition_api_v1_workflows_definitions__definition_id__get: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
             path: {
-                biz_type: string;
+                definition_id: string;
             };
             cookie?: never;
         };
@@ -16964,14 +17237,14 @@ export interface operations {
             };
         };
     };
-    update_definition_api_v1_workflows_definitions__biz_type__put: {
+    update_definition_api_v1_workflows_definitions__definition_id__put: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
             path: {
-                biz_type: string;
+                definition_id: string;
             };
             cookie?: never;
         };
@@ -16988,6 +17261,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowDefinitionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_definition_api_v1_workflows_definitions__definition_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionListResponse"];
                 };
             };
             /** @description Validation Error */

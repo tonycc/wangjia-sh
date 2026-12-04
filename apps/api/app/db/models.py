@@ -822,7 +822,9 @@ from app.domains.workflow.models import (  # noqa: E402, F401
     WorkflowAction,
     WorkflowDefinition,
     WorkflowDefinitionNode,
+    WorkflowDefinitionNodeApprover,
     WorkflowInstance,
     WorkflowInstanceItem,
     WorkflowTask,
+    WorkflowTaskAssignee,
 )

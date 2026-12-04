@@ -35,31 +35,43 @@ from app.domains.workflow.models import (
     WorkflowAction,
     WorkflowDefinition,
     WorkflowDefinitionNode,
+    WorkflowDefinitionNodeApprover,
     WorkflowInstance,
     WorkflowInstanceItem,
     WorkflowTask,
+    WorkflowTaskAssignee,
 )
 from app.domains.workflow.schemas import (
     MAX_BATCH_ACTION_TASKS,
     BatchTaskActionFailure,
     BatchTaskActionResponse,
+    CreateWorkflowDefinitionRequest,
     UpdateWorkflowDefinitionRequest,
     WorkflowActionResponse,
+    WorkflowDefinitionListItem,
+    WorkflowDefinitionListResponse,
     WorkflowDefinitionResponse,
     WorkflowInFlightListResponse,
     WorkflowInstanceDetail,
     WorkflowInstanceSummary,
     WorkflowItemCounts,
     WorkflowItemResponse,
+    WorkflowNodeApprover,
+    WorkflowNodeInput,
     WorkflowNodeResponse,
     WorkflowRoleOption,
+    WorkflowScope,
+    WorkflowScopeOption,
+    WorkflowScopeOptionListResponse,
     WorkflowStepProgress,
     WorkflowTabCounts,
     WorkflowTaskListResponse,
     WorkflowTaskResponse,
+    WorkflowUserOption,
 )
 
 WORKFLOW_CONFIG_PERMISSION = "workflow:config:manage"
+SCOPE_BRAND_PARTY = "brand_party"
 MAX_INSTANCE_ITEMS = 1000
 
 
@@ -81,21 +93,73 @@ class WorkflowItemInput:
 # ===========================================================================
 # 流程定义
 # ===========================================================================
+@dataclass
+class _NodeView:
+    node: WorkflowDefinitionNode
+    role_name: str | None
+    approvers: list[WorkflowNodeApprover]
+    role_issue: str | None
+
+
 class WorkflowDefinitionService:
+    """默认流程（``scope_id`` 为空）+ 按适用范围匹配的独立流程。"""
+
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def find_definition(
-        self, tenant_id: str, biz_type: str, *, lock: bool = False
-    ) -> WorkflowDefinition | None:
-        query = select(WorkflowDefinition).where(
+    # -- 查找 ---------------------------------------------------------------
+    def _query(self, tenant_id: str, biz_type: str):
+        return select(WorkflowDefinition).where(
             WorkflowDefinition.tenant_id == tenant_id,
             WorkflowDefinition.biz_type == biz_type,
             WorkflowDefinition.deleted_at.is_(None),
         )
+
+    def find_default(
+        self, tenant_id: str, biz_type: str, *, lock: bool = False
+    ) -> WorkflowDefinition | None:
+        query = self._query(tenant_id, biz_type).where(WorkflowDefinition.scope_id.is_(None))
         if lock:
             query = query.with_for_update().execution_options(populate_existing=True)
         return self.db.scalar(query)
+
+    def find_scoped(
+        self, tenant_id: str, biz_type: str, scope_type: str, scope_id: str
+    ) -> WorkflowDefinition | None:
+        return self.db.scalar(
+            self._query(tenant_id, biz_type).where(
+                WorkflowDefinition.scope_type == scope_type,
+                WorkflowDefinition.scope_id == scope_id,
+            )
+        )
+
+    def find_by_id(
+        self, tenant_id: str, definition_id: str, *, lock: bool = False
+    ) -> WorkflowDefinition:
+        query = select(WorkflowDefinition).where(
+            WorkflowDefinition.id == definition_id,
+            WorkflowDefinition.tenant_id == tenant_id,
+            WorkflowDefinition.deleted_at.is_(None),
+        )
+        if lock:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        definition = self.db.scalar(query)
+        if definition is None:
+            raise not_found("WORKFLOW_DEFINITION_NOT_FOUND", "审批流程不存在或已删除")
+        return definition
+
+    def match_definition(
+        self, tenant_id: str, biz_type: str, scope: tuple[str, str] | None
+    ) -> tuple[WorkflowDefinition | None, WorkflowDefinition | None]:
+        """返回 ``(默认流程, 本次适用流程)``：适用对象有生效的独立流程时用独立流程。"""
+        default = self.find_default(tenant_id, biz_type)
+        if default is None:
+            return None, None
+        if scope and scope[1]:
+            scoped = self.find_scoped(tenant_id, biz_type, scope[0], scope[1])
+            if scoped is not None and self._scope_active(tenant_id, biz_type, *scope):
+                return default, scoped
+        return default, default
 
     def active_nodes(self, definition_id: str) -> list[WorkflowDefinitionNode]:
         return list(
@@ -109,116 +173,386 @@ class WorkflowDefinitionService:
             ).all()
         )
 
-    def get_definition(self, tenant_id: str, biz_type: str) -> WorkflowDefinitionResponse:
+    def node_approver_ids(self, node_ids: list[str]) -> dict[str, list[str]]:
+        if not node_ids:
+            return {}
+        approvers: dict[str, list[str]] = defaultdict(list)
+        for node_id, user_id in self.db.execute(
+            select(
+                WorkflowDefinitionNodeApprover.node_id,
+                WorkflowDefinitionNodeApprover.identity_user_id,
+            )
+            .where(
+                WorkflowDefinitionNodeApprover.node_id.in_(node_ids),
+                WorkflowDefinitionNodeApprover.deleted_at.is_(None),
+            )
+            .order_by(WorkflowDefinitionNodeApprover.created_at, WorkflowDefinitionNodeApprover.id)
+        ).all():
+            approvers[str(node_id)].append(str(user_id))
+        return approvers
+
+    # -- 适用范围（由业务处理器的可选钩子提供） --------------------------------
+    def _scope_active(self, tenant_id: str, biz_type: str, scope_type: str, scope_id: str) -> bool:
+        hook = optional_hook(biz_type, "scope_is_active")
+        return bool(hook and hook(self.db, tenant_id, scope_type, scope_id))
+
+    def _scope_lookup(self, tenant_id: str, biz_type: str) -> dict[str, WorkflowScope]:
+        hook = optional_hook(biz_type, "scope_options")
+        if hook is None:
+            return {}
+        return {
+            row["id"]: WorkflowScope(
+                type=SCOPE_BRAND_PARTY, id=row["id"], name=row["name"], status=row["status"]
+            )
+            for row in hook(self.db, tenant_id, SCOPE_BRAND_PARTY)
+        }
+
+    @staticmethod
+    def _scope_of(
+        definition: WorkflowDefinition, lookup: dict[str, WorkflowScope]
+    ) -> WorkflowScope | None:
+        if definition.scope_id is None:
+            return None
+        return lookup.get(definition.scope_id) or WorkflowScope(
+            type=SCOPE_BRAND_PARTY, id=definition.scope_id, name="（已删除）", status="inactive"
+        )
+
+    # -- 读取 ---------------------------------------------------------------
+    def list_definitions(self, tenant_id: str, biz_type: str) -> WorkflowDefinitionListResponse:
         config = get_biz_type(biz_type)
-        definition = self.find_definition(tenant_id, biz_type)
-        if definition is None:
+        definitions = list(
+            self.db.scalars(
+                self._query(tenant_id, biz_type).order_by(
+                    WorkflowDefinition.scope_id.is_not(None), WorkflowDefinition.created_at
+                )
+            ).all()
+        )
+        default = next((item for item in definitions if item.scope_id is None), None)
+        if default is None:
             raise not_found(
                 "WORKFLOW_DEFINITION_MISSING",
-                f"本租户尚未初始化「{config.name}」审批流，请保存一次配置",
+                f"本租户尚未初始化「{config.name}」审批流，请联系平台管理员",
             )
+        lookup = self._scope_lookup(tenant_id, biz_type)
+        views = self._node_views(tenant_id, config, definitions)
+        in_flight = self._in_flight_counts([item.id for item in definitions])
+        items = []
+        for definition in definitions:
+            scope = self._scope_of(definition, lookup)
+            items.append(
+                WorkflowDefinitionListItem(
+                    id=definition.id,
+                    scope=scope,
+                    version=definition.version,
+                    enabled=definition.enabled,
+                    node_count=len(views.get(definition.id, [])),
+                    in_flight_count=in_flight.get(definition.id, 0),
+                    updated_at=definition.updated_at,
+                    issues=self._issues(scope, views.get(definition.id, [])),
+                )
+            )
+        # 独立流程按适用对象名称排序，默认流程固定在首位
+        items[1:] = sorted(items[1:], key=lambda item: item.scope.name if item.scope else "")
+        return WorkflowDefinitionListResponse(
+            biz_type=biz_type, master_enabled=default.enabled, items=items
+        )
+
+    def get_definition(self, tenant_id: str, definition_id: str) -> WorkflowDefinitionResponse:
+        definition = self.find_by_id(tenant_id, definition_id)
+        return self._to_response(definition, get_biz_type(definition.biz_type))
+
+    def scope_options(
+        self, tenant_id: str, biz_type: str, scope_type: str
+    ) -> WorkflowScopeOptionListResponse:
+        get_biz_type(biz_type)
+        self._require_scope_support(biz_type, scope_type)
+        existing = set(
+            self.db.scalars(
+                select(WorkflowDefinition.scope_id).where(
+                    WorkflowDefinition.tenant_id == tenant_id,
+                    WorkflowDefinition.biz_type == biz_type,
+                    WorkflowDefinition.scope_type == scope_type,
+                    WorkflowDefinition.deleted_at.is_(None),
+                )
+            ).all()
+        )
+        return WorkflowScopeOptionListResponse(
+            scope_type=SCOPE_BRAND_PARTY,
+            items=[
+                WorkflowScopeOption(
+                    id=scope.id,
+                    name=scope.name,
+                    status=scope.status,
+                    has_definition=scope.id in existing,
+                )
+                for scope in self._scope_lookup(tenant_id, biz_type).values()
+            ],
+        )
+
+    # -- 写入 ---------------------------------------------------------------
+    def create_definition(
+        self, tenant_id: str, data: CreateWorkflowDefinitionRequest, subject: CurrentSubject
+    ) -> WorkflowDefinitionResponse:
+        config = get_biz_type(data.biz_type)
+        self._require_scope_support(data.biz_type, data.scope_type)
+        if self.find_default(tenant_id, data.biz_type) is None:
+            raise not_found(
+                "WORKFLOW_DEFINITION_MISSING",
+                f"本租户尚未初始化「{config.name}」默认审批流，请联系平台管理员",
+            )
+        if not self._scope_active(tenant_id, data.biz_type, data.scope_type, data.scope_id):
+            raise bad_request("WORKFLOW_SCOPE_INVALID", "所选供应商不存在或已停用")
+        if self.find_scoped(tenant_id, data.biz_type, data.scope_type, data.scope_id):
+            raise conflict("WORKFLOW_SCOPE_DUPLICATE", "该供应商已有独立审批流程")
+        nodes = self._validate_nodes(tenant_id, config, data.nodes)
+        definition = WorkflowDefinition(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            biz_type=data.biz_type,
+            name=config.name,
+            enabled=True,
+            scope_type=data.scope_type,
+            scope_id=data.scope_id,
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        try:
+            with self.db.begin_nested():
+                self.db.add(definition)
+                self.db.flush()
+        except IntegrityError as error:
+            raise conflict("WORKFLOW_SCOPE_DUPLICATE", "该供应商已有独立审批流程") from error
+        self._write_nodes(definition, nodes, subject)
         return self._to_response(definition, config)
 
     def update_definition(
         self,
         tenant_id: str,
-        biz_type: str,
+        definition_id: str,
         data: UpdateWorkflowDefinitionRequest,
         subject: CurrentSubject,
     ) -> WorkflowDefinitionResponse:
-        config = get_biz_type(biz_type)
-        if data.enabled and not data.nodes:
+        # 锁定定义行，避免并发保存丢失版本号或撞上节点唯一约束
+        definition = self.find_by_id(tenant_id, definition_id, lock=True)
+        config = get_biz_type(definition.biz_type)
+        if definition.scope_id is not None:
+            if data.enabled is False:
+                raise bad_request(
+                    "WORKFLOW_SCOPE_SWITCH_UNSUPPORTED",
+                    "独立流程不能单独关闭；如需回到默认流程请删除该流程",
+                )
+            enabled = True
+        else:
+            enabled = definition.enabled if data.enabled is None else data.enabled
+        if enabled and not data.nodes:
             raise bad_request("WORKFLOW_NODES_REQUIRED", "启用审批流时至少需要 1 个审核节点")
-        names = [_clean(node.name) for node in data.nodes]
+        nodes = self._validate_nodes(tenant_id, config, data.nodes)
+
+        definition.enabled = enabled
+        definition.version += 1
+        definition.updated_by = subject.identity_user_id
+        self._delete_nodes(definition, subject)
+        self.db.flush()
+        self._write_nodes(definition, nodes, subject)
+        return self._to_response(definition, config)
+
+    def delete_definition(
+        self, tenant_id: str, definition_id: str, subject: CurrentSubject
+    ) -> WorkflowDefinitionListResponse:
+        definition = self.find_by_id(tenant_id, definition_id, lock=True)
+        if definition.scope_id is None:
+            raise bad_request("WORKFLOW_DEFAULT_UNDELETABLE", "默认审批流程不能删除")
+        # 软删除：在途实例仍引用该定义并按快照继续流转
+        self._delete_nodes(definition, subject)
+        definition.deleted_at = _now()
+        definition.updated_by = subject.identity_user_id
+        self.db.flush()
+        return self.list_definitions(tenant_id, definition.biz_type)
+
+    # -- 内部工具 -----------------------------------------------------------
+    def _require_scope_support(self, biz_type: str, scope_type: str) -> None:
+        if scope_type != SCOPE_BRAND_PARTY or optional_hook(biz_type, "scope_options") is None:
+            raise bad_request("WORKFLOW_SCOPE_UNSUPPORTED", "该审批业务不支持按此范围配置独立流程")
+
+    def _validate_nodes(
+        self, tenant_id: str, config: BizTypeConfig, nodes: list[WorkflowNodeInput]
+    ) -> list[tuple[str, Role, list[str]]]:
+        names = [_clean(node.name) for node in nodes]
         if any(not name for name in names):
             raise bad_request("WORKFLOW_NODE_NAME_REQUIRED", "审核节点名称不能为空")
-        for node in data.nodes:
-            access.validate_reviewer_role(
+        validated = []
+        for node, name in zip(nodes, names, strict=True):
+            role = access.validate_reviewer_role(
                 self.db, tenant_id, node.approver_role_id, config.review_permission
             )
+            users = access.validate_approvers(self.db, tenant_id, role, node.approver_user_ids)
+            validated.append((name, role, users))
+        return validated
 
-        # 锁定定义行，避免并发保存丢失版本号或撞上节点唯一约束
-        definition = self.find_definition(tenant_id, biz_type, lock=True)
-        created = definition is None
-        if definition is None:
-            definition = WorkflowDefinition(
+    def _delete_nodes(self, definition: WorkflowDefinition, subject: CurrentSubject) -> None:
+        now = _now()
+        nodes = self.active_nodes(definition.id)
+        for node in nodes:
+            node.deleted_at = now
+            node.updated_by = subject.identity_user_id
+        if nodes:
+            for approver in self.db.scalars(
+                select(WorkflowDefinitionNodeApprover).where(
+                    WorkflowDefinitionNodeApprover.node_id.in_([node.id for node in nodes]),
+                    WorkflowDefinitionNodeApprover.deleted_at.is_(None),
+                )
+            ).all():
+                approver.deleted_at = now
+                approver.updated_by = subject.identity_user_id
+
+    def _write_nodes(
+        self,
+        definition: WorkflowDefinition,
+        nodes: list[tuple[str, Role, list[str]]],
+        subject: CurrentSubject,
+    ) -> None:
+        for index, (name, role, user_ids) in enumerate(nodes, start=1):
+            node = WorkflowDefinitionNode(
                 id=str(uuid4()),
-                tenant_id=tenant_id,
-                biz_type=biz_type,
-                name=config.name,
-                enabled=data.enabled,
+                tenant_id=definition.tenant_id,
+                definition_id=definition.id,
+                step_order=index,
+                name=name,
+                approver_role_id=role.id,
                 created_by=subject.identity_user_id,
                 updated_by=subject.identity_user_id,
             )
-            self.db.add(definition)
-        else:
-            definition.enabled = data.enabled
-            definition.version += 1
-            definition.updated_by = subject.identity_user_id
-            now = _now()
-            for node in self.active_nodes(definition.id):
-                node.deleted_at = now
-                node.updated_by = subject.identity_user_id
-        if created:
-            try:
-                with self.db.begin_nested():
-                    self.db.flush()
-            except IntegrityError as error:
-                raise conflict(
-                    "WORKFLOW_DEFINITION_CONFLICT", "审批流配置已被他人同时保存，请刷新后重试"
-                ) from error
-        else:
-            self.db.flush()
-        for index, (node, name) in enumerate(zip(data.nodes, names, strict=True), start=1):
-            self.db.add(
-                WorkflowDefinitionNode(
-                    id=str(uuid4()),
-                    tenant_id=tenant_id,
-                    definition_id=definition.id,
-                    step_order=index,
-                    name=name,
-                    approver_role_id=node.approver_role_id,
-                    created_by=subject.identity_user_id,
-                    updated_by=subject.identity_user_id,
+            self.db.add(node)
+            for user_id in user_ids:
+                self.db.add(
+                    WorkflowDefinitionNodeApprover(
+                        id=str(uuid4()),
+                        tenant_id=definition.tenant_id,
+                        node_id=node.id,
+                        identity_user_id=user_id,
+                        created_by=subject.identity_user_id,
+                        updated_by=subject.identity_user_id,
+                    )
+                )
+        self.db.flush()
+
+    def _in_flight_counts(self, definition_ids: list[str]) -> dict[str, int]:
+        if not definition_ids:
+            return {}
+        rows = self.db.execute(
+            select(WorkflowInstance.definition_id, func.count(WorkflowInstance.id))
+            .where(
+                WorkflowInstance.definition_id.in_(definition_ids),
+                WorkflowInstance.status == "pending",
+                WorkflowInstance.deleted_at.is_(None),
+            )
+            .group_by(WorkflowInstance.definition_id)
+        ).all()
+        return {str(definition_id): int(count) for definition_id, count in rows}
+
+    def _role_issue(self, tenant_id: str, role_id: str, config: BizTypeConfig) -> str | None:
+        try:
+            access.validate_reviewer_role(self.db, tenant_id, role_id, config.review_permission)
+        except WorkflowError as error:
+            return str(error)
+        return None
+
+    def _node_views(
+        self, tenant_id: str, config: BizTypeConfig, definitions: list[WorkflowDefinition]
+    ) -> dict[str, list[_NodeView]]:
+        nodes = list(
+            self.db.scalars(
+                select(WorkflowDefinitionNode)
+                .where(
+                    WorkflowDefinitionNode.definition_id.in_([item.id for item in definitions]),
+                    WorkflowDefinitionNode.deleted_at.is_(None),
+                )
+                .order_by(WorkflowDefinitionNode.step_order)
+            ).all()
+        )
+        role_ids = {node.approver_role_id for node in nodes}
+        role_names = {
+            role.id: role.name
+            for role in self.db.scalars(select(Role).where(Role.id.in_(role_ids))).all()
+        }
+        role_issues = {
+            role_id: self._role_issue(tenant_id, role_id, config) for role_id in role_ids
+        }
+        members = access.role_members(self.db, tenant_id, role_ids)
+        approver_ids = self.node_approver_ids([node.id for node in nodes])
+        user_names = _user_names(self.db, {uid for ids in approver_ids.values() for uid in ids})
+        views: dict[str, list[_NodeView]] = defaultdict(list)
+        for node in nodes:
+            eligible = {user_id for user_id, _ in members.get(node.approver_role_id, [])}
+            views[node.definition_id].append(
+                _NodeView(
+                    node=node,
+                    role_name=role_names.get(node.approver_role_id),
+                    approvers=[
+                        WorkflowNodeApprover(
+                            id=user_id,
+                            name=user_names.get(user_id, "未知用户"),
+                            valid=user_id in eligible,
+                        )
+                        for user_id in approver_ids.get(node.id, [])
+                    ],
+                    role_issue=role_issues.get(node.approver_role_id),
                 )
             )
-        self.db.flush()
-        return self._to_response(definition, config)
+        return views
+
+    @staticmethod
+    def _issues(scope: WorkflowScope | None, views: list[_NodeView]) -> list[str]:
+        issues = []
+        if scope is not None and scope.status != "active":
+            issues.append("适用对象已停用或已删除，该流程暂不参与匹配")
+        for view in views:
+            prefix = f"第 {view.node.step_order} 级"
+            if view.role_issue:
+                issues.append(f"{prefix}：{view.role_issue}")
+            invalid = [item for item in view.approvers if not item.valid]
+            if invalid and len(invalid) == len(view.approvers):
+                issues.append(f"{prefix}：指定人员已全部失效，当前由整个角色审批")
+            elif invalid:
+                issues.append(f"{prefix}：{len(invalid)} 名指定人员已失效")
+        return issues
 
     def _to_response(
         self, definition: WorkflowDefinition, config: BizTypeConfig
     ) -> WorkflowDefinitionResponse:
         tenant_id = definition.tenant_id
         roles = access.tenant_roles(self.db, tenant_id)
-        role_names = {role.id: role.name for role in roles}
-        counts = access.role_member_counts(self.db, tenant_id, [role.id for role in roles])
+        members = access.role_members(self.db, tenant_id, [role.id for role in roles])
         options = []
         for role in roles:
             has_permission = access.role_has_permission(
                 self.db, role, tenant_id, config.review_permission
             )
             supplier = access.is_supplier_role(role)
-            member_count = counts.get(role.id, 0)
+            role_members = members.get(role.id, [])
             options.append(
                 WorkflowRoleOption(
                     id=role.id,
                     code=role.code,
                     name=role.name,
                     is_system=role.is_system,
-                    member_count=member_count,
+                    member_count=len(role_members),
                     has_review_permission=has_permission,
                     is_supplier_role=supplier,
-                    eligible=has_permission and not supplier and member_count >= 1,
+                    eligible=has_permission and not supplier and len(role_members) >= 1,
+                    members=[
+                        WorkflowUserOption(id=user_id, name=name) for user_id, name in role_members
+                    ]
+                    if has_permission and not supplier
+                    else [],
                 )
             )
-        in_flight = self.db.scalar(
-            select(func.count(WorkflowInstance.id)).where(
-                WorkflowInstance.tenant_id == tenant_id,
-                WorkflowInstance.biz_type == definition.biz_type,
-                WorkflowInstance.status == "pending",
-                WorkflowInstance.deleted_at.is_(None),
-            )
+        default = (
+            definition
+            if definition.scope_id is None
+            else self.find_default(tenant_id, definition.biz_type)
         )
+        lookup = self._scope_lookup(tenant_id, definition.biz_type) if definition.scope_id else {}
         return WorkflowDefinitionResponse(
             id=definition.id,
             biz_type=definition.biz_type,
@@ -226,19 +560,40 @@ class WorkflowDefinitionService:
             description=definition.description,
             version=definition.version,
             enabled=definition.enabled,
+            master_enabled=bool(default and default.enabled),
+            scope=self._scope_of(definition, lookup),
             nodes=[
                 WorkflowNodeResponse(
-                    step_order=node.step_order,
-                    name=node.name,
-                    approver_role_id=node.approver_role_id,
-                    approver_role_name=role_names.get(node.approver_role_id),
+                    step_order=view.node.step_order,
+                    name=view.node.name,
+                    approver_role_id=view.node.approver_role_id,
+                    approver_role_name=view.role_name,
+                    approver_users=view.approvers,
                 )
-                for node in self.active_nodes(definition.id)
+                for view in self._node_views(tenant_id, config, [definition]).get(definition.id, [])
             ],
             available_roles=options,
-            in_flight_count=int(in_flight or 0),
+            in_flight_count=self._in_flight_counts([definition.id]).get(definition.id, 0),
             updated_at=definition.updated_at,
         )
+
+
+def _assignee_label(side: dict[str, Any]) -> str:
+    role = side.get("role_name") or "原角色"
+    names = side.get("user_names") or []
+    if not names:
+        return role
+    shown = "、".join(names[:3])
+    return f"{role}（指定 {shown}{f' 等 {len(names)} 人' if len(names) > 3 else ''}）"
+
+
+def _user_names(db: Session, user_ids: set[str]) -> dict[str, str]:
+    if not user_ids:
+        return {}
+    return {
+        user.id: access.display_name(user)
+        for user in db.scalars(select(IdentityUser).where(IdentityUser.id.in_(user_ids))).all()
+    }
 
 
 # ===========================================================================
@@ -273,8 +628,13 @@ class WorkflowExecutionService:
         applicant_id: str,
         action: str = "submit",
         summary: dict[str, Any] | None = None,
+        scope: tuple[str, str] | None = None,
     ) -> WorkflowInstance:
-        """由业务域在同一事务内调用，创建审批实例；显式停用流程时自动免审通过。"""
+        """由业务域在同一事务内调用，创建审批实例；显式停用流程时自动免审通过。
+
+        ``scope`` 为提交方的适用范围（如 ``("brand_party", 供应商 ID)``）：存在生效的独立
+        流程时按独立流程审核，否则按默认流程；默认流程的开关是免审总开关。
+        """
         get_biz_type(biz_type)
         handler = get_handler(biz_type)
         if action not in ("submit", "resubmit"):
@@ -289,18 +649,30 @@ class WorkflowExecutionService:
         if len(set(keys)) != len(keys):
             raise bad_request("WORKFLOW_DUPLICATE_ITEMS", "提交审核的对象不能重复")
 
-        definition = self.definitions.find_definition(tenant_id, biz_type)
-        if definition is None:
+        default, matched = self.definitions.match_definition(tenant_id, biz_type, scope)
+        if default is None or matched is None:
             # Fail-Closed：流程定义缺失绝不静默跳过审核
             raise unavailable(
                 "WORKFLOW_DEFINITION_MISSING",
                 "审批流尚未初始化，请联系企业管理员在「审批流配置」中保存一次配置",
             )
-        nodes = self.definitions.active_nodes(definition.id) if definition.enabled else []
-        if definition.enabled and not nodes:
+        # 总开关关闭时一律按默认流程自动免审，独立流程配置保留但不生效
+        definition = matched if default.enabled else default
+        nodes = self.definitions.active_nodes(definition.id) if default.enabled else []
+        if default.enabled and not nodes:
             raise unavailable(
                 "WORKFLOW_DEFINITION_INVALID", "审批流已启用但没有审核节点，请联系企业管理员"
             )
+        approver_ids = self.definitions.node_approver_ids([node.id for node in nodes])
+        approver_names = _user_names(
+            self.db, {user_id for ids in approver_ids.values() for user_id in ids}
+        )
+        scope_snapshot = None
+        if definition.scope_id is not None:
+            matched_scope = self.definitions._scope_of(
+                definition, self.definitions._scope_lookup(tenant_id, biz_type)
+            )
+            scope_snapshot = matched_scope.model_dump() if matched_scope else None
 
         applicant = self.db.get(IdentityUser, applicant_id)
         now = _now()
@@ -324,9 +696,15 @@ class WorkflowExecutionService:
                         "step_order": node.step_order,
                         "name": node.name,
                         "approver_role_id": node.approver_role_id,
+                        "approver_user_ids": approver_ids.get(node.id, []),
+                        "approver_user_names": [
+                            approver_names.get(user_id, "未知用户")
+                            for user_id in approver_ids.get(node.id, [])
+                        ],
                     }
                     for node in nodes
                 ],
+                "scope": scope_snapshot,
                 "summary": summary or {},
             },
             created_by=applicant_id,
@@ -365,7 +743,13 @@ class WorkflowExecutionService:
             return instance
 
         first = nodes[0]
-        self._create_task(instance, first.step_order, first.name, first.approver_role_id)
+        self._create_task(
+            instance,
+            first.step_order,
+            first.name,
+            first.approver_role_id,
+            approver_ids.get(first.id, []),
+        )
         self.db.flush()
         return instance
 
@@ -428,7 +812,11 @@ class WorkflowExecutionService:
             instance.current_step_order = following["step_order"]
             instance.updated_by = subject.identity_user_id
             self._create_task(
-                instance, following["step_order"], following["name"], following["approver_role_id"]
+                instance,
+                following["step_order"],
+                following["name"],
+                following["approver_role_id"],
+                following.get("approver_user_ids") or [],
             )
         else:
             self._finalize(
@@ -508,20 +896,51 @@ class WorkflowExecutionService:
         *,
         assignee_role_id: str,
         comment: str,
+        assignee_user_ids: list[str] | None = None,
     ) -> WorkflowInstance:
         reason = _clean(comment)
         if not reason:
             raise bad_request("REASSIGN_REASON_REQUIRED", "转交必须填写原因")
         instance, task = self._lock_for_task(tenant_id, task_id)
         config = get_biz_type(instance.biz_type)
-        if task.assignee_role_id == assignee_role_id:
-            raise bad_request("REASSIGN_SAME_ROLE", "转交目标与当前审核角色相同")
         target = access.validate_reviewer_role(
             self.db, tenant_id, assignee_role_id, config.review_permission
         )
+        user_ids = access.validate_approvers(self.db, tenant_id, target, assignee_user_ids or [])
+        current = list(
+            self.db.scalars(
+                select(WorkflowTaskAssignee).where(
+                    WorkflowTaskAssignee.task_id == task.id,
+                    WorkflowTaskAssignee.deleted_at.is_(None),
+                )
+            ).all()
+        )
+        current_ids = [row.identity_user_id for row in current]
+        if task.assignee_role_id == target.id and set(current_ids) == set(user_ids):
+            raise bad_request("REASSIGN_NO_CHANGE", "转交目标与当前审核角色和审批人相同")
+
         previous = self.db.get(Role, task.assignee_role_id)
+        names = _user_names(self.db, set(current_ids) | set(user_ids))
+        before = {
+            "role_id": task.assignee_role_id,
+            "role_name": previous.name if previous else None,
+            "user_ids": current_ids,
+            "user_names": [names.get(user_id, "未知用户") for user_id in current_ids],
+        }
+        after = {
+            "role_id": target.id,
+            "role_name": target.name,
+            "user_ids": user_ids,
+            "user_names": [names.get(user_id, "未知用户") for user_id in user_ids],
+        }
+        now = _now()
+        for row in current:
+            row.deleted_at = now
+            row.updated_by = subject.identity_user_id
+        self.db.flush()
         task.assignee_role_id = target.id
         task.updated_by = subject.identity_user_id
+        self._add_assignees(task, user_ids, subject.identity_user_id)
         user = self.db.get(IdentityUser, subject.identity_user_id)
         self._record(
             instance,
@@ -533,7 +952,8 @@ class WorkflowExecutionService:
                 role.name for role in access.membership_roles(self.db, subject.membership_id)
             )
             or None,
-            comment=f"{previous.name if previous else '原角色'} → {target.name}：{reason}",
+            comment=f"{_assignee_label(before)} → {_assignee_label(after)}：{reason}",
+            detail={"from": before, "to": after},
         )
         self.db.flush()
         return instance
@@ -638,6 +1058,8 @@ class WorkflowExecutionService:
             raise forbidden("PERMISSION_DENIED", f"缺少审核权限 {config.review_permission}")
         if task.assignee_role_id not in {role.id for role in roles}:
             raise forbidden("TASK_ROLE_FORBIDDEN", "当前节点不属于你所在的审核角色")
+        if not access.tasks_open_to_user(self.db, tenant_id, [task.id], subject.identity_user_id):
+            raise forbidden("WORKFLOW_TASK_NOT_ASSIGNED", "当前节点已指定其他审批人")
         return _Reviewer(
             subject=subject,
             user=self.db.get(IdentityUser, subject.identity_user_id),
@@ -669,7 +1091,12 @@ class WorkflowExecutionService:
         )
 
     def _create_task(
-        self, instance: WorkflowInstance, step_order: int, node_name: str, role_id: str
+        self,
+        instance: WorkflowInstance,
+        step_order: int,
+        node_name: str,
+        role_id: str,
+        user_ids: list[str],
     ) -> WorkflowTask:
         task = WorkflowTask(
             id=str(uuid4()),
@@ -681,7 +1108,23 @@ class WorkflowExecutionService:
             status="pending",
         )
         self.db.add(task)
+        if user_ids:
+            self.db.flush()
+            self._add_assignees(task, user_ids, instance.updated_by)
         return task
+
+    def _add_assignees(self, task: WorkflowTask, user_ids: list[str], actor_id: str | None) -> None:
+        for user_id in dict.fromkeys(user_ids):
+            self.db.add(
+                WorkflowTaskAssignee(
+                    id=str(uuid4()),
+                    tenant_id=task.tenant_id,
+                    task_id=task.id,
+                    identity_user_id=user_id,
+                    created_by=actor_id,
+                    updated_by=actor_id,
+                )
+            )
 
     def _close_item(
         self,
@@ -789,6 +1232,7 @@ class WorkflowExecutionService:
         task: WorkflowTask | None = None,
         role_name: str | None = None,
         comment: str | None = None,
+        detail: dict[str, Any] | None = None,
     ) -> None:
         if role_name is None and task is not None:
             role = self.db.get(Role, task.assignee_role_id)
@@ -804,6 +1248,7 @@ class WorkflowExecutionService:
                 actor_name_snapshot=actor_name[:128],
                 actor_role_snapshot=role_name[:128] if role_name else None,
                 comment=comment,
+                detail_json=detail,
                 created_by=actor_id,
                 updated_by=actor_id,
             )
@@ -849,9 +1294,7 @@ class WorkflowQueryService:
         active_filters = {key: value for key, value in (filters or {}).items() if value}
         if active_filters:
             target_filter = optional_hook(biz_type, "target_filter")
-            subquery = (
-                target_filter(self.db, tenant_id, active_filters) if target_filter else None
-            )
+            subquery = target_filter(self.db, tenant_id, active_filters) if target_filter else None
             if subquery is None:
                 raise bad_request(
                     "WORKFLOW_FILTER_UNSUPPORTED", "该审批业务类型不支持按来源或供应商筛选"
@@ -862,6 +1305,7 @@ class WorkflowQueryService:
             WorkflowTask.status == "pending",
             WorkflowTask.assignee_role_id.in_(role_ids or [""]),
             WorkflowTask.deleted_at.is_(None),
+            access.task_open_to_user(tenant_id, subject.identity_user_id),
         )
         handled_clause = exists().where(
             WorkflowTask.instance_id == WorkflowInstance.id,
@@ -1019,6 +1463,7 @@ class WorkflowQueryService:
             {task.assignee_role_id for task in tasks}
             | {node["approver_role_id"] for node in instance.payload_snapshot_json.get("nodes", [])}
         )
+        assignees = access.task_assignee_states(self.db, tenant_id, tasks)
         user_names = self._user_names(
             {task.handled_by for task in tasks if task.handled_by}
             | {item.handled_by for item in items if item.handled_by}
@@ -1026,7 +1471,7 @@ class WorkflowQueryService:
         return WorkflowInstanceDetail(
             **summary.model_dump(),
             definition_version=instance.definition_version,
-            steps=self._steps(instance, tasks, role_names),
+            steps=self._steps(instance, tasks, role_names, assignees),
             tasks=[
                 WorkflowTaskResponse(
                     id=task.id,
@@ -1034,6 +1479,11 @@ class WorkflowQueryService:
                     node_name=task.node_name,
                     assignee_role_id=task.assignee_role_id,
                     assignee_role_name=role_names.get(task.assignee_role_id),
+                    # 已结束的待办不再按当前成员关系推断失效，只区分是否指定过人员
+                    assignee_mode=assignees[task.id][0]
+                    if task.status == "pending"
+                    else ("users" if assignees[task.id][1] else "role"),
+                    assignee_user_names=assignees[task.id][1],
                     status=task.status,
                     handled_by=task.handled_by,
                     handled_by_name=user_names.get(task.handled_by) if task.handled_by else None,
@@ -1051,6 +1501,7 @@ class WorkflowQueryService:
                     actor_name=action.actor_name_snapshot,
                     actor_role=action.actor_role_snapshot,
                     comment=action.comment,
+                    detail=action.detail_json,
                     created_at=action.created_at,
                 )
                 for action in actions
@@ -1111,6 +1562,18 @@ class WorkflowQueryService:
             ).all()
         }
         role_names = self._role_names({task.assignee_role_id for task in current_tasks.values()})
+        tenant_id = instances[0].tenant_id
+        assignees = access.task_assignee_states(self.db, tenant_id, list(current_tasks.values()))
+        open_task_ids = (
+            access.tasks_open_to_user(
+                self.db,
+                tenant_id,
+                [task.id for task in current_tasks.values() if task.assignee_role_id in role_ids],
+                subject.identity_user_id,
+            )
+            if can_review_any
+            else set()
+        )
         applicant_names = self._user_names({instance.applicant_id for instance in instances})
         is_admin = WORKFLOW_CONFIG_PERMISSION in subject.permissions
         review_permissions = {
@@ -1124,8 +1587,11 @@ class WorkflowQueryService:
                 can_review_any
                 and task is not None
                 and task.assignee_role_id in role_ids
+                and task.id in open_task_ids
                 and review_permissions[instance.biz_type] in subject.permissions
             )
+            mode, assignee_names = assignees.get(task.id, ("role", [])) if task else (None, [])
+            scope = (instance.payload_snapshot_json or {}).get("scope") or {}
             summaries.append(
                 WorkflowInstanceSummary(
                     id=instance.id,
@@ -1142,6 +1608,9 @@ class WorkflowQueryService:
                     current_assignee_role_name=role_names.get(task.assignee_role_id)
                     if task
                     else None,
+                    assignee_mode=mode,
+                    current_assignee_user_names=assignee_names,
+                    definition_scope_name=scope.get("name"),
                     applicant_id=instance.applicant_id,
                     applicant_name=applicant_names.get(instance.applicant_id),
                     submitted_at=instance.submitted_at,
@@ -1161,8 +1630,11 @@ class WorkflowQueryService:
         instance: WorkflowInstance,
         tasks: list[WorkflowTask],
         role_names: dict[str, str],
+        assignees: dict[str, tuple[str, list[str]]],
     ) -> list[WorkflowStepProgress]:
+        # 已生成待办的节点以最新待办为准（可能被转交），未到达的节点用提交时快照
         latest_role = {task.step_order: task.assignee_role_id for task in tasks}
+        latest_users = {task.step_order: assignees[task.id][1] for task in tasks}
         steps = []
         for node in instance.payload_snapshot_json.get("nodes", []):
             order = node["step_order"]
@@ -1187,6 +1659,9 @@ class WorkflowQueryService:
                     name=node["name"],
                     approver_role_id=role_id,
                     approver_role_name=role_names.get(role_id),
+                    approver_user_names=latest_users.get(
+                        order, node.get("approver_user_names") or []
+                    ),
                     state=state,
                 )
             )

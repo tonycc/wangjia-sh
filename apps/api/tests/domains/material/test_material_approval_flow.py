@@ -347,8 +347,10 @@ def test_missing_definition_fails_closed(api):
 
 def test_disabled_workflow_auto_lists(api):
     product_id = _create(api, "门1")
-    disabled = api.act_as("admin").put(
-        "/api/v1/workflows/definitions/material_product_listing",
+    admin = api.act_as("admin")
+    default_id = admin.get("/api/v1/workflows/definitions").json()["items"][0]["id"]
+    disabled = admin.put(
+        f"/api/v1/workflows/definitions/{default_id}",
         json={"enabled": False, "nodes": []},
     )
     assert disabled.status_code == 200, disabled.text
@@ -463,3 +465,87 @@ def test_review_workbench_filters_by_source(api):
         .json()["total"]
         == 0
     )
+
+
+# ---------------------------------------------------------------------------
+# 供应商独立审批流程（真实物料处理器 + HTTP 路由）
+# ---------------------------------------------------------------------------
+def test_supplier_flow_routes_supplier_batches_to_designated_reviewer(api):
+    admin = api.act_as("admin")
+    options = admin.get("/api/v1/workflows/definitions/scope-options").json()["items"]
+    party = next(item for item in options if item["id"] == api.party_id)
+    assert party["has_definition"] is False and party["status"] == "active"
+
+    default = admin.get("/api/v1/workflows/definitions").json()["items"][0]
+    detail = admin.get(f"/api/v1/workflows/definitions/{default['id']}").json()
+    ops_role = next(role for role in detail["available_roles"] if role["code"] == "project-ops")
+    reviewer_id = next(m["id"] for m in ops_role["members"] if m["name"] == "运营乙")
+
+    invalid = admin.post(
+        "/api/v1/workflows/definitions",
+        json={
+            "biz_type": "material_product_listing",
+            "scope_type": "brand_party",
+            "scope_id": api.party_id,
+            "nodes": [
+                {"name": "x", "approver_role_id": ops_role["id"], "approver_user_ids": ["nobody"]}
+            ],
+        },
+    )
+    assert invalid.status_code == 400
+    assert invalid.json()["detail"]["code"] == "WORKFLOW_APPROVER_INVALID"
+    assert invalid.json()["detail"]["users"][0]["user_id"] == "nobody"
+
+    created = admin.post(
+        "/api/v1/workflows/definitions",
+        json={
+            "biz_type": "material_product_listing",
+            "scope_type": "brand_party",
+            "scope_id": api.party_id,
+            "nodes": [
+                {
+                    "name": "对接运营审核",
+                    "approver_role_id": ops_role["id"],
+                    "approver_user_ids": [reviewer_id],
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["scope"]["id"] == api.party_id
+    assert created.json()["nodes"][0]["approver_users"] == [
+        {"id": reviewer_id, "name": "运营乙", "valid": True}
+    ]
+
+    result = _supplier_import(api, [_row(1, "柜A")])
+    batch = _submit(api.act_as("supplier"), import_batch_id=result["import_batch_id"]).json()
+    instance_id = batch["workflow_instance_id"]
+    task_id = _task_id(api, instance_id)
+
+    # 同角色但未被指定的运营甲看不到也不能审
+    ops = api.act_as("ops")
+    assert ops.get("/api/v1/workflows/tasks").json()["tab_counts"]["pending"] == 0
+    denied = ops.post(f"/api/v1/workflows/tasks/{task_id}/approve", json={})
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["code"] == "WORKFLOW_TASK_NOT_ASSIGNED"
+
+    reviewer = api.act_as("reviewer")
+    listed = reviewer.get("/api/v1/workflows/tasks").json()
+    assert listed["tab_counts"]["pending"] == 1
+    row = listed["items"][0]
+    assert (row["assignee_mode"], row["current_assignee_user_names"]) == ("users", ["运营乙"])
+    assert row["definition_scope_name"] == "供应商甲品牌"
+    approved = reviewer.post(f"/api/v1/workflows/tasks/{task_id}/approve", json={})
+    assert approved.json()["status"] == "approved"
+
+    # 运营方自己提交的批次仍走默认流程，整个运营角色可审
+    own = _submit(api.act_as("ops"), product_ids=[_create(api.act_as("ops"), "窗A")]).json()
+    own_instance = api.act_as("admin").get(
+        f"/api/v1/workflows/instances/{own['workflow_instance_id']}"
+    )
+    assert own_instance.json()["definition_scope_name"] is None
+    assert own_instance.json()["assignee_mode"] == "role"
+
+    removed = admin.delete(f"/api/v1/workflows/definitions/{created.json()['id']}")
+    assert removed.status_code == 200
+    assert [item["scope"] for item in removed.json()["items"]] == [None]
