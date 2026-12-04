@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { ArrowDown, ArrowUp, Delete, Plus, Search } from "@element-plus/icons-vue";
+import { ArrowLeft, ArrowRight, Delete, Plus, Search } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
 import {
   formatDateTime,
@@ -31,6 +31,10 @@ const definition = ref<WorkflowDefinition | null>(null);
 const enabled = ref(true);
 const nodes = ref<EditableNode[]>([]);
 let nodeKeySeed = 0;
+// 流程图中当前选中的节点（按 key 追踪，移动后仍选中同一节点）
+const selectedKey = ref<number | null>(null);
+const selectedIndex = computed(() => nodes.value.findIndex((node) => node.key === selectedKey.value));
+const selectedNode = computed(() => (selectedIndex.value >= 0 ? nodes.value[selectedIndex.value] : null));
 
 const roleById = computed(() => new Map(
   (definition.value?.available_roles ?? []).map((role) => [role.id, role]),
@@ -69,6 +73,7 @@ const dirty = computed(() => {
 });
 
 function applyDefinition(value: WorkflowDefinition) {
+  const previousIndex = selectedIndex.value;
   definition.value = value;
   enabled.value = value.enabled;
   nodes.value = value.nodes.map((node) => ({
@@ -76,6 +81,9 @@ function applyDefinition(value: WorkflowDefinition) {
     name: node.name,
     approver_role_id: node.approver_role_id,
   }));
+  // 保存或撤销后尽量停留在原位置的节点上
+  const keepIndex = Math.min(Math.max(previousIndex, 0), nodes.value.length - 1);
+  selectedKey.value = nodes.value[keepIndex]?.key ?? null;
 }
 
 async function loadDefinition() {
@@ -90,13 +98,21 @@ async function loadDefinition() {
   }
 }
 
+function selectNode(key: number) {
+  selectedKey.value = key;
+}
+
 function addNode() {
   if (nodes.value.length >= MAX_NODES) return;
-  nodes.value.push({ key: ++nodeKeySeed, name: `第${nodes.value.length + 1}级审核`, approver_role_id: "" });
+  const node = { key: ++nodeKeySeed, name: `第${nodes.value.length + 1}级审核`, approver_role_id: "" };
+  nodes.value.push(node);
+  selectedKey.value = node.key;
 }
 
 function removeNode(index: number) {
   nodes.value.splice(index, 1);
+  const neighbor = nodes.value[Math.min(index, nodes.value.length - 1)];
+  selectedKey.value = neighbor?.key ?? null;
 }
 
 function moveNode(index: number, offset: -1 | 1) {
@@ -105,6 +121,11 @@ function moveNode(index: number, offset: -1 | 1) {
   const list = [...nodes.value];
   [list[index], list[target]] = [list[target], list[index]];
   nodes.value = list;
+}
+
+function nodeRoleCaption(node: EditableNode) {
+  const role = roleById.value.get(node.approver_role_id);
+  return role ? `${role.name} · ${role.member_count} 人` : "未选择角色";
 }
 
 function roleLabel(role: WorkflowRoleOption) {
@@ -286,49 +307,106 @@ onMounted(() => {
         </span>
       </div>
 
-      <div class="workflow-preview" data-field="workflow-preview">
-        <span class="workflow-preview-step is-edge">提交审核</span>
-        <template v-if="enabled">
-          <template v-for="(node, index) in nodes" :key="node.key">
-            <span class="workflow-preview-arrow">→</span>
-            <span class="workflow-preview-step" :class="{ 'is-invalid': !!nodeRoleIssue(node) }">
-              {{ index + 1 }}. {{ node.name || "未命名节点" }}
-              <small>{{ roleById.get(node.approver_role_id)?.name || "未选择角色" }}</small>
-            </span>
+      <div class="workflow-flow" data-field="workflow-preview">
+        <p class="workflow-flow-hint">
+          串行审核（1~{{ MAX_NODES }} 级，同一角色内任一成员通过即流转）<template v-if="enabled">，点击节点可编辑配置</template>
+        </p>
+        <div class="workflow-flow-track">
+          <span class="workflow-flow-step is-edge">提交审核</span>
+          <template v-if="enabled">
+            <template v-for="(node, index) in nodes" :key="node.key">
+              <span class="workflow-flow-arrow" aria-hidden="true">→</span>
+              <button
+                type="button"
+                class="workflow-flow-node"
+                :class="{
+                  'is-selected': node.key === selectedKey,
+                  'is-invalid': !node.name.trim() || !!nodeRoleIssue(node),
+                }"
+                :aria-pressed="node.key === selectedKey"
+                data-field="workflow-node"
+                data-action="select-node"
+                @click="selectNode(node.key)"
+              >
+                <span class="workflow-flow-node-title">
+                  <span class="workflow-node-index">{{ index + 1 }}</span>
+                  {{ node.name.trim() || "未命名节点" }}
+                </span>
+                <small>{{ nodeRoleCaption(node) }}</small>
+              </button>
+            </template>
+            <template v-if="nodes.length < MAX_NODES">
+              <span class="workflow-flow-arrow" aria-hidden="true">→</span>
+              <button type="button" class="workflow-flow-add" data-action="add-node" @click="addNode">
+                <el-icon><Plus /></el-icon>
+                添加节点
+              </button>
+            </template>
           </template>
-        </template>
-        <template v-else>
-          <span class="workflow-preview-arrow">→</span>
-          <span class="workflow-preview-step is-muted">自动免审</span>
-        </template>
-        <span class="workflow-preview-arrow">→</span>
-        <span class="workflow-preview-step is-edge">上架</span>
-      </div>
-
-      <div class="workflow-nodes">
-        <div class="workflow-nodes-header">
-          <h3 class="workflow-section-title">串行审核节点（1~{{ MAX_NODES }} 级，同一角色内任一成员通过即流转）</h3>
-          <el-button
-            :icon="Plus"
-            :disabled="nodes.length >= MAX_NODES"
-            data-action="add-node"
-            @click="addNode"
-          >
-            添加节点
-          </el-button>
+          <template v-else>
+            <span class="workflow-flow-arrow" aria-hidden="true">→</span>
+            <span class="workflow-flow-step is-muted">自动免审</span>
+          </template>
+          <span class="workflow-flow-arrow" aria-hidden="true">→</span>
+          <span class="workflow-flow-step is-edge">上架</span>
         </div>
-        <el-form label-position="top" class="workflow-node-list" @submit.prevent>
-          <div v-for="(node, index) in nodes" :key="node.key" class="workflow-node-row" data-field="workflow-node">
-            <span class="workflow-node-index">{{ index + 1 }}</span>
-            <el-form-item :label="`第 ${index + 1} 级节点名称`" class="workflow-node-name">
-              <el-input v-model="node.name" maxlength="64" placeholder="如：运营审核" />
+
+        <el-form
+          v-if="enabled && selectedNode"
+          :key="selectedNode.key"
+          label-position="top"
+          class="workflow-node-editor"
+          data-field="node-editor"
+          @submit.prevent
+        >
+          <div class="workflow-node-editor-header">
+            <h3 class="workflow-section-title">第 {{ selectedIndex + 1 }} 级节点配置</h3>
+            <div class="workflow-node-actions">
+              <el-button
+                size="small"
+                :icon="ArrowLeft"
+                :disabled="selectedIndex === 0"
+                data-action="move-prev"
+                @click="moveNode(selectedIndex, -1)"
+              >
+                前移
+              </el-button>
+              <el-button
+                size="small"
+                :icon="ArrowRight"
+                :disabled="selectedIndex === nodes.length - 1"
+                data-action="move-next"
+                @click="moveNode(selectedIndex, 1)"
+              >
+                后移
+              </el-button>
+              <el-button
+                size="small"
+                type="danger"
+                plain
+                :icon="Delete"
+                data-action="remove-node"
+                @click="removeNode(selectedIndex)"
+              >
+                删除节点
+              </el-button>
+            </div>
+          </div>
+          <div class="workflow-node-fields">
+            <el-form-item label="节点名称" :error="selectedNode.name.trim() ? '' : '节点名称不能为空'">
+              <el-input v-model="selectedNode.name" maxlength="64" placeholder="如：运营审核" data-field="node-name" />
             </el-form-item>
             <el-form-item
               label="审核角色"
               class="workflow-node-role"
-              :error="node.approver_role_id ? nodeRoleIssue(node) : ''"
+              :error="selectedNode.approver_role_id ? nodeRoleIssue(selectedNode) : ''"
             >
-              <el-select v-model="node.approver_role_id" placeholder="选择具备产品审核权限的角色" filterable>
+              <el-select
+                v-model="selectedNode.approver_role_id"
+                placeholder="选择具备产品审核权限的角色"
+                filterable
+                data-field="node-role"
+              >
                 <el-option
                   v-for="role in roleOptions"
                   :key="role.id"
@@ -343,14 +421,13 @@ onMounted(() => {
                 </el-option>
               </el-select>
             </el-form-item>
-            <div class="workflow-node-actions">
-              <el-button link :icon="ArrowUp" :disabled="index === 0" aria-label="上移" data-action="move-up" @click="moveNode(index, -1)" />
-              <el-button link :icon="ArrowDown" :disabled="index === nodes.length - 1" aria-label="下移" data-action="move-down" @click="moveNode(index, 1)" />
-              <el-button link type="danger" :icon="Delete" aria-label="删除节点" data-action="remove-node" @click="removeNode(index)" />
-            </div>
           </div>
-          <el-empty v-if="nodes.length === 0" description="暂无审核节点" :image-size="60" />
         </el-form>
+        <el-empty
+          v-else-if="enabled && nodes.length === 0"
+          description="暂无审核节点，点击流程图中的「添加节点」开始配置"
+          :image-size="60"
+        />
         <p v-if="validationError && dirty" class="workflow-validation" data-field="workflow-validation">
           {{ validationError }}
         </p>
@@ -490,19 +567,23 @@ onMounted(() => {
   font-size: var(--font-size-body);
   color: var(--color-text-primary);
 }
-.workflow-preview {
+.workflow-flow {
+  padding: var(--spacing-card);
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-card);
+}
+.workflow-flow-hint {
+  margin: 0 0 12px;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+.workflow-flow-track {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: var(--spacing-card);
-  margin-bottom: var(--spacing-section);
-  background: var(--color-bg-subtle);
-  border-radius: var(--radius-card);
 }
-.workflow-preview-step {
-  display: inline-flex;
-  flex-direction: column;
+.workflow-flow-step {
   padding: 6px 12px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-button);
@@ -510,27 +591,107 @@ onMounted(() => {
   font-size: var(--font-size-body);
   color: var(--color-text-heading);
 }
-.workflow-preview-step small {
-  font-size: var(--font-size-caption);
-  color: var(--color-text-secondary);
-}
-.workflow-preview-step.is-edge {
+.workflow-flow-step.is-edge {
   color: var(--color-primary);
   border-color: var(--color-primary-light);
 }
-.workflow-preview-step.is-muted {
+.workflow-flow-step.is-muted {
   color: var(--color-text-muted);
 }
-.workflow-preview-step.is-invalid {
+.workflow-flow-arrow {
+  color: var(--color-text-muted);
+}
+.workflow-flow-node {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 132px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-bg-base);
+  font: inherit;
+  font-size: var(--font-size-body);
+  color: var(--color-text-heading);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.workflow-flow-node:hover {
+  border-color: var(--color-primary);
+}
+.workflow-flow-node:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.workflow-flow-node small {
+  padding-left: 26px;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+.workflow-flow-node.is-invalid {
   border-color: var(--color-danger);
 }
-.workflow-preview-arrow {
-  color: var(--color-text-muted);
+.workflow-flow-node.is-selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+  box-shadow: 0 0 0 1px var(--color-primary);
 }
-.workflow-nodes-header {
+.workflow-flow-node.is-selected .workflow-node-index {
+  background: var(--color-primary);
+  color: var(--color-bg-base);
+}
+.workflow-flow-node.is-selected.is-invalid {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 1px var(--color-danger);
+}
+.workflow-flow-node-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.workflow-flow-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-button);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body);
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.workflow-flow-add:hover {
+  border-color: var(--color-primary);
+}
+.workflow-node-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+.workflow-node-editor {
+  margin-top: var(--spacing-section);
+  padding: var(--spacing-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-base);
+}
+.workflow-node-editor-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 12px;
 }
 .workflow-section-title {
@@ -539,31 +700,17 @@ onMounted(() => {
   font-weight: 600;
   color: var(--color-text-heading);
 }
-.workflow-node-row {
-  display: grid;
-  grid-template-columns: 28px minmax(180px, 1fr) minmax(220px, 1.4fr) auto;
-  align-items: end;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--color-border);
-}
-.workflow-node-index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-bottom: 22px;
-  border-radius: 50%;
-  background: var(--color-primary-light);
-  color: var(--color-primary);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-}
 .workflow-node-actions {
   display: flex;
   gap: 4px;
-  margin-bottom: 22px;
+}
+.workflow-node-fields {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(240px, 1.4fr);
+  gap: 16px;
+}
+.workflow-node-fields :deep(.el-form-item) {
+  margin-bottom: 0;
 }
 .workflow-node-role :deep(.el-select) {
   width: 100%;
