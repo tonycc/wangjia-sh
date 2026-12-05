@@ -931,3 +931,22 @@ Spike 至少验证：
 5. 数据库 schema、OpenAPI 和生成 client 不含已删除契约；
 6. 新链单元、集成、契约和端到端测试全部通过；
 7. 固定评测集达到第 17 节的生产准入门槛。
+
+## 24. 方案文档出图入口（已落地）
+
+原 `RENDER-DOC` 实施计划已完成核心链路落地并收尾，以下在线架构结论并入本规格：
+
+- **在线入口与计费**：
+  - `POST /api/v1/plan-render-jobs` 为唯一在线建单入口，要求微信用户登录并支持 `Idempotency-Key`；请求携带 `plan_id`、`document`（完整 `PlanDocument`，上限 1 MB）、`room_id`、`style_template_id` 及可选 `camera`。单房间一次生成对应一个场景、扣 1 次配额，失败按既有规则返还。
+  - `POST /api/v1/plan-render-cameras` 提供逐房间机位预览与「换个角度」候选（`candidate_count` 为 1–4），按得分顺序返回通过校验且站位相距 ≥1.5 m 或视线朝向差 ≥45° 的候选机位，不建单、不扣额；不提供自由手动取景。
+- **文档冻结与 SceneSpec V2 组装**：
+  - 建单事务内将文档原文与 SHA-256 写入 `render_jobs.plan_document_json` / `plan_document_sha256`，目标房间写入 `render_scenes.plan_room_id`，并直接冻结 SceneSpec V2 供重试复用。
+  - 结构层复用服务端结构快照，设计层将文档内目标房间家具原样转为 `FurnitureLayout`（`user_override`），不再在服务端重新求解布局；附属飘窗、封闭凹位、待确认房间不出图。
+  - 服务端 `plan_camera.py` 负责缺省自动取景，并在标准约束无站位或候选不足的小房间启用兜底搜索（遮挡校验不放宽）。
+- **资产绑定、体量与控制图**：
+  - `plan_assets.py` 按标准类别绑定已上架、完整性合格且含 `ai_control` 网格的设计资产（绑定当前风格优先、适用房型优先、尺寸相对误差最小），并执行比例校验：箱体类（衣柜、橱柜、储物柜、鞋柜、书架、餐边柜、电视柜、梳妆台、书桌）每轴缩放 `1/3–3×` 且宽深比差 ≤ 3；其余类别每轴 `0.6–1.67×` 且宽深比差 ≤ 1.5；超限资产不绑定，改走地面足迹。
+  - 厨房台面件（橱柜、水槽、灶台）与冰箱不绑定资产，控制图按占地矩形拉伸为长方体体量（`semantic_map.BOX_VOLUME_CATEGORIES`）。
+  - 法线控制图统一翻向相机（`z >= 0`），不依赖源网格三角绕序。
+- **外观图门槛与风格优先**：
+  - 仅冻结模型派生器 `v6` 及以上版本（`converter_version.ORIENTATION_FIX_GENERATION = 6`）产出的 `appearance_ref`；低版本存量资产在重新派生前只冻结控制网格。
+  - 方案出图采用风格优先策略（`PLAN_PROMPT_SUFFIX`）：家具外观图仅约束外形、结构与细节，颜色与材质按所选风格统一。

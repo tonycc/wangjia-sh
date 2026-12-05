@@ -1,9 +1,10 @@
 # 项目当前状态
 
-更新日期：2026-10-12
+更新日期：2026-12-05
 
 本文档只描述当前代码和当前待办。已退出方案、逐任务过程和历史验证记录通过 Git 历史
-追溯，不再在此维护。两仓（平台、小程序）当前改动均只在本地 `main`，未推送、未发布。
+追溯，不再在此维护。平台仓库 `wangjia-sh` 持续通过 PR 合入 `main`（`@tonycc/api-client`
+当前版本 `0.50.0`），CI 验证与手动生产部署已解耦。
 
 ## 1. 当前产品范围
 
@@ -11,11 +12,11 @@
 
 - 微信小程序（独立仓库 `wangjia-sh-app`）：用户登录、户型搜索与导入、本机方案编辑
   （2D/3D）、逐房间效果图、结果查看和咨询线索。
-- FastAPI API：身份、租户、户型导入、方案出图、渲染、质量报告、设计资产、材料和智能算量。
+- FastAPI API：身份、租户、户型导入、运营户型布局、方案出图、渲染、质量报告、设计资产、材料、工作流审核、智能算量与客服工单。
 - Celery worker：AI 渲染、质量评测、任务收敛、通知和导出。
 - 独立 `model-derivation` Worker（CPU-only 固定 Blender 镜像）：消费 FBX/OBJ/ZIP
   上传后的派生任务，离线生成设计模型各类交付产物。
-- Vue 管理端：业务运营、渲染管理、设计资产、IAM、材料和智能算量。
+- Vue 管理端：业务运营、运营户型布局、渲染管理、设计资产、IAM、材料与供应商、工作流审核、智能算量与客服工单。
 - PostgreSQL、Redis 和 S3 兼容对象存储；当前生产架构使用私有 MinIO。
 
 SKU、价格和库存不进入当前设计资产与方案出图主链。设计资产当前服务于渲染控制
@@ -65,9 +66,9 @@ prepare 绑定链均已退出当前运行架构。
   `design_asset_lods`、`design_asset_reviews` 和 `design_asset_artifacts`。
 - 设计模型以 FBX/OBJ/ZIP 单源上传，由 `model-derivation` Worker 派生 `canonical`、
   `preview_lod1`、`preview_lod2`、`ai_control` 和 `appearance_ref`
-  （不生成 `preview_lod0` / `plan_2d`）。`canonical` 只作内部母版。派生器当前为 v7
-  （修正三角朝向与拐角法线）；存量资产用 `apps/api/scripts/rederive_design_assets.py`
-  原地重新派生（本地已完成，生产待部署后执行）。
+  （不生成 `preview_lod0` / `plan_2d`）。`canonical` 只作内部母版。派生器当前为 v8
+  （v6 修正三角朝向、v7 修正拐角法线、v8 保留 FBX 根节点变换并兼容反斜杠贴图路径）；存量资产用
+  `apps/api/scripts/rederive_design_assets.py` 原地重新派生（生产待部署后执行）。
 - 一个可发布设计资产需要 `canonical`（内部）、`preview_lod1`、`preview_lod2`、完整尺寸、
   来源及质量审核。
 - 质量审核通过后自动发布；已发布资产须先下线（retire）后方可删除。
@@ -77,9 +78,13 @@ prepare 绑定链均已退出当前运行架构。
 
 已落地的主要模块包括：
 
-- 统一身份、角色、权限和审计。
-- 用户、线索、渲染任务、风格模板和运行时配置。
-- 材料库与智能算量。
+- 统一身份、角色、权限、预设角色授权编辑、成员删除、按顶级导航模块授权及审计。
+- 用户、线索、渲染任务、风格模板（含分表面材质/灯光表单与冻结快照提示词预览）和运行时配置。
+- 运营户型布局（`/supply/admin/plan-layouts`，共享 `packages/plan-editor` 内核与 `ops_plan_layouts` 种子）。
+- 供应链与材料库：供应商目录与使用分析、设计供应商独立角色及项目/算量数据隔离、表格与 ZIP 批量导入、主图补齐、价格/有效期及过期产品全链路禁用、图片视图与规格摘要。
+- 工作流审核模块：通用串行审批流、按批次提审与部分审核通过、已上架产品供应商只读、无审批流免审、默认流程与供应商独立审批流程、节点指定审批人、流程图内嵌节点配置与独立审批流程列表页。
+- 智能算量与 SU 算量插件对接（含设计供应商全库物料查询、型号透出与同步记录详情）。
+- 租户客服工单（`support` 独立导航模块）。
 - 设计资产列表、详情、新建、源文件上传触发自动派生、派生证据、质量审核、自动发布、
   下线和删除。
 - access token 过期后使用 refresh token 自动续期并重试原请求。
@@ -98,9 +103,8 @@ prepare 绑定链均已退出当前运行架构。
 
 ## 7. 当前待办
 
-1. RENDER-DOC-006：多套户型全房间类型出图效果评估。
-2. 资产库：补冰箱、储物柜等资产；清理尺寸异常或整套场景的资产；超大模型派生加固。
-3. 发布：两仓推送；部署后在生产重新派生设计资产；真机与部署后联验。
+1. C 端方案出图上线前准备：生产环境按派生器 v8 重派存量设计资产；补充冰箱、储物柜等缺失资产并清理尺寸异常或整套场景资产；跨仓真机走查。
+2. 远期未启动规划：设计模型派生 M5（FBX/OBJ 之外的其他源格式）；供应链 Phase 3 Analytics（待规格冻结）。
 
 ## 8. 当前验证基线
 
@@ -121,8 +125,8 @@ prepare 绑定链均已退出当前运行架构。
 
 - 规格与计划索引：[规格与计划索引](../design/specs/README.md)
 - 户型编辑器：[户型编辑器重构设计](../design/specs/2026-10-05-floorplan-editor-rebuild-design.md)
-- 方案出图：[户型方案效果图生成实施计划](../design/plans/2026-10-11-task-render-doc-plan-document-rendering-implementation-plan.md)
-- 渲染 worker：[AI 唯一生产渲染链](../design/specs/2026-07-24-ai-only-production-rendering-design.md)
+- 渲染主链与方案出图：[AI 唯一生产渲染链](../design/specs/2026-07-24-ai-only-production-rendering-design.md)
+- 工作流审核：[工作流审核模块设计](../design/specs/2026-12-01-workflow-approval-design.md)
 - 设计资产：[设计资产运营管理设计](../design/specs/2026-08-02-design-asset-operations-management-design.md)、[设计模型自动派生优化设计](../design/specs/2026-08-14-design-model-derivation-optimization-design.md)
 - 本地开发：[本地开发 runbook](../development/runbooks/local-development.md)
 - 生产部署：[腾讯云轻量应用服务器部署 runbook](../release/runbooks/tencent-lighthouse-production-deployment.md)
