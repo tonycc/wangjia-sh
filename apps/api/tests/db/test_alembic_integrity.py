@@ -85,7 +85,9 @@ def test_all_orm_tables_are_created_in_migrations() -> None:
     for migration_file in sorted(VERSIONS_DIR.glob("*.py")):
         created_tables.update(_extract_created_tables_from_migration(migration_file))
 
-    declared_tables = set(Base.metadata.tables.keys())
+    declared_tables = {
+        name for name in Base.metadata.tables.keys() if not name.startswith("_test_")
+    }
     missing = sorted(declared_tables - created_tables)
     assert not missing, (
         f"ORM tables missing from Alembic migrations: {missing}. "
