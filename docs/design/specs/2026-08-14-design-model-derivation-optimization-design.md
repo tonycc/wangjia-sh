@@ -344,6 +344,13 @@ scene_compiler preview-artifact 出参，不另开独立 manifest 端点。
 `ai_ready` 仍只按 `ai_control` 与 `appearance_ref` 产物是否齐全计算，没有独立的自动评测闸，
 在线准入依赖冻结渲染器版本与人工真机验收。
 
+派生器版本演进与存量重派（口径见 `apps/api/app/domains/design_assets/converter_version.py`）：
+
+- `fbx-obj-derivation-v6`（2026-10-11）：翻转反绕朝内三角面并同步拐角法线，消除外观图碎片花纹；作为在线冻结 `appearance_ref` 的最低版本门槛（`ORIENTATION_FIX_GENERATION = 6`）。
+- `fbx-obj-derivation-v7`（2026-10-12）：修整跨硬边平滑的拐角法线，消除柜门等平板表面大块斜向明暗。
+- `fbx-obj-derivation-v8`（2026-11-18，当前默认 `CURRENT_GENERATION = 8`）：保留 FBX 根空节点旋转与缩放，并兼容 Windows 反斜杠贴图路径。
+- 存量资产通过 `apps/api/scripts/rederive_design_assets.py` 原地重新派生（删旧产物记录并重排派生任务，不新建资产版本）。
+
 ### M5：其他源格式
 
 - 基于真实业务优先级逐个增加 importer。

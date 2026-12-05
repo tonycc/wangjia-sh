@@ -2,9 +2,7 @@
 
 - 日期：2026-09-14
 - 版本：v1
-- 状态：实施中；代码与本地验证进度以配套实施计划为准，本文中的目标行为不代表已部署或完成真实环境验收。
-
-实施入口：[渲染效果真实感与构图优化实施计划](../plans/2026-09-14-render-visual-quality-optimization-implementation-plan.md)。
+- 状态：部分已落地，原实施计划已关闭（2026-12-05）。V1–V3（Prompt v14 窗/玻璃占位色隔离、分表面材质意图编译、结构化灯光与开口上下文）及 V6（运营风格表单化配置、未知键/冲突反馈与冻结快照提示词预览）已合入主干；V4 自由摇杆构图建议的前提已被方案文档自动取景取代，V5 离线阈值校准与 V7 重型矩阵验收不再继续推进。
 
 ## 1. 目标、范围与文档关系
 
@@ -59,7 +57,7 @@ SHA-256：`5c24b35bf40b7358fc6b2c0d9d1b6867bcc9a4984f2a988a0cb20364289ff425`。
 
 ## 3. 实施前问题、原因与目标行为
 
-下表的“当前实现原因或风险”记录实施开始时后端 `fd49d85`、小程序 `28f73f0` 的基线，用于保留修复依据；当前完成和遗留状态以实施计划 §2、§7 为准。
+下表的“当前实现原因或风险”记录实施开始时后端 `fd49d85`、小程序 `28f73f0` 的基线，用于保留修复依据；其中 V1–V3、V6 已落地，V4/V5/V7 不再按原计划推进（历史实施记录可查 Git 历史）。
 
 | 编号 | 问题 | 当前实现原因或风险 | 优化目标 | 实施任务 |
 | --- | --- | --- | --- | --- |
@@ -192,10 +190,10 @@ StyleKit 的 `material_slots` 当前是选择器和标签，表达偏好，不�
 | 提示词与窗规则 | [prompt.py](../../../apps/api/app/domains/rendering/prompt.py) 的 `RenderPromptBuilder`、`_window_anchor_sentence`、`_CAMERA_LOCK` |
 | 语义配色与控制包 | [semantic_map.py](../../../apps/api/app/domains/rendering/semantic_map.py)、[control_bundle.py](../../../apps/api/app/domains/rendering/control_bundle.py) |
 | 风格结构化配置 | [style_kit.py](../../../apps/api/app/domains/styles/style_kit.py)、[styles/schemas.py](../../../apps/api/app/domains/styles/schemas.py) |
-| 冻结与实际调用 | [builder_v2.py](../../../apps/api/app/domains/scenes/builder_v2.py)、[freezing.py](../../../apps/api/app/domains/scenes/freezing.py)、[pipeline.py](../../../apps/api/app/domains/rendering/pipeline.py)、[ali_multimodal.py](../../../apps/api/app/integrations/ai_render/ali_multimodal.py) |
+| 冻结与实际调用 | [plan_scene_builder.py](../../../apps/api/app/domains/scenes/plan_scene_builder.py)、[document_freezing.py](../../../apps/api/app/domains/scenes/document_freezing.py)、[pipeline.py](../../../apps/api/app/domains/rendering/pipeline.py)、[ali_multimodal.py](../../../apps/api/app/integrations/ai_render/ali_multimodal.py) |
 | 质量规则与报告 | [q2_artifacts.py](../../../apps/api/app/domains/rendering/quality_rules/q2_artifacts.py)、[semantic_quality.py](../../../apps/api/app/domains/rendering/semantic_quality.py)、[quality_report.py](../../../apps/api/app/domains/rendering/quality_report.py)、[visual_quality.py](../../../apps/api/app/domains/rendering/visual_quality.py) |
 | 运营入口与调用核对 | [StyleTemplates.vue](../../../apps/admin-web/src/views/platform/StyleTemplates.vue)、[render-jobs/detail.vue](../../../apps/admin-web/src/views/render-jobs/detail.vue) |
 | 小程序相机 | 独立仓库 `wangjia-sh-app`：`miniprogram/pkg-design/lib/floorplan/camera-navigation.ts`、`miniprogram/pkg-design/lib/render-space/index.ts` |
 | 小程序页面与控件 | 独立仓库 `wangjia-sh-app`：`miniprogram/pkg-design/render-space/index.ts`、`miniprogram/pkg-design/components/structure-viewer-3d/index.ts` |
 
-本文及配套实施计划维护后续进度；用户附图已形成首张脱敏人工评价记录，并已建立能显式报告覆盖缺口、误报和漏检的离线校准清单。运营端已支持基于指定冻结 SceneSpec 的完整候选提示词预览并返回 scene/camera hash。原任务归因、蓝天/磨砂窗/深色/主动裁切保护样例、阈值校准、浏览器与真机交互以及真实生成效果仍保留为待验证事项。
+原配套实施计划已于 2026-12-05 关闭。用户附图已形成首张脱敏人工评价记录并建立离线校准清单；运营端已支持基于指定冻结 SceneSpec 的完整候选提示词预览并返回 scene/camera hash。原任务归因、蓝天/磨砂窗/深色/主动裁切保护样例、阈值校准与全量重型对照矩阵不再继续按原计划推进。
