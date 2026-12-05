@@ -163,6 +163,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck:admin
+      - run: npm run lint:admin
+      - run: npm --workspace apps/admin-web run validate:ui
+      - run: npm --workspace apps/admin-web run test
 
   verify-contracts:
     if: ${{ needs.changes.outputs.contracts == 'true' }}
@@ -187,6 +190,8 @@ jobs:
       - run: npm ci
       - run: cd apps/api && uv sync --frozen
       - run: npm run check:openapi-drift
+      - run: npm --workspace packages/api-client run typecheck
+      - run: npm --workspace packages/shared-contracts run typecheck
 
   verify-policy:
     needs: changes
@@ -199,6 +204,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm run check:ai-render-retired-paths
+      - run: npm run check:repo-policy
+      - run: python3 scripts/check_attempt_fencing.py
 
   verify-production:
     if: ${{ needs.changes.outputs.production == 'true' }}

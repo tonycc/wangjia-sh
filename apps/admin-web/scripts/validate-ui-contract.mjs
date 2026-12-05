@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { relative, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -600,6 +600,81 @@ for (const check of checks) {
   for (const fragment of forbiddenFragments) {
     if (content.includes(fragment)) {
       failures.push(`${check.file} 不应包含敏感明文: ${fragment}`);
+    }
+  }
+}
+
+// --- 全局管理端 UI 规范机械化校验（取代 admin-list-page-style-spec.md 可静态校验条款）---
+function walkFiles(dir, exts) {
+  const results = [];
+  for (const entry of readdirSync(dir)) {
+    const full = resolve(dir, entry);
+    const st = statSync(full);
+    if (st.isDirectory()) {
+      results.push(...walkFiles(full, exts));
+    } else if (exts.some((ext) => entry.endsWith(ext))) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+// 仅允许既有树形/差异/汇总明细组件使用原生 <table>，常规列表页必须使用 <el-table>
+const RAW_TABLE_ALLOWLIST = new Set([
+  "src/views/quantity/FaceTable.vue",
+  "src/views/quantity/MaterialSummary.vue",
+  "src/views/quantity/QuantitySyncRecordDetail.vue",
+  "src/views/quantity/VersionCompare.vue",
+]);
+
+const viewFiles = walkFiles(resolve(root, "src/views"), [".vue"]);
+for (const absPath of viewFiles) {
+  const relPath = relative(root, absPath).replaceAll("\\", "/");
+  const content = readFileSync(absPath, "utf8");
+
+  const tplMatch = /<template[^>]*>([\s\S]*?)<\/template>/.exec(content);
+  if (tplMatch && !RAW_TABLE_ALLOWLIST.has(relPath) && /<table\b/i.test(tplMatch[1])) {
+    failures.push(`${relPath} 不应使用原生 <table>，请使用 <el-table class="data-table">`);
+  }
+
+  const scriptMatch = /<script[^>]*>([\s\S]*?)<\/script>/.exec(content);
+  if (
+    scriptMatch &&
+    /(?:^|[^\w.$])(?:window\.)?(?:alert|confirm|prompt)\s*\(/m.test(scriptMatch[1])
+  ) {
+    failures.push(`${relPath} 禁止使用原生 alert/confirm/prompt，请使用 Element Plus 反馈组件`);
+  }
+
+  for (const styleMatch of content.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+    if (/:root\b|--el-[a-z0-9-]+\s*:/i.test(styleMatch[1])) {
+      failures.push(`${relPath} 禁止在页面样式中覆盖 :root 或 --el-* 全局变量`);
+    }
+  }
+}
+
+// 禁止引入第三方图标库（统一使用 @element-plus/icons-vue）
+const FORBIDDEN_ICON_PKGS = [
+  "lucide-vue-next",
+  "@heroicons/",
+  "@fortawesome/",
+  "vue-feather-icons",
+];
+const pkgJsonText = readFileSync(resolve(root, "package.json"), "utf8");
+for (const iconPkg of FORBIDDEN_ICON_PKGS) {
+  if (pkgJsonText.includes(iconPkg)) {
+    failures.push(`apps/admin-web/package.json 禁止引入第三方图标包: ${iconPkg}`);
+  }
+}
+
+// 全 src 非测试文件敏感明文扫描
+const srcFiles = walkFiles(resolve(root, "src"), [".ts", ".vue"]);
+for (const absPath of srcFiles) {
+  const relPath = relative(root, absPath).replaceAll("\\", "/");
+  if (relPath.endsWith(".test.ts")) continue;
+  const content = readFileSync(absPath, "utf8");
+  for (const fragment of forbiddenFragments) {
+    if (content.includes(fragment)) {
+      failures.push(`${relPath} 不应包含敏感明文: ${fragment}`);
     }
   }
 }
