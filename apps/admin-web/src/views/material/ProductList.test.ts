@@ -1353,6 +1353,128 @@ describe("ProductList", () => {
     ], "supplier.xlsx");
   });
 
+  it("handles invalid preview validity raw values without misdisplaying and strips stale price errors when image fails", async () => {
+    const identity = useIdentityStore();
+    vi.spyOn(identity, "hasPermission").mockImplementation(
+      (code: string) => code === "material:own:write",
+    );
+    vi.mocked(identity.hasAnyPermission).mockImplementation(
+      (...codes: string[]) => codes.includes("material:own:write"),
+    );
+
+    previewProductImport.mockResolvedValue({
+      file_name: "invalid_dates.xlsx",
+      sheet_name: "物料清单",
+      total: 2,
+      skipped: [],
+      rows: [
+        {
+          row_no: 2,
+          source_code: "ST.01",
+          section: "石材（ST）",
+          name: "异常日期产品",
+          model: null,
+          usage: null,
+          brand_name: "示例品牌",
+          spec: null,
+          price: "200.00",
+          valid_until: "2027-02-30",
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          error: "有效期不是合法日期",
+        },
+        {
+          row_no: 3,
+          source_code: "ST.02",
+          section: "石材（ST）",
+          name: "坏图缺价产品",
+          model: null,
+          usage: null,
+          brand_name: "示例品牌",
+          spec: null,
+          price: null,
+          valid_until: "2099-12-31",
+          is_delivery_standard: null,
+          is_centralized: null,
+          remark: null,
+          error: "缺少价格；图片处理失败：格式损坏",
+        },
+      ],
+    });
+    importProducts.mockResolvedValue({
+      total: 1,
+      created: 1,
+      failed: 0,
+      results: [{ row_no: 2, status: "created", product_id: "p-fixed", code: "prod_FIX" }],
+    });
+
+    const wrapper = mount(ProductList, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDialog: {
+            props: ["modelValue"],
+            template: "<div v-if=\"modelValue\"><slot /><slot name=\"footer\" /></div>",
+          },
+          ElDatePicker: {
+            inheritAttrs: false,
+            props: ["modelValue", "placeholder"],
+            emits: ["update:modelValue"],
+            template:
+              '<input data-testid="date-picker" :placeholder="placeholder" :value="modelValue || \'\'" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get(".import-button").trigger("click");
+    await flushPromises();
+
+    const upload = wrapper.findComponent(ElUpload);
+    const file = new File(["xlsx"], "invalid_dates.xlsx") as UploadFile["raw"];
+    upload.props("onChange")!({ raw: file, name: "invalid_dates.xlsx", status: "ready", uid: 1 } as UploadFile, []);
+    await flushPromises();
+
+    const parseBtn = wrapper.findAll("button").find((b) => b.text().trim() === "解析文件");
+    await parseBtn!.trigger("click");
+    await flushPromises();
+
+    // 第一行非法日期不会原样塞进日期选择器，展示原值提示并阻止导入
+    const pickers = wrapper.findAll('[data-testid="date-picker"]');
+    expect((pickers[0].element as HTMLInputElement).value).toBe("");
+    expect(pickers[0].attributes("placeholder")).toContain("原值无效：2027-02-30");
+    expect(wrapper.text()).toContain("有效期格式无效（原值：2027-02-30）");
+    expect(wrapper.text()).toContain("0 / 2 行可导入");
+
+    // 补全第二行价格后，仅保留图片处理失败错误，不再残留旧的“缺少价格”
+    const priceInputs = wrapper.findAll('input[data-field="import-row-price"]');
+    await priceInputs[1].setValue("150.00");
+    await flushPromises();
+    expect(wrapper.text()).toContain("图片处理失败：格式损坏");
+    expect(wrapper.text()).not.toContain("缺少价格");
+
+    // 为第一行重选合法日期后，第一行变为可导入并正常提交
+    await pickers[0].setValue("2099-12-31");
+    await flushPromises();
+    expect(wrapper.text()).toContain("1 / 2 行可导入");
+    expect(wrapper.text()).not.toContain("有效期格式无效（原值：2027-02-30）");
+
+    const confirmBtn = wrapper.findAll("button").find((b) => b.text().includes("确认导入"));
+    await confirmBtn!.trigger("click");
+    await flushPromises();
+    expect(importProducts).toHaveBeenCalledWith([
+      expect.objectContaining({
+        row_no: 2,
+        name: "异常日期产品",
+        price: "200.00",
+        valid_until: "2099-12-31",
+      }),
+    ], "invalid_dates.xlsx");
+  });
+
   describe("approval tabs", () => {
     function product(overrides: Record<string, unknown>) {
       return {

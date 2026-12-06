@@ -7,6 +7,7 @@
 顺序或数量变化不影响解析。
 """
 
+import math
 import re
 import zipfile
 from datetime import date, datetime, timedelta
@@ -51,8 +52,16 @@ def _cell_text(value) -> str:
     if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, float):
-        if value.is_integer():
-            return str(int(value))
+        if math.isfinite(value):
+            if value.is_integer():
+                return str(int(value))
+            if 1e-6 <= abs(value) < 1e14:
+                # 去除 Excel / xlrd 读出的 IEEE-754 尾数噪声（如 300.29999999999995 -> 300.3），
+                # 同时保留真实三位小数（如 123.456）不被误截断。
+                cleaned = Decimal(f"{value:.14g}")
+                if cleaned == cleaned.to_integral_value():
+                    return str(int(cleaned))
+                return format(cleaned.normalize(), "f")
         return str(value)
     text = str(value)
     # 单元格内换行折叠为空格,避免把版式换行带进名称/规格
@@ -139,11 +148,17 @@ def _find_column(
     *,
     exact: tuple[str, ...] = (),
     contains: tuple[str, ...] = (),
+    exclude: set[int] | None = None,
 ) -> int | None:
+    excluded = exclude or set()
     for index, header in enumerate(headers):
+        if index in excluded:
+            continue
         if header in exact:
             return index
     for index, header in enumerate(headers):
+        if index in excluded:
+            continue
         if any(keyword in header for keyword in contains):
             return index
     return None
@@ -302,15 +317,41 @@ def _locate_header(
                 exact=("产品图片", "图片", "图片文件名", "图片文件", "主图", "产品主图"),
                 contains=("图片",),
             )
-            price_index = _find_column(
-                row,
-                exact=("价格", "价格（元）", "价格(元)", "单价", "单价（元）", "单价(元)"),
-                contains=("价格", "单价"),
-            )
             valid_until_index = _find_column(
                 row,
-                exact=("有效期", "有效期至", "有效日期", "截止日期", "过期日期"),
-                contains=("有效期",),
+                exact=(
+                    "有效期",
+                    "有效期至",
+                    "有效日期",
+                    "有效日期至",
+                    "截止日期",
+                    "过期日期",
+                    "到期日期",
+                    "到期日",
+                ),
+                contains=("有效期", "有效日期", "到期日期"),
+            )
+            price_index = _find_column(
+                row,
+                exact=(
+                    "价格",
+                    "价格（元）",
+                    "价格(元)",
+                    "单价",
+                    "单价（元）",
+                    "单价(元)",
+                    "集采价",
+                    "集采价（元）",
+                    "集采价(元)",
+                    "参考价",
+                    "参考价（元）",
+                    "参考价(元)",
+                    "报价",
+                    "报价（元）",
+                    "报价(元)",
+                ),
+                contains=("价格", "单价", "集采价", "参考价"),
+                exclude={valid_until_index} if valid_until_index is not None else None,
             )
             columns = {
                 "code": code_index,
@@ -363,6 +404,11 @@ def _clean_brand(text: str) -> str | None:
 _PRICE_PATTERN = re.compile(r"^\d+(\.\d{1,2})?$")
 _DATE_SEP_PATTERN = re.compile(r"^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[\sT].*)?$")
 _DATE_COMPACT_PATTERN = re.compile(r"^(\d{4})(\d{2})(\d{2})$")
+_EXCEL_SERIAL_PATTERN = re.compile(r"^(\d{5})(?:\.\d+)?$")
+# Excel 1900 日期体系（含 1900-02-29 历史闰年偏移）：2000-01-01 ~ 2099-12-31
+_EXCEL_EPOCH = date(1899, 12, 30)
+_MIN_EXCEL_DATE_SERIAL = 36526
+_MAX_EXCEL_DATE_SERIAL = 73050
 _MAX_PRICE = Decimal("9999999999.99")
 
 
@@ -391,14 +437,19 @@ def parse_valid_until_text(raw: str | None) -> tuple[date | None, str | None]:
     if not text:
         return None, None
     match = _DATE_SEP_PATTERN.match(text) or _DATE_COMPACT_PATTERN.match(text)
-    if not match:
-        return None, "有效期格式无效，请使用 YYYY-MM-DD"
-    year, month, day = (int(part) for part in match.groups())
-    try:
-        parsed = date(year, month, day)
-    except ValueError:
-        return None, "有效期不是合法日期"
-    return parsed, None
+    if match:
+        year, month, day = (int(part) for part in match.groups())
+        try:
+            parsed = date(year, month, day)
+        except ValueError:
+            return None, "有效期不是合法日期"
+        return parsed, None
+    serial_match = _EXCEL_SERIAL_PATTERN.match(text)
+    if serial_match:
+        serial = int(serial_match.group(1))
+        if _MIN_EXCEL_DATE_SERIAL <= serial <= _MAX_EXCEL_DATE_SERIAL:
+            return _EXCEL_EPOCH + timedelta(days=serial), None
+    return None, "有效期格式无效，请使用 YYYY-MM-DD"
 
 
 def parse_product_import(
@@ -663,6 +714,8 @@ def generate_product_import_template() -> bytes:
         operator="greaterThanOrEqual",
         formula1="0",
         allow_blank=True,
+        showInputMessage=True,
+        showErrorMessage=True,
     )
     price_validation.promptTitle = "价格（元）"
     price_validation.prompt = "请输入大于等于 0 的价格（最多保留两位小数），供应商上传必填"
@@ -674,9 +727,11 @@ def generate_product_import_template() -> bytes:
     date_validation = DataValidation(
         type="date",
         operator="between",
-        formula1="2000-01-01",
-        formula2="2099-12-31",
+        formula1="DATE(2000,1,1)",
+        formula2="DATE(2099,12,31)",
         allow_blank=True,
+        showInputMessage=True,
+        showErrorMessage=True,
     )
     date_validation.promptTitle = "有效期（选择或输入日期）"
     date_validation.prompt = (

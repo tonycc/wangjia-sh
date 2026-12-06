@@ -245,6 +245,7 @@ interface ImportRowState {
   spec: string | null;
   price: string;
   valid_until: string;
+  invalid_valid_until_raw: string | null;
   image_filename?: string | null;
   image_preview_url?: string | null;
   temp_image_key?: string | null;
@@ -739,26 +740,31 @@ async function parseImportFile() {
   importError.value = "";
   try {
     const preview = await store.previewImport(importFile.value);
-    importRows.value = (preview.rows ?? []).map((row) => ({
-      row_no: row.row_no,
-      source_code: row.source_code ?? null,
-      section: row.section ?? null,
-      name: row.name ?? "",
-      model: row.model ?? null,
-      usage: row.usage ?? null,
-      brand_name: row.brand_name ?? null,
-      spec: row.spec ?? null,
-      price: row.price ?? "",
-      valid_until: row.valid_until ?? "",
-      image_filename: row.image_filename ?? null,
-      image_preview_url: row.image_preview_url ?? null,
-      temp_image_key: row.temp_image_key ?? null,
-      is_delivery_standard: row.is_delivery_standard ?? null,
-      is_centralized: row.is_centralized ?? null,
-      remark: row.remark ?? null,
-      error: row.error ?? null,
-      unit: "piece",
-    }));
+    importRows.value = (preview.rows ?? []).map((row) => {
+      const rawValidUntil = (row.valid_until ?? "").trim();
+      const validUntilIsValid = !rawValidUntil || isValidIsoDate(rawValidUntil);
+      return {
+        row_no: row.row_no,
+        source_code: row.source_code ?? null,
+        section: row.section ?? null,
+        name: row.name ?? "",
+        model: row.model ?? null,
+        usage: row.usage ?? null,
+        brand_name: row.brand_name ?? null,
+        spec: row.spec ?? null,
+        price: row.price ?? "",
+        valid_until: validUntilIsValid ? rawValidUntil : "",
+        invalid_valid_until_raw: validUntilIsValid ? null : rawValidUntil,
+        image_filename: row.image_filename ?? null,
+        image_preview_url: row.image_preview_url ?? null,
+        temp_image_key: row.temp_image_key ?? null,
+        is_delivery_standard: row.is_delivery_standard ?? null,
+        is_centralized: row.is_centralized ?? null,
+        remark: row.remark ?? null,
+        error: row.error ?? null,
+        unit: "piece",
+      };
+    });
     importSkipped.value = preview.skipped ?? [];
     importStep.value = "preview";
   } catch (error) {
@@ -781,14 +787,22 @@ function importRowValidationError(row: ImportRowState) {
   }
   const validity = (row.valid_until || "").trim();
   if (!validity) {
-    if (ownsCatalog.value) errors.push("缺少有效期");
+    if (row.invalid_valid_until_raw) {
+      errors.push(`有效期格式无效（原值：${row.invalid_valid_until_raw}）`);
+    } else if (ownsCatalog.value) {
+      errors.push("缺少有效期");
+    }
   } else if (!isValidIsoDate(validity)) {
     errors.push("有效期格式无效");
   } else if (validity < todayIsoDate()) {
     errors.push("有效期不能早于今天");
   }
-  if (row.error && row.error.includes("图片处理失败")) {
-    errors.push(row.error);
+  if (row.error) {
+    const imageErrors = row.error
+      .split("；")
+      .map((part) => part.trim())
+      .filter((part) => part.includes("图片处理失败"));
+    errors.push(...imageErrors);
   }
   return errors.join("；");
 }
@@ -1735,8 +1749,9 @@ onMounted(async () => {
                 :clearable="!ownsCatalog"
                 :disabled-date="disablePastDate"
                 data-field="import-row-valid-until"
-                :placeholder="ownsCatalog ? '选择日期' : '可选'"
+                :placeholder="row.invalid_valid_until_raw ? `原值无效：${row.invalid_valid_until_raw}` : ownsCatalog ? '选择日期' : '可选'"
                 style="width: 100%"
+                @update:model-value="row.invalid_valid_until_raw = null"
               />
             </template>
           </el-table-column>
