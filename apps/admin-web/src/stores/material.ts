@@ -230,7 +230,7 @@ export const useMaterialStore = defineStore("material", () => {
 
   async function removeProduct(id: string) {
     await materialRepository.deleteProduct(id);
-    await loadProducts();
+    await Promise.all([loadProducts(), loadImportBatches()]);
   }
 
   // ---- Product import ----
@@ -259,7 +259,14 @@ export const useMaterialStore = defineStore("material", () => {
   async function loadImportBatches() {
     importBatchesLoading.value = true;
     try {
-      importBatches.value = await materialRepository.listImportBatches({ has_drafts: true });
+      const batches = await materialRepository.listImportBatches({ has_drafts: true });
+      importBatches.value = batches;
+      if (
+        productListImportBatchId.value
+        && !batches.some((batch) => batch.id === productListImportBatchId.value)
+      ) {
+        productListImportBatchId.value = "";
+      }
     } catch (err) {
       error.value = getErrorMessage(err);
     } finally {

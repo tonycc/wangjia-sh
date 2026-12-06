@@ -1419,7 +1419,12 @@ onMounted(async () => {
       </div>
     </section>
 
-    <el-dialog v-model="dialogVisible" :title="dialogIsEdit ? '编辑产品' : '新建产品'" width="620px">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogIsEdit ? '编辑产品' : '新建产品'"
+      width="620px"
+      :close-on-press-escape="false"
+    >
       <el-form label-position="top">
         <el-form-item label="产品名称">
           <el-input v-model="dialogName" data-field="product-name" />
@@ -1643,6 +1648,7 @@ onMounted(async () => {
       title="导入产品"
       width="min(1280px, 94vw)"
       :close-on-click-modal="false"
+      :close-on-press-escape="false"
     >
       <el-alert
         v-if="importError"
