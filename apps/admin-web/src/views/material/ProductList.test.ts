@@ -1706,7 +1706,8 @@ describe("ProductList", () => {
       await flushPromises();
       const detailView = wrapper.get('[data-view="draft-batch-products"]');
       expect(detailView.find('input[data-field="inline-name"]').exists()).toBe(true);
-      expect(detailView.findAll('[data-action="edit"]').length).toBe(1);
+      expect(detailView.find('[data-action="detail"]').exists()).toBe(false);
+      expect(detailView.find('[data-action="edit"]').exists()).toBe(false);
       expect(detailView.findAll('[data-action="delete"]').length).toBe(1);
     });
 

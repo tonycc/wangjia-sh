@@ -1060,8 +1060,6 @@ onMounted(async () => {
       :owns-catalog="ownsCatalog"
       :auto-open-batch-id="autoOpenDraftBatchId"
       @changed="refreshApprovalState"
-      @open-detail="openDetail"
-      @edit-product="openEdit"
       @delete-product="removeProduct"
       @batch-category="openBatchCategoryForProducts"
       @error="(message: string) => (errorMsg = message)"

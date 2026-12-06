@@ -30,8 +30,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "changed"): void;
-  (e: "open-detail", product: ProductItem): void;
-  (e: "edit-product", product: ProductItem): void;
   (e: "delete-product", product: ProductItem): void;
   (e: "batch-category", products: ProductItem[]): void;
   (e: "error", message: string): void;
@@ -720,9 +718,9 @@ function flagLabel(value: boolean | null) {
           <span v-else>{{ row.remark || "—" }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" :width="canWrite ? 210 : 80" fixed="right">
+      <el-table-column v-if="canWrite" label="操作" width="150" fixed="right">
         <template #default="{ row }">
-          <template v-if="canWrite && isRowDirty(row)">
+          <template v-if="isRowDirty(row)">
             <el-button
               link
               type="primary"
@@ -735,21 +733,7 @@ function flagLabel(value: boolean | null) {
             </el-button>
             <el-button link size="small" data-action="reset-inline" @click="resetRow(row)">还原</el-button>
           </template>
-          <el-button link type="primary" size="small" data-action="detail" @click="emit('open-detail', row)">
-            详情
-          </el-button>
           <el-button
-            v-if="canWrite"
-            link
-            type="primary"
-            size="small"
-            data-action="edit"
-            @click="emit('edit-product', row)"
-          >
-            更多
-          </el-button>
-          <el-button
-            v-if="canWrite"
             link
             type="danger"
             size="small"

@@ -18,8 +18,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "changed"): void;
-  (e: "open-detail", product: ProductItem): void;
-  (e: "edit-product", product: ProductItem): void;
   (e: "delete-product", product: ProductItem): void;
   (e: "batch-category", products: ProductItem[]): void;
   (e: "error", message: string): void;
@@ -213,8 +211,6 @@ async function submitBatch(row: DraftBatchRow) {
       :owns-catalog="ownsCatalog"
       @close="activeBatchId = ''"
       @changed="emit('changed')"
-      @open-detail="(product: ProductItem) => emit('open-detail', product)"
-      @edit-product="(product: ProductItem) => emit('edit-product', product)"
       @delete-product="(product: ProductItem) => emit('delete-product', product)"
       @batch-category="(products: ProductItem[]) => emit('batch-category', products)"
       @error="(message: string) => emit('error', message)"
