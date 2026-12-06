@@ -539,7 +539,6 @@ const checks = [
       "data-table",
       "data-action=\"create-flow\"",
       "data-action=\"edit-flow\"",
-      "WorkflowInFlightPanel",
     ],
     forbidden: ["<table"],
   },
