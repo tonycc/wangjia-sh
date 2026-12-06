@@ -7,6 +7,11 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.51.0 本地候选合同（产品编辑支持更新价格，未发布）
+
+- `ProductUpdate`（`PATCH /api/v1/supply/materials/products/{product_id}`）新增可选字段 `price`（非负十进制，最多两位小数，可为 `null`）：传数值时更新或补建该产品自动生成的初始价目表价格；运营管理员显式传 `null` 清空初始价格，供应商传 `null` 返回 `422 PRICE_REQUIRED`。
+- 纯新增可选请求字段，旧请求与小程序端不受影响。本版本尚未发布。
+
 ## 0.50.0 本地候选合同（供应商独立审批流程与节点指定审批人，未发布，含破坏性变更）
 
 - **破坏性变更**：删除 `GET/PUT /api/v1/workflows/definitions/{biz_type}`，改为 `GET /api/v1/workflows/definitions`（流程列表与 `master_enabled` 免审总开关）、`GET /api/v1/workflows/definitions/scope-options`（可配置独立流程的供应商）、`POST /api/v1/workflows/definitions`（新建供应商独立流程）、`GET/PUT/DELETE /api/v1/workflows/definitions/{definition_id}`。
