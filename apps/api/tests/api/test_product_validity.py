@@ -182,10 +182,16 @@ def test_import_template_contains_price_and_date_validity_columns(client: TestCl
     assert "有效期" in headers
     assert "价格（元）" in readme
     assert "有效期" in readme
-    # 校验包含日期与价格数据验证规则
-    dv_types = {dv.type for dv in ws.data_validations.dataValidation}
-    assert "date" in dv_types
-    assert "decimal" in dv_types
+    # 校验包含日期与价格数据验证规则及公式/提示配置
+    dvs = {dv.type: dv for dv in ws.data_validations.dataValidation}
+    assert "date" in dvs
+    assert "decimal" in dvs
+    assert dvs["date"].formula1 == "DATE(2000,1,1)"
+    assert dvs["date"].formula2 == "DATE(2099,12,31)"
+    assert dvs["date"].showInputMessage is True
+    assert dvs["date"].showErrorMessage is True
+    assert dvs["decimal"].showInputMessage is True
+    assert dvs["decimal"].showErrorMessage is True
 
     # 下载后的模板压缩包可直接上传预览且无错误
     preview = client.post(
@@ -461,3 +467,80 @@ def test_expired_products_cannot_be_used_across_projects_su_and_quantity(client:
         json={"product_id": expired_product_id, "project_product_code": "P-RENEW"},
     )
     assert add_after_renew.status_code == 201, add_after_renew.text
+
+
+def test_import_parses_excel_float_noise_serial_dates_and_header_variants():
+    """验证 Excel 浮点尾数噪声、日期序列号及常见价格/有效期表头变体的解析与防冲突。"""
+    import xlwt
+
+    from app.domains.material.product_import import parse_product_import
+
+    future = current_business_date() + timedelta(days=90)
+    future_serial = (future - datetime(1899, 12, 30).date()).days
+
+    # 1. .xls 浮点尾数噪声（如 100.1 + 200.2 = 300.29999999999995）可正确规整，真实三位小数仍拒绝
+    wb_xls = xlwt.Workbook()
+    ws_xls = wb_xls.add_sheet("物料")
+    ws_xls.write(0, 0, "编号")
+    ws_xls.write(0, 1, "名称")
+    ws_xls.write(0, 2, "单价")
+    ws_xls.write(0, 3, "有效期")
+    ws_xls.write(1, 0, "X01")
+    ws_xls.write(1, 1, "浮点噪声价格")
+    ws_xls.write(1, 2, 100.1 + 200.2)
+    ws_xls.write(1, 3, future_serial)
+    ws_xls.write(2, 0, "X02")
+    ws_xls.write(2, 1, "真实三位小数")
+    ws_xls.write(2, 2, 123.456)
+    ws_xls.write(2, 3, 99999)
+    xls_buf = BytesIO()
+    wb_xls.save(xls_buf)
+
+    parsed_xls = parse_product_import("float_noise.xls", xls_buf.getvalue())
+    row1, row2 = parsed_xls["rows"]
+    assert row1["price"] == "300.30"
+    assert row1["valid_until"] == future.isoformat()
+    assert row1["error"] is None
+    assert "最多保留两位小数" in row2["error"]
+    assert "有效期格式无效" in row2["error"]
+
+    # 2. 真实 Excel 保存的 .xlsx 中含 IEEE-754 尾数（如 <v>116.69999999999999</v>）及数字日期序列号
+    xlsx_raw = _build_xlsx(
+        ["编号", "名称", "集采价", "有效日期至"],
+        [["P01", "大理石", 116.7, future_serial + 0.5]],
+    )
+    with zipfile.ZipFile(BytesIO(xlsx_raw)) as zin:
+        xml_text = zin.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        xml_mod = xml_text.replace("<v>116.7</v>", "<v>116.69999999999999</v>")
+        mod_buf = BytesIO()
+        with zipfile.ZipFile(mod_buf, "w") as zout:
+            for item in zin.infolist():
+                data = (
+                    xml_mod.encode("utf-8")
+                    if item.filename == "xl/worksheets/sheet1.xml"
+                    else zin.read(item.filename)
+                )
+                zout.writestr(item, data)
+
+    parsed_xlsx = parse_product_import("excel_ieee754.xlsx", mod_buf.getvalue())
+    assert parsed_xlsx["rows"][0]["price"] == "116.70"
+    assert parsed_xlsx["rows"][0]["valid_until"] == future.isoformat()
+    assert parsed_xlsx["rows"][0]["error"] is None
+
+    # 3. 常见表头变体识别，且仅有「报价有效期」时不会被误识别为价格列
+    variant_xlsx = _build_xlsx(
+        ["编号", "名称", "参考价（元）", "到期日期"],
+        [["V01", "灯具", 199.5, future.isoformat()]],
+    )
+    parsed_variant = parse_product_import("variant.xlsx", variant_xlsx)
+    assert parsed_variant["rows"][0]["price"] == "199.50"
+    assert parsed_variant["rows"][0]["valid_until"] == future.isoformat()
+
+    quote_validity_only = _build_xlsx(
+        ["编号", "名称", "报价有效期"],
+        [["V02", "仅含报价有效期", future.isoformat()]],
+    )
+    parsed_qv = parse_product_import("qv.xlsx", quote_validity_only)
+    assert parsed_qv["rows"][0]["price"] is None
+    assert parsed_qv["rows"][0]["valid_until"] == future.isoformat()
+    assert parsed_qv["rows"][0]["error"] is None
