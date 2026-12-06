@@ -358,6 +358,9 @@ class MaterialApprovalService:
                 "unit": units.get(product.id),
                 "price": prices.get(product.id),
                 "valid_until": product.valid_until.isoformat() if product.valid_until else None,
+                "is_delivery_standard": product.is_delivery_standard,
+                "is_centralized": product.is_centralized,
+                "remark": product.remark,
             }
             for product in products
         ]

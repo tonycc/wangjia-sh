@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
-import { Picture, Search } from "@element-plus/icons-vue";
+import { Picture } from "@element-plus/icons-vue";
 import { getErrorCode, getErrorMessage } from "../../api/client";
 import {
   approveWorkflowTask,
@@ -16,6 +16,7 @@ import {
   unitLabel,
   type WorkflowInstanceDetail,
   type WorkflowItem,
+  type WorkflowItemStatus,
 } from "../../api/workflow";
 import WorkflowProgress from "./WorkflowProgress.vue";
 
@@ -33,6 +34,9 @@ const detail = ref<WorkflowInstanceDetail | null>(null);
 const loading = ref(false);
 const errorMsg = ref("");
 const itemKeyword = ref("");
+const itemStatusFilter = ref<"" | WorkflowItemStatus>("");
+const page = ref(1);
+const pageSize = ref(20);
 const comment = ref("");
 const submitting = ref<"" | "approve" | "reject">("");
 /** 标记为驳回的产品：target_id → 驳回原因 */
@@ -52,13 +56,32 @@ const approveLabel = computed(() => (rejectCount.value === 0
 
 const filteredItems = computed(() => {
   const keyword = itemKeyword.value.trim().toLocaleLowerCase();
+  const status = itemStatusFilter.value;
   const items = detail.value?.items ?? [];
-  if (!keyword) return items;
   return items.filter((item) => {
+    if (status && item.item_status !== status) return false;
+    if (!keyword) return true;
     const snap = readItemSnapshot(item.snapshot);
     return [snap.name, snap.model, snap.code].some((value) => value?.toLocaleLowerCase().includes(keyword));
   });
 });
+
+const pagedItems = computed(() => {
+  const start = (page.value - 1) * pageSize.value;
+  return filteredItems.value.slice(start, start + pageSize.value);
+});
+
+watch([itemKeyword, itemStatusFilter, pageSize], () => {
+  page.value = 1;
+});
+
+watch(
+  () => filteredItems.value.length,
+  (total) => {
+    const maxPage = Math.max(1, Math.ceil(total / pageSize.value));
+    if (page.value > maxPage) page.value = maxPage;
+  },
+);
 
 async function load(id: string) {
   loading.value = true;
@@ -77,16 +100,44 @@ watch(() => props.instanceId, (id) => {
   markedRejects.value = {};
   comment.value = "";
   itemKeyword.value = "";
+  itemStatusFilter.value = "";
+  page.value = 1;
   reasonTouched.value = false;
   detail.value = null;
   if (id) void load(id);
 }, { immediate: true });
 
-function isMarked(item: WorkflowItem) {
+function todayIsoDate() {
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+function isExpired(validUntil: string | null) {
+  return Boolean(validUntil && validUntil < todayIsoDate());
+}
+
+function flagLabel(value: boolean | null) {
+  if (value === null) return "未设置";
+  return value ? "是" : "否";
+}
+
+function isMarked(item?: WorkflowItem) {
+  if (!item?.target_id) return false;
   return Object.prototype.hasOwnProperty.call(markedRejects.value, item.target_id);
 }
 
+function rowClassName({ row }: { row: WorkflowItem }) {
+  return isMarked(row) ? "is-marked-row" : "";
+}
+
 function setDecision(item: WorkflowItem, decision: "approve" | "reject") {
+  if (!item?.target_id) return;
   const next = { ...markedRejects.value };
   if (decision === "reject") next[item.target_id] = next[item.target_id] ?? "";
   else delete next[item.target_id];
@@ -97,13 +148,17 @@ function approveAll() {
   markedRejects.value = {};
 }
 
-function snapshotOf(item: WorkflowItem) {
-  return readItemSnapshot(item.snapshot);
+function snapshotOf(item?: WorkflowItem) {
+  return readItemSnapshot(item?.snapshot);
 }
 
-function priceText(item: WorkflowItem) {
+function statusMetaOf(item?: WorkflowItem) {
+  return ITEM_STATUS_META[item?.item_status ?? "pending"] ?? ITEM_STATUS_META.pending;
+}
+
+function priceText(item?: WorkflowItem) {
   const snap = snapshotOf(item);
-  if (!snap.price) return "暂无价格";
+  if (!snap.price) return "—";
   return snap.unit ? `${snap.price} / ${unitLabel(snap.unit)}` : snap.price;
 }
 
@@ -171,7 +226,7 @@ async function reject() {
 <template>
   <el-drawer
     v-model="visible"
-    size="760px"
+    size="min(1280px, 92vw)"
     class="batch-review-drawer"
     :title="detail ? `批次审核 · ${detail.title}` : '批次审核'"
     destroy-on-close
@@ -187,90 +242,163 @@ async function reject() {
           </span>
           <span class="meta-text">
             {{ summary.source_party_name || "运营方自建" }} · 发起人 {{ detail.applicant_name || "-" }}
-            · 提交于 {{ formatDateTime(detail.submitted_at) }} · 流程 v{{ detail.definition_version }}
+            · 共 {{ detail.items.length }} 款 · 提交于 {{ formatDateTime(detail.submitted_at) }} · 流程 v{{ detail.definition_version }}
           </span>
         </div>
 
         <WorkflowProgress :detail="detail">
           <div class="items-block">
-            <div class="items-header">
-              <div class="block-title">批次内产品明细（共 {{ detail.items.length }} 款）</div>
-              <div v-if="reviewable" class="decision-summary" data-field="decision-summary">
-                当前结论：<strong class="text-success">通过 {{ approveCount }} 款</strong>
-                / <strong class="text-danger">驳回 {{ rejectCount }} 款</strong>
-                <el-button v-if="rejectCount > 0" size="small" data-action="approve-all" @click="approveAll">全部设为通过</el-button>
+            <div class="drawer-toolbar">
+              <div class="batch-toolbar">
+                <el-input
+                  v-model="itemKeyword"
+                  clearable
+                  placeholder="搜索产品名称 / 编号 / 型号"
+                  style="width: 240px"
+                />
+                <el-select v-model="itemStatusFilter" clearable placeholder="审核状态" style="width: 130px">
+                  <el-option label="待审" value="pending" />
+                  <el-option label="已通过" value="approved" />
+                  <el-option label="已驳回" value="rejected" />
+                  <el-option label="已撤回" value="withdrawn" />
+                </el-select>
+              </div>
+              <div v-if="reviewable" class="drawer-toolbar-actions">
+                <div class="decision-summary" data-field="decision-summary">
+                  <strong class="text-success">通过 {{ approveCount }} 款</strong>
+                  <span>/</span>
+                  <strong class="text-danger">驳回 {{ rejectCount }} 款</strong>
+                  <el-button v-if="rejectCount > 0" size="small" data-action="approve-all" @click="approveAll">
+                    全部设为通过
+                  </el-button>
+                </div>
               </div>
             </div>
-            <div class="items-toolbar">
-              <el-input
-                v-model="itemKeyword"
-                class="item-search"
-                clearable
-                :prefix-icon="Search"
-                placeholder="筛选批次内产品名称 / 型号 / 编号"
-              />
-              <span class="meta-text">显示 {{ filteredItems.length }} / {{ detail.items.length }} 款</span>
-            </div>
-            <div class="item-list">
-              <div
-                v-for="item in filteredItems"
-                :key="item.id"
-                class="item-row"
-                :class="{ 'is-marked': isMarked(item) }"
-                data-field="review-item"
-              >
-                <div class="item-main">
-                  <el-image v-if="snapshotOf(item).image_url" class="item-thumb" :src="snapshotOf(item).image_url!" fit="contain">
+
+            <el-table
+              :data="pagedItems"
+              class="data-table batch-product-table"
+              empty-text="没有匹配的产品"
+              row-key="id"
+              :row-class-name="rowClassName"
+              style="width: 100%"
+            >
+              <el-table-column label="产品编号" width="160" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span class="code-text">{{ snapshotOf(row).code || "—" }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="图片" width="84" align="center">
+                <template #default="{ row }">
+                  <el-image
+                    v-if="snapshotOf(row).image_url"
+                    class="inline-thumb is-previewable"
+                    :src="snapshotOf(row).image_url!"
+                    :alt="snapshotOf(row).name"
+                    :preview-src-list="[snapshotOf(row).image_url!]"
+                    preview-teleported
+                    fit="contain"
+                  >
                     <template #error>
-                      <div class="item-thumb-placeholder"><el-icon><Picture /></el-icon></div>
+                      <div class="inline-thumb-placeholder"><el-icon><Picture /></el-icon></div>
                     </template>
                   </el-image>
-                  <div v-else class="item-thumb"><div class="item-thumb-placeholder"><el-icon><Picture /></el-icon></div></div>
-                  <div class="item-info">
-                    <div class="item-name">
-                      {{ snapshotOf(item).name }}
-                      <span v-if="snapshotOf(item).code" class="code-text">{{ snapshotOf(item).code }}</span>
-                    </div>
-                    <div class="meta-text">
-                      {{ [snapshotOf(item).brand_name, snapshotOf(item).model, snapshotOf(item).specs, snapshotOf(item).category_name].filter(Boolean).join(" · ") || "-" }}
-                    </div>
-                    <div class="meta-text">
-                      <strong>{{ priceText(item) }}</strong> · 有效期至 {{ snapshotOf(item).valid_until || "长期有效" }}
-                    </div>
+                  <div v-else class="inline-thumb">
+                    <div class="inline-thumb-placeholder"><el-icon><Picture /></el-icon></div>
                   </div>
-                  <div class="item-decision">
-                    <el-radio-group
-                      v-if="reviewable && item.item_status === 'pending'"
-                      :model-value="isMarked(item) ? 'reject' : 'approve'"
-                      size="small"
-                      data-field="item-decision"
-                      @update:model-value="(value: unknown) => setDecision(item, value === 'reject' ? 'reject' : 'approve')"
-                    >
-                      <el-radio-button value="approve">✓ 通过</el-radio-button>
-                      <el-radio-button value="reject">✕ 驳回</el-radio-button>
-                    </el-radio-group>
-                    <span v-else :class="['status-tag', ITEM_STATUS_META[item.item_status].tone]">
-                      {{ ITEM_STATUS_META[item.item_status].label }}
-                    </span>
+                </template>
+              </el-table-column>
+              <el-table-column label="产品名称" min-width="180">
+                <template #default="{ row }">{{ snapshotOf(row).name }}</template>
+              </el-table-column>
+              <el-table-column label="型号" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).model || "-" }}</template>
+              </el-table-column>
+              <el-table-column label="规格" min-width="140" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).specs || "-" }}</template>
+              </el-table-column>
+              <el-table-column label="类目" min-width="140" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).category_name || "未设置" }}</template>
+              </el-table-column>
+              <el-table-column label="品牌" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).brand_name || "未设置品牌" }}</template>
+              </el-table-column>
+              <el-table-column label="价格（元）" width="120">
+                <template #default="{ row }">{{ priceText(row) }}</template>
+              </el-table-column>
+              <el-table-column label="有效期" width="120">
+                <template #default="{ row }">
+                  <span :class="{ 'expired-text': isExpired(snapshotOf(row).valid_until) }">
+                    {{ snapshotOf(row).valid_until || "长期有效" }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column label="交付标准" width="88">
+                <template #default="{ row }">{{ flagLabel(snapshotOf(row).is_delivery_standard) }}</template>
+              </el-table-column>
+              <el-table-column label="集采" width="88">
+                <template #default="{ row }">{{ flagLabel(snapshotOf(row).is_centralized) }}</template>
+              </el-table-column>
+              <el-table-column label="备注" min-width="140" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).remark || "—" }}</template>
+              </el-table-column>
+              <el-table-column
+                :label="reviewable ? '审核结论' : '审核状态'"
+                :width="reviewable ? 240 : 180"
+                fixed="right"
+              >
+                <template #default="{ row }">
+                  <div class="review-decision-cell" data-field="review-item">
+                    <template v-if="reviewable && row.item_status === 'pending'">
+                      <el-radio-group
+                        :model-value="isMarked(row) ? 'reject' : 'approve'"
+                        size="small"
+                        data-field="item-decision"
+                        @update:model-value="(value: unknown) => setDecision(row, value === 'reject' ? 'reject' : 'approve')"
+                      >
+                        <el-radio-button value="approve">✓ 通过</el-radio-button>
+                        <el-radio-button value="reject">✕ 驳回</el-radio-button>
+                      </el-radio-group>
+                      <el-input
+                        v-if="isMarked(row)"
+                        v-model="markedRejects[row.target_id]"
+                        size="small"
+                        class="item-reason"
+                        :class="{ 'is-error': reasonTouched && !markedRejects[row.target_id]?.trim() }"
+                        maxlength="1000"
+                        placeholder="必填：填写驳回原因"
+                        data-field="item-reject-reason"
+                      />
+                    </template>
+                    <template v-else>
+                      <span :class="['status-tag', statusMetaOf(row).tone]">
+                        {{ statusMetaOf(row).label }}
+                      </span>
+                      <div v-if="row.item_status === 'rejected' && row.reject_reason" class="item-reject-text">
+                        驳回原因：{{ row.reject_reason }}
+                        <span v-if="row.handled_by_name" class="meta-text">
+                          （{{ row.handled_by_name }} · {{ formatDateTime(row.handled_at) }}）
+                        </span>
+                      </div>
+                    </template>
                   </div>
-                </div>
-                <el-input
-                  v-if="isMarked(item)"
-                  v-model="markedRejects[item.target_id]"
-                  class="item-reason"
-                  :class="{ 'is-error': reasonTouched && !markedRejects[item.target_id]?.trim() }"
-                  maxlength="1000"
-                  placeholder="必填：填写该产品的驳回原因（如：报价超标 / 规格不符）"
-                  data-field="item-reject-reason"
-                />
-                <div v-else-if="item.item_status === 'rejected' && item.reject_reason" class="item-reject-text">
-                  驳回原因：{{ item.reject_reason }}
-                  <span v-if="item.handled_by_name" class="meta-text">（{{ item.handled_by_name }} · {{ formatDateTime(item.handled_at) }}）</span>
-                </div>
-              </div>
-              <el-empty v-if="filteredItems.length === 0" description="没有匹配的产品" :image-size="60" />
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <div v-if="filteredItems.length > 0" class="list-pagination">
+              <el-pagination
+                v-model:current-page="page"
+                v-model:page-size="pageSize"
+                :page-sizes="[10, 20, 50, 100]"
+                :total="filteredItems.length"
+                background
+                layout="total, sizes, prev, pager, next"
+                size="small"
+              />
             </div>
           </div>
+
           <el-form v-if="reviewable" label-position="top" @submit.prevent>
             <el-form-item label="批次审批意见（通过选填；整批驳回必填）">
               <el-input
@@ -323,7 +451,7 @@ async function reject() {
 .drawer-body {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-section);
+  gap: 12px;
   min-height: 200px;
 }
 .drawer-meta {
@@ -336,23 +464,36 @@ async function reject() {
   font-size: var(--font-size-caption);
   color: var(--color-text-secondary);
 }
-.block-title {
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  color: var(--color-text-heading);
-}
-.items-header {
+.items-block {
   display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.drawer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: 10px;
+}
+.batch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.drawer-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 .decision-summary {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
 }
 .text-success {
   color: var(--color-success);
@@ -360,71 +501,45 @@ async function reject() {
 .text-danger {
   color: var(--color-danger);
 }
-.items-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--color-border);
-  border-bottom: 0;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
+.batch-product-table :deep(.el-table__cell) {
+  padding: 10px 8px;
+  vertical-align: middle;
+}
+.batch-product-table :deep(.el-table__cell .cell) {
+  padding: 0 6px;
+}
+.batch-product-table :deep(.is-marked-row td) {
   background: var(--color-bg-subtle);
 }
-.item-search {
-  width: 280px;
-}
-.item-list {
-  border: 1px solid var(--color-border);
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-}
-.item-row {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--color-border);
-}
-.item-row:last-child {
-  border-bottom: 0;
-}
-.item-row.is-marked {
+.inline-thumb {
+  width: 40px;
+  height: 40px;
+  display: block;
+  margin: 0 auto;
+  border-radius: var(--radius-tag);
   background: var(--color-bg-subtle);
 }
-.item-main {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.inline-thumb.is-previewable {
+  cursor: pointer;
 }
-.item-thumb {
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-button);
-  background: var(--color-bg-base);
-}
-.item-thumb-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.inline-thumb-placeholder {
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
   color: var(--color-text-muted);
 }
-.item-info {
-  flex: 1;
-  min-width: 0;
+.expired-text {
+  color: var(--color-danger);
 }
-.item-name {
+.review-decision-cell {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--font-size-body);
-  color: var(--color-text-heading);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
-.item-decision {
-  flex-shrink: 0;
+.item-reason {
+  width: 100%;
 }
 .item-reason.is-error :deep(.el-input__wrapper) {
   box-shadow: 0 0 0 1px var(--color-danger) inset;
@@ -432,6 +547,13 @@ async function reject() {
 .item-reject-text {
   font-size: var(--font-size-caption);
   color: var(--color-danger);
+  line-height: 1.4;
+  white-space: normal;
+}
+.list-pagination {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--spacing-section);
 }
 .drawer-footer {
   display: flex;

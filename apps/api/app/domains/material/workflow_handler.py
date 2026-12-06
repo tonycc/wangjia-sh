@@ -114,14 +114,23 @@ class MaterialProductBatchHandler:
         return query
 
     def enrich_items(self, db, instance, items) -> dict[str, dict]:
+        snap_by_target = {item.target_id: (item.snapshot_json or {}) for item in items}
         live: dict[str, dict] = {}
         for product in _products(db, instance, items):
-            live[product.id] = {
+            existing = snap_by_target.get(product.id, {})
+            entry: dict[str, object] = {
                 "image_url": self._images.url(
                     product.tenant_id, product.id, product.primary_image_key
                 ),
                 "approval_status": product.approval_status,
             }
+            if "is_delivery_standard" not in existing:
+                entry["is_delivery_standard"] = product.is_delivery_standard
+            if "is_centralized" not in existing:
+                entry["is_centralized"] = product.is_centralized
+            if "remark" not in existing:
+                entry["remark"] = product.remark
+            live[product.id] = entry
         return live
 
     def scope_options(self, db, tenant_id: str, scope_type: str) -> list[dict]:
