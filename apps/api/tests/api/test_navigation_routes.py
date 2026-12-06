@@ -1,4 +1,4 @@
-"""本企业左侧导航名称。"""
+"""本企业左侧导航管理（显示名称与一级菜单顺序）。"""
 
 from datetime import UTC, datetime, timedelta
 
@@ -12,7 +12,10 @@ from app.db.session import get_db_session
 from app.domains.identity.base import _AuditedBase
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.identity.models import Tenant
-from app.domains.identity.navigation import normalize_navigation_labels
+from app.domains.identity.navigation import (
+    normalize_navigation_group_order,
+    normalize_navigation_labels,
+)
 from app.domains.identity.seed import seed_identity
 from app.main import app
 
@@ -88,6 +91,24 @@ def test_navigation_starts_with_default_names(client: TestClient):
     assert review_item["default_label"] == "产品审核"
     assert review_item["parent_key"] == "group:review"
 
+    nav_item = _entry(response.json(), "item:/supply/settings/navigation")
+    assert nav_item["default_label"] == "菜单管理"
+    assert nav_item["label"] == "菜单管理"
+
+    payload = response.json()
+    group_keys_from_entries = [e["key"] for e in payload["entries"] if e["kind"] == "group"]
+    assert payload["group_order"] == group_keys_from_entries
+    assert payload["group_order"] == [
+        "group:overview",
+        "group:business",
+        "group:project",
+        "group:supplier",
+        "group:material",
+        "group:review",
+        "group:support",
+        "group:system",
+    ]
+
 
 def test_navigation_rename_is_saved_for_the_tenant(client: TestClient):
     saved = client.put(
@@ -147,7 +168,104 @@ def test_navigation_is_hidden_from_another_tenant(client: TestClient):
     response = client.get("/api/v1/identity/tenants/other-tenant/navigation")
     assert response.status_code == 404
 
+    put_response = client.put(
+        "/api/v1/identity/tenants/other-tenant/navigation",
+        json={"labels": {}, "group_order": ["group:material", "group:overview"]},
+    )
+    assert put_response.status_code == 404
+
+
+def test_navigation_group_order_is_saved_and_preserved_and_restored(client: TestClient):
+    initial = client.get(f"/api/v1/identity/tenants/{TENANT_ID}/navigation").json()
+    default_order = initial["group_order"]
+    custom_order = ["group:material", "group:project", "group:overview"]
+
+    saved = client.put(
+        f"/api/v1/identity/tenants/{TENANT_ID}/navigation",
+        json={"labels": {}, "group_order": custom_order},
+    )
+    assert saved.status_code == 200
+    saved_payload = saved.json()
+    assert saved_payload["group_order"][:3] == custom_order
+    assert len(saved_payload["group_order"]) == len(default_order)
+
+    # entries 中一级菜单与下属二级菜单整体随 group_order 重排
+    entry_groups = [e["key"] for e in saved_payload["entries"] if e["kind"] == "group"]
+    assert entry_groups == saved_payload["group_order"]
+    assert saved_payload["entries"][0]["key"] == "group:material"
+    assert saved_payload["entries"][1]["parent_key"] == "group:material"
+
+    loaded = client.get(f"/api/v1/identity/tenants/{TENANT_ID}/navigation")
+    assert loaded.json() == saved_payload
+
+    # 仅传 labels（省略 group_order）时保留既有排序
+    renamed = client.put(
+        f"/api/v1/identity/tenants/{TENANT_ID}/navigation",
+        json={"labels": {"group:material": "商品库"}},
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["group_order"] == saved_payload["group_order"]
+    assert _entry(renamed.json(), "group:material")["label"] == "商品库"
+
+    # 传 group_order=[] 恢复默认一级菜单顺序
+    restored = client.put(
+        f"/api/v1/identity/tenants/{TENANT_ID}/navigation",
+        json={"labels": {}, "group_order": []},
+    )
+    assert restored.status_code == 200
+    assert restored.json()["group_order"] == default_order
+
+
+def test_navigation_rejects_invalid_group_order(client: TestClient):
+    unknown_group = client.put(
+        f"/api/v1/identity/tenants/{TENANT_ID}/navigation",
+        json={"labels": {}, "group_order": ["group:missing"]},
+    )
+    assert unknown_group.status_code == 400
+    assert unknown_group.json()["detail"]["code"] == "UNKNOWN_NAVIGATION_GROUP"
+
+    item_key_as_group = client.put(
+        f"/api/v1/identity/tenants/{TENANT_ID}/navigation",
+        json={"labels": {}, "group_order": ["item:/supply/admin"]},
+    )
+    assert item_key_as_group.status_code == 400
+    assert item_key_as_group.json()["detail"]["code"] == "UNKNOWN_NAVIGATION_GROUP"
+
+    duplicate_group = client.put(
+        f"/api/v1/identity/tenants/{TENANT_ID}/navigation",
+        json={"labels": {}, "group_order": ["group:overview", "group:overview"]},
+    )
+    assert duplicate_group.status_code == 400
+    assert duplicate_group.json()["detail"]["code"] == "INVALID_NAVIGATION_GROUP_ORDER"
+
 
 def test_normalize_drops_labels_that_match_the_default():
     labels = {"group:material": "物料中心", "item:/supply/admin": "首页"}
     assert normalize_navigation_labels(labels) == {"item:/supply/admin": "首页"}
+
+
+def test_normalize_group_order_drops_default_and_appends_missing():
+    default_order = [
+        "group:overview",
+        "group:business",
+        "group:project",
+        "group:supplier",
+        "group:material",
+        "group:review",
+        "group:support",
+        "group:system",
+    ]
+    assert normalize_navigation_group_order(default_order) == []
+    assert normalize_navigation_group_order([]) == []
+    assert normalize_navigation_group_order(None) == []
+
+    partial = normalize_navigation_group_order(["group:system", "group:overview"])
+    assert partial[:2] == ["group:system", "group:overview"]
+    assert partial[2:] == [
+        "group:business",
+        "group:project",
+        "group:supplier",
+        "group:material",
+        "group:review",
+        "group:support",
+    ]

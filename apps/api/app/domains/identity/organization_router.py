@@ -106,11 +106,23 @@ def update_tenant_navigation(
 ) -> NavigationResponse:
     _require_same_tenant(subject, tenant_id)
     try:
-        result = save_navigation(db, tenant_id, data.labels, subject.identity_user_id)
+        result = save_navigation(
+            db,
+            tenant_id,
+            data.labels,
+            subject.identity_user_id,
+            group_order=data.group_order,
+        )
     except ValueError as error:
+        code = str(error)
+        message = (
+            "一级菜单排序不正确"
+            if code in {"UNKNOWN_NAVIGATION_GROUP", "INVALID_NAVIGATION_GROUP_ORDER"}
+            else "菜单名称不正确"
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": str(error), "message": "菜单名称不正确"},
+            detail={"code": code, "message": message},
         ) from error
     _audit(audit, subject, "identity.navigation.update", tenant_id, target_type="tenant")
     db.commit()
