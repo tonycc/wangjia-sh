@@ -1633,7 +1633,8 @@ describe("ProductList", () => {
       await tableBody.get('[data-testid="inline-date-picker"]').setValue("2099-12-31");
       await flushPromises();
 
-      // 有未保存修改时，提交审核会被拦住提示先保存
+      // 有未保存修改时，仅展示保存和删除（不展示还原），且提交审核会被拦住提示先保存
+      expect(tableBody.find('[data-action="reset-inline"]').exists()).toBe(false);
       await drawer.get('[data-action="submit-draft-batch"]').trigger("click");
       await flushPromises();
       expect(submitApprovalBatch).not.toHaveBeenCalled();

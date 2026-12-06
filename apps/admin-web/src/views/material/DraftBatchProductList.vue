@@ -313,11 +313,6 @@ async function saveRow(product: ProductItem, silent = false): Promise<boolean> {
   }
 }
 
-function resetRow(product: ProductItem) {
-  rowDrafts[product.id] = baselineOf(product);
-  delete rowErrors[product.id];
-}
-
 async function saveAllDirty() {
   const targets = dirtyProducts.value;
   if (targets.length === 0) return;
@@ -571,12 +566,20 @@ function flagLabel(value: boolean | null) {
       @selection-change="onSelectionChange"
     >
       <el-table-column v-if="canWrite" type="selection" width="40" />
-      <el-table-column label="产品编号" width="150">
+      <el-table-column label="产品编号" width="155" show-overflow-tooltip>
         <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
       </el-table-column>
       <el-table-column label="图片" width="72" align="center">
         <template #default="{ row }">
-          <el-image v-if="row.image_url" class="inline-thumb" :src="row.image_url" :alt="row.name" fit="contain">
+          <el-image
+            v-if="row.image_url"
+            class="inline-thumb is-previewable"
+            :src="row.image_url"
+            :alt="row.name"
+            :preview-src-list="[row.image_url]"
+            preview-teleported
+            fit="contain"
+          >
             <template #error>
               <div class="inline-thumb-placeholder"><el-icon><Picture /></el-icon></div>
             </template>
@@ -586,7 +589,7 @@ function flagLabel(value: boolean | null) {
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="产品名称" min-width="190">
+      <el-table-column label="产品名称" min-width="200">
         <template #default="{ row }">
           <template v-if="canWrite">
             <el-input
@@ -601,7 +604,7 @@ function flagLabel(value: boolean | null) {
           <span v-else>{{ row.name }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="型号" min-width="130">
+      <el-table-column label="型号" min-width="140">
         <template #default="{ row }">
           <el-input
             v-if="canWrite"
@@ -614,10 +617,10 @@ function flagLabel(value: boolean | null) {
           <span v-else>{{ row.model || "-" }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="规格" min-width="130" show-overflow-tooltip>
+      <el-table-column label="规格" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">{{ row.specs || "-" }}</template>
       </el-table-column>
-      <el-table-column label="类目" min-width="190">
+      <el-table-column label="类目" min-width="200">
         <template #default="{ row }">
           <el-cascader
             v-if="canWrite"
@@ -632,7 +635,7 @@ function flagLabel(value: boolean | null) {
           <span v-else>{{ row.category_id ? (categoryLabelById.get(row.category_id) || "—") : "未设置" }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="品牌" min-width="140">
+      <el-table-column label="品牌" min-width="150">
         <template #default="{ row }">
           <el-select
             v-if="canWrite"
@@ -649,7 +652,7 @@ function flagLabel(value: boolean | null) {
           <span v-else>{{ row.brand_id ? (brandById.get(row.brand_id) || "—") : "未设置品牌" }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="价格（元）" width="125">
+      <el-table-column label="价格（元）" width="120">
         <template #default="{ row }">
           <el-input
             v-if="canWrite && isPriceEditable(row)"
@@ -661,7 +664,7 @@ function flagLabel(value: boolean | null) {
           <span v-else>{{ row.price || "—" }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="有效期" width="155">
+      <el-table-column label="有效期" width="156">
         <template #default="{ row }">
           <el-date-picker
             v-if="canWrite"
@@ -678,7 +681,7 @@ function flagLabel(value: boolean | null) {
           <span v-else :class="{ 'expired-text': row.is_expired }">{{ row.valid_until || "长期有效" }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="交付 / 集采" width="160">
+      <el-table-column label="交付 / 集采" width="196">
         <template #default="{ row }">
           <div v-if="canWrite" class="inline-flags">
             <el-select
@@ -705,7 +708,7 @@ function flagLabel(value: boolean | null) {
           <span v-else>{{ flagLabel(row.is_delivery_standard) }} / {{ flagLabel(row.is_centralized) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="备注" min-width="150">
+      <el-table-column label="备注" min-width="180">
         <template #default="{ row }">
           <el-input
             v-if="canWrite"
@@ -718,10 +721,11 @@ function flagLabel(value: boolean | null) {
           <span v-else>{{ row.remark || "—" }}</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="canWrite" label="操作" width="150" fixed="right">
+      <el-table-column v-if="canWrite" label="操作" width="116" fixed="right">
         <template #default="{ row }">
-          <template v-if="isRowDirty(row)">
+          <div class="inline-row-actions">
             <el-button
+              v-if="isRowDirty(row)"
               link
               type="primary"
               size="small"
@@ -731,17 +735,16 @@ function flagLabel(value: boolean | null) {
             >
               保存
             </el-button>
-            <el-button link size="small" data-action="reset-inline" @click="resetRow(row)">还原</el-button>
-          </template>
-          <el-button
-            link
-            type="danger"
-            size="small"
-            data-action="delete"
-            @click="emit('delete-product', row)"
-          >
-            删除
-          </el-button>
+            <el-button
+              link
+              type="danger"
+              size="small"
+              data-action="delete"
+              @click="emit('delete-product', row)"
+            >
+              删除
+            </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -834,6 +837,9 @@ function flagLabel(value: boolean | null) {
   border-radius: var(--radius-tag);
   background: var(--color-bg-subtle);
 }
+.inline-thumb.is-previewable {
+  cursor: pointer;
+}
 .inline-thumb-placeholder {
   display: grid;
   place-items: center;
@@ -844,7 +850,16 @@ function flagLabel(value: boolean | null) {
 .inline-flags {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: 6px;
+}
+.inline-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.inline-row-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 .inline-row-error {
   margin-top: 2px;
