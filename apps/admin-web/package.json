@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite --host 0.0.0.0",
-    "test": "node --no-experimental-webstorage ../../node_modules/vitest/vitest.mjs run",
+    "test": "node scripts/run-vitest.mjs",
     "typecheck": "vue-tsc --noEmit",
     "lint": "eslint src --ext .ts",
     "validate:ui": "node scripts/validate-ui-contract.mjs"

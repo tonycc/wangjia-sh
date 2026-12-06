@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
+REPO_ROOT = Path(__file__).resolve().parents[1]
 ATTEMPT_FENCING = REPO_ROOT / "apps/api/app/domains/rendering/attempt_fencing.py"
 SERVICE_PY = REPO_ROOT / "apps/api/app/domains/rendering/service.py"
 TASKS_PY = REPO_ROOT / "apps/api/app/workers/tasks.py"

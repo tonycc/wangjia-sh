@@ -10,6 +10,7 @@
   "scripts": {
     "check:ai-render-retired-paths": "node scripts/check-ai-render-retired-paths.mjs",
     "check:openapi-drift": "npm --workspace packages/shared-contracts run check:openapi-drift",
+    "check:repo-policy": "node scripts/check-repo-policy.mjs",
     "dev:admin": "npm --workspace apps/admin-web run dev",
     "start:local": "scripts/start-local.sh",
     "start:local:full": "scripts/start-local.sh --full",

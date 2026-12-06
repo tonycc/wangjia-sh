@@ -135,7 +135,7 @@ COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](h
 发布 verify 会执行 `npm run check:ai-render-retired-paths`，确认部署依赖和跟踪文件中没有
 已删除的 Liblib、旧 Refiner、单图控制、PBR/Blender 在线渲染链或高置信度密钥。允许保留的
 历史 migration、负向测试、Q0-Q3 shadow、glTF PBR 和 UI shadow 边界见
-[AI 渲染旧链静态退出检查](../../development/runbooks/ai-render-retired-path-static-scan.md)。该检查失败时不得构建或
+AI 渲染旧链静态退出检查。该检查失败时不得构建或
 发布镜像。`infra/model-derivation/` 中固定版本的 Blender 是隔离的离线设计资产转换器，不是
 上述退出检查所禁止的在线渲染回退。
 
