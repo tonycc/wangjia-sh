@@ -495,7 +495,6 @@ const checks = [
     required: [
       "el-drawer",
       "data-table",
-      "data-action=\"save-inline\"",
       "data-action=\"submit-selected-drafts\"",
       "data-action=\"submit-draft-batch\"",
     ],

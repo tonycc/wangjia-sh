@@ -1567,9 +1567,9 @@ describe("ProductList", () => {
       ElDatePicker: {
         inheritAttrs: false,
         props: ["modelValue", "placeholder"],
-        emits: ["update:modelValue"],
+        emits: ["update:modelValue", "change"],
         template:
-          '<input data-testid="inline-date-picker" :placeholder="placeholder" :value="modelValue || \'\'" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+          '<input data-testid="inline-date-picker" :placeholder="placeholder" :value="modelValue || \'\'" @input="$emit(\'update:modelValue\', $event.target.value); $emit(\'change\', $event.target.value)" />',
       },
     };
 
@@ -1599,18 +1599,17 @@ describe("ProductList", () => {
       expect(submitApprovalBatch).toHaveBeenCalledWith({ product_ids: ["p-draft-2"] });
     });
 
-    it("opens full draft batch product list, edits fields inline and submits selected drafts", async () => {
+    it("opens full draft batch product list, auto-saves inline edits and submits selected drafts", async () => {
       vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
       submitApprovalBatch.mockResolvedValue({ id: "apr-2", batch_no: "APR-20261204-000002", status: "pending" });
-      updateProduct.mockResolvedValue(product({
-        id: "p-draft",
-        name: "草稿产品-已改名",
-        model: "M-900",
-        price: "¥288.50",
-        valid_until: "2099-12-31",
-        approval_status: "draft",
-        import_batch_id: "imp-1",
-      }));
+      updateProduct.mockImplementation(async (id: string, payload: Record<string, unknown>) => {
+        const existing = useMaterialStore().products.find((item) => item.id === id)!;
+        return {
+          ...existing,
+          ...payload,
+          price: typeof payload.price === "string" ? `¥${payload.price}` : existing.price,
+        };
+      });
       const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: detailStubs } });
       await flushPromises();
 
@@ -1625,31 +1624,40 @@ describe("ProductList", () => {
       expect(wrapper.find('[data-view="batches-draft"]').exists()).toBe(true);
       expect(drawer.text()).toContain("清单.xlsx");
       expect((tableBody.get('input[data-field="inline-name"]').element as HTMLInputElement).value).toBe("草稿产品");
+      expect(tableBody.find('[data-action="save-inline"]').exists()).toBe(false);
+      expect(detailView.find('[data-action="save-all-drafts"]').exists()).toBe(false);
+      expect(tableBody.find('[data-action="reset-inline"]').exists()).toBe(false);
 
-      // 在列表中直接行内修改名称、型号、价格与有效期
+      // 输入非法价格时，行内提示错误、不发无效请求，且提交审核会被拦住
       await tableBody.get('input[data-field="inline-name"]').setValue("草稿产品-已改名");
       await tableBody.get('input[data-field="inline-model"]').setValue("M-900");
-      await tableBody.get('input[data-field="inline-price"]').setValue("288.50");
-      await tableBody.get('[data-testid="inline-date-picker"]').setValue("2099-12-31");
+      await tableBody.get('input[data-field="inline-price"]').setValue("-1");
+      await tableBody.get('input[data-field="inline-price"]').trigger("blur");
       await flushPromises();
+      expect(updateProduct).not.toHaveBeenCalled();
+      expect(tableBody.get(".inline-row-error").text()).toContain("价格必须是大于等于 0 的数字");
 
-      // 有未保存修改时，仅展示保存和删除（不展示还原），且提交审核会被拦住提示先保存
-      expect(tableBody.find('[data-action="reset-inline"]').exists()).toBe(false);
       await drawer.get('[data-action="submit-draft-batch"]').trigger("click");
       await flushPromises();
       expect(submitApprovalBatch).not.toHaveBeenCalled();
-      expect(wrapper.text()).toContain("尚未保存修改");
+      expect(wrapper.text()).toContain("修改未保存或校验未通过");
 
-      // 点击行内保存按钮保存修改
-      await tableBody.get('[data-action="save-inline"]').trigger("click");
+      // 修正价格并失焦、选择有效期后，无需点击保存按钮即可自动保存
+      await tableBody.get('input[data-field="inline-price"]').setValue("288.50");
+      await tableBody.get('input[data-field="inline-price"]').trigger("blur");
       await flushPromises();
       expect(updateProduct).toHaveBeenCalledWith("p-draft", {
         name: "草稿产品-已改名",
         model: "M-900",
         price: "288.50",
+      });
+      expect(tableBody.find(".inline-row-error").exists()).toBe(false);
+
+      await tableBody.get('[data-testid="inline-date-picker"]').setValue("2099-12-31");
+      await flushPromises();
+      expect(updateProduct).toHaveBeenLastCalledWith("p-draft", {
         valid_until: "2099-12-31",
       });
-      expect(tableBody.find('[data-action="save-inline"]').exists()).toBe(false);
 
       // 勾选产品并点击抽屉底部的提交选中
       const submitSelected = drawer.get('[data-action="submit-selected-drafts"]');
