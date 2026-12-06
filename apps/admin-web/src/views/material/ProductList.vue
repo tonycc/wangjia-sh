@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useRoute, useRouter } from "vue-router";
-import { ElMessage, ElMessageBox, type UploadFile } from "element-plus";
+import { ElMessage, type UploadFile } from "element-plus";
 import { Download, MoreFilled, Picture, ZoomIn } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
 import type {
@@ -12,7 +12,6 @@ import type {
   ProductImportResponse,
   ProductImportRowResult,
   ProductImportSkippedRow,
-  ImportBatchItem,
   ProductItem,
   SkuItem,
 } from "../../api/material";
@@ -21,7 +20,8 @@ import { useIdentityStore } from "../../stores/identity";
 import { type ProductListTab, useMaterialStore } from "../../stores/material";
 import { useWorkflowStore } from "../../stores/workflow";
 import ApprovalBatchPanel from "./ApprovalBatchPanel.vue";
-import { describeSubmitError } from "./approvalErrors";
+import DraftBatchPanel from "./DraftBatchPanel.vue";
+import { buildDraftBatchRows } from "./draftBatches";
 
 const route = useRoute();
 const router = useRouter();
@@ -50,9 +50,7 @@ const {
   productListPageSize: pageSize,
   productListViewMode: viewMode,
   productListTab: activeTab,
-  productListImportBatchId: importBatchFilter,
 } = storeToRefs(store);
-const MAX_SUBMIT_PRODUCTS = 1000;
 const productTabs: { key: ProductListTab; label: string }[] = [
   { key: "active", label: "已上架" },
   { key: "draft", label: "草稿" },
@@ -60,9 +58,11 @@ const productTabs: { key: ProductListTab; label: string }[] = [
   { key: "rejected", label: "已驳回" },
   { key: "discontinued", label: "已下架" },
 ];
-const isProductTab = computed(() => ["active", "draft", "discontinued"].includes(activeTab.value));
+const isProductTab = computed(() => ["active", "discontinued"].includes(activeTab.value));
 // 待审核 / 已驳回 页签按提审批次统计，由批次接口返回总数
 const batchCounts = ref<{ pending: number; rejected: number }>({ pending: 0, rejected: 0 });
+const draftBatchRows = computed(() => buildDraftBatchRows(store.products, store.importBatches));
+const autoOpenDraftBatchId = ref("");
 
 /** 产品归属页签：缺省审批状态按已审核处理（兼容旧数据形态） */
 function productTabOf(product: ProductItem): ProductListTab {
@@ -76,14 +76,14 @@ function productTabOf(product: ProductItem): ProductListTab {
 const tabCounts = computed<Record<ProductListTab, number>>(() => {
   const counts: Record<ProductListTab, number> = {
     active: 0,
-    draft: 0,
+    draft: draftBatchRows.value.length,
     pending: batchCounts.value.pending,
     rejected: batchCounts.value.rejected,
     discontinued: 0,
   };
   for (const product of store.products) {
     const tab = productTabOf(product);
-    if (tab === "active" || tab === "draft" || tab === "discontinued") counts[tab] += 1;
+    if (tab === "active" || tab === "discontinued") counts[tab] += 1;
   }
   return counts;
 });
@@ -125,75 +125,11 @@ async function refreshApprovalState() {
   ]);
 }
 
-const submittingApproval = ref(false);
-const draftSelection = computed(() => productSelection.value
-  .filter((product) => productTabOf(product) === "draft"));
-
-function productNameMap() {
-  return new Map(store.products.map((product) => [product.id, product]));
-}
-
-async function submitDraftSelection() {
-  const ids = draftSelection.value.map((product) => product.id);
-  if (ids.length === 0) return;
-  if (ids.length > MAX_SUBMIT_PRODUCTS) {
-    errorMsg.value = `单个批次最多提交 ${MAX_SUBMIT_PRODUCTS} 款产品，请分批提交`;
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(`将选中的 ${ids.length} 款草稿打包为一个批次提交审核，审核期间不可修改。确认提交？`, "提交审核", {
-      type: "warning",
-      confirmButtonText: "提交审核",
-      cancelButtonText: "取消",
-    });
-  } catch {
-    return;
-  }
-  await runSubmit({ product_ids: ids });
-}
-
-async function submitImportBatch(batch: ImportBatchItem) {
-  try {
-    await ElMessageBox.confirm(
-      `将导入批次 ${batch.batch_no} 中 ${batch.draft_count} 款待提审草稿整批提交审核。确认提交？`,
-      "整批提交审核",
-      { type: "warning", confirmButtonText: "提交审核", cancelButtonText: "取消" },
-    );
-  } catch {
-    return;
-  }
-  await runSubmit({ import_batch_id: batch.id });
-}
-
-async function runSubmit(body: Parameters<typeof store.submitApprovalBatch>[0]) {
-  submittingApproval.value = true;
-  errorMsg.value = "";
-  try {
-    const batch = await store.submitApprovalBatch(body);
-    productSelection.value = [];
-    if (importBatchFilter.value && body.import_batch_id === importBatchFilter.value) importBatchFilter.value = "";
-    await Promise.all([loadBatchCounts(), workflow.refreshPendingCount()]);
-    ElMessage.success(batch.status === "approved"
-      ? `批次 ${batch.batch_no} 已免审通过并上架`
-      : `已提交审核，批次号 ${batch.batch_no}`);
-  } catch (error) {
-    errorMsg.value = describeSubmitError(error, productNameMap());
-    await store.loadProducts();
-  } finally {
-    submittingApproval.value = false;
-  }
-}
-
-function viewImportBatchDrafts(batch: ImportBatchItem) {
-  activeTab.value = "draft";
-  importBatchFilter.value = batch.id;
-}
-
 function goToImportedDrafts() {
   const batchId = importResult.value?.import_batch_id;
   importDialogVisible.value = false;
   activeTab.value = "draft";
-  importBatchFilter.value = batchId ?? "";
+  autoOpenDraftBatchId.value = batchId ?? "";
 }
 const viewModeOptions = [
   { label: "列表视图", value: "table" },
@@ -323,6 +259,7 @@ const categoryParentById = computed(() => {
   return result;
 });
 const brandById = computed(() => new Map(store.brands.map((brand) => [brand.id, brand])));
+const brandNameById = computed(() => new Map(store.brands.map((brand) => [brand.id, brand.name])));
 
 function categoryPathLabel(categoryId: string | null) {
   if (!categoryId) return "未设置";
@@ -402,8 +339,6 @@ const filteredProducts = computed(() => {
     || secondaryCategoryId.value === UNCATEGORIZED_VALUE;
   return store.products.filter((product) => {
     if (productTabOf(product) !== activeTab.value) return false;
-    if (activeTab.value === "draft" && importBatchFilter.value
-      && product.import_batch_id !== importBatchFilter.value) return false;
     if (normalizedKeyword
       && !product.name.toLocaleLowerCase().includes(normalizedKeyword)
       && !product.code.toLocaleLowerCase().includes(normalizedKeyword)
@@ -465,7 +400,7 @@ watch(pagedProducts, async (products, _previous, onCleanup) => {
 }, { immediate: true });
 
 watch(
-  [keyword, primaryCategoryId, secondaryCategoryId, brandId, tagId, statusFilter, pageSize, activeTab, importBatchFilter],
+  [keyword, primaryCategoryId, secondaryCategoryId, brandId, tagId, statusFilter, pageSize, activeTab],
   () => {
     currentPage.value = 1;
   },
@@ -966,6 +901,11 @@ function openBatchCategoryDialog() {
   batchResult.value = null;
 }
 
+function openBatchCategoryForProducts(products: ProductItem[]) {
+  productSelection.value = [...products];
+  openBatchCategoryDialog();
+}
+
 const failedBatchRows = computed(
   () => (batchResult.value?.results ?? []).filter((result) => result.status === "failed"),
 );
@@ -1092,23 +1032,9 @@ onMounted(async () => {
             <el-option v-for="tag in group.tags" :key="tag.id" :label="tag.name" :value="tag.id" />
           </el-option-group>
         </el-select>
-        <el-select v-if="activeTab !== 'draft'" v-model="statusFilter" clearable placeholder="有效期">
+        <el-select v-model="statusFilter" clearable placeholder="有效期">
           <el-option label="未过期" value="active" />
           <el-option label="已过期" value="expired" />
-        </el-select>
-        <el-select
-          v-if="activeTab === 'draft'"
-          v-model="importBatchFilter"
-          clearable
-          data-field="filter-import-batch"
-          placeholder="全部导入来源"
-        >
-          <el-option
-            v-for="batch in store.importBatches"
-            :key="batch.id"
-            :label="`${batch.batch_no} · ${batch.source_filename}`"
-            :value="batch.id"
-          />
         </el-select>
         </div>
         <div v-if="canWrite" class="filter-actions">
@@ -1127,8 +1053,24 @@ onMounted(async () => {
       </div>
     </section>
 
+    <DraftBatchPanel
+      v-if="activeTab === 'draft'"
+      :batches="draftBatchRows"
+      :loading="store.productsLoading || store.importBatchesLoading"
+      :can-write="canWrite"
+      :brand-names="brandNameById"
+      :auto-open-batch-id="autoOpenDraftBatchId"
+      @changed="refreshApprovalState"
+      @open-detail="openDetail"
+      @edit-product="openEdit"
+      @delete-product="removeProduct"
+      @batch-category="openBatchCategoryForProducts"
+      @error="(message: string) => (errorMsg = message)"
+      @clear-auto-open="autoOpenDraftBatchId = ''"
+    />
+
     <ApprovalBatchPanel
-      v-if="activeTab === 'pending' || activeTab === 'rejected'"
+      v-else-if="activeTab === 'pending' || activeTab === 'rejected'"
       :key="activeTab"
       :status="activeTab"
       :can-write="canWrite"
@@ -1138,38 +1080,6 @@ onMounted(async () => {
     />
 
     <section v-else class="content-panel">
-      <div
-        v-if="activeTab === 'draft' && canWrite && store.importBatches.length > 0"
-        class="import-batch-strip"
-        data-field="import-batch-strip"
-      >
-        <div class="import-batch-strip-title">待提审的导入批次</div>
-        <div class="import-batch-list">
-          <div
-            v-for="batch in store.importBatches"
-            :key="batch.id"
-            class="import-batch-chip"
-            :class="{ active: importBatchFilter === batch.id }"
-          >
-            <span class="code-text">{{ batch.batch_no }}</span>
-            <span class="import-batch-file" :title="batch.source_filename">{{ batch.source_filename }}</span>
-            <span class="import-batch-count">{{ batch.draft_count }} 款待提审</span>
-            <el-button link type="primary" size="small" data-action="view-import-batch" @click="viewImportBatchDrafts(batch)">
-              查看
-            </el-button>
-            <el-button
-              link
-              type="primary"
-              size="small"
-              :loading="submittingApproval"
-              data-action="submit-import-batch"
-              @click="submitImportBatch(batch)"
-            >
-              整批提交审核
-            </el-button>
-          </div>
-        </div>
-      </div>
       <div class="product-view-bar">
         <div class="product-view-summary">
           <el-checkbox
@@ -1187,17 +1097,6 @@ onMounted(async () => {
           <span v-if="filteredProducts.length > 0" class="product-total-count">
             共 {{ filteredProducts.length }} 件产品
           </span>
-          <el-button
-            v-if="activeTab === 'draft' && canWrite"
-            type="primary"
-            size="small"
-            :disabled="draftSelection.length === 0"
-            :loading="submittingApproval"
-            data-action="submit-drafts"
-            @click="submitDraftSelection"
-          >
-            提交审核{{ draftSelection.length ? `（${draftSelection.length}）` : "" }}
-          </el-button>
         </div>
         <el-segmented v-model="viewMode" class="product-view-switch" data-field="view-mode" :options="viewModeOptions" />
       </div>
@@ -2053,49 +1952,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.import-batch-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-bg-subtle);
-}
-.import-batch-strip-title {
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
-.import-batch-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.import-batch-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-button);
-  background: var(--color-bg-base);
-  font-size: var(--font-size-caption);
-}
-.import-batch-chip.active {
-  border-color: var(--color-primary);
-}
-.import-batch-file {
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-text-primary);
-}
-.import-batch-count {
-  color: var(--color-text-secondary);
-}
 .import-batch-hint {
   margin: 10px 0 0;
   font-size: var(--font-size-caption);
