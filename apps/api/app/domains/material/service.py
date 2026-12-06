@@ -1105,6 +1105,82 @@ class MaterialService:
         if price_lists:
             self.db_session.flush()
 
+    def _upsert_initial_product_price(
+        self,
+        tenant_id: str,
+        product: MaterialProduct,
+        new_price: Decimal | None,
+        subject,
+    ) -> None:
+        """更新、补充或清空该产品自动生成的初始价目表价格。"""
+        actor_id = subject.identity_user_id
+        rows = self.db_session.execute(
+            select(MaterialPriceList, MaterialPriceListItem)
+            .join(
+                MaterialPriceListItem,
+                MaterialPriceListItem.price_list_id == MaterialPriceList.id,
+            )
+            .join(MaterialSku, MaterialPriceListItem.sku_id == MaterialSku.id)
+            .where(
+                MaterialSku.product_id == product.id,
+                MaterialSku.tenant_id == tenant_id,
+                MaterialSku.deleted_at.is_(None),
+                MaterialPriceListItem.tenant_id == tenant_id,
+                MaterialPriceListItem.deleted_at.is_(None),
+                MaterialPriceList.tenant_id == tenant_id,
+                MaterialPriceList.deleted_at.is_(None),
+                MaterialPriceList.name.like("%初始价格"),
+            )
+            .order_by(desc(MaterialPriceList.effective_from), desc(MaterialPriceList.created_at))
+        ).all()
+
+        if new_price is None:
+            now = datetime.now(UTC)
+            seen_lists: set[str] = set()
+            for price_list, item in rows:
+                item.deleted_at = now
+                item.updated_by = actor_id
+                if price_list.id not in seen_lists:
+                    seen_lists.add(price_list.id)
+                    price_list.deleted_at = now
+                    price_list.updated_by = actor_id
+            if rows:
+                self.db_session.flush()
+            return
+
+        if rows:
+            today = current_business_date()
+            price_list, item = rows[0]
+            item.unit_price = new_price
+            item.updated_by = actor_id
+            price_list.status = "published"
+            if price_list.effective_from > today:
+                price_list.effective_from = today
+            price_list.effective_to = product.valid_until
+            price_list.updated_by = actor_id
+            self.db_session.flush()
+            return
+
+        first_sku = self.db_session.scalar(
+            select(MaterialSku)
+            .where(
+                MaterialSku.product_id == product.id,
+                MaterialSku.tenant_id == tenant_id,
+                MaterialSku.deleted_at.is_(None),
+                MaterialSku.status == "active",
+            )
+            .order_by(MaterialSku.created_at, MaterialSku.id)
+        )
+        if first_sku is not None:
+            self._create_initial_price_list(
+                tenant_id=tenant_id,
+                product_name=product.name,
+                sku_id=first_sku.id,
+                unit_price=new_price,
+                effective_to=product.valid_until,
+                subject=subject,
+            )
+
     def update_product(
         self, tenant_id: str, product_id: str, data: ProductUpdate, subject
     ) -> ProductResponse:
@@ -1124,6 +1200,10 @@ class MaterialService:
         elif "status" in changes and changes["status"] is None:
             changes.pop("status")
         tag_ids = changes.pop("tag_ids", None)
+        has_price = "price" in changes
+        new_price = changes.pop("price", None)
+        if has_price and new_price is None and self.owner_party_id:
+            raise PriceRequiredError()
         # Validate cross-references
         if "category_id" in changes and changes["category_id"] is not None:
             self._require_second_level_category(changes["category_id"], tenant_id)
@@ -1155,6 +1235,8 @@ class MaterialService:
             self._sync_initial_price_list_validity(
                 tenant_id, product.id, product.valid_until, subject.identity_user_id
             )
+        if has_price:
+            self._upsert_initial_product_price(tenant_id, product, new_price, subject)
         product.updated_by = subject.identity_user_id
         product.version += 1
         self.db_session.flush()

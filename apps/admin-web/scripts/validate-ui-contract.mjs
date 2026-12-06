@@ -487,12 +487,18 @@ const checks = [
   },
   {
     file: "src/views/material/DraftBatchPanel.vue",
-    required: ["data-table", "批次号", "data-action=\"submit-draft-batch\"", "DraftBatchDetailDrawer"],
+    required: ["data-table", "批次号", "data-action=\"submit-draft-batch\"", "DraftBatchProductList"],
     forbidden: ["<table"],
   },
   {
-    file: "src/views/material/DraftBatchDetailDrawer.vue",
-    required: ["size=\"760px\"", "data-action=\"submit-selected-drafts\"", "data-action=\"submit-draft-batch\""],
+    file: "src/views/material/DraftBatchProductList.vue",
+    required: [
+      "data-table",
+      "data-action=\"back-to-batches\"",
+      "data-action=\"save-inline\"",
+      "data-action=\"submit-selected-drafts\"",
+      "data-action=\"submit-draft-batch\"",
+    ],
     forbidden: ["<table"],
   },
   {

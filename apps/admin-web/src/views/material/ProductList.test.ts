@@ -1554,22 +1554,25 @@ describe("ProductList", () => {
       expect(wrapper.text()).not.toContain("上架产品");
     });
 
-    const drawerStubs = {
+    const detailStubs = {
       teleport: true,
-      ElDrawer: {
-        props: ["modelValue", "title"],
-        template: "<div v-if=\"modelValue\" data-testid=\"drawer\"><h3>{{ title }}</h3><slot /><slot name=\"footer\" /></div>",
-      },
       ElDialog: {
         props: ["modelValue"],
         template: "<div v-if=\"modelValue\"><slot /><slot name=\"footer\" /></div>",
+      },
+      ElDatePicker: {
+        inheritAttrs: false,
+        props: ["modelValue", "placeholder"],
+        emits: ["update:modelValue"],
+        template:
+          '<input data-testid="inline-date-picker" :placeholder="placeholder" :value="modelValue || \'\'" @input="$emit(\'update:modelValue\', $event.target.value)" />',
       },
     };
 
     it("renders draft batches list and submits a whole import batch or manual batch", async () => {
       vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
       submitApprovalBatch.mockResolvedValue({ id: "apr-1", batch_no: "APR-20261204-000001", status: "pending" });
-      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: drawerStubs } });
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: detailStubs } });
       await flushPromises();
 
       await tabButton(wrapper, "draft").trigger("click");
@@ -1592,33 +1595,71 @@ describe("ProductList", () => {
       expect(submitApprovalBatch).toHaveBeenCalledWith({ product_ids: ["p-draft-2"] });
     });
 
-    it("opens draft batch drawer to submit selected drafts and trigger batch category", async () => {
+    it("opens full draft batch product list, edits fields inline and submits selected drafts", async () => {
       vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
       submitApprovalBatch.mockResolvedValue({ id: "apr-2", batch_no: "APR-20261204-000002", status: "pending" });
-      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: drawerStubs } });
+      updateProduct.mockResolvedValue(product({
+        id: "p-draft",
+        name: "草稿产品-已改名",
+        model: "M-900",
+        price: "¥288.50",
+        valid_until: "2099-12-31",
+        approval_status: "draft",
+        import_batch_id: "imp-1",
+      }));
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: detailStubs } });
       await flushPromises();
 
       await tabButton(wrapper, "draft").trigger("click");
       await flushPromises();
-      const panel = wrapper.get('[data-view="batches-draft"]');
-      await panel.findAll('[data-action="batch-detail"]')[0].trigger("click");
+      await wrapper.get('[data-view="batches-draft"]').findAll('[data-action="batch-detail"]')[0].trigger("click");
       await flushPromises();
 
-      const drawer = wrapper.get('[data-testid="drawer"]');
-      expect(drawer.text()).toContain("清单.xlsx");
-      expect(drawer.text()).toContain("草稿产品");
-      expect(drawer.text()).not.toContain("手工草稿");
+      const detailView = wrapper.get('[data-view="draft-batch-products"]');
+      const tableBody = detailView.get(".el-table__body");
+      expect(detailView.text()).toContain("清单.xlsx");
+      expect((tableBody.get('input[data-field="inline-name"]').element as HTMLInputElement).value).toBe("草稿产品");
 
-      const submitSelected = drawer.get('[data-action="submit-selected-drafts"]');
+      // 在列表中直接行内修改名称、型号、价格与有效期
+      await tableBody.get('input[data-field="inline-name"]').setValue("草稿产品-已改名");
+      await tableBody.get('input[data-field="inline-model"]').setValue("M-900");
+      await tableBody.get('input[data-field="inline-price"]').setValue("288.50");
+      await tableBody.get('[data-testid="inline-date-picker"]').setValue("2099-12-31");
+      await flushPromises();
+
+      // 有未保存修改时，提交审核会被拦住提示先保存
+      await detailView.get('[data-action="submit-draft-batch"]').trigger("click");
+      await flushPromises();
+      expect(submitApprovalBatch).not.toHaveBeenCalled();
+      expect(wrapper.text()).toContain("尚未保存修改");
+
+      // 点击行内保存按钮保存修改
+      await tableBody.get('[data-action="save-inline"]').trigger("click");
+      await flushPromises();
+      expect(updateProduct).toHaveBeenCalledWith("p-draft", {
+        name: "草稿产品-已改名",
+        model: "M-900",
+        price: "288.50",
+        valid_until: "2099-12-31",
+      });
+      expect(tableBody.find('[data-action="save-inline"]').exists()).toBe(false);
+
+      // 勾选产品并点击提交选中
+      const submitSelected = detailView.get('[data-action="submit-selected-drafts"]');
       expect(submitSelected.attributes("disabled")).toBeDefined();
-
-      // 全选后提交选中
-      await drawer.get('[data-action="select-all-drafts"] input').setValue(true);
+      detailView.findComponent(ElTable).vm.$emit("selection-change", [
+        useMaterialStore().products.find((item) => item.id === "p-draft")!,
+      ]);
       await flushPromises();
       expect(submitSelected.text()).toContain("提交选中（1）");
       await submitSelected.trigger("click");
       await flushPromises();
       expect(submitApprovalBatch).toHaveBeenCalledWith({ product_ids: ["p-draft"] });
+
+      // 点击返回草稿批次回到批次列表
+      await detailView.get('[data-action="back-to-batches"]').trigger("click");
+      await flushPromises();
+      expect(wrapper.find('[data-view="batches-draft"]').exists()).toBe(true);
     });
 
     it("shows product names from submit errors", async () => {
@@ -1631,7 +1672,7 @@ describe("ProductList", () => {
           products: [{ product_id: "p-draft", reason: "审核中" }],
         },
       }));
-      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: drawerStubs } });
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: detailStubs } });
       await flushPromises();
       await tabButton(wrapper, "draft").trigger("click");
       await flushPromises();
@@ -1641,12 +1682,12 @@ describe("ProductList", () => {
       expect(wrapper.text()).toContain("部分产品不可提交：草稿产品（审核中）");
     });
 
-    it("hides edit and delete for suppliers on approved products but keeps them in draft batch drawer", async () => {
+    it("hides edit and delete for suppliers on approved products but keeps inline editing in draft batch list", async () => {
       vi.spyOn(useIdentityStore(), "hasPermission").mockImplementation((code: string) => code === "material:own:write");
       vi.mocked(useIdentityStore().hasAnyPermission).mockImplementation(
         (...codes: string[]) => codes.includes("material:own:write"),
       );
-      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: drawerStubs } });
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: detailStubs } });
       await flushPromises();
 
       expect(wrapper.find('[data-action="edit"]').exists()).toBe(false);
@@ -1656,9 +1697,10 @@ describe("ProductList", () => {
       await flushPromises();
       await wrapper.get('[data-view="batches-draft"]').findAll('[data-action="batch-detail"]')[0].trigger("click");
       await flushPromises();
-      const drawer = wrapper.get('[data-testid="drawer"]');
-      expect(drawer.findAll('[data-action="edit"]').length).toBe(1);
-      expect(drawer.findAll('[data-action="delete"]').length).toBe(1);
+      const detailView = wrapper.get('[data-view="draft-batch-products"]');
+      expect(detailView.find('input[data-field="inline-name"]').exists()).toBe(true);
+      expect(detailView.findAll('[data-action="edit"]').length).toBe(1);
+      expect(detailView.findAll('[data-action="delete"]').length).toBe(1);
     });
 
     it("loads approval batches for the pending tab", async () => {
@@ -1710,7 +1752,7 @@ describe("ProductList", () => {
       expect(importProducts).toHaveBeenCalledWith([], "清单.xlsx");
     });
 
-    it("refreshes draft batches and closes drawer after deleting the last draft in a batch", async () => {
+    it("refreshes draft batches and returns to batch list after deleting the last draft in a batch", async () => {
       listProducts
         .mockResolvedValueOnce({
           products: [
@@ -1743,7 +1785,7 @@ describe("ProductList", () => {
       const wrapper = mount(ProductList, {
         global: {
           plugins: [ElementPlus],
-          stubs: drawerStubs,
+          stubs: detailStubs,
         },
       });
       await flushPromises();
@@ -1752,10 +1794,10 @@ describe("ProductList", () => {
       await flushPromises();
       expect(wrapper.get('[data-view="batches-draft"]').text()).toContain("IMP-20261206-DEL001");
 
-      // 打开该批次详情抽屉并删除最后一条草稿
+      // 进入该批次完整产品列表并删除最后一条草稿
       await wrapper.get('[data-view="batches-draft"] [data-action="batch-detail"]').trigger("click");
       await flushPromises();
-      await wrapper.get('[data-testid="drawer"] [data-action="delete"]').trigger("click");
+      await wrapper.get('[data-view="draft-batch-products"] [data-action="delete"]').trigger("click");
       await flushPromises();
       const confirmDeleteBtn = wrapper.findAll("button").find((btn) => btn.text().trim() === "确认删除");
       await confirmDeleteBtn!.trigger("click");
@@ -1763,7 +1805,7 @@ describe("ProductList", () => {
 
       expect(deleteProduct).toHaveBeenCalledWith("d-only");
       expect(listImportBatches).toHaveBeenCalledTimes(2);
-      expect(wrapper.find('[data-testid="drawer"]').exists()).toBe(false);
+      expect(wrapper.find('[data-view="draft-batch-products"]').exists()).toBe(false);
       expect(wrapper.get('[data-view="batches-draft"]').text()).not.toContain("IMP-20261206-DEL001");
       expect(tabButton(wrapper, "draft").get(".tab-count").text()).toBe("0");
     });

@@ -228,6 +228,13 @@ export const useMaterialStore = defineStore("material", () => {
     await loadProducts();
   }
 
+  async function updateProductInline(id: string, data: Parameters<typeof materialRepository.updateProduct>[1]) {
+    const updated = await materialRepository.updateProduct(id, data);
+    if (currentProduct.value?.id === id) currentProduct.value = updated;
+    products.value = products.value.map((item) => (item.id === id ? updated : item));
+    return updated;
+  }
+
   async function removeProduct(id: string) {
     await materialRepository.deleteProduct(id);
     await Promise.all([loadProducts(), loadImportBatches()]);
@@ -314,7 +321,7 @@ export const useMaterialStore = defineStore("material", () => {
     loadTagGroups, addTagGroup, editTagGroup, removeTagGroup,
     addTag, editTag, removeTag,
     loadProducts, searchProducts, loadProduct, listProductSkus,
-    addProduct, editProduct, removeProduct, uploadProductImage,
+    addProduct, editProduct, updateProductInline, removeProduct, uploadProductImage,
     downloadImportTemplate,
     previewImport, importProducts, batchUpdateCategory, batchUploadProductImages,
     loadImportBatches, submitApprovalBatch,

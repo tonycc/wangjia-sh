@@ -259,7 +259,6 @@ const categoryParentById = computed(() => {
   return result;
 });
 const brandById = computed(() => new Map(store.brands.map((brand) => [brand.id, brand])));
-const brandNameById = computed(() => new Map(store.brands.map((brand) => [brand.id, brand.name])));
 
 function categoryPathLabel(categoryId: string | null) {
   if (!categoryId) return "未设置";
@@ -1058,7 +1057,7 @@ onMounted(async () => {
       :batches="draftBatchRows"
       :loading="store.productsLoading || store.importBatchesLoading"
       :can-write="canWrite"
-      :brand-names="brandNameById"
+      :owns-catalog="ownsCatalog"
       :auto-open-batch-id="autoOpenDraftBatchId"
       @changed="refreshApprovalState"
       @open-detail="openDetail"
