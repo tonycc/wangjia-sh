@@ -95,7 +95,7 @@ _PERMISSIONS = [
     ),
     ("tenant:member:manage", "tenant", "管理租户成员与成员会话", "system", "系统设置", 60),
     ("tenant:profile:manage", "tenant", "基础信息", "system", "系统设置", 60),
-    ("tenant:navigation:manage", "tenant", "菜单名称", "system", "系统设置", 60),
+    ("tenant:navigation:manage", "tenant", "菜单管理", "system", "系统设置", 60),
     ("tenant:organization:manage", "tenant", "组织架构", "system", "系统设置", 60),
     ("tenant:user:manage", "tenant", "用户管理", "system", "系统设置", 60),
     ("tenant:session:manage", "tenant", "用户会话", "system", "系统设置", 60),

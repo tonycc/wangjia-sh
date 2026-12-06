@@ -22803,6 +22803,13 @@
             },
             "type": "array",
             "title": "Entries"
+          },
+          "group_order": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Group Order"
           }
         },
         "type": "object",
@@ -31780,6 +31787,20 @@
             },
             "type": "object",
             "title": "Labels"
+          },
+          "group_order": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Order"
           }
         },
         "type": "object",

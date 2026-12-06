@@ -91,22 +91,6 @@ const menuGroups = ref<MenuGroup[]>([
     ],
   },
   {
-    key: "group:support",
-    label: "客服工单",
-    collapsed: false,
-    items: [
-      { key: "item:/supply/admin/support", path: "/supply/admin/support", label: "工单列表", icon: ChatDotRound, permission: "support:reply", module: "support" },
-    ],
-  },
-  {
-    key: "group:review",
-    label: "审核中心",
-    collapsed: false,
-    items: [
-      { key: "item:/supply/materials/reviews", path: "/supply/materials/reviews", label: "产品审核", icon: Stamp, permission: "material:product:review", module: "material", badge: "review" },
-    ],
-  },
-  {
     key: "group:project",
     label: "项目管理",
     collapsed: false,
@@ -138,13 +122,29 @@ const menuGroups = ref<MenuGroup[]>([
     ],
   },
   {
+    key: "group:review",
+    label: "审核中心",
+    collapsed: false,
+    items: [
+      { key: "item:/supply/materials/reviews", path: "/supply/materials/reviews", label: "产品审核", icon: Stamp, permission: "material:product:review", module: "material", badge: "review" },
+    ],
+  },
+  {
+    key: "group:support",
+    label: "客服工单",
+    collapsed: false,
+    items: [
+      { key: "item:/supply/admin/support", path: "/supply/admin/support", label: "工单列表", icon: ChatDotRound, permission: "support:reply", module: "support" },
+    ],
+  },
+  {
     key: "group:system",
     label: "系统设置",
     collapsed: false,
     items: [
       { key: "item:/supply/admin/config", path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write", module: ["render", "ops"] },
       { key: "item:/supply/settings/profile", path: "/supply/settings/profile", label: "基础信息", icon: Management, permission: "tenant:profile:manage" },
-      { key: "item:/supply/settings/navigation", path: "/supply/settings/navigation", label: "菜单名称", icon: EditPen, permission: "tenant:navigation:manage" },
+      { key: "item:/supply/settings/navigation", path: "/supply/settings/navigation", label: "菜单管理", icon: EditPen, permission: "tenant:navigation:manage" },
       { key: "item:/supply/settings/organization", path: "/supply/settings/organization", label: "组织架构", icon: Share, permission: "tenant:organization:manage" },
       { key: "item:/supply/settings/workflows", path: "/supply/settings/workflows", label: "审批配置", icon: Operation, permission: "workflow:config:manage" },
       { key: "item:/supply/permissions", path: "/supply/permissions", label: "权限目录", icon: Document, permission: "tenant:permission:read" },
@@ -155,6 +155,8 @@ const menuGroups = ref<MenuGroup[]>([
   },
 ]);
 
+const orderedMenuGroups = computed(() => navigation.sortGroups(menuGroups.value));
+
 function menuLabel(key: string, fallback: string) {
   return navigation.labelFor(key, fallback);
 }
@@ -163,6 +165,7 @@ watch(
   () => identity.tenantId,
   (tenantId) => {
     if (tenantId) navigation.load(tenantId).catch(() => undefined);
+    else navigation.reset();
   },
   { immediate: true },
 );
@@ -184,8 +187,9 @@ function formatBadge(count: number): string {
   return count > 99 ? "99+" : String(count);
 }
 
-function toggleGroup(index: number) {
-  menuGroups.value[index].collapsed = !menuGroups.value[index].collapsed;
+function toggleGroup(groupKey: string) {
+  const target = menuGroups.value.find((group) => group.key === groupKey);
+  if (target) target.collapsed = !target.collapsed;
 }
 
 function isItemVisible(item: MenuItem): boolean {
@@ -289,9 +293,9 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
       </div>
 
       <div class="sidebar-nav">
-        <template v-for="(group, gi) in menuGroups" :key="group.key">
+        <template v-for="group in orderedMenuGroups" :key="group.key">
           <div v-if="hasVisibleItems(group)" class="nav-group">
-            <button class="nav-group-label" @click="toggleGroup(gi)" :aria-expanded="!group.collapsed">
+            <button class="nav-group-label" @click="toggleGroup(group.key)" :aria-expanded="!group.collapsed">
               <span>{{ menuLabel(group.key, group.label) }}</span>
               <svg
                 class="nav-group-chevron"

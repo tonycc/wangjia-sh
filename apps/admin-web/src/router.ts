@@ -97,7 +97,7 @@ const router = createRouter({
         {
           path: "settings/navigation",
           component: () => import("./views/tenant-admin/NavigationNames.vue"),
-          meta: { title: "菜单名称", permission: "tenant:navigation:manage" },
+          meta: { title: "菜单管理", permission: "tenant:navigation:manage" },
         },
         {
           path: "settings/organization",

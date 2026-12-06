@@ -10,6 +10,12 @@ export interface NavigationEntry {
 
 export interface NavigationResponse {
   entries: NavigationEntry[];
+  group_order?: string[];
+}
+
+export interface UpdateNavigationPayload {
+  labels: Record<string, string>;
+  group_order?: string[];
 }
 
 export function getNavigation(tenantId: string): Promise<NavigationResponse> {
@@ -21,10 +27,10 @@ export function getNavigation(tenantId: string): Promise<NavigationResponse> {
 
 export function updateNavigation(
   tenantId: string,
-  labels: Record<string, string>,
+  payload: UpdateNavigationPayload,
 ): Promise<NavigationResponse> {
   return apiRequest<NavigationResponse>({
-    body: { labels },
+    body: payload,
     method: "PUT",
     path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/navigation`,
   });

@@ -34,8 +34,12 @@ const { identityState } = vi.hoisted(() => ({
 }));
 
 const listWorkflowTasks = vi.hoisted(() => vi.fn());
+const navigationApi = vi.hoisted(() => ({
+  getNavigation: vi.fn(),
+  updateNavigation: vi.fn(),
+}));
 vi.mock("../api/workflow", () => ({ listWorkflowTasks }));
-vi.mock("../api/navigation", () => ({ getNavigation: vi.fn(async () => ({ entries: [] })), updateNavigation: vi.fn() }));
+vi.mock("../api/navigation", () => navigationApi);
 
 vi.mock("../stores/identity", () => ({
   useIdentityStore: () => identityState,
@@ -44,6 +48,8 @@ vi.mock("../stores/identity", () => ({
 describe("SupplyLayout", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    navigationApi.getNavigation.mockReset();
+    navigationApi.getNavigation.mockResolvedValue({ entries: [], group_order: [] });
   });
 
   it("shows the current user's company in the header", async () => {
@@ -132,7 +138,43 @@ describe("SupplyLayout", () => {
     expect(review?.get('[data-field="nav-badge"]').text()).toBe("5");
     expect(material?.text()).not.toContain("产品审核");
     expect(wrapper.text()).toContain("审批配置");
+    expect(wrapper.text()).toContain("菜单管理");
+    expect(wrapper.text()).not.toContain("菜单名称");
+    expect(wrapper.findAll(".nav-group-label").map((node) => node.text().trim())).toEqual([
+      "概览",
+      "业务管理",
+      "项目管理",
+      "供应商管理",
+      "物料中心",
+      "审核中心",
+      "客服工单",
+      "系统设置",
+    ]);
     expect(listWorkflowTasks).toHaveBeenCalledWith({ tab: "pending", page: 1, page_size: 1 });
+    identityState.tenantId = null;
+  });
+
+  it("reorders top-level menu groups by navigation group_order and toggles by group key", async () => {
+    navigationApi.getNavigation.mockResolvedValue({
+      entries: [
+        { key: "group:material", kind: "group", parent_key: null, default_label: "物料中心", label: "商品库" },
+        { key: "group:overview", kind: "group", parent_key: null, default_label: "概览", label: "概览" },
+      ],
+      group_order: ["group:material", "group:project", "group:overview"],
+    });
+    identityState.tenantId = "tenant-order";
+    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus, createPinia()] } });
+    await flushPromises();
+
+    const labels = wrapper.findAll(".nav-group-label").map((node) => node.text().trim());
+    expect(labels.slice(0, 3)).toEqual(["商品库", "项目管理", "概览"]);
+
+    // 点击重排后的第一个分组（商品库）应折叠该分组，而非原索引 0（概览）
+    await wrapper.findAll(".nav-group-label")[0].trigger("click");
+    const firstGroup = wrapper.findAll(".nav-group")[0];
+    const thirdGroup = wrapper.findAll(".nav-group")[2];
+    expect(firstGroup.text()).not.toContain("产品管理");
+    expect(thirdGroup.text()).toContain("概览");
     identityState.tenantId = null;
   });
 });

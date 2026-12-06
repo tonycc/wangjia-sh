@@ -5603,6 +5603,8 @@ export interface components {
         NavigationResponse: {
             /** Entries */
             entries: components["schemas"]["NavigationEntry"][];
+            /** Group Order */
+            group_order?: string[];
         };
         /** OperationVersionCreate */
         OperationVersionCreate: {
@@ -8405,6 +8407,8 @@ export interface components {
             labels?: {
                 [key: string]: string;
             };
+            /** Group Order */
+            group_order?: string[] | null;
         };
         /** UpdateOrganizationRequest */
         UpdateOrganizationRequest: {

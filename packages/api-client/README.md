@@ -7,6 +7,12 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.52.0 本地候选合同（菜单管理与一级菜单排序，未发布）
+
+- `NavigationResponse`（`GET/PUT /api/v1/identity/tenants/{tenant_id}/navigation`）新增可选字段 `group_order`（一级菜单排序列表），且 `entries` 按生效的一级菜单顺序返回；`UpdateNavigationRequest` 新增可选字段 `group_order`（不传保留既有顺序，传空数组 `[]` 恢复系统默认顺序）。
+- 非法分组键返回 `400 UNKNOWN_NAVIGATION_GROUP`，重复分组键返回 `400 INVALID_NAVIGATION_GROUP_ORDER`。
+- 纯新增可选字段，旧请求与小程序端不受影响。本版本尚未发布。
+
 ## 0.51.0 本地候选合同（产品编辑支持更新价格，未发布）
 
 - `ProductUpdate`（`PATCH /api/v1/supply/materials/products/{product_id}`）新增可选字段 `price`（非负十进制，最多两位小数，可为 `null`）：传数值时更新或补建该产品自动生成的初始价目表价格；运营管理员显式传 `null` 清空初始价格，供应商传 `null` 返回 `422 PRICE_REQUIRED`。

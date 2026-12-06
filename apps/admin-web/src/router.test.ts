@@ -159,7 +159,7 @@ describe("router permission fallback", () => {
       (permission: string) => permission === "tenant:navigation:manage",
     );
     await router.push("/supply/settings/navigation");
-    expect(router.currentRoute.value.meta.title).toBe("菜单名称");
+    expect(router.currentRoute.value.meta.title).toBe("菜单管理");
   });
 
   it("uses the renamed tenant user management route", async () => {
