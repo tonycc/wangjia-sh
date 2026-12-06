@@ -522,12 +522,12 @@ const checks = [
   },
   {
     file: "src/views/material/BatchReviewDrawer.vue",
-    required: ["size=\"760px\"", "整批通过", "确认部分通过", "整批驳回", "TASK_ALREADY_HANDLED"],
+    required: ["size=\"min(1280px, 92vw)\"", "data-table", "整批通过", "确认部分通过", "整批驳回", "TASK_ALREADY_HANDLED"],
     forbidden: ["<table"],
   },
   {
     file: "src/views/material/BatchDetailDrawer.vue",
-    required: ["size=\"760px\"", "撤回整批", "重新提交选中"],
+    required: ["size=\"min(1280px, 92vw)\"", "data-table", "撤回整批", "重新提交选中"],
     forbidden: ["<table"],
   },
   {

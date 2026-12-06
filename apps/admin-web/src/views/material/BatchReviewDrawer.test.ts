@@ -22,7 +22,19 @@ function item(id: string, name: string, status = "pending") {
     target_id: id,
     item_status: status,
     reject_reason: status === "rejected" ? "规格不符" : null,
-    snapshot: { name, code: `code-${id}`, model: `M-${id}`, price: "¥10.00", unit: "件", image_url: null },
+    snapshot: {
+      name,
+      code: `code-${id}`,
+      model: `M-${id}`,
+      brand_name: "示例品牌",
+      category_name: "主材",
+      price: "¥10.00",
+      unit: "件",
+      is_delivery_standard: true,
+      is_centralized: false,
+      remark: "首单样品",
+      image_url: null,
+    },
   };
 }
 
@@ -83,7 +95,7 @@ function mountDrawer() {
 }
 
 function rejectRadio(wrapper: ReturnType<typeof mountDrawer>, index: number) {
-  const group = wrapper.findAll('[data-field="item-decision"]')[index];
+  const group = wrapper.get(".el-table__body").findAll('[data-field="item-decision"]')[index];
   return group.findAll("input").find((input) => (input.element as HTMLInputElement).value === "reject")!;
 }
 
@@ -98,10 +110,12 @@ describe("BatchReviewDrawer", () => {
     await flushPromises();
 
     expect(api.getWorkflowInstance).toHaveBeenCalledWith("wf-1");
+    expect(wrapper.find(".data-table").exists()).toBe(true);
     expect(wrapper.text()).toContain("APR-20261204-000001");
     expect(wrapper.text()).toContain("模板导入");
     expect(wrapper.text()).toContain("岩板餐桌");
     expect(wrapper.text()).toContain("¥10.00 / 件");
+    expect(wrapper.text()).toContain("首单样品");
     expect(wrapper.text()).toContain("提交审核 · 供应商小王");
     expect(wrapper.get('[data-action="approve-batch"]').text()).toBe("整批通过");
   });
@@ -120,7 +134,7 @@ describe("BatchReviewDrawer", () => {
     expect(api.approveWorkflowTask).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain("还有 1 款驳回产品未填写驳回原因");
 
-    await wrapper.get('input[data-field="item-reject-reason"]').setValue("报价超标");
+    await wrapper.get('.el-table__body input[data-field="item-reject-reason"]').setValue("报价超标");
     await wrapper.get('[data-action="approve-batch"]').trigger("click");
     await flushPromises();
     expect(api.approveWorkflowTask).toHaveBeenCalledWith("task-1", {

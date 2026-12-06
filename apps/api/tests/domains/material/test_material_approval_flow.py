@@ -209,6 +209,9 @@ def test_supplier_import_submit_approve_and_readonly(api):
     assert item["snapshot"]["brand_name"] == "甲品牌"
     assert item["snapshot"]["approval_status"] == "approved"
     assert "image_url" in item["snapshot"]
+    assert "is_delivery_standard" in item["snapshot"]
+    assert "is_centralized" in item["snapshot"]
+    assert "remark" in item["snapshot"]
     assert {(p.approval_status, p.status) for p in _products(api).values()} == {
         ("approved", "active")
     }

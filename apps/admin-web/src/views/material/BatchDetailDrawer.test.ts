@@ -59,8 +59,21 @@ function detail(overrides: Record<string, unknown> = {}) {
     tasks: [],
     actions: [],
     items: [
-      { id: "i1", target_type: "material_product", target_id: "p1", item_status: "approved", snapshot: { name: "岩板餐桌" } },
-      { id: "i2", target_type: "material_product", target_id: "p2", item_status: "rejected", reject_reason: "规格不符", snapshot: { name: "实木椅" } },
+      {
+        id: "i1",
+        target_type: "material_product",
+        target_id: "p1",
+        item_status: "approved",
+        snapshot: { name: "岩板餐桌", code: "P-001", is_delivery_standard: true, is_centralized: false, remark: "常规款" },
+      },
+      {
+        id: "i2",
+        target_type: "material_product",
+        target_id: "p2",
+        item_status: "rejected",
+        reject_reason: "规格不符",
+        snapshot: { name: "实木椅", code: "P-002", is_delivery_standard: false, is_centralized: true, remark: "需复核" },
+      },
     ],
     ...overrides,
   };
@@ -95,14 +108,17 @@ describe("BatchDetailDrawer", () => {
     const wrapper = mountDrawer();
     await flushPromises();
 
-    expect(wrapper.text()).toContain("驳回原因：规格不符");
-    expect(wrapper.findAll('[data-action="edit-rejected"]')).toHaveLength(1);
-    await wrapper.get('[data-action="edit-rejected"]').trigger("click");
+    expect(wrapper.find(".data-table").exists()).toBe(true);
+    const tableBody = wrapper.get(".el-table__body");
+    expect(tableBody.text()).toContain("驳回原因：规格不符");
+    expect(tableBody.text()).toContain("常规款");
+    expect(tableBody.findAll('[data-action="edit-rejected"]')).toHaveLength(1);
+    await tableBody.get('[data-action="edit-rejected"]').trigger("click");
     expect(wrapper.emitted("edit-product")?.[0]?.[0]).toMatchObject({ id: "p2" });
 
     const resubmit = wrapper.get('[data-action="resubmit-selected"]');
     expect(resubmit.attributes("disabled")).toBeDefined();
-    await wrapper.get('[data-field="batch-item"]:nth-child(2) input[type="checkbox"]').setValue(true);
+    await tableBody.get('[data-field="batch-item-checkbox"] input[type="checkbox"]').setValue(true);
     await resubmit.trigger("click");
     await flushPromises();
 

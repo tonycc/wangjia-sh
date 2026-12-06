@@ -54,6 +54,9 @@ export interface ProductItemSnapshot {
   unit: string | null;
   price: string | null;
   valid_until: string | null;
+  is_delivery_standard: boolean | null;
+  is_centralized: boolean | null;
+  remark: string | null;
   image_url: string | null;
   approval_status: string | null;
 }
@@ -62,6 +65,10 @@ function text(value: unknown): string | null {
   if (typeof value === "string") return value;
   if (typeof value === "number") return String(value);
   return null;
+}
+
+function nullableBoolean(value: unknown): boolean | null {
+  return typeof value === "boolean" ? value : null;
 }
 
 export function readBatchSummary(summary: Record<string, unknown> | undefined): ProductBatchSummary {
@@ -92,6 +99,9 @@ export function readItemSnapshot(snapshot: Record<string, unknown> | undefined):
     unit: text(raw.unit),
     price: text(raw.price),
     valid_until: text(raw.valid_until),
+    is_delivery_standard: nullableBoolean(raw.is_delivery_standard),
+    is_centralized: nullableBoolean(raw.is_centralized),
+    remark: text(raw.remark),
     image_url: text(raw.image_url),
     approval_status: text(raw.approval_status),
   };

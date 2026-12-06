@@ -11,9 +11,11 @@ import {
   ITEM_STATUS_META,
   readItemSnapshot,
   SOURCE_KIND_LABELS,
+  unitLabel,
   withdrawWorkflowInstance,
   type WorkflowInstanceDetail,
   type WorkflowItem,
+  type WorkflowItemStatus,
 } from "../../api/workflow";
 import { useMaterialStore } from "../../stores/material";
 import { describeSubmitError } from "./approvalErrors";
@@ -37,14 +39,18 @@ const visible = computed({
 const detail = ref<WorkflowInstanceDetail | null>(null);
 const loading = ref(false);
 const errorMsg = ref("");
+const itemKeyword = ref("");
+const itemStatusFilter = ref<"" | WorkflowItemStatus>("");
+const page = ref(1);
+const pageSize = ref(20);
 const selectedIds = ref<string[]>([]);
 const submitting = ref<"" | "withdraw" | "resubmit">("");
 
 const productById = computed(() => new Map(store.products.map((product) => [product.id, product])));
 
 /** 仍停留在本批次驳回态、可整改重提的产品 */
-function rectifiable(item: WorkflowItem): ProductItem | null {
-  if (!props.batch || item.item_status !== "rejected") return null;
+function rectifiable(item?: WorkflowItem): ProductItem | null {
+  if (!props.batch || !item?.target_id || item.item_status !== "rejected") return null;
   const product = productById.value.get(item.target_id);
   if (!product) return null;
   return product.approval_status === "rejected" && product.latest_approval_batch_id === props.batch.id
@@ -55,6 +61,42 @@ function rectifiable(item: WorkflowItem): ProductItem | null {
 const rectifiableIds = computed(() => (detail.value?.items ?? [])
   .filter((item) => rectifiable(item) !== null)
   .map((item) => item.target_id));
+
+const allRectifiableSelected = computed(
+  () => rectifiableIds.value.length > 0 && rectifiableIds.value.every((id) => selectedIds.value.includes(id)),
+);
+const someRectifiableSelected = computed(
+  () => !allRectifiableSelected.value && rectifiableIds.value.some((id) => selectedIds.value.includes(id)),
+);
+
+const filteredItems = computed(() => {
+  const keyword = itemKeyword.value.trim().toLocaleLowerCase();
+  const status = itemStatusFilter.value;
+  const items = detail.value?.items ?? [];
+  return items.filter((item) => {
+    if (status && item.item_status !== status) return false;
+    if (!keyword) return true;
+    const snap = readItemSnapshot(item.snapshot);
+    return [snap.name, snap.model, snap.code].some((value) => value?.toLocaleLowerCase().includes(keyword));
+  });
+});
+
+const pagedItems = computed(() => {
+  const start = (page.value - 1) * pageSize.value;
+  return filteredItems.value.slice(start, start + pageSize.value);
+});
+
+watch([itemKeyword, itemStatusFilter, pageSize], () => {
+  page.value = 1;
+});
+
+watch(
+  () => filteredItems.value.length,
+  (total) => {
+    const maxPage = Math.max(1, Math.ceil(total / pageSize.value));
+    if (page.value > maxPage) page.value = maxPage;
+  },
+);
 
 async function load() {
   const instanceId = props.batch?.workflow_instance_id;
@@ -74,9 +116,32 @@ async function load() {
 watch(() => props.batch?.id, (id) => {
   detail.value = null;
   selectedIds.value = [];
+  itemKeyword.value = "";
+  itemStatusFilter.value = "";
+  page.value = 1;
   errorMsg.value = "";
   if (id) void load();
 }, { immediate: true });
+
+function todayIsoDate() {
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+function isExpired(validUntil: string | null) {
+  return Boolean(validUntil && validUntil < todayIsoDate());
+}
+
+function flagLabel(value: boolean | null) {
+  if (value === null) return "未设置";
+  return value ? "是" : "否";
+}
 
 function toggleItem(targetId: string, checked: boolean) {
   selectedIds.value = checked
@@ -84,8 +149,22 @@ function toggleItem(targetId: string, checked: boolean) {
     : selectedIds.value.filter((id) => id !== targetId);
 }
 
-function snapshotOf(item: WorkflowItem) {
-  return readItemSnapshot(item.snapshot);
+function toggleAllRectifiable(checked: boolean) {
+  selectedIds.value = checked ? [...rectifiableIds.value] : [];
+}
+
+function snapshotOf(item?: WorkflowItem) {
+  return readItemSnapshot(item?.snapshot);
+}
+
+function statusMetaOf(item?: WorkflowItem) {
+  return ITEM_STATUS_META[item?.item_status ?? "pending"] ?? ITEM_STATUS_META.pending;
+}
+
+function priceText(item?: WorkflowItem) {
+  const snap = snapshotOf(item);
+  if (!snap.price) return "—";
+  return snap.unit ? `${snap.price} / ${unitLabel(snap.unit)}` : snap.price;
 }
 
 async function withdraw() {
@@ -140,7 +219,7 @@ function editProduct(item: WorkflowItem) {
 <template>
   <el-drawer
     v-model="visible"
-    size="760px"
+    size="min(1280px, 92vw)"
     class="batch-detail-drawer"
     :title="batch ? `批次详情 · ${batch.title}` : '批次详情'"
     destroy-on-close
@@ -157,60 +236,155 @@ function editProduct(item: WorkflowItem) {
           <span class="meta-text">
             <template v-if="batch.import_batch_no">导入批次 {{ batch.import_batch_no }} · </template>
             {{ batch.source_party_name || "运营方自建" }} · 发起人 {{ batch.applicant_name || "-" }}
+            <template v-if="detail"> · 共 {{ detail.items.length }} 款</template>
             · 提交于 {{ formatDateTime(batch.submitted_at) }}
           </span>
         </div>
 
         <WorkflowProgress v-if="detail" :detail="detail">
           <div class="items-block">
-            <div class="items-header">
-              <div class="block-title">批次内产品明细（共 {{ detail.items.length }} 款）</div>
-              <span v-if="canWrite && rectifiableIds.length > 0" class="meta-text">
-                {{ rectifiableIds.length }} 款被驳回产品可修改后勾选重新提交
-              </span>
+            <div class="drawer-toolbar">
+              <div class="batch-toolbar">
+                <el-input
+                  v-model="itemKeyword"
+                  clearable
+                  placeholder="搜索产品名称 / 编号 / 型号"
+                  style="width: 240px"
+                />
+                <el-select v-model="itemStatusFilter" clearable placeholder="审核状态" style="width: 130px">
+                  <el-option label="待审" value="pending" />
+                  <el-option label="已通过" value="approved" />
+                  <el-option label="已驳回" value="rejected" />
+                  <el-option label="已撤回" value="withdrawn" />
+                </el-select>
+              </div>
             </div>
-            <div class="item-list">
-              <div v-for="item in detail.items" :key="item.id" class="item-row" data-field="batch-item">
-                <div class="item-main">
+
+            <el-table
+              :data="pagedItems"
+              class="data-table batch-product-table"
+              empty-text="暂无批次产品"
+              row-key="id"
+              style="width: 100%"
+            >
+              <el-table-column v-if="canWrite && rectifiableIds.length > 0" width="44" align="center">
+                <template #header>
                   <el-checkbox
-                    v-if="canWrite && rectifiable(item)"
-                    :model-value="selectedIds.includes(item.target_id)"
-                    :aria-label="`选择${snapshotOf(item).name}`"
-                    @update:model-value="(checked: unknown) => toggleItem(item.target_id, Boolean(checked))"
+                    :model-value="allRectifiableSelected"
+                    :indeterminate="someRectifiableSelected"
+                    aria-label="全选可重提产品"
+                    @update:model-value="(checked: unknown) => toggleAllRectifiable(Boolean(checked))"
                   />
-                  <el-image v-if="snapshotOf(item).image_url" class="item-thumb" :src="snapshotOf(item).image_url!" fit="contain">
+                </template>
+                <template #default="{ row }">
+                  <el-checkbox
+                    v-if="rectifiable(row)"
+                    :model-value="selectedIds.includes(row.target_id)"
+                    :aria-label="`选择${snapshotOf(row).name}`"
+                    data-field="batch-item-checkbox"
+                    @update:model-value="(checked: unknown) => toggleItem(row.target_id, Boolean(checked))"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="产品编号" width="160" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span class="code-text">{{ snapshotOf(row).code || "—" }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="图片" width="84" align="center">
+                <template #default="{ row }">
+                  <el-image
+                    v-if="snapshotOf(row).image_url"
+                    class="inline-thumb is-previewable"
+                    :src="snapshotOf(row).image_url!"
+                    :alt="snapshotOf(row).name"
+                    :preview-src-list="[snapshotOf(row).image_url!]"
+                    preview-teleported
+                    fit="contain"
+                  >
                     <template #error>
-                      <div class="item-thumb-placeholder"><el-icon><Picture /></el-icon></div>
+                      <div class="inline-thumb-placeholder"><el-icon><Picture /></el-icon></div>
                     </template>
                   </el-image>
-                  <div v-else class="item-thumb"><div class="item-thumb-placeholder"><el-icon><Picture /></el-icon></div></div>
-                  <div class="item-info">
-                    <div class="item-name">
-                      {{ snapshotOf(item).name }}
-                      <span v-if="snapshotOf(item).code" class="code-text">{{ snapshotOf(item).code }}</span>
-                    </div>
-                    <div class="meta-text">
-                      {{ [snapshotOf(item).model, snapshotOf(item).specs, snapshotOf(item).price].filter(Boolean).join(" · ") || "-" }}
+                  <div v-else class="inline-thumb">
+                    <div class="inline-thumb-placeholder"><el-icon><Picture /></el-icon></div>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="产品名称" min-width="180">
+                <template #default="{ row }">{{ snapshotOf(row).name }}</template>
+              </el-table-column>
+              <el-table-column label="型号" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).model || "-" }}</template>
+              </el-table-column>
+              <el-table-column label="规格" min-width="140" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).specs || "-" }}</template>
+              </el-table-column>
+              <el-table-column label="类目" min-width="140" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).category_name || "未设置" }}</template>
+              </el-table-column>
+              <el-table-column label="品牌" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).brand_name || "未设置品牌" }}</template>
+              </el-table-column>
+              <el-table-column label="价格（元）" width="120">
+                <template #default="{ row }">{{ priceText(row) }}</template>
+              </el-table-column>
+              <el-table-column label="有效期" width="120">
+                <template #default="{ row }">
+                  <span :class="{ 'expired-text': isExpired(snapshotOf(row).valid_until) }">
+                    {{ snapshotOf(row).valid_until || "长期有效" }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column label="交付标准" width="88">
+                <template #default="{ row }">{{ flagLabel(snapshotOf(row).is_delivery_standard) }}</template>
+              </el-table-column>
+              <el-table-column label="集采" width="88">
+                <template #default="{ row }">{{ flagLabel(snapshotOf(row).is_centralized) }}</template>
+              </el-table-column>
+              <el-table-column label="备注" min-width="140" show-overflow-tooltip>
+                <template #default="{ row }">{{ snapshotOf(row).remark || "—" }}</template>
+              </el-table-column>
+              <el-table-column label="审核状态" width="180" fixed="right">
+                <template #default="{ row }">
+                  <div class="status-cell" data-field="batch-item">
+                    <span :class="['status-tag', statusMetaOf(row).tone]">
+                      {{ statusMetaOf(row).label }}
+                    </span>
+                    <div v-if="row.item_status === 'rejected' && row.reject_reason" class="item-reject-text">
+                      驳回原因：{{ row.reject_reason }}
                     </div>
                   </div>
-                  <span :class="['status-tag', ITEM_STATUS_META[item.item_status].tone]">
-                    {{ ITEM_STATUS_META[item.item_status].label }}
-                  </span>
-                  <el-button
-                    v-if="canWrite && rectifiable(item)"
-                    link
-                    type="primary"
-                    size="small"
-                    data-action="edit-rejected"
-                    @click="editProduct(item)"
-                  >
-                    修改
-                  </el-button>
-                </div>
-                <div v-if="item.item_status === 'rejected' && item.reject_reason" class="item-reject-text">
-                  驳回原因：{{ item.reject_reason }}
-                </div>
-              </div>
+                </template>
+              </el-table-column>
+              <el-table-column v-if="canWrite && rectifiableIds.length > 0" label="操作" width="76" fixed="right">
+                <template #default="{ row }">
+                  <div class="inline-row-actions">
+                    <el-button
+                      v-if="rectifiable(row)"
+                      link
+                      type="primary"
+                      size="small"
+                      data-action="edit-rejected"
+                      @click="editProduct(row)"
+                    >
+                      修改
+                    </el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <div v-if="filteredItems.length > 0" class="list-pagination">
+              <el-pagination
+                v-model:current-page="page"
+                v-model:page-size="pageSize"
+                :page-sizes="[10, 20, 50, 100]"
+                :total="filteredItems.length"
+                background
+                layout="total, sizes, prev, pager, next"
+                size="small"
+              />
             </div>
           </div>
         </WorkflowProgress>
@@ -248,7 +422,7 @@ function editProduct(item: WorkflowItem) {
 .drawer-body {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-section);
+  gap: 12px;
   min-height: 200px;
 }
 .drawer-meta {
@@ -261,67 +435,74 @@ function editProduct(item: WorkflowItem) {
   font-size: var(--font-size-caption);
   color: var(--color-text-secondary);
 }
-.items-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-.block-title {
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  color: var(--color-text-heading);
-}
-.item-list {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-}
-.item-row {
+.items-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--color-border);
-}
-.item-row:last-child {
-  border-bottom: 0;
-}
-.item-main {
-  display: flex;
-  align-items: center;
   gap: 12px;
 }
-.item-thumb {
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-button);
-  background: var(--color-bg-base);
-}
-.item-thumb-placeholder {
+.drawer-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.batch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.batch-product-table :deep(.el-table__cell) {
+  padding: 10px 8px;
+  vertical-align: middle;
+}
+.batch-product-table :deep(.el-table__cell .cell) {
+  padding: 0 6px;
+}
+.inline-thumb {
+  width: 40px;
+  height: 40px;
+  display: block;
+  margin: 0 auto;
+  border-radius: var(--radius-tag);
+  background: var(--color-bg-subtle);
+}
+.inline-thumb.is-previewable {
+  cursor: pointer;
+}
+.inline-thumb-placeholder {
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
   color: var(--color-text-muted);
 }
-.item-info {
-  flex: 1;
-  min-width: 0;
+.expired-text {
+  color: var(--color-danger);
 }
-.item-name {
+.status-cell {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.inline-row-actions {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: var(--font-size-body);
-  color: var(--color-text-heading);
+  gap: 10px;
+  white-space: nowrap;
 }
 .item-reject-text {
   font-size: var(--font-size-caption);
   color: var(--color-danger);
+  line-height: 1.4;
+  white-space: normal;
+}
+.list-pagination {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--spacing-section);
 }
 .drawer-footer {
   display: flex;
