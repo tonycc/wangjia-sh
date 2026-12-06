@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Picture } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
@@ -52,9 +52,32 @@ const selectedRows = ref<ProductItem[]>([]);
 const savingIds = reactive<Record<string, boolean>>({});
 const rowErrors = reactive<Record<string, string>>({});
 const rowDrafts = reactive<Record<string, InlineDraftRow>>({});
-const savingAll = ref(false);
 const submitting = ref<"" | "selected" | "all">("");
 const cascaderProps = { value: "id", label: "name" };
+
+const AUTOSAVE_DEBOUNCE_MS = 600;
+const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const savingPromises = new Map<string, Promise<boolean>>();
+const queuedSaves = new Set<string>();
+const isSavingAny = computed(() => Object.values(savingIds).some(Boolean));
+
+function clearSaveTimer(id: string) {
+  const timer = saveTimers.get(id);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    saveTimers.delete(id);
+  }
+}
+
+function clearAllSaveTimers() {
+  for (const timer of saveTimers.values()) clearTimeout(timer);
+  saveTimers.clear();
+  queuedSaves.clear();
+}
+
+onBeforeUnmount(() => {
+  clearAllSaveTimers();
+});
 
 const categoryParentById = computed(() => {
   const map = new Map<string, string>();
@@ -140,6 +163,8 @@ function syncDrafts(products: ProductItem[], resetAll = false) {
   const activeIds = new Set(products.map((product) => product.id));
   for (const id of Object.keys(rowDrafts)) {
     if (resetAll || !activeIds.has(id)) {
+      clearSaveTimer(id);
+      queuedSaves.delete(id);
       delete rowDrafts[id];
       delete rowErrors[id];
     }
@@ -174,6 +199,7 @@ function draftOf(product: ProductItem): InlineDraftRow {
 watch(
   () => props.batch?.id,
   () => {
+    clearAllSaveTimers();
     selectedRows.value = [];
     page.value = 1;
     keyword.value = "";
@@ -284,69 +310,127 @@ function validateRow(product: ProductItem): string {
   return "";
 }
 
-async function saveRow(product: ProductItem, silent = false): Promise<boolean> {
-  const err = validateRow(product);
-  if (err) {
-    rowErrors[product.id] = err;
-    if (!silent) emit("error", `${product.name || "该产品"}：${err}`);
-    return false;
+function scheduleAutoSave(product: ProductItem) {
+  if (!product?.id) return;
+  const id = product.id;
+  clearSaveTimer(id);
+  saveTimers.set(id, setTimeout(() => {
+    saveTimers.delete(id);
+    const latest = batchProducts.value.find((item) => item.id === id);
+    if (latest) void saveRow(latest);
+  }, AUTOSAVE_DEBOUNCE_MS));
+}
+
+function triggerImmediateSave(product: ProductItem) {
+  if (!product?.id) return;
+  const id = product.id;
+  clearSaveTimer(id);
+  const latest = batchProducts.value.find((item) => item.id === id) ?? product;
+  void saveRow(latest);
+}
+
+function mergeSavedBaseline(id: string, payload: ProductUpdateInput, snapshot: InlineDraftRow, updated: ProductItem) {
+  const liveDraft = rowDrafts[id];
+  if (!liveDraft) return;
+  const nextBase = baselineOf(updated);
+  if ("name" in payload && liveDraft.name === snapshot.name) {
+    liveDraft.name = nextBase.name;
   }
-  const payload = buildPatchPayload(product);
-  if (Object.keys(payload).length === 0) {
-    delete rowErrors[product.id];
-    return true;
+  if ("model" in payload && liveDraft.model === snapshot.model) {
+    liveDraft.model = nextBase.model;
   }
-  savingIds[product.id] = true;
-  delete rowErrors[product.id];
-  try {
-    const updated = await store.updateProductInline(product.id, payload);
-    rowDrafts[product.id] = baselineOf(updated);
-    if (!silent) ElMessage.success("已保存");
-    return true;
-  } catch (error) {
-    const message = getErrorMessage(error, "保存失败");
-    rowErrors[product.id] = message;
-    if (!silent) emit("error", `${product.name}：${message}`);
-    return false;
-  } finally {
-    savingIds[product.id] = false;
+  if ("category_id" in payload && liveDraft.categoryPath.join("/") === snapshot.categoryPath.join("/")) {
+    liveDraft.categoryPath = nextBase.categoryPath;
+  }
+  if ("brand_id" in payload && liveDraft.brand_id === snapshot.brand_id) {
+    liveDraft.brand_id = nextBase.brand_id;
+  }
+  if ("price" in payload && liveDraft.price === snapshot.price) {
+    liveDraft.price = nextBase.price;
+  }
+  if ("valid_until" in payload && liveDraft.valid_until === snapshot.valid_until) {
+    liveDraft.valid_until = nextBase.valid_until;
+  }
+  if ("is_delivery_standard" in payload && liveDraft.is_delivery_standard === snapshot.is_delivery_standard) {
+    liveDraft.is_delivery_standard = nextBase.is_delivery_standard;
+  }
+  if ("is_centralized" in payload && liveDraft.is_centralized === snapshot.is_centralized) {
+    liveDraft.is_centralized = nextBase.is_centralized;
+  }
+  if ("remark" in payload && liveDraft.remark === snapshot.remark) {
+    liveDraft.remark = nextBase.remark;
   }
 }
 
-async function saveAllDirty() {
-  const targets = dirtyProducts.value;
-  if (targets.length === 0) return;
-  const invalidMessages: string[] = [];
-  for (const product of targets) {
-    const err = validateRow(product);
-    if (err) {
-      rowErrors[product.id] = err;
-      invalidMessages.push(`${product.name || product.code}（${err}）`);
-    } else {
+async function saveRow(product: ProductItem): Promise<boolean> {
+  if (!product?.id) return true;
+  const id = product.id;
+  if (savingIds[id]) {
+    queuedSaves.add(id);
+    return savingPromises.get(id) ?? Promise.resolve(true);
+  }
+  const current = batchProducts.value.find((item) => item.id === id) ?? product;
+  const err = validateRow(current);
+  if (err) {
+    rowErrors[id] = err;
+    return false;
+  }
+  const payload = buildPatchPayload(current);
+  if (Object.keys(payload).length === 0) {
+    delete rowErrors[id];
+    return true;
+  }
+  const currentDraft = draftOf(current);
+  const snapshot: InlineDraftRow = {
+    ...currentDraft,
+    categoryPath: [...currentDraft.categoryPath],
+  };
+
+  savingIds[id] = true;
+  delete rowErrors[id];
+  const task = (async () => {
+    try {
+      const updated = await store.updateProductInline(id, payload);
+      mergeSavedBaseline(id, payload, snapshot, updated);
+      return true;
+    } catch (error) {
+      rowErrors[id] = getErrorMessage(error, "保存失败");
+      return false;
+    } finally {
+      savingIds[id] = false;
+      savingPromises.delete(id);
+      if (queuedSaves.delete(id)) {
+        const latest = batchProducts.value.find((item) => item.id === id);
+        if (latest) void saveRow(latest);
+      }
+    }
+  })();
+  savingPromises.set(id, task);
+  return task;
+}
+
+async function flushAllPendingSaves(): Promise<boolean> {
+  for (const id of [...saveTimers.keys()]) {
+    clearSaveTimer(id);
+  }
+  for (let round = 0; round < 3; round += 1) {
+    for (const product of dirtyProducts.value) {
+      if (!savingIds[product.id]) {
+        void saveRow(product);
+      } else {
+        queuedSaves.add(product.id);
+      }
+    }
+    if (savingPromises.size === 0) break;
+    await Promise.all([...savingPromises.values()]);
+  }
+  for (const product of batchProducts.value) {
+    if (rowErrors[product.id] && !isRowDirty(product) && !validateRow(product)) {
       delete rowErrors[product.id];
     }
   }
-  if (invalidMessages.length > 0) {
-    emit("error", `保存失败，请先修正：${invalidMessages.join("；")}`);
-    return;
-  }
-  savingAll.value = true;
-  let saved = 0;
-  let failed = 0;
-  try {
-    for (const product of targets) {
-      const ok = await saveRow(product, true);
-      if (ok) saved += 1;
-      else failed += 1;
-    }
-    if (failed === 0) {
-      ElMessage.success(`已保存 ${saved} 款产品的修改`);
-    } else {
-      emit("error", `已保存 ${saved} 款，${failed} 款保存失败，请检查行内错误提示`);
-    }
-  } finally {
-    savingAll.value = false;
-  }
+  return dirtyProducts.value.length === 0
+    && batchProducts.value.every((product) => !rowErrors[product.id]);
 }
 
 const filteredProducts = computed(() => {
@@ -384,16 +468,20 @@ function onSelectionChange(rows: ProductItem[]) {
   selectedRows.value = rows;
 }
 
-function guardUnsavedBeforeSubmit(): boolean {
-  if (dirtyProducts.value.length > 0) {
-    emit("error", `当前有 ${dirtyProducts.value.length} 款产品尚未保存修改，请先保存后再提交审核`);
+async function ensureSavedBeforeSubmit(): Promise<boolean> {
+  const ok = await flushAllPendingSaves();
+  if (!ok) {
+    const invalidCount = batchProducts.value.filter(
+      (product) => Boolean(rowErrors[product.id]) || isRowDirty(product),
+    ).length;
+    emit("error", `当前有 ${invalidCount} 款产品修改未保存或校验未通过，请先修正后再提交审核`);
     return false;
   }
   return true;
 }
 
 async function submitSelected() {
-  if (!guardUnsavedBeforeSubmit()) return;
+  if (!(await ensureSavedBeforeSubmit())) return;
   const ids = selectedRows.value.map((product) => product.id);
   if (ids.length === 0) return;
   if (ids.length > MAX_SUBMIT_PRODUCTS) {
@@ -425,16 +513,18 @@ async function submitSelected() {
 }
 
 async function handleBeforeClose(done: () => void) {
-  if (dirtyProducts.value.length === 0) {
+  const ok = await flushAllPendingSaves();
+  if (ok || dirtyProducts.value.length === 0) {
     done();
     return;
   }
   try {
     await ElMessageBox.confirm(
-      `当前有 ${dirtyProducts.value.length} 款产品尚未保存修改，关闭后将放弃未保存的改动。确认关闭？`,
+      `当前有 ${dirtyProducts.value.length} 款产品修改未保存或校验未通过，关闭后将放弃这些改动。确认关闭？`,
       "放弃未保存修改",
       { type: "warning", confirmButtonText: "放弃并关闭", cancelButtonText: "继续编辑" },
     );
+    clearAllSaveTimers();
     done();
   } catch {
     // 取消关闭，保留当前编辑
@@ -448,7 +538,7 @@ function requestClose() {
 }
 
 async function submitWholeBatch() {
-  if (!guardUnsavedBeforeSubmit()) return;
+  if (!(await ensureSavedBeforeSubmit())) return;
   const batch = props.batch;
   if (!batch) return;
   if (batch.source_kind === "manual" && batch.products.length > MAX_SUBMIT_PRODUCTS) {
@@ -535,17 +625,7 @@ function flagLabel(value: boolean | null) {
           </el-select>
         </div>
         <div v-if="canWrite" class="drawer-toolbar-actions">
-          <el-button
-            v-if="dirtyProducts.length > 0"
-            type="primary"
-            plain
-            size="small"
-            :loading="savingAll"
-            data-action="save-all-drafts"
-            @click="saveAllDirty"
-          >
-            保存全部修改（{{ dirtyProducts.length }}）
-          </el-button>
+          <span v-if="isSavingAny" class="saving-hint" data-status="autosaving">正在保存…</span>
           <el-button
             size="small"
             :disabled="selectedRows.length === 0"
@@ -598,6 +678,9 @@ function flagLabel(value: boolean | null) {
               maxlength="128"
               data-field="inline-name"
               placeholder="必填"
+              @input="scheduleAutoSave(row)"
+              @blur="triggerImmediateSave(row)"
+              @keyup.enter="triggerImmediateSave(row)"
             />
             <div v-if="rowErrors[row.id]" class="inline-row-error">{{ rowErrors[row.id] }}</div>
           </template>
@@ -613,6 +696,9 @@ function flagLabel(value: boolean | null) {
             maxlength="128"
             data-field="inline-model"
             placeholder="选填"
+            @input="scheduleAutoSave(row)"
+            @blur="triggerImmediateSave(row)"
+            @keyup.enter="triggerImmediateSave(row)"
           />
           <span v-else>{{ row.model || "-" }}</span>
         </template>
@@ -631,6 +717,7 @@ function flagLabel(value: boolean | null) {
             placeholder="未设置"
             data-field="inline-category"
             style="width: 100%"
+            @change="triggerImmediateSave(row)"
           />
           <span v-else>{{ row.category_id ? (categoryLabelById.get(row.category_id) || "—") : "未设置" }}</span>
         </template>
@@ -646,6 +733,7 @@ function flagLabel(value: boolean | null) {
             placeholder="未设置品牌"
             data-field="inline-brand"
             style="width: 100%"
+            @change="triggerImmediateSave(row)"
           >
             <el-option v-for="brand in store.brands" :key="brand.id" :label="brand.name" :value="brand.id" />
           </el-select>
@@ -660,6 +748,9 @@ function flagLabel(value: boolean | null) {
             size="small"
             data-field="inline-price"
             :placeholder="ownsCatalog ? '必填' : '选填'"
+            @input="scheduleAutoSave(row)"
+            @blur="triggerImmediateSave(row)"
+            @keyup.enter="triggerImmediateSave(row)"
           />
           <span v-else>{{ row.price || "—" }}</span>
         </template>
@@ -677,6 +768,7 @@ function flagLabel(value: boolean | null) {
             data-field="inline-valid-until"
             :placeholder="ownsCatalog ? '选择日期' : '长期有效'"
             style="width: 100%"
+            @change="triggerImmediateSave(row)"
           />
           <span v-else :class="{ 'expired-text': row.is_expired }">{{ row.valid_until || "长期有效" }}</span>
         </template>
@@ -691,6 +783,7 @@ function flagLabel(value: boolean | null) {
             :value-on-clear="null"
             placeholder="未设置"
             style="width: 100%"
+            @change="triggerImmediateSave(row)"
           >
             <el-option label="是" :value="true" />
             <el-option label="否" :value="false" />
@@ -708,6 +801,7 @@ function flagLabel(value: boolean | null) {
             :value-on-clear="null"
             placeholder="未设置"
             style="width: 100%"
+            @change="triggerImmediateSave(row)"
           >
             <el-option label="是" :value="true" />
             <el-option label="否" :value="false" />
@@ -724,24 +818,16 @@ function flagLabel(value: boolean | null) {
             maxlength="500"
             data-field="inline-remark"
             placeholder="选填"
+            @input="scheduleAutoSave(row)"
+            @blur="triggerImmediateSave(row)"
+            @keyup.enter="triggerImmediateSave(row)"
           />
           <span v-else>{{ row.remark || "—" }}</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="canWrite" label="操作" width="116" fixed="right">
+      <el-table-column v-if="canWrite" label="操作" width="76" fixed="right">
         <template #default="{ row }">
           <div class="inline-row-actions">
-            <el-button
-              v-if="isRowDirty(row)"
-              link
-              type="primary"
-              size="small"
-              :loading="Boolean(savingIds[row.id])"
-              data-action="save-inline"
-              @click="saveRow(row)"
-            >
-              保存
-            </el-button>
             <el-button
               link
               type="danger"
@@ -830,6 +916,10 @@ function flagLabel(value: boolean | null) {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.saving-hint {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
 }
 .drawer-footer {
   display: flex;
