@@ -25522,6 +25522,23 @@
             ],
             "title": "Remark"
           },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price",
+            "description": "单 SKU 产品价格，按人民币更新或写入自动生成的初始价目表；传 null 清空初始价格"
+          },
           "valid_until": {
             "anyOf": [
               {

@@ -544,3 +544,94 @@ def test_import_parses_excel_float_noise_serial_dates_and_header_variants():
     assert parsed_qv["rows"][0]["price"] is None
     assert parsed_qv["rows"][0]["valid_until"] == future.isoformat()
     assert parsed_qv["rows"][0]["error"] is None
+
+
+def test_update_product_supports_inline_price_upsert_and_supplier_guard(client: TestClient):
+    """验证产品编辑接口支持补充、修改与清空初始价格，且供应商禁止清空价格。"""
+    future = (current_business_date() + timedelta(days=60)).isoformat()
+
+    # 1. 管理员导入一条无价草稿，随后通过 PATCH 补充价格、修改价格、清空价格
+    imported = client.post(
+        "/api/v1/supply/materials/products/import",
+        json={
+            "items": [
+                {
+                    "row_no": 2,
+                    "name": "待补价草稿",
+                    "unit": "piece",
+                    "valid_until": future,
+                }
+            ]
+        },
+    )
+    assert imported.status_code == 200
+    product_id = imported.json()["results"][0]["product_id"]
+
+    # 补充价格 -> 自动创建初始价目表并对齐有效期
+    set_price = client.patch(
+        f"/api/v1/supply/materials/products/{product_id}",
+        json={"price": "388.50"},
+    )
+    assert set_price.status_code == 200, set_price.text
+    assert set_price.json()["price"] == "¥388.50"
+    with client.session_factory() as db:
+        price_list = db.scalar(
+            select(MaterialPriceList).where(
+                MaterialPriceList.tenant_id == TENANT_ID,
+                MaterialPriceList.deleted_at.is_(None),
+            )
+        )
+        assert price_list is not None
+        assert price_list.effective_to.isoformat() == future
+
+    # 修改价格 -> 原初始价目表更新生效
+    update_price = client.patch(
+        f"/api/v1/supply/materials/products/{product_id}",
+        json={"price": "420.00"},
+    )
+    assert update_price.status_code == 200, update_price.text
+    assert update_price.json()["price"] == "¥420.00"
+
+    # 管理员清空价格 -> 初始价目表软删，价格变为空
+    clear_price = client.patch(
+        f"/api/v1/supply/materials/products/{product_id}",
+        json={"price": None},
+    )
+    assert clear_price.status_code == 200, clear_price.text
+    assert clear_price.json()["price"] is None
+
+    # 2. 供应商可以修改草稿价格，但禁止将价格清空为 null
+    supplier_user_id = _create_supplier(client)
+    client.state_box["subject"] = _subject(user_id=supplier_user_id, permissions=SUPPLIER_PERMS)
+    client.post("/api/v1/supply/materials/brands", json={"name": "供应商调价品牌"})
+    sup_imp = client.post(
+        "/api/v1/supply/materials/products/import",
+        json={
+            "items": [
+                {
+                    "row_no": 2,
+                    "name": "供应商草稿",
+                    "brand_name": "供应商调价品牌",
+                    "unit": "piece",
+                    "price": "199.00",
+                    "valid_until": future,
+                }
+            ]
+        },
+    )
+    assert sup_imp.status_code == 200
+    sup_product_id = sup_imp.json()["results"][0]["product_id"]
+
+    sup_clear = client.patch(
+        f"/api/v1/supply/materials/products/{sup_product_id}",
+        json={"price": None},
+    )
+    assert sup_clear.status_code == 422
+    assert sup_clear.json()["detail"]["code"] == "PRICE_REQUIRED"
+
+    sup_update = client.patch(
+        f"/api/v1/supply/materials/products/{sup_product_id}",
+        json={"price": "259.90"},
+    )
+    assert sup_update.status_code == 200, sup_update.text
+    assert sup_update.json()["price"] == "¥259.90"

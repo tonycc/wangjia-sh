@@ -6440,6 +6440,11 @@ export interface components {
             is_centralized?: boolean | null;
             /** Remark */
             remark?: string | null;
+            /**
+             * Price
+             * @description 单 SKU 产品价格，按人民币更新或写入自动生成的初始价目表；传 null 清空初始价格
+             */
+            price?: number | string | null;
             /** Valid Until */
             valid_until?: string | null;
             /** Status */

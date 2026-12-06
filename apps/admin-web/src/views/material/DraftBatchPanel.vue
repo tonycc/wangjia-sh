@@ -5,21 +5,19 @@ import type { ProductItem } from "../../api/material";
 import { formatDateTime } from "../../api/workflow";
 import { useMaterialStore } from "../../stores/material";
 import { describeSubmitError } from "./approvalErrors";
-import DraftBatchDetailDrawer from "./DraftBatchDetailDrawer.vue";
+import DraftBatchProductList from "./DraftBatchProductList.vue";
 import { MAX_SUBMIT_PRODUCTS, type DraftBatchRow } from "./draftBatches";
 
 const props = defineProps<{
   batches: DraftBatchRow[];
   loading: boolean;
   canWrite: boolean;
-  brandNames: Map<string, string>;
+  ownsCatalog: boolean;
   autoOpenBatchId?: string;
 }>();
 
 const emit = defineEmits<{
   (e: "changed"): void;
-  (e: "open-detail", product: ProductItem): void;
-  (e: "edit-product", product: ProductItem): void;
   (e: "delete-product", product: ProductItem): void;
   (e: "batch-category", products: ProductItem[]): void;
   (e: "error", message: string): void;
@@ -31,7 +29,7 @@ const keyword = ref("");
 const sourceKind = ref<"" | "import" | "manual">("");
 const page = ref(1);
 const pageSize = ref(20);
-const drawerBatchId = ref("");
+const activeBatchId = ref("");
 const busyId = ref("");
 
 const filteredBatches = computed(() => {
@@ -53,8 +51,8 @@ const pagedBatches = computed(() => {
   return filteredBatches.value.slice(start, start + pageSize.value);
 });
 
-const drawerBatch = computed<DraftBatchRow | null>(
-  () => props.batches.find((batch) => batch.id === drawerBatchId.value) ?? null,
+const activeBatch = computed<DraftBatchRow | null>(
+  () => props.batches.find((batch) => batch.id === activeBatchId.value) ?? null,
 );
 
 watch([keyword, sourceKind, pageSize], () => {
@@ -74,21 +72,21 @@ watch(
   ([targetId, batches]) => {
     if (!targetId) return;
     if (batches.some((batch) => batch.id === targetId)) {
-      drawerBatchId.value = targetId;
+      activeBatchId.value = targetId;
       emit("clear-auto-open");
     }
   },
   { immediate: true },
 );
 
-watch(drawerBatch, (batch) => {
-  if (drawerBatchId.value && !batch) {
-    drawerBatchId.value = "";
+watch(activeBatch, (batch) => {
+  if (activeBatchId.value && !batch) {
+    activeBatchId.value = "";
   }
 });
 
 function openDetail(row: DraftBatchRow) {
-  drawerBatchId.value = row.id;
+  activeBatchId.value = row.id;
 }
 
 async function submitBatch(row: DraftBatchRow) {
@@ -207,14 +205,12 @@ async function submitBatch(row: DraftBatchRow) {
       />
     </div>
 
-    <DraftBatchDetailDrawer
-      :batch="drawerBatch"
+    <DraftBatchProductList
+      :batch="activeBatch"
       :can-write="canWrite"
-      :brand-names="brandNames"
-      @close="drawerBatchId = ''"
+      :owns-catalog="ownsCatalog"
+      @close="activeBatchId = ''"
       @changed="emit('changed')"
-      @open-detail="(product: ProductItem) => emit('open-detail', product)"
-      @edit-product="(product: ProductItem) => emit('edit-product', product)"
       @delete-product="(product: ProductItem) => emit('delete-product', product)"
       @batch-category="(products: ProductItem[]) => emit('batch-category', products)"
       @error="(message: string) => emit('error', message)"

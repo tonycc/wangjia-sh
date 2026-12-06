@@ -180,6 +180,13 @@ class ProductUpdate(BaseModel):
     is_delivery_standard: bool | None = None
     is_centralized: bool | None = None
     remark: str | None = Field(default=None, max_length=500)
+    price: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=12,
+        decimal_places=2,
+        description="单 SKU 产品价格，按人民币更新或写入自动生成的初始价目表；传 null 清空初始价格",
+    )
     valid_until: date | None = None
     status: ProductStatus | None = None
     tag_ids: list[str] | None = None
