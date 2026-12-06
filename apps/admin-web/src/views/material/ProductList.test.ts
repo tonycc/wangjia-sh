@@ -1683,5 +1683,88 @@ describe("ProductList", () => {
       await store.importProducts([], "清单.xlsx").catch(() => undefined);
       expect(importProducts).toHaveBeenCalledWith([], "清单.xlsx");
     });
+
+    it("refreshes import batches and clears stale batch filter after deleting the last draft", async () => {
+      listProducts
+        .mockResolvedValueOnce({
+          products: [
+            product({
+              id: "d-only",
+              name: "唯一导入草稿",
+              approval_status: "draft",
+              status: "discontinued",
+              import_batch_id: "imp-del",
+            }),
+          ],
+        })
+        .mockResolvedValueOnce({ products: [] });
+      listImportBatches
+        .mockResolvedValueOnce([{
+          id: "imp-del",
+          batch_no: "IMP-20261206-DEL001",
+          source_filename: "delete_me.xlsx",
+          source_party_id: null,
+          source_party_name: null,
+          imported_count: 1,
+          draft_count: 1,
+          created_by_name: "管理员",
+          created_at: "2026-12-06T03:00:00Z",
+        }])
+        .mockResolvedValueOnce([]);
+      listSkus.mockResolvedValue([]);
+      deleteProduct.mockResolvedValue(undefined);
+
+      const wrapper = mount(ProductList, {
+        global: {
+          plugins: [ElementPlus],
+          stubs: {
+            teleport: true,
+            ElDialog: {
+              props: ["modelValue"],
+              template: "<div v-if=\"modelValue\"><slot /><slot name=\"footer\" /></div>",
+            },
+          },
+        },
+      });
+      await flushPromises();
+
+      const store = useMaterialStore();
+      await tabButton(wrapper, "draft").trigger("click");
+      await flushPromises();
+
+      // 模拟通过“查看”进入批次筛选
+      await wrapper.get('[data-action="view-import-batch"]').trigger("click");
+      await flushPromises();
+      expect(store.productListImportBatchId).toBe("imp-del");
+      expect(wrapper.find('[data-field="import-batch-strip"]').exists()).toBe(true);
+
+      // 删除该批次下最后一条草稿
+      await wrapper.get('[data-action="delete"]').trigger("click");
+      await flushPromises();
+      const confirmDeleteBtn = wrapper.findAll("button").find((btn) => btn.text().trim() === "确认删除");
+      await confirmDeleteBtn!.trigger("click");
+      await flushPromises();
+
+      expect(deleteProduct).toHaveBeenCalledWith("d-only");
+      expect(listImportBatches).toHaveBeenCalledTimes(2);
+      expect(store.productListImportBatchId).toBe("");
+      expect(wrapper.find('[data-field="import-batch-strip"]').exists()).toBe(false);
+    });
+
+    it("disables close-on-press-escape on product and import dialogs", async () => {
+      const wrapper = mount(ProductList, {
+        global: {
+          plugins: [ElementPlus],
+          stubs: { teleport: true },
+        },
+      });
+      await flushPromises();
+
+      const dialogs = wrapper.findAllComponents(ElDialog);
+      const importDialog = dialogs.find((dialog) => dialog.props("title") === "导入产品");
+      const productDialog = dialogs.find((dialog) => dialog.props("title") === "新建产品");
+      expect(importDialog?.props("closeOnPressEscape")).toBe(false);
+      expect(productDialog?.props("closeOnPressEscape")).toBe(false);
+    });
   });
 });
