@@ -120,10 +120,19 @@ describe("SupplyLayout", () => {
     const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus, createPinia()] } });
     await flushPromises();
 
-    expect(wrapper.text()).toContain("产品审核");
+    const groups = wrapper.findAll(".nav-group");
+    const labelOf = (group: (typeof groups)[number]) => {
+      const label = group.find(".nav-group-label");
+      return label.exists() ? label.text() : "";
+    };
+    const review = groups.find((group) => labelOf(group).includes("审核中心"));
+    const material = groups.find((group) => labelOf(group).includes("物料中心"));
+
+    expect(review?.text()).toContain("产品审核");
+    expect(review?.get('[data-field="nav-badge"]').text()).toBe("5");
+    expect(material?.text()).not.toContain("产品审核");
     expect(wrapper.text()).toContain("审批配置");
     expect(listWorkflowTasks).toHaveBeenCalledWith({ tab: "pending", page: 1, page_size: 1 });
-    expect(wrapper.get('[data-field="nav-badge"]').text()).toBe("5");
     identityState.tenantId = null;
   });
 });

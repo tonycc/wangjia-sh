@@ -99,6 +99,14 @@ const menuGroups = ref<MenuGroup[]>([
     ],
   },
   {
+    key: "group:review",
+    label: "审核中心",
+    collapsed: false,
+    items: [
+      { key: "item:/supply/materials/reviews", path: "/supply/materials/reviews", label: "产品审核", icon: Stamp, permission: "material:product:review", module: "material", badge: "review" },
+    ],
+  },
+  {
     key: "group:project",
     label: "项目管理",
     collapsed: false,
@@ -127,7 +135,6 @@ const menuGroups = ref<MenuGroup[]>([
       { key: "item:/supply/materials/tags", path: "/supply/materials/tags", label: "标签管理", icon: PriceTag, permission: "material:tag:manage", module: "material" },
       { key: "item:/supply/materials/brands", path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:brand:manage", module: "material" },
       { key: "item:/supply/materials/products", path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: ["material:product:manage", "material:write", "material:own:write"], module: "material" },
-      { key: "item:/supply/materials/reviews", path: "/supply/materials/reviews", label: "产品审核", icon: Stamp, permission: "material:product:review", module: "material", badge: "review" },
     ],
   },
   {
