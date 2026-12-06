@@ -82,6 +82,12 @@ def test_navigation_starts_with_default_names(client: TestClient):
     assert products["label"] == "产品管理"
     assert products["parent_key"] == "group:material"
 
+    review_group = _entry(response.json(), "group:review")
+    assert review_group["default_label"] == "审核中心"
+    review_item = _entry(response.json(), "item:/supply/materials/reviews")
+    assert review_item["default_label"] == "产品审核"
+    assert review_item["parent_key"] == "group:review"
+
 
 def test_navigation_rename_is_saved_for_the_tenant(client: TestClient):
     saved = client.put(

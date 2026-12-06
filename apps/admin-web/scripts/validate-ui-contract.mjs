@@ -451,6 +451,8 @@ const checks = [
   {
     file: "src/layouts/SupplyLayout.vue",
     required: [
+      "group:review",
+      "审核中心",
       "item:/supply/materials/reviews",
       "item:/supply/settings/workflows",
       "产品审核",
