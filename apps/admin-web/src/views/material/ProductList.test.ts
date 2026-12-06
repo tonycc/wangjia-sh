@@ -1556,6 +1556,10 @@ describe("ProductList", () => {
 
     const detailStubs = {
       teleport: true,
+      ElDrawer: {
+        props: ["modelValue", "title"],
+        template: "<div v-if=\"modelValue\" data-testid=\"drawer\"><h3>{{ title }}</h3><slot /><slot name=\"footer\" /></div>",
+      },
       ElDialog: {
         props: ["modelValue"],
         template: "<div v-if=\"modelValue\"><slot /><slot name=\"footer\" /></div>",
@@ -1615,9 +1619,11 @@ describe("ProductList", () => {
       await wrapper.get('[data-view="batches-draft"]').findAll('[data-action="batch-detail"]')[0].trigger("click");
       await flushPromises();
 
-      const detailView = wrapper.get('[data-view="draft-batch-products"]');
+      const drawer = wrapper.get('[data-testid="drawer"]');
+      const detailView = drawer.get('[data-view="draft-batch-products"]');
       const tableBody = detailView.get(".el-table__body");
-      expect(detailView.text()).toContain("清单.xlsx");
+      expect(wrapper.find('[data-view="batches-draft"]').exists()).toBe(true);
+      expect(drawer.text()).toContain("清单.xlsx");
       expect((tableBody.get('input[data-field="inline-name"]').element as HTMLInputElement).value).toBe("草稿产品");
 
       // 在列表中直接行内修改名称、型号、价格与有效期
@@ -1628,7 +1634,7 @@ describe("ProductList", () => {
       await flushPromises();
 
       // 有未保存修改时，提交审核会被拦住提示先保存
-      await detailView.get('[data-action="submit-draft-batch"]').trigger("click");
+      await drawer.get('[data-action="submit-draft-batch"]').trigger("click");
       await flushPromises();
       expect(submitApprovalBatch).not.toHaveBeenCalled();
       expect(wrapper.text()).toContain("尚未保存修改");
@@ -1644,8 +1650,8 @@ describe("ProductList", () => {
       });
       expect(tableBody.find('[data-action="save-inline"]').exists()).toBe(false);
 
-      // 勾选产品并点击提交选中
-      const submitSelected = detailView.get('[data-action="submit-selected-drafts"]');
+      // 勾选产品并点击抽屉底部的提交选中
+      const submitSelected = drawer.get('[data-action="submit-selected-drafts"]');
       expect(submitSelected.attributes("disabled")).toBeDefined();
       detailView.findComponent(ElTable).vm.$emit("selection-change", [
         useMaterialStore().products.find((item) => item.id === "p-draft")!,
@@ -1656,10 +1662,11 @@ describe("ProductList", () => {
       await flushPromises();
       expect(submitApprovalBatch).toHaveBeenCalledWith({ product_ids: ["p-draft"] });
 
-      // 点击返回草稿批次回到批次列表
-      await detailView.get('[data-action="back-to-batches"]').trigger("click");
+      // 点击抽屉底部关闭按钮关闭抽屉
+      const closeBtn = drawer.findAll("button").find((btn) => btn.text().trim() === "关闭");
+      await closeBtn!.trigger("click");
       await flushPromises();
-      expect(wrapper.find('[data-view="batches-draft"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="drawer"]').exists()).toBe(false);
     });
 
     it("shows product names from submit errors", async () => {

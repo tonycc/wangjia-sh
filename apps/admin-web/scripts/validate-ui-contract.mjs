@@ -493,8 +493,8 @@ const checks = [
   {
     file: "src/views/material/DraftBatchProductList.vue",
     required: [
+      "el-drawer",
       "data-table",
-      "data-action=\"back-to-batches\"",
       "data-action=\"save-inline\"",
       "data-action=\"submit-selected-drafts\"",
       "data-action=\"submit-draft-batch\"",

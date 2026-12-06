@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { ArrowLeft, Picture } from "@element-plus/icons-vue";
+import { Picture } from "@element-plus/icons-vue";
 import { getErrorMessage } from "../../api/client";
 import type { ProductItem, ProductUpdateInput } from "../../api/material";
 import { formatDateTime } from "../../api/workflow";
@@ -22,13 +22,13 @@ interface InlineDraftRow {
 }
 
 const props = defineProps<{
-  batch: DraftBatchRow;
+  batch: DraftBatchRow | null;
   canWrite: boolean;
   ownsCatalog: boolean;
 }>();
 
 const emit = defineEmits<{
-  (e: "back"): void;
+  (e: "close"): void;
   (e: "changed"): void;
   (e: "open-detail", product: ProductItem): void;
   (e: "edit-product", product: ProductItem): void;
@@ -38,6 +38,13 @@ const emit = defineEmits<{
 }>();
 
 const store = useMaterialStore();
+const visible = computed({
+  get: () => props.batch !== null,
+  set: (value: boolean) => {
+    if (!value) emit("close");
+  },
+});
+const batchProducts = computed(() => props.batch?.products ?? []);
 const keyword = ref("");
 const categoryFilter = ref<"" | "uncategorized" | "categorized">("");
 const validityFilter = ref<"" | "active" | "expired">("");
@@ -167,17 +174,20 @@ function draftOf(product: ProductItem): InlineDraftRow {
 }
 
 watch(
-  () => props.batch.id,
+  () => props.batch?.id,
   () => {
     selectedRows.value = [];
     page.value = 1;
-    syncDrafts(props.batch.products, true);
+    keyword.value = "";
+    categoryFilter.value = "";
+    validityFilter.value = "";
+    syncDrafts(batchProducts.value, true);
   },
   { immediate: true },
 );
 
 watch(
-  () => props.batch.products,
+  batchProducts,
   (products) => {
     syncDrafts(products, false);
     const visibleIds = new Set(products.map((product) => product.id));
@@ -188,7 +198,7 @@ watch(
 
 // 类目树延迟加载完成后，补全尚未编辑行的类目级联路径
 watch(categoryParentById, () => {
-  for (const product of props.batch.products) {
+  for (const product of batchProducts.value) {
     const draft = rowDrafts[product.id];
     if (draft && draft.categoryPath.length === 0 && product.category_id) {
       draft.categoryPath = categoryPathOf(product.category_id);
@@ -247,7 +257,7 @@ function isRowDirty(product: ProductItem) {
   return Object.keys(buildPatchPayload(product)).length > 0;
 }
 
-const dirtyProducts = computed(() => props.batch.products.filter((product) => isRowDirty(product)));
+const dirtyProducts = computed(() => batchProducts.value.filter((product) => isRowDirty(product)));
 
 function validateRow(product: ProductItem): string {
   const draft = draftOf(product);
@@ -348,7 +358,7 @@ async function saveAllDirty() {
 
 const filteredProducts = computed(() => {
   const kw = keyword.value.trim().toLocaleLowerCase();
-  return props.batch.products.filter((product) => {
+  return batchProducts.value.filter((product) => {
     if (categoryFilter.value === "uncategorized" && product.category_id !== null) return false;
     if (categoryFilter.value === "categorized" && product.category_id === null) return false;
     if (validityFilter.value === "expired" && !product.is_expired) return false;
@@ -421,9 +431,33 @@ async function submitSelected() {
   }
 }
 
+async function handleBeforeClose(done: () => void) {
+  if (dirtyProducts.value.length === 0) {
+    done();
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      `当前有 ${dirtyProducts.value.length} 款产品尚未保存修改，关闭后将放弃未保存的改动。确认关闭？`,
+      "放弃未保存修改",
+      { type: "warning", confirmButtonText: "放弃并关闭", cancelButtonText: "继续编辑" },
+    );
+    done();
+  } catch {
+    // 取消关闭，保留当前编辑
+  }
+}
+
+function requestClose() {
+  void handleBeforeClose(() => {
+    visible.value = false;
+  });
+}
+
 async function submitWholeBatch() {
   if (!guardUnsavedBeforeSubmit()) return;
   const batch = props.batch;
+  if (!batch) return;
   if (batch.source_kind === "manual" && batch.products.length > MAX_SUBMIT_PRODUCTS) {
     emit("error", `单个批次最多提交 ${MAX_SUBMIT_PRODUCTS} 款产品，请分批勾选提交`);
     return;
@@ -451,7 +485,7 @@ async function submitWholeBatch() {
       ? `批次 ${created.batch_no} 已免审通过并上架`
       : `已提交审核，批次号 ${created.batch_no}`);
     emit("changed");
-    emit("back");
+    emit("close");
   } catch (error) {
     emit("error", describeSubmitError(error, productById.value));
   } finally {
@@ -466,80 +500,69 @@ function flagLabel(value: boolean | null) {
 </script>
 
 <template>
-  <section class="content-panel draft-batch-products" data-view="draft-batch-products">
-    <div class="draft-detail-header">
-      <div class="draft-detail-heading">
-        <el-button link type="primary" :icon="ArrowLeft" data-action="back-to-batches" @click="emit('back')">
-          返回草稿批次
-        </el-button>
-        <span class="detail-title">{{ batch.title }}</span>
+  <el-drawer
+    v-model="visible"
+    size="min(1280px, 92vw)"
+    class="draft-batch-detail-drawer"
+    :title="batch ? `草稿批次详情 · ${batch.title}` : '草稿批次详情'"
+    :close-on-press-escape="false"
+    :before-close="handleBeforeClose"
+    destroy-on-close
+  >
+    <div v-if="batch" class="drawer-body" data-view="draft-batch-products">
+      <div class="drawer-meta">
         <span v-if="batch.batch_no !== '—'" class="code-text">{{ batch.batch_no }}</span>
         <span class="status-tag closed">{{ batch.source_kind === "import" ? "模板导入" : "手工新建" }}</span>
+        <span class="status-tag pending">草稿</span>
         <span class="meta-text">
+          <template v-if="batch.source_kind === 'import'">{{ batch.source_party_name || "运营方自建" }} · </template>
+          <template v-if="batch.created_by_name">创建人 {{ batch.created_by_name }} · </template>
           共 {{ batch.draft_count }} 款
           <template v-if="batch.uncategorized_count > 0"> · 未分类 {{ batch.uncategorized_count }} 款</template>
           <template v-if="batch.expired_count > 0"> · 已过期 {{ batch.expired_count }} 款</template>
-          <template v-if="batch.created_at"> · {{ formatDateTime(batch.created_at) }}</template>
+          <template v-if="batch.created_at"> · 创建于 {{ formatDateTime(batch.created_at) }}</template>
         </span>
       </div>
-      <div v-if="canWrite" class="draft-detail-actions">
-        <el-button
-          v-if="dirtyProducts.length > 0"
-          type="primary"
-          plain
-          size="small"
-          :loading="savingAll"
-          data-action="save-all-drafts"
-          @click="saveAllDirty"
-        >
-          保存全部修改（{{ dirtyProducts.length }}）
-        </el-button>
-        <el-button
-          size="small"
-          :disabled="selectedRows.length === 0"
-          data-action="batch-category-drafts"
-          @click="emit('batch-category', selectedRows)"
-        >
-          批量设置类目{{ selectedRows.length ? `（${selectedRows.length}）` : "" }}
-        </el-button>
-        <el-button
-          size="small"
-          :disabled="selectedRows.length === 0"
-          :loading="submitting === 'selected'"
-          data-action="submit-selected-drafts"
-          @click="submitSelected"
-        >
-          提交选中{{ selectedRows.length ? `（${selectedRows.length}）` : "" }}
-        </el-button>
-        <el-button
-          type="primary"
-          size="small"
-          :disabled="batch.draft_count === 0"
-          :loading="submitting === 'all'"
-          data-action="submit-draft-batch"
-          @click="submitWholeBatch"
-        >
-          整批提交审核
-        </el-button>
-      </div>
-    </div>
 
-    <div class="batch-toolbar">
-      <el-input
-        v-model="keyword"
-        clearable
-        placeholder="搜索产品名称 / 编号 / 型号"
-        style="width: 240px"
-      />
-      <el-select v-model="categoryFilter" clearable placeholder="类目状态" style="width: 130px">
-        <el-option label="未分类" value="uncategorized" />
-        <el-option label="已分类" value="categorized" />
-      </el-select>
-      <el-select v-model="validityFilter" clearable placeholder="有效期" style="width: 130px">
-        <el-option label="未过期" value="active" />
-        <el-option label="已过期" value="expired" />
-      </el-select>
-    </div>
+      <div class="drawer-toolbar">
+        <div class="batch-toolbar">
+          <el-input
+            v-model="keyword"
+            clearable
+            placeholder="搜索产品名称 / 编号 / 型号"
+            style="width: 240px"
+          />
+          <el-select v-model="categoryFilter" clearable placeholder="类目状态" style="width: 130px">
+            <el-option label="未分类" value="uncategorized" />
+            <el-option label="已分类" value="categorized" />
+          </el-select>
+          <el-select v-model="validityFilter" clearable placeholder="有效期" style="width: 130px">
+            <el-option label="未过期" value="active" />
+            <el-option label="已过期" value="expired" />
+          </el-select>
+        </div>
+        <div v-if="canWrite" class="drawer-toolbar-actions">
+          <el-button
+            v-if="dirtyProducts.length > 0"
+            type="primary"
+            plain
+            size="small"
+            :loading="savingAll"
+            data-action="save-all-drafts"
+            @click="saveAllDirty"
+          >
+            保存全部修改（{{ dirtyProducts.length }}）
+          </el-button>
+          <el-button
+            size="small"
+            :disabled="selectedRows.length === 0"
+            data-action="batch-category-drafts"
+            @click="emit('batch-category', selectedRows)"
+          >
+            批量设置类目{{ selectedRows.length ? `（${selectedRows.length}）` : "" }}
+          </el-button>
+        </div>
+      </div>
 
     <el-table
       :data="pagedProducts"
@@ -750,47 +773,74 @@ function flagLabel(value: boolean | null) {
         size="small"
       />
     </div>
-  </section>
+    </div>
+
+    <template #footer>
+      <div class="drawer-footer">
+        <el-button @click="requestClose">关闭</el-button>
+        <el-button
+          v-if="canWrite && batchProducts.length > 0"
+          :disabled="selectedRows.length === 0"
+          :loading="submitting === 'selected'"
+          data-action="submit-selected-drafts"
+          @click="submitSelected"
+        >
+          提交选中{{ selectedRows.length ? `（${selectedRows.length}）` : "" }}
+        </el-button>
+        <el-button
+          v-if="canWrite && batch && batch.draft_count > 0"
+          type="primary"
+          :loading="submitting === 'all'"
+          data-action="submit-draft-batch"
+          @click="submitWholeBatch"
+        >
+          整批提交审核
+        </el-button>
+      </div>
+    </template>
+  </el-drawer>
 </template>
 
 <style scoped>
-.draft-detail-header {
+.drawer-body {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 12px;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--color-border);
+  min-height: 200px;
 }
-.draft-detail-heading {
+.drawer-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-.detail-title {
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-title);
-  color: var(--color-text-heading);
 }
 .meta-text {
   font-size: var(--font-size-caption);
   color: var(--color-text-secondary);
 }
-.draft-detail-actions {
+.drawer-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
 }
 .batch-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-bottom: 12px;
+}
+.drawer-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 .inline-thumb {
   width: 40px;

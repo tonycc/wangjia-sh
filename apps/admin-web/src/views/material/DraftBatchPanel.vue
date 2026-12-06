@@ -127,21 +127,7 @@ async function submitBatch(row: DraftBatchRow) {
 </script>
 
 <template>
-  <DraftBatchProductList
-    v-if="activeBatch"
-    :batch="activeBatch"
-    :can-write="canWrite"
-    :owns-catalog="ownsCatalog"
-    @back="activeBatchId = ''"
-    @changed="emit('changed')"
-    @open-detail="(product: ProductItem) => emit('open-detail', product)"
-    @edit-product="(product: ProductItem) => emit('edit-product', product)"
-    @delete-product="(product: ProductItem) => emit('delete-product', product)"
-    @batch-category="(products: ProductItem[]) => emit('batch-category', products)"
-    @error="(message: string) => emit('error', message)"
-  />
-
-  <section v-else class="content-panel draft-batch-panel" data-view="batches-draft">
+  <section class="content-panel draft-batch-panel" data-view="batches-draft">
     <div class="batch-toolbar">
       <el-input
         v-model="keyword"
@@ -220,6 +206,19 @@ async function submitBatch(row: DraftBatchRow) {
         size="small"
       />
     </div>
+
+    <DraftBatchProductList
+      :batch="activeBatch"
+      :can-write="canWrite"
+      :owns-catalog="ownsCatalog"
+      @close="activeBatchId = ''"
+      @changed="emit('changed')"
+      @open-detail="(product: ProductItem) => emit('open-detail', product)"
+      @edit-product="(product: ProductItem) => emit('edit-product', product)"
+      @delete-product="(product: ProductItem) => emit('delete-product', product)"
+      @batch-category="(products: ProductItem[]) => emit('batch-category', products)"
+      @error="(message: string) => emit('error', message)"
+    />
   </section>
 </template>
 
