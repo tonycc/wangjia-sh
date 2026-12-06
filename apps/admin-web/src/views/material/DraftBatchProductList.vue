@@ -565,11 +565,11 @@ function flagLabel(value: boolean | null) {
       style="width: 100%"
       @selection-change="onSelectionChange"
     >
-      <el-table-column v-if="canWrite" type="selection" width="40" />
-      <el-table-column label="产品编号" width="155" show-overflow-tooltip>
+      <el-table-column v-if="canWrite" type="selection" width="44" />
+      <el-table-column label="产品编号" width="160" show-overflow-tooltip>
         <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
       </el-table-column>
-      <el-table-column label="图片" width="72" align="center">
+      <el-table-column label="图片" width="84" align="center">
         <template #default="{ row }">
           <el-image
             v-if="row.image_url"
@@ -681,31 +681,38 @@ function flagLabel(value: boolean | null) {
           <span v-else :class="{ 'expired-text': row.is_expired }">{{ row.valid_until || "长期有效" }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="交付 / 集采" width="196">
+      <el-table-column label="交付标准" width="112">
         <template #default="{ row }">
-          <div v-if="canWrite" class="inline-flags">
-            <el-select
-              v-model="draftOf(row).is_delivery_standard"
-              size="small"
-              clearable
-              :value-on-clear="null"
-              placeholder="交付"
-            >
-              <el-option label="交付:是" :value="true" />
-              <el-option label="交付:否" :value="false" />
-            </el-select>
-            <el-select
-              v-model="draftOf(row).is_centralized"
-              size="small"
-              clearable
-              :value-on-clear="null"
-              placeholder="集采"
-            >
-              <el-option label="集采:是" :value="true" />
-              <el-option label="集采:否" :value="false" />
-            </el-select>
-          </div>
-          <span v-else>{{ flagLabel(row.is_delivery_standard) }} / {{ flagLabel(row.is_centralized) }}</span>
+          <el-select
+            v-if="canWrite"
+            v-model="draftOf(row).is_delivery_standard"
+            size="small"
+            clearable
+            :value-on-clear="null"
+            placeholder="未设置"
+            style="width: 100%"
+          >
+            <el-option label="是" :value="true" />
+            <el-option label="否" :value="false" />
+          </el-select>
+          <span v-else>{{ flagLabel(row.is_delivery_standard) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="集采" width="112">
+        <template #default="{ row }">
+          <el-select
+            v-if="canWrite"
+            v-model="draftOf(row).is_centralized"
+            size="small"
+            clearable
+            :value-on-clear="null"
+            placeholder="未设置"
+            style="width: 100%"
+          >
+            <el-option label="是" :value="true" />
+            <el-option label="否" :value="false" />
+          </el-select>
+          <span v-else>{{ flagLabel(row.is_centralized) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="备注" min-width="180">
@@ -829,6 +836,13 @@ function flagLabel(value: boolean | null) {
   justify-content: flex-end;
   gap: 8px;
 }
+.draft-inline-table :deep(.el-table__cell) {
+  padding: 10px 8px;
+  vertical-align: middle;
+}
+.draft-inline-table :deep(.el-table__cell .cell) {
+  padding: 0 6px;
+}
 .inline-thumb {
   width: 40px;
   height: 40px;
@@ -846,11 +860,6 @@ function flagLabel(value: boolean | null) {
   width: 100%;
   height: 100%;
   color: var(--color-text-muted);
-}
-.inline-flags {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
 }
 .inline-row-actions {
   display: inline-flex;
