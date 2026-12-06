@@ -1554,47 +1554,71 @@ describe("ProductList", () => {
       expect(wrapper.text()).not.toContain("上架产品");
     });
 
-    it("submits selected drafts as one approval batch", async () => {
+    const drawerStubs = {
+      teleport: true,
+      ElDrawer: {
+        props: ["modelValue", "title"],
+        template: "<div v-if=\"modelValue\" data-testid=\"drawer\"><h3>{{ title }}</h3><slot /><slot name=\"footer\" /></div>",
+      },
+      ElDialog: {
+        props: ["modelValue"],
+        template: "<div v-if=\"modelValue\"><slot /><slot name=\"footer\" /></div>",
+      },
+    };
+
+    it("renders draft batches list and submits a whole import batch or manual batch", async () => {
       vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
       submitApprovalBatch.mockResolvedValue({ id: "apr-1", batch_no: "APR-20261204-000001", status: "pending" });
-      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: drawerStubs } });
       await flushPromises();
 
       await tabButton(wrapper, "draft").trigger("click");
       await flushPromises();
-      expect(wrapper.text()).toContain("草稿产品");
-      expect(wrapper.text()).toContain("手工草稿");
-      expect(wrapper.get('[data-field="import-batch-strip"]').text()).toContain("IMP-20261204-ABC123");
+      const panel = wrapper.get('[data-view="batches-draft"]');
+      expect(panel.text()).toContain("IMP-20261204-ABC123");
+      expect(panel.text()).toContain("清单.xlsx");
+      expect(panel.text()).toContain("手工新建草稿");
 
-      const submit = wrapper.get('[data-action="submit-drafts"]');
-      expect(submit.attributes("disabled")).toBeDefined();
-      const store = useMaterialStore();
-      wrapper.findComponent(ElTable).vm.$emit("selection-change", store.products.filter((item) => item.approval_status === "draft"));
-      await flushPromises();
-      expect(submit.text()).toContain("提交审核（2）");
-      await submit.trigger("click");
-      await flushPromises();
-
-      expect(submitApprovalBatch).toHaveBeenCalledWith({ product_ids: ["p-draft", "p-draft-2"] });
-    });
-
-    it("filters drafts by import batch and submits a whole import batch", async () => {
-      vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
-      submitApprovalBatch.mockResolvedValue({ id: "apr-2", batch_no: "APR-20261204-000002", status: "pending" });
-      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
-      await flushPromises();
-      await tabButton(wrapper, "draft").trigger("click");
-      await flushPromises();
-
-      await wrapper.get('[data-action="view-import-batch"]').trigger("click");
-      await flushPromises();
-      expect(useMaterialStore().productListImportBatchId).toBe("imp-1");
-      expect(wrapper.text()).toContain("草稿产品");
-      expect(wrapper.text()).not.toContain("手工草稿");
-
-      await wrapper.get('[data-action="submit-import-batch"]').trigger("click");
+      // 导入批次（创建时间更新，排在第一行）整批提交走 import_batch_id
+      const submitBtns = panel.findAll('[data-action="submit-draft-batch"]');
+      expect(submitBtns.length).toBe(2);
+      await submitBtns[0].trigger("click");
       await flushPromises();
       expect(submitApprovalBatch).toHaveBeenCalledWith({ import_batch_id: "imp-1" });
+
+      // 手工新建草稿组整批提交走 product_ids
+      await submitBtns[1].trigger("click");
+      await flushPromises();
+      expect(submitApprovalBatch).toHaveBeenCalledWith({ product_ids: ["p-draft-2"] });
+    });
+
+    it("opens draft batch drawer to submit selected drafts and trigger batch category", async () => {
+      vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+      submitApprovalBatch.mockResolvedValue({ id: "apr-2", batch_no: "APR-20261204-000002", status: "pending" });
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: drawerStubs } });
+      await flushPromises();
+
+      await tabButton(wrapper, "draft").trigger("click");
+      await flushPromises();
+      const panel = wrapper.get('[data-view="batches-draft"]');
+      await panel.findAll('[data-action="batch-detail"]')[0].trigger("click");
+      await flushPromises();
+
+      const drawer = wrapper.get('[data-testid="drawer"]');
+      expect(drawer.text()).toContain("清单.xlsx");
+      expect(drawer.text()).toContain("草稿产品");
+      expect(drawer.text()).not.toContain("手工草稿");
+
+      const submitSelected = drawer.get('[data-action="submit-selected-drafts"]');
+      expect(submitSelected.attributes("disabled")).toBeDefined();
+
+      // 全选后提交选中
+      await drawer.get('[data-action="select-all-drafts"] input').setValue(true);
+      await flushPromises();
+      expect(submitSelected.text()).toContain("提交选中（1）");
+      await submitSelected.trigger("click");
+      await flushPromises();
+      expect(submitApprovalBatch).toHaveBeenCalledWith({ product_ids: ["p-draft"] });
     });
 
     it("shows product names from submit errors", async () => {
@@ -1607,24 +1631,22 @@ describe("ProductList", () => {
           products: [{ product_id: "p-draft", reason: "审核中" }],
         },
       }));
-      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: drawerStubs } });
       await flushPromises();
       await tabButton(wrapper, "draft").trigger("click");
       await flushPromises();
-      wrapper.findComponent(ElTable).vm.$emit("selection-change", [useMaterialStore().products[2]]);
-      await flushPromises();
-      await wrapper.get('[data-action="submit-drafts"]').trigger("click");
+      await wrapper.get('[data-view="batches-draft"]').findAll('[data-action="submit-draft-batch"]')[0].trigger("click");
       await flushPromises();
 
       expect(wrapper.text()).toContain("部分产品不可提交：草稿产品（审核中）");
     });
 
-    it("hides edit and delete for suppliers on approved products but keeps them for drafts", async () => {
+    it("hides edit and delete for suppliers on approved products but keeps them in draft batch drawer", async () => {
       vi.spyOn(useIdentityStore(), "hasPermission").mockImplementation((code: string) => code === "material:own:write");
       vi.mocked(useIdentityStore().hasAnyPermission).mockImplementation(
         (...codes: string[]) => codes.includes("material:own:write"),
       );
-      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+      const wrapper = mount(ProductList, { global: { plugins: [ElementPlus], stubs: drawerStubs } });
       await flushPromises();
 
       expect(wrapper.find('[data-action="edit"]').exists()).toBe(false);
@@ -1632,7 +1654,11 @@ describe("ProductList", () => {
 
       await tabButton(wrapper, "draft").trigger("click");
       await flushPromises();
-      expect(wrapper.findAll('[data-action="edit"]').length).toBe(2);
+      await wrapper.get('[data-view="batches-draft"]').findAll('[data-action="batch-detail"]')[0].trigger("click");
+      await flushPromises();
+      const drawer = wrapper.get('[data-testid="drawer"]');
+      expect(drawer.findAll('[data-action="edit"]').length).toBe(1);
+      expect(drawer.findAll('[data-action="delete"]').length).toBe(1);
     });
 
     it("loads approval batches for the pending tab", async () => {
@@ -1684,7 +1710,7 @@ describe("ProductList", () => {
       expect(importProducts).toHaveBeenCalledWith([], "清单.xlsx");
     });
 
-    it("refreshes import batches and clears stale batch filter after deleting the last draft", async () => {
+    it("refreshes draft batches and closes drawer after deleting the last draft in a batch", async () => {
       listProducts
         .mockResolvedValueOnce({
           products: [
@@ -1717,29 +1743,19 @@ describe("ProductList", () => {
       const wrapper = mount(ProductList, {
         global: {
           plugins: [ElementPlus],
-          stubs: {
-            teleport: true,
-            ElDialog: {
-              props: ["modelValue"],
-              template: "<div v-if=\"modelValue\"><slot /><slot name=\"footer\" /></div>",
-            },
-          },
+          stubs: drawerStubs,
         },
       });
       await flushPromises();
 
-      const store = useMaterialStore();
       await tabButton(wrapper, "draft").trigger("click");
       await flushPromises();
+      expect(wrapper.get('[data-view="batches-draft"]').text()).toContain("IMP-20261206-DEL001");
 
-      // 模拟通过“查看”进入批次筛选
-      await wrapper.get('[data-action="view-import-batch"]').trigger("click");
+      // 打开该批次详情抽屉并删除最后一条草稿
+      await wrapper.get('[data-view="batches-draft"] [data-action="batch-detail"]').trigger("click");
       await flushPromises();
-      expect(store.productListImportBatchId).toBe("imp-del");
-      expect(wrapper.find('[data-field="import-batch-strip"]').exists()).toBe(true);
-
-      // 删除该批次下最后一条草稿
-      await wrapper.get('[data-action="delete"]').trigger("click");
+      await wrapper.get('[data-testid="drawer"] [data-action="delete"]').trigger("click");
       await flushPromises();
       const confirmDeleteBtn = wrapper.findAll("button").find((btn) => btn.text().trim() === "确认删除");
       await confirmDeleteBtn!.trigger("click");
@@ -1747,8 +1763,9 @@ describe("ProductList", () => {
 
       expect(deleteProduct).toHaveBeenCalledWith("d-only");
       expect(listImportBatches).toHaveBeenCalledTimes(2);
-      expect(store.productListImportBatchId).toBe("");
-      expect(wrapper.find('[data-field="import-batch-strip"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="drawer"]').exists()).toBe(false);
+      expect(wrapper.get('[data-view="batches-draft"]').text()).not.toContain("IMP-20261206-DEL001");
+      expect(tabButton(wrapper, "draft").get(".tab-count").text()).toBe("0");
     });
 
     it("disables close-on-press-escape on product and import dialogs", async () => {

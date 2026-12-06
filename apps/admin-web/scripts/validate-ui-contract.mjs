@@ -479,11 +479,20 @@ const checks = [
       "待审核",
       "已驳回",
       "已下架",
-      "data-action=\"submit-drafts\"",
-      "data-action=\"submit-import-batch\"",
+      "DraftBatchPanel",
       "ApprovalBatchPanel",
       "canEditProduct",
     ],
+    forbidden: ["<table"],
+  },
+  {
+    file: "src/views/material/DraftBatchPanel.vue",
+    required: ["data-table", "批次号", "data-action=\"submit-draft-batch\"", "DraftBatchDetailDrawer"],
+    forbidden: ["<table"],
+  },
+  {
+    file: "src/views/material/DraftBatchDetailDrawer.vue",
+    required: ["size=\"760px\"", "data-action=\"submit-selected-drafts\"", "data-action=\"submit-draft-batch\""],
     forbidden: ["<table"],
   },
   {
