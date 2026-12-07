@@ -1,13 +1,17 @@
 import { createPinia, setActivePinia } from "pinia";
-import ElementPlus from "element-plus";
+import ElementPlus, { ElMessageBox } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import PlatformHome from "./PlatformHome.vue";
+import { useIdentityStore } from "../../stores/identity";
 
 const api = vi.hoisted(() => ({
+  deleteTenantMember: vi.fn(),
   listManagedTenants: vi.fn(),
   listIdentityUsers: vi.fn(),
   listPlatformRoles: vi.fn(),
+  listTenantMembers: vi.fn(),
+  listTenantRoles: vi.fn(),
   resetIdentityUserPassword: vi.fn(),
   updateIdentityUser: vi.fn(),
 }));
@@ -20,17 +24,47 @@ vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
   return {
     ...original,
+    deleteTenantMember: api.deleteTenantMember,
     listManagedTenants: api.listManagedTenants,
     listIdentityUsers: api.listIdentityUsers,
     listPlatformRoles: api.listPlatformRoles,
+    listTenantMembers: api.listTenantMembers,
+    listTenantRoles: api.listTenantRoles,
     resetIdentityUserPassword: api.resetIdentityUserPassword,
     updateIdentityUser: api.updateIdentityUser,
   };
 });
 
+function setPlatformPermissions(permissions: string[]) {
+  const identity = useIdentityStore();
+  identity.me = {
+    identity_user_id: "platform-admin-1",
+    subject_scope: "platform",
+    email: "admin@example.com",
+    phone: null,
+    display_name: "平台管理员",
+    client_id: "platform-admin-web",
+    client_type: "web",
+    tenant: null,
+    membership: null,
+    roles: ["platform-admin"],
+    permissions,
+    modules_enabled: [],
+    session_id: "session-1",
+    session_expires_at: "2026-12-08T00:00:00Z",
+  };
+}
+
 describe("PlatformHome", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    vi.restoreAllMocks();
+    api.deleteTenantMember.mockReset();
+    api.deleteTenantMember.mockResolvedValue(undefined);
+    api.listTenantMembers.mockReset();
+    api.listTenantMembers.mockResolvedValue({ members: [] });
+    api.listTenantRoles.mockReset();
+    api.listTenantRoles.mockResolvedValue({ roles: [] });
     api.resetIdentityUserPassword.mockReset();
     api.resetIdentityUserPassword.mockResolvedValue(undefined);
     api.updateIdentityUser.mockReset();
@@ -122,5 +156,133 @@ describe("PlatformHome", () => {
       phone: "13800000009",
       display_name: "新姓名",
     });
+  });
+
+  it("removes a user from a tenant via the tenant members dialog after confirmation", async () => {
+    setPlatformPermissions(["platform:membership:manage"]);
+    const confirmSpy = vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+    api.listTenantMembers
+      .mockResolvedValueOnce({
+        members: [{
+          membership_id: "mem-1",
+          identity_user_id: "user-1",
+          email: "user@example.com",
+          phone: "13800000009",
+          display_name: "测试用户",
+          status: "active",
+          identity_status: "active",
+          roles: ["tenant-admin"],
+          headquarters: false,
+          organization_id: null,
+          organization_name: null,
+          joined_at: "2026-12-01T00:00:00Z",
+          last_login_at: null,
+          mfa_enabled: false,
+        }],
+      })
+      .mockResolvedValueOnce({ members: [] });
+    api.listTenantRoles.mockResolvedValue({
+      roles: [{
+        id: "role-admin",
+        code: "tenant-admin",
+        name: "企业管理员",
+        scope: "tenant",
+        is_system: true,
+        permissions: [],
+      }],
+    });
+
+    const wrapper = mount(PlatformHome, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDialog: {
+            props: ["modelValue", "title"],
+            template: '<div v-if="modelValue"><slot /><slot name="footer" /></div>',
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-action="platform-tenant-members"]').trigger("click");
+    await flushPromises();
+    expect(api.listTenantMembers).toHaveBeenCalledWith("tenant-1");
+    expect(wrapper.text()).toContain("企业管理员");
+
+    await wrapper.get('[data-action="platform-remove-tenant-member"]').trigger("click");
+    await flushPromises();
+
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(api.deleteTenantMember).toHaveBeenCalledWith("tenant-1", "user-1");
+    expect(wrapper.text()).toContain("已将「测试用户」移出租户「测试租户」");
+  });
+
+  it("removes a user from a tenant via the membership tag close button and respects cancel", async () => {
+    setPlatformPermissions(["platform:membership:manage"]);
+    api.listIdentityUsers.mockResolvedValue({
+      users: [{
+        id: "user-1",
+        email: "user@example.com",
+        phone: "13800000009",
+        display_name: "测试用户",
+        status: "active",
+        platform_roles: [],
+        memberships: [{
+          membership_id: "mem-1",
+          tenant_id: "tenant-1",
+          tenant_name: "测试租户",
+          status: "active",
+          roles: ["tenant-admin"],
+        }],
+        last_login_at: null,
+        mfa_enabled: false,
+      }],
+    });
+    const confirmSpy = vi.spyOn(ElMessageBox, "confirm").mockRejectedValueOnce("cancel");
+
+    const wrapper = mount(PlatformHome, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    const closeBtn = wrapper.get('[data-action="platform-user-membership-tag"] .el-tag__close');
+    await closeBtn.trigger("click");
+    await flushPromises();
+    expect(api.deleteTenantMember).not.toHaveBeenCalled();
+
+    confirmSpy.mockResolvedValueOnce("confirm" as never);
+    await closeBtn.trigger("click");
+    await flushPromises();
+    expect(api.deleteTenantMember).toHaveBeenCalledWith("tenant-1", "user-1");
+    expect(wrapper.text()).toContain("已将「测试用户」移出租户「测试租户」");
+  });
+
+  it("hides tenant member removal controls without platform:membership:manage permission", async () => {
+    setPlatformPermissions(["platform:tenant:manage"]);
+    api.listIdentityUsers.mockResolvedValue({
+      users: [{
+        id: "user-1",
+        email: "user@example.com",
+        phone: "13800000009",
+        display_name: "测试用户",
+        status: "active",
+        platform_roles: [],
+        memberships: [{
+          membership_id: "mem-1",
+          tenant_id: "tenant-1",
+          tenant_name: "测试租户",
+          status: "active",
+          roles: ["tenant-admin"],
+        }],
+        last_login_at: null,
+        mfa_enabled: false,
+      }],
+    });
+
+    const wrapper = mount(PlatformHome, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(wrapper.find('[data-action="platform-tenant-members"]').exists()).toBe(false);
+    expect(wrapper.find('[data-action="platform-user-membership-tag"] .el-tag__close').exists()).toBe(false);
   });
 });

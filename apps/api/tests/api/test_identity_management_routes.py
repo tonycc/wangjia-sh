@@ -765,3 +765,127 @@ def test_failed_login_is_audited(management_client):
     assert event is not None
     assert event.result == "failure"
     assert event.error_code == "AUTH_INVALID"
+
+
+def test_platform_admin_can_delete_tenant_member_and_permissions_are_enforced(
+    management_client,
+):
+    client, current_subject, session_factory = management_client
+    current_subject["value"] = _subject(scope="platform")
+
+    tenant = client.post(
+        "/api/v1/identity/tenants",
+        json={"code": "platform-del-tenant", "name": "Platform Delete Tenant"},
+    ).json()
+    user = client.post(
+        "/api/v1/identity/users",
+        json={
+            "email": "platform-del-user@example.com",
+            "display_name": "待移出成员",
+            "password": "password123",
+        },
+    ).json()
+    roles = client.get(f"/api/v1/identity/tenants/{tenant['id']}/roles").json()["roles"]
+    tenant_admin_id = next(role["id"] for role in roles if role["code"] == "tenant-admin")
+    assert client.post(
+        f"/api/v1/identity/tenants/{tenant['id']}/memberships",
+        json={"identity_user_id": user["id"], "role_ids": [tenant_admin_id]},
+    ).status_code == 201
+
+    # 平台管理员缺少 platform:membership:manage 权限时返回 403
+    current_subject["value"] = _subject(scope="platform")
+    current_subject["value"].permissions.remove("platform:membership:manage")
+    denied = client.delete(
+        f"/api/v1/identity/tenants/{tenant['id']}/memberships/{user['id']}"
+    )
+    assert denied.status_code == 403
+
+    # 拥有 platform:membership:manage 权限时可移出最后一名企业管理员
+    current_subject["value"] = _subject(scope="platform")
+    deleted = client.delete(
+        f"/api/v1/identity/tenants/{tenant['id']}/memberships/{user['id']}"
+    )
+    assert deleted.status_code == 204
+
+    members = client.get(
+        f"/api/v1/identity/tenants/{tenant['id']}/memberships"
+    ).json()["members"]
+    assert user["id"] not in {item["identity_user_id"] for item in members}
+
+    # 重复删除或不存在的租户返回 404
+    assert client.delete(
+        f"/api/v1/identity/tenants/{tenant['id']}/memberships/{user['id']}"
+    ).status_code == 404
+    assert client.delete(
+        f"/api/v1/identity/tenants/non-existent-tenant/memberships/{user['id']}"
+    ).status_code == 404
+
+    # 平台管理员将自己加入目标租户后也可从平台后台移出自己
+    platform_actor_id = current_subject["value"].identity_user_id
+    with session_factory() as db:
+        if db.get(IdentityUser, platform_actor_id) is None:
+            db.add(
+                IdentityUser(
+                    id=platform_actor_id,
+                    email="platform-actor@example.com",
+                    display_name="Platform Actor",
+                    password_hash="hashed",
+                    status="active",
+                )
+            )
+            db.commit()
+    assert client.post(
+        f"/api/v1/identity/tenants/{tenant['id']}/memberships",
+        json={"identity_user_id": platform_actor_id, "role_ids": []},
+    ).status_code == 201
+    assert client.delete(
+        f"/api/v1/identity/tenants/{tenant['id']}/memberships/{platform_actor_id}"
+    ).status_code == 204
+
+    with session_factory() as db:
+        delete_events = list(
+            db.scalars(
+                select(IdentityAuditEvent).where(
+                    IdentityAuditEvent.action == "identity.member.delete",
+                    IdentityAuditEvent.target_id == user["id"],
+                )
+            ).all()
+        )
+    assert len(delete_events) == 1
+    assert delete_events[0].payload_diff == {"tenant_id": tenant["id"]}
+
+
+def test_tenant_admin_delete_member_keeps_isolation_and_guards(management_client):
+    client, current_subject, _ = management_client
+    created = client.post(
+        "/api/v1/identity/tenants/tenant-route-a/users",
+        json={"email": "tenant-del@example.com", "password": "password123", "role_ids": []},
+    )
+    assert created.status_code == 201
+    member_id = created.json()["identity_user_id"]
+
+    # 跨租户删除返回 404
+    current_subject["value"] = _subject(scope="tenant", tenant_id="tenant-route-b")
+    assert client.delete(
+        f"/api/v1/identity/tenants/tenant-route-a/memberships/{member_id}"
+    ).status_code == 404
+
+    # 缺少权限返回 403
+    current_subject["value"] = _subject(scope="tenant", tenant_id="tenant-route-a")
+    current_subject["value"].permissions.remove("tenant:member:manage")
+    assert client.delete(
+        f"/api/v1/identity/tenants/tenant-route-a/memberships/{member_id}"
+    ).status_code == 403
+
+    # 租户端不能删除当前登录账号（409）
+    from dataclasses import replace
+
+    current_subject["value"] = replace(
+        _subject(scope="tenant", tenant_id="tenant-route-a"),
+        identity_user_id=member_id,
+    )
+    self_del = client.delete(
+        f"/api/v1/identity/tenants/tenant-route-a/memberships/{member_id}"
+    )
+    assert self_del.status_code == 409
+    assert self_del.json()["detail"]["code"] == "CANNOT_DELETE_SELF"

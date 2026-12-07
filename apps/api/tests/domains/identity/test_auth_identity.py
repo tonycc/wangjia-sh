@@ -1582,6 +1582,75 @@ class TestDeleteTenantMember:
             )
         )).deleted_at is None
 
+    def test_platform_delete_allows_self_and_last_admin_without_revoking_other_sessions(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        admin_role = db_session.scalar(select(Role).where(Role.code == "tenant-admin"))
+        identity_service.set_member_roles(DEFAULT_TENANT_ID, test_user.id, [admin_role.id])
+        other_tenant = Tenant(id=str(uuid4()), code="other-tenant", name="Other", status="active")
+        db_session.add(other_tenant)
+        db_session.flush()
+        other_membership = _make_membership(db_session, test_user.id, other_tenant.id)
+        target_membership = db_session.scalar(
+            select(TenantMembership).where(
+                TenantMembership.identity_user_id == test_user.id,
+                TenantMembership.tenant_id == DEFAULT_TENANT_ID,
+            )
+        )
+        tenant_session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            tenant_id=DEFAULT_TENANT_ID,
+            membership_id=target_membership.id,
+            client_id="supply-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+        platform_session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            tenant_id=None,
+            membership_id=None,
+            client_id="platform-admin-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+        other_tenant_session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            tenant_id=other_tenant.id,
+            membership_id=other_membership.id,
+            client_id="supply-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+        db_session.add_all([tenant_session, platform_session, other_tenant_session])
+        db_session.commit()
+
+        identity_service.delete_tenant_member(
+            DEFAULT_TENANT_ID,
+            test_user.id,
+            actor_id=test_user.id,
+            allow_remove_last_admin=True,
+            allow_delete_self=True,
+        )
+        db_session.commit()
+
+        db_session.refresh(target_membership)
+        db_session.refresh(tenant_session)
+        db_session.refresh(platform_session)
+        db_session.refresh(other_tenant_session)
+        assert target_membership.deleted_at is not None
+        assert tenant_session.revoked_at is not None
+        assert platform_session.revoked_at is None
+        assert other_tenant_session.revoked_at is None
+        assert db_session.get(IdentityUser, test_user.id).deleted_at is None
+
+        restored = identity_service.create_membership(DEFAULT_TENANT_ID, test_user.id, [])
+        assert restored.membership_id == target_membership.id
+        assert restored.status == "active"
+
 
 class TestModuleAccess:
     def test_get_tenant_modules(
