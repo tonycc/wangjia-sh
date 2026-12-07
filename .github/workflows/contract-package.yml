@@ -1,19 +1,9 @@
 name: Contract Package Verify
 
+# 常规 PR 契约校验已合并至 .github/workflows/ci.yml 的 verify-contracts，
+# 避免改动 apps/api 时与 CI 双倍运行。本工作流保留手动触发入口。
 on:
-  pull_request:
-    paths:
-      - "apps/api/**"
-      - "packages/api-client/**"
-      - "packages/shared-contracts/**"
-      - ".github/workflows/contract-package.yml"
-  push:
-    branches: [main]
-    paths:
-      - "apps/api/**"
-      - "packages/api-client/**"
-      - "packages/shared-contracts/**"
-      - ".github/workflows/contract-package.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,6 +22,9 @@ jobs:
         with:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "apps/api/uv.lock"
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -47,8 +40,3 @@ jobs:
       - run: npm --workspace packages/shared-contracts run typecheck
       - name: Verify package contents
         run: npm --workspace packages/api-client run check:contents
-      - name: Require version bump on contract change
-        if: ${{ github.event_name == 'pull_request' }}
-        env:
-          CONTRACT_BASE_REF: origin/${{ github.base_ref }}
-        run: npm --workspace packages/api-client run check:version-bump

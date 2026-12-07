@@ -1,12 +1,17 @@
 name: Build and Deploy Production
 
 # 生产部署与日常 PR/main 合并解耦：
-# - PR 与 main 推送仅由 .github/workflows/ci.yml 自动执行验证。
+# - PR 校验由 .github/workflows/ci.yml 自动执行。
 # - 本工作流仅通过手动触发（Actions UI 或 `gh workflow run deploy.yml`）发布生产，
 #   且强制校验目标提交已合入 origin/main。
+# - 默认复用已通过 PR CI 的 main 提交跳过重复全量测试；勾选 run_full_ci 或 rebuild_model 时重跑全量 CI。
 on:
   workflow_dispatch:
     inputs:
+      run_full_ci:
+        description: 发布前强制重跑全量 CI（默认直接发布已通过 PR CI 的 main 提交以节省额度）
+        type: boolean
+        default: false
       rebuild_model:
         description: 重新构建并拉取模型派生镜像（含 Blender，服务器拉取可能很慢）
         type: boolean
@@ -21,20 +26,32 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      run_verify: ${{ steps.gate.outputs.run_verify }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Verify target commit is merged into origin/main
+        id: gate
+        env:
+          RUN_FULL_CI: ${{ inputs.run_full_ci }}
+          REBUILD_MODEL: ${{ inputs.rebuild_model }}
         run: |
           git fetch origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "目标提交 $GITHUB_SHA 尚未合入 origin/main，拒绝部署生产环境" >&2
             exit 1
           fi
+          if [ "$RUN_FULL_CI" = "true" ] || [ "$REBUILD_MODEL" = "true" ]; then
+            echo "run_verify=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_verify=false" >> "$GITHUB_OUTPUT"
+          fi
 
   verify:
-    needs: guard-main
+    if: ${{ needs.guard-main.outputs.run_verify == 'true' }}
+    needs: [guard-main]
     permissions:
       contents: read
       pull-requests: read
@@ -44,8 +61,8 @@ jobs:
       rebuild_model: ${{ inputs.rebuild_model }}
 
   build-api:
-    if: ${{ always() && needs.verify.result == 'success' }}
-    needs: [verify]
+    if: ${{ always() && needs.guard-main.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
+    needs: [guard-main, verify]
     runs-on: ubuntu-latest
     concurrency:
       group: production-build-api-${{ github.ref }}
@@ -72,8 +89,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=api
 
   build-admin:
-    if: ${{ always() && needs.verify.result == 'success' }}
-    needs: [verify]
+    if: ${{ always() && needs.guard-main.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
+    needs: [guard-main, verify]
     runs-on: ubuntu-latest
     concurrency:
       group: production-build-admin-${{ github.ref }}
@@ -104,9 +121,10 @@ jobs:
       ${{
         always() &&
         inputs.rebuild_model == true &&
-        needs.verify.result == 'success'
+        needs.guard-main.result == 'success' &&
+        (needs.verify.result == 'success' || needs.verify.result == 'skipped')
       }}
-    needs: [verify]
+    needs: [guard-main, verify]
     runs-on: ubuntu-latest
     concurrency:
       group: production-build-blender-runtime-${{ github.ref }}
@@ -146,10 +164,11 @@ jobs:
       ${{
         always() &&
         inputs.rebuild_model == true &&
-        needs.verify.result == 'success' &&
+        needs.guard-main.result == 'success' &&
+        (needs.verify.result == 'success' || needs.verify.result == 'skipped') &&
         needs.build-blender-runtime.result == 'success'
       }}
-    needs: [verify, build-blender-runtime]
+    needs: [guard-main, verify, build-blender-runtime]
     runs-on: ubuntu-latest
     concurrency:
       group: production-build-model-${{ github.ref }}
@@ -182,8 +201,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=model-derivation
 
   build:
-    if: ${{ always() && needs.verify.result == 'success' }}
-    needs: [verify, build-api, build-admin, build-blender-runtime, build-model]
+    if: ${{ always() && needs.guard-main.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
+    needs: [guard-main, verify, build-api, build-admin, build-blender-runtime, build-model]
     runs-on: ubuntu-latest
     outputs:
       model_reuse: ${{ steps.gate.outputs.model_reuse }}
@@ -225,8 +244,8 @@ jobs:
           fi
 
   package:
-    if: ${{ always() && needs.verify.result == 'success' }}
-    needs: [verify]
+    if: ${{ always() && needs.guard-main.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
+    needs: [guard-main, verify]
     runs-on: ubuntu-latest
     concurrency:
       group: production-package-${{ github.ref }}
