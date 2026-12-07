@@ -6,20 +6,37 @@
     <div class="content-panel plan-editor" v-loading="loading" element-loading-text="正在生成布局…">
       <template v-if="draft && canvas">
         <div class="panel-toolbar">
-          <div>
-            <h2 class="page-title">{{ planName }}</h2>
+          <div class="toolbar-heading">
+            <div class="title-row">
+              <h2 class="page-title">{{ planName }}</h2>
+              <span class="status-badge">{{ furnitureCount }} 件家具</span>
+              <span v-if="outsideFurnitureIds.length > 0" class="status-badge status-badge-danger">
+                {{ outsideFurnitureIds.length }} 件在房间外
+              </span>
+            </div>
             <p class="page-subtitle">{{ dispositionText }}</p>
           </div>
           <el-button type="primary" size="small" :loading="saving" :disabled="loading" @click="save">保存布局</el-button>
         </div>
+
         <div class="plan-stage">
           <div class="canvas-shell">
+            <div v-if="placingEntry" class="placing-banner" data-testid="placing-banner">
+              <span class="placing-banner-title">待放置：{{ placingEntry.label }}</span>
+              <span class="placing-banner-hint">点击房间内放置 · Esc 取消</span>
+              <button type="button" class="placing-banner-cancel" @click="cancelPlacing">取消</button>
+            </div>
+
             <svg
               class="plan-canvas"
+              :class="{ placing: Boolean(placingEntry) }"
               :viewBox="canvas.viewBox"
-              @pointermove="moveDrag"
+              @pointerdown="onCanvasPointerDown"
+              @pointermove="onCanvasPointerMove"
               @pointerup="endDrag"
               @pointercancel="endDrag"
+              @pointerleave="clearGhost"
+              @contextmenu="onCanvasContextMenu"
             >
               <defs>
                 <pattern
@@ -54,7 +71,7 @@
                   :y="canvas.grid.minY"
                   :width="canvas.grid.maxX - canvas.grid.minX"
                   :height="canvas.grid.maxY - canvas.grid.minY"
-                  @pointerdown="clearSelection"
+                  @pointerdown="onBackdropPointerDown"
                 />
                 <line
                   v-for="(line, index) in gridLines.vertical"
@@ -151,13 +168,13 @@
                   v-for="item in canvas.furniture"
                   :key="item.id"
                   class="plan-furniture"
-                  :class="{ selected: item.id === selectedId }"
+                  :class="{ selected: item.id === selectedId, placing: Boolean(placingEntry) }"
                   :transform="`translate(${item.x} ${item.y}) rotate(${item.rotation})`"
-                  @pointerdown.stop.prevent="startMove($event, item.id)"
+                  @pointerdown="onFurniturePointerDown($event, item.id)"
                 >
                   <rect
                     class="plan-furniture-hit"
-                    :class="{ selected: item.id === selectedId }"
+                    :class="{ selected: item.id === selectedId, outside: outsideFurnitureSet.has(item.id) }"
                     :x="-item.width / 2"
                     :y="-item.depth / 2"
                     :width="item.width"
@@ -221,11 +238,12 @@
                       />
                     </template>
                   </g>
-                  <g v-if="item.id === selectedId" class="scale-handles">
+                  <g v-if="item.id === selectedId && !placingEntry" class="scale-handles">
                     <rect
                       v-for="handle in scaleHandles(item)"
                       :key="handle.key"
                       class="scale-handle"
+                      :class="{ outside: outsideFurnitureSet.has(item.id) }"
                       :x="handle.x"
                       :y="handle.y"
                       :width="handle.size"
@@ -234,24 +252,268 @@
                     />
                   </g>
                 </g>
+
+                <g
+                  v-for="item in outsideFurnitureItems"
+                  :key="`outside-badge-${item.id}`"
+                  class="outside-badge"
+                  :transform="`translate(${item.x} ${item.y}) scale(1,-1)`"
+                >
+                  <rect x="-340" y="-135" width="680" height="270" rx="54" class="outside-badge-bg" />
+                  <text class="outside-badge-text" text-anchor="middle" dominant-baseline="central">房间外</text>
+                </g>
+
+                <g
+                  v-if="placingEntry && ghostPoint"
+                  class="placement-ghost"
+                  :transform="`translate(${ghostPoint.x} ${ghostPoint.y})`"
+                >
+                  <rect
+                    class="placement-ghost-box"
+                    :class="ghostInsideRoom ? 'valid' : 'invalid'"
+                    :x="-placingEntry.defaultWidth / 2"
+                    :y="-placingEntry.defaultDepth / 2"
+                    :width="placingEntry.defaultWidth"
+                    :height="placingEntry.defaultDepth"
+                  />
+                  <g
+                    class="plan-furniture-symbol"
+                    :transform="`translate(${-placingEntry.defaultWidth / 2} ${-placingEntry.defaultDepth / 2})`"
+                  >
+                    <template v-for="shape in placingEntry.shapes" :key="`ghost-${shape.key}`">
+                      <rect
+                        v-if="shape.kind === 'rect'"
+                        :x="shape.x"
+                        :y="shape.y"
+                        :width="shape.width"
+                        :height="shape.height"
+                        :rx="shape.rx"
+                        :ry="shape.rx"
+                        :fill="shape.fill"
+                        :stroke="placingEntry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <line
+                        v-else-if="shape.kind === 'line'"
+                        :x1="shape.x1"
+                        :y1="shape.y1"
+                        :x2="shape.x2"
+                        :y2="shape.y2"
+                        :stroke="placingEntry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <circle
+                        v-else-if="shape.kind === 'circle'"
+                        :cx="shape.cx"
+                        :cy="shape.cy"
+                        :r="shape.r"
+                        :fill="shape.fill"
+                        :stroke="placingEntry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <ellipse
+                        v-else-if="shape.kind === 'ellipse'"
+                        :cx="shape.cx"
+                        :cy="shape.cy"
+                        :rx="shape.rx"
+                        :ry="shape.ry"
+                        :fill="shape.fill"
+                        :stroke="placingEntry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <polygon
+                        v-else-if="shape.kind === 'polyline' && shape.closed"
+                        :points="shape.points"
+                        :fill="shape.fill"
+                        :stroke="placingEntry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <polyline
+                        v-else-if="shape.kind === 'polyline'"
+                        :points="shape.points"
+                        fill="none"
+                        :stroke="placingEntry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                    </template>
+                  </g>
+                </g>
               </g>
             </svg>
           </div>
+
           <aside class="plan-actions">
-            <template v-if="selected">
-              <div class="action-header">
-                <p class="selected-name">{{ labelOf(selected.categoryId) }}</p>
-                <p class="selected-size">{{ selected.width }} × {{ selected.depth }} mm</p>
+            <div class="panel-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                class="panel-tab"
+                :class="{ active: activeTab === 'add' }"
+                :aria-selected="activeTab === 'add'"
+                data-tab="add"
+                @click="activeTab = 'add'"
+              >
+                添加家具
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="panel-tab"
+                :class="{ active: activeTab === 'selected' }"
+                :aria-selected="activeTab === 'selected'"
+                data-tab="selected"
+                @click="activeTab = 'selected'"
+              >
+                已选家具
+              </button>
+            </div>
+
+            <div v-if="activeTab === 'add'" class="panel-body catalog-panel">
+              <el-input
+                v-model="catalogKeyword"
+                size="small"
+                clearable
+                placeholder="搜索家具品类"
+                class="catalog-search"
+              />
+              <div class="group-pills">
+                <button
+                  v-for="group in FURNITURE_GROUPS"
+                  :key="group"
+                  type="button"
+                  class="group-pill"
+                  :class="{ active: activeGroup === group }"
+                  @click="activeGroup = group"
+                >
+                  {{ group }}
+                </button>
               </div>
-              <p class="action-hint">按钮与拖角点均为等比例自由缩放（约 ±10%）。</p>
-              <div class="action-buttons">
-                <el-button size="small" :disabled="!canShrink" @click="scaleSelected(1 / 1.1)">缩小</el-button>
-                <el-button size="small" :disabled="!canGrow" @click="scaleSelected(1.1)">放大</el-button>
-                <el-button size="small" @click="rotateSelected">旋转 90°</el-button>
-                <el-button size="small" type="danger" plain @click="removeSelected">删除</el-button>
+              <div class="catalog-grid">
+                <button
+                  v-for="entry in filteredCatalog"
+                  :key="entry.id"
+                  type="button"
+                  class="catalog-card"
+                  :class="{ active: placingCategoryId === entry.id }"
+                  :data-category="entry.id"
+                  @click="togglePlacing(entry.id)"
+                >
+                  <svg class="catalog-card-icon" :viewBox="entry.viewBox">
+                    <template v-for="shape in entry.shapes" :key="shape.key">
+                      <rect
+                        v-if="shape.kind === 'rect'"
+                        :x="shape.x"
+                        :y="shape.y"
+                        :width="shape.width"
+                        :height="shape.height"
+                        :rx="shape.rx"
+                        :ry="shape.rx"
+                        :fill="shape.fill"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <line
+                        v-else-if="shape.kind === 'line'"
+                        :x1="shape.x1"
+                        :y1="shape.y1"
+                        :x2="shape.x2"
+                        :y2="shape.y2"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <circle
+                        v-else-if="shape.kind === 'circle'"
+                        :cx="shape.cx"
+                        :cy="shape.cy"
+                        :r="shape.r"
+                        :fill="shape.fill"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <ellipse
+                        v-else-if="shape.kind === 'ellipse'"
+                        :cx="shape.cx"
+                        :cy="shape.cy"
+                        :rx="shape.rx"
+                        :ry="shape.ry"
+                        :fill="shape.fill"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <polygon
+                        v-else-if="shape.kind === 'polyline' && shape.closed"
+                        :points="shape.points"
+                        :fill="shape.fill"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <polyline
+                        v-else-if="shape.kind === 'polyline'"
+                        :points="shape.points"
+                        fill="none"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                    </template>
+                  </svg>
+                  <span class="catalog-card-name">{{ entry.label }}</span>
+                  <span class="catalog-card-size">{{ entry.defaultWidth }}×{{ entry.defaultDepth }}</span>
+                </button>
+                <p v-if="!filteredCatalog.length" class="catalog-empty">无匹配家具</p>
               </div>
-            </template>
-            <p v-else class="selected-label">点选一件家具后，可放大、缩小、旋转或删除；点击空白处取消选择。</p>
+            </div>
+
+            <div v-else class="panel-body selected-panel">
+              <template v-if="selected">
+                <div class="action-header">
+                  <div class="selected-title-row">
+                    <p class="selected-name">{{ labelOf(selected.categoryId) }}</p>
+                    <span class="mini-tag" :class="selected.origin === 'user' ? 'mini-tag-primary' : ''">
+                      {{ selected.origin === "user" ? "手动添加" : "自动布局" }}
+                    </span>
+                  </div>
+                  <div class="selected-meta-row">
+                    <span class="selected-size">{{ selected.width }} × {{ selected.depth }} mm</span>
+                    <span class="mini-tag" :class="selectedRoomName ? '' : 'mini-tag-danger'">
+                      {{ selectedRoomName || "房间外" }}
+                    </span>
+                  </div>
+                </div>
+
+                <div v-if="selectedSizeOptions.length > 1" class="size-presets">
+                  <div class="section-label">标准尺码</div>
+                  <div class="size-chip-grid">
+                    <button
+                      v-for="opt in selectedSizeOptions"
+                      :key="`${opt.width}x${opt.depth}`"
+                      type="button"
+                      class="size-chip"
+                      :class="{ active: selected.width === opt.width && selected.depth === opt.depth }"
+                      @click="applyPresetSize(opt)"
+                    >
+                      {{ opt.width }}×{{ opt.depth }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="action-grid">
+                  <el-button size="small" :disabled="!canShrink" @click="scaleSelected(1 / 1.1)">缩小 (-10%)</el-button>
+                  <el-button size="small" :disabled="!canGrow" @click="scaleSelected(1.1)">放大 (+10%)</el-button>
+                  <el-button size="small" @click="rotateSelected">旋转 90°</el-button>
+                  <el-button size="small" :disabled="!selectedRoomName" @click="duplicateSelected">复制一件</el-button>
+                </div>
+
+                <el-button size="small" type="danger" plain class="full-width-btn" @click="removeSelected">删除</el-button>
+
+                <div class="selected-footer">
+                  <el-button size="small" class="full-width-btn" @click="activeTab = 'add'">+ 继续添加家具</el-button>
+                </div>
+              </template>
+              <div v-else class="selected-empty">
+                <p class="selected-label">点选画布中的家具以调整尺寸或角度</p>
+                <el-button size="small" @click="activeTab = 'add'">+ 添加家具</el-button>
+              </div>
+            </div>
           </aside>
         </div>
       </template>
@@ -260,14 +522,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { LayoutDraft } from "@tonycc/plan-editor";
 import { ApiClientError, getErrorMessage } from "../api/client";
 import { createDraftFromSession, preparePlanSession, saveLayout } from "./client";
+import {
+  FURNITURE_GROUPS,
+  buildFurnitureCatalog,
+  filterFurnitureCatalog,
+  type FurnitureGroup,
+} from "./furnitureCatalog";
 import { clearPlanSession, putPlanSession, readPlanSession, writePlanSession } from "./handoff";
 import { planCanvas } from "./planCanvas";
 import type { StructureRoomFill } from "./structureCanvas";
+
+type PanelTab = "add" | "selected";
 
 const route = useRoute();
 const router = useRouter();
@@ -279,8 +549,16 @@ const draft = ref<LayoutDraft | null>(null);
 const planName = ref("");
 const revision = ref(0);
 const selectedId = ref<string | null>(null);
+const activeTab = ref<PanelTab>("add");
 const canvasGroup = ref<SVGGElement | null>(null);
 const handoffKey = ref("");
+
+const catalogEntries = buildFurnitureCatalog();
+const catalogEntryMap = new Map(catalogEntries.map((entry) => [entry.id, entry]));
+const activeGroup = ref<FurnitureGroup>("全部");
+const catalogKeyword = ref("");
+const placingCategoryId = ref<string | null>(null);
+const ghostPoint = ref<{ x: number; y: number } | null>(null);
 
 type MoveDrag = { kind: "move"; id: string; dx: number; dy: number };
 type ScaleDrag = {
@@ -292,9 +570,47 @@ type ScaleDrag = {
 };
 let drag: MoveDrag | ScaleDrag | null = null;
 
+const filteredCatalog = computed(() =>
+  filterFurnitureCatalog(catalogEntries, activeGroup.value, catalogKeyword.value),
+);
+
+const placingEntry = computed(() =>
+  placingCategoryId.value ? catalogEntryMap.get(placingCategoryId.value) ?? null : null,
+);
+
+const ghostInsideRoom = computed(() => {
+  revision.value;
+  if (!draft.value || !ghostPoint.value) return false;
+  return Boolean(draft.value.roomAt(ghostPoint.value));
+});
+
 const canvas = computed(() => {
   revision.value;
   return draft.value ? planCanvas(draft.value.document) : null;
+});
+
+const furnitureCount = computed(() => {
+  revision.value;
+  return draft.value ? Object.keys(draft.value.document.furniture).length : 0;
+});
+
+const outsideFurnitureIds = computed(() => {
+  revision.value;
+  const current = draft.value;
+  if (!current) return [] as string[];
+  const ids: string[] = [];
+  for (const [id, item] of Object.entries(current.document.furniture)) {
+    if (!current.roomAt(item)) ids.push(id);
+  }
+  return ids;
+});
+
+const outsideFurnitureSet = computed(() => new Set(outsideFurnitureIds.value));
+
+const outsideFurnitureItems = computed(() => {
+  const model = canvas.value;
+  if (!model || !outsideFurnitureSet.value.size) return [];
+  return model.furniture.filter((item) => outsideFurnitureSet.value.has(item.id));
 });
 
 const gridLines = computed(() => {
@@ -329,6 +645,22 @@ const selected = computed(() => {
   revision.value;
   if (!draft.value || !selectedId.value) return null;
   return draft.value.document.furniture[selectedId.value] ?? null;
+});
+
+const selectedRoomName = computed(() => {
+  revision.value;
+  const current = draft.value;
+  const item = selected.value;
+  if (!current || !item) return null;
+  const roomId = current.roomAt(item);
+  if (!roomId) return null;
+  return current.document.rooms[roomId]?.name || roomId;
+});
+
+const selectedSizeOptions = computed(() => {
+  revision.value;
+  if (!draft.value || !selectedId.value) return [];
+  return draft.value.sizeOptions(selectedId.value);
 });
 
 const MIN_SIDE = 200;
@@ -367,6 +699,37 @@ function labelOf(categoryId: string): string {
   return labels.value.get(categoryId) ?? categoryId;
 }
 
+function togglePlacing(categoryId: string) {
+  errorMessage.value = "";
+  if (placingCategoryId.value === categoryId) {
+    cancelPlacing();
+    return;
+  }
+  placingCategoryId.value = categoryId;
+  ghostPoint.value = null;
+}
+
+function cancelPlacing() {
+  placingCategoryId.value = null;
+  ghostPoint.value = null;
+}
+
+function clearGhost() {
+  ghostPoint.value = null;
+}
+
+function onWindowKeyDown(event: KeyboardEvent) {
+  if (event.key === "Escape" && placingCategoryId.value) {
+    cancelPlacing();
+  }
+}
+
+function onCanvasContextMenu(event: MouseEvent) {
+  if (!placingCategoryId.value) return;
+  event.preventDefault();
+  cancelPlacing();
+}
+
 async function bootstrap() {
   loading.value = true;
   errorMessage.value = "";
@@ -399,6 +762,13 @@ async function bootstrap() {
 async function save() {
   const current = draft.value;
   if (!current) return;
+  if (outsideFurnitureIds.value.length > 0) {
+    selectedId.value = outsideFurnitureIds.value[0];
+    activeTab.value = "selected";
+    notice.value = "";
+    errorMessage.value = `有 ${outsideFurnitureIds.value.length} 件家具落在房间外，请拖回房间内后再保存。`;
+    return;
+  }
   saving.value = true;
   errorMessage.value = "";
   notice.value = "";
@@ -426,8 +796,15 @@ async function save() {
 function worldPoint(event: PointerEvent): { x: number; y: number } | null {
   const matrix = canvasGroup.value?.getScreenCTM();
   if (!matrix) return null;
-  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-  return { x: point.x, y: point.y };
+  const inv = matrix.inverse();
+  if (typeof DOMPoint === "function") {
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(inv);
+    return { x: point.x, y: point.y };
+  }
+  return {
+    x: event.clientX * inv.a + event.clientY * inv.c + inv.e,
+    y: event.clientX * inv.b + event.clientY * inv.d + inv.f,
+  };
 }
 
 function scaleHandles(item: { width: number; depth: number }) {
@@ -443,11 +820,43 @@ function scaleHandles(item: { width: number; depth: number }) {
   ];
 }
 
+function onCanvasPointerDown(event: PointerEvent) {
+  if (!placingEntry.value || !draft.value) return;
+  if (event.button !== 0) return;
+  event.preventDefault();
+  const point = worldPoint(event);
+  if (!point) return;
+  const createdId = draft.value.add(placingEntry.value.id, point);
+  if (!createdId) {
+    errorMessage.value = "请点击房间内部区域放置家具。";
+    return;
+  }
+  errorMessage.value = "";
+  cancelPlacing();
+  selectedId.value = createdId;
+  activeTab.value = "selected";
+  revision.value += 1;
+}
+
+function onBackdropPointerDown() {
+  if (placingEntry.value || drag) return;
+  selectedId.value = null;
+  activeTab.value = "add";
+}
+
+function onFurniturePointerDown(event: PointerEvent, id: string) {
+  if (placingEntry.value) return;
+  event.stopPropagation();
+  event.preventDefault();
+  startMove(event, id);
+}
+
 function startMove(event: PointerEvent, id: string) {
   const item = draft.value?.document.furniture[id];
   const point = worldPoint(event);
   if (!item || !point) return;
   selectedId.value = id;
+  activeTab.value = "selected";
   drag = { kind: "move", id, dx: point.x - item.x, dy: point.y - item.y };
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 }
@@ -457,6 +866,7 @@ function startScale(event: PointerEvent, id: string) {
   const point = worldPoint(event);
   if (!item || !point) return;
   selectedId.value = id;
+  activeTab.value = "selected";
   const startDist = Math.hypot(point.x - item.x, point.y - item.y);
   if (startDist < 1) return;
   drag = {
@@ -469,7 +879,11 @@ function startScale(event: PointerEvent, id: string) {
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 }
 
-function moveDrag(event: PointerEvent) {
+function onCanvasPointerMove(event: PointerEvent) {
+  if (placingEntry.value) {
+    ghostPoint.value = worldPoint(event);
+    return;
+  }
   if (!drag || !draft.value) return;
   const point = worldPoint(event);
   if (!point) return;
@@ -489,9 +903,10 @@ function endDrag() {
   drag = null;
 }
 
-function clearSelection() {
-  if (drag) return;
-  selectedId.value = null;
+function applyPresetSize(option: { width: number; depth: number; height: number }) {
+  if (!draft.value || !selectedId.value) return;
+  draft.value.setSize(selectedId.value, option.width, option.depth, option.height);
+  revision.value += 1;
 }
 
 function scaleSelected(factor: number) {
@@ -510,15 +925,35 @@ function rotateSelected() {
   revision.value += 1;
 }
 
+function duplicateSelected() {
+  if (!draft.value || !selectedId.value) return;
+  const createdId = draft.value.duplicate(selectedId.value);
+  if (!createdId) {
+    errorMessage.value = "家具在房间外，无法复制。";
+    return;
+  }
+  errorMessage.value = "";
+  selectedId.value = createdId;
+  revision.value += 1;
+}
+
 function removeSelected() {
   if (!draft.value || !selectedId.value) return;
   draft.value.remove(selectedId.value);
-  if (!draft.value.document.furniture[selectedId.value]) selectedId.value = null;
+  if (!draft.value.document.furniture[selectedId.value]) {
+    selectedId.value = null;
+    activeTab.value = "add";
+  }
   revision.value += 1;
 }
 
 onMounted(() => {
+  window.addEventListener("keydown", onWindowKeyDown);
   void bootstrap();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onWindowKeyDown);
 });
 </script>
 
@@ -530,18 +965,89 @@ onMounted(() => {
   min-height: 420px;
 }
 
+.toolbar-heading {
+  min-width: 0;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-badge-danger {
+  border-color: var(--color-danger);
+  background: #fef2f2;
+  color: var(--color-danger);
+}
+
 .plan-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
+  grid-template-columns: minmax(0, 1fr) 300px;
   gap: 16px;
   align-items: start;
 }
 
 .canvas-shell {
+  position: relative;
   border: 1px solid #d9d9d6;
   border-radius: var(--radius-card);
   overflow: hidden;
   background: #e8e8e6;
+}
+
+.placing-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-primary);
+  background: var(--color-bg-base);
+  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+.placing-banner-title {
+  color: var(--color-text-heading);
+  font-weight: 600;
+}
+
+.placing-banner-hint {
+  color: var(--color-text-secondary);
+}
+
+.placing-banner-cancel {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.placing-banner-cancel:hover {
+  text-decoration: underline;
 }
 
 .plan-canvas {
@@ -552,9 +1058,13 @@ onMounted(() => {
   cursor: default;
 }
 
+.plan-canvas.placing {
+  cursor: crosshair;
+}
+
 .canvas-backdrop {
   fill: transparent;
-  cursor: default;
+  cursor: inherit;
   pointer-events: all;
 }
 
@@ -635,6 +1145,10 @@ onMounted(() => {
   cursor: grab;
 }
 
+.plan-furniture.placing {
+  cursor: crosshair;
+}
+
 .plan-furniture-hit {
   fill: transparent;
   stroke: none;
@@ -644,6 +1158,13 @@ onMounted(() => {
   fill: rgba(246, 226, 184, 0.45);
   stroke: #8a5a12;
   stroke-width: 40;
+}
+
+.plan-furniture-hit.outside {
+  fill: rgba(239, 68, 68, 0.16);
+  stroke: #ef4444;
+  stroke-width: 42;
+  stroke-dasharray: 90 60;
 }
 
 .plan-furniture-symbol {
@@ -664,51 +1185,290 @@ onMounted(() => {
   pointer-events: all;
 }
 
+.scale-handle.outside {
+  stroke: #ef4444;
+}
+
+.outside-badge {
+  pointer-events: none;
+}
+
+.outside-badge-bg {
+  fill: #ef4444;
+}
+
+.outside-badge-text {
+  fill: #ffffff;
+  font-size: 158px;
+  font-weight: 600;
+}
+
+.placement-ghost {
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.placement-ghost-box {
+  stroke-width: 42;
+  stroke-dasharray: 90 60;
+}
+
+.placement-ghost-box.valid {
+  fill: rgba(37, 99, 235, 0.14);
+  stroke: #2563eb;
+}
+
+.placement-ghost-box.invalid {
+  fill: rgba(239, 68, 68, 0.16);
+  stroke: #ef4444;
+}
+
 .plan-actions {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 12px;
+  height: min(78vh, 820px);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: var(--color-bg-surface, #fff);
+  background: var(--color-bg-base);
+  overflow: hidden;
+}
+
+.panel-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.panel-tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 10px 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.panel-tab:hover {
+  color: var(--color-text-heading);
+}
+
+.panel-tab.active {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+}
+
+.catalog-panel {
+  gap: 10px;
+}
+
+.group-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.group-pill {
+  padding: 3px 8px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-base);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.group-pill:hover {
+  color: var(--color-text-heading);
+  border-color: var(--color-border-strong);
+}
+
+.group-pill.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.catalog-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.catalog-card:hover {
+  border-color: var(--color-primary);
+  background: var(--color-bg-base);
+}
+
+.catalog-card.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+.catalog-card-icon {
+  width: 42px;
+  height: 36px;
+  flex-shrink: 0;
+}
+
+.catalog-card-name {
+  color: var(--color-text-heading);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.catalog-card-size {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.catalog-empty {
+  grid-column: 1 / -1;
+  margin: 24px 0;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.selected-panel {
+  gap: 14px;
+  overflow-y: auto;
 }
 
 .action-header {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.selected-title-row,
+.selected-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .selected-name {
   margin: 0;
   color: var(--color-text-heading);
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-title);
   font-weight: 600;
 }
 
 .selected-size {
-  margin: 0;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
 }
 
-.action-hint {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1.4;
+.mini-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
-.action-buttons {
+.mini-tag-primary {
+  border-color: #bfdbfe;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.mini-tag-danger {
+  border-color: var(--color-danger);
+  background: #fef2f2;
+  color: var(--color-danger);
+}
+
+.size-presets {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 100%;
+  gap: 6px;
 }
 
-.action-buttons :deep(.el-button) {
+.section-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+}
+
+.size-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.size-chip {
+  padding: 4px 8px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.size-chip:hover {
+  border-color: var(--color-primary);
+}
+
+.size-chip.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.action-grid :deep(.el-button),
+.full-width-btn {
   display: flex;
   width: 100%;
   margin-left: 0;
@@ -716,10 +1476,26 @@ onMounted(() => {
   justify-content: center;
 }
 
+.selected-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.selected-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
 .selected-label {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
@@ -730,6 +1506,11 @@ onMounted(() => {
 
   .plan-canvas {
     height: 520px;
+  }
+
+  .plan-actions {
+    height: auto;
+    max-height: 480px;
   }
 }
 </style>

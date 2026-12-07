@@ -4,7 +4,19 @@ import { box, contains } from "./internal/geometry";
 import { importStructure } from "./internal/import";
 import { catalog } from "./internal/layout";
 import { clone, type Furniture, type Point } from "./internal/model";
+import { presets } from "./internal/presets";
 import { regions } from "./internal/projection";
+
+const RESERVED_FURNITURE_IDS = new Set(["__proto__", "constructor", "prototype"]);
+const DUPLICATE_OFFSETS: readonly (readonly [number, number])[] = [
+  [300, 300],
+  [-300, 300],
+  [300, -300],
+  [-300, -300],
+  [0, 300],
+  [300, 0],
+  [0, 0],
+];
 
 type PlanDocument = components["schemas"]["PlanDocument"];
 type PlanLayoutSeed = components["schemas"]["PlanLayoutSeed"];
@@ -19,6 +31,20 @@ export interface LayoutDraft {
   furnitureAt(point: Point): string | null;
   roomAt(point: Point): string | null;
   categories(): { id: string; label: string }[];
+  /** 在指定房间内坐标添加一件家具，返回新建家具 ID；落点不在房间内或品类无效时返回 null。 */
+  add(
+    categoryId: string,
+    point: Point,
+    options?: {
+      width?: number;
+      depth?: number;
+      height?: number;
+      rotation?: number;
+      presetId?: string;
+    },
+  ): string | null;
+  /** 复制一件已有家具到同房间（或有效房间）内安全偏移处，返回新建家具 ID。 */
+  duplicate(id: string): string | null;
   move(id: string, x: number, y: number): void;
   rotate(id: string, degrees: number): void;
   remove(id: string): void;
@@ -76,6 +102,7 @@ class Draft implements LayoutDraft {
   private readonly base: ReturnType<typeof withoutFurniture>;
   private versionValue: number | null;
   private disposition: SeedDisposition;
+  private nextUserIdSeq = 1;
 
   constructor(
     base: ReturnType<typeof withoutFurniture>,
@@ -121,6 +148,87 @@ class Draft implements LayoutDraft {
 
   categories(): { id: string; label: string }[] {
     return Object.entries(catalog.categories).map(([id, category]) => ({ id, label: category.label }));
+  }
+
+  add(
+    categoryId: string,
+    point: Point,
+    options?: {
+      width?: number;
+      depth?: number;
+      height?: number;
+      rotation?: number;
+      presetId?: string;
+    },
+  ): string | null {
+    const category = catalog.categories[categoryId];
+    if (!category || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+    if (!this.roomAt(point)) return null;
+    const defaultSize = category.sizes[0];
+    if (!defaultSize) return null;
+    const width =
+      options?.width !== undefined && Number.isFinite(options.width) && options.width > 0
+        ? Math.round(options.width)
+        : defaultSize[0];
+    const depth =
+      options?.depth !== undefined && Number.isFinite(options.depth) && options.depth > 0
+        ? Math.round(options.depth)
+        : defaultSize[1];
+    const height =
+      options?.height !== undefined && Number.isFinite(options.height) && options.height > 0
+        ? Math.round(options.height)
+        : defaultSize[2] ?? 800;
+    const rotationRaw =
+      options?.rotation !== undefined && Number.isFinite(options.rotation) ? options.rotation : 0;
+    const rotation = ((rotationRaw % 360) + 360) % 360;
+    const presetId = options?.presetId || presets(categoryId)[0]?.id || `${categoryId}-1`;
+    const id = this.allocateUserId(categoryId);
+    this.preview.furniture[id] = {
+      categoryId,
+      presetId,
+      x: Math.round(point.x),
+      y: Math.round(point.y),
+      rotation,
+      width,
+      depth,
+      height,
+      locked: false,
+      origin: "user",
+    };
+    return id;
+  }
+
+  duplicate(id: string): string | null {
+    const item = this.preview.furniture[id];
+    if (!item) return null;
+    const originRoomId = this.roomAt(item);
+    if (!originRoomId) return null;
+
+    let candidate: Point | null = null;
+    for (const [dx, dy] of DUPLICATE_OFFSETS) {
+      const pt = { x: item.x + dx, y: item.y + dy };
+      if (this.roomAt(pt) === originRoomId) {
+        candidate = pt;
+        break;
+      }
+    }
+    if (!candidate) {
+      for (const [dx, dy] of DUPLICATE_OFFSETS) {
+        const pt = { x: item.x + dx, y: item.y + dy };
+        if (this.roomAt(pt)) {
+          candidate = pt;
+          break;
+        }
+      }
+    }
+    if (!candidate) return null;
+    return this.add(item.categoryId, candidate, {
+      width: item.width,
+      depth: item.depth,
+      height: item.height,
+      rotation: item.rotation,
+      presetId: item.presetId,
+    });
   }
 
   move(id: string, x: number, y: number): void {
@@ -280,6 +388,16 @@ class Draft implements LayoutDraft {
 
   private furnitureIn(roomId: string): [string, Furniture][] {
     return Object.entries(this.preview.furniture).filter(([, item]) => this.roomAt(item) === roomId);
+  }
+
+  private allocateUserId(categoryId: string): string {
+    while (true) {
+      const candidate = `user-${categoryId}-${this.nextUserIdSeq}`;
+      this.nextUserIdSeq += 1;
+      if (!RESERVED_FURNITURE_IDS.has(candidate) && !(candidate in this.preview.furniture)) {
+        return candidate;
+      }
+    }
   }
 
   private rooms(): ReturnType<typeof regions> {

@@ -210,4 +210,62 @@ describe("LayoutDraft", () => {
     expect(refilled.length).toBeGreaterThan(0);
     for (const id of refilled) expect(seeded[id]).toBeDefined();
   });
+
+  it("adds furniture inside a room with defaults and persists in seed and commitPreview", () => {
+    const draft = open();
+    const beforeCount = Object.keys(draft.document.furniture).length;
+
+    const id = draft.add("nightstand", { x: 2500.4, y: 2600.6 });
+    expect(id).toBeTruthy();
+    const added = draft.document.furniture[id!];
+    expect(added).toEqual({
+      categoryId: "nightstand",
+      presetId: "nightstand-1",
+      x: 2500,
+      y: 2601,
+      rotation: 0,
+      width: 500,
+      depth: 450,
+      height: 500,
+      locked: false,
+      origin: "user",
+    });
+    expect(Object.keys(draft.document.furniture).length).toBe(beforeCount + 1);
+
+    const committed = draft.commitPreview();
+    expect(committed.seed.furniture[id!]).toEqual(added);
+    expect(committed.preview.furniture[id!]).toEqual(added);
+  });
+
+  it("rejects adding furniture outside rooms or with invalid category/coordinates", () => {
+    const draft = open();
+    const before = JSON.stringify(draft.document.furniture);
+
+    expect(draft.add("nightstand", { x: -500, y: -500 })).toBeNull();
+    expect(draft.add("unknown-category", { x: 3000, y: 3000 })).toBeNull();
+    expect(draft.add("nightstand", { x: Number.NaN, y: 3000 })).toBeNull();
+    expect(JSON.stringify(draft.document.furniture)).toBe(before);
+  });
+
+  it("duplicates furniture inside the room and rejects duplicating outside furniture", () => {
+    const draft = open();
+    const addedId = draft.add("desk", { x: 3000, y: 3000 }, { width: 1000, depth: 600, rotation: 90 });
+    expect(addedId).toBeTruthy();
+
+    const copyId = draft.duplicate(addedId!);
+    expect(copyId).toBeTruthy();
+    expect(copyId).not.toBe(addedId);
+    const copy = draft.document.furniture[copyId!];
+    expect(copy.categoryId).toBe("desk");
+    expect(copy.width).toBe(1000);
+    expect(copy.depth).toBe(600);
+    expect(copy.rotation).toBe(90);
+    expect(copy.origin).toBe("user");
+    expect(draft.roomAt(copy)).toBe(draft.roomAt({ x: 3000, y: 3000 }));
+    expect(copy.x !== 3000 || copy.y !== 3000).toBe(true);
+
+    // Move original outside all rooms: duplicate should return null
+    draft.move(addedId!, -2000, -2000);
+    expect(draft.duplicate(addedId!)).toBeNull();
+  });
 });

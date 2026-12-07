@@ -1,0 +1,290 @@
+import ElementPlus from "element-plus";
+import { flushPromises, mount } from "@vue/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { components } from "../../../../packages/api-client/src/generated/schema";
+import { importStructure } from "@tonycc/plan-editor";
+import { clearPlanSession, putPlanSession } from "./handoff";
+import OpsPlanEditPage from "./OpsPlanEditPage.vue";
+
+type StructureSnapshot = components["schemas"]["StructureSnapshot"];
+
+const { preparePlanSession, saveLayout, routerReplace } = vi.hoisted(() => ({
+  preparePlanSession: vi.fn(),
+  saveLayout: vi.fn(),
+  routerReplace: vi.fn(),
+}));
+
+let currentRouteQuery: Record<string, string> = {};
+
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ query: currentRouteQuery }),
+  useRouter: () => ({ replace: routerReplace }),
+}));
+
+vi.mock("./client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./client")>();
+  return {
+    ...actual,
+    preparePlanSession,
+    saveLayout,
+  };
+});
+
+function loop(points: number[][]) {
+  return {
+    curves: points.map(([x, y], index) => ({
+      p0: { x, y },
+      p1: {
+        x: points[(index + 1) % points.length][0],
+        y: points[(index + 1) % points.length][1],
+      },
+    })),
+  };
+}
+
+function walls(points: number[][], prefix: string) {
+  return loop(points).curves.map((location, index) => ({
+    id: `${prefix}${index}`,
+    location,
+    thickness: 200,
+  }));
+}
+
+function twoBedroomSnapshot(): StructureSnapshot {
+  return {
+    id: "00000000-0000-4000-8000-000000000001",
+    floor_plan_snapshot_id: "00000000-0000-4000-8000-000000000002",
+    rooms: [
+      {
+        id: "left",
+        roomName: "主卧",
+        roomType: "bedroom",
+        roomContour: loop([[100, 100], [5900, 100], [5900, 5900], [100, 5900]]),
+      },
+      {
+        id: "right",
+        roomName: "次卧",
+        roomType: "bedroom",
+        roomContour: loop([[6100, 100], [11900, 100], [11900, 5900], [6100, 5900]]),
+      },
+    ],
+    walls: [
+      ...walls([[0, 0], [12000, 0], [12000, 6000], [0, 6000]], "outline"),
+      { id: "split", location: { p0: { x: 6000, y: 0 }, p1: { x: 6000, y: 6000 } }, thickness: 200 },
+    ],
+    openings: [],
+    element_mesh_summary: [],
+  };
+}
+
+function makeSessionKey() {
+  const snapshot = twoBedroomSnapshot();
+  const plan = {
+    plan_id: "plan-1",
+    city: "上海",
+    community_name: "阳光花园",
+    name: "两室一厅",
+    area_square_meters: 89,
+    room_summary: "2室1厅",
+    source: "kujiale",
+  };
+  const imported = importStructure(snapshot, plan.plan_id, plan.name);
+  imported.document.furniture = {};
+  return putPlanSession({
+    plan,
+    structureSnapshotId: snapshot.id,
+    snapshot,
+    seed: null,
+    version: null,
+    document: imported.document,
+    importIssues: [],
+    roomEdits: {},
+  });
+}
+
+function attachIdentityCtm(wrapper: ReturnType<typeof mount>) {
+  const svg = wrapper.find(".plan-canvas").element;
+  const g = svg.querySelector("g") as SVGElement & { getScreenCTM?: () => unknown };
+  const identity = {
+    a: 1,
+    b: 0,
+    c: 0,
+    d: 1,
+    e: 0,
+    f: 0,
+    inverse: () => identity,
+  };
+  g.getScreenCTM = () => identity;
+}
+
+function dispatchPointer(el: Element, type: string, clientX: number, clientY: number, button = 0) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX,
+    clientY,
+    button,
+  });
+  el.dispatchEvent(event);
+}
+
+describe("OpsPlanEditPage", () => {
+  let sessionKey = "";
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    sessionKey = makeSessionKey();
+    currentRouteQuery = { handoff: sessionKey };
+    preparePlanSession.mockReset();
+    saveLayout.mockReset().mockResolvedValue(undefined);
+    routerReplace.mockReset();
+  });
+
+  it("renders all 29 furniture categories and supports group filtering and keyword search", async () => {
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(wrapper.findAll(".catalog-card")).toHaveLength(29);
+
+    await wrapper.findAll(".group-pill").find((btn) => btn.text() === "书房")!.trigger("click");
+    expect(wrapper.findAll(".catalog-card").map((el) => el.attributes("data-category"))).toEqual([
+      "desk",
+      "bookshelf",
+    ]);
+
+    await wrapper.findAll(".group-pill").find((btn) => btn.text() === "全部")!.trigger("click");
+    const searchInput = wrapper.find(".catalog-search input");
+    await searchInput.setValue("床头柜");
+    expect(wrapper.findAll(".catalog-card").map((el) => el.attributes("data-category"))).toEqual([
+      "nightstand",
+    ]);
+
+    clearPlanSession(sessionKey);
+    wrapper.unmount();
+  });
+
+  it("places furniture via canvas click, rejects outside clicks, and exits placing on Esc", async () => {
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    const initialCount = wrapper.findAll(".plan-furniture").length;
+    expect(initialCount).toBeGreaterThan(0);
+
+    // 点击卡片进入待放态，按 Esc 可退出
+    await wrapper.find('.catalog-card[data-category="nightstand"]').trigger("click");
+    expect(wrapper.find('[data-testid="placing-banner"]').exists()).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await flushPromises();
+    expect(wrapper.find('[data-testid="placing-banner"]').exists()).toBe(false);
+
+    // 再次进入待放态
+    await wrapper.find('.catalog-card[data-category="nightstand"]').trigger("click");
+    expect(wrapper.find('[data-testid="placing-banner"]').text()).toContain("待放置：床头柜");
+
+    const svgEl = wrapper.find(".plan-canvas").element;
+    // 鼠标移动显示跟随虚影
+    dispatchPointer(svgEl, "pointermove", 2500, 2500);
+    await flushPromises();
+    expect(wrapper.find(".placement-ghost").exists()).toBe(true);
+
+    // 点击房间外区域：不新增并提示错误
+    dispatchPointer(svgEl, "pointerdown", -500, -500, 0);
+    await flushPromises();
+    expect(wrapper.findAll(".plan-furniture")).toHaveLength(initialCount);
+    expect(wrapper.text()).toContain("请点击房间内部区域放置家具");
+    expect(wrapper.find('[data-testid="placing-banner"]').exists()).toBe(true);
+
+    // 点击房间内区域：成功添加、退出待放态并自动切到「已选家具」Tab
+    dispatchPointer(svgEl, "pointerdown", 2500, 2500, 0);
+    await flushPromises();
+    expect(wrapper.findAll(".plan-furniture")).toHaveLength(initialCount + 1);
+    expect(wrapper.find('[data-testid="placing-banner"]').exists()).toBe(false);
+    expect(wrapper.find('[data-tab="selected"]').classes()).toContain("active");
+    expect(wrapper.find(".selected-name").text()).toBe("床头柜");
+    expect(wrapper.text()).toContain("手动添加");
+
+    wrapper.unmount();
+  });
+
+  it("supports preset size switching, scaling, rotating, duplicating, and removing selected furniture", async () => {
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    const svgEl = wrapper.find(".plan-canvas").element;
+    await wrapper.find('.catalog-card[data-category="desk"]').trigger("click");
+    dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
+    await flushPromises();
+
+    expect(wrapper.find(".selected-name").text()).toBe("书桌");
+    expect(wrapper.find(".selected-size").text()).toBe("1400 × 600 mm");
+
+    // 切换标准尺码
+    await wrapper.findAll(".size-chip").find((btn) => btn.text() === "1000×600")!.trigger("click");
+    expect(wrapper.find(".selected-size").text()).toBe("1000 × 600 mm");
+
+    // 放大
+    await wrapper.findAll("button").find((btn) => btn.text() === "放大 (+10%)")!.trigger("click");
+    expect(wrapper.find(".selected-size").text()).toBe("1100 × 660 mm");
+
+    // 旋转 90°
+    await wrapper.findAll("button").find((btn) => btn.text() === "旋转 90°")!.trigger("click");
+
+    // 复制一件
+    const beforeDup = wrapper.findAll(".plan-furniture").length;
+    await wrapper.findAll("button").find((btn) => btn.text() === "复制一件")!.trigger("click");
+    expect(wrapper.findAll(".plan-furniture")).toHaveLength(beforeDup + 1);
+
+    // 删除选中家具后回到「添加家具」Tab
+    await wrapper.findAll("button").find((btn) => btn.text() === "删除")!.trigger("click");
+    expect(wrapper.findAll(".plan-furniture")).toHaveLength(beforeDup);
+    expect(wrapper.find('[data-tab="add"]').classes()).toContain("active");
+
+    wrapper.unmount();
+  });
+
+  it("blocks saving when any furniture is outside rooms and allows saving once moved back inside", async () => {
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    const svgEl = wrapper.find(".plan-canvas").element;
+    await wrapper.find('.catalog-card[data-category="nightstand"]').trigger("click");
+    dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
+    await flushPromises();
+
+    // 将刚添加的家具拖到房间外
+    const furnitureEls = wrapper.findAll(".plan-furniture");
+    const lastFurniture = furnitureEls[furnitureEls.length - 1].element;
+    dispatchPointer(lastFurniture, "pointerdown", 3000, 3000, 0);
+    dispatchPointer(svgEl, "pointermove", -1000, -1000, 0);
+    dispatchPointer(svgEl, "pointerup", -1000, -1000, 0);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("1 件在房间外");
+    expect(wrapper.findAll(".outside-badge")).toHaveLength(1);
+
+    // 点击保存布局被阻断
+    await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
+    await flushPromises();
+    expect(saveLayout).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("有 1 件家具落在房间外，请拖回房间内后再保存");
+
+    // 拖回房间内
+    const outsideEl = wrapper.findAll(".plan-furniture")[furnitureEls.length - 1].element;
+    dispatchPointer(outsideEl, "pointerdown", -1000, -1000, 0);
+    dispatchPointer(svgEl, "pointermove", 3000, 3000, 0);
+    dispatchPointer(svgEl, "pointerup", 3000, 3000, 0);
+    await flushPromises();
+
+    expect(wrapper.findAll(".outside-badge")).toHaveLength(0);
+
+    // 再次保存成功
+    await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
+    await flushPromises();
+    expect(saveLayout).toHaveBeenCalledTimes(1);
+
+    wrapper.unmount();
+  });
+});
