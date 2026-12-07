@@ -49,7 +49,22 @@ export function clearPlanSession(key: string | null | undefined): void {
   if (key) sessionStorage.removeItem(key);
 }
 
+export function resolvePlanWindowUrl(
+  path: string,
+  baseUrl: string = import.meta.env.BASE_URL || "/",
+  origin: string = window.location.origin,
+): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const trimmedBase = baseUrl.replace(/^\/+|\/+$/g, "");
+  const normalizedBase = trimmedBase ? `/${trimmedBase}/` : "/";
+  const fullPath =
+    normalizedBase !== "/" && path.startsWith(normalizedBase)
+      ? path
+      : `${normalizedBase}${path.replace(/^\/+/, "")}`;
+  return `${origin}${fullPath}`;
+}
+
 export function openPlanWindow(path: string): void {
-  const url = path.startsWith("http") ? path : `${window.location.origin}${path}`;
+  const url = resolvePlanWindowUrl(path);
   window.open(url, "_blank", "noopener,noreferrer");
 }
