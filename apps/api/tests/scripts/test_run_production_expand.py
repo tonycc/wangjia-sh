@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session
 
@@ -14,7 +15,9 @@ from app.domains.design_assets.semantic_categories import (
     seed_global_categories,
 )
 from scripts.run_production_expand import (
+    TARGET_REVISION,
     ProductionExpandBlocked,
+    _alembic_config,
     contract_gate_state,
     schema_errors,
     semantic_catalog_errors,
@@ -94,7 +97,9 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
         connection.execute(
             text(
                 "CREATE TABLE materials_products ("
-                "id VARCHAR(36) PRIMARY KEY, primary_image_key VARCHAR(512), model VARCHAR(128))"
+                "id VARCHAR(36) PRIMARY KEY, primary_image_key VARCHAR(512), model VARCHAR(128), "
+                "valid_until DATE, approval_status VARCHAR(16), import_batch_id VARCHAR(36), "
+                "latest_approval_batch_id VARCHAR(36), latest_reject_reason TEXT)"
             )
         )
         connection.execute(text("CREATE TABLE ops_plan_layouts (id VARCHAR(36) PRIMARY KEY)"))
@@ -144,8 +149,85 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
                 "id VARCHAR(36) PRIMARY KEY, is_admin BOOLEAN NOT NULL DEFAULT 0)"
             )
         )
+        assert "missing table workflow_definitions" in schema_errors(connection)
+        connection.execute(
+            text(
+                "CREATE TABLE quantities_components ("
+                "id VARCHAR(36) PRIMARY KEY, strategy VARCHAR(64), confidence NUMERIC(5, 4))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE workflow_definitions ("
+                "id VARCHAR(36) PRIMARY KEY, scope_type VARCHAR(32))"
+            )
+        )
+        assert "missing workflow_definitions column scope_id" in schema_errors(connection)
+        connection.execute(
+            text("ALTER TABLE workflow_definitions ADD COLUMN scope_id VARCHAR(36)")
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE workflow_definition_nodes ("
+                "id VARCHAR(36) PRIMARY KEY, approver_role_id VARCHAR(36))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE workflow_definition_node_approvers ("
+                "id VARCHAR(36) PRIMARY KEY, node_id VARCHAR(36), identity_user_id VARCHAR(36))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE workflow_instances ("
+                "id VARCHAR(36) PRIMARY KEY, status VARCHAR(32))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE workflow_instance_items ("
+                "id VARCHAR(36) PRIMARY KEY, item_status VARCHAR(16))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE workflow_tasks ("
+                "id VARCHAR(36) PRIMARY KEY, status VARCHAR(16))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE workflow_task_assignees ("
+                "id VARCHAR(36) PRIMARY KEY, task_id VARCHAR(36), identity_user_id VARCHAR(36))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE workflow_actions ("
+                "id VARCHAR(36) PRIMARY KEY, detail_json JSON)"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE materials_import_batches ("
+                "id VARCHAR(36) PRIMARY KEY, batch_no VARCHAR(64))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE materials_approval_batches ("
+                "id VARCHAR(36) PRIMARY KEY, batch_no VARCHAR(64), "
+                "workflow_instance_id VARCHAR(36))"
+            )
+        )
         assert schema_errors(connection) == []
     engine.dispose()
+
+
+def test_target_revision_matches_alembic_head() -> None:
+    heads = ScriptDirectory.from_config(_alembic_config()).get_heads()
+    assert heads == [TARGET_REVISION]
 
 
 def test_semantic_catalog_verifier_detects_and_clears_seed_drift(tmp_path: Path) -> None:

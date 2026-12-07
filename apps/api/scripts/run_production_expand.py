@@ -27,6 +27,12 @@
 2026-11-19 起目标推进到 ``261119_granular_tenant_modules``。将租户模块授权按一级目录
 维度拆分（旧 ``supply`` 展开为 ``project``/``supplier``/``material``，并为现有租户补齐
 ``support``），无破坏性结构变更。
+
+2026-12-07 起目标推进到 ``261205_workflow_scoped_flows``。涵盖产品有效期
+（``261120_product_valid_until``）、算量策略与置信度（``261121_quantity_comp_strategy``）、
+通用审批流与物料审核批次（``261202_workflow_approval_m0``，含存量产品回填为 ``approved``
+与审核权限补授）以及供应商独立审批流与节点指定审批人（``261205_workflow_scoped_flows``），
+均为非破坏性扩展迁移。
 """
 
 from __future__ import annotations
@@ -50,7 +56,7 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "261119_granular_tenant_modules"
+TARGET_REVISION = "261205_workflow_scoped_flows"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
 DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
 PLAN_RENDER_COLUMNS = {
@@ -60,7 +66,15 @@ PLAN_RENDER_COLUMNS = {
 # 261012 之后、当前应用启动所依赖的表和列。缺任意一项时不得切换应用。
 CURRENT_APP_SCHEMA = {
     "identity_users": ("phone",),
-    "materials_products": ("primary_image_key", "model"),
+    "materials_products": (
+        "primary_image_key",
+        "model",
+        "valid_until",
+        "approval_status",
+        "import_batch_id",
+        "latest_approval_batch_id",
+        "latest_reject_reason",
+    ),
     "ops_plan_layouts": (),
     "brand_parties": ("stock_status", "is_annual_standard", "supplier_category"),
     "brand_party_accounts": ("is_admin",),
@@ -69,6 +83,17 @@ CURRENT_APP_SCHEMA = {
     "projects_projects": ("headquarters", "organization_id", "design_supplier_id"),
     "support_tickets": ("status",),
     "tenant_system_role_overrides": ("role_id",),
+    "quantities_components": ("strategy", "confidence"),
+    "workflow_definitions": ("scope_type", "scope_id"),
+    "workflow_definition_nodes": ("approver_role_id",),
+    "workflow_definition_node_approvers": ("node_id", "identity_user_id"),
+    "workflow_instances": ("status",),
+    "workflow_instance_items": ("item_status",),
+    "workflow_tasks": ("status",),
+    "workflow_task_assignees": ("task_id", "identity_user_id"),
+    "workflow_actions": ("detail_json",),
+    "materials_import_batches": ("batch_no",),
+    "materials_approval_batches": ("batch_no", "workflow_instance_id"),
 }
 
 

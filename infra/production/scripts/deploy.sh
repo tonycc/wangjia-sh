@@ -91,11 +91,15 @@ resolve_model_derivation_image() {
 on_error() {
   status=$?
   trap - ERR
-  rm -f "$CANDIDATE"
   if [ "$application_switch_started" -eq 1 ]; then
+    echo "Deployment failed; dumping recent application logs" >&2
+    "${compose[@]}" logs --tail=120 --no-color api celery-worker celery-beat admin-web >&2 || true
+    rm -f "$CANDIDATE"
     echo "Deployment failed; rolling back" >&2
     DEPLOY_DIR="$DEPLOY_DIR" COMPOSE_PROJECT_NAME="$COMPOSE_PROJECT_NAME" \
       "$SCRIPT_DIR/rollback.sh" || true
+  else
+    rm -f "$CANDIDATE"
   fi
   exit "$status"
 }

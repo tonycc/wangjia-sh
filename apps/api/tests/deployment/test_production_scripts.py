@@ -195,8 +195,20 @@ def test_deploy_keeps_current_release_when_smoke_fails(tmp_path: Path) -> None:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     _write_model_host_tools(fake_bin)
+    docker_log = tmp_path / "docker.log"
+    candidate_present_at_logs = tmp_path / "candidate-at-logs.txt"
     fake_docker = fake_bin / "docker"
-    fake_docker.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_docker.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$*" >> "{docker_log}"\n'
+        'case "$*" in\n'
+        '  *" logs --tail=120 --no-color "*) '
+        f'[ -f "{deploy_dir}/.release.env.tmp" ] '
+        f'&& echo present > "{candidate_present_at_logs}" ;;\n'
+        "esac\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
     fake_docker.chmod(0o755)
     fake_curl = fake_bin / "curl"
     fake_curl.write_text(
@@ -222,7 +234,11 @@ def test_deploy_keeps_current_release_when_smoke_fails(tmp_path: Path) -> None:
     )
 
     assert result.returncode != 0
+    assert "Deployment failed; dumping recent application logs" in result.stderr
     assert "Deployment failed; rolling back" in result.stderr
+    docker_commands = docker_log.read_text(encoding="utf-8")
+    assert "logs --tail=120 --no-color api celery-worker celery-beat admin-web" in docker_commands
+    assert candidate_present_at_logs.read_text(encoding="utf-8").strip() == "present"
     assert current.read_text(encoding="utf-8") == original_release
     assert (deploy_dir / ".release.previous.env").read_text(encoding="utf-8") == original_release
     assert not (deploy_dir / ".release.env.tmp").exists()
