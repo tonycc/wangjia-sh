@@ -1170,22 +1170,32 @@ def set_member_roles(
 def delete_tenant_member(
     tenant_id: str,
     member_id: str,
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_any_permission("tenant:user:manage", "tenant:member:manage")),
-    ],
+    subject: Annotated[CurrentSubject, Depends(require_subject)],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
     audit: Annotated[IdentityAuditService, Depends(get_identity_audit_service)],
 ) -> None:
-    _require_same_tenant(subject, tenant_id)
+    is_platform = _require_tenant_or_platform_permission(
+        subject,
+        tenant_id,
+        tenant_permission="tenant:user:manage",
+        platform_permission="platform:membership:manage",
+        extra_tenant_permissions=("tenant:member:manage",),
+    )
     try:
-        identity.delete_tenant_member(tenant_id, member_id, actor_id=subject.identity_user_id)
+        identity.delete_tenant_member(
+            tenant_id,
+            member_id,
+            actor_id=subject.identity_user_id,
+            allow_remove_last_admin=is_platform,
+            allow_delete_self=is_platform,
+        )
         _record_subject_audit(
             audit,
             subject,
             action="identity.member.delete",
             target_type="tenant_membership",
             target_id=member_id,
+            payload_diff={"tenant_id": tenant_id},
         )
     except ValueError as exc:
         _raise_identity_error(str(exc))

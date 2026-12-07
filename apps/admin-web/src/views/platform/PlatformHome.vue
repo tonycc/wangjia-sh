@@ -5,6 +5,7 @@ import {
   createIdentityUser,
   createManagedTenant,
   createTenantMembership,
+  deleteTenantMember,
   getErrorMessage,
   listIdentityUsers,
   listManagedTenants,
@@ -19,9 +20,11 @@ import {
   type IdentityUserInfo,
   type RoleItem,
   type TenantManagementInfo,
+  type UserMembershipInfo,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
 import { useLocalPagination } from "../../composables/useLocalPagination";
+import TenantMembersDialog from "./TenantMembersDialog.vue";
 
 const MODULE_OPTIONS = [
   { code: "render", label: "渲染" },
@@ -73,6 +76,9 @@ const membershipTenant = ref<TenantManagementInfo | null>(null);
 const membershipUserId = ref("");
 const membershipRoleIds = ref<string[]>([]);
 const membershipRoles = ref<RoleItem[]>([]);
+const tenantMembersDialogVisible = ref(false);
+const viewingMembersTenant = ref<TenantManagementInfo | null>(null);
+const canManageMemberships = computed(() => identity.hasPermission("platform:membership:manage"));
 
 const platformRoleDialogVisible = ref(false);
 const platformRoleUser = ref<IdentityUserInfo | null>(null);
@@ -422,6 +428,39 @@ async function saveMembership() {
   }
 }
 
+function openTenantMembersDialog(tenant: TenantManagementInfo) {
+  viewingMembersTenant.value = tenant;
+  tenantMembersDialogVisible.value = true;
+}
+
+async function onTenantMembersChanged(message: string) {
+  successMsg.value = message;
+  await load();
+}
+
+async function removeUserFromTenant(user: IdentityUserInfo, membership: UserMembershipInfo) {
+  if (!canManageMemberships.value) return;
+  const label = user.display_name || user.email || user.phone || user.id;
+  try {
+    await ElMessageBox.confirm(
+      `确定将「${label}」移出租户「${membership.tenant_name}」吗？该用户在该租户的会话将立即退出，账号本身仍保留。`,
+      "移出租户成员",
+      { confirmButtonText: "移出", cancelButtonText: "取消", type: "warning" },
+    );
+  } catch {
+    return;
+  }
+  errorMsg.value = "";
+  successMsg.value = "";
+  try {
+    await deleteTenantMember(membership.tenant_id, user.id);
+    await load();
+    successMsg.value = `已将「${label}」移出租户「${membership.tenant_name}」`;
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "移出租户成员失败");
+  }
+}
+
 onMounted(load);
 </script>
 
@@ -500,8 +539,15 @@ onMounted(load);
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="190" fixed="right">
+          <el-table-column label="操作" width="250" fixed="right">
             <template #default="{ row }">
+              <el-button
+                v-if="canManageMemberships"
+                size="small"
+                text
+                data-action="platform-tenant-members"
+                @click="openTenantMembersDialog(row)"
+              >成员</el-button>
               <el-button size="small" text @click="openMembershipDialog(row)">添加成员</el-button>
               <el-button
                 size="small"
@@ -566,6 +612,9 @@ onMounted(load);
                 size="small"
                 type="info"
                 class="membership-tag"
+                :closable="canManageMemberships"
+                data-action="platform-user-membership-tag"
+                @close="removeUserFromTenant(row, membership)"
               >
                 {{ membership.tenant_name }} · {{ membership.roles.join("/") || "零权限" }}
               </el-tag>
@@ -799,6 +848,12 @@ onMounted(load);
         >确认重置</el-button>
       </template>
     </el-dialog>
+    <TenantMembersDialog
+      v-model="tenantMembersDialogVisible"
+      :tenant="viewingMembersTenant"
+      :can-manage-memberships="canManageMemberships"
+      @changed="onTenantMembersChanged"
+    />
   </div>
 </template>
 

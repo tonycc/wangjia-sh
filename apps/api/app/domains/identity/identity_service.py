@@ -480,9 +480,23 @@ class IdentityService:
 
         self._replace_password_and_revoke_sessions(user, password_hash)
 
-    def delete_tenant_member(self, tenant_id: str, member_id: str, *, actor_id: str) -> None:
-        if actor_id == member_id:
+    def delete_tenant_member(
+        self,
+        tenant_id: str,
+        member_id: str,
+        *,
+        actor_id: str,
+        allow_remove_last_admin: bool = False,
+        allow_delete_self: bool = False,
+    ) -> None:
+        if not allow_delete_self and actor_id == member_id:
             raise ValueError("CANNOT_DELETE_SELF")
+        tenant = self.db.scalar(
+            select(Tenant).where(
+                Tenant.id == tenant_id,
+                Tenant.deleted_at.is_(None),
+            )
+        )
         membership = self.db.scalar(
             select(TenantMembership).where(
                 TenantMembership.tenant_id == tenant_id,
@@ -491,9 +505,12 @@ class IdentityService:
             )
         )
         user = self.db.get(IdentityUser, member_id)
-        if membership is None or user is None or user.deleted_at is not None:
+        if tenant is None or membership is None or user is None or user.deleted_at is not None:
             raise ValueError("Member not found")
-        if self._membership_is_last_tenant_admin(tenant_id, membership.id):
+        if (
+            not allow_remove_last_admin
+            and self._membership_is_last_tenant_admin(tenant_id, membership.id)
+        ):
             raise ValueError("LAST_TENANT_ADMIN_REQUIRED")
 
         self._revoke_tenant_sessions(member_id, tenant_id, membership.id)
