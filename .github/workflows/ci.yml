@@ -3,8 +3,13 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rebuild_model:
+        description: 强制执行模型派生镜像验收
+        required: false
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       force_all:
@@ -21,19 +26,22 @@ on:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    concurrency:
+      group: ci-changes-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
     permissions:
       contents: read
       pull-requests: read
     outputs:
-      production: ${{ inputs.force_all == true || steps.filter.outputs.production == 'true' }}
-      api: ${{ inputs.force_all == true || steps.filter.outputs.api == 'true' }}
-      admin: ${{ inputs.force_all == true || steps.filter.outputs.admin == 'true' }}
-      contracts: ${{ inputs.force_all == true || steps.filter.outputs.contracts == 'true' }}
-      model: ${{ (inputs.force_all == true && inputs.rebuild_model == true) || steps.filter.outputs.model == 'true' }}
+      production: ${{ inputs.force_all == true || github.event_name == 'workflow_dispatch' || steps.filter.outputs.production == 'true' }}
+      api: ${{ inputs.force_all == true || github.event_name == 'workflow_dispatch' || steps.filter.outputs.api == 'true' }}
+      admin: ${{ inputs.force_all == true || github.event_name == 'workflow_dispatch' || steps.filter.outputs.admin == 'true' }}
+      contracts: ${{ inputs.force_all == true || github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' }}
+      model: ${{ ((inputs.force_all == true || github.event_name == 'workflow_dispatch') && inputs.rebuild_model == true) || steps.filter.outputs.model == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - name: Detect repository changes
-        if: ${{ inputs.force_all != true }}
+        if: ${{ inputs.force_all != true && github.event_name != 'workflow_dispatch' }}
         id: filter
         uses: dorny/paths-filter@v3
         with:
@@ -49,6 +57,7 @@ jobs:
               - 'apps/api/uv.lock'
               - 'apps/admin-web/**'
               - 'packages/api-client/**'
+              - 'packages/plan-editor/**'
               - 'package.json'
               - 'package-lock.json'
               - 'infra/production/**'
@@ -65,6 +74,7 @@ jobs:
             admin:
               - 'apps/admin-web/**'
               - 'packages/api-client/**'
+              - 'packages/plan-editor/**'
               - 'package.json'
               - 'package-lock.json'
             contracts:
@@ -89,6 +99,20 @@ jobs:
               - 'apps/api/uv.lock'
               - 'infra/model-derivation/**'
               - '.dockerignore'
+      - name: Run repository policy checks
+        run: |
+          npm run check:ai-render-retired-paths
+          npm run check:repo-policy
+          python3 scripts/check_attempt_fencing.py
+      - name: Verify production scripts and compose config
+        if: ${{ inputs.force_all == true || github.event_name == 'workflow_dispatch' || steps.filter.outputs.production == 'true' }}
+        run: |
+          bash -n infra/production/scripts/*.sh
+          docker compose --project-name wangjia-prod \
+            --file infra/production/docker-compose.yml \
+            --env-file infra/production/.env.production.example \
+            --env-file infra/production/.release.env.example \
+            config >/dev/null
 
   verify-api:
     if: ${{ needs.changes.outputs.api == 'true' }}
@@ -97,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1]
     concurrency:
       group: verify-api-${{ github.workflow }}-${{ matrix.shard }}-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
@@ -109,11 +133,14 @@ jobs:
         with:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "apps/api/uv.lock"
       - run: cd apps/api && uv sync --frozen
-      - name: Run API test shard ${{ matrix.shard }} of 4
+      - name: Run API test shard ${{ matrix.shard }} of 2
         env:
           PYTEST_SHARD_INDEX: ${{ matrix.shard }}
-          PYTEST_SHARD_TOTAL: 4
+          PYTEST_SHARD_TOTAL: 2
         run: >-
           cd apps/api && uv run pytest -n 4 --dist=worksteal
           --durations=30 --durations-min=1.0 tests
@@ -178,53 +205,36 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       # 漂移检查直接用 uv 运行后端导出 OpenAPI，需要 Python 与 uv。
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "apps/api/uv.lock"
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: npm
       - run: npm ci
-      - run: cd apps/api && uv sync --frozen
+      - name: Export OpenAPI and verify generated types are up to date
+        run: |
+          cd apps/api && uv sync --frozen && uv run python scripts/export_openapi.py
+          cd ../.. && npm --workspace packages/api-client run generate
+          git diff --exit-code -- packages/api-client/openapi.json packages/api-client/src/generated
       - run: npm run check:openapi-drift
       - run: npm --workspace packages/api-client run typecheck
       - run: npm --workspace packages/shared-contracts run typecheck
-
-  verify-policy:
-    needs: changes
-    runs-on: ubuntu-latest
-    concurrency:
-      group: verify-policy-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - run: npm run check:ai-render-retired-paths
-      - run: npm run check:repo-policy
-      - run: python3 scripts/check_attempt_fencing.py
-
-  verify-production:
-    if: ${{ needs.changes.outputs.production == 'true' }}
-    needs: changes
-    runs-on: ubuntu-latest
-    concurrency:
-      group: verify-production-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash -n infra/production/scripts/*.sh
-      - run: >-
-          docker compose --project-name wangjia-prod
-          --file infra/production/docker-compose.yml
-          --env-file infra/production/.env.production.example
-          --env-file infra/production/.release.env.example
-          config >/dev/null
+      - name: Verify package contents
+        run: npm --workspace packages/api-client run check:contents
+      - name: Require version bump on contract change
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          CONTRACT_BASE_REF: origin/${{ github.base_ref }}
+        run: npm --workspace packages/api-client run check:version-bump
 
   verify:
     if: ${{ always() }}
@@ -234,8 +244,6 @@ jobs:
       - verify-model
       - verify-admin
       - verify-contracts
-      - verify-policy
-      - verify-production
     runs-on: ubuntu-latest
     steps:
       - name: Require all selected verification jobs to pass
@@ -245,17 +253,13 @@ jobs:
           MODEL_RESULT: ${{ needs.verify-model.result }}
           ADMIN_RESULT: ${{ needs.verify-admin.result }}
           CONTRACTS_RESULT: ${{ needs.verify-contracts.result }}
-          POLICY_RESULT: ${{ needs.verify-policy.result }}
-          PRODUCTION_RESULT: ${{ needs.verify-production.result }}
         run: |
           for result in \
             "$CHANGES_RESULT" \
             "$API_RESULT" \
             "$MODEL_RESULT" \
             "$ADMIN_RESULT" \
-            "$CONTRACTS_RESULT" \
-            "$POLICY_RESULT" \
-            "$PRODUCTION_RESULT"
+            "$CONTRACTS_RESULT"
           do
             case "$result" in
               success|skipped) ;;

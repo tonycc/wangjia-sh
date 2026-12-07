@@ -13,17 +13,21 @@ DOCKERIGNORE = ROOT / ".dockerignore"
 
 def test_ci_workflow_runs_on_pr_and_main_without_deploying_production() -> None:
     source = CI_WORKFLOW.read_text(encoding="utf-8")
+    trigger_section = source.split("\njobs:\n", 1)[0]
 
-    assert "pull_request:" in source
-    assert "branches: [main]" in source
-    assert "workflow_call:" in source
+    assert "pull_request:" in trigger_section
+    assert "branches: [main]" in trigger_section
+    assert "workflow_call:" in trigger_section
+    assert "workflow_dispatch:" in trigger_section
+    assert "push:" not in trigger_section
     assert "deploy:" not in source
     assert "environment: production" not in source
     assert "appleboy/ssh-action" not in source
     assert "npm run check:ai-render-retired-paths" in source
-    assert "shard: [0, 1, 2, 3]" in source
+    assert "shard: [0, 1]" in source
     assert "PYTEST_SHARD_INDEX: ${{ matrix.shard }}" in source
-    assert "PYTEST_SHARD_TOTAL: 4" in source
+    assert "PYTEST_SHARD_TOTAL: 2" in source
+    assert "enable-cache: true" in source
     assert "--dist=worksteal" in source
     assert "--durations=30" in source
     assert "pytest --collect-only" not in source
@@ -34,7 +38,9 @@ def test_ci_workflow_runs_on_pr_and_main_without_deploying_production() -> None:
     assert "- 'apps/api/app/**'" in source
     assert "- 'apps/api/scripts/**'" in source
     assert "inputs.rebuild_model" in source
-    model_paths = source.split("            model:\n", 1)[1].split("\n  verify-api:", 1)[0]
+    model_paths = source.split("            model:\n", 1)[1].split(
+        "\n      - name: Run repository policy checks", 1
+    )[0]
     assert "apps/api/app/**" not in model_paths
     for path in (
         "apps/api/app/domains/design_assets/**",
@@ -80,7 +86,10 @@ def test_deploy_workflow_is_manual_main_guarded_and_deploys_sha_images() -> None
     assert "blender-runtime=docker-image://" in source
     assert "platforms: linux/amd64" in source
     assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2
-    assert source.count("needs.verify.result == 'success'") == 6
+    assert "run_full_ci:" in trigger_section
+    assert "needs.guard-main.outputs.run_verify == 'true'" in source
+    verify_ok_expr = "(needs.verify.result == 'success' || needs.verify.result == 'skipped')"
+    assert source.count(verify_ok_expr) == 6
     assert "needs.build.result == 'success'" in source
     assert "needs.package.result == 'success'" in source
     assert "MODEL_DERIVATION_REUSE" in source
