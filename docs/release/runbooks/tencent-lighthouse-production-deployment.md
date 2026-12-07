@@ -444,8 +444,9 @@ shard 任一失败都会阻止发布。API 与 Admin Web 生产镜像由独立 j
 
 ### 9.4 现有生产库跨越 STYLE-COVER contract 门禁
 
-生产 `migration-expand` 当前固定推进到 `261119_granular_tenant_modules`，并在应用切换前验证
-42 个全局语义类别，以及手机号、供应商分类、组织、客服工单和角色权限覆盖等当前应用依赖的表。
+生产 `migration-expand` 当前固定推进到 `261205_workflow_scoped_flows`，并在应用切换前验证
+42 个全局语义类别，以及手机号、供应商分类、组织、客服工单、角色权限覆盖、产品有效期/审核批次、
+算量策略与审批流等当前应用依赖的表。
 对已经存在的生产库，runner 会先检查
 `style_templates.cover_reference_asset_id` 已由独立 contract migration 删除；如果旧列仍在，
 部署会在应用切换前安全失败，并保留当前 `.release.env` 和运行中的应用。
@@ -490,7 +491,7 @@ WHERE tenant_id = '*' AND deleted_at IS NULL
 ORDER BY sort_order, code;
 ```
 
-成功标准：当前 revision 为 `261119_granular_tenant_modules`，全局类别数为 42，且
+成功标准：当前 revision 为 `261205_workflow_scoped_flows`，全局类别数为 42，且
 `design_assets.applicable_room_type_codes_json` 已存在；列表包含
 `armchair`、`dining_table`、`kitchen_wall_cabinet` 和 `rug`。目录迁移不会自动重分类存量
 设计资产；资产回填必须先运行只读审计，再按租户显式 `--apply`，历史 `dining` 仍需审核
