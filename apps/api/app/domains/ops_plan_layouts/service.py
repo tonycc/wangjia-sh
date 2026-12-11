@@ -214,7 +214,7 @@ def write_for_snapshot(
 ) -> int | None:
     plan_id, content_hash = _content_key(db, structure_snapshot_id)
     row = _load_row(db, plan_id, content_hash)
-    if not seed.furniture:
+    if not seed.furniture and not seed.rooms:
         return _delete_empty(db, row, expected_version)
     if row is None:
         if expected_version is not None:
@@ -232,7 +232,7 @@ def write_for_snapshot(
             OpsPlanLayout.version == expected_version,
         )
         .values(
-            payload=seed.model_dump(mode="json"),
+            payload=seed.model_dump(mode="json", exclude_none=True),
             version=next_version,
             updated_by=actor_id,
             updated_at=datetime.now(UTC),
@@ -294,7 +294,7 @@ def _insert(
         id=str(uuid4()),
         kujiale_plan_id=plan_id,
         structure_content_hash=content_hash.digest,
-        payload=seed.model_dump(mode="json"),
+        payload=seed.model_dump(mode="json", exclude_none=True),
         version=1,
         updated_by=actor_id,
     )
@@ -318,7 +318,7 @@ def _same_seed(stored: object, seed: PlanLayoutSeed) -> bool:
 
 def _canonical(seed: PlanLayoutSeed) -> str:
     return json.dumps(
-        seed.model_dump(mode="json"),
+        seed.model_dump(mode="json", exclude_none=True),
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),

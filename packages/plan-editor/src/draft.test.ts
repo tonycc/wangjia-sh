@@ -268,4 +268,33 @@ describe("LayoutDraft", () => {
     draft.move(addedId!, -2000, -2000);
     expect(draft.duplicate(addedId!)).toBeNull();
   });
+
+  it("renames a room, persists only changed rooms in seed, and restores on reopen", () => {
+    const draft = open();
+    const leftRoomId = draft.roomAt({ x: 3000, y: 3000 });
+    expect(leftRoomId).toBeTruthy();
+    expect(draft.seed().rooms).toBeUndefined();
+
+    draft.renameRoom(leftRoomId!, "书房", "study");
+    expect(draft.document.rooms[leftRoomId!].name).toBe("书房");
+    expect(draft.document.rooms[leftRoomId!].type).toBe("study");
+
+    const savedSeed = draft.seed();
+    expect(savedSeed.rooms).toEqual({
+      [leftRoomId!]: { name: "书房", type: "study" },
+    });
+
+    const reopened = open(savedSeed);
+    expect(reopened.document.rooms[leftRoomId!].name).toBe("书房");
+    expect(reopened.document.rooms[leftRoomId!].type).toBe("study");
+
+    // 清空该房间后，自动布局按新的 study 用途重新放置书房家具
+    for (const id of idsIn(reopened, { x: 3000, y: 3000 })) {
+      reopened.remove(id);
+    }
+    const refilledCategories = idsIn(reopened, { x: 3000, y: 3000 }).map(
+      (id) => reopened.document.furniture[id].categoryId,
+    );
+    expect(refilledCategories).toContain("desk");
+  });
 });

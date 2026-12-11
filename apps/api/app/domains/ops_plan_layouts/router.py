@@ -18,6 +18,7 @@ router = APIRouter(tags=["plan-layout-seeds"], dependencies=[Depends(get_current
 @router.get(
     "/api/v1/plan-layout-seeds/{structure_snapshot_id}",
     response_model=PlanLayoutSeed,
+    response_model_exclude_none=True,
 )
 def get_plan_layout_seed(
     structure_snapshot_id: str,
