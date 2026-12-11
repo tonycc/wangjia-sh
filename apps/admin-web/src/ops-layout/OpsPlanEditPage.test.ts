@@ -287,4 +287,55 @@ describe("OpsPlanEditPage", () => {
 
     wrapper.unmount();
   });
+
+  it("supports arbitrary-angle rotation via canvas handle drag and panel input", async () => {
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    const svgEl = wrapper.find(".plan-canvas").element;
+    await wrapper.find('.catalog-card[data-category="desk"]').trigger("click");
+    dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
+    await flushPromises();
+
+    // 选中家具后出现旋转手柄
+    const rotateHandle = wrapper.find('[data-testid="rotate-handle"]');
+    expect(rotateHandle.exists()).toBe(true);
+    expect(wrapper.find('[data-testid="rotate-badge"]').exists()).toBe(false);
+
+    // 从正上方 (3000, 3520) 拖到左上方 (2480, 3520)，绕中心 (3000, 3000) 旋转 +45°
+    dispatchPointer(rotateHandle.element, "pointerdown", 3000, 3520, 0);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="rotate-badge"]').text()).toBe("0°");
+
+    dispatchPointer(svgEl, "pointermove", 2480, 3520, 0);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="rotate-badge"]').text()).toBe("45°");
+    expect(wrapper.find(".plan-furniture.selected").attributes("transform")).toContain("rotate(45)");
+
+    // 松手后角度气泡消失
+    dispatchPointer(svgEl, "pointerup", 2480, 3520, 0);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="rotate-badge"]').exists()).toBe(false);
+
+    // 侧栏角度输入框同步显示 45，并支持输入任意角度 137°
+    const rotationInput = wrapper.find('[data-testid="rotation-input"] input');
+    expect((rotationInput.element as HTMLInputElement).value).toBe("45");
+    await rotationInput.setValue("137");
+    await rotationInput.trigger("change");
+    await flushPromises();
+    expect(wrapper.find(".plan-furniture.selected").attributes("transform")).toContain("rotate(137)");
+
+    // 保存布局时提交的草稿保留 137° 任意角度
+    await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
+    await flushPromises();
+    expect(saveLayout).toHaveBeenCalledTimes(1);
+    const savedDraft = saveLayout.mock.calls[0][0];
+    const savedDesk = Object.values(savedDraft.document.furniture).find(
+      (item: unknown) => (item as { categoryId: string; rotation: number }).categoryId === "desk",
+    ) as { rotation: number } | undefined;
+    expect(savedDesk?.rotation).toBe(137);
+
+    wrapper.unmount();
+  });
 });

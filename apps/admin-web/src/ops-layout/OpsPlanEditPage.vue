@@ -239,6 +239,23 @@
                     </template>
                   </g>
                   <g v-if="item.id === selectedId && !placingEntry" class="scale-handles">
+                    <line
+                      class="rotate-stem"
+                      :class="{ outside: outsideFurnitureSet.has(item.id) }"
+                      x1="0"
+                      :y1="rotateHandle(item).stemStartY"
+                      x2="0"
+                      :y2="rotateHandle(item).cy - rotateHandle(item).r"
+                    />
+                    <circle
+                      class="rotate-handle"
+                      :class="{ outside: outsideFurnitureSet.has(item.id), dragging: isRotating }"
+                      data-testid="rotate-handle"
+                      cx="0"
+                      :cy="rotateHandle(item).cy"
+                      :r="rotateHandle(item).r"
+                      @pointerdown.stop.prevent="startRotate($event, item.id)"
+                    />
                     <rect
                       v-for="handle in scaleHandles(item)"
                       :key="handle.key"
@@ -261,6 +278,18 @@
                 >
                   <rect x="-340" y="-135" width="680" height="270" rx="54" class="outside-badge-bg" />
                   <text class="outside-badge-text" text-anchor="middle" dominant-baseline="central">房间外</text>
+                </g>
+
+                <g
+                  v-if="rotatingBadge"
+                  class="rotate-badge"
+                  data-testid="rotate-badge"
+                  :transform="`translate(${rotatingBadge.x} ${rotatingBadge.y}) scale(1,-1)`"
+                >
+                  <rect x="-250" y="-130" width="500" height="260" rx="54" class="rotate-badge-bg" />
+                  <text class="rotate-badge-text" text-anchor="middle" dominant-baseline="central">
+                    {{ rotatingBadge.angle }}°
+                  </text>
                 </g>
 
                 <g
@@ -496,6 +525,23 @@
                   </div>
                 </div>
 
+                <div class="rotation-control">
+                  <span class="section-label">旋转角度</span>
+                  <div class="rotation-input-wrap">
+                    <el-input-number
+                      data-testid="rotation-input"
+                      :model-value="selectedRotation"
+                      :min="0"
+                      :max="359"
+                      :step="1"
+                      size="small"
+                      controls-position="right"
+                      @update:model-value="onRotationInput"
+                    />
+                    <span class="rotation-unit">°</span>
+                  </div>
+                </div>
+
                 <div class="action-grid">
                   <el-button size="small" :disabled="!canShrink" @click="scaleSelected(1 / 1.1)">缩小 (-10%)</el-button>
                   <el-button size="small" :disabled="!canGrow" @click="scaleSelected(1.1)">放大 (+10%)</el-button>
@@ -534,6 +580,11 @@ import {
   type FurnitureGroup,
 } from "./furnitureCatalog";
 import { clearPlanSession, putPlanSession, readPlanSession, writePlanSession } from "./handoff";
+import {
+  computeDragRotation,
+  normalizeAngle,
+  rotateHandleGeometry,
+} from "./furnitureRotation";
 import { planCanvas } from "./planCanvas";
 import type { StructureRoomFill } from "./structureCanvas";
 
@@ -568,7 +619,15 @@ type ScaleDrag = {
   startDepth: number;
   startDist: number;
 };
-let drag: MoveDrag | ScaleDrag | null = null;
+type RotateDrag = {
+  kind: "rotate";
+  id: string;
+  startRotation: number;
+  startPoint: { x: number; y: number };
+};
+let drag: MoveDrag | ScaleDrag | RotateDrag | null = null;
+const isRotating = ref(false);
+const rotatingBadge = ref<{ x: number; y: number; angle: number } | null>(null);
 
 const filteredCatalog = computed(() =>
   filterFurnitureCatalog(catalogEntries, activeGroup.value, catalogKeyword.value),
@@ -662,6 +721,8 @@ const selectedSizeOptions = computed(() => {
   if (!draft.value || !selectedId.value) return [];
   return draft.value.sizeOptions(selectedId.value);
 });
+
+const selectedRotation = computed(() => (selected.value ? normalizeAngle(selected.value.rotation) : 0));
 
 const MIN_SIDE = 200;
 const MAX_SIDE = 8000;
@@ -820,6 +881,10 @@ function scaleHandles(item: { width: number; depth: number }) {
   ];
 }
 
+function rotateHandle(item: { width: number; depth: number }) {
+  return rotateHandleGeometry(item);
+}
+
 function onCanvasPointerDown(event: PointerEvent) {
   if (!placingEntry.value || !draft.value) return;
   if (event.button !== 0) return;
@@ -879,6 +944,39 @@ function startScale(event: PointerEvent, id: string) {
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 }
 
+function startRotate(event: PointerEvent, id: string) {
+  const item = draft.value?.document.furniture[id];
+  const point = worldPoint(event);
+  if (!item || !point) return;
+  selectedId.value = id;
+  activeTab.value = "selected";
+  drag = {
+    kind: "rotate",
+    id,
+    startRotation: item.rotation,
+    startPoint: point,
+  };
+  isRotating.value = true;
+  rotatingBadge.value = { x: item.x, y: item.y, angle: normalizeAngle(item.rotation) };
+  (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+}
+
+function setFurnitureRotation(id: string, angle: number) {
+  const current = draft.value;
+  const item = current?.document.furniture[id];
+  if (!current || !item) return;
+  const next = normalizeAngle(angle);
+  const delta = next - item.rotation;
+  if (delta === 0) return;
+  current.rotate(id, delta);
+  revision.value += 1;
+}
+
+function onRotationInput(value: number | undefined) {
+  if (!selectedId.value || value === undefined || !Number.isFinite(value)) return;
+  setFurnitureRotation(selectedId.value, value);
+}
+
 function onCanvasPointerMove(event: PointerEvent) {
   if (placingEntry.value) {
     ghostPoint.value = worldPoint(event);
@@ -889,18 +987,34 @@ function onCanvasPointerMove(event: PointerEvent) {
   if (!point) return;
   if (drag.kind === "move") {
     draft.value.move(drag.id, point.x - drag.dx, point.y - drag.dy);
-  } else {
+    revision.value += 1;
+  } else if (drag.kind === "scale") {
     const item = draft.value.document.furniture[drag.id];
     if (!item) return;
     const dist = Math.hypot(point.x - item.x, point.y - item.y);
     const factor = dist / drag.startDist;
     draft.value.scaleTo(drag.id, drag.startWidth * factor, drag.startDepth * factor);
+    revision.value += 1;
+  } else {
+    const item = draft.value.document.furniture[drag.id];
+    if (!item) return;
+    const nextAngle = computeDragRotation({
+      startRotation: drag.startRotation,
+      center: item,
+      startPoint: drag.startPoint,
+      currentPoint: point,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+    });
+    setFurnitureRotation(drag.id, nextAngle);
+    rotatingBadge.value = { x: item.x, y: item.y, angle: nextAngle };
   }
-  revision.value += 1;
 }
 
 function endDrag() {
   drag = null;
+  isRotating.value = false;
+  rotatingBadge.value = null;
 }
 
 function applyPresetSize(option: { width: number; depth: number; height: number }) {
@@ -1189,6 +1303,48 @@ onBeforeUnmount(() => {
   stroke: #ef4444;
 }
 
+.rotate-stem {
+  stroke: #8a5a12;
+  stroke-width: 24;
+  stroke-dasharray: 48 36;
+  pointer-events: none;
+}
+
+.rotate-stem.outside {
+  stroke: #ef4444;
+}
+
+.rotate-handle {
+  fill: #fff;
+  stroke: #8a5a12;
+  stroke-width: 24;
+  cursor: grab;
+  pointer-events: all;
+}
+
+.rotate-handle.dragging {
+  cursor: grabbing;
+}
+
+.rotate-handle.outside {
+  stroke: #ef4444;
+}
+
+.rotate-badge {
+  pointer-events: none;
+}
+
+.rotate-badge-bg {
+  fill: #1f2937;
+  fill-opacity: 0.9;
+}
+
+.rotate-badge-text {
+  fill: #ffffff;
+  font-size: 148px;
+  font-weight: 600;
+}
+
 .outside-badge {
   pointer-events: none;
 }
@@ -1459,6 +1615,28 @@ onBeforeUnmount(() => {
   border-color: var(--color-primary);
   background: var(--color-primary);
   color: #ffffff;
+}
+
+.rotation-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rotation-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rotation-input-wrap :deep(.el-input-number) {
+  width: 96px;
+}
+
+.rotation-unit {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
 }
 
 .action-grid {
