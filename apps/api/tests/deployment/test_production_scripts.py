@@ -624,3 +624,88 @@ def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     assert "OnCalendar=*-*-* 00/6:15:00" in timer_source
     assert "systemctl enable --now wangjia-backup.timer" in prepare_source
     assert "/etc/nginx/sites-enabled/default" in prepare_source
+
+
+def test_deploy_records_miniapp_tenant_id_override_and_clears_process_env(tmp_path: Path) -> None:
+    deploy_dir = tmp_path / "deployment"
+    deploy_dir.mkdir()
+    (deploy_dir / ".env.production").write_text(_valid_env(), encoding="utf-8")
+    (deploy_dir / ".env.production.example").write_text(
+        TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (deploy_dir / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    current = deploy_dir / ".release.env"
+    current.write_text(
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
+        "MODEL_DERIVATION_IMAGE=ghcr.io/acme/wangjia-sh-model-derivation:aaaaaaa\n"
+        "MODEL_DERIVATION_ENABLED=true\n",
+        encoding="utf-8",
+    )
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    _write_model_host_tools(fake_bin)
+    env_leak_log = tmp_path / "env-leak.log"
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text(
+        "#!/bin/sh\n"
+        f'printf "MINIAPP_TENANT_ID=%s\\n" "${{MINIAPP_TENANT_ID:-<unset>}}" >> "{env_leak_log}"\n'
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_docker.chmod(0o755)
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_curl.chmod(0o755)
+    fake_jq = fake_bin / "jq"
+    fake_jq.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "-n" ]; then echo \'{}\'; else echo \'smoke-token\'; fi\n',
+        encoding="utf-8",
+    )
+    fake_jq.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "deploy.sh"), "acme", "2222222"],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={
+            "DEPLOY_DIR": str(deploy_dir),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "MODEL_DERIVATION_DOCKER_ROOT": "/tmp",
+            "MODEL_DERIVATION_REUSE": "1",
+            "MINIAPP_TENANT_ID": "gz-zhengyu",
+            "SMOKE_USERNAME": "smoke-user",
+            "SMOKE_PASSWORD": "smoke-password",
+            "SMOKE_CLIENT_ID": "platform-admin-web",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "MINIAPP_TENANT_ID=gz-zhengyu\n" in current.read_text(encoding="utf-8")
+    assert all(
+        line == "MINIAPP_TENANT_ID=<unset>"
+        for line in env_leak_log.read_text(encoding="utf-8").splitlines()
+    )
+
+
+def test_deploy_rejects_invalid_miniapp_tenant_id(tmp_path: Path) -> None:
+    deploy_dir = tmp_path / "deployment"
+    deploy_dir.mkdir()
+
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "deploy.sh"), "acme", "2222222"],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={
+            "DEPLOY_DIR": str(deploy_dir),
+            "PATH": "/usr/bin:/bin",
+            "MINIAPP_TENANT_ID": "bad tenant",
+        },
+    )
+
+    assert result.returncode != 0
+    assert "MINIAPP_TENANT_ID" in result.stderr
