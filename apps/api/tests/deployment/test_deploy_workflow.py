@@ -93,6 +93,7 @@ def test_deploy_workflow_is_manual_main_guarded_and_deploys_sha_images() -> None
     assert "needs.build.result == 'success'" in source
     assert "needs.package.result == 'success'" in source
     assert "MODEL_DERIVATION_REUSE" in source
+    assert "MINIAPP_TENANT_ID: ${{ vars.MINIAPP_TENANT_ID }}" in source
     assert "model_reuse" in source
     for job in ("build-api:", "build-admin:", "build-blender-runtime:", "build-model:"):
         assert job in source

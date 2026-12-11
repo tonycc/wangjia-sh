@@ -297,6 +297,7 @@ jobs:
           IMAGE_OWNER: ${{ github.repository_owner }}
           GITHUB_SHA: ${{ github.sha }}
           MODEL_DERIVATION_REUSE: ${{ needs.build.outputs.model_reuse }}
+          MINIAPP_TENANT_ID: ${{ vars.MINIAPP_TENANT_ID }}
           SMOKE_USERNAME: ${{ secrets.SMOKE_USERNAME }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
           SMOKE_CLIENT_ID: supply-web
@@ -307,7 +308,7 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
           command_timeout: 180m
-          envs: IMAGE_OWNER,GITHUB_SHA,MODEL_DERIVATION_REUSE,SMOKE_USERNAME,SMOKE_PASSWORD,SMOKE_CLIENT_ID,SMOKE_TENANT_ID
+          envs: IMAGE_OWNER,GITHUB_SHA,MODEL_DERIVATION_REUSE,MINIAPP_TENANT_ID,SMOKE_USERNAME,SMOKE_PASSWORD,SMOKE_CLIENT_ID,SMOKE_TENANT_ID
           script: |
             set -eu
             archive="/opt/wangjia-sh/incoming/production-deploy-${GITHUB_SHA}.tar.gz"
@@ -316,4 +317,4 @@ jobs:
             cd /opt/wangjia-sh
             # smoke is executed inside deploy.sh before the candidate release is committed.
             # MODEL_DERIVATION_REUSE=1 keeps the previous immutable model tag when model paths did not change.
-            MODEL_DERIVATION_REUSE="$MODEL_DERIVATION_REUSE" ./scripts/deploy.sh "$IMAGE_OWNER" "$GITHUB_SHA"
+            MODEL_DERIVATION_REUSE="$MODEL_DERIVATION_REUSE" MINIAPP_TENANT_ID="${MINIAPP_TENANT_ID:-}" ./scripts/deploy.sh "$IMAGE_OWNER" "$GITHUB_SHA"

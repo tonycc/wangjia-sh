@@ -29,6 +29,12 @@ if [[ ! "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
   echo "ERROR: invalid Compose project name" >&2
   exit 1
 fi
+MINIAPP_TENANT_ID_OVERRIDE=${MINIAPP_TENANT_ID:-}
+unset MINIAPP_TENANT_ID
+if [[ -n "$MINIAPP_TENANT_ID_OVERRIDE" && ! "$MINIAPP_TENANT_ID_OVERRIDE" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+  echo "ERROR: invalid MINIAPP_TENANT_ID" >&2
+  exit 1
+fi
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 DEPLOY_DIR=${DEPLOY_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}
@@ -129,6 +135,9 @@ printf '%s\n' \
   "MODEL_DERIVATION_IMAGE=$MODEL_IMAGE" \
   "MODEL_DERIVATION_ENABLED=true" \
   > "$CANDIDATE"
+if [[ -n "$MINIAPP_TENANT_ID_OVERRIDE" ]]; then
+  printf '%s\n' "MINIAPP_TENANT_ID=$MINIAPP_TENANT_ID_OVERRIDE" >> "$CANDIDATE"
+fi
 chmod 600 "$CANDIDATE"
 
 if [[ "$(grep -c ":$GIT_SHA$" "$CANDIDATE")" -lt 2 ]]; then
@@ -152,6 +161,9 @@ compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$COMPOSE_
 # 分开拉取并保留进度。模型镜像含 Blender 层，和 API 绑在同一次 quiet pull 里时，
 # 层下载卡住会把整个发布拖到 SSH 超时，日志里也看不出停在哪一层。
 echo "Model derivation image: $MODEL_IMAGE"
+if [[ -n "$MINIAPP_TENANT_ID_OVERRIDE" ]]; then
+  echo "Miniapp target tenant override: $MINIAPP_TENANT_ID_OVERRIDE"
+fi
 for service in api admin-web model-derivation-worker; do
   echo "Pulling $service"
   "${compose[@]}" pull --policy missing "$service"
