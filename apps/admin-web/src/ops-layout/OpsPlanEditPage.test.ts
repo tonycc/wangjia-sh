@@ -338,4 +338,53 @@ describe("OpsPlanEditPage", () => {
 
     wrapper.unmount();
   });
+
+  it("supports renaming rooms via rooms tab and canvas room label, persisting in seed", async () => {
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    // 切到「空间」Tab，列出 2 个房间（主卧、次卧）
+    await wrapper.find('[data-tab="rooms"]').trigger("click");
+    await flushPromises();
+    const roomRows = wrapper.findAll("[data-room-row]");
+    expect(roomRows).toHaveLength(2);
+    const firstRoomId = roomRows[0].attributes("data-room-row")!;
+
+    // 通过侧栏下拉将主卧改为书房
+    const firstSelect = roomRows[0].findComponent({ name: "ElSelect" });
+    await firstSelect.vm.$emit("update:modelValue", "书房");
+    await flushPromises();
+
+    // 画布标签即时更新为「书房」
+    const renamedLabel = wrapper.find(`.room-label[data-room-id="${firstRoomId}"] .room-name`);
+    expect(renamedLabel.text()).toBe("书房");
+
+    // 点击第二个房间的画布标签弹出改名弹窗并改为「客厅」
+    const secondRoomId = roomRows[1].attributes("data-room-row")!;
+    await wrapper.find(`.room-label[data-room-id="${secondRoomId}"]`).trigger("click");
+    await flushPromises();
+    const dialogSelect = wrapper.findComponent({ name: "ElDialog" }).findComponent({ name: "ElSelect" });
+    await dialogSelect.vm.$emit("update:modelValue", "客厅");
+    await flushPromises();
+    const confirmBtn = wrapper
+      .findComponent({ name: "ElDialog" })
+      .findAll("button")
+      .find((btn) => btn.text() === "确定")!;
+    await confirmBtn.trigger("click");
+    await flushPromises();
+    expect(wrapper.find(`.room-label[data-room-id="${secondRoomId}"] .room-name`).text()).toBe("客厅");
+
+    // 保存布局时提交的 seed 包含 rooms 覆盖
+    await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
+    await flushPromises();
+    expect(saveLayout).toHaveBeenCalledTimes(1);
+    const savedSeed = saveLayout.mock.calls[0][0].seed();
+    expect(savedSeed.rooms).toEqual({
+      [firstRoomId]: { name: "书房", type: "study" },
+      [secondRoomId]: { name: "客厅", type: "living" },
+    });
+
+    wrapper.unmount();
+  });
 });

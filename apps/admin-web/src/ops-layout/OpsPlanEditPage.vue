@@ -158,7 +158,11 @@
                   v-for="room in canvas.rooms"
                   :key="`label-${room.id}`"
                   class="room-label"
+                  :class="{ placing: Boolean(placingEntry) }"
+                  :data-room-id="room.id"
                   :transform="`translate(${room.labelX} ${room.labelY}) scale(1,-1)`"
+                  @pointerdown.stop
+                  @click.stop="openRoomEditor(room.id)"
                 >
                   <text class="room-name" text-anchor="middle" dominant-baseline="auto" y="-20">{{ room.name }}</text>
                   <text class="room-area" text-anchor="middle" dominant-baseline="hanging" y="24">{{ room.areaText }}</text>
@@ -395,6 +399,17 @@
               >
                 已选家具
               </button>
+              <button
+                type="button"
+                role="tab"
+                class="panel-tab"
+                :class="{ active: activeTab === 'rooms' }"
+                :aria-selected="activeTab === 'rooms'"
+                data-tab="rooms"
+                @click="activeTab = 'rooms'"
+              >
+                空间
+              </button>
             </div>
 
             <div v-if="activeTab === 'add'" class="panel-body catalog-panel">
@@ -492,7 +507,7 @@
               </div>
             </div>
 
-            <div v-else class="panel-body selected-panel">
+            <div v-else-if="activeTab === 'selected'" class="panel-body selected-panel">
               <template v-if="selected">
                 <div class="action-header">
                   <div class="selected-title-row">
@@ -560,10 +575,71 @@
                 <el-button size="small" @click="activeTab = 'add'">+ 添加家具</el-button>
               </div>
             </div>
+
+            <div v-else class="panel-body rooms-panel">
+              <div class="room-list">
+                <div
+                  v-for="room in roomRows"
+                  :key="room.id"
+                  class="room-row"
+                  :data-room-row="room.id"
+                >
+                  <div class="room-row-meta">
+                    <span class="room-row-area">{{ room.areaText }}</span>
+                    <span class="mini-tag">{{ room.furnitureCount }} 件</span>
+                  </div>
+                  <el-select
+                    :model-value="room.name"
+                    size="small"
+                    filterable
+                    placeholder="请选择空间名称"
+                    style="width: 100%"
+                    @update:model-value="onRoomSelectChange(room.id, String($event ?? ''))"
+                  >
+                    <el-option
+                      v-for="opt in roomOptionsFor(room.name, room.type)"
+                      :key="opt.label"
+                      :label="opt.label"
+                      :value="opt.label"
+                    />
+                  </el-select>
+                </div>
+              </div>
+            </div>
           </aside>
         </div>
       </template>
     </div>
+
+    <el-dialog
+      v-model="roomEditorVisible"
+      title="修改空间名称"
+      width="400px"
+      destroy-on-close
+      @closed="editingRoomId = null"
+    >
+      <el-form label-position="top" @submit.prevent="confirmRoomEdit">
+        <el-form-item label="空间名称">
+          <el-select
+            v-model="editingRoomName"
+            filterable
+            placeholder="请选择空间名称"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="item in editingRoomOptions"
+              :key="item.label"
+              :label="item.label"
+              :value="item.label"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button size="small" @click="roomEditorVisible = false">取消</el-button>
+        <el-button type="primary" size="small" :disabled="!editingRoomName.trim()" @click="confirmRoomEdit">确定</el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -586,9 +662,10 @@ import {
   rotateHandleGeometry,
 } from "./furnitureRotation";
 import { planCanvas } from "./planCanvas";
+import { buildRoomNameOptions, resolveRoomTypeForName } from "./roomOptions";
 import type { StructureRoomFill } from "./structureCanvas";
 
-type PanelTab = "add" | "selected";
+type PanelTab = "add" | "selected" | "rooms";
 
 const route = useRoute();
 const router = useRouter();
@@ -610,6 +687,9 @@ const activeGroup = ref<FurnitureGroup>("全部");
 const catalogKeyword = ref("");
 const placingCategoryId = ref<string | null>(null);
 const ghostPoint = ref<{ x: number; y: number } | null>(null);
+const roomEditorVisible = ref(false);
+const editingRoomId = ref<string | null>(null);
+const editingRoomName = ref("");
 
 type MoveDrag = { kind: "move"; id: string; dx: number; dy: number };
 type ScaleDrag = {
@@ -723,6 +803,66 @@ const selectedSizeOptions = computed(() => {
 });
 
 const selectedRotation = computed(() => (selected.value ? normalizeAngle(selected.value.rotation) : 0));
+
+const roomRows = computed(() => {
+  revision.value;
+  const current = draft.value;
+  const model = canvas.value;
+  if (!current || !model) return [];
+  const counts = new Map<string, number>();
+  for (const item of Object.values(current.document.furniture)) {
+    const rid = current.roomAt(item);
+    if (rid) counts.set(rid, (counts.get(rid) ?? 0) + 1);
+  }
+  return model.rooms.map((room) => ({
+    id: room.id,
+    name: current.document.rooms[room.id]?.name ?? room.name,
+    type: current.document.rooms[room.id]?.type ?? "unknown",
+    areaText: room.areaText,
+    furnitureCount: counts.get(room.id) ?? 0,
+  }));
+});
+
+const editingRoomOptions = computed(() => {
+  const currentType = editingRoomId.value
+    ? draft.value?.document.rooms[editingRoomId.value]?.type ?? "unknown"
+    : "unknown";
+  return buildRoomNameOptions(editingRoomName.value, currentType);
+});
+
+function roomOptionsFor(name: string, type: string) {
+  return buildRoomNameOptions(name, type);
+}
+
+function openRoomEditor(roomId: string) {
+  if (placingEntry.value || drag) return;
+  const room = draft.value?.document.rooms[roomId];
+  if (!room) return;
+  editingRoomId.value = roomId;
+  editingRoomName.value = room.name;
+  roomEditorVisible.value = true;
+}
+
+function applyRoomRename(roomId: string, nextName: string) {
+  const current = draft.value;
+  const room = current?.document.rooms[roomId];
+  if (!current || !room) return;
+  const trimmed = nextName.trim();
+  if (!trimmed) return;
+  const nextType = resolveRoomTypeForName(trimmed, room.type);
+  current.renameRoom(roomId, trimmed, nextType);
+  revision.value += 1;
+}
+
+function onRoomSelectChange(roomId: string, nextName: string) {
+  applyRoomRename(roomId, nextName);
+}
+
+function confirmRoomEdit() {
+  if (!editingRoomId.value) return;
+  applyRoomRename(editingRoomId.value, editingRoomName.value);
+  roomEditorVisible.value = false;
+}
 
 const MIN_SIDE = 200;
 const MAX_SIDE = 8000;
@@ -841,6 +981,11 @@ async function save() {
     if (session) {
       session.version = current.version;
       session.seed = current.seed();
+      const nextRoomEdits: typeof session.roomEdits = {};
+      for (const [id, room] of Object.entries(current.document.rooms)) {
+        nextRoomEdits[id] = { name: room.name, type: room.type };
+      }
+      session.roomEdits = nextRoomEdits;
       writePlanSession(handoffKey.value, session);
     }
   } catch (error) {
@@ -1235,7 +1380,17 @@ onBeforeUnmount(() => {
 }
 
 .room-label {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.room-label.placing {
   pointer-events: none;
+  cursor: crosshair;
+}
+
+.room-label:not(.placing):hover .room-name {
+  fill: var(--color-primary);
 }
 
 .room-name {
@@ -1391,7 +1546,7 @@ onBeforeUnmount(() => {
 
 .panel-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
 }
@@ -1658,6 +1813,39 @@ onBeforeUnmount(() => {
   margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid var(--color-border);
+}
+
+.rooms-panel {
+  overflow-y: auto;
+}
+
+.room-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.room-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-subtle);
+}
+
+.room-row-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.room-row-area {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 .selected-empty {

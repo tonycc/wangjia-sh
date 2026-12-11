@@ -4,7 +4,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.domains.plan_documents.schemas import Identifier, PlanFurniture
 
-_RESERVED_FURNITURE_IDS = frozenset({"__proto__", "constructor", "prototype"})
+_RESERVED_KEYS = frozenset({"__proto__", "constructor", "prototype"})
+
+
+class PlanRoomOverride(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=128)
+    type: Identifier
 
 
 class PlanLayoutSeed(BaseModel):
@@ -14,11 +21,14 @@ class PlanLayoutSeed(BaseModel):
     catalogVersion: Identifier
     generatorVersion: Identifier
     furniture: dict[Identifier, PlanFurniture] = Field(max_length=2000)
+    rooms: dict[Identifier, PlanRoomOverride] | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def furniture_ids(self) -> Self:
-        if _RESERVED_FURNITURE_IDS.intersection(self.furniture):
+        if _RESERVED_KEYS.intersection(self.furniture):
             raise ValueError("家具 ID 不能使用保留名称")
+        if self.rooms is not None and _RESERVED_KEYS.intersection(self.rooms):
+            raise ValueError("空间 ID 不能使用保留名称")
         return self
 
 

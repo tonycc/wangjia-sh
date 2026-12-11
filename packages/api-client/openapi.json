@@ -23778,6 +23778,25 @@
             "type": "object",
             "maxProperties": 2000,
             "title": "Furniture"
+          },
+          "rooms": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/PlanRoomOverride"
+                },
+                "propertyNames": {
+                  "maxLength": 128,
+                  "minLength": 1
+                },
+                "type": "object",
+                "maxProperties": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rooms"
           }
         },
         "additionalProperties": false,
@@ -24097,6 +24116,29 @@
           "room_id"
         ],
         "title": "PlanRoomCameraPreview"
+      },
+      "PlanRoomOverride": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "PlanRoomOverride"
       },
       "PlanSource": {
         "properties": {

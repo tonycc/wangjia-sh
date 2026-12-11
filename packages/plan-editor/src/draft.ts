@@ -48,6 +48,8 @@ export interface LayoutDraft {
   move(id: string, x: number, y: number): void;
   rotate(id: string, degrees: number): void;
   remove(id: string): void;
+  /** 修改指定房间的名称与用途（如卧室改为书房），同步更新底稿与当前画布。 */
+  renameRoom(id: string, name: string, type: string): void;
   /** 按家具目录尺码阶梯放大/缩小；无更多档位时保持不变。 */
   resize(id: string, step: 1 | -1): void;
   /** 设为指定宽深（毫米），用于目录尺码选择。 */
@@ -71,8 +73,15 @@ export function createLayoutDraft(input: {
   roomEdits?: Record<string, { name?: string; type?: string }>;
 }): LayoutDraft {
   const imported = importStructure(input.snapshot, input.planId, input.name);
-  if (input.roomEdits) {
-    for (const [id, edit] of Object.entries(input.roomEdits)) {
+  const initialRooms: Record<string, { name: string; type: string }> = {};
+  for (const [id, room] of Object.entries(imported.document.rooms)) {
+    initialRooms[id] = { name: room.name, type: room.type };
+  }
+  const applyRoomOverrides = (
+    overrides?: Record<string, { name?: string; type?: string }> | null,
+  ) => {
+    if (!overrides) return;
+    for (const [id, edit] of Object.entries(overrides)) {
       const room = imported.document.rooms[id];
       if (!room) continue;
       imported.document.rooms[id] = {
@@ -81,7 +90,9 @@ export function createLayoutDraft(input: {
         ...(edit.type !== undefined ? { type: edit.type } : {}),
       };
     }
-  }
+  };
+  applyRoomOverrides(input.saved?.rooms);
+  applyRoomOverrides(input.roomEdits);
   const base = withoutFurniture(imported.document);
   const composed = composeWithSeedDisposition(base, input.saved);
   return new Draft(
@@ -91,6 +102,7 @@ export function createLayoutDraft(input: {
     input.version,
     imported.issues.map((issue) => issue.message),
     input.structureSnapshotId,
+    initialRooms,
   );
 }
 
@@ -100,6 +112,7 @@ class Draft implements LayoutDraft {
   private preview: PlanDocument;
   private regionCache: { document: PlanDocument; rooms: ReturnType<typeof regions> } | null = null;
   private readonly base: ReturnType<typeof withoutFurniture>;
+  private readonly initialRooms: Record<string, { name: string; type: string }>;
   private versionValue: number | null;
   private disposition: SeedDisposition;
   private nextUserIdSeq = 1;
@@ -111,6 +124,7 @@ class Draft implements LayoutDraft {
     version: number | null,
     importIssues: readonly string[],
     structureSnapshotId: string,
+    initialRooms: Record<string, { name: string; type: string }>,
   ) {
     this.base = base;
     this.preview = preview;
@@ -118,6 +132,7 @@ class Draft implements LayoutDraft {
     this.versionValue = version;
     this.importIssues = importIssues;
     this.structureSnapshotId = structureSnapshotId;
+    this.initialRooms = initialRooms;
   }
 
   get document(): PlanDocument {
@@ -254,6 +269,19 @@ class Draft implements LayoutDraft {
     this.releaseIfEmpty(roomId);
   }
 
+  renameRoom(id: string, name: string, type: string): void {
+    const trimmedName = name.trim();
+    const trimmedType = type.trim();
+    if (!trimmedName || !trimmedType) return;
+    const previewRoom = this.preview.rooms[id];
+    const baseRoom = this.base.rooms[id];
+    if (!previewRoom || !baseRoom) return;
+    if (previewRoom.name === trimmedName && previewRoom.type === trimmedType) return;
+    this.base.rooms[id] = { ...baseRoom, name: trimmedName, type: trimmedType };
+    this.preview.rooms[id] = { ...previewRoom, name: trimmedName, type: trimmedType };
+    this.regionCache = null;
+  }
+
   sizeOptions(id: string): { width: number; depth: number; height: number }[] {
     const item = this.preview.furniture[id];
     if (!item) return [];
@@ -342,17 +370,25 @@ class Draft implements LayoutDraft {
     });
   }
 
-  /** 保存整套房型当前画布上的全部家具，供小程序原样消费。 */
+  /** 保存整套房型当前画布上的全部家具与已修改空间名，供小程序原样消费。 */
   seed(): PlanLayoutSeed {
     const furniture: PlanLayoutSeed["furniture"] = {};
     for (const [id, item] of Object.entries(this.preview.furniture)) {
       furniture[id] = clone(item);
+    }
+    const rooms: Record<string, { name: string; type: string }> = {};
+    for (const [id, room] of Object.entries(this.preview.rooms)) {
+      const initial = this.initialRooms[id];
+      if (!initial || room.name !== initial.name || room.type !== initial.type) {
+        rooms[id] = { name: room.name, type: room.type };
+      }
     }
     return {
       schemaVersion: 1,
       catalogVersion: this.base.catalogVersion,
       generatorVersion: this.base.generatorVersion,
       furniture,
+      ...(Object.keys(rooms).length > 0 ? { rooms } : {}),
     };
   }
 

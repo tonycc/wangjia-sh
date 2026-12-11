@@ -494,3 +494,57 @@ def test_ops_floorplan_facade_reuses_search_and_rejects_consumer_token(
     assert created.status_code == 200
     assert created.json()["floor_plan_snapshot"]["source_plan_id"] == "kjl-sz-sunshine-a2"
     assert created.json()["structure_snapshot"]["id"]
+
+
+def test_room_overrides_persist_in_seed_and_reject_reserved_keys(
+    sessions: sessionmaker[Session],
+) -> None:
+    with sessions() as session:
+        _add_plan(
+            session,
+            plan_id="plan-room-rename",
+            snapshot_id="snap-room-rename",
+            floor_id="floor-room-rename",
+            rooms=ROOMS,
+        )
+        session.commit()
+
+    _use_ops_writer()
+    client = _client()
+    seed_with_rooms = {
+        **_seed(),
+        "rooms": {"r1": {"name": "书房", "type": "study"}},
+    }
+    first = client.put(
+        "/api/v1/ops/plan-layouts/snap-room-rename",
+        json={"seed": seed_with_rooms},
+    )
+    assert first.status_code == 200
+    assert first.json() == {"version": 1}
+
+    # 幂等写入相同 rooms 内容不推进版本
+    same = client.put(
+        "/api/v1/ops/plan-layouts/snap-room-rename",
+        json={"expected_version": 1, "seed": seed_with_rooms},
+    )
+    assert same.status_code == 200
+    assert same.json() == {"version": 1}
+
+    # 运营端与 C 端均能读回已保存的空间改名
+    ops_read = client.get("/api/v1/ops/plan-layouts/snap-room-rename").json()
+    assert ops_read["seed"]["rooms"] == {"r1": {"name": "书房", "type": "study"}}
+    consumer_read = client.get(
+        "/api/v1/plan-layout-seeds/snap-room-rename",
+        headers=_consumer_headers(),
+    ).json()
+    assert consumer_read["rooms"] == {"r1": {"name": "书房", "type": "study"}}
+
+    # 拒绝保留键名
+    bad = client.put(
+        "/api/v1/ops/plan-layouts/snap-room-rename",
+        json={
+            "expected_version": 1,
+            "seed": {**_seed(), "rooms": {"__proto__": {"name": "书房", "type": "study"}}},
+        },
+    )
+    assert bad.status_code == 422

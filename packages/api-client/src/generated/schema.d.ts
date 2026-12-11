@@ -5929,6 +5929,10 @@ export interface components {
             furniture: {
                 [key: string]: components["schemas"]["PlanFurniture"];
             };
+            /** Rooms */
+            rooms?: {
+                [key: string]: components["schemas"]["PlanRoomOverride"];
+            } | null;
         };
         /** PlanMeasurement */
         PlanMeasurement: {
@@ -6028,6 +6032,13 @@ export interface components {
             candidates?: components["schemas"]["PlanRenderCamera"][];
             /** Error Code */
             error_code?: string | null;
+        };
+        /** PlanRoomOverride */
+        PlanRoomOverride: {
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
         };
         /** PlanSource */
         PlanSource: {
