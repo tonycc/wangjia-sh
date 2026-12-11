@@ -1,0 +1,120 @@
+name: Clone Production Tenant Render Config
+
+# 将源租户的业务配置（微信/酷家乐/额度/渲染/运营开关）、AI 模型与风格参考图（含对象文件）
+# 幂等克隆到目标租户（不含 3D 家具资产）。仅支持手动触发，且强制校验目标提交已合入 origin/main。
+on:
+  workflow_dispatch:
+    inputs:
+      source_tenant:
+        description: 源租户 code 或 id
+        required: true
+        default: system_default
+        type: string
+      target_tenant:
+        description: 目标租户 code 或 id（例如 gz-zhengyu）
+        required: true
+        type: string
+      mode:
+        description: 执行模式（先用 dry-run 核对清单，再选 apply 正式写入）
+        required: true
+        default: dry-run
+        type: choice
+        options:
+          - dry-run
+          - apply
+      overwrite_configs:
+        description: 目标租户已有同名 admin_configs 分组时是否覆盖（默认跳过）
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  guard-main:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify target commit is merged into origin/main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "目标提交 $GITHUB_SHA 尚未合入 origin/main，拒绝在生产环境执行" >&2
+            exit 1
+          fi
+
+  clone:
+    needs: [guard-main]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate tenant identifiers
+        env:
+          SOURCE_TENANT: ${{ inputs.source_tenant }}
+          TARGET_TENANT: ${{ inputs.target_tenant }}
+        run: |
+          for val in "$SOURCE_TENANT" "$TARGET_TENANT"; do
+            if [[ ! "$val" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+              echo "ERROR: invalid tenant identifier: $val" >&2
+              exit 1
+            fi
+          done
+      - name: Upload clone script to production host
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: wangjia-deploy
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
+          source: apps/api/scripts/clone_tenant_render_config.py
+          target: /opt/wangjia-sh/incoming
+          strip_components: 3
+      - name: Run clone script inside production API container
+        uses: appleboy/ssh-action@v1
+        env:
+          SOURCE_TENANT: ${{ inputs.source_tenant }}
+          TARGET_TENANT: ${{ inputs.target_tenant }}
+          CLONE_MODE: ${{ inputs.mode }}
+          OVERWRITE_CONFIGS: ${{ inputs.overwrite_configs }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: wangjia-deploy
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
+          command_timeout: 20m
+          envs: SOURCE_TENANT,TARGET_TENANT,CLONE_MODE,OVERWRITE_CONFIGS
+          script: |
+            set -eu
+            script_path="/opt/wangjia-sh/incoming/clone_tenant_render_config.py"
+            trap 'rm -f "$script_path"' EXIT
+
+            cd /opt/wangjia-sh
+            mode_flag="--dry-run"
+            if [ "$CLONE_MODE" = "apply" ]; then
+              mode_flag="--apply"
+            fi
+            overwrite_flag=""
+            if [ "$OVERWRITE_CONFIGS" = "true" ]; then
+              overwrite_flag="--overwrite-configs"
+            fi
+
+            docker compose --project-name wangjia-prod \
+              --file docker-compose.yml \
+              --env-file .env.production \
+              --env-file .release.env \
+              exec -T api \
+              uv run python - \
+                --source "$SOURCE_TENANT" \
+                --target "$TARGET_TENANT" \
+                "$mode_flag" \
+                ${overwrite_flag:+$overwrite_flag} \
+                < "$script_path"
