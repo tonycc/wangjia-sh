@@ -7,6 +7,11 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.53.0 本地候选合同（运营户型布局种子支持空间名称覆盖，未发布）
+
+- `PlanLayoutSeed`（`GET/PUT /api/v1/ops/plan-layouts/{structure_snapshot_id}` 与 `GET /api/v1/plan-layout-seeds/{structure_snapshot_id}`）新增可选字段 `rooms`（`Record<string, PlanRoomOverride> | null`，含 `name` 与 `type`），用于持久化运营端调整后的空间名称与用途（如将卧室改为书房）。
+- C 端 `GET /api/v1/plan-layout-seeds/{structure_snapshot_id}` 未改名时不输出 `rooms` 键，纯新增可选字段，旧数据与小程序旧版本不受影响。本版本尚未发布。
+
 ## 0.52.0 本地候选合同（菜单管理与一级菜单排序，未发布）
 
 - `NavigationResponse`（`GET/PUT /api/v1/identity/tenants/{tenant_id}/navigation`）新增可选字段 `group_order`（一级菜单排序列表），且 `entries` 按生效的一级菜单顺序返回；`UpdateNavigationRequest` 新增可选字段 `group_order`（不传保留既有顺序，传空数组 `[]` 恢复系统默认顺序）。
