@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.core import secret_crypto
 from app.core.config import Settings, get_settings
 from app.core.logging import log_event
-from app.core.tenancy import DEFAULT_TENANT_ID
+from app.core.tenancy import resolve_miniapp_tenant_context
 from app.db import models as db_models
 
 
@@ -86,20 +86,25 @@ def _load_overrides(db, tenant_id: str) -> dict:
     return overrides
 
 
-def get_effective_config(db, tenant_id: str = DEFAULT_TENANT_ID) -> Settings:
+def get_effective_config(db, tenant_id: str | None = None) -> Settings:
+    base = get_settings()
+    resolved_tenant_id = (
+        tenant_id
+        if tenant_id is not None
+        else resolve_miniapp_tenant_context(db, base).tenant_id
+    )
     now = time.monotonic()
     with _lock:
-        cached = _cache.get(tenant_id)
+        cached = _cache.get(resolved_tenant_id)
         if cached and now - cached[0] < _TTL_SECONDS:
             return cached[1]
-    base = get_settings()
     try:
-        overrides = _load_overrides(db, tenant_id)
+        overrides = _load_overrides(db, resolved_tenant_id)
     except Exception:
         return base  # DB 不可用 → 回退 env（不缓存，下次重试）
     effective = base.model_copy(update=overrides) if overrides else base
     with _lock:
-        _cache[tenant_id] = (now, effective)
+        _cache[resolved_tenant_id] = (now, effective)
     return effective
 
 

@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core import secret_crypto
 from app.core.config import Settings, get_settings
-from app.core.tenancy import DEFAULT_TENANT_ID, TenantContext, get_default_tenant_context
+from app.core.tenancy import DEFAULT_TENANT_ID, TenantContext, get_miniapp_tenant_context
 from app.db import models as db_models
 from app.db.base import Base
 from app.db.session import get_db_session
@@ -101,7 +101,7 @@ def build_render_job_route_context(
 
     app.dependency_overrides[get_db_session] = override_db_session
     app.dependency_overrides[get_settings] = lambda: test_settings
-    app.dependency_overrides[get_default_tenant_context] = lambda: tenant_context["value"]
+    app.dependency_overrides[get_miniapp_tenant_context] = lambda: tenant_context["value"]
     app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     return RenderJobRouteContext(
         client=TestClient(app),

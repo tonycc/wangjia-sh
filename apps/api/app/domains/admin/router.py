@@ -297,6 +297,7 @@ def update_admin_lead(
             status=body.status,
             follow_up_note=body.follow_up_note,
             operator_id=subject.identity_user_id,
+            tenant_id=subject.tenant_id,
             commit=False,
         )
     except LeadNotFoundError as exc:
