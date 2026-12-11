@@ -1,7 +1,7 @@
 import time
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_DEFAULTS = {
@@ -91,6 +91,8 @@ class Settings(BaseSettings):
     admin_local_display_name: str = "本地管理员"
     phone_hash_secret: str = "local-phone-hash-secret"
     config_encryption_key: str | None = None
+    # 小程序（C 端）默认对接的目标租户（可填 tenants.id 或 tenants.code；默认 system_default）。
+    miniapp_tenant_id: str = "system_default"
     wechat_app_id: str | None = None
     wechat_app_secret: str | None = None
     wechat_subscribe_message_enabled: bool = False
@@ -126,6 +128,16 @@ class Settings(BaseSettings):
         env_file=".env",
         dotenv_filtering="only_existing",
     )
+
+    @field_validator("miniapp_tenant_id", mode="before")
+    @classmethod
+    def _normalize_miniapp_tenant_id(cls, value: object) -> object:
+        if value is None:
+            return "system_default"
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or "system_default"
+        return value
 
     @model_validator(mode="after")
     def _reject_insecure_defaults_in_production(self) -> "Settings":

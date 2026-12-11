@@ -19,6 +19,7 @@ from app.core.storage import (
     normalize_storage_path,
 )
 from app.core.storage_signing import verify_storage_signature
+from app.core.tenancy import MiniappTenantResolutionError, resolve_miniapp_tenant_context
 from app.db.schema_guard import require_current_structure_schema
 from app.db.session import SessionLocal
 from app.domains.admin.router import router as admin_router
@@ -57,6 +58,7 @@ async def lifespan(app: FastAPI):
     try:
         require_current_structure_schema(db)
         seed_identity(db, environment=settings.environment)
+        resolve_miniapp_tenant_context(db, settings)
         seed_default_material_catalog(db)
         seed_default_style_templates(db)
         seed_workflow_defaults(db)
@@ -69,6 +71,14 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title="AI Interior Rendering API", version="0.1.0", lifespan=lifespan)
+
+    @app.exception_handler(MiniappTenantResolutionError)
+    async def miniapp_tenant_resolution_exception_handler(
+        _request: Request,
+        exc: MiniappTenantResolutionError,
+    ) -> JSONResponse:
+        log_event("miniapp.tenant.resolution_failed", reason=str(exc))
+        return JSONResponse(status_code=503, content={"detail": "服务暂不可用"})
 
     app.add_middleware(
         CORSMiddleware,

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.core.privacy import hash_phone, mask_phone
-from app.core.tenancy import DEFAULT_TENANT_ID
+from app.core.tenancy import resolve_miniapp_tenant_context
 from app.db import models as db_models
 from app.domains.leads.schemas import (
     ConsultLead,
@@ -90,6 +90,7 @@ class LeadService:
         status: LeadStatus | None,
         follow_up_note: str | None,
         operator_id: str,
+        tenant_id: str | None = None,
         commit: bool = True,
     ) -> ConsultLeadDetail:
         normalized_note = follow_up_note.strip() if follow_up_note is not None else None
@@ -101,10 +102,15 @@ class LeadService:
         lead = self._get_admin_lead_or_raise(lead_id)
         next_status = status or lead.status
         lead.status = next_status
+        resolved_tenant_id = (
+            tenant_id
+            if tenant_id is not None
+            else resolve_miniapp_tenant_context(self.db_session).tenant_id
+        )
         self.db_session.add(
             db_models.ConsultLeadFollowUp(
                 id=str(uuid4()),
-                tenant_id=DEFAULT_TENANT_ID,
+                tenant_id=resolved_tenant_id,
                 lead_id=lead.id,
                 operator_id=operator_id,
                 status=next_status,

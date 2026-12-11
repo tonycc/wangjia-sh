@@ -289,6 +289,7 @@ Content-Type: application/json
 
 ## 9. 当前实现边界
 
+- 平台多租户环境下，小程序默认对接环境变量 `AI_INTERIOR_MINIAPP_TENANT_ID` 指定的租户（支持填写 `tenants.id` 或 `tenants.code`，留空或未配置时默认回退 `system_default`）；对应租户须处于 `active` 状态并配齐微信凭据、默认 AI 模型与风格/模型资产。
 - 平台不保存用户方案；方案丢失只能由小程序本机恢复。
 - 每次出图冻结提交时的文档与机位，之后修改方案不影响已建任务。
 - 效果图通过签名 URL 访问，小程序不直连对象存储。

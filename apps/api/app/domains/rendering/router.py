@@ -8,7 +8,7 @@ from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
 from app.core.storage import Storage, build_design_model_storage, build_storage
-from app.core.tenancy import TenantContext, get_default_tenant_context
+from app.core.tenancy import TenantContext, get_miniapp_tenant_context
 from app.db.session import get_db_session
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.schemas import QuotaSummary
@@ -105,7 +105,7 @@ _PLAN_RENDER_STATUS = {
 def create_plan_render_job(
     request: CreatePlanRenderJobRequest,
     service: Annotated[RenderJobService, Depends(get_render_job_service)],
-    tenant_context: Annotated[TenantContext, Depends(get_default_tenant_context)],
+    tenant_context: Annotated[TenantContext, Depends(get_miniapp_tenant_context)],
     idempotency_key: Annotated[
         str | None,
         Header(alias="Idempotency-Key", max_length=128),
@@ -196,7 +196,7 @@ def preview_plan_furniture_models(
     request: PlanFurnitureModelRequest,
     db_session: Annotated[Session, Depends(get_db_session)],
     storage: Annotated[Storage, Depends(get_design_model_storage)],
-    tenant_context: Annotated[TenantContext, Depends(get_default_tenant_context)],
+    tenant_context: Annotated[TenantContext, Depends(get_miniapp_tenant_context)],
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> PlanFurnitureModelResponse:
     """结果页视角缩略图的家具模型（按所选风格，preview_lod2 短时签名 URL）；只读、不扣额。"""

@@ -16,9 +16,9 @@
           <div class="panel-heading">
             <div>
               <div class="panel-title">用量配额</div>
-              <div class="status-note">默认租户的每日免费渲染额度。</div>
+              <div class="status-note">当前租户的每日免费渲染额度。</div>
             </div>
-            <el-tag effect="plain" type="info">system_default</el-tag>
+            <el-tag effect="plain" type="info">{{ currentTenantTag }}</el-tag>
           </div>
           <el-form label-position="top" class="config-form">
             <el-form-item>
@@ -45,7 +45,7 @@
               <div class="panel-title">渲染与质检</div>
               <div class="status-note">任务调度和质量门禁配置。</div>
             </div>
-            <el-tag effect="plain" type="info">system_default</el-tag>
+            <el-tag effect="plain" type="info">{{ currentTenantTag }}</el-tag>
           </div>
           <el-form label-position="top" class="config-form">
             <el-form-item label="任务队列后端">
@@ -263,6 +263,9 @@ const SrcTag = (props: { fields?: string[]; name: string }) => {
 const activeNav = ref("quota");
 
 const identity = useIdentityStore();
+const currentTenantTag = computed(
+  () => identity.tenant?.code || identity.tenant?.name || "system_default",
+);
 // 语义类别页签首屏调用 design_asset:read 接口：无读取权限的角色隐藏该页签，避免稳定 403
 const canReadDesignAssets = computed(() => identity.hasPermission("design_asset:read"));
 
