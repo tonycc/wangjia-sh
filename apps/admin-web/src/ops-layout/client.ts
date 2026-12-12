@@ -118,6 +118,14 @@ export async function preparePlanSession(plan: FloorPlanSearchResult): Promise<P
   const imported = importStructure(created.structure_snapshot, plan.plan_id, plan.name);
   const document = imported.document;
   document.furniture = {};
+  const savedRooms = envelope.seed?.rooms ?? null;
+  if (savedRooms) {
+    for (const [id, override] of Object.entries(savedRooms)) {
+      const room = document.rooms[id];
+      if (!room) continue;
+      document.rooms[id] = { ...room, name: override.name, type: override.type };
+    }
+  }
   const roomEdits: PlanSessionPayload["roomEdits"] = {};
   for (const [id, room] of Object.entries(document.rooms)) {
     roomEdits[id] = { name: room.name, type: room.type };

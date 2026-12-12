@@ -177,23 +177,7 @@ import {
   type PlanSessionPayload,
 } from "./handoff";
 import { structureCanvas, type StructureRoomFill } from "./structureCanvas";
-
-/** 可选空间名称；选中后同步写入用途 type。 */
-const ROOM_NAME_OPTIONS: { label: string; type: string }[] = [
-  { label: "主卧", type: "bedroom" },
-  { label: "次卧", type: "bedroom" },
-  { label: "卧室", type: "bedroom" },
-  { label: "客餐厅", type: "living_dining" },
-  { label: "客厅", type: "living" },
-  { label: "餐厅", type: "dining" },
-  { label: "厨房", type: "kitchen" },
-  { label: "卫生间", type: "bathroom" },
-  { label: "书房", type: "study" },
-  { label: "阳台", type: "balcony" },
-  { label: "入户花园", type: "balcony" },
-  { label: "过道", type: "hallway" },
-  { label: "待确认", type: "unknown" },
-];
+import { buildRoomNameOptions, resolveRoomTypeForName } from "./roomOptions";
 
 const route = useRoute();
 const router = useRouter();
@@ -206,14 +190,10 @@ const selectedRoomId = ref<string | null>(null);
 const editingName = ref("");
 
 const roomNameOptions = computed(() => {
-  const current = editingName.value.trim();
-  if (current && !ROOM_NAME_OPTIONS.some((item) => item.label === current)) {
-    const type = selectedRoomId.value
-      ? session.value?.roomEdits[selectedRoomId.value]?.type ?? "unknown"
-      : "unknown";
-    return [{ label: current, type }, ...ROOM_NAME_OPTIONS];
-  }
-  return ROOM_NAME_OPTIONS;
+  const type = selectedRoomId.value
+    ? session.value?.roomEdits[selectedRoomId.value]?.type ?? "unknown"
+    : "unknown";
+  return buildRoomNameOptions(editingName.value, type);
 });
 
 const title = computed(() => {
@@ -277,9 +257,8 @@ function confirmRoomEdit() {
   if (!current || !roomId || !current.roomEdits[roomId]) return;
   const name = editingName.value.trim();
   if (!name) return;
-  const matched = roomNameOptions.value.find((item) => item.label === name);
   current.roomEdits[roomId].name = name;
-  if (matched) current.roomEdits[roomId].type = matched.type;
+  current.roomEdits[roomId].type = resolveRoomTypeForName(name, current.roomEdits[roomId].type);
   if (handoffKey.value) writePlanSession(handoffKey.value, current);
   editorVisible.value = false;
 }
