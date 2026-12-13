@@ -1,7 +1,11 @@
 import { furnitureSvgNodes, type FurnitureSvgNode } from "@tonycc/plan-editor";
 import type { components } from "../../../../packages/api-client/src/generated/schema";
 import type { PlanFurnitureCatalogItem, PlanFurnitureResizeMode } from "../api/planFurniture";
-import { structureCanvas, type StructureCanvasModel } from "./structureCanvas";
+import {
+  structureCanvas,
+  type StructureCanvasModel,
+  type StructureCanvasOptions,
+} from "./structureCanvas";
 
 type PlanDocument = components["schemas"]["PlanDocument"];
 
@@ -29,8 +33,9 @@ export function planCanvas(
   document: PlanDocument,
   customByPresetId?: ReadonlyMap<string, PlanFurnitureCatalogItem>,
   builtinByCategory?: ReadonlyMap<string, PlanFurnitureCatalogItem>,
+  options?: StructureCanvasOptions,
 ): PlanCanvasModel {
-  const structure = structureCanvas(document);
+  const structure = structureCanvas(document, options);
   const furniture = Object.entries(document.furniture).map(([id, item]) => {
     const matched =
       customByPresetId?.get(item.presetId) ??

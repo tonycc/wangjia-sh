@@ -533,3 +533,154 @@ def test_freeze_document_scene_persists_spec(db_session: Session) -> None:
     assert (sofa.world_x_mm, sofa.world_z_mm) == (2500, 3500)
     assert spec.presentation.camera.source == ValueSource.SYSTEM_DEFAULT
     assert scene.scene_spec_snapshot_id == row.id
+
+
+def _wall_document(
+    *,
+    include_split: bool,
+    split_thickness: float = 120.0,
+    wall_top: float = 2800.0,
+    include_door_on_split: bool = False,
+) -> PlanDocument:
+    """8000×4000 矩形户型，可选在 x=4000 处加一堵隔断墙拆成左右两间。"""
+    nodes = {
+        "n0": {"x": 0, "y": 0},
+        "n1": {"x": 4000, "y": 0},
+        "n2": {"x": 8000, "y": 0},
+        "n3": {"x": 8000, "y": 4000},
+        "n4": {"x": 4000, "y": 4000},
+        "n5": {"x": 0, "y": 4000},
+    }
+    def _w(a: str, b: str, thickness: float = 200, structure: str = "load_bearing") -> dict:
+        return {
+            "a": a, "b": b, "thickness": thickness,
+            "bottom": 0, "top": wall_top, "structure": structure,
+        }
+
+    walls = {
+        "w-s1": _w("n0", "n1"),
+        "w-s2": _w("n1", "n2"),
+        "w-e": _w("n2", "n3"),
+        "w-n2": _w("n3", "n4"),
+        "w-n1": _w("n4", "n5"),
+        "w-w": _w("n5", "n0"),
+    }
+    openings: dict[str, dict] = {}
+    rooms: dict[str, dict] = {
+        "r-left": {
+            "type": "living",
+            "name": "客厅",
+            "floorMaterialId": "floor-wood-1",
+            "anchor": {"x": 2000, "y": 2000},
+        },
+    }
+    if include_split:
+        walls["w-split"] = {
+            "a": "n1",
+            "b": "n4",
+            "thickness": split_thickness,
+            "bottom": 0,
+            "top": wall_top,
+            "structure": "partition",
+        }
+        rooms["r-right"] = {
+            "type": "study",
+            "name": "书房",
+            "floorMaterialId": "floor-wood-1",
+            "anchor": {"x": 6000, "y": 2000},
+        }
+        if include_door_on_split:
+            openings["o-door"] = {
+                "wallId": "w-split",
+                "offset": 2000,
+                "width": 900,
+                "sill": 0,
+                "head": 2100,
+                "kind": "swing_door",
+                "hinge": "start",
+                "swingSide": "left",
+            }
+    return PlanDocument.model_validate({
+        "schemaVersion": 1,
+        "catalogVersion": "1",
+        "generatorVersion": "1",
+        "name": "墙体编辑测试",
+        "source": {"kujialePlanId": "plan-1", "structureSnapshotId": SNAPSHOT_ID},
+        "nodes": nodes,
+        "walls": walls,
+        "openings": openings,
+        "structuralElements": {},
+        "rooms": rooms,
+        "furniture": {
+            "f-sofa": _furniture("sofa", 2000, 3200, 180, (2000, 900, 850)),
+            "f-desk": _furniture("desk", 6000, 2000, 0, (1400, 600, 750)),
+        },
+        "measurements": {},
+    })
+
+
+def test_resolve_document_room_uses_edited_walls_for_split_merge_and_properties(
+    db_session: Session,
+) -> None:
+    from app.domains.scenes.document_freezing import resolve_document_room
+
+    # 空的原始快照，验证完全走 PlanDocument 墙体而不是依赖快照几何
+    structure = db_models.StructureSnapshot(
+        id="struct-wall-edit",
+        floor_plan_snapshot_id="fps-wall-edit",
+        rooms=[],
+        walls=[],
+        openings=[],
+        element_mesh_summary=[],
+    )
+
+    # 1. 新增隔断墙拆出书房 + 修改厚度 160mm / 高度 3000mm + 附着门洞
+    split_doc = _wall_document(
+        include_split=True,
+        split_thickness=160.0,
+        wall_top=3000.0,
+        include_door_on_split=True,
+    )
+    left_ctx = resolve_document_room(structure, split_doc, "r-left")
+    right_ctx = resolve_document_room(structure, split_doc, "r-right")
+
+    assert left_ctx.room.id == "r-left"
+    assert right_ctx.room.id == "r-right"
+    assert left_ctx.room.ceiling is not None and left_ctx.room.ceiling.closed is True
+    assert left_ctx.room.ceiling.height_mm == pytest.approx(3000.0)
+    # 拆墙前（有隔断墙）：两间各自净面积约 (4000-180)*(4000-200) ≈ 14.5 m²
+    assert 13.5 < (left_ctx.room.area or 0) < 15.5
+    assert 13.5 < (right_ctx.room.area or 0) < 15.5
+    split_wall = next(w for w in left_ctx.spatial_model.walls if w.id == "w-split")
+    assert split_wall.thickness == pytest.approx(160.0)
+    assert split_wall.top_mm == pytest.approx(3000.0)
+    assert any(o.id == "o-door" and o.kind == "door" for o in left_ctx.spatial_model.openings)
+
+    # 自动机位必须落在拆分后的目标房间内，且通过完整的 SceneSpec V2 校验
+    cam_left = auto_camera_params(left_ctx)
+    left_poly = Polygon([(p.x, p.y) for p in left_ctx.room.polygon])
+    assert left_poly.covers(Polygon.from_bounds(
+        cam_left["eye"][0], cam_left["eye"][1], cam_left["eye"][0], cam_left["eye"][1]
+    ).centroid)
+
+    # 完整走一遍冻结与 SceneSpec V2 校验
+    spec = build_plan_scene_spec(_scene_input(left_ctx))
+    validate_scene_spec(spec)
+    frozen_split = next(w for w in spec.structure.walls if w.id == "w-split")
+    assert frozen_split.thickness_mm is not None
+    assert frozen_split.thickness_mm.value == pytest.approx(160.0)
+    assert frozen_split.top_mm is not None
+    assert frozen_split.top_mm.value == pytest.approx(3000.0)
+
+    # 2. 拆除隔断墙合并两间房
+    merged_doc = _wall_document(include_split=False, wall_top=2800.0)
+    merged_ctx = resolve_document_room(structure, merged_doc, "r-left")
+    assert merged_ctx.structure_hash != left_ctx.structure_hash
+    assert all(w.id != "w-split" for w in merged_ctx.spatial_model.walls)
+    assert merged_ctx.spatial_model.openings == []
+    # 合并后净面积约 (8000-200)*(4000-200) ≈ 29.6 m²
+    assert 28.0 < (merged_ctx.room.area or 0) < 31.0
+    # 合并后两件家具都在合并后的大房间内
+    assert {item.slot_id for item in merged_ctx.layout.items} == {"r-left:f-sofa", "r-left:f-desk"}
+    spec_merged = build_plan_scene_spec(_scene_input(merged_ctx))
+    validate_scene_spec(spec_merged)

@@ -6319,6 +6319,7 @@ export interface components {
             rooms?: {
                 [key: string]: components["schemas"]["PlanRoomOverride"];
             } | null;
+            structure?: components["schemas"]["PlanStructureOverride"] | null;
         };
         /** PlanMeasurement */
         PlanMeasurement: {
@@ -6449,6 +6450,28 @@ export interface components {
             bottom?: number | null;
             /** Top */
             top?: number | null;
+        };
+        /**
+         * PlanStructureOverride
+         * @description 墙体/结构编辑后的覆盖快照（与 PlanDocument 同源几何语义）。
+         */
+        PlanStructureOverride: {
+            /** Nodes */
+            nodes: {
+                [key: string]: components["schemas"]["PlanPoint"];
+            };
+            /** Walls */
+            walls: {
+                [key: string]: components["schemas"]["PlanWall"];
+            };
+            /** Openings */
+            openings: {
+                [key: string]: components["schemas"]["PlanOpening"];
+            };
+            /** Rooms */
+            rooms: {
+                [key: string]: components["schemas"]["PlanRoom"];
+            };
         };
         /** PlanWall */
         PlanWall: {

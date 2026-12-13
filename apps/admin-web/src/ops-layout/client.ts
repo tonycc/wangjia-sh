@@ -1,5 +1,5 @@
 import type { components } from "../../../../packages/api-client/src/generated/schema";
-import { createLayoutDraft, importStructure, type LayoutDraft } from "@tonycc/plan-editor";
+import { createLayoutDraft, importStructure, normalize, type LayoutDraft } from "@tonycc/plan-editor";
 import { apiRequest } from "../api/client";
 import type { PlanSessionPayload } from "./handoff";
 
@@ -116,8 +116,15 @@ export async function preparePlanSession(plan: FloorPlanSearchResult): Promise<P
     path: `/api/v1/ops/plan-layouts/${encodeURIComponent(created.structure_snapshot.id)}`,
   });
   const imported = importStructure(created.structure_snapshot, plan.plan_id, plan.name);
-  const document = imported.document;
+  let document = imported.document;
   document.furniture = {};
+  if (envelope.seed?.structure) {
+    document.nodes = JSON.parse(JSON.stringify(envelope.seed.structure.nodes));
+    document.walls = JSON.parse(JSON.stringify(envelope.seed.structure.walls));
+    document.openings = JSON.parse(JSON.stringify(envelope.seed.structure.openings));
+    document.rooms = JSON.parse(JSON.stringify(envelope.seed.structure.rooms));
+    document = normalize(document, [], true);
+  }
   const savedRooms = envelope.seed?.rooms ?? null;
   if (savedRooms) {
     for (const [id, override] of Object.entries(savedRooms)) {

@@ -364,3 +364,113 @@ def test_plan_furniture_models_returns_style_preview_models(ctx: Context) -> Non
                     {"items": [item]}):
         rejected = ctx.client.post("/api/v1/plan-furniture-models", json=invalid, headers=headers)
         assert rejected.status_code == 422
+
+
+def test_plan_render_job_freezes_edited_walls_into_scene_spec(ctx: Context) -> None:
+    from app.domains.scenes.service import SceneSpecSnapshotService
+
+    headers = _login(ctx.client)
+    snapshot = ctx.client.post(f"/api/v1/floorplans/{PLAN_ID}/snapshots", headers=headers)
+    assert snapshot.status_code in (200, 201), snapshot.text
+    snapshot_id = snapshot.json()["structure_snapshot"]["id"]
+
+    def _w(a: str, b: str, thickness: float = 200, structure: str = "load_bearing") -> dict:
+        return {
+            "a": a, "b": b, "thickness": thickness,
+            "bottom": 0, "top": 2800, "structure": structure,
+        }
+
+    # 提交编辑过墙体的 PlanDocument（含新增隔断墙 w-split 拆出书房 r-study）
+    document = {
+        "schemaVersion": 1,
+        "catalogVersion": "1",
+        "generatorVersion": "1",
+        "name": "改墙后方案",
+        "source": {"kujialePlanId": PLAN_ID, "structureSnapshotId": snapshot_id},
+        "nodes": {
+            "n0": {"x": 0, "y": 0},
+            "n1": {"x": 4000, "y": 0},
+            "n2": {"x": 8000, "y": 0},
+            "n3": {"x": 8000, "y": 4000},
+            "n4": {"x": 4000, "y": 4000},
+            "n5": {"x": 0, "y": 4000},
+        },
+        "walls": {
+            "w-s1": _w("n0", "n1"),
+            "w-s2": _w("n1", "n2"),
+            "w-e": _w("n2", "n3"),
+            "w-n2": _w("n3", "n4"),
+            "w-n1": _w("n4", "n5"),
+            "w-w": _w("n5", "n0"),
+            "w-split": _w("n1", "n4", thickness=120, structure="partition"),
+        },
+        "openings": {},
+        "structuralElements": {},
+        "rooms": {
+            "r-living": {
+                "type": "living",
+                "name": "客厅",
+                "floorMaterialId": "floor-wood-1",
+                "anchor": {"x": 2000, "y": 2000},
+            },
+            "r-study": {
+                "type": "study",
+                "name": "书房",
+                "floorMaterialId": "floor-wood-1",
+                "anchor": {"x": 6000, "y": 2000},
+            },
+        },
+        "furniture": {
+            "f-desk": {
+                "categoryId": "desk",
+                "presetId": "desk-1",
+                "x": 6000,
+                "y": 2000,
+                "rotation": 0,
+                "width": 1400,
+                "depth": 600,
+                "height": 750,
+                "locked": False,
+                "origin": "user",
+            },
+        },
+        "measurements": {},
+    }
+
+    preview = ctx.client.post(
+        "/api/v1/plan-render-cameras",
+        json={"plan_id": PLAN_ID, "document": document, "room_ids": ["r-study"]},
+        headers=headers,
+    )
+    assert preview.status_code == 200, preview.text
+    (study_cam,) = preview.json()["cameras"]
+    assert study_cam["error_code"] is None
+    assert 4000 < study_cam["camera"]["eye"]["x"] < 8000
+
+    job_resp = ctx.client.post(
+        "/api/v1/plan-render-jobs",
+        json={
+            "plan_id": PLAN_ID,
+            "document": document,
+            "room_id": "r-study",
+            "style_template_id": STYLE_ID,
+        },
+        headers=headers,
+    )
+    assert job_resp.status_code == 201, job_resp.text
+    (scene_payload,) = job_resp.json()["scenes"]
+    assert scene_payload["plan_room_id"] == "r-study"
+    assert scene_payload["structure_room_id"] == "r-study"
+
+    with ctx.session_factory() as db:
+        scene_row = db.get(db_models.RenderScene, scene_payload["id"])
+        assert scene_row is not None and scene_row.scene_spec_snapshot_id is not None
+        spec = SceneSpecSnapshotService(db).load_spec(
+            tenant_id="system_default",
+            snapshot_id=scene_row.scene_spec_snapshot_id,
+        )
+        wall_ids = {w.id for w in spec.structure.walls}
+        assert "w-split" in wall_ids
+        target_room = next(r for r in spec.structure.rooms if r.is_target)
+        assert target_room.id == "r-study"
+        assert all(p.x >= 4000 for p in target_room.polygon)

@@ -27,10 +27,24 @@ export interface StructureRoomFill {
   areaText: string;
 }
 
-export interface StructureWallFill {
+export interface StructurePillarFill {
   id: string;
   path: string;
   fill: string;
+}
+
+export interface StructureWallFill extends StructurePillarFill {
+  structure: "load_bearing" | "partition" | "unknown" | "virtual";
+  thickness: number;
+  lengthMm: number;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+}
+
+export interface StructureCanvasOptions {
+  includeVirtualWalls?: boolean;
 }
 
 export interface StructureOpeningMark {
@@ -58,7 +72,7 @@ export interface StructureCanvasModel {
   rooms: StructureRoomFill[];
   walls: StructureWallFill[];
   openings: StructureOpeningMark[];
-  pillars: StructureWallFill[];
+  pillars: StructurePillarFill[];
   dimensions: StructureDimension[];
 }
 
@@ -153,7 +167,10 @@ function edgeDimensions(region: Region): StructureDimension[] {
   return out;
 }
 
-export function structureCanvas(document: Document): StructureCanvasModel {
+export function structureCanvas(
+  document: Document,
+  options?: StructureCanvasOptions,
+): StructureCanvasModel {
   const rs = regions(document);
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -190,11 +207,31 @@ export function structureCanvas(document: Document): StructureCanvasModel {
   }
 
   const walls: StructureWallFill[] = [];
+  const includeVirtualWalls = options?.includeVirtualWalls ?? false;
   for (const [id, wall] of Object.entries(document.walls)) {
-    if (wall.structure === "virtual") continue;
+    const isVirtual = wall.structure === "virtual";
+    if (isVirtual && !includeVirtualWalls) continue;
     const a = document.nodes[wall.a];
     const b = document.nodes[wall.b];
     if (!a || !b) continue;
+    const lengthMm = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+    if (isVirtual) {
+      include(a.x, a.y);
+      include(b.x, b.y);
+      walls.push({
+        id,
+        path: `M${a.x} ${a.y}L${b.x} ${b.y}`,
+        fill: "none",
+        structure: "virtual",
+        thickness: 0,
+        lengthMm,
+        ax: a.x,
+        ay: a.y,
+        bx: b.x,
+        by: b.y,
+      });
+      continue;
+    }
     const poly = wallPolygon(a, b, wall.thickness || 200);
     includeBounds(include, poly);
     const thick = (wall.thickness || 200) >= 180 || wall.structure === "load_bearing";
@@ -202,6 +239,13 @@ export function structureCanvas(document: Document): StructureCanvasModel {
       id,
       path: multiPath(poly),
       fill: thick ? "#2f3330" : "#9ea39c",
+      structure: wall.structure,
+      thickness: wall.thickness,
+      lengthMm,
+      ax: a.x,
+      ay: a.y,
+      bx: b.x,
+      by: b.y,
     });
   }
 
@@ -262,7 +306,7 @@ export function structureCanvas(document: Document): StructureCanvasModel {
     });
   }
 
-  const pillars: StructureWallFill[] = [];
+  const pillars: StructurePillarFill[] = [];
   for (const [id, element] of Object.entries(document.structuralElements)) {
     if (element.kind !== "pillar") continue;
     const ring = element.polygon.map((p) => [p.x, p.y] as [number, number]);

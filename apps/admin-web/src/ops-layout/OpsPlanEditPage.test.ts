@@ -1,4 +1,4 @@
-import ElementPlus from "element-plus";
+import ElementPlus, { ElMessageBox } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../../../../packages/api-client/src/generated/schema";
@@ -548,6 +548,118 @@ describe("OpsPlanEditPage", () => {
     // 内置项设为自由拉伸时同样显示边手柄
     expect(wrapper.find('[data-testid="edge-scale-handle-e"]').exists()).toBe(true);
 
+    wrapper.unmount();
+  });
+
+  it("supports wall editing mode: draw wall, edit type/thickness, remove with confirm, undo, and save seed.structure", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValue({ items: [], url_expires_in_seconds: 900 });
+    const confirmSpy = vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+
+    // 构造家具位置避开 x=3000 的会话，避免画墙压住自动家具触发“房间外家具”保存拦截
+    const snapshot = twoBedroomSnapshot();
+    const plan = {
+      plan_id: "plan-1",
+      city: "上海",
+      community_name: "阳光花园",
+      name: "两室一厅",
+      area_square_meters: 89,
+      room_summary: "2室1厅",
+      source: "kujiale",
+    };
+    const imported = importStructure(snapshot, plan.plan_id, plan.name);
+    imported.document.furniture = {};
+    currentRouteQuery = {
+      handoff: putPlanSession({
+        plan,
+        structureSnapshotId: snapshot.id,
+        snapshot,
+        seed: {
+          schemaVersion: 1,
+          catalogVersion: "1",
+          generatorVersion: "1",
+          furniture: {
+            "f-left": {
+              categoryId: "desk",
+              presetId: "desk-1",
+              x: 1500,
+              y: 3000,
+              rotation: 0,
+              width: 1000,
+              depth: 600,
+              height: 750,
+              locked: false,
+              origin: "user",
+            },
+            "f-right": {
+              categoryId: "desk",
+              presetId: "desk-1",
+              x: 9000,
+              y: 3000,
+              rotation: 0,
+              width: 1000,
+              depth: 600,
+              height: 750,
+              locked: false,
+              origin: "user",
+            },
+          },
+        },
+        version: 1,
+        document: imported.document,
+        importIssues: [],
+        roomEdits: {},
+      }),
+    };
+
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    expect(wrapper.findAll(".room-floor")).toHaveLength(2);
+
+    // 切换到编辑墙体模式
+    await wrapper.find('[data-mode="wall"]').trigger("click");
+    expect(wrapper.find('[data-testid="wall-editor-panel"]').exists()).toBe(true);
+
+    // 进入绘制墙体并两次点击在 x=3000 处画一道新隔断墙，拆出第 3 个房间
+    await wrapper.find('[data-testid="toggle-draw-wall"]').trigger("click");
+    expect(wrapper.find('[data-testid="draw-wall-banner"]').exists()).toBe(true);
+    const svgEl = wrapper.find(".plan-canvas").element;
+    dispatchPointer(svgEl, "pointerdown", 3000, 0, 0);
+    dispatchPointer(svgEl, "pointermove", 3000, 6000);
+    dispatchPointer(svgEl, "pointerdown", 3000, 6000, 0);
+    await flushPromises();
+
+    expect(wrapper.findAll(".room-floor")).toHaveLength(3);
+    expect(wrapper.find('[data-testid="selected-wall-panel"]').exists()).toBe(true);
+
+    // 退出绘制态，修改已选墙体厚度为 240mm 与类型为承重墙
+    await wrapper.find('[data-testid="toggle-draw-wall"]').trigger("click");
+    await wrapper.find('[data-wall-thickness="240"]').trigger("click");
+    await wrapper.find('[data-wall-type="load_bearing"]').trigger("click");
+    await flushPromises();
+
+    // 删除承重墙必须触发 ElMessageBox.confirm 二次确认
+    await wrapper.find('[data-testid="delete-wall-btn"]').trigger("click");
+    await flushPromises();
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll(".room-floor")).toHaveLength(2);
+
+    // 点击撤销恢复被删的新墙（回到 3 个房间）
+    await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll(".room-floor")).toHaveLength(3);
+
+    // 保存布局时提交的 draft.seed().structure 应携带修改后的墙体与 3 个房间
+    await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
+    await flushPromises();
+    expect(saveLayout).toHaveBeenCalledTimes(1);
+    const savedDraft = saveLayout.mock.calls[0][0];
+    const seed = savedDraft.seed();
+    expect(seed.structure).toBeDefined();
+    expect(Object.keys(seed.structure.rooms)).toHaveLength(3);
+
+    confirmSpy.mockRestore();
     wrapper.unmount();
   });
 });

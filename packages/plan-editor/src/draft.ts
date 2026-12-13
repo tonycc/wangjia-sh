@@ -6,6 +6,17 @@ import { catalog } from "./internal/layout";
 import { clone, type Furniture, type Point } from "./internal/model";
 import { presets } from "./internal/presets";
 import { regions } from "./internal/projection";
+import { normalize } from "./internal/topology";
+import {
+  addWallToDocument,
+  removeWallFromDocument,
+  snapWallPoint as computeWallSnap,
+  updateWallInDocument,
+  wallAt as findWallAt,
+  type WallAddOptions,
+  type WallSnapResult,
+  type WallUpdatePatch,
+} from "./internal/wall-edit";
 
 const RESERVED_FURNITURE_IDS = new Set(["__proto__", "constructor", "prototype"]);
 const DUPLICATE_OFFSETS: readonly (readonly [number, number])[] = [
@@ -28,8 +39,20 @@ export interface LayoutDraft {
   readonly version: number | null;
   readonly seedDisposition: SeedDisposition;
   readonly structureSnapshotId: string;
+  readonly structureModified: boolean;
   furnitureAt(point: Point): string | null;
   roomAt(point: Point): string | null;
+  wallAt(point: Point, tolerance?: number): string | null;
+  snapWallPoint(point: Point, anchor?: Point): WallSnapResult;
+  wallOpenings(wallId: string): string[];
+  /** 绘制一段新墙并更新拓扑与房间锚点，返回新建墙 ID；长度不足或参数无效返回 null。 */
+  addWall(a: Point, b: Point, options?: WallAddOptions): string | null;
+  /** 修改墙体厚度、类型或标高，返回更新后的墙 ID（若发生共线合并可能变更）或 null。 */
+  updateWall(id: string, patch: WallUpdatePatch): string | null;
+  /** 拆除指定墙体并级联清理附着门窗洞口。 */
+  removeWall(id: string): boolean;
+  canUndo(): boolean;
+  undo(): boolean;
   categories(): { id: string; label: string }[];
   /** 在指定房间内坐标添加一件家具，返回新建家具 ID；落点不在房间内或品类无效时返回 null。 */
   add(
@@ -73,6 +96,16 @@ export function createLayoutDraft(input: {
   roomEdits?: Record<string, { name?: string; type?: string }>;
 }): LayoutDraft {
   const imported = importStructure(input.snapshot, input.planId, input.name);
+  let structureModified = false;
+  if (input.saved?.structure) {
+    imported.document.nodes = clone(input.saved.structure.nodes);
+    imported.document.walls = clone(input.saved.structure.walls);
+    imported.document.openings = clone(input.saved.structure.openings);
+    imported.document.rooms = clone(input.saved.structure.rooms);
+    const normalized = normalize(imported.document, [], true);
+    imported.document = normalized;
+    structureModified = true;
+  }
   const initialRooms: Record<string, { name: string; type: string }> = {};
   for (const [id, room] of Object.entries(imported.document.rooms)) {
     initialRooms[id] = { name: room.name, type: room.type };
@@ -103,18 +136,27 @@ export function createLayoutDraft(input: {
     imported.issues.map((issue) => issue.message),
     input.structureSnapshotId,
     initialRooms,
+    structureModified,
   );
 }
+
+const MAX_HISTORY_STEPS = 30;
 
 class Draft implements LayoutDraft {
   readonly importIssues: readonly string[];
   readonly structureSnapshotId: string;
   private preview: PlanDocument;
   private regionCache: { document: PlanDocument; rooms: ReturnType<typeof regions> } | null = null;
-  private readonly base: ReturnType<typeof withoutFurniture>;
+  private base: ReturnType<typeof withoutFurniture>;
   private readonly initialRooms: Record<string, { name: string; type: string }>;
   private versionValue: number | null;
   private disposition: SeedDisposition;
+  private structureDirty: boolean;
+  private readonly history: {
+    base: ReturnType<typeof withoutFurniture>;
+    preview: PlanDocument;
+    structureDirty: boolean;
+  }[] = [];
   private nextUserIdSeq = 1;
 
   constructor(
@@ -125,6 +167,7 @@ class Draft implements LayoutDraft {
     importIssues: readonly string[],
     structureSnapshotId: string,
     initialRooms: Record<string, { name: string; type: string }>,
+    structureModified = false,
   ) {
     this.base = base;
     this.preview = preview;
@@ -133,6 +176,7 @@ class Draft implements LayoutDraft {
     this.importIssues = importIssues;
     this.structureSnapshotId = structureSnapshotId;
     this.initialRooms = initialRooms;
+    this.structureDirty = structureModified;
   }
 
   get document(): PlanDocument {
@@ -147,6 +191,10 @@ class Draft implements LayoutDraft {
     return this.disposition;
   }
 
+  get structureModified(): boolean {
+    return this.structureDirty;
+  }
+
   furnitureAt(point: Point): string | null {
     let best: { id: string; area: number } | null = null;
     for (const [id, item] of Object.entries(this.preview.furniture)) {
@@ -159,6 +207,58 @@ class Draft implements LayoutDraft {
 
   roomAt(point: Point): string | null {
     return this.rooms().find((room) => contains(room.polygon, point))?.id ?? null;
+  }
+
+  wallAt(point: Point, tolerance?: number): string | null {
+    return findWallAt(this.preview, point, tolerance);
+  }
+
+  snapWallPoint(point: Point, anchor?: Point): WallSnapResult {
+    return computeWallSnap(this.preview, point, anchor);
+  }
+
+  wallOpenings(wallId: string): string[] {
+    return Object.entries(this.preview.openings)
+      .filter(([, opening]) => opening.wallId === wallId)
+      .map(([id]) => id);
+  }
+
+  addWall(a: Point, b: Point, options?: WallAddOptions): string | null {
+    const result = addWallToDocument(this.preview, a, b, options);
+    if (!result) return null;
+    this.pushHistory();
+    this.applyStructure(result.document);
+    return result.wallId;
+  }
+
+  updateWall(id: string, patch: WallUpdatePatch): string | null {
+    const result = updateWallInDocument(this.preview, id, patch);
+    if (!result) return null;
+    this.pushHistory();
+    this.applyStructure(result.document);
+    return result.wallId;
+  }
+
+  removeWall(id: string): boolean {
+    const result = removeWallFromDocument(this.preview, id);
+    if (!result) return false;
+    this.pushHistory();
+    this.applyStructure(result.document);
+    return true;
+  }
+
+  canUndo(): boolean {
+    return this.history.length > 0;
+  }
+
+  undo(): boolean {
+    const snapshot = this.history.pop();
+    if (!snapshot) return false;
+    this.base = snapshot.base;
+    this.preview = snapshot.preview;
+    this.structureDirty = snapshot.structureDirty;
+    this.regionCache = null;
+    return true;
   }
 
   categories(): { id: string; label: string }[] {
@@ -398,6 +498,16 @@ class Draft implements LayoutDraft {
       generatorVersion: this.base.generatorVersion,
       furniture,
       ...(Object.keys(rooms).length > 0 ? { rooms } : {}),
+      ...(this.structureDirty
+        ? {
+            structure: {
+              nodes: clone(this.preview.nodes),
+              walls: clone(this.preview.walls),
+              openings: clone(this.preview.openings),
+              rooms: clone(this.preview.rooms),
+            },
+          }
+        : {}),
     };
   }
 
@@ -443,6 +553,28 @@ class Draft implements LayoutDraft {
         return candidate;
       }
     }
+  }
+
+  private pushHistory(): void {
+    this.history.push({
+      base: clone(this.base),
+      preview: clone(this.preview),
+      structureDirty: this.structureDirty,
+    });
+    if (this.history.length > MAX_HISTORY_STEPS) {
+      this.history.shift();
+    }
+  }
+
+  private applyStructure(nextDocument: PlanDocument): void {
+    const preservedFurniture = clone(this.preview.furniture);
+    const nextBase = withoutFurniture(nextDocument);
+    const nextPreview = clone(nextDocument);
+    nextPreview.furniture = preservedFurniture;
+    this.base = nextBase;
+    this.preview = nextPreview;
+    this.structureDirty = true;
+    this.regionCache = null;
   }
 
   private rooms(): ReturnType<typeof regions> {
