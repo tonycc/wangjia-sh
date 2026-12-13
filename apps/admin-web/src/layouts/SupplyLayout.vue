@@ -233,6 +233,7 @@ const username = computed(
 const companyName = computed(() => identity.me?.organization_name || "");
 
 const userInitial = computed(() => username.value.charAt(0).toUpperCase());
+const isFullBleed = computed(() => Boolean(route.meta?.fullBleed));
 const headerBack = computed(() => {
   const config = route.meta.backTo as HeaderBackConfig | undefined;
   if (!config || (config.show && !config.show(route))) return undefined;
@@ -362,7 +363,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
           </div>
         </div>
       </el-header>
-      <el-main class="supply-main">
+      <el-main class="supply-main" :class="{ 'full-bleed': isFullBleed }">
         <router-view />
       </el-main>
     </el-container>
@@ -646,5 +647,13 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
 .supply-main {
   background: var(--color-bg-page);
   padding: 10px 14px 18px;
+}
+
+.supply-main.full-bleed {
+  padding: 0;
+  height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 </style>

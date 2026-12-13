@@ -740,4 +740,27 @@ describe("OpsPlanEditPage", () => {
     confirmSpy.mockRestore();
     wrapper.unmount();
   });
+
+  it("renders full-area canvas layout and toggles side panel collapse", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValue({ items: [], url_expires_in_seconds: 900 });
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(wrapper.find(".plan-edit-page").exists()).toBe(true);
+    expect(wrapper.find(".plan-stage .canvas-shell .plan-canvas").exists()).toBe(true);
+    expect(wrapper.find(".plan-actions").exists()).toBe(true);
+
+    const toggleBtn = wrapper.find('[data-testid="toggle-panel-btn"]');
+    expect(toggleBtn.text()).toContain("收起面板");
+
+    await toggleBtn.trigger("click");
+    expect(wrapper.find(".plan-actions").exists()).toBe(false);
+    expect(toggleBtn.text()).toContain("展开面板");
+
+    await toggleBtn.trigger("click");
+    expect(wrapper.find(".plan-actions").exists()).toBe(true);
+    expect(toggleBtn.text()).toContain("收起面板");
+
+    wrapper.unmount();
+  });
 });
