@@ -78,7 +78,8 @@
               class="plan-canvas"
               :class="{
                 placing: Boolean(placingEntry) || (editMode === 'wall' && drawingWall),
-                panning: spacePressed || viewport.isPanning.value,
+                panning: panMode || spacePressed || viewport.isPanning.value,
+                grabbing: viewport.isPanning.value,
               }"
               :viewBox="viewport.viewBox.value"
               @wheel.prevent="onCanvasWheel"
@@ -568,6 +569,16 @@
             <div class="zoom-controls" data-testid="canvas-zoom-controls">
               <button
                 type="button"
+                class="zoom-btn zoom-pan-btn"
+                :class="{ active: panMode }"
+                data-testid="pan-mode-btn"
+                title="拖动画布 (或空白处左键直接拖动)"
+                @click="togglePanMode"
+              >
+                拖动
+              </button>
+              <button
+                type="button"
                 class="zoom-btn"
                 data-testid="zoom-out-btn"
                 :disabled="!viewport.canZoomOut.value"
@@ -1055,6 +1066,7 @@ const newWallStructure = ref<WallStructure>("partition");
 const newWallThickness = ref<number>(120);
 const activeTab = ref<PanelTab>("add");
 const panelCollapsed = ref(false);
+const panMode = ref(false);
 const canvasSvg = ref<SVGSVGElement | null>(null);
 const canvasGroup = ref<SVGGElement | null>(null);
 const handoffKey = ref("");
@@ -1231,9 +1243,18 @@ function togglePanel() {
   panelCollapsed.value = !panelCollapsed.value;
 }
 
+function togglePanMode() {
+  panMode.value = !panMode.value;
+  if (panMode.value) {
+    cancelPlacing();
+    cancelDrawingWall();
+  }
+}
+
 function setEditMode(mode: EditMode) {
   if (editMode.value === mode) return;
   editMode.value = mode;
+  panMode.value = false;
   errorMessage.value = "";
   highlightedRoomId.value = null;
   if (mode === "wall") {
@@ -1250,6 +1271,7 @@ function toggleDrawWall() {
     cancelDrawingWall();
     return;
   }
+  panMode.value = false;
   errorMessage.value = "";
   selectedWallId.value = null;
   highlightedRoomId.value = null;
@@ -1487,6 +1509,7 @@ function labelOf(categoryId: string): string {
 function togglePlacing(categoryId: string) {
   errorMessage.value = "";
   highlightedRoomId.value = null;
+  panMode.value = false;
   if (placingCategoryId.value === categoryId) {
     cancelPlacing();
     return;
@@ -1513,6 +1536,7 @@ function onWindowKeyDown(event: KeyboardEvent) {
   if (event.key === "Escape") {
     if (placingCategoryId.value) cancelPlacing();
     if (drawingWall.value) cancelDrawingWall();
+    if (panMode.value) panMode.value = false;
     return;
   }
   if (isTyping) return;
@@ -1688,7 +1712,7 @@ function rotateHandle(item: { width: number; depth: number }) {
 
 function onWallPointerDown(event: PointerEvent, wallId: string) {
   if (editMode.value !== "wall" || drawingWall.value) return;
-  if (event.button === 1 || (event.button === 0 && spacePressed.value)) return;
+  if (event.button === 1 || (event.button === 0 && (spacePressed.value || panMode.value))) return;
   if (event.button !== 0) return;
   event.stopPropagation();
   event.preventDefault();
@@ -1726,7 +1750,7 @@ function onWallPointerDown(event: PointerEvent, wallId: string) {
 
 function onWallEndpointPointerDown(event: PointerEvent, wallId: string, endpoint: "a" | "b") {
   if (editMode.value !== "wall" || drawingWall.value) return;
-  if (event.button !== 0 || spacePressed.value) return;
+  if (event.button !== 0 || spacePressed.value || panMode.value) return;
   event.stopPropagation();
   event.preventDefault();
   const current = draft.value;
@@ -1750,7 +1774,7 @@ function onWallEndpointPointerDown(event: PointerEvent, wallId: string, endpoint
 }
 
 function onCanvasPointerDown(event: PointerEvent) {
-  if (event.button === 1 || (event.button === 0 && spacePressed.value)) {
+  if (event.button === 1 || (event.button === 0 && (spacePressed.value || panMode.value))) {
     event.preventDefault();
     viewport.startPan(event, canvasSvg.value);
     (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
@@ -1807,6 +1831,7 @@ function onCanvasPointerDown(event: PointerEvent) {
 
 function onBackdropPointerDown(event: PointerEvent) {
   if (placingEntry.value || drawingWall.value || drag) return;
+  if (event.button !== 0 || spacePressed.value || panMode.value) return;
   if (editMode.value === "wall") {
     const point = worldPoint(event);
     const hitWall = point && draft.value ? draft.value.wallAt(point) : null;
@@ -1817,16 +1842,18 @@ function onBackdropPointerDown(event: PointerEvent) {
     }
     selectedWallId.value = null;
     highlightedRoomId.value = point && draft.value ? draft.value.roomAt(point) : null;
+    viewport.beginPan(event, canvasSvg.value, { thresholdPx: 4 });
     return;
   }
   selectedId.value = null;
   activeTab.value = "add";
   const point = worldPoint(event);
   highlightedRoomId.value = point && draft.value ? draft.value.roomAt(point) : null;
+  viewport.beginPan(event, canvasSvg.value, { thresholdPx: 4 });
 }
 
 function onBackdropDoubleClick(event: MouseEvent) {
-  if (placingEntry.value || drawingWall.value || drag || !draft.value) return;
+  if (placingEntry.value || drawingWall.value || drag || panMode.value || !draft.value) return;
   const point = worldPoint(event);
   if (!point) return;
   const roomId = draft.value.roomAt(point);
@@ -1834,7 +1861,7 @@ function onBackdropDoubleClick(event: MouseEvent) {
 }
 
 function onFurniturePointerDown(event: PointerEvent, id: string) {
-  if (editMode.value !== "furniture" || placingEntry.value) return;
+  if (editMode.value !== "furniture" || placingEntry.value || spacePressed.value || panMode.value) return;
   event.stopPropagation();
   event.preventDefault();
   startMove(event, id);
@@ -1917,7 +1944,7 @@ function onRotationInput(value: number | undefined) {
 }
 
 function onCanvasPointerMove(event: PointerEvent) {
-  if (viewport.isPanning.value) {
+  if (viewport.hasPanSession()) {
     viewport.movePan(event);
     return;
   }
@@ -2050,7 +2077,7 @@ async function commitWallDrag(activeDrag: WallMoveDrag | WallEndpointDrag) {
 }
 
 function endDrag() {
-  if (viewport.isPanning.value) {
+  if (viewport.hasPanSession()) {
     viewport.endPan();
   }
   const finished = drag;
@@ -2296,6 +2323,19 @@ onBeforeUnmount(() => {
 
 .plan-canvas.panning {
   cursor: grab;
+}
+
+.plan-canvas.grabbing {
+  cursor: grabbing;
+}
+
+.zoom-pan-btn {
+  border-right: 1px solid var(--color-border);
+}
+
+.zoom-pan-btn.active {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
 }
 
 .zoom-controls {

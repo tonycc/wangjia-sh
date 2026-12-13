@@ -16,7 +16,10 @@
         <svg
           ref="canvasSvg"
           class="plan-canvas"
-          :class="{ panning: spacePressed || viewport.isPanning.value }"
+          :class="{
+            panning: spacePressed || viewport.isPanning.value,
+            grabbing: viewport.isPanning.value,
+          }"
           :viewBox="viewport.viewBox.value"
           @wheel.prevent="onCanvasWheel"
           @pointerdown="onCanvasPointerDown"
@@ -234,6 +237,7 @@ const selectedRoomId = ref<string | null>(null);
 const editingName = ref("");
 const canvasSvg = ref<SVGSVGElement | null>(null);
 const spacePressed = ref(false);
+let suppressNextRoomClick = false;
 
 const roomNameOptions = computed(() => {
   const type = selectedRoomId.value
@@ -273,18 +277,27 @@ function onCanvasPointerDown(event: PointerEvent) {
     event.preventDefault();
     viewport.startPan(event, canvasSvg.value);
     (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+    return;
+  }
+  if (event.button === 0) {
+    viewport.beginPan(event, canvasSvg.value, { thresholdPx: 4 });
   }
 }
 
 function onCanvasPointerMove(event: PointerEvent) {
-  if (viewport.isPanning.value) {
+  if (viewport.hasPanSession()) {
     viewport.movePan(event);
   }
 }
 
 function endPan() {
-  if (viewport.isPanning.value) {
-    viewport.endPan();
+  if (viewport.hasPanSession()) {
+    if (viewport.endPan()) {
+      suppressNextRoomClick = true;
+      queueMicrotask(() => {
+        suppressNextRoomClick = false;
+      });
+    }
   }
 }
 
@@ -344,6 +357,10 @@ function roomFill(room: StructureRoomFill): string {
 }
 
 function openRoomEditor(roomId: string) {
+  if (suppressNextRoomClick) {
+    suppressNextRoomClick = false;
+    return;
+  }
   const current = session.value;
   if (!current?.roomEdits[roomId]) return;
   selectedRoomId.value = roomId;
@@ -496,6 +513,10 @@ onBeforeUnmount(() => {
 
 .plan-canvas.panning {
   cursor: grab;
+}
+
+.plan-canvas.grabbing {
+  cursor: grabbing;
 }
 
 .zoom-controls {

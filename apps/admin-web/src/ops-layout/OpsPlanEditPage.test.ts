@@ -763,4 +763,50 @@ describe("OpsPlanEditPage", () => {
 
     wrapper.unmount();
   });
+
+  it("pans floorplan via left-click drag on backdrop and via toggleable pan mode", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValue({ items: [], url_expires_in_seconds: 900 });
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    const svg = wrapper.find(".plan-canvas");
+    const svgEl = svg.element;
+    const backdropEl = wrapper.find(".canvas-backdrop").element;
+    const initialViewBox = svg.attributes("viewBox")!;
+
+    // 单击空白处（未超过阈值）不平移
+    dispatchPointer(backdropEl, "pointerdown", 100, 100, 0);
+    dispatchPointer(svgEl, "pointermove", 102, 100);
+    dispatchPointer(svgEl, "pointerup", 102, 100, 0);
+    await flushPromises();
+    expect(svg.attributes("viewBox")).toBe(initialViewBox);
+
+    // 空白处左键拖动超过阈值 -> 平移整个户型图
+    dispatchPointer(backdropEl, "pointerdown", 100, 100, 0);
+    dispatchPointer(svgEl, "pointermove", 220, 180);
+    dispatchPointer(svgEl, "pointerup", 220, 180, 0);
+    await flushPromises();
+    expect(svg.attributes("viewBox")).not.toBe(initialViewBox);
+
+    // 重置恢复原始 viewBox
+    await wrapper.find('[data-testid="zoom-reset-btn"]').trigger("click");
+    expect(svg.attributes("viewBox")).toBe(initialViewBox);
+
+    // 开启「拖动」抓手模式，按任意位置左键拖动也能平移，按 Esc 退出
+    const panBtn = wrapper.find('[data-testid="pan-mode-btn"]');
+    await panBtn.trigger("click");
+    expect(panBtn.classes()).toContain("active");
+    dispatchPointer(svgEl, "pointerdown", 300, 300, 0);
+    dispatchPointer(svgEl, "pointermove", 420, 360);
+    dispatchPointer(svgEl, "pointerup", 420, 360, 0);
+    await flushPromises();
+    expect(svg.attributes("viewBox")).not.toBe(initialViewBox);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await flushPromises();
+    expect(panBtn.classes()).not.toContain("active");
+
+    wrapper.unmount();
+  });
 });

@@ -57,8 +57,33 @@ describe("useCanvasViewport", () => {
     const beforePanX = viewport.panX.value;
     viewport.startPan({ clientX: 100, clientY: 100 } as PointerEvent, fakeSvg);
     viewport.movePan({ clientX: 150, clientY: 100 } as PointerEvent);
-    viewport.endPan();
+    expect(viewport.endPan()).toBe(true);
     expect(viewport.panX.value).toBeLessThan(beforePanX);
     expect(viewport.isPanning.value).toBe(false);
+  });
+
+  it("supports threshold-based pan so clicks do not accidentally pan the canvas", () => {
+    const base = ref("0 0 1000 1000");
+    const viewport = useCanvasViewport(base);
+    const fakeSvg = {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+    } as unknown as SVGSVGElement;
+
+    // 移动 2px < 4px 阈值：不触发平移
+    viewport.beginPan({ clientX: 100, clientY: 100 } as PointerEvent, fakeSvg, { thresholdPx: 4 });
+    expect(viewport.hasPanSession()).toBe(true);
+    expect(viewport.isPanning.value).toBe(false);
+    expect(viewport.movePan({ clientX: 102, clientY: 100 } as PointerEvent)).toBe(false);
+    expect(viewport.panX.value).toBe(0);
+    expect(viewport.endPan()).toBe(false);
+
+    // 移动 20px >= 4px 阈值：激活平移并更新 viewBox
+    viewport.beginPan({ clientX: 100, clientY: 100 } as PointerEvent, fakeSvg, { thresholdPx: 4 });
+    expect(viewport.movePan({ clientX: 120, clientY: 110 } as PointerEvent)).toBe(true);
+    expect(viewport.isPanning.value).toBe(true);
+    expect(viewport.panX.value).toBe(-40);
+    expect(viewport.panY.value).toBe(-20);
+    expect(viewport.endPan()).toBe(true);
+    expect(viewport.hasPanSession()).toBe(false);
   });
 });

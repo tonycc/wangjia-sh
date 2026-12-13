@@ -32,6 +32,8 @@ interface PanSession {
   startPanY: number;
   worldPerPxX: number;
   worldPerPxY: number;
+  thresholdPx: number;
+  activated: boolean;
 }
 
 /** 户型图 SVG 视口缩放与平移状态（基于 viewBox 变换，与 getScreenCTM 坐标换算完全一致）。 */
@@ -131,11 +133,17 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
     setZoom(zoom.value * factor, anchor);
   }
 
-  function startPan(event: PointerEvent, svgEl: SVGSVGElement | null) {
+  function beginPan(
+    event: PointerEvent,
+    svgEl: SVGSVGElement | null,
+    options?: { thresholdPx?: number },
+  ) {
+    const thresholdPx = Math.max(0, options?.thresholdPx ?? 0);
     const rect = svgEl?.getBoundingClientRect();
     const box = activeBox.value;
     const worldPerPxX = rect && rect.width > 0 ? box.width / rect.width : 1;
     const worldPerPxY = rect && rect.height > 0 ? box.height / rect.height : 1;
+    const immediate = thresholdPx <= 0;
     panSession = {
       startClientX: event.clientX,
       startClientY: event.clientY,
@@ -143,21 +151,39 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
       startPanY: panY.value,
       worldPerPxX,
       worldPerPxY,
+      thresholdPx,
+      activated: immediate,
     };
-    isPanning.value = true;
+    isPanning.value = immediate;
   }
 
-  function movePan(event: PointerEvent) {
-    if (!panSession) return;
+  function startPan(event: PointerEvent, svgEl: SVGSVGElement | null) {
+    beginPan(event, svgEl, { thresholdPx: 0 });
+  }
+
+  function hasPanSession(): boolean {
+    return panSession !== null;
+  }
+
+  function movePan(event: PointerEvent): boolean {
+    if (!panSession) return false;
     const dx = event.clientX - panSession.startClientX;
     const dy = event.clientY - panSession.startClientY;
+    if (!panSession.activated) {
+      if (Math.hypot(dx, dy) < panSession.thresholdPx) return false;
+      panSession.activated = true;
+      isPanning.value = true;
+    }
     panX.value = panSession.startPanX - dx * panSession.worldPerPxX;
     panY.value = panSession.startPanY - dy * panSession.worldPerPxY;
+    return true;
   }
 
-  function endPan() {
+  function endPan(): boolean {
+    const didPan = Boolean(panSession?.activated);
     panSession = null;
     isPanning.value = false;
+    return didPan;
   }
 
   return {
@@ -176,7 +202,9 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
     zoomOut,
     resetView,
     handleWheel,
+    beginPan,
     startPan,
+    hasPanSession,
     movePan,
     endPan,
   };
