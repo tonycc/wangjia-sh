@@ -27,7 +27,7 @@ describe("PermissionPicker", () => {
       category: "business",
       category_name: "业务管理",
       category_order: 20,
-      description: "设计资产发布",
+      description: "3D 家具发布",
     },
   ];
 
@@ -46,7 +46,7 @@ describe("PermissionPicker", () => {
       "物料中心0/1",
       "系统设置0/1",
     ]);
-    expect(wrapper.text()).toContain("设计资产发布");
+    expect(wrapper.text()).toContain("3D 家具发布");
     expect(wrapper.text()).toContain("design_asset:publish");
     expect(wrapper.text()).not.toContain("运营配置写入");
 
@@ -65,7 +65,7 @@ describe("PermissionPicker", () => {
     await wrapper.get('input[placeholder="搜索权限名称或 Code"]').setValue("publish");
 
     expect(wrapper.text()).toContain("找到 1 项权限");
-    expect(wrapper.text()).toContain("设计资产发布");
+    expect(wrapper.text()).toContain("3D 家具发布");
     expect(wrapper.text()).toContain("design_asset:publish");
     expect(wrapper.text()).not.toContain("材料库读取");
   });

@@ -79,7 +79,7 @@ class AssetOperationsError(Exception):
 
 
 class AssetOperationsNotFound(AssetOperationsError):
-    def __init__(self, message: str = "设计资产不存在") -> None:
+    def __init__(self, message: str = "3D 家具不存在") -> None:
         super().__init__("DESIGN_ASSET_NOT_FOUND", message, 404)
 
 
@@ -217,7 +217,7 @@ class DesignAssetOperationsService:
         if in_use is not None:
             raise AssetOperationsError(
                 "SEMANTIC_CATEGORY_IN_USE",
-                "该类别下仍有设计资产，无法删除",
+                "该类别下仍有 3D 家具，无法删除",
                 409,
             )
         row.deleted_at = datetime.now(UTC)
@@ -400,7 +400,7 @@ class DesignAssetOperationsService:
         if category_changed and not self._classification_editable(asset):
             raise AssetOperationsError(
                 "DESIGN_ASSET_CLASSIFICATION_LOCKED",
-                "源模型入库并开始派生后，物品类别不可直接修改；请新建设计资产后重新派生审核",
+                "源模型入库并开始派生后，物品类别不可直接修改；请新建 3D 家具后重新派生审核",
                 409,
             )
         if room_scope_changed and not self._room_scope_editable(asset):

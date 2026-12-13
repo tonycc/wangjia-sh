@@ -235,7 +235,7 @@ describe("DesignAssetList", () => {
       applicable_room_type_codes: ["living"],
       style_template_ids: ["style-modern"],
     });
-    expect(wrapper.text()).toContain("设计资产「新名称」已保存");
+    expect(wrapper.text()).toContain("3D 家具「新名称」已保存");
   });
 
   it("派生后的列表编辑保留类别锁定但支持适用空间", async () => {
@@ -607,8 +607,8 @@ describe("DesignAssetList", () => {
 
     await wrapper.get('input[placeholder="搜索名称或编码，回车查询"]').setValue("不存在的资产");
 
-    expect(wrapper.text()).toContain("没有找到匹配当前筛选条件的设计资产");
-    expect(wrapper.text()).toContain("筛选结果 0 条 · 全部资产 1 条");
+    expect(wrapper.text()).toContain("没有找到匹配当前筛选条件的 3D 家具");
+    expect(wrapper.text()).toContain("筛选结果 0 条 · 全部 3D 家具 1 条");
 
     const reset = wrapper.findAll("button")
       .find((button) => button.text().trim() === "清空筛选条件");
