@@ -15068,6 +15068,22 @@
             }
           },
           {
+            "name": "source_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Kind"
+            }
+          },
+          {
             "name": "keyword",
             "in": "query",
             "required": false,
@@ -24224,6 +24240,14 @@
             "type": "string",
             "title": "Space Group"
           },
+          "source_kind": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "custom"
+            ],
+            "title": "Source Kind"
+          },
           "width_mm": {
             "type": "integer",
             "title": "Width Mm"
@@ -24278,19 +24302,47 @@
             "title": "Linked Asset Name"
           },
           "image_url": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Url"
           },
           "image_content_hash": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Content Hash"
           },
           "image_width_px": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Width Px"
           },
           "image_height_px": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Height Px"
           }
         },
@@ -24302,14 +24354,11 @@
           "name",
           "semantic_category",
           "space_group",
+          "source_kind",
           "width_mm",
           "depth_mm",
           "height_mm",
-          "resize_mode",
-          "image_url",
-          "image_content_hash",
-          "image_width_px",
-          "image_height_px"
+          "resize_mode"
         ],
         "title": "PlanFurnitureCatalogItem"
       },
@@ -24612,6 +24661,18 @@
             "type": "string",
             "title": "Space Group"
           },
+          "source_kind": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "custom"
+            ],
+            "title": "Source Kind"
+          },
+          "has_custom_image": {
+            "type": "boolean",
+            "title": "Has Custom Image"
+          },
           "width_mm": {
             "type": "integer",
             "title": "Width Mm"
@@ -24654,27 +24715,69 @@
             ]
           },
           "image_object_path": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Object Path"
           },
           "image_content_hash": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Content Hash"
           },
           "image_byte_size": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Byte Size"
           },
           "image_width_px": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Width Px"
           },
           "image_height_px": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Height Px"
           },
           "image_url": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Image Url"
           },
           "status": {
@@ -24720,16 +24823,12 @@
           "semantic_category",
           "semantic_label",
           "space_group",
+          "source_kind",
+          "has_custom_image",
           "width_mm",
           "depth_mm",
           "height_mm",
           "resize_mode",
-          "image_object_path",
-          "image_content_hash",
-          "image_byte_size",
-          "image_width_px",
-          "image_height_px",
-          "image_url",
           "status"
         ],
         "title": "PlanFurnitureItemView"

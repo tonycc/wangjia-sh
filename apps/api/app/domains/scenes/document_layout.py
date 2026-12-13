@@ -149,6 +149,7 @@ def document_room_layout(
     structure_hash: str,
     layout_revision: int = 0,
     custom_asset_bindings: dict[str, str] | None = None,
+    builtin_asset_bindings: dict[str, str] | None = None,
 ) -> FurnitureLayout:
     """取中心落在结构房间内的全部家具，原样转成冻结布局。"""
     polygon = _polygon(room)
@@ -156,7 +157,8 @@ def document_room_layout(
     items: list[FurnitureItem] = []
     skipped: list[str] = []
     skipped_reasons: dict[str, str] = {}
-    bindings = custom_asset_bindings or {}
+    custom_map = custom_asset_bindings or {}
+    builtin_map = builtin_asset_bindings or {}
     for furniture_id in sorted(document.furniture):
         furniture = document.furniture[furniture_id]
         if not polygon.covers(Point(furniture.x, furniture.y)):
@@ -170,6 +172,10 @@ def document_room_layout(
             skipped.append(furniture.categoryId)
             skipped_reasons[furniture.categoryId] = "未登记的编辑器类别"
             continue
+        if furniture.presetId.startswith("custom:"):
+            explicit_asset_id = custom_map.get(furniture.presetId)
+        else:
+            explicit_asset_id = builtin_map.get(furniture.categoryId)
         items.append(
             _item(
                 room,
@@ -177,7 +183,7 @@ def document_room_layout(
                 furniture,
                 mapping,
                 (min_x, min_y),
-                asset_id=bindings.get(furniture.presetId),
+                asset_id=explicit_asset_id,
             )
         )
     return FurnitureLayout(

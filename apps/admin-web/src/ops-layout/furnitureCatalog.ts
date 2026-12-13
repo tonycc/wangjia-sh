@@ -85,70 +85,87 @@ export interface FurnitureCatalogEntry {
   linkedAssetName?: string | null;
 }
 
-export function buildFurnitureCatalog(
-  customItems: readonly PlanFurnitureCatalogItem[] = [],
-): FurnitureCatalogEntry[] {
-  const categories = catalogData.categories as Record<
-    string,
-    { label: string; sizes: readonly (readonly number[])[]; symbol: string }
-  >;
-  const entries: FurnitureCatalogEntry[] = [];
-
-  for (const item of customItems) {
-    const pad = Math.round(Math.max(item.width_mm, item.depth_mm) * 0.14);
-    const group = (FURNITURE_GROUPS as readonly string[]).includes(item.space_group)
-      ? (item.space_group as FurnitureGroup)
-      : CATEGORY_GROUP_MAP[item.semantic_category] ?? "其他";
-    entries.push({
-      id: item.preset_id,
-      semanticCategory: item.semantic_category,
-      label: item.name,
-      group,
-      defaultWidth: item.width_mm,
-      defaultDepth: item.depth_mm,
-      defaultHeight: item.height_mm,
+function remoteItemToEntry(item: PlanFurnitureCatalogItem): FurnitureCatalogEntry {
+  const isBuiltin = item.source_kind === "builtin";
+  const pad = Math.round(Math.max(item.width_mm, item.depth_mm) * 0.14);
+  const group = (FURNITURE_GROUPS as readonly string[]).includes(item.space_group)
+    ? (item.space_group as FurnitureGroup)
+    : CATEGORY_GROUP_MAP[item.semantic_category] ?? "其他";
+  const imageUrl = item.image_url || undefined;
+  const symbol = !imageUrl
+    ? furnitureSvgNodes({
+      categoryId: item.semantic_category,
+      width: item.width_mm,
+      depth: item.depth_mm,
       presetId: item.preset_id,
-      ink: "#3a3f3c",
-      shapes: [],
-      viewBox: `${-pad} ${-pad} ${item.width_mm + pad * 2} ${item.depth_mm + pad * 2}`,
-      resizeMode: item.resize_mode,
-      imageUrl: item.image_url,
-      isCustom: true,
-      linkedAssetCode: item.linked_asset_code ?? null,
-      linkedAssetName: item.linked_asset_name ?? null,
-    });
-  }
+    })
+    : { ink: "#3a3f3c", nodes: [] as FurnitureSvgNode[] };
 
-  for (const [id, category] of Object.entries(categories)) {
-    if (id === "soft-decor") continue;
-    const firstSize = category.sizes[0];
-    if (!firstSize || firstSize.length < 2) continue;
-    const defaultWidth = firstSize[0];
-    const defaultDepth = firstSize[1];
-    const defaultHeight = firstSize[2] ?? 800;
-    const presetId = presets(id)[0]?.id ?? `${id}-1`;
-    const symbol = furnitureSvgNodes({
-      categoryId: id,
-      width: defaultWidth,
-      depth: defaultDepth,
-      presetId,
-    });
-    const pad = Math.round(Math.max(defaultWidth, defaultDepth) * 0.14);
-    entries.push({
-      id,
-      semanticCategory: id,
-      label: category.label,
-      group: CATEGORY_GROUP_MAP[id] ?? "其他",
-      defaultWidth,
-      defaultDepth,
-      defaultHeight,
-      presetId,
-      ink: symbol.ink,
-      shapes: symbol.nodes,
-      viewBox: `${-pad} ${-pad} ${defaultWidth + pad * 2} ${defaultDepth + pad * 2}`,
-      resizeMode: "proportional",
-      isCustom: false,
-    });
+  return {
+    id: isBuiltin ? item.semantic_category : item.preset_id,
+    semanticCategory: item.semantic_category,
+    label: item.name,
+    group,
+    defaultWidth: item.width_mm,
+    defaultDepth: item.depth_mm,
+    defaultHeight: item.height_mm,
+    presetId: item.preset_id,
+    ink: symbol.ink,
+    shapes: symbol.nodes,
+    viewBox: `${-pad} ${-pad} ${item.width_mm + pad * 2} ${item.depth_mm + pad * 2}`,
+    resizeMode: item.resize_mode,
+    imageUrl,
+    isCustom: !isBuiltin,
+    linkedAssetCode: item.linked_asset_code ?? null,
+    linkedAssetName: item.linked_asset_name ?? null,
+  };
+}
+
+export function buildFurnitureCatalog(
+  publishedItems: readonly PlanFurnitureCatalogItem[] = [],
+  options?: { useRemoteAsSource?: boolean },
+): FurnitureCatalogEntry[] {
+  const hasBuiltinInRemote = publishedItems.some((item) => item.source_kind === "builtin");
+  const useRemoteOnly = options?.useRemoteAsSource ?? hasBuiltinInRemote;
+
+  const entries: FurnitureCatalogEntry[] = publishedItems.map(remoteItemToEntry);
+
+  if (!useRemoteOnly) {
+    const categories = catalogData.categories as Record<
+      string,
+      { label: string; sizes: readonly (readonly number[])[]; symbol: string }
+    >;
+    for (const [id, category] of Object.entries(categories)) {
+      if (id === "soft-decor") continue;
+      const firstSize = category.sizes[0];
+      if (!firstSize || firstSize.length < 2) continue;
+      const defaultWidth = firstSize[0];
+      const defaultDepth = firstSize[1];
+      const defaultHeight = firstSize[2] ?? 800;
+      const presetId = presets(id)[0]?.id ?? `${id}-1`;
+      const symbol = furnitureSvgNodes({
+        categoryId: id,
+        width: defaultWidth,
+        depth: defaultDepth,
+        presetId,
+      });
+      const pad = Math.round(Math.max(defaultWidth, defaultDepth) * 0.14);
+      entries.push({
+        id,
+        semanticCategory: id,
+        label: category.label,
+        group: CATEGORY_GROUP_MAP[id] ?? "其他",
+        defaultWidth,
+        defaultDepth,
+        defaultHeight,
+        presetId,
+        ink: symbol.ink,
+        shapes: symbol.nodes,
+        viewBox: `${-pad} ${-pad} ${defaultWidth + pad * 2} ${defaultDepth + pad * 2}`,
+        resizeMode: "proportional",
+        isCustom: false,
+      });
+    }
   }
 
   return entries.sort((a, b) => {

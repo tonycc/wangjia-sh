@@ -78,6 +78,8 @@ const sampleItems: PlanFurnitureItemView[] = [
     semantic_category: "sofa",
     semantic_label: "沙发",
     space_group: "客厅",
+    source_kind: "custom",
+    has_custom_image: true,
     width_mm: 2800,
     depth_mm: 1750,
     height_mm: 820,
@@ -99,6 +101,32 @@ const sampleItems: PlanFurnitureItemView[] = [
     image_width_px: 768,
     image_height_px: 480,
     image_url: "https://assets.test/hash.webp",
+    status: "active",
+    created_at: "2026-12-13T00:00:00Z",
+    updated_at: "2026-12-13T00:00:00Z",
+  },
+  {
+    id: "pf-builtin-1",
+    code: "BUILTIN-SOFA",
+    preset_id: "sofa-1",
+    name: "标准内置沙发",
+    semantic_category: "sofa",
+    semantic_label: "沙发",
+    space_group: "客厅",
+    source_kind: "builtin",
+    has_custom_image: false,
+    width_mm: 2400,
+    depth_mm: 950,
+    height_mm: 850,
+    resize_mode: "proportional",
+    design_asset_id: null,
+    linked_asset: null,
+    image_object_path: null,
+    image_content_hash: null,
+    image_byte_size: null,
+    image_width_px: null,
+    image_height_px: null,
+    image_url: null,
     status: "active",
     created_at: "2026-12-13T00:00:00Z",
     updated_at: "2026-12-13T00:00:00Z",
@@ -162,5 +190,17 @@ describe("PlanFurnitureIndexView", () => {
     expect(wrapper.find('[data-testid="resize-mode-proportional"]').classes()).toContain("active");
     await wrapper.get('[data-testid="resize-mode-free"]').trigger("click");
     expect(wrapper.find('[data-testid="resize-mode-free"]').classes()).toContain("active");
+  });
+
+  it("renders builtin item with SVG vector thumbnail and hides delete button for builtin", async () => {
+    const wrapper = mount(PlanFurnitureIndexView, {
+      global: { plugins: [ElementPlus], stubs: { teleport: true } },
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("标准内置沙发");
+    expect(wrapper.find(".thumb-svg").exists()).toBe(true);
+    // 只有 custom 行有删除按钮，builtin 行无删除按钮
+    expect(wrapper.findAll('[data-testid="delete-item-btn"]')).toHaveLength(1);
   });
 });

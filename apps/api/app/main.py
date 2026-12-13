@@ -40,6 +40,7 @@ from app.domains.ops_plan_layouts.admin_router import router as ops_plan_layouts
 from app.domains.ops_plan_layouts.router import router as ops_plan_layouts_router
 from app.domains.plan_furniture.admin_router import router as plan_furniture_admin_router
 from app.domains.plan_furniture.router import router as plan_furniture_router
+from app.domains.plan_furniture.seed import seed_builtin_plan_furniture
 from app.domains.projects.router import router as projects_router
 from app.domains.quantity.router import router as quantity_router
 from app.domains.quotas.router import router as quotas_router
@@ -64,6 +65,7 @@ async def lifespan(app: FastAPI):
         seed_default_material_catalog(db)
         seed_default_style_templates(db)
         seed_workflow_defaults(db)
+        seed_builtin_plan_furniture(db)
         db.commit()
     finally:
         db.close()

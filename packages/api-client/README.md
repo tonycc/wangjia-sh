@@ -7,6 +7,12 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.55.0 本地候选合同（内置 29 类 2D 家具同步入库，未发布）
+
+- `PlanFurnitureItemView` 与 `PlanFurnitureCatalogItem` 新增 `source_kind`（`builtin` / `custom`）；`PlanFurnitureItemView` 新增 `has_custom_image`。内置家具默认使用参数化矢量线稿，其 `image_url` / `image_object_path` / `image_content_hash` / `image_byte_size` / `image_width_px` / `image_height_px` 为可选可空字段，运营上传图片覆盖后填充，清空可恢复默认线稿。
+- `GET /api/v1/admin/plan-furniture` 新增可选查询参数 `source_kind`；内置 29 类自动幂等入库（含 `rug` 地毯），禁止删除（`409 PLAN_FURNITURE_BUILTIN_UNDELETABLE`）与修改类别（`409 PLAN_FURNITURE_BUILTIN_CATEGORY_LOCKED`）。
+- 小程序端 `GET /api/v1/plan-furniture-catalog` 返回全部已发布的内置与自定义 2D 家具，未覆盖图片的内置项 `image_url` 为 `null`，小程序沿用内置参数化符号。本版本尚未发布。
+
 ## 0.54.0 本地候选合同（后台 2D 家具库、3D 显式绑定与小程序 2D 目录，未发布）
 
 - 新增管理端 2D 家具库接口（`/api/v1/admin/plan-furniture`，租户隔离 + `render` 模块 + `design_asset:*` 权限）：列表查询、类别字典（`/categories`）、已发布画布目录（`/published-catalog`）、透明 PNG/WebP 图片上传预处理（`/image-uploads`）、创建/编辑/发布/下线/软删除。

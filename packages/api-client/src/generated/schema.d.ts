@@ -6016,6 +6016,11 @@ export interface components {
             semantic_category: string;
             /** Space Group */
             space_group: string;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "builtin" | "custom";
             /** Width Mm */
             width_mm: number;
             /** Depth Mm */
@@ -6034,13 +6039,13 @@ export interface components {
             /** Linked Asset Name */
             linked_asset_name?: string | null;
             /** Image Url */
-            image_url: string;
+            image_url?: string | null;
             /** Image Content Hash */
-            image_content_hash: string;
+            image_content_hash?: string | null;
             /** Image Width Px */
-            image_width_px: number;
+            image_width_px?: number | null;
             /** Image Height Px */
-            image_height_px: number;
+            image_height_px?: number | null;
         };
         /** PlanFurnitureCatalogResponse */
         PlanFurnitureCatalogResponse: {
@@ -6149,6 +6154,13 @@ export interface components {
             semantic_label: string;
             /** Space Group */
             space_group: string;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "builtin" | "custom";
+            /** Has Custom Image */
+            has_custom_image: boolean;
             /** Width Mm */
             width_mm: number;
             /** Depth Mm */
@@ -6164,17 +6176,17 @@ export interface components {
             design_asset_id?: string | null;
             linked_asset?: components["schemas"]["PlanFurnitureLinkedAssetView"] | null;
             /** Image Object Path */
-            image_object_path: string;
+            image_object_path?: string | null;
             /** Image Content Hash */
-            image_content_hash: string;
+            image_content_hash?: string | null;
             /** Image Byte Size */
-            image_byte_size: number;
+            image_byte_size?: number | null;
             /** Image Width Px */
-            image_width_px: number;
+            image_width_px?: number | null;
             /** Image Height Px */
-            image_height_px: number;
+            image_height_px?: number | null;
             /** Image Url */
-            image_url: string;
+            image_url?: string | null;
             /**
              * Status
              * @enum {string}
@@ -17563,6 +17575,7 @@ export interface operations {
             query?: {
                 status?: string | null;
                 semantic_category?: string | null;
+                source_kind?: string | null;
                 keyword?: string | null;
                 has_3d_asset?: boolean | null;
             };

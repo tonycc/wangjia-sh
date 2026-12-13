@@ -11,6 +11,12 @@ PLAN_FURNITURE_CODE_GENERATE_MAX_ATTEMPTS = 10
 CUSTOM_PRESET_PREFIX = "custom:"
 SOFT_DECOR_CATEGORY = "soft-decor"
 
+SOURCE_KIND_BUILTIN = "builtin"
+SOURCE_KIND_CUSTOM = "custom"
+PLAN_FURNITURE_SOURCE_KINDS = frozenset({SOURCE_KIND_BUILTIN, SOURCE_KIND_CUSTOM})
+BUILTIN_CODE_PREFIX = "BUILTIN-"
+NO_3D_CATEGORIES = frozenset({SOFT_DECOR_CATEGORY, "rug"})
+
 STATUS_DRAFT = "draft"
 STATUS_ACTIVE = "active"
 STATUS_RETIRED = "retired"
@@ -50,6 +56,7 @@ CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = (
     PlanFurnitureCategoryMeta("tv-cabinet", "电视柜", "客厅", 1800, 400, 500, "tv_stand"),
     PlanFurnitureCategoryMeta("lounge-chair", "休闲椅", "客厅", 800, 850, 900, "lounge_chair"),
     PlanFurnitureCategoryMeta("side-table", "边几", "客厅", 500, 500, 550, "side_table"),
+    PlanFurnitureCategoryMeta("rug", "地毯", "客厅", 2400, 1700, 10, None),
     # 卧室
     PlanFurnitureCategoryMeta("bed", "床", "卧室", 1800, 2000, 900, "bed"),
     PlanFurnitureCategoryMeta("kids-bed", "儿童床", "卧室", 1200, 2000, 900, "children_bed"),
@@ -92,3 +99,11 @@ CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = (
 CATEGORY_META_BY_CODE: dict[str, PlanFurnitureCategoryMeta] = {
     item.code: item for item in CATEGORY_META_LIST
 }
+
+BUILTIN_CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = tuple(
+    item for item in CATEGORY_META_LIST if item.code != SOFT_DECOR_CATEGORY
+)
+
+
+def builtin_code_for_category(category_code: str) -> str:
+    return f"{BUILTIN_CODE_PREFIX}{category_code.upper()}"

@@ -29,6 +29,7 @@ from app.domains.plan_furniture.schemas import (
     PlanFurnitureLinkedAssetView,
     PlanFurnitureUpdateRequest,
 )
+from app.domains.plan_furniture.seed import ensure_builtin_plan_furniture
 
 
 class PlanFurnitureError(Exception):
@@ -93,6 +94,32 @@ def resolve_custom_asset_bindings(
     }
 
 
+def resolve_builtin_asset_bindings(
+    db: Session,
+    *,
+    tenant_id: str,
+    categories: Iterable[str],
+) -> dict[str, str]:
+    """批量解析内置 2D 家具（source_kind=builtin）关联的默认 design_asset_id。"""
+    cat_list = sorted({c for c in categories if isinstance(c, str) and c})
+    if not cat_list:
+        return {}
+    rows = db.scalars(
+        select(PlanFurnitureItem).where(
+            PlanFurnitureItem.tenant_id == tenant_id,
+            PlanFurnitureItem.deleted_at.is_(None),
+            PlanFurnitureItem.source_kind == C.SOURCE_KIND_BUILTIN,
+            PlanFurnitureItem.semantic_category.in_(cat_list),
+            PlanFurnitureItem.design_asset_id.is_not(None),
+        )
+    ).all()
+    return {row.semantic_category: row.design_asset_id for row in rows if row.design_asset_id}
+
+
+def _preset_id_for_row(row: PlanFurnitureItem) -> str:
+    if row.source_kind == C.SOURCE_KIND_BUILTIN:
+        return f"{row.semantic_category}-1"
+    return f"{C.CUSTOM_PRESET_PREFIX}{row.code}"
 class PlanFurnitureService:
     def __init__(self, db: Session, storage: Storage) -> None:
         self.db = db
@@ -147,9 +174,12 @@ class PlanFurnitureService:
         tenant_id: str,
         status: str | None = None,
         semantic_category: str | None = None,
+        source_kind: str | None = None,
         keyword: str | None = None,
         has_3d_asset: bool | None = None,
     ) -> list[PlanFurnitureItemView]:
+        if ensure_builtin_plan_furniture(self.db, tenant_id) > 0:
+            self.db.commit()
         query = select(PlanFurnitureItem).where(
             PlanFurnitureItem.tenant_id == tenant_id,
             PlanFurnitureItem.deleted_at.is_(None),
@@ -158,12 +188,19 @@ class PlanFurnitureService:
             query = query.where(PlanFurnitureItem.status == status)
         if semantic_category:
             query = query.where(PlanFurnitureItem.semantic_category == semantic_category)
+        if source_kind:
+            query = query.where(PlanFurnitureItem.source_kind == source_kind)
         if has_3d_asset is True:
             query = query.where(PlanFurnitureItem.design_asset_id.is_not(None))
         elif has_3d_asset is False:
             query = query.where(PlanFurnitureItem.design_asset_id.is_(None))
         rows = list(
-            self.db.scalars(query.order_by(PlanFurnitureItem.created_at.desc())).all()
+            self.db.scalars(
+                query.order_by(
+                    PlanFurnitureItem.source_kind.desc(),
+                    PlanFurnitureItem.created_at.desc(),
+                )
+            ).all()
         )
         needle = (keyword or "").strip().lower()
         if needle:
@@ -176,6 +213,8 @@ class PlanFurnitureService:
         return [self._to_view(row, assets_by_id.get(row.design_asset_id or "")) for row in rows]
 
     def list_published_catalog(self, *, tenant_id: str) -> PlanFurnitureCatalogResponse:
+        if ensure_builtin_plan_furniture(self.db, tenant_id) > 0:
+            self.db.commit()
         rows = list(
             self.db.scalars(
                 select(PlanFurnitureItem)
@@ -184,7 +223,10 @@ class PlanFurnitureService:
                     PlanFurnitureItem.deleted_at.is_(None),
                     PlanFurnitureItem.status == C.STATUS_ACTIVE,
                 )
-                .order_by(PlanFurnitureItem.created_at.desc())
+                .order_by(
+                    PlanFurnitureItem.source_kind.desc(),
+                    PlanFurnitureItem.created_at.desc(),
+                )
             ).all()
         )
         assets_by_id = self._load_linked_assets(tenant_id, rows)
@@ -195,10 +237,11 @@ class PlanFurnitureService:
                 PlanFurnitureCatalogItem(
                     id=row.id,
                     code=row.code,
-                    preset_id=f"{C.CUSTOM_PRESET_PREFIX}{row.code}",
+                    preset_id=_preset_id_for_row(row),
                     name=row.name,
                     semantic_category=row.semantic_category,
                     space_group=row.space_group,
+                    source_kind=row.source_kind,  # type: ignore[arg-type]
                     width_mm=row.width_mm,
                     depth_mm=row.depth_mm,
                     height_mm=row.height_mm,
@@ -206,7 +249,9 @@ class PlanFurnitureService:
                     design_asset_id=row.design_asset_id,
                     linked_asset_code=linked.code if linked else None,
                     linked_asset_name=linked.name if linked else None,
-                    image_url=self._sign_url(row.image_object_path),
+                    image_url=self._sign_url(row.image_object_path)
+                    if row.image_object_path
+                    else None,
                     image_content_hash=row.image_content_hash,
                     image_width_px=row.image_width_px,
                     image_height_px=row.image_height_px,
@@ -242,6 +287,7 @@ class PlanFurnitureService:
             name=name,
             semantic_category=meta.code,
             space_group=meta.space_group,
+            source_kind=C.SOURCE_KIND_CUSTOM,
             width_mm=data.width_mm,
             depth_mm=data.depth_mm,
             height_mm=data.height_mm,
@@ -274,6 +320,15 @@ class PlanFurnitureService:
 
         next_category = row.semantic_category
         if "semantic_category" in fields and data.semantic_category is not None:
+            if (
+                row.source_kind == C.SOURCE_KIND_BUILTIN
+                and data.semantic_category != row.semantic_category
+            ):
+                raise PlanFurnitureError(
+                    "PLAN_FURNITURE_BUILTIN_CATEGORY_LOCKED",
+                    "系统内置家具类别不可修改",
+                    status_code=409,
+                )
             meta = self._validate_category(data.semantic_category)
             next_category = meta.code
             row.semantic_category = meta.code
@@ -294,22 +349,33 @@ class PlanFurnitureService:
         if "resize_mode" in fields and data.resize_mode is not None:
             row.resize_mode = data.resize_mode
 
-        if "image_object_path" in fields and data.image_object_path is not None:
-            self._validate_image_path(tenant_id, data.image_object_path)
-            if (
-                not data.image_content_hash
-                or not data.image_byte_size
-                or not data.image_width_px
-                or not data.image_height_px
-            ):
-                raise PlanFurnitureError(
-                    "PLAN_FURNITURE_IMAGE_METADATA_INCOMPLETE", "更新图片时需提供完整图片元数据"
-                )
-            row.image_object_path = data.image_object_path
-            row.image_content_hash = data.image_content_hash
-            row.image_byte_size = data.image_byte_size
-            row.image_width_px = data.image_width_px
-            row.image_height_px = data.image_height_px
+        if "image_object_path" in fields:
+            if data.image_object_path is None:
+                if row.source_kind != C.SOURCE_KIND_BUILTIN:
+                    raise PlanFurnitureError(
+                        "PLAN_FURNITURE_IMAGE_REQUIRED", "自定义家具必须保留 2D 俯视图"
+                    )
+                row.image_object_path = None
+                row.image_content_hash = None
+                row.image_byte_size = None
+                row.image_width_px = None
+                row.image_height_px = None
+            else:
+                self._validate_image_path(tenant_id, data.image_object_path)
+                if (
+                    not data.image_content_hash
+                    or not data.image_byte_size
+                    or not data.image_width_px
+                    or not data.image_height_px
+                ):
+                    raise PlanFurnitureError(
+                        "PLAN_FURNITURE_IMAGE_METADATA_INCOMPLETE", "更新图片时需提供完整图片元数据"
+                    )
+                row.image_object_path = data.image_object_path
+                row.image_content_hash = data.image_content_hash
+                row.image_byte_size = data.image_byte_size
+                row.image_width_px = data.image_width_px
+                row.image_height_px = data.image_height_px
 
         if "design_asset_id" in fields:
             row.design_asset_id = self._validate_linked_3d_asset(
@@ -317,7 +383,7 @@ class PlanFurnitureService:
                 semantic_category=next_category,
                 design_asset_id=data.design_asset_id,
             )
-        elif next_category == C.SOFT_DECOR_CATEGORY and row.design_asset_id is not None:
+        elif next_category in C.NO_3D_CATEGORIES and row.design_asset_id is not None:
             row.design_asset_id = None
 
         row.updated_by = actor_id
@@ -344,6 +410,12 @@ class PlanFurnitureService:
 
     def delete_item(self, *, tenant_id: str, item_id: str, actor_id: str) -> None:
         row = self._get_or_404(tenant_id, item_id)
+        if row.source_kind == C.SOURCE_KIND_BUILTIN:
+            raise PlanFurnitureError(
+                "PLAN_FURNITURE_BUILTIN_UNDELETABLE",
+                "系统内置家具不能删除，如需隐藏请下线",
+                status_code=409,
+            )
         if row.status == C.STATUS_ACTIVE:
             raise PlanFurnitureError(
                 "PLAN_FURNITURE_DELETE_ACTIVE",
@@ -388,7 +460,7 @@ class PlanFurnitureService:
     ) -> str | None:
         if not design_asset_id:
             return None
-        if semantic_category == C.SOFT_DECOR_CATEGORY:
+        if semantic_category in C.NO_3D_CATEGORIES:
             raise PlanFurnitureError(
                 "PLAN_FURNITURE_SOFT_DECOR_NO_3D", "软装类别不进入控制图，不支持关联 3D 设计资产"
             )
@@ -448,14 +520,17 @@ class PlanFurnitureService:
         self, row: PlanFurnitureItem, linked: DesignAsset | None
     ) -> PlanFurnitureItemView:
         meta = C.CATEGORY_META_BY_CODE.get(row.semantic_category)
+        has_custom_image = bool(row.image_object_path)
         return PlanFurnitureItemView(
             id=row.id,
             code=row.code,
-            preset_id=f"{C.CUSTOM_PRESET_PREFIX}{row.code}",
+            preset_id=_preset_id_for_row(row),
             name=row.name,
             semantic_category=row.semantic_category,
             semantic_label=meta.label if meta else row.semantic_category,
             space_group=row.space_group,
+            source_kind=row.source_kind,  # type: ignore[arg-type]
+            has_custom_image=has_custom_image,
             width_mm=row.width_mm,
             depth_mm=row.depth_mm,
             height_mm=row.height_mm,
@@ -480,7 +555,7 @@ class PlanFurnitureService:
             image_byte_size=row.image_byte_size,
             image_width_px=row.image_width_px,
             image_height_px=row.image_height_px,
-            image_url=self._sign_url(row.image_object_path),
+            image_url=self._sign_url(row.image_object_path) if row.image_object_path else None,
             status=row.status,  # type: ignore[arg-type]
             created_at=row.created_at,
             updated_at=row.updated_at,

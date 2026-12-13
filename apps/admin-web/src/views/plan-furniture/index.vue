@@ -51,6 +51,16 @@
           />
         </el-select>
         <el-select
+          v-model="sourceFilter"
+          clearable
+          placeholder="全部来源"
+          size="small"
+          style="width: 130px"
+        >
+          <el-option label="内置家具" value="builtin" />
+          <el-option label="人工上传" value="custom" />
+        </el-select>
+        <el-select
           v-model="linkFilter"
           clearable
           placeholder="3D 关联"
@@ -88,16 +98,84 @@
                 class="thumb-button"
                 @click="openPreviewModal(row)"
               >
-                <img :src="row.image_url" :alt="row.name" class="thumb-image" />
+                <img v-if="row.image_url" :src="row.image_url" :alt="row.name" class="thumb-image" />
+                <svg v-else class="thumb-svg" :viewBox="vectorViewBox(row.width_mm, row.depth_mm)">
+                  <template v-for="shape in vectorSymbolFor(row).nodes" :key="shape.key">
+                    <rect
+                      v-if="shape.kind === 'rect'"
+                      :x="shape.x"
+                      :y="shape.y"
+                      :width="shape.width"
+                      :height="shape.height"
+                      :rx="shape.rx"
+                      :ry="shape.rx"
+                      :fill="shape.fill"
+                      :stroke="vectorSymbolFor(row).ink"
+                      :stroke-width="shape.strokeWidth"
+                    />
+                    <line
+                      v-else-if="shape.kind === 'line'"
+                      :x1="shape.x1"
+                      :y1="shape.y1"
+                      :x2="shape.x2"
+                      :y2="shape.y2"
+                      :stroke="vectorSymbolFor(row).ink"
+                      :stroke-width="shape.strokeWidth"
+                    />
+                    <circle
+                      v-else-if="shape.kind === 'circle'"
+                      :cx="shape.cx"
+                      :cy="shape.cy"
+                      :r="shape.r"
+                      :fill="shape.fill"
+                      :stroke="vectorSymbolFor(row).ink"
+                      :stroke-width="shape.strokeWidth"
+                    />
+                    <ellipse
+                      v-else-if="shape.kind === 'ellipse'"
+                      :cx="shape.cx"
+                      :cy="shape.cy"
+                      :rx="shape.rx"
+                      :ry="shape.ry"
+                      :fill="shape.fill"
+                      :stroke="vectorSymbolFor(row).ink"
+                      :stroke-width="shape.strokeWidth"
+                    />
+                    <polygon
+                      v-else-if="shape.kind === 'polyline' && shape.closed"
+                      :points="shape.points"
+                      :fill="shape.fill"
+                      :stroke="vectorSymbolFor(row).ink"
+                      :stroke-width="shape.strokeWidth"
+                    />
+                    <polyline
+                      v-else-if="shape.kind === 'polyline'"
+                      :points="shape.points"
+                      fill="none"
+                      :stroke="vectorSymbolFor(row).ink"
+                      :stroke-width="shape.strokeWidth"
+                    />
+                  </template>
+                </svg>
               </button>
               <div class="furniture-meta">
-                <button
-                  type="button"
-                  class="name-button"
-                  @click="openPreviewModal(row)"
-                >
-                  {{ row.name }}
-                </button>
+                <div class="name-row">
+                  <button
+                    type="button"
+                    class="name-button"
+                    @click="openPreviewModal(row)"
+                  >
+                    {{ row.name }}
+                  </button>
+                  <el-tag
+                    v-if="row.source_kind === 'builtin'"
+                    size="small"
+                    type="info"
+                    effect="plain"
+                  >
+                    内置
+                  </el-tag>
+                </div>
                 <span class="mono-sub">{{ row.code }}</span>
               </div>
             </div>
@@ -129,7 +207,7 @@
 
         <el-table-column label="关联 3D 资产" min-width="180">
           <template #default="{ row }">
-            <span v-if="row.semantic_category === 'soft-decor'" class="muted">—</span>
+            <span v-if="row.semantic_category === 'soft-decor' || row.semantic_category === 'rug'" class="muted">—</span>
             <div v-else-if="row.linked_asset" class="linked-asset">
               <span class="linked-name">{{ row.linked_asset.name }}</span>
               <span class="mono-sub">{{ row.linked_asset.code }}</span>
@@ -176,11 +254,12 @@
                 下线
               </el-button>
               <el-button
-                v-if="canWrite"
+                v-if="canWrite && row.source_kind !== 'builtin'"
                 link
                 type="danger"
                 size="small"
                 :disabled="row.status === 'active'"
+                data-testid="delete-item-btn"
                 @click="handleDelete(row)"
               >
                 删除
@@ -201,10 +280,73 @@
         <div class="calibration-stage">
           <div class="wall-back-bar">↑ 靠墙背侧 (y = 0)</div>
           <img
+            v-if="previewTarget.image_url"
             :src="previewTarget.image_url"
             :alt="previewTarget.name"
             class="quick-preview-image"
           />
+          <svg
+            v-else
+            class="quick-preview-svg"
+            :viewBox="vectorViewBox(previewTarget.width_mm, previewTarget.depth_mm)"
+          >
+            <template v-for="shape in vectorSymbolFor(previewTarget).nodes" :key="shape.key">
+              <rect
+                v-if="shape.kind === 'rect'"
+                :x="shape.x"
+                :y="shape.y"
+                :width="shape.width"
+                :height="shape.height"
+                :rx="shape.rx"
+                :ry="shape.rx"
+                :fill="shape.fill"
+                :stroke="vectorSymbolFor(previewTarget).ink"
+                :stroke-width="shape.strokeWidth"
+              />
+              <line
+                v-else-if="shape.kind === 'line'"
+                :x1="shape.x1"
+                :y1="shape.y1"
+                :x2="shape.x2"
+                :y2="shape.y2"
+                :stroke="vectorSymbolFor(previewTarget).ink"
+                :stroke-width="shape.strokeWidth"
+              />
+              <circle
+                v-else-if="shape.kind === 'circle'"
+                :cx="shape.cx"
+                :cy="shape.cy"
+                :r="shape.r"
+                :fill="shape.fill"
+                :stroke="vectorSymbolFor(previewTarget).ink"
+                :stroke-width="shape.strokeWidth"
+              />
+              <ellipse
+                v-else-if="shape.kind === 'ellipse'"
+                :cx="shape.cx"
+                :cy="shape.cy"
+                :rx="shape.rx"
+                :ry="shape.ry"
+                :fill="shape.fill"
+                :stroke="vectorSymbolFor(previewTarget).ink"
+                :stroke-width="shape.strokeWidth"
+              />
+              <polygon
+                v-else-if="shape.kind === 'polyline' && shape.closed"
+                :points="shape.points"
+                :fill="shape.fill"
+                :stroke="vectorSymbolFor(previewTarget).ink"
+                :stroke-width="shape.strokeWidth"
+              />
+              <polyline
+                v-else-if="shape.kind === 'polyline'"
+                :points="shape.points"
+                fill="none"
+                :stroke="vectorSymbolFor(previewTarget).ink"
+                :stroke-width="shape.strokeWidth"
+              />
+            </template>
+          </svg>
         </div>
         <div class="quick-preview-meta">
           <span>{{ previewTarget.semantic_label }} · {{ previewTarget.space_group }}</span>
@@ -232,7 +374,17 @@
           <div class="form-block">
             <div class="block-header">
               <span class="block-title">1. 2D 俯视图</span>
-              <span class="muted">透明 PNG / WebP（≤10 MiB）</span>
+              <el-button
+                v-if="isEditingBuiltin && form.image_object_path"
+                link
+                type="primary"
+                size="small"
+                data-testid="restore-builtin-vector-btn"
+                @click="restoreBuiltinVector"
+              >
+                恢复默认线稿
+              </el-button>
+              <span v-else class="muted">透明 PNG / WebP（≤10 MiB）</span>
             </div>
             <label class="upload-dropzone" :class="{ uploading: imageUploading }">
               <input
@@ -242,8 +394,8 @@
                 :disabled="imageUploading"
                 @change="onFileSelected"
               />
-              <span class="upload-cta">{{ imageUploading ? "正在裁边并生成 WebP…" : "点击或拖拽上传图片" }}</span>
-              <span class="mono-sub">{{ uploadedFileName || (form.image_object_path ? "已就绪（点击替换）" : "自动裁白边并归一化 768px WebP") }}</span>
+              <span class="upload-cta">{{ imageUploading ? "正在裁边并生成 WebP…" : isEditingBuiltin && !form.image_object_path ? "上传自定义图片覆盖内置线稿（可选）" : "点击或拖拽上传图片" }}</span>
+              <span class="mono-sub">{{ uploadedFileName || (form.image_object_path ? "已就绪（点击替换）" : isEditingBuiltin ? "当前使用参数化 CAD 线稿" : "自动裁白边并归一化 768px WebP") }}</span>
             </label>
           </div>
 
@@ -264,6 +416,7 @@
               />
               <el-select
                 v-model="form.semantic_category"
+                :disabled="isEditingBuiltin"
                 placeholder="选择类别"
                 data-testid="furniture-category-select"
                 @change="onCategoryChange"
@@ -384,13 +537,77 @@
           </div>
           <div class="calibration-stage large">
             <div class="wall-back-bar">↑ 靠墙背侧 (y = 0)</div>
-            <div v-if="form.image_url" class="calibration-box" :style="calibrationBoxStyle">
+            <div v-if="form.image_url || isEditingBuiltin" class="calibration-box" :style="calibrationBoxStyle">
               <img
+                v-if="form.image_url"
                 :src="form.image_url"
                 :alt="form.name || '预览'"
                 class="calibration-image"
                 :class="{ free: form.resize_mode === 'free' }"
               />
+              <svg
+                v-else
+                class="calibration-svg"
+                :viewBox="`0 0 ${Math.max(100, form.width_mm)} ${Math.max(100, form.depth_mm)}`"
+                preserveAspectRatio="none"
+              >
+                <template v-for="shape in formVectorSymbol.nodes" :key="shape.key">
+                  <rect
+                    v-if="shape.kind === 'rect'"
+                    :x="shape.x"
+                    :y="shape.y"
+                    :width="shape.width"
+                    :height="shape.height"
+                    :rx="shape.rx"
+                    :ry="shape.rx"
+                    :fill="shape.fill"
+                    :stroke="formVectorSymbol.ink"
+                    :stroke-width="shape.strokeWidth"
+                  />
+                  <line
+                    v-else-if="shape.kind === 'line'"
+                    :x1="shape.x1"
+                    :y1="shape.y1"
+                    :x2="shape.x2"
+                    :y2="shape.y2"
+                    :stroke="formVectorSymbol.ink"
+                    :stroke-width="shape.strokeWidth"
+                  />
+                  <circle
+                    v-else-if="shape.kind === 'circle'"
+                    :cx="shape.cx"
+                    :cy="shape.cy"
+                    :r="shape.r"
+                    :fill="shape.fill"
+                    :stroke="formVectorSymbol.ink"
+                    :stroke-width="shape.strokeWidth"
+                  />
+                  <ellipse
+                    v-else-if="shape.kind === 'ellipse'"
+                    :cx="shape.cx"
+                    :cy="shape.cy"
+                    :rx="shape.rx"
+                    :ry="shape.ry"
+                    :fill="shape.fill"
+                    :stroke="formVectorSymbol.ink"
+                    :stroke-width="shape.strokeWidth"
+                  />
+                  <polygon
+                    v-else-if="shape.kind === 'polyline' && shape.closed"
+                    :points="shape.points"
+                    :fill="shape.fill"
+                    :stroke="formVectorSymbol.ink"
+                    :stroke-width="shape.strokeWidth"
+                  />
+                  <polyline
+                    v-else-if="shape.kind === 'polyline'"
+                    :points="shape.points"
+                    fill="none"
+                    :stroke="formVectorSymbol.ink"
+                    :stroke-width="shape.strokeWidth"
+                  />
+                </template>
+              </svg>
               <span class="dim-badge bottom">{{ form.width_mm }} mm</span>
               <span class="dim-badge right">{{ form.depth_mm }} mm</span>
             </div>
@@ -404,6 +621,10 @@
             <el-tag size="small" type="success" effect="plain">
               768px WebP ({{ form.image_width_px }}×{{ form.image_height_px }})
             </el-tag>
+          </div>
+          <div v-else-if="isEditingBuiltin" class="pipeline-tags">
+            <el-tag size="small" type="info" effect="plain">内置参数化矢量</el-tag>
+            <el-tag size="small" type="info" effect="plain">双端实时重绘</el-tag>
           </div>
         </div>
       </div>
@@ -434,6 +655,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessageBox } from "element-plus";
+import { furnitureSvgNodes } from "@tonycc/plan-editor";
 import {
   getErrorMessage,
   listDesignAssets,
@@ -471,6 +693,7 @@ const active3dAssets = ref<DesignAsset[]>([]);
 const statusFilter = ref<string>("all");
 const keyword = ref("");
 const categoryFilter = ref<string>("");
+const sourceFilter = ref<string>("");
 const linkFilter = ref<string>("");
 
 const statusTabs = [
@@ -485,6 +708,7 @@ const hasActiveFilters = computed(
     statusFilter.value !== "all" ||
     Boolean(keyword.value.trim()) ||
     Boolean(categoryFilter.value) ||
+    Boolean(sourceFilter.value) ||
     Boolean(linkFilter.value),
 );
 
@@ -493,6 +717,7 @@ const filteredItems = computed(() => {
   return items.value.filter((item) => {
     if (statusFilter.value !== "all" && item.status !== statusFilter.value) return false;
     if (categoryFilter.value && item.semantic_category !== categoryFilter.value) return false;
+    if (sourceFilter.value && item.source_kind !== sourceFilter.value) return false;
     if (linkFilter.value === "linked" && !item.design_asset_id) return false;
     if (linkFilter.value === "unlinked" && item.design_asset_id) return false;
     if (
@@ -505,6 +730,22 @@ const filteredItems = computed(() => {
     return true;
   });
 });
+
+function vectorViewBox(widthMm: number, depthMm: number): string {
+  const w = Math.max(100, widthMm || 100);
+  const d = Math.max(100, depthMm || 100);
+  const pad = Math.round(Math.max(w, d) * 0.12);
+  return `${-pad} ${-pad} ${w + pad * 2} ${d + pad * 2}`;
+}
+
+function vectorSymbolFor(row: Pick<PlanFurnitureItemView, "semantic_category" | "width_mm" | "depth_mm" | "preset_id">) {
+  return furnitureSvgNodes({
+    categoryId: row.semantic_category,
+    width: Math.max(100, row.width_mm || 100),
+    depth: Math.max(100, row.depth_mm || 100),
+    presetId: row.preset_id,
+  });
+}
 
 function countForStatus(status: string): number {
   if (status === "all") return items.value.length;
@@ -575,6 +816,17 @@ const form = reactive<{
   image_url: "",
 });
 
+const isEditingBuiltin = computed(() => editingItem.value?.source_kind === "builtin");
+
+const formVectorSymbol = computed(() =>
+  furnitureSvgNodes({
+    categoryId: form.semantic_category,
+    width: Math.max(100, form.width_mm || 100),
+    depth: Math.max(100, form.depth_mm || 100),
+    presetId: editingItem.value?.preset_id || `${form.semantic_category}-1`,
+  }),
+);
+
 const selectedCategoryMeta = computed(() =>
   categories.value.find((item) => item.code === form.semantic_category) ?? null,
 );
@@ -640,13 +892,23 @@ function openEditDrawer(row: PlanFurnitureItemView) {
   form.height_mm = row.height_mm;
   form.resize_mode = row.resize_mode;
   form.design_asset_id = row.design_asset_id ?? null;
-  form.image_object_path = row.image_object_path;
-  form.image_content_hash = row.image_content_hash;
-  form.image_byte_size = row.image_byte_size;
-  form.image_width_px = row.image_width_px;
-  form.image_height_px = row.image_height_px;
-  form.image_url = row.image_url;
+  form.image_object_path = row.image_object_path ?? "";
+  form.image_content_hash = row.image_content_hash ?? "";
+  form.image_byte_size = row.image_byte_size ?? 0;
+  form.image_width_px = row.image_width_px ?? 0;
+  form.image_height_px = row.image_height_px ?? 0;
+  form.image_url = row.image_url ?? "";
   drawerVisible.value = true;
+}
+
+function restoreBuiltinVector() {
+  uploadedFileName.value = "";
+  form.image_object_path = "";
+  form.image_content_hash = "";
+  form.image_byte_size = 0;
+  form.image_width_px = 0;
+  form.image_height_px = 0;
+  form.image_url = "";
 }
 
 function onCategoryChange() {
@@ -720,7 +982,7 @@ async function onFileSelected(event: Event) {
 }
 
 async function submitForm(publishImmediately: boolean) {
-  if (!form.image_object_path) {
+  if (!isEditingBuiltin.value && !form.image_object_path) {
     errorMessage.value = "请先上传 2D 透明俯视图";
     return;
   }
@@ -733,19 +995,26 @@ async function submitForm(publishImmediately: boolean) {
   successMessage.value = "";
   try {
     if (editingItem.value) {
+      const hasImage = Boolean(form.image_object_path);
       await updatePlanFurnitureItem(editingItem.value.id, {
         name: form.name.trim(),
-        semantic_category: form.semantic_category,
+        ...(isEditingBuiltin.value ? {} : { semantic_category: form.semantic_category }),
         width_mm: form.width_mm,
         depth_mm: form.depth_mm,
         height_mm: form.height_mm,
         resize_mode: form.resize_mode,
         design_asset_id: canBind3d.value ? (form.design_asset_id || null) : null,
-        image_object_path: form.image_object_path,
-        image_content_hash: form.image_content_hash,
-        image_byte_size: form.image_byte_size,
-        image_width_px: form.image_width_px,
-        image_height_px: form.image_height_px,
+        ...(hasImage
+          ? {
+            image_object_path: form.image_object_path,
+            image_content_hash: form.image_content_hash,
+            image_byte_size: form.image_byte_size,
+            image_width_px: form.image_width_px,
+            image_height_px: form.image_height_px,
+          }
+          : isEditingBuiltin.value
+            ? { image_object_path: null }
+            : {}),
       });
       successMessage.value = `已更新「${form.name.trim()}」`;
     } else {
@@ -884,10 +1153,17 @@ onMounted(() => {
   border-color: var(--color-primary);
 }
 
-.thumb-image {
+.thumb-image,
+.thumb-svg {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .furniture-meta,
@@ -1130,6 +1406,18 @@ onMounted(() => {
 
 .calibration-image.free {
   object-fit: fill;
+}
+
+.calibration-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.quick-preview-svg {
+  width: 200px;
+  height: 150px;
+  display: block;
 }
 
 .dim-badge {

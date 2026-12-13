@@ -23,7 +23,10 @@ from app.domains.plan_documents.schemas import (
     PlanWall,
 )
 from app.domains.plan_furniture.models import PlanFurnitureItem
-from app.domains.plan_furniture.service import resolve_custom_asset_bindings
+from app.domains.plan_furniture.service import (
+    resolve_builtin_asset_bindings,
+    resolve_custom_asset_bindings,
+)
 from app.domains.rendering.control_maps import Point2D, RoomGeometry
 from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.scenes.document_layout import document_room_layout
@@ -273,5 +276,104 @@ def test_bind_layout_assets_prefers_explicit_asset_and_falls_back_when_retired()
             layout=layout,
         )
         assert bound_fallback["r1:f1"].asset_id == asset_auto.id
+    finally:
+        db.close()
+
+
+def test_builtin_furniture_3d_binding_propagates_to_document_layout() -> None:
+    db = _session()
+    try:
+        asset_builtin = _seed_bindable_asset(
+            db,
+            asset_id="asset-builtin-sofa",
+            code="DA-BUILTIN-SOFA",
+            width_mm=2400,
+            depth_mm=950,
+            height_mm=850,
+        )
+        db.add(
+            PlanFurnitureItem(
+                id="pf-builtin-sofa",
+                tenant_id=DEFAULT_TENANT_ID,
+                code="BUILTIN-SOFA",
+                name="沙发",
+                semantic_category="sofa",
+                space_group="客厅",
+                source_kind="builtin",
+                width_mm=2400,
+                depth_mm=950,
+                height_mm=850,
+                resize_mode="proportional",
+                design_asset_id=asset_builtin.id,
+                status="active",
+            )
+        )
+        db.commit()
+
+        builtin_map = resolve_builtin_asset_bindings(
+            db, tenant_id=DEFAULT_TENANT_ID, categories=["sofa"]
+        )
+        assert builtin_map == {"sofa": asset_builtin.id}
+
+        doc = PlanDocument(
+            schemaVersion=1,
+            catalogVersion="1",
+            generatorVersion="1",
+            name="测试户型",
+            source=PlanSource(
+                kujialePlanId="plan-1",
+                structureSnapshotId="00000000-0000-0000-0000-000000000001",
+            ),
+            nodes={"n1": PlanPoint(x=0, y=0), "n2": PlanPoint(x=4000, y=0)},
+            walls={
+                "w1": PlanWall(
+                    a="n1", b="n2", thickness=120, bottom=0, top=2800, structure="partition"
+                )
+            },
+            openings={},
+            structuralElements={},
+            rooms={
+                "r1": PlanRoom(
+                    type="living",
+                    name="客厅",
+                    floorMaterialId="wood",
+                    anchor=PlanPoint(x=2000, y=1500),
+                )
+            },
+            furniture={
+                "f1": PlanFurniture(
+                    categoryId="sofa",
+                    presetId="sofa-1",
+                    x=2000,
+                    y=1500,
+                    rotation=0,
+                    width=2400,
+                    depth=950,
+                    height=850,
+                    locked=False,
+                    origin="auto",
+                ),
+            },
+            measurements={},
+        )
+        room = RoomGeometry(
+            id="r1",
+            name="客厅",
+            room_type="living",
+            area=12.0,
+            polygon=[
+                Point2D(0, 0),
+                Point2D(4000, 0),
+                Point2D(4000, 3000),
+                Point2D(0, 3000),
+            ],
+        )
+        layout = document_room_layout(
+            doc,
+            room,
+            structure_hash="hash-1",
+            builtin_asset_bindings=builtin_map,
+        )
+        assert layout.items[0].asset_id == asset_builtin.id
     finally:
         db.close()
