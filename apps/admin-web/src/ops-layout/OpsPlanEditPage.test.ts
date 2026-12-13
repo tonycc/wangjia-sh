@@ -303,9 +303,12 @@ describe("OpsPlanEditPage", () => {
     dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
     await flushPromises();
 
-    // 选中家具后出现旋转手柄
+    // 选中家具后出现带旋转图标的手柄
     const rotateHandle = wrapper.find('[data-testid="rotate-handle"]');
     expect(rotateHandle.exists()).toBe(true);
+    expect(rotateHandle.find("circle.rotate-handle-bg").exists()).toBe(true);
+    expect(rotateHandle.findAll('[data-testid="rotate-handle-icon"] path')).toHaveLength(2);
+    expect(rotateHandle.find("title").text()).toContain("旋转");
     expect(wrapper.find('[data-testid="rotate-badge"]').exists()).toBe(false);
 
     // 从正上方 (3000, 3520) 拖到左上方 (2480, 3520)，绕中心 (3000, 3000) 旋转 +45°

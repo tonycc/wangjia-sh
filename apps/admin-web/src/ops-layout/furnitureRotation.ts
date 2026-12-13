@@ -67,8 +67,8 @@ export function computeDragRotation(params: DragRotationParams): number {
 export function rotateHandleGeometry(item: { width: number; depth: number }): RotateHandleGeometry {
   const minSide = Math.min(item.width, item.depth);
   const stemStartY = item.depth / 2;
-  const stemLen = Math.max(220, Math.min(340, minSide * 0.28));
-  const r = Math.max(68, Math.min(100, minSide * 0.08));
+  const stemLen = Math.max(280, Math.min(400, minSide * 0.34));
+  const r = Math.max(105, Math.min(140, minSide * 0.12));
   return {
     stemStartY,
     cy: stemStartY + stemLen,
