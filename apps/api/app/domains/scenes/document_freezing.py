@@ -69,6 +69,8 @@ def resolve_document_room(
     structure_snapshot: db_models.StructureSnapshot,
     document: PlanDocument,
     document_room_id: str,
+    *,
+    custom_asset_bindings: dict[str, str] | None = None,
 ) -> DocumentRoomContext:
     source = structure_snapshot_source(structure_snapshot)
     spatial_model = SpatialModelBuilder().build(source)
@@ -77,7 +79,12 @@ def resolve_document_room(
         room = match_document_room(document, spatial_model, document_room_id)
     except DocumentLayoutError as exc:
         raise DocumentFreezeError(exc.code, exc.message) from exc
-    layout = document_room_layout(document, room, structure_hash=structure_hash)
+    layout = document_room_layout(
+        document,
+        room,
+        structure_hash=structure_hash,
+        custom_asset_bindings=custom_asset_bindings,
+    )
     return DocumentRoomContext(
         spatial_model=spatial_model,
         structure_hash=structure_hash,

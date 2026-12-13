@@ -136,6 +136,7 @@ class PreviewItem:
     depth_mm: float
     height_mm: float
     room_type_code: str | None = None
+    asset_id: str | None = None
 
 
 class _Candidate:
@@ -211,6 +212,54 @@ def _candidates(
     return result
 
 
+def _resolve_explicit_asset(
+    db_session: Session,
+    *,
+    tenant_id: str,
+    asset_id: str,
+    item: FurnitureItem | PreviewItem,
+    with_appearance: bool,
+    geometry_key: tuple[str, str],
+    require_orientation_fix: bool = False,
+) -> tuple[DesignAsset, SlotBinding] | None:
+    """按自定义 2D 家具显式关联的 design_asset_id 钉定 3D 资产；不满足时返回 None 回退。"""
+    asset = db_session.scalar(
+        select(DesignAsset).where(
+            DesignAsset.id == asset_id,
+            DesignAsset.tenant_id == tenant_id,
+            DesignAsset.deleted_at.is_(None),
+            DesignAsset.status == C.ASSET_STATUS_ACTIVE,
+        )
+    )
+    if asset is None or design_asset_integrity_issue(db_session, asset) is not None:
+        return None
+    category = item.required_category or asset.semantic_category
+    boxy = category in BOXY_CATEGORIES
+    if not asset_fits_item(asset, item, boxy=boxy):
+        return None
+    snapshot = resolve_asset_binding_snapshot(db_session, asset)
+    geometry = snapshot.artifacts.get(geometry_key)
+    if not snapshot.resolved or geometry is None or snapshot.design_asset_version_id is None:
+        return None
+    if require_orientation_fix and not has_orientation_fix(
+        db_session, geometry.derivation_job_id
+    ):
+        return None
+    artifacts = [_snapshot(asset, geometry)]
+    appearance = snapshot.artifacts.get(_APPEARANCE_KEY) if with_appearance else None
+    if appearance is not None and has_orientation_fix(
+        db_session, appearance.derivation_job_id
+    ):
+        artifacts.append(_snapshot(asset, appearance))
+    binding = SlotBinding(
+        asset_id=asset.id,
+        design_asset_version_id=snapshot.design_asset_version_id,
+        default_orientation_deg=float(asset.default_orientation_deg or 0.0),
+        artifacts=tuple(artifacts),
+    )
+    return asset, binding
+
+
 def bind_layout_assets(
     db_session: Session,
     *,
@@ -230,6 +279,18 @@ def bind_layout_assets(
     )
     bindings: dict[str, SlotBinding] = {}
     for item in layout.items:
+        if item.asset_id:
+            explicit = _resolve_explicit_asset(
+                db_session,
+                tenant_id=tenant_id,
+                asset_id=item.asset_id,
+                item=item,
+                with_appearance=with_appearance,
+                geometry_key=_GEOMETRY_KEY,
+            )
+            if explicit is not None:
+                bindings[item.slot_id] = explicit[1]
+                continue
         best = _pick(pool, item, room_type_code)
         if best is not None:
             bindings[item.slot_id] = best.binding
@@ -287,6 +348,19 @@ def select_preview_models(
     )
     result: dict[str, tuple[DesignAsset, ArtifactRefSnapshotV1]] = {}
     for item in items:
+        if item.asset_id:
+            explicit = _resolve_explicit_asset(
+                db_session,
+                tenant_id=tenant_id,
+                asset_id=item.asset_id,
+                item=item,
+                with_appearance=False,
+                geometry_key=PREVIEW_GEOMETRY_KEY,
+                require_orientation_fix=True,
+            )
+            if explicit is not None:
+                result[item.key] = (explicit[0], explicit[1].artifacts[0])
+                continue
         best = _pick(pool, item, item.room_type_code)
         if best is not None:
             result[item.key] = (best.asset, best.binding.artifacts[0])

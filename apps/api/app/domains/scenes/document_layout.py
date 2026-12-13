@@ -58,8 +58,8 @@ CATEGORY_MAPPINGS: dict[str, CategoryMapping] = {
     "shower": CategoryMapping("淋浴", "fixture", "shower"),
     "washing-machine": CategoryMapping("洗衣机", "fixture", "washing_machine"),
 }
-# 地毯只是软装，进控制图会被当成地台；交给风格自由发挥。
-SKIPPED_CATEGORIES = frozenset({"rug"})
+# 地毯与自定义软装不进入控制图（避免被当成地台或体量）；交给风格自由发挥。
+SKIPPED_CATEGORIES = frozenset({"rug", "soft-decor"})
 
 # 编辑器房型 → 渲染场景房型名（与 semantic_expectation 别名表一致）。
 ROOM_TYPE_LABELS: dict[str, str] = {
@@ -119,6 +119,8 @@ def _item(
     furniture: PlanFurniture,
     mapping: CategoryMapping,
     origin: tuple[float, float],
+    *,
+    asset_id: str | None = None,
 ) -> FurnitureItem:
     slot_id = f"{room.id}:{furniture_id}"
     grouped = mapping.required_category in {"dining_set", "dining_table"}
@@ -133,6 +135,7 @@ def _item(
         height_mm=round(furniture.height),
         # 编辑器 rotation 是面宽方向，正面为其法向（+90°）；与渲染链 0=+x 逆时针同一坐标系。
         orientation_deg=(furniture.rotation + 90.0) % 360.0,
+        asset_id=asset_id,
         required_category=mapping.required_category,
         group_id=f"{slot_id}:dining" if grouped else None,
         dining_rule_version=DINING_RULE_VERSION if grouped else None,
@@ -145,6 +148,7 @@ def document_room_layout(
     *,
     structure_hash: str,
     layout_revision: int = 0,
+    custom_asset_bindings: dict[str, str] | None = None,
 ) -> FurnitureLayout:
     """取中心落在结构房间内的全部家具，原样转成冻结布局。"""
     polygon = _polygon(room)
@@ -152,6 +156,7 @@ def document_room_layout(
     items: list[FurnitureItem] = []
     skipped: list[str] = []
     skipped_reasons: dict[str, str] = {}
+    bindings = custom_asset_bindings or {}
     for furniture_id in sorted(document.furniture):
         furniture = document.furniture[furniture_id]
         if not polygon.covers(Point(furniture.x, furniture.y)):
@@ -165,7 +170,16 @@ def document_room_layout(
             skipped.append(furniture.categoryId)
             skipped_reasons[furniture.categoryId] = "未登记的编辑器类别"
             continue
-        items.append(_item(room, furniture_id, furniture, mapping, (min_x, min_y)))
+        items.append(
+            _item(
+                room,
+                furniture_id,
+                furniture,
+                mapping,
+                (min_x, min_y),
+                asset_id=bindings.get(furniture.presetId),
+            )
+        )
     return FurnitureLayout(
         room_id=room.id,
         items=items,

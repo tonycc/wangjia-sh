@@ -4,6 +4,10 @@ import {
   presets,
   type FurnitureSvgNode,
 } from "@tonycc/plan-editor";
+import type {
+  PlanFurnitureCatalogItem,
+  PlanFurnitureResizeMode,
+} from "../api/planFurniture";
 
 export const FURNITURE_GROUPS = [
   "全部",
@@ -26,6 +30,7 @@ const CATEGORY_GROUP_MAP: Record<string, FurnitureGroup> = {
   "lounge-chair": "客厅",
   "side-table": "客厅",
   rug: "客厅",
+  "soft-decor": "客厅",
   // 卧室
   bed: "卧室",
   wardrobe: "卧室",
@@ -63,6 +68,7 @@ const GROUP_ORDER = new Map<string, number>(
 
 export interface FurnitureCatalogEntry {
   id: string;
+  semanticCategory: string;
   label: string;
   group: FurnitureGroup;
   defaultWidth: number;
@@ -72,16 +78,49 @@ export interface FurnitureCatalogEntry {
   ink: string;
   shapes: FurnitureSvgNode[];
   viewBox: string;
+  resizeMode: PlanFurnitureResizeMode;
+  imageUrl?: string;
+  isCustom?: boolean;
+  linkedAssetCode?: string | null;
+  linkedAssetName?: string | null;
 }
 
-export function buildFurnitureCatalog(): FurnitureCatalogEntry[] {
+export function buildFurnitureCatalog(
+  customItems: readonly PlanFurnitureCatalogItem[] = [],
+): FurnitureCatalogEntry[] {
   const categories = catalogData.categories as Record<
     string,
     { label: string; sizes: readonly (readonly number[])[]; symbol: string }
   >;
   const entries: FurnitureCatalogEntry[] = [];
 
+  for (const item of customItems) {
+    const pad = Math.round(Math.max(item.width_mm, item.depth_mm) * 0.14);
+    const group = (FURNITURE_GROUPS as readonly string[]).includes(item.space_group)
+      ? (item.space_group as FurnitureGroup)
+      : CATEGORY_GROUP_MAP[item.semantic_category] ?? "其他";
+    entries.push({
+      id: item.preset_id,
+      semanticCategory: item.semantic_category,
+      label: item.name,
+      group,
+      defaultWidth: item.width_mm,
+      defaultDepth: item.depth_mm,
+      defaultHeight: item.height_mm,
+      presetId: item.preset_id,
+      ink: "#3a3f3c",
+      shapes: [],
+      viewBox: `${-pad} ${-pad} ${item.width_mm + pad * 2} ${item.depth_mm + pad * 2}`,
+      resizeMode: item.resize_mode,
+      imageUrl: item.image_url,
+      isCustom: true,
+      linkedAssetCode: item.linked_asset_code ?? null,
+      linkedAssetName: item.linked_asset_name ?? null,
+    });
+  }
+
   for (const [id, category] of Object.entries(categories)) {
+    if (id === "soft-decor") continue;
     const firstSize = category.sizes[0];
     if (!firstSize || firstSize.length < 2) continue;
     const defaultWidth = firstSize[0];
@@ -97,6 +136,7 @@ export function buildFurnitureCatalog(): FurnitureCatalogEntry[] {
     const pad = Math.round(Math.max(defaultWidth, defaultDepth) * 0.14);
     entries.push({
       id,
+      semanticCategory: id,
       label: category.label,
       group: CATEGORY_GROUP_MAP[id] ?? "其他",
       defaultWidth,
@@ -106,13 +146,17 @@ export function buildFurnitureCatalog(): FurnitureCatalogEntry[] {
       ink: symbol.ink,
       shapes: symbol.nodes,
       viewBox: `${-pad} ${-pad} ${defaultWidth + pad * 2} ${defaultDepth + pad * 2}`,
+      resizeMode: "proportional",
+      isCustom: false,
     });
   }
 
   return entries.sort((a, b) => {
     const ga = GROUP_ORDER.get(a.group) ?? 99;
     const gb = GROUP_ORDER.get(b.group) ?? 99;
-    return ga - gb;
+    if (ga !== gb) return ga - gb;
+    if (Boolean(a.isCustom) !== Boolean(b.isCustom)) return a.isCustom ? -1 : 1;
+    return 0;
   });
 }
 

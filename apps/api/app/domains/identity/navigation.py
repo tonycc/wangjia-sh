@@ -32,6 +32,7 @@ NAVIGATION: tuple[NavigationDefinition, ...] = (
     NavigationDefinition("item:/supply/admin/render-jobs", "item", "渲染任务", "group:business"),
     NavigationDefinition("item:/supply/admin/plan-layouts", "item", "户型布局", "group:business"),
     NavigationDefinition("item:/admin/design-assets", "item", "设计资产", "group:business"),
+    NavigationDefinition("item:/admin/plan-furniture", "item", "2D 家具库", "group:business"),
     NavigationDefinition(
         "item:/supply/admin/style-templates", "item", "设计风格", "group:business",
     ),

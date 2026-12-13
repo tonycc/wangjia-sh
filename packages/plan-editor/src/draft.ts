@@ -54,8 +54,8 @@ export interface LayoutDraft {
   resize(id: string, step: 1 | -1): void;
   /** 设为指定宽深（毫米），用于目录尺码选择。 */
   setSize(id: string, width: number, depth: number, height?: number): void;
-  /** 等比例自由缩放至指定宽深（毫米）；保持宽深比，并夹在合理范围内。 */
-  scaleTo(id: string, width: number, depth: number): void;
+  /** 缩放至指定宽深（毫米）；proportional 等比夹紧，free 按双轴独立夹紧。 */
+  scaleTo(id: string, width: number, depth: number, mode?: "proportional" | "free"): void;
   sizeOptions(id: string): { width: number; depth: number; height: number }[];
   seed(): PlanLayoutSeed;
   commitPreview(): { seed: PlanLayoutSeed; preview: PlanDocument };
@@ -341,25 +341,34 @@ class Draft implements LayoutDraft {
     });
   }
 
-  scaleTo(id: string, width: number, depth: number): void {
+  scaleTo(
+    id: string,
+    width: number,
+    depth: number,
+    mode: "proportional" | "free" = "proportional",
+  ): void {
     const item = this.preview.furniture[id];
     if (!item || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return;
-    // 调用方应已保持宽深比；这里只做边界夹紧，避免拖到过小或过大。
     let w = width;
     let d = depth;
     const minSide = 200;
     const maxSide = 8000;
-    const short = Math.min(w, d);
-    if (short < minSide) {
-      const lift = minSide / short;
-      w *= lift;
-      d *= lift;
-    }
-    const long = Math.max(w, d);
-    if (long > maxSide) {
-      const shrink = maxSide / long;
-      w *= shrink;
-      d *= shrink;
+    if (mode === "free") {
+      w = Math.max(minSide, Math.min(maxSide, w));
+      d = Math.max(minSide, Math.min(maxSide, d));
+    } else {
+      const short = Math.min(w, d);
+      if (short < minSide) {
+        const lift = minSide / short;
+        w *= lift;
+        d *= lift;
+      }
+      const long = Math.max(w, d);
+      if (long > maxSide) {
+        const shrink = maxSide / long;
+        w *= shrink;
+        d *= shrink;
+      }
     }
     w = Math.round(w);
     d = Math.round(d);

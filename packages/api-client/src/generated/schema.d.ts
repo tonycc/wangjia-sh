@@ -3175,6 +3175,144 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/plan-furniture/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Furniture Categories */
+        get: operations["get_plan_furniture_categories_api_v1_admin_plan_furniture_categories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/plan-furniture/published-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Published Plan Furniture Catalog */
+        get: operations["get_admin_published_plan_furniture_catalog_api_v1_admin_plan_furniture_published_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/plan-furniture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Plan Furniture Items */
+        get: operations["list_plan_furniture_items_api_v1_admin_plan_furniture_get"];
+        put?: never;
+        /** Create Plan Furniture Item */
+        post: operations["create_plan_furniture_item_api_v1_admin_plan_furniture_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/plan-furniture/image-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Plan Furniture Image */
+        post: operations["upload_plan_furniture_image_api_v1_admin_plan_furniture_image_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/plan-furniture/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Plan Furniture Item */
+        delete: operations["delete_plan_furniture_item_api_v1_admin_plan_furniture__item_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Plan Furniture Item */
+        patch: operations["update_plan_furniture_item_api_v1_admin_plan_furniture__item_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/plan-furniture/{item_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish Plan Furniture Item */
+        post: operations["publish_plan_furniture_item_api_v1_admin_plan_furniture__item_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/plan-furniture/{item_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retire Plan Furniture Item */
+        post: operations["retire_plan_furniture_item_api_v1_admin_plan_furniture__item_id__retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-furniture-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Miniapp Plan Furniture Catalog */
+        get: operations["get_miniapp_plan_furniture_catalog_api_v1_plan_furniture_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows/definitions": {
         parameters: {
             query?: never;
@@ -3815,6 +3953,11 @@ export interface components {
         };
         /** Body_preview_product_import_api_v1_supply_materials_products_import_preview_post */
         Body_preview_product_import_api_v1_supply_materials_products_import_preview_post: {
+            /** File */
+            file: string;
+        };
+        /** Body_upload_plan_furniture_image_api_v1_admin_plan_furniture_image_uploads_post */
+        Body_upload_plan_furniture_image_api_v1_admin_plan_furniture_image_uploads_post: {
             /** File */
             file: string;
         };
@@ -5859,6 +6002,208 @@ export interface components {
              */
             origin: "auto" | "user";
         };
+        /** PlanFurnitureCatalogItem */
+        PlanFurnitureCatalogItem: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Preset Id */
+            preset_id: string;
+            /** Name */
+            name: string;
+            /** Semantic Category */
+            semantic_category: string;
+            /** Space Group */
+            space_group: string;
+            /** Width Mm */
+            width_mm: number;
+            /** Depth Mm */
+            depth_mm: number;
+            /** Height Mm */
+            height_mm: number;
+            /**
+             * Resize Mode
+             * @enum {string}
+             */
+            resize_mode: "proportional" | "free";
+            /** Design Asset Id */
+            design_asset_id?: string | null;
+            /** Linked Asset Code */
+            linked_asset_code?: string | null;
+            /** Linked Asset Name */
+            linked_asset_name?: string | null;
+            /** Image Url */
+            image_url: string;
+            /** Image Content Hash */
+            image_content_hash: string;
+            /** Image Width Px */
+            image_width_px: number;
+            /** Image Height Px */
+            image_height_px: number;
+        };
+        /** PlanFurnitureCatalogResponse */
+        PlanFurnitureCatalogResponse: {
+            /** Items */
+            items?: components["schemas"]["PlanFurnitureCatalogItem"][];
+            /** Url Expires In Seconds */
+            url_expires_in_seconds: number;
+        };
+        /** PlanFurnitureCategoryOption */
+        PlanFurnitureCategoryOption: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+            /** Space Group */
+            space_group: string;
+            /** Default Width Mm */
+            default_width_mm: number;
+            /** Default Depth Mm */
+            default_depth_mm: number;
+            /** Default Height Mm */
+            default_height_mm: number;
+            /** Design Asset Category */
+            design_asset_category?: string | null;
+            /** Supports 3D Binding */
+            supports_3d_binding: boolean;
+        };
+        /** PlanFurnitureCreateRequest */
+        PlanFurnitureCreateRequest: {
+            /** Name */
+            name: string;
+            /** Semantic Category */
+            semantic_category: string;
+            /** Width Mm */
+            width_mm: number;
+            /** Depth Mm */
+            depth_mm: number;
+            /** Height Mm */
+            height_mm: number;
+            /**
+             * Resize Mode
+             * @default proportional
+             * @enum {string}
+             */
+            resize_mode: "proportional" | "free";
+            /** Design Asset Id */
+            design_asset_id?: string | null;
+            /** Image Object Path */
+            image_object_path: string;
+            /** Image Content Hash */
+            image_content_hash: string;
+            /** Image Byte Size */
+            image_byte_size: number;
+            /** Image Width Px */
+            image_width_px: number;
+            /** Image Height Px */
+            image_height_px: number;
+            /**
+             * Publish
+             * @default false
+             */
+            publish: boolean;
+        };
+        /** PlanFurnitureImageUploadResponse */
+        PlanFurnitureImageUploadResponse: {
+            /** Image Object Path */
+            image_object_path: string;
+            /** Image Content Hash */
+            image_content_hash: string;
+            /** Image Byte Size */
+            image_byte_size: number;
+            /** Image Width Px */
+            image_width_px: number;
+            /** Image Height Px */
+            image_height_px: number;
+            /** Aspect Ratio */
+            aspect_ratio: number;
+            /** Trimmed */
+            trimmed: boolean;
+            /** Has Transparency */
+            has_transparency: boolean;
+            /** Image Url */
+            image_url: string;
+            /** Suggested Name */
+            suggested_name: string;
+            /** Detected Width Mm */
+            detected_width_mm?: number | null;
+            /** Detected Depth Mm */
+            detected_depth_mm?: number | null;
+            /** Detected Height Mm */
+            detected_height_mm?: number | null;
+        };
+        /** PlanFurnitureItemView */
+        PlanFurnitureItemView: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Preset Id */
+            preset_id: string;
+            /** Name */
+            name: string;
+            /** Semantic Category */
+            semantic_category: string;
+            /** Semantic Label */
+            semantic_label: string;
+            /** Space Group */
+            space_group: string;
+            /** Width Mm */
+            width_mm: number;
+            /** Depth Mm */
+            depth_mm: number;
+            /** Height Mm */
+            height_mm: number;
+            /**
+             * Resize Mode
+             * @enum {string}
+             */
+            resize_mode: "proportional" | "free";
+            /** Design Asset Id */
+            design_asset_id?: string | null;
+            linked_asset?: components["schemas"]["PlanFurnitureLinkedAssetView"] | null;
+            /** Image Object Path */
+            image_object_path: string;
+            /** Image Content Hash */
+            image_content_hash: string;
+            /** Image Byte Size */
+            image_byte_size: number;
+            /** Image Width Px */
+            image_width_px: number;
+            /** Image Height Px */
+            image_height_px: number;
+            /** Image Url */
+            image_url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "active" | "retired";
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** PlanFurnitureLinkedAssetView */
+        PlanFurnitureLinkedAssetView: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Semantic Category */
+            semantic_category: string;
+            /** Status */
+            status: string;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Depth Mm */
+            depth_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+        };
         /** PlanFurnitureModel */
         PlanFurnitureModel: {
             /** Key */
@@ -5896,6 +6241,8 @@ export interface components {
             height_mm: number;
             /** Room Type */
             room_type?: string | null;
+            /** Preset Id */
+            preset_id?: string | null;
         };
         /**
          * PlanFurnitureModelRequest
@@ -5913,6 +6260,33 @@ export interface components {
             models?: components["schemas"]["PlanFurnitureModel"][];
             /** Url Expires In Seconds */
             url_expires_in_seconds: number;
+        };
+        /** PlanFurnitureUpdateRequest */
+        PlanFurnitureUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Semantic Category */
+            semantic_category?: string | null;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Depth Mm */
+            depth_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Resize Mode */
+            resize_mode?: ("proportional" | "free") | null;
+            /** Design Asset Id */
+            design_asset_id?: string | null;
+            /** Image Object Path */
+            image_object_path?: string | null;
+            /** Image Content Hash */
+            image_content_hash?: string | null;
+            /** Image Byte Size */
+            image_byte_size?: number | null;
+            /** Image Width Px */
+            image_width_px?: number | null;
+            /** Image Height Px */
+            image_height_px?: number | null;
         };
         /** PlanLayoutSeed */
         PlanLayoutSeed: {
@@ -17109,6 +17483,339 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_furniture_categories_api_v1_admin_plan_furniture_categories_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureCategoryOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_published_plan_furniture_catalog_api_v1_admin_plan_furniture_published_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureCatalogResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plan_furniture_items_api_v1_admin_plan_furniture_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                semantic_category?: string | null;
+                keyword?: string | null;
+                has_3d_asset?: boolean | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureItemView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_plan_furniture_item_api_v1_admin_plan_furniture_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanFurnitureCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureItemView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_plan_furniture_image_api_v1_admin_plan_furniture_image_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_plan_furniture_image_api_v1_admin_plan_furniture_image_uploads_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureImageUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_plan_furniture_item_api_v1_admin_plan_furniture__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_plan_furniture_item_api_v1_admin_plan_furniture__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanFurnitureUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureItemView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_plan_furniture_item_api_v1_admin_plan_furniture__item_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureItemView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_plan_furniture_item_api_v1_admin_plan_furniture__item_id__retire_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureItemView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_miniapp_plan_furniture_catalog_api_v1_plan_furniture_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureCatalogResponse"];
                 };
             };
             /** @description Validation Error */

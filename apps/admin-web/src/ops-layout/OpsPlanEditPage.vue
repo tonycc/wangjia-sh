@@ -179,7 +179,17 @@
                     :height="item.depth"
                   />
                   <g class="plan-furniture-symbol" :transform="`translate(${-item.width / 2} ${-item.depth / 2})`">
-                    <template v-for="shape in item.shapes" :key="shape.key">
+                    <image
+                      v-if="item.imageUrl"
+                      :href="item.imageUrl"
+                      x="0"
+                      y="0"
+                      :width="item.width"
+                      :height="item.depth"
+                      :preserveAspectRatio="item.resizeMode === 'free' ? 'none' : 'xMidYMid meet'"
+                      data-testid="custom-furniture-image"
+                    />
+                    <template v-for="shape in item.shapes" v-else :key="shape.key">
                       <rect
                         v-if="shape.kind === 'rect'"
                         :x="shape.x"
@@ -284,12 +294,16 @@
                     v-for="handle in scaleHandles(selectedCanvasItem)"
                     :key="handle.key"
                     class="scale-handle"
-                    :class="{ outside: outsideFurnitureSet.has(selectedCanvasItem.id) }"
+                    :class="{
+                      outside: outsideFurnitureSet.has(selectedCanvasItem.id),
+                      'edge-handle': handle.edge,
+                    }"
+                    :data-testid="handle.edge ? `edge-scale-handle-${handle.key}` : `corner-scale-handle-${handle.key}`"
                     :x="handle.x"
                     :y="handle.y"
-                    :width="handle.size"
-                    :height="handle.size"
-                    @pointerdown.stop.prevent="startScale($event, selectedCanvasItem.id)"
+                    :width="handle.width"
+                    :height="handle.height"
+                    @pointerdown.stop.prevent="startScale($event, selectedCanvasItem.id, handle.key)"
                   />
                 </g>
 
@@ -332,7 +346,16 @@
                     class="plan-furniture-symbol"
                     :transform="`translate(${-placingEntry.defaultWidth / 2} ${-placingEntry.defaultDepth / 2})`"
                   >
-                    <template v-for="shape in placingEntry.shapes" :key="`ghost-${shape.key}`">
+                    <image
+                      v-if="placingEntry.imageUrl"
+                      :href="placingEntry.imageUrl"
+                      x="0"
+                      y="0"
+                      :width="placingEntry.defaultWidth"
+                      :height="placingEntry.defaultDepth"
+                      :preserveAspectRatio="placingEntry.resizeMode === 'free' ? 'none' : 'xMidYMid meet'"
+                    />
+                    <template v-for="shape in placingEntry.shapes" v-else :key="`ghost-${shape.key}`">
                       <rect
                         v-if="shape.kind === 'rect'"
                         :x="shape.x"
@@ -451,7 +474,16 @@
                   @click="togglePlacing(entry.id)"
                 >
                   <svg class="catalog-card-icon" :viewBox="entry.viewBox">
-                    <template v-for="shape in entry.shapes" :key="shape.key">
+                    <image
+                      v-if="entry.imageUrl"
+                      :href="entry.imageUrl"
+                      x="0"
+                      y="0"
+                      :width="entry.defaultWidth"
+                      :height="entry.defaultDepth"
+                      preserveAspectRatio="xMidYMid meet"
+                    />
+                    <template v-for="shape in entry.shapes" v-else :key="shape.key">
                       <rect
                         v-if="shape.kind === 'rect'"
                         :x="shape.x"
@@ -519,16 +551,48 @@
               <template v-if="selected">
                 <div class="action-header">
                   <div class="selected-title-row">
-                    <p class="selected-name">{{ labelOf(selected.categoryId) }}</p>
+                    <p class="selected-name">{{ selectedCanvasItem?.customName || labelOf(selected.categoryId) }}</p>
                     <span class="mini-tag" :class="selected.origin === 'user' ? 'mini-tag-primary' : ''">
                       {{ selected.origin === "user" ? "手动添加" : "自动布局" }}
                     </span>
                   </div>
                   <div class="selected-meta-row">
                     <span class="selected-size">{{ selected.width }} × {{ selected.depth }} mm</span>
+                    <span v-if="selectedCanvasItem?.imageUrl" class="mini-tag">
+                      {{ selectedCanvasItem.resizeMode === "free" ? "自由拉伸" : "等比例" }}
+                    </span>
                     <span class="mini-tag" :class="selectedRoomName ? '' : 'mini-tag-danger'">
                       {{ selectedRoomName || "房间外" }}
                     </span>
+                  </div>
+                </div>
+
+                <div v-if="selectedCanvasItem?.resizeMode === 'free'" class="free-size-controls" data-testid="free-size-controls">
+                  <div class="free-size-row">
+                    <span class="section-label">宽 W</span>
+                    <el-input-number
+                      data-testid="free-width-input"
+                      :model-value="selected.width"
+                      :min="200"
+                      :max="8000"
+                      :step="50"
+                      size="small"
+                      controls-position="right"
+                      @update:model-value="onFreeWidthInput"
+                    />
+                  </div>
+                  <div class="free-size-row">
+                    <span class="section-label">深 D</span>
+                    <el-input-number
+                      data-testid="free-depth-input"
+                      :model-value="selected.depth"
+                      :min="200"
+                      :max="8000"
+                      :step="50"
+                      size="small"
+                      controls-position="right"
+                      @update:model-value="onFreeDepthInput"
+                    />
                   </div>
                 </div>
 
@@ -625,6 +689,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { LayoutDraft } from "@tonycc/plan-editor";
 import { ApiClientError, getErrorMessage } from "../api/client";
+import {
+  fetchPublishedPlanFurnitureCatalog,
+  type PlanFurnitureCatalogItem,
+} from "../api/planFurniture";
 import { createDraftFromSession, preparePlanSession, saveLayout } from "./client";
 import {
   FURNITURE_GROUPS,
@@ -658,8 +726,18 @@ const activeTab = ref<PanelTab>("add");
 const canvasGroup = ref<SVGGElement | null>(null);
 const handoffKey = ref("");
 
-const catalogEntries = buildFurnitureCatalog();
-const catalogEntryMap = new Map(catalogEntries.map((entry) => [entry.id, entry]));
+const customCatalogItems = ref<PlanFurnitureCatalogItem[]>([]);
+const customCatalogByPresetId = computed(() => {
+  const map = new Map<string, PlanFurnitureCatalogItem>();
+  for (const item of customCatalogItems.value) {
+    map.set(item.preset_id, item);
+  }
+  return map;
+});
+const catalogEntries = computed(() => buildFurnitureCatalog(customCatalogItems.value));
+const catalogEntryMap = computed(
+  () => new Map(catalogEntries.value.map((entry) => [entry.id, entry])),
+);
 const activeGroup = ref<FurnitureGroup>("全部");
 const catalogKeyword = ref("");
 const placingCategoryId = ref<string | null>(null);
@@ -670,13 +748,17 @@ const editingRoomName = ref("");
 const highlightedRoomId = ref<string | null>(null);
 const isDragging = ref(false);
 
+type ScaleHandleKey = "nw" | "ne" | "sw" | "se" | "n" | "s" | "w" | "e";
 type MoveDrag = { kind: "move"; id: string; dx: number; dy: number };
 type ScaleDrag = {
   kind: "scale";
   id: string;
+  handle: ScaleHandleKey;
+  freeMode: boolean;
   startWidth: number;
   startDepth: number;
   startDist: number;
+  startPoint: { x: number; y: number };
 };
 type RotateDrag = {
   kind: "rotate";
@@ -689,11 +771,11 @@ const isRotating = ref(false);
 const rotatingBadge = ref<{ x: number; y: number; angle: number } | null>(null);
 
 const filteredCatalog = computed(() =>
-  filterFurnitureCatalog(catalogEntries, activeGroup.value, catalogKeyword.value),
+  filterFurnitureCatalog(catalogEntries.value, activeGroup.value, catalogKeyword.value),
 );
 
 const placingEntry = computed(() =>
-  placingCategoryId.value ? catalogEntryMap.get(placingCategoryId.value) ?? null : null,
+  placingCategoryId.value ? catalogEntryMap.value.get(placingCategoryId.value) ?? null : null,
 );
 
 const ghostInsideRoom = computed(() => {
@@ -704,7 +786,7 @@ const ghostInsideRoom = computed(() => {
 
 const canvas = computed(() => {
   revision.value;
-  return draft.value ? planCanvas(draft.value.document) : null;
+  return draft.value ? planCanvas(draft.value.document, customCatalogByPresetId.value) : null;
 });
 
 const furnitureCount = computed(() => {
@@ -913,6 +995,10 @@ async function bootstrap() {
         query: { handoff: handoffKey.value },
       });
     }
+    const [catalogRes] = await Promise.all([
+      fetchPublishedPlanFurnitureCatalog().catch(() => ({ items: [], url_expires_in_seconds: 900 })),
+    ]);
+    customCatalogItems.value = catalogRes.items ?? [];
     draft.value = createDraftFromSession(session);
     planName.value = `${session.plan.community_name} ${session.plan.name}`.trim();
     revision.value += 1;
@@ -978,17 +1064,35 @@ function worldPoint(event: MouseEvent): { x: number; y: number } | null {
   };
 }
 
-function scaleHandles(item: { width: number; depth: number }) {
+function scaleHandles(item: { width: number; depth: number; resizeMode?: "proportional" | "free" }) {
   const size = Math.max(90, Math.min(160, Math.min(item.width, item.depth) * 0.12));
   const hx = item.width / 2;
   const hy = item.depth / 2;
   const half = size / 2;
-  return [
-    { key: "nw", x: -hx - half, y: -hy - half, size },
-    { key: "ne", x: hx - half, y: -hy - half, size },
-    { key: "sw", x: -hx - half, y: hy - half, size },
-    { key: "se", x: hx - half, y: hy - half, size },
+  const handles: {
+    key: ScaleHandleKey;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    edge: boolean;
+  }[] = [
+    { key: "nw", x: -hx - half, y: -hy - half, width: size, height: size, edge: false },
+    { key: "ne", x: hx - half, y: -hy - half, width: size, height: size, edge: false },
+    { key: "sw", x: -hx - half, y: hy - half, width: size, height: size, edge: false },
+    { key: "se", x: hx - half, y: hy - half, width: size, height: size, edge: false },
   ];
+  if (item.resizeMode === "free") {
+    const barLong = Math.max(140, Math.min(240, Math.min(item.width, item.depth) * 0.24));
+    const barThick = Math.max(70, Math.min(110, size * 0.75));
+    handles.push(
+      { key: "n", x: -barLong / 2, y: -hy - barThick / 2, width: barLong, height: barThick, edge: true },
+      { key: "s", x: -barLong / 2, y: hy - barThick / 2, width: barLong, height: barThick, edge: true },
+      { key: "w", x: -hx - barThick / 2, y: -barLong / 2, width: barThick, height: barLong, edge: true },
+      { key: "e", x: hx - barThick / 2, y: -barLong / 2, width: barThick, height: barLong, edge: true },
+    );
+  }
+  return handles;
 }
 
 function rotateHandle(item: { width: number; depth: number }) {
@@ -1001,7 +1105,12 @@ function onCanvasPointerDown(event: PointerEvent) {
   event.preventDefault();
   const point = worldPoint(event);
   if (!point) return;
-  const createdId = draft.value.add(placingEntry.value.id, point);
+  const createdId = draft.value.add(placingEntry.value.semanticCategory, point, {
+    width: placingEntry.value.defaultWidth,
+    depth: placingEntry.value.defaultDepth,
+    height: placingEntry.value.defaultHeight,
+    presetId: placingEntry.value.presetId,
+  });
   if (!createdId) {
     errorMessage.value = "请点击房间内部区域放置家具。";
     return;
@@ -1048,7 +1157,7 @@ function startMove(event: PointerEvent, id: string) {
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 }
 
-function startScale(event: PointerEvent, id: string) {
+function startScale(event: PointerEvent, id: string, handle: ScaleHandleKey = "se") {
   const item = draft.value?.document.furniture[id];
   const point = worldPoint(event);
   if (!item || !point) return;
@@ -1057,12 +1166,16 @@ function startScale(event: PointerEvent, id: string) {
   activeTab.value = "selected";
   const startDist = Math.hypot(point.x - item.x, point.y - item.y);
   if (startDist < 1) return;
+  const freeMode = customCatalogByPresetId.value.get(item.presetId)?.resize_mode === "free";
   drag = {
     kind: "scale",
     id,
+    handle,
+    freeMode,
     startWidth: item.width,
     startDepth: item.depth,
     startDist,
+    startPoint: point,
   };
   isDragging.value = true;
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
@@ -1117,9 +1230,26 @@ function onCanvasPointerMove(event: PointerEvent) {
   } else if (drag.kind === "scale") {
     const item = draft.value.document.furniture[drag.id];
     if (!item) return;
-    const dist = Math.hypot(point.x - item.x, point.y - item.y);
-    const factor = dist / drag.startDist;
-    draft.value.scaleTo(drag.id, drag.startWidth * factor, drag.startDepth * factor);
+    if (drag.freeMode) {
+      const rad = (item.rotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const dx = point.x - drag.startPoint.x;
+      const dy = point.y - drag.startPoint.y;
+      const localDx = dx * cos + dy * sin;
+      const localDy = -dx * sin + dy * cos;
+      let nextW = drag.startWidth;
+      let nextD = drag.startDepth;
+      if (drag.handle.includes("e")) nextW = drag.startWidth + 2 * localDx;
+      if (drag.handle.includes("w")) nextW = drag.startWidth - 2 * localDx;
+      if (drag.handle.includes("s")) nextD = drag.startDepth + 2 * localDy;
+      if (drag.handle.includes("n")) nextD = drag.startDepth - 2 * localDy;
+      draft.value.scaleTo(drag.id, nextW, nextD, "free");
+    } else {
+      const dist = Math.hypot(point.x - item.x, point.y - item.y);
+      const factor = dist / drag.startDist;
+      draft.value.scaleTo(drag.id, drag.startWidth * factor, drag.startDepth * factor, "proportional");
+    }
     revision.value += 1;
   } else {
     const item = draft.value.document.furniture[drag.id];
@@ -1147,6 +1277,18 @@ function endDrag() {
 function applyPresetSize(option: { width: number; depth: number; height: number }) {
   if (!draft.value || !selectedId.value) return;
   draft.value.setSize(selectedId.value, option.width, option.depth, option.height);
+  revision.value += 1;
+}
+
+function onFreeWidthInput(value: number | undefined) {
+  if (!draft.value || !selectedId.value || !selected.value || value === undefined || !Number.isFinite(value)) return;
+  draft.value.scaleTo(selectedId.value, value, selected.value.depth, "free");
+  revision.value += 1;
+}
+
+function onFreeDepthInput(value: number | undefined) {
+  if (!draft.value || !selectedId.value || !selected.value || value === undefined || !Number.isFinite(value)) return;
+  draft.value.scaleTo(selectedId.value, selected.value.width, value, "free");
   revision.value += 1;
 }
 
@@ -1821,6 +1963,28 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
   line-height: 1.5;
+}
+
+.scale-handle.edge-handle {
+  fill: var(--color-primary);
+  stroke: var(--color-bg-base);
+}
+
+.free-size-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.free-size-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.free-size-row :deep(.el-input-number) {
+  width: 148px;
 }
 
 @media (max-width: 900px) {

@@ -14925,6 +14925,623 @@
         }
       }
     },
+    "/api/v1/admin/plan-furniture/categories": {
+      "get": {
+        "tags": [
+          "admin-plan-furniture"
+        ],
+        "summary": "Get Plan Furniture Categories",
+        "operationId": "get_plan_furniture_categories_api_v1_admin_plan_furniture_categories_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlanFurnitureCategoryOption"
+                  },
+                  "title": "Response Get Plan Furniture Categories Api V1 Admin Plan Furniture Categories Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/plan-furniture/published-catalog": {
+      "get": {
+        "tags": [
+          "admin-plan-furniture"
+        ],
+        "summary": "Get Admin Published Plan Furniture Catalog",
+        "operationId": "get_admin_published_plan_furniture_catalog_api_v1_admin_plan_furniture_published_catalog_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFurnitureCatalogResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/plan-furniture": {
+      "get": {
+        "tags": [
+          "admin-plan-furniture"
+        ],
+        "summary": "List Plan Furniture Items",
+        "operationId": "list_plan_furniture_items_api_v1_admin_plan_furniture_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "semantic_category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Semantic Category"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "has_3d_asset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Has 3D Asset"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlanFurnitureItemView"
+                  },
+                  "title": "Response List Plan Furniture Items Api V1 Admin Plan Furniture Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-plan-furniture"
+        ],
+        "summary": "Create Plan Furniture Item",
+        "operationId": "create_plan_furniture_item_api_v1_admin_plan_furniture_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanFurnitureCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFurnitureItemView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/plan-furniture/image-uploads": {
+      "post": {
+        "tags": [
+          "admin-plan-furniture"
+        ],
+        "summary": "Upload Plan Furniture Image",
+        "operationId": "upload_plan_furniture_image_api_v1_admin_plan_furniture_image_uploads_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_plan_furniture_image_api_v1_admin_plan_furniture_image_uploads_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFurnitureImageUploadResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/plan-furniture/{item_id}": {
+      "patch": {
+        "tags": [
+          "admin-plan-furniture"
+        ],
+        "summary": "Update Plan Furniture Item",
+        "operationId": "update_plan_furniture_item_api_v1_admin_plan_furniture__item_id__patch",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanFurnitureUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFurnitureItemView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin-plan-furniture"
+        ],
+        "summary": "Delete Plan Furniture Item",
+        "operationId": "delete_plan_furniture_item_api_v1_admin_plan_furniture__item_id__delete",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/plan-furniture/{item_id}/publish": {
+      "post": {
+        "tags": [
+          "admin-plan-furniture"
+        ],
+        "summary": "Publish Plan Furniture Item",
+        "operationId": "publish_plan_furniture_item_api_v1_admin_plan_furniture__item_id__publish_post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFurnitureItemView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/plan-furniture/{item_id}/retire": {
+      "post": {
+        "tags": [
+          "admin-plan-furniture"
+        ],
+        "summary": "Retire Plan Furniture Item",
+        "operationId": "retire_plan_furniture_item_api_v1_admin_plan_furniture__item_id__retire_post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFurnitureItemView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-furniture-catalog": {
+      "get": {
+        "tags": [
+          "plan-furniture"
+        ],
+        "summary": "Get Miniapp Plan Furniture Catalog",
+        "operationId": "get_miniapp_plan_furniture_catalog_api_v1_plan_furniture_catalog_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFurnitureCatalogResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workflows/definitions": {
       "get": {
         "tags": [
@@ -17180,6 +17797,20 @@
           "file"
         ],
         "title": "Body_preview_product_import_api_v1_supply_materials_products_import_preview_post"
+      },
+      "Body_upload_plan_furniture_image_api_v1_admin_plan_furniture_image_uploads_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_plan_furniture_image_api_v1_admin_plan_furniture_image_uploads_post"
       },
       "Body_upload_product_image_api_v1_supply_materials_products__product_id__image_post": {
         "properties": {
@@ -23567,6 +24198,608 @@
         ],
         "title": "PlanFurniture"
       },
+      "PlanFurnitureCatalogItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "preset_id": {
+            "type": "string",
+            "title": "Preset Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "semantic_category": {
+            "type": "string",
+            "title": "Semantic Category"
+          },
+          "space_group": {
+            "type": "string",
+            "title": "Space Group"
+          },
+          "width_mm": {
+            "type": "integer",
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "type": "integer",
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "type": "integer",
+            "title": "Height Mm"
+          },
+          "resize_mode": {
+            "type": "string",
+            "enum": [
+              "proportional",
+              "free"
+            ],
+            "title": "Resize Mode"
+          },
+          "design_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Id"
+          },
+          "linked_asset_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Asset Code"
+          },
+          "linked_asset_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Asset Name"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          },
+          "image_content_hash": {
+            "type": "string",
+            "title": "Image Content Hash"
+          },
+          "image_width_px": {
+            "type": "integer",
+            "title": "Image Width Px"
+          },
+          "image_height_px": {
+            "type": "integer",
+            "title": "Image Height Px"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "preset_id",
+          "name",
+          "semantic_category",
+          "space_group",
+          "width_mm",
+          "depth_mm",
+          "height_mm",
+          "resize_mode",
+          "image_url",
+          "image_content_hash",
+          "image_width_px",
+          "image_height_px"
+        ],
+        "title": "PlanFurnitureCatalogItem"
+      },
+      "PlanFurnitureCatalogResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanFurnitureCatalogItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "url_expires_in_seconds": {
+            "type": "integer",
+            "title": "Url Expires In Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url_expires_in_seconds"
+        ],
+        "title": "PlanFurnitureCatalogResponse"
+      },
+      "PlanFurnitureCategoryOption": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "space_group": {
+            "type": "string",
+            "title": "Space Group"
+          },
+          "default_width_mm": {
+            "type": "integer",
+            "title": "Default Width Mm"
+          },
+          "default_depth_mm": {
+            "type": "integer",
+            "title": "Default Depth Mm"
+          },
+          "default_height_mm": {
+            "type": "integer",
+            "title": "Default Height Mm"
+          },
+          "design_asset_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Category"
+          },
+          "supports_3d_binding": {
+            "type": "boolean",
+            "title": "Supports 3D Binding"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "label",
+          "space_group",
+          "default_width_mm",
+          "default_depth_mm",
+          "default_height_mm",
+          "supports_3d_binding"
+        ],
+        "title": "PlanFurnitureCategoryOption"
+      },
+      "PlanFurnitureCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "semantic_category": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Semantic Category"
+          },
+          "width_mm": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 100.0,
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 100.0,
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "type": "integer",
+            "maximum": 4000.0,
+            "minimum": 10.0,
+            "title": "Height Mm"
+          },
+          "resize_mode": {
+            "type": "string",
+            "enum": [
+              "proportional",
+              "free"
+            ],
+            "title": "Resize Mode",
+            "default": "proportional"
+          },
+          "design_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Id"
+          },
+          "image_object_path": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Image Object Path"
+          },
+          "image_content_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Image Content Hash"
+          },
+          "image_byte_size": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Image Byte Size"
+          },
+          "image_width_px": {
+            "type": "integer",
+            "maximum": 4096.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Image Width Px"
+          },
+          "image_height_px": {
+            "type": "integer",
+            "maximum": 4096.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Image Height Px"
+          },
+          "publish": {
+            "type": "boolean",
+            "title": "Publish",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "semantic_category",
+          "width_mm",
+          "depth_mm",
+          "height_mm",
+          "image_object_path",
+          "image_content_hash",
+          "image_byte_size",
+          "image_width_px",
+          "image_height_px"
+        ],
+        "title": "PlanFurnitureCreateRequest"
+      },
+      "PlanFurnitureImageUploadResponse": {
+        "properties": {
+          "image_object_path": {
+            "type": "string",
+            "title": "Image Object Path"
+          },
+          "image_content_hash": {
+            "type": "string",
+            "title": "Image Content Hash"
+          },
+          "image_byte_size": {
+            "type": "integer",
+            "title": "Image Byte Size"
+          },
+          "image_width_px": {
+            "type": "integer",
+            "title": "Image Width Px"
+          },
+          "image_height_px": {
+            "type": "integer",
+            "title": "Image Height Px"
+          },
+          "aspect_ratio": {
+            "type": "number",
+            "title": "Aspect Ratio"
+          },
+          "trimmed": {
+            "type": "boolean",
+            "title": "Trimmed"
+          },
+          "has_transparency": {
+            "type": "boolean",
+            "title": "Has Transparency"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          },
+          "suggested_name": {
+            "type": "string",
+            "title": "Suggested Name"
+          },
+          "detected_width_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Width Mm"
+          },
+          "detected_depth_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Depth Mm"
+          },
+          "detected_height_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Height Mm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image_object_path",
+          "image_content_hash",
+          "image_byte_size",
+          "image_width_px",
+          "image_height_px",
+          "aspect_ratio",
+          "trimmed",
+          "has_transparency",
+          "image_url",
+          "suggested_name"
+        ],
+        "title": "PlanFurnitureImageUploadResponse"
+      },
+      "PlanFurnitureItemView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "preset_id": {
+            "type": "string",
+            "title": "Preset Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "semantic_category": {
+            "type": "string",
+            "title": "Semantic Category"
+          },
+          "semantic_label": {
+            "type": "string",
+            "title": "Semantic Label"
+          },
+          "space_group": {
+            "type": "string",
+            "title": "Space Group"
+          },
+          "width_mm": {
+            "type": "integer",
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "type": "integer",
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "type": "integer",
+            "title": "Height Mm"
+          },
+          "resize_mode": {
+            "type": "string",
+            "enum": [
+              "proportional",
+              "free"
+            ],
+            "title": "Resize Mode"
+          },
+          "design_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Id"
+          },
+          "linked_asset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanFurnitureLinkedAssetView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "image_object_path": {
+            "type": "string",
+            "title": "Image Object Path"
+          },
+          "image_content_hash": {
+            "type": "string",
+            "title": "Image Content Hash"
+          },
+          "image_byte_size": {
+            "type": "integer",
+            "title": "Image Byte Size"
+          },
+          "image_width_px": {
+            "type": "integer",
+            "title": "Image Width Px"
+          },
+          "image_height_px": {
+            "type": "integer",
+            "title": "Image Height Px"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "retired"
+            ],
+            "title": "Status"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "preset_id",
+          "name",
+          "semantic_category",
+          "semantic_label",
+          "space_group",
+          "width_mm",
+          "depth_mm",
+          "height_mm",
+          "resize_mode",
+          "image_object_path",
+          "image_content_hash",
+          "image_byte_size",
+          "image_width_px",
+          "image_height_px",
+          "image_url",
+          "status"
+        ],
+        "title": "PlanFurnitureItemView"
+      },
+      "PlanFurnitureLinkedAssetView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "semantic_category": {
+            "type": "string",
+            "title": "Semantic Category"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "width_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "semantic_category",
+          "status"
+        ],
+        "title": "PlanFurnitureLinkedAssetView"
+      },
       "PlanFurnitureModel": {
         "properties": {
           "key": {
@@ -23687,6 +24920,18 @@
               }
             ],
             "title": "Room Type"
+          },
+          "preset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Id"
           }
         },
         "additionalProperties": false,
@@ -23747,6 +24992,169 @@
           "url_expires_in_seconds"
         ],
         "title": "PlanFurnitureModelResponse"
+      },
+      "PlanFurnitureUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "semantic_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Category"
+          },
+          "width_mm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 100.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 100.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4000.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mm"
+          },
+          "resize_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "proportional",
+                  "free"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resize Mode"
+          },
+          "design_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Id"
+          },
+          "image_object_path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Object Path"
+          },
+          "image_content_hash": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Content Hash"
+          },
+          "image_byte_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Byte Size"
+          },
+          "image_width_px": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4096.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Width Px"
+          },
+          "image_height_px": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4096.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Height Px"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlanFurnitureUpdateRequest"
       },
       "PlanLayoutSeed": {
         "properties": {

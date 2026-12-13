@@ -21,6 +21,7 @@ from app.domains.ai_models.errors import AiModelNotFoundError
 from app.domains.ai_models.service import AiModelService
 from app.domains.outbox.service import OutboxService
 from app.domains.plan_documents.schemas import PlanPoint
+from app.domains.plan_furniture.service import resolve_custom_asset_bindings
 from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.config_freeze import build_renderer_config_snapshot
 from app.domains.rendering.schemas import (
@@ -119,7 +120,17 @@ class PlanRenderJobService:
         structure = self._structure(str(document.source.structureSnapshotId), request.plan_id)
 
         try:
-            context = resolve_document_room(structure, document, request.room_id)
+            custom_bindings = resolve_custom_asset_bindings(
+                self.db_session,
+                tenant_id=tenant_id,
+                preset_ids=(item.presetId for item in document.furniture.values()),
+            )
+            context = resolve_document_room(
+                structure,
+                document,
+                request.room_id,
+                custom_asset_bindings=custom_bindings,
+            )
             if request.camera is None:
                 camera_params = auto_camera_params(context)
             else:

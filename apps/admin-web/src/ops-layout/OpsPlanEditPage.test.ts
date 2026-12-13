@@ -8,10 +8,11 @@ import OpsPlanEditPage from "./OpsPlanEditPage.vue";
 
 type StructureSnapshot = components["schemas"]["StructureSnapshot"];
 
-const { preparePlanSession, saveLayout, routerReplace } = vi.hoisted(() => ({
+const { preparePlanSession, saveLayout, routerReplace, fetchPublishedPlanFurnitureCatalog } = vi.hoisted(() => ({
   preparePlanSession: vi.fn(),
   saveLayout: vi.fn(),
   routerReplace: vi.fn(),
+  fetchPublishedPlanFurnitureCatalog: vi.fn().mockResolvedValue({ items: [], url_expires_in_seconds: 900 }),
 }));
 
 let currentRouteQuery: Record<string, string> = {};
@@ -29,6 +30,10 @@ vi.mock("./client", async (importOriginal) => {
     saveLayout,
   };
 });
+
+vi.mock("../api/planFurniture", () => ({
+  fetchPublishedPlanFurnitureCatalog,
+}));
 
 function loop(points: number[][]) {
   return {
@@ -443,6 +448,53 @@ describe("OpsPlanEditPage", () => {
     const handlesIdx = ordered.findIndex((el) => el.classList.contains("scale-handles"));
     expect(firstLabelIdx).toBeGreaterThan(lastFurnitureIdx);
     expect(handlesIdx).toBeGreaterThan(lastLabelIdx);
+
+    wrapper.unmount();
+  });
+
+  it("renders custom 2D furniture image and shows edge handles only for free resize mode", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValueOnce({
+      items: [
+        {
+          id: "pf-free-1",
+          code: "PF-FREE01",
+          preset_id: "custom:PF-FREE01",
+          name: "长条岩板岛台",
+          semantic_category: "dining-table",
+          space_group: "餐厅",
+          width_mm: 1800,
+          depth_mm: 900,
+          height_mm: 850,
+          resize_mode: "free",
+          design_asset_id: null,
+          linked_asset_code: null,
+          linked_asset_name: null,
+          image_url: "https://assets.test/island.webp",
+          image_content_hash: "a".repeat(64),
+          image_width_px: 768,
+          image_height_px: 384,
+        },
+      ],
+      url_expires_in_seconds: 900,
+    });
+
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    const svgEl = wrapper.find(".plan-canvas").element;
+    const customCard = wrapper.find('.catalog-card[data-category="custom:PF-FREE01"]');
+    expect(customCard.exists()).toBe(true);
+    await customCard.trigger("click");
+    await flushPromises();
+
+    dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="custom-furniture-image"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="edge-scale-handle-e"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="edge-scale-handle-n"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="free-size-controls"]').exists()).toBe(true);
 
     wrapper.unmount();
   });

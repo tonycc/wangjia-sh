@@ -85,6 +85,7 @@ const menuGroups = ref<MenuGroup[]>([
       { key: "item:/supply/admin/render-jobs", path: "/supply/admin/render-jobs", label: "渲染任务", icon: Picture, permission: "render:job:read", module: "render" },
       { key: "item:/supply/admin/plan-layouts", path: "/supply/admin/plan-layouts", label: "户型布局", icon: OfficeBuilding, permission: "ops:plan_layout:write", module: "render" },
       { key: "item:/admin/design-assets", path: "/admin/design-assets", label: "设计资产", icon: Picture, permission: "design_asset:read", module: "render" },
+      { key: "item:/admin/plan-furniture", path: "/admin/plan-furniture", label: "2D 家具库", icon: Grid, permission: "design_asset:read", module: "render" },
       { key: "item:/supply/admin/style-templates", path: "/supply/admin/style-templates", label: "设计风格", icon: Brush, permission: "style:manage", module: "render" },
       { key: "item:/supply/admin/leads", path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write", module: "ops" },
       { key: "item:/supply/admin/users", path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:user:read", module: "ops" },

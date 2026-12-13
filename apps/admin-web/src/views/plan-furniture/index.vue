@@ -1,0 +1,1196 @@
+<template>
+  <section class="ops-page">
+    <el-alert
+      v-if="errorMessage"
+      :title="errorMessage"
+      type="error"
+      show-icon
+      @close="errorMessage = ''"
+    />
+    <el-alert
+      v-if="successMessage"
+      :title="successMessage"
+      type="success"
+      show-icon
+      @close="successMessage = ''"
+    />
+
+    <section class="content-panel filter-panel">
+      <div class="status-tabs">
+        <button
+          v-for="tab in statusTabs"
+          :key="tab.value"
+          type="button"
+          class="status-tab"
+          :class="{ active: statusFilter === tab.value }"
+          @click="statusFilter = tab.value"
+        >
+          {{ tab.label }} <span class="tab-count">{{ countForStatus(tab.value) }}</span>
+        </button>
+      </div>
+      <div class="filter-bar">
+        <el-input
+          v-model="keyword"
+          clearable
+          placeholder="搜索名称或编码"
+          size="small"
+          style="width: 240px"
+        />
+        <el-select
+          v-model="categoryFilter"
+          clearable
+          placeholder="全部类别"
+          size="small"
+          style="width: 160px"
+        >
+          <el-option
+            v-for="item in categories"
+            :key="item.code"
+            :label="item.supports_3d_binding ? `${item.label}（${item.space_group}）` : item.label"
+            :value="item.code"
+          />
+        </el-select>
+        <el-select
+          v-model="linkFilter"
+          clearable
+          placeholder="3D 关联"
+          size="small"
+          style="width: 140px"
+        >
+          <el-option label="已关联 3D" value="linked" />
+          <el-option label="未关联 3D" value="unlinked" />
+        </el-select>
+        <el-button
+          v-if="canWrite"
+          class="create-button"
+          type="primary"
+          size="small"
+          data-testid="open-create-btn"
+          @click="openCreateDrawer"
+        >
+          + 上传 2D 家具
+        </el-button>
+      </div>
+    </section>
+
+    <section class="content-panel">
+      <el-table
+        v-loading="loading"
+        :data="filteredItems"
+        class="data-table"
+        :empty-text="hasActiveFilters ? '没有找到匹配的 2D 家具' : '暂无自定义 2D 家具'"
+      >
+        <el-table-column label="家具" min-width="220">
+          <template #default="{ row }">
+            <div class="furniture-cell">
+              <button
+                type="button"
+                class="thumb-button"
+                @click="openPreviewModal(row)"
+              >
+                <img :src="row.image_url" :alt="row.name" class="thumb-image" />
+              </button>
+              <div class="furniture-meta">
+                <button
+                  type="button"
+                  class="name-button"
+                  @click="openPreviewModal(row)"
+                >
+                  {{ row.name }}
+                </button>
+                <span class="mono-sub">{{ row.code }}</span>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="类别 / 空间" min-width="150">
+          <template #default="{ row }">
+            <el-tag v-if="row.semantic_category === 'soft-decor'" size="small" type="info">
+              软装 · 跳过控制图
+            </el-tag>
+            <span v-else>
+              {{ row.semantic_label }}
+              <span class="muted">· {{ row.space_group }}</span>
+            </span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="尺寸 (mm)" min-width="210">
+          <template #default="{ row }">
+            <div class="size-cell">
+              <span class="mono-text">{{ row.width_mm }} × {{ row.depth_mm }} × {{ row.height_mm }}</span>
+              <el-tag size="small" type="info" effect="plain">
+                {{ row.resize_mode === "free" ? "自由拉伸" : "等比" }}
+              </el-tag>
+            </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="关联 3D 资产" min-width="180">
+          <template #default="{ row }">
+            <span v-if="row.semantic_category === 'soft-decor'" class="muted">—</span>
+            <div v-else-if="row.linked_asset" class="linked-asset">
+              <span class="linked-name">{{ row.linked_asset.name }}</span>
+              <span class="mono-sub">{{ row.linked_asset.code }}</span>
+            </div>
+            <span v-else class="muted">自动匹配</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" :type="statusTagType(row.status)">
+              {{ statusLabel(row.status) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column v-if="canWrite || canPublish" label="操作" width="190" align="right">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <el-button
+                v-if="canWrite"
+                link
+                type="primary"
+                size="small"
+                @click="openEditDrawer(row)"
+              >
+                编辑
+              </el-button>
+              <el-button
+                v-if="canPublish && row.status !== 'active'"
+                link
+                type="primary"
+                size="small"
+                @click="handlePublish(row)"
+              >
+                发布
+              </el-button>
+              <el-button
+                v-if="canPublish && row.status === 'active'"
+                link
+                size="small"
+                @click="handleRetire(row)"
+              >
+                下线
+              </el-button>
+              <el-button
+                v-if="canWrite"
+                link
+                type="danger"
+                size="small"
+                :disabled="row.status === 'active'"
+                @click="handleDelete(row)"
+              >
+                删除
+              </el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
+    <!-- 快速靠墙预览弹窗 -->
+    <el-dialog
+      v-model="previewVisible"
+      :title="previewTarget ? `${previewTarget.name} (${previewTarget.code})` : '俯视图预览'"
+      width="460px"
+    >
+      <div v-if="previewTarget" class="quick-preview">
+        <div class="calibration-stage">
+          <div class="wall-back-bar">↑ 靠墙背侧 (y = 0)</div>
+          <img
+            :src="previewTarget.image_url"
+            :alt="previewTarget.name"
+            class="quick-preview-image"
+          />
+        </div>
+        <div class="quick-preview-meta">
+          <span>{{ previewTarget.semantic_label }} · {{ previewTarget.space_group }}</span>
+          <span class="mono-text">
+            {{ previewTarget.width_mm }} × {{ previewTarget.depth_mm }} × {{ previewTarget.height_mm }} mm
+          </span>
+          <span>{{ previewTarget.resize_mode === "free" ? "自由拉伸" : "等比例拉伸" }}</span>
+          <span v-if="previewTarget.linked_asset">
+            3D：{{ previewTarget.linked_asset.code }} {{ previewTarget.linked_asset.name }}
+          </span>
+        </div>
+      </div>
+    </el-dialog>
+
+    <!-- 上传 / 编辑抽屉 -->
+    <el-drawer
+      v-model="drawerVisible"
+      :title="editingItem ? `编辑 2D 家具（${editingItem.code}）` : '上传 2D 家具'"
+      size="760px"
+      destroy-on-close
+    >
+      <div class="drawer-grid">
+        <div class="drawer-form">
+          <!-- 1. 2D 俯视图 -->
+          <div class="form-block">
+            <div class="block-header">
+              <span class="block-title">1. 2D 俯视图</span>
+              <span class="muted">透明 PNG / WebP（≤10 MiB）</span>
+            </div>
+            <label class="upload-dropzone" :class="{ uploading: imageUploading }">
+              <input
+                type="file"
+                accept=".png,.webp,image/png,image/webp"
+                class="hidden-file-input"
+                :disabled="imageUploading"
+                @change="onFileSelected"
+              />
+              <span class="upload-cta">{{ imageUploading ? "正在裁边并生成 WebP…" : "点击或拖拽上传图片" }}</span>
+              <span class="mono-sub">{{ uploadedFileName || (form.image_object_path ? "已就绪（点击替换）" : "自动裁白边并归一化 768px WebP") }}</span>
+            </label>
+          </div>
+
+          <!-- 2. 名称与类别 -->
+          <div class="form-block">
+            <div class="block-header">
+              <span class="block-title">2. 名称与类别</span>
+              <el-tag v-if="selectedCategoryMeta" size="small" type="info" effect="plain">
+                归类：{{ selectedCategoryMeta.space_group }}
+              </el-tag>
+            </div>
+            <div class="two-col">
+              <el-input
+                v-model="form.name"
+                maxlength="64"
+                placeholder="家具名称"
+                data-testid="furniture-name-input"
+              />
+              <el-select
+                v-model="form.semantic_category"
+                placeholder="选择类别"
+                data-testid="furniture-category-select"
+                @change="onCategoryChange"
+              >
+                <el-option
+                  v-for="item in categories"
+                  :key="item.code"
+                  :label="item.supports_3d_binding ? `${item.label}（${item.space_group}）` : item.label"
+                  :value="item.code"
+                />
+              </el-select>
+            </div>
+          </div>
+
+          <!-- 3. 尺寸 (mm) -->
+          <div class="form-block">
+            <div class="block-header">
+              <span class="block-title">3. 尺寸 (mm)</span>
+              <el-tag v-if="sizeSourceLabel" size="small" type="info" effect="plain">
+                {{ sizeSourceLabel }}
+              </el-tag>
+            </div>
+            <div class="three-col">
+              <label class="dim-field">
+                <span class="dim-label">宽 W</span>
+                <el-input-number
+                  v-model="form.width_mm"
+                  :min="100"
+                  :max="10000"
+                  :step="50"
+                  controls-position="right"
+                  @change="sizeSourceLabel = '手动微调'"
+                />
+              </label>
+              <label class="dim-field">
+                <span class="dim-label">深 D</span>
+                <el-input-number
+                  v-model="form.depth_mm"
+                  :min="100"
+                  :max="10000"
+                  :step="50"
+                  controls-position="right"
+                  @change="sizeSourceLabel = '手动微调'"
+                />
+              </label>
+              <label class="dim-field">
+                <span class="dim-label">高 H</span>
+                <el-input-number
+                  v-model="form.height_mm"
+                  :min="10"
+                  :max="4000"
+                  :step="50"
+                  controls-position="right"
+                  @change="sizeSourceLabel = '手动微调'"
+                />
+              </label>
+            </div>
+          </div>
+
+          <!-- 4. 布局拉伸方式（独立参数） -->
+          <div class="form-block">
+            <div class="block-header">
+              <span class="block-title">4. 布局拉伸方式</span>
+            </div>
+            <div class="segmented-control">
+              <button
+                type="button"
+                class="segmented-btn"
+                :class="{ active: form.resize_mode === 'proportional' }"
+                data-testid="resize-mode-proportional"
+                @click="form.resize_mode = 'proportional'"
+              >
+                等比例拉伸
+              </button>
+              <button
+                type="button"
+                class="segmented-btn"
+                :class="{ active: form.resize_mode === 'free' }"
+                data-testid="resize-mode-free"
+                @click="form.resize_mode = 'free'"
+              >
+                自由拉伸
+              </button>
+            </div>
+          </div>
+
+          <!-- 可选：关联 3D 设计资产 -->
+          <div class="form-block asset-bind-box">
+            <div class="block-header">
+              <span class="block-title">关联 3D 设计资产（可选）</span>
+              <span v-if="form.design_asset_id" class="synced-hint">已同步 3D 尺寸</span>
+            </div>
+            <el-select
+              v-model="form.design_asset_id"
+              clearable
+              filterable
+              :disabled="!canBind3d"
+              :placeholder="canBind3d ? '不关联（出图按类别自动匹配）' : '软装类别无需关联 3D 资产'"
+              style="width: 100%"
+              data-testid="linked-3d-select"
+              @change="onLinked3dChange"
+            >
+              <el-option
+                v-for="asset in eligible3dAssets"
+                :key="asset.id"
+                :label="`${asset.code} · ${asset.name} (${formatAssetDims(asset)})`"
+                :value="asset.id"
+              />
+            </el-select>
+          </div>
+        </div>
+
+        <!-- 右栏：靠墙朝向校准预览 -->
+        <div class="drawer-preview">
+          <div class="block-header">
+            <span class="block-title">靠墙朝向预览</span>
+            <span class="mono-sub">{{ form.width_mm }} × {{ form.depth_mm }} mm</span>
+          </div>
+          <div class="calibration-stage large">
+            <div class="wall-back-bar">↑ 靠墙背侧 (y = 0)</div>
+            <div v-if="form.image_url" class="calibration-box" :style="calibrationBoxStyle">
+              <img
+                :src="form.image_url"
+                :alt="form.name || '预览'"
+                class="calibration-image"
+                :class="{ free: form.resize_mode === 'free' }"
+              />
+              <span class="dim-badge bottom">{{ form.width_mm }} mm</span>
+              <span class="dim-badge right">{{ form.depth_mm }} mm</span>
+            </div>
+            <span v-else class="muted">上传图片后显示靠墙校准预览</span>
+          </div>
+          <div v-if="form.image_object_path" class="pipeline-tags">
+            <el-tag size="small" type="success" effect="plain">透明通道正常</el-tag>
+            <el-tag size="small" type="success" effect="plain">
+              {{ imageTrimmed ? "白边已自动裁切" : "主体紧贴边界" }}
+            </el-tag>
+            <el-tag size="small" type="success" effect="plain">
+              768px WebP ({{ form.image_width_px }}×{{ form.image_height_px }})
+            </el-tag>
+          </div>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="drawer-footer">
+          <el-button @click="drawerVisible = false">取消</el-button>
+          <div class="drawer-footer-actions">
+            <el-button :loading="submitting" @click="submitForm(false)">
+              {{ editingItem ? "保存修改" : "保存草稿" }}
+            </el-button>
+            <el-button
+              v-if="!editingItem && canPublish"
+              type="primary"
+              :loading="submitting"
+              data-testid="submit-publish-btn"
+              @click="submitForm(true)"
+            >
+              保存并发布
+            </el-button>
+          </div>
+        </div>
+      </template>
+    </el-drawer>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from "vue";
+import { ElMessageBox } from "element-plus";
+import {
+  getErrorMessage,
+  listDesignAssets,
+  type DesignAsset,
+} from "../../api/client";
+import {
+  createPlanFurnitureItem,
+  deletePlanFurnitureItem,
+  listPlanFurnitureCategories,
+  listPlanFurnitureItems,
+  publishPlanFurnitureItem,
+  retirePlanFurnitureItem,
+  updatePlanFurnitureItem,
+  uploadPlanFurnitureImage,
+  type PlanFurnitureCategoryOption,
+  type PlanFurnitureItemView,
+  type PlanFurnitureResizeMode,
+} from "../../api/planFurniture";
+import { useIdentityStore } from "../../stores/identity";
+
+defineOptions({ name: "PlanFurnitureIndexView" });
+
+const identity = useIdentityStore();
+const canWrite = computed(() => identity.hasPermission("design_asset:write"));
+const canPublish = computed(() => identity.hasPermission("design_asset:publish"));
+
+const loading = ref(false);
+const errorMessage = ref("");
+const successMessage = ref("");
+
+const items = ref<PlanFurnitureItemView[]>([]);
+const categories = ref<PlanFurnitureCategoryOption[]>([]);
+const active3dAssets = ref<DesignAsset[]>([]);
+
+const statusFilter = ref<string>("all");
+const keyword = ref("");
+const categoryFilter = ref<string>("");
+const linkFilter = ref<string>("");
+
+const statusTabs = [
+  { value: "all", label: "全部" },
+  { value: "active", label: "已发布" },
+  { value: "draft", label: "草稿" },
+  { value: "retired", label: "已下线" },
+];
+
+const hasActiveFilters = computed(
+  () =>
+    statusFilter.value !== "all" ||
+    Boolean(keyword.value.trim()) ||
+    Boolean(categoryFilter.value) ||
+    Boolean(linkFilter.value),
+);
+
+const filteredItems = computed(() => {
+  const needle = keyword.value.trim().toLowerCase();
+  return items.value.filter((item) => {
+    if (statusFilter.value !== "all" && item.status !== statusFilter.value) return false;
+    if (categoryFilter.value && item.semantic_category !== categoryFilter.value) return false;
+    if (linkFilter.value === "linked" && !item.design_asset_id) return false;
+    if (linkFilter.value === "unlinked" && item.design_asset_id) return false;
+    if (
+      needle &&
+      !item.name.toLowerCase().includes(needle) &&
+      !item.code.toLowerCase().includes(needle)
+    ) {
+      return false;
+    }
+    return true;
+  });
+});
+
+function countForStatus(status: string): number {
+  if (status === "all") return items.value.length;
+  return items.value.filter((item) => item.status === status).length;
+}
+
+function statusLabel(status: string): string {
+  return ({ active: "已发布", draft: "草稿", retired: "已下线" }[status] || status);
+}
+
+function statusTagType(status: string): "success" | "warning" | "info" {
+  if (status === "active") return "success";
+  if (status === "draft") return "warning";
+  return "info";
+}
+
+function formatAssetDims(asset: DesignAsset): string {
+  const w = asset.version?.width_mm ? Math.round(asset.version.width_mm) : "?";
+  const d = asset.version?.depth_mm ? Math.round(asset.version.depth_mm) : "?";
+  const h = asset.version?.height_mm ? Math.round(asset.version.height_mm) : "?";
+  return `${w}×${d}×${h}`;
+}
+
+// 快速预览弹窗
+const previewVisible = ref(false);
+const previewTarget = ref<PlanFurnitureItemView | null>(null);
+function openPreviewModal(row: PlanFurnitureItemView) {
+  previewTarget.value = row;
+  previewVisible.value = true;
+}
+
+// 上传 / 编辑抽屉
+const drawerVisible = ref(false);
+const editingItem = ref<PlanFurnitureItemView | null>(null);
+const imageUploading = ref(false);
+const submitting = ref(false);
+const uploadedFileName = ref("");
+const imageTrimmed = ref(true);
+const sizeSourceLabel = ref("");
+
+const form = reactive<{
+  name: string;
+  semantic_category: string;
+  width_mm: number;
+  depth_mm: number;
+  height_mm: number;
+  resize_mode: PlanFurnitureResizeMode;
+  design_asset_id: string | null;
+  image_object_path: string;
+  image_content_hash: string;
+  image_byte_size: number;
+  image_width_px: number;
+  image_height_px: number;
+  image_url: string;
+}>({
+  name: "",
+  semantic_category: "sofa",
+  width_mm: 2400,
+  depth_mm: 950,
+  height_mm: 850,
+  resize_mode: "proportional",
+  design_asset_id: null,
+  image_object_path: "",
+  image_content_hash: "",
+  image_byte_size: 0,
+  image_width_px: 0,
+  image_height_px: 0,
+  image_url: "",
+});
+
+const selectedCategoryMeta = computed(() =>
+  categories.value.find((item) => item.code === form.semantic_category) ?? null,
+);
+
+const canBind3d = computed(() => Boolean(selectedCategoryMeta.value?.supports_3d_binding));
+
+const eligible3dAssets = computed(() => {
+  const targetCategory = selectedCategoryMeta.value?.design_asset_category;
+  if (!targetCategory) return [];
+  const exact = active3dAssets.value.filter(
+    (asset) => asset.semantic_category === targetCategory,
+  );
+  return exact.length > 0 ? exact : active3dAssets.value;
+});
+
+const calibrationBoxStyle = computed(() => {
+  const maxW = 200;
+  const maxH = 170;
+  const w = Math.max(100, form.width_mm || 100);
+  const d = Math.max(100, form.depth_mm || 100);
+  const scale = Math.min(maxW / w, maxH / d);
+  return {
+    width: `${Math.max(52, Math.round(w * scale))}px`,
+    height: `${Math.max(52, Math.round(d * scale))}px`,
+  };
+});
+
+function round50(value: number): number {
+  return Math.max(100, Math.min(10000, Math.round(value / 50) * 50));
+}
+
+function openCreateDrawer() {
+  editingItem.value = null;
+  uploadedFileName.value = "";
+  imageTrimmed.value = true;
+  sizeSourceLabel.value = "";
+  const firstCat = categories.value[0];
+  form.name = "";
+  form.semantic_category = firstCat?.code || "sofa";
+  form.width_mm = firstCat?.default_width_mm || 2400;
+  form.depth_mm = firstCat?.default_depth_mm || 950;
+  form.height_mm = firstCat?.default_height_mm || 850;
+  form.resize_mode = "proportional";
+  form.design_asset_id = null;
+  form.image_object_path = "";
+  form.image_content_hash = "";
+  form.image_byte_size = 0;
+  form.image_width_px = 0;
+  form.image_height_px = 0;
+  form.image_url = "";
+  drawerVisible.value = true;
+}
+
+function openEditDrawer(row: PlanFurnitureItemView) {
+  editingItem.value = row;
+  uploadedFileName.value = "";
+  imageTrimmed.value = true;
+  sizeSourceLabel.value = row.design_asset_id ? "3D 资产" : "";
+  form.name = row.name;
+  form.semantic_category = row.semantic_category;
+  form.width_mm = row.width_mm;
+  form.depth_mm = row.depth_mm;
+  form.height_mm = row.height_mm;
+  form.resize_mode = row.resize_mode;
+  form.design_asset_id = row.design_asset_id ?? null;
+  form.image_object_path = row.image_object_path;
+  form.image_content_hash = row.image_content_hash;
+  form.image_byte_size = row.image_byte_size;
+  form.image_width_px = row.image_width_px;
+  form.image_height_px = row.image_height_px;
+  form.image_url = row.image_url;
+  drawerVisible.value = true;
+}
+
+function onCategoryChange() {
+  if (!canBind3d.value) {
+    form.design_asset_id = null;
+  }
+  const meta = selectedCategoryMeta.value;
+  if (!editingItem.value && meta && !form.design_asset_id && sizeSourceLabel.value !== "文件名识别") {
+    form.height_mm = meta.default_height_mm;
+    if (form.image_width_px > 0 && form.image_height_px > 0) {
+      form.width_mm = meta.default_width_mm;
+      form.depth_mm = round50(form.width_mm / (form.image_width_px / form.image_height_px));
+      sizeSourceLabel.value = "按比例推算";
+    } else {
+      form.width_mm = meta.default_width_mm;
+      form.depth_mm = meta.default_depth_mm;
+    }
+  }
+}
+
+function onLinked3dChange(assetId: string | null) {
+  if (!assetId) return;
+  const asset = active3dAssets.value.find((item) => item.id === assetId);
+  const v = asset?.version;
+  if (!v) return;
+  if (v.width_mm && v.width_mm > 0) form.width_mm = Math.round(v.width_mm);
+  if (v.depth_mm && v.depth_mm > 0) form.depth_mm = Math.round(v.depth_mm);
+  if (v.height_mm && v.height_mm > 0) form.height_mm = Math.round(v.height_mm);
+  sizeSourceLabel.value = "3D 资产";
+}
+
+async function onFileSelected(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  input.value = "";
+  imageUploading.value = true;
+  errorMessage.value = "";
+  try {
+    const res = await uploadPlanFurnitureImage(file);
+    uploadedFileName.value = file.name;
+    imageTrimmed.value = res.trimmed;
+    form.image_object_path = res.image_object_path;
+    form.image_content_hash = res.image_content_hash;
+    form.image_byte_size = res.image_byte_size;
+    form.image_width_px = res.image_width_px;
+    form.image_height_px = res.image_height_px;
+    form.image_url = res.image_url;
+
+    if (!form.name.trim() && res.suggested_name) {
+      form.name = res.suggested_name;
+    }
+    if (!form.design_asset_id) {
+      if (res.detected_width_mm && res.detected_depth_mm) {
+        form.width_mm = res.detected_width_mm;
+        form.depth_mm = res.detected_depth_mm;
+        if (res.detected_height_mm) form.height_mm = res.detected_height_mm;
+        sizeSourceLabel.value = "文件名识别";
+      } else if (res.aspect_ratio > 0) {
+        const baseW = selectedCategoryMeta.value?.default_width_mm || form.width_mm || 1200;
+        form.width_mm = baseW;
+        form.depth_mm = round50(baseW / res.aspect_ratio);
+        sizeSourceLabel.value = "按比例推算";
+      }
+    }
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "图片上传失败");
+  } finally {
+    imageUploading.value = false;
+  }
+}
+
+async function submitForm(publishImmediately: boolean) {
+  if (!form.image_object_path) {
+    errorMessage.value = "请先上传 2D 透明俯视图";
+    return;
+  }
+  if (!form.name.trim()) {
+    errorMessage.value = "请填写家具名称";
+    return;
+  }
+  submitting.value = true;
+  errorMessage.value = "";
+  successMessage.value = "";
+  try {
+    if (editingItem.value) {
+      await updatePlanFurnitureItem(editingItem.value.id, {
+        name: form.name.trim(),
+        semantic_category: form.semantic_category,
+        width_mm: form.width_mm,
+        depth_mm: form.depth_mm,
+        height_mm: form.height_mm,
+        resize_mode: form.resize_mode,
+        design_asset_id: canBind3d.value ? (form.design_asset_id || null) : null,
+        image_object_path: form.image_object_path,
+        image_content_hash: form.image_content_hash,
+        image_byte_size: form.image_byte_size,
+        image_width_px: form.image_width_px,
+        image_height_px: form.image_height_px,
+      });
+      successMessage.value = `已更新「${form.name.trim()}」`;
+    } else {
+      await createPlanFurnitureItem({
+        name: form.name.trim(),
+        semantic_category: form.semantic_category,
+        width_mm: form.width_mm,
+        depth_mm: form.depth_mm,
+        height_mm: form.height_mm,
+        resize_mode: form.resize_mode,
+        design_asset_id: canBind3d.value ? (form.design_asset_id || null) : null,
+        image_object_path: form.image_object_path,
+        image_content_hash: form.image_content_hash,
+        image_byte_size: form.image_byte_size,
+        image_width_px: form.image_width_px,
+        image_height_px: form.image_height_px,
+        publish: publishImmediately,
+      });
+      successMessage.value = publishImmediately
+        ? `已发布「${form.name.trim()}」`
+        : `已保存草稿「${form.name.trim()}」`;
+    }
+    drawerVisible.value = false;
+    await loadAll();
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "保存 2D 家具失败");
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function handlePublish(row: PlanFurnitureItemView) {
+  errorMessage.value = "";
+  successMessage.value = "";
+  try {
+    await publishPlanFurnitureItem(row.id);
+    successMessage.value = `已发布「${row.name}」`;
+    await loadAll();
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "发布失败");
+  }
+}
+
+async function handleRetire(row: PlanFurnitureItemView) {
+  try {
+    await ElMessageBox.confirm(
+      `确认下线「${row.name}」？下线后管理端与小程序目录将不再提供新增该家具。`,
+      "下线确认",
+      { confirmButtonText: "确认下线", cancelButtonText: "取消", type: "warning" },
+    );
+  } catch {
+    return;
+  }
+  errorMessage.value = "";
+  successMessage.value = "";
+  try {
+    await retirePlanFurnitureItem(row.id);
+    successMessage.value = `已下线「${row.name}」`;
+    await loadAll();
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "下线失败");
+  }
+}
+
+async function handleDelete(row: PlanFurnitureItemView) {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除「${row.name}」？删除后将从列表移除。`,
+      "删除确认",
+      { confirmButtonText: "确认删除", cancelButtonText: "取消", type: "warning" },
+    );
+  } catch {
+    return;
+  }
+  errorMessage.value = "";
+  successMessage.value = "";
+  try {
+    await deletePlanFurnitureItem(row.id);
+    successMessage.value = `已删除「${row.name}」`;
+    await loadAll();
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "删除失败");
+  }
+}
+
+async function loadAll() {
+  loading.value = true;
+  errorMessage.value = "";
+  try {
+    const [loadedItems, loadedCategories, loadedAssets] = await Promise.all([
+      listPlanFurnitureItems(),
+      listPlanFurnitureCategories(),
+      listDesignAssets({ status: "active" }).catch(() => [] as DesignAsset[]),
+    ]);
+    items.value = loadedItems;
+    categories.value = loadedCategories;
+    active3dAssets.value = loadedAssets;
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "加载 2D 家具库失败");
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(() => {
+  void loadAll();
+});
+</script>
+
+<style scoped>
+.create-button {
+  margin-left: auto;
+}
+
+.furniture-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.thumb-button {
+  width: 44px;
+  height: 44px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-bg-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.thumb-button:hover {
+  border-color: var(--color-primary);
+}
+
+.thumb-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.furniture-meta,
+.linked-asset {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-heading);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-title);
+  text-align: left;
+  cursor: pointer;
+}
+
+.name-button:hover {
+  color: var(--color-primary);
+}
+
+.linked-name {
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.mono-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.mono-sub {
+  color: var(--color-text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--font-size-caption);
+}
+
+.muted {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.size-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drawer-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 20px;
+}
+
+.drawer-form,
+.drawer-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.block-title {
+  color: var(--color-text-heading);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-title);
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dim-field :deep(.el-input-number) {
+  width: 100%;
+}
+
+.dim-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.segmented-control {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-bg-page);
+}
+
+.segmented-btn {
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  cursor: pointer;
+}
+
+.segmented-btn.active {
+  background: var(--color-bg-base);
+  color: var(--color-text-heading);
+  font-weight: var(--font-weight-title);
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08);
+}
+
+.asset-bind-box {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-page);
+}
+
+.synced-hint {
+  color: var(--color-success);
+  font-size: var(--font-size-caption);
+}
+
+.upload-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 12px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-page);
+  cursor: pointer;
+}
+
+.upload-dropzone:hover {
+  border-color: var(--color-primary);
+}
+
+.upload-dropzone.uploading {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.hidden-file-input {
+  display: none;
+}
+
+.upload-cta {
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+.calibration-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 36px 24px 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-bg-base);
+  background-image:
+    linear-gradient(45deg, var(--color-bg-subtle) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--color-bg-subtle) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--color-bg-subtle) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--color-bg-subtle) 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+  overflow: hidden;
+}
+
+.calibration-stage.large {
+  min-height: 300px;
+}
+
+.wall-back-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary-light);
+  border-bottom: 1px dashed var(--color-primary);
+  color: var(--color-primary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+}
+
+.calibration-box {
+  position: relative;
+  border: 1px dashed var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.calibration-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.calibration-image.free {
+  object-fit: fill;
+}
+
+.dim-badge {
+  position: absolute;
+  padding: 1px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.dim-badge.bottom {
+  bottom: -24px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.dim-badge.right {
+  right: -62px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.pipeline-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quick-preview-image {
+  max-width: 220px;
+  max-height: 160px;
+  object-fit: contain;
+}
+
+.quick-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawer-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+</style>
