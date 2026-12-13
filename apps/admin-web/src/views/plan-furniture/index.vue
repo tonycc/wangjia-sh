@@ -205,7 +205,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="关联 3D 资产" min-width="180">
+        <el-table-column label="关联 3D 家具" min-width="180">
           <template #default="{ row }">
             <span v-if="row.semantic_category === 'soft-decor' || row.semantic_category === 'rug'" class="muted">—</span>
             <div v-else-if="row.linked_asset" class="linked-asset">
@@ -533,10 +533,10 @@
             </div>
           </div>
 
-          <!-- 可选：关联 3D 设计资产 -->
+          <!-- 可选：关联 3D 家具 -->
           <div class="form-block asset-bind-box">
             <div class="block-header">
-              <span class="block-title">关联 3D 设计资产（可选）</span>
+              <span class="block-title">关联 3D 家具（可选）</span>
               <span v-if="form.design_asset_id" class="synced-hint">已同步 3D 尺寸</span>
             </div>
             <el-select
@@ -544,7 +544,7 @@
               clearable
               filterable
               :disabled="!canBind3d"
-              :placeholder="canBind3d ? '不关联（出图按类别自动匹配）' : '软装类别无需关联 3D 资产'"
+              :placeholder="canBind3d ? '不关联（出图按类别自动匹配）' : '软装类别无需关联 3D 家具'"
               style="width: 100%"
               data-testid="linked-3d-select"
               @change="onLinked3dChange"
@@ -928,7 +928,7 @@ function openEditDrawer(row: PlanFurnitureItemView) {
   editingItem.value = row;
   uploadedFileName.value = "";
   imageTrimmed.value = true;
-  sizeSourceLabel.value = row.design_asset_id ? "3D 资产" : "";
+  sizeSourceLabel.value = row.design_asset_id ? "3D 家具" : "";
   form.name = row.name;
   form.semantic_category = row.semantic_category;
   form.width_mm = row.width_mm;
@@ -981,7 +981,7 @@ function onLinked3dChange(assetId: string | null) {
   if (v.width_mm && v.width_mm > 0) form.width_mm = Math.round(v.width_mm);
   if (v.depth_mm && v.depth_mm > 0) form.depth_mm = Math.round(v.depth_mm);
   if (v.height_mm && v.height_mm > 0) form.height_mm = Math.round(v.height_mm);
-  sizeSourceLabel.value = "3D 资产";
+  sizeSourceLabel.value = "3D 家具";
 }
 
 async function onFileSelected(event: Event) {

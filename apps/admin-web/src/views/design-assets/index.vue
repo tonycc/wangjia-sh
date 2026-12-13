@@ -87,7 +87,7 @@
           size="small"
           @click="openCreateDialog"
         >
-          新建设计资产
+          新建 3D 家具
         </el-button>
       </div>
     </section>
@@ -97,7 +97,7 @@
         :data="pagedAssets"
         v-loading="loading"
         class="data-table"
-        :empty-text="hasActiveFilters ? '没有找到匹配当前筛选条件的设计资产' : '暂无设计资产'"
+        :empty-text="hasActiveFilters ? '没有找到匹配当前筛选条件的 3D 家具' : '暂无 3D 家具'"
       >
         <el-table-column label="资产">
           <template #default="{ row }">
@@ -139,7 +139,7 @@
                     <DesignAssetModelViewer
                       :key="previewModelArtifact.preview_url"
                       :src="previewModelArtifact.preview_url"
-                      :alt="`${previewAsset?.name || '设计资产'} 3D 模型预览`"
+                      :alt="`${previewAsset?.name || '3D 家具'} 3D 模型预览`"
                       @refresh="refreshPreview"
                     />
                     <div class="asset-preview-meta">
@@ -294,7 +294,7 @@
       <div class="table-footer">
         <span class="footer-total">
           {{ hasActiveFilters
-            ? `筛选结果 ${filteredAssets.length} 条 · 全部资产 ${assets.length} 条`
+            ? `筛选结果 ${filteredAssets.length} 条 · 全部 3D 家具 ${assets.length} 条`
             : `共 ${assets.length} 条 · 按更新时间倒序` }}
         </span>
         <div class="table-footer-actions">
@@ -324,7 +324,7 @@
 
     <el-dialog
       v-model="editVisible"
-      title="编辑设计资产"
+      title="编辑 3D 家具"
       width="520px"
       destroy-on-close
       @closed="resetEditForm"
@@ -372,7 +372,7 @@
             />
           </el-select>
           <p v-if="!editClassificationEditable" class="field-hint">
-            需要调整类别时，请新建设计资产并重新派生。
+            需要调整类别时，请新建 3D 家具并重新派生。
           </p>
         </el-form-item>
         <el-form-item label="适用空间">
@@ -433,7 +433,7 @@
 
     <el-dialog
       v-model="createVisible"
-      title="新建设计资产"
+      title="新建 3D 家具"
       width="620px"
       class="design-asset-create-dialog"
       @closed="resetCreateForm"
@@ -1025,9 +1025,9 @@ async function saveEdit() {
     const updatedAsset = await updateDesignAsset(asset.id, body);
     assets.value = assets.value.map((item) => item.id === updatedAsset.id ? updatedAsset : item);
     editVisible.value = false;
-    successMessage.value = `设计资产「${updatedAsset.name}」已保存。`;
+    successMessage.value = `3D 家具「${updatedAsset.name}」已保存。`;
   } catch (error) {
-    editError.value = getErrorMessage(error, "设计资产保存失败，请检查可编辑项后重试");
+    editError.value = getErrorMessage(error, "3D 家具保存失败，请检查可编辑项后重试");
   } finally {
     editSaving.value = false;
   }
@@ -1102,7 +1102,7 @@ watch(
 
 function validateCreateForm(): File | null {
   if (!canWrite.value) {
-    formError.value = "没有创建设计资产的权限";
+    formError.value = "没有创建 3D 家具的权限";
     return null;
   }
   if (!categoryCatalogReady.value) {
@@ -1143,7 +1143,7 @@ async function load() {
     styleTemplates.value = styles;
     errorMessage.value = "";
   } catch (error) {
-    errorMessage.value = getErrorMessage(error, "设计资产加载失败");
+    errorMessage.value = getErrorMessage(error, "3D 家具加载失败");
     semanticCategories.value = [];
     roomTypes.value = [];
   } finally {
@@ -1155,7 +1155,7 @@ async function retireAsset(asset: DesignAsset) {
   let reason: string;
   try {
     const result = await ElMessageBox.prompt(
-      `确定下线设计资产「${asset.name}」吗？下线后资产将从可用列表移除，删除前必须先下线。`,
+      `确定下线 3D 家具「${asset.name}」吗？下线后将从可用列表移除，删除前必须先下线。`,
       "资产下线",
       {
         confirmButtonText: "确认下线",
@@ -1184,8 +1184,8 @@ async function retireAsset(asset: DesignAsset) {
 async function removeAsset(asset: DesignAsset) {
   try {
     await ElMessageBox.confirm(
-      `确定删除设计资产「${asset.name}」吗？删除后将从列表隐藏，已发布资产需要先下线。`,
-      "删除设计资产",
+      `确定删除 3D 家具「${asset.name}」吗？删除后将从列表隐藏，已发布家具需要先下线。`,
+      "删除 3D 家具",
       { confirmButtonText: "确认删除", cancelButtonText: "取消", type: "warning" },
     );
   } catch {
@@ -1257,7 +1257,7 @@ async function createAsset() {
         query: { sourceUpload: "failed", sourceUploadReason },
       });
     } else {
-      formError.value = getErrorMessage(error, "设计资产创建失败");
+      formError.value = getErrorMessage(error, "3D 家具创建失败");
     }
   } finally {
     creating.value = false;

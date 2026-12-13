@@ -466,17 +466,17 @@ const router = createRouter({
         {
           path: "design-assets",
           component: () => import("./views/design-assets/index.vue"),
-          meta: { title: "设计资产", permission: "design_asset:read", module: "render" },
+          meta: { title: "3D 家具库", permission: "design_asset:read", module: "render" },
         },
         {
           path: "design-assets/:id",
           component: () => import("./views/design-assets/detail.vue"),
           props: (route) => ({ assetId: route.params.id }),
           meta: {
-            title: "设计资产详情",
+            title: "3D 家具详情",
             permission: "design_asset:read",
             module: "render",
-            backTo: { label: "返回设计资产", to: "/admin/design-assets" },
+            backTo: { label: "返回 3D 家具库", to: "/admin/design-assets" },
           },
         },
         {

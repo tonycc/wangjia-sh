@@ -1080,7 +1080,7 @@ const reviewAvailable = computed(
 );
 const reviewBlockReason = computed(() => {
   if (asset.value?.status !== "draft") return "当前版本已经结束草稿审核。";
-  if (!canReview.value) return "当前账号没有设计资产审核权限。";
+  if (!canReview.value) return "当前账号没有 3D 家具审核权限。";
   if (!asset.value?.catalog_ready) return "等待标准化主模型、尺寸与坐标信息完成自动检查。";
   if (!asset.value?.mobile_ready) return "等待小程序双 LOD 产物完成自动检查。";
   if (!hasModelPreview.value) return "预览链接不可用，请刷新页面后重试。";
