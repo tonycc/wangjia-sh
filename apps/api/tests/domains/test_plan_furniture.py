@@ -258,10 +258,13 @@ def test_admin_crud_lifecycle_tenant_isolation_and_miniapp_catalog(
     assert created["preset_id"].startswith("custom:PF-")
     assert created["linked_asset"]["code"] == "DA-SOFA01"
 
-    # 草稿不出现在小程序目录中
-    miniapp_empty = client.get("/api/v1/plan-furniture-catalog")
-    assert miniapp_empty.status_code == 200
-    assert miniapp_empty.json()["items"] == []
+    # 草稿不出现在小程序目录中（小程序目录默认包含已发布的 29 类内置家具）
+    miniapp_before = client.get("/api/v1/plan-furniture-catalog")
+    assert miniapp_before.status_code == 200
+    before_items = miniapp_before.json()["items"]
+    assert len(before_items) == 29
+    assert all(item["source_kind"] == "builtin" for item in before_items)
+    assert all(item["preset_id"] != created["preset_id"] for item in before_items)
 
     # 3. 发布后出现在管理端 published-catalog 和小程序目录中
     pub_resp = client.post(f"/api/v1/admin/plan-furniture/{item_id}/publish")
@@ -271,22 +274,24 @@ def test_admin_crud_lifecycle_tenant_isolation_and_miniapp_catalog(
     miniapp_active = client.get("/api/v1/plan-furniture-catalog")
     assert miniapp_active.status_code == 200
     miniapp_items = miniapp_active.json()["items"]
-    assert len(miniapp_items) == 1
-    assert miniapp_items[0]["preset_id"] == created["preset_id"]
-    assert miniapp_items[0]["resize_mode"] == "free"
+    assert len(miniapp_items) == 30
+    custom_in_miniapp = [i for i in miniapp_items if i["source_kind"] == "custom"]
+    assert len(custom_in_miniapp) == 1
+    assert custom_in_miniapp[0]["preset_id"] == created["preset_id"]
+    assert custom_in_miniapp[0]["resize_mode"] == "free"
 
     # 4. 已发布禁止删除（409）
     del_active = client.delete(f"/api/v1/admin/plan-furniture/{item_id}")
     assert del_active.status_code == 409
 
-    # 5. 跨租户访问返回 404
+    # 5. 跨租户访问返回 404（另一租户只看到自己的 29 条内置，不含默认租户自定义家具）
     subject_box[0] = _subject(tenant_id="tenant-other")
     cross_patch = client.patch(
         f"/api/v1/admin/plan-furniture/{item_id}",
         json={"name": "越权修改"},
     )
     assert cross_patch.status_code == 404
-    cross_list = client.get("/api/v1/admin/plan-furniture")
+    cross_list = client.get("/api/v1/admin/plan-furniture", params={"source_kind": "custom"})
     assert cross_list.status_code == 200
     assert cross_list.json() == []
 
@@ -322,4 +327,75 @@ def test_admin_crud_lifecycle_tenant_isolation_and_miniapp_catalog(
 
     del_resp = client.delete(f"/api/v1/admin/plan-furniture/{item_id}")
     assert del_resp.status_code == 204
-    assert client.get("/api/v1/admin/plan-furniture").json() == []
+    assert client.get("/api/v1/admin/plan-furniture", params={"source_kind": "custom"}).json() == []
+
+
+def test_builtin_plan_furniture_sync_edit_override_restore_and_protections(
+    api_env: tuple[TestClient, sessionmaker[Session], _MemoryStorage, list[CurrentSubject]],
+) -> None:
+    client, _session_factory, _storage, _subject_box = api_env
+
+    # 首次查询自动幂等同步 29 类内置家具（含 rug 地毯）
+    items = client.get("/api/v1/admin/plan-furniture", params={"source_kind": "builtin"}).json()
+    assert len(items) == 29
+    sofa = next(i for i in items if i["semantic_category"] == "sofa")
+    assert sofa["code"] == "BUILTIN-SOFA"
+    assert sofa["preset_id"] == "sofa-1"
+    assert sofa["has_custom_image"] is False
+    assert sofa["image_url"] is None
+    assert any(i["semantic_category"] == "rug" for i in items)
+
+    # 内置家具禁止删除（即使先下线也返回 409）
+    assert client.post(f"/api/v1/admin/plan-furniture/{sofa['id']}/retire").status_code == 200
+    assert client.delete(f"/api/v1/admin/plan-furniture/{sofa['id']}").status_code == 409
+    # 下线后小程序目录只剩 28 条
+    assert len(client.get("/api/v1/plan-furniture-catalog").json()["items"]) == 28
+    # 重新发布
+    assert client.post(f"/api/v1/admin/plan-furniture/{sofa['id']}/publish").status_code == 200
+
+    # 内置家具禁止修改语义类别
+    bad_cat = client.patch(
+        f"/api/v1/admin/plan-furniture/{sofa['id']}",
+        json={"semantic_category": "bed"},
+    )
+    assert bad_cat.status_code == 409
+
+    # 支持改名、改拉伸方式、绑定 3D 资产并上传覆盖图
+    png_bytes = _make_png(size=(300, 150), transparent=True, box=(20, 10, 280, 140))
+    uploaded = client.post(
+        "/api/v1/admin/plan-furniture/image-uploads",
+        files={"file": ("覆盖沙发.png", png_bytes, "image/png")},
+    ).json()
+    updated = client.patch(
+        f"/api/v1/admin/plan-furniture/{sofa['id']}",
+        json={
+            "name": "标准意式沙发",
+            "resize_mode": "free",
+            "design_asset_id": "asset-3d-active",
+            "image_object_path": uploaded["image_object_path"],
+            "image_content_hash": uploaded["image_content_hash"],
+            "image_byte_size": uploaded["image_byte_size"],
+            "image_width_px": uploaded["image_width_px"],
+            "image_height_px": uploaded["image_height_px"],
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    u_data = updated.json()
+    assert u_data["name"] == "标准意式沙发"
+    assert u_data["resize_mode"] == "free"
+    assert u_data["has_custom_image"] is True
+    assert u_data["linked_asset"]["code"] == "DA-SOFA01"
+
+    # 清空 image_object_path 恢复默认参数化线稿
+    restored = client.patch(
+        f"/api/v1/admin/plan-furniture/{sofa['id']}",
+        json={"image_object_path": None},
+    )
+    assert restored.status_code == 200
+    assert restored.json()["has_custom_image"] is False
+    assert restored.json()["image_url"] is None
+    # 再次查询幂等，绝不覆盖运营已改过的名称与 3D 绑定
+    again = client.get("/api/v1/admin/plan-furniture", params={"source_kind": "builtin"}).json()
+    sofa_again = next(i for i in again if i["semantic_category"] == "sofa")
+    assert sofa_again["name"] == "标准意式沙发"
+    assert sofa_again["design_asset_id"] == "asset-3d-active"

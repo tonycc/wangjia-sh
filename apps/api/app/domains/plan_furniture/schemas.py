@@ -16,6 +16,7 @@ from app.domains.plan_furniture.constants import (
 
 PlanFurnitureStatus = Literal["draft", "active", "retired"]
 PlanFurnitureResizeMode = Literal["proportional", "free"]
+PlanFurnitureSourceKind = Literal["builtin", "custom"]
 
 
 class PlanFurnitureImageUploadResponse(BaseModel):
@@ -64,18 +65,20 @@ class PlanFurnitureItemView(BaseModel):
     semantic_category: str
     semantic_label: str
     space_group: str
+    source_kind: PlanFurnitureSourceKind
+    has_custom_image: bool
     width_mm: int
     depth_mm: int
     height_mm: int
     resize_mode: PlanFurnitureResizeMode
     design_asset_id: str | None = None
     linked_asset: PlanFurnitureLinkedAssetView | None = None
-    image_object_path: str
-    image_content_hash: str
-    image_byte_size: int
-    image_width_px: int
-    image_height_px: int
-    image_url: str
+    image_object_path: str | None = None
+    image_content_hash: str | None = None
+    image_byte_size: int | None = None
+    image_width_px: int | None = None
+    image_height_px: int | None = None
+    image_url: str | None = None
     status: PlanFurnitureStatus
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -123,6 +126,7 @@ class PlanFurnitureCatalogItem(BaseModel):
     name: str
     semantic_category: str
     space_group: str
+    source_kind: PlanFurnitureSourceKind
     width_mm: int
     depth_mm: int
     height_mm: int
@@ -130,10 +134,10 @@ class PlanFurnitureCatalogItem(BaseModel):
     design_asset_id: str | None = None
     linked_asset_code: str | None = None
     linked_asset_name: str | None = None
-    image_url: str
-    image_content_hash: str
-    image_width_px: int
-    image_height_px: int
+    image_url: str | None = None
+    image_content_hash: str | None = None
+    image_width_px: int | None = None
+    image_height_px: int | None = None
 
 
 class PlanFurnitureCatalogResponse(BaseModel):

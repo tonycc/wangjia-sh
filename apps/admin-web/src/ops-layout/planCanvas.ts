@@ -28,10 +28,15 @@ export interface PlanCanvasModel extends StructureCanvasModel {
 export function planCanvas(
   document: PlanDocument,
   customByPresetId?: ReadonlyMap<string, PlanFurnitureCatalogItem>,
+  builtinByCategory?: ReadonlyMap<string, PlanFurnitureCatalogItem>,
 ): PlanCanvasModel {
   const structure = structureCanvas(document);
   const furniture = Object.entries(document.furniture).map(([id, item]) => {
-    const custom = customByPresetId?.get(item.presetId);
+    const matched =
+      customByPresetId?.get(item.presetId) ??
+      (!item.presetId.startsWith("custom:")
+        ? builtinByCategory?.get(item.categoryId)
+        : undefined);
     const symbol = furnitureSvgNodes({
       categoryId: item.categoryId,
       width: item.width,
@@ -49,9 +54,9 @@ export function planCanvas(
       presetId: item.presetId,
       ink: symbol.ink,
       shapes: symbol.nodes,
-      imageUrl: custom?.image_url,
-      resizeMode: custom?.resize_mode ?? "proportional",
-      customName: custom?.name,
+      imageUrl: matched?.image_url || undefined,
+      resizeMode: matched?.resize_mode ?? "proportional",
+      customName: matched?.name,
     };
   });
   return { ...structure, furniture };

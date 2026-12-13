@@ -71,6 +71,7 @@ def resolve_document_room(
     document_room_id: str,
     *,
     custom_asset_bindings: dict[str, str] | None = None,
+    builtin_asset_bindings: dict[str, str] | None = None,
 ) -> DocumentRoomContext:
     source = structure_snapshot_source(structure_snapshot)
     spatial_model = SpatialModelBuilder().build(source)
@@ -84,6 +85,7 @@ def resolve_document_room(
         room,
         structure_hash=structure_hash,
         custom_asset_bindings=custom_asset_bindings,
+        builtin_asset_bindings=builtin_asset_bindings,
     )
     return DocumentRoomContext(
         spatial_model=spatial_model,

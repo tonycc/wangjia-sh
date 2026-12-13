@@ -730,7 +730,18 @@ const customCatalogItems = ref<PlanFurnitureCatalogItem[]>([]);
 const customCatalogByPresetId = computed(() => {
   const map = new Map<string, PlanFurnitureCatalogItem>();
   for (const item of customCatalogItems.value) {
-    map.set(item.preset_id, item);
+    if (item.source_kind !== "builtin") {
+      map.set(item.preset_id, item);
+    }
+  }
+  return map;
+});
+const builtinCatalogByCategory = computed(() => {
+  const map = new Map<string, PlanFurnitureCatalogItem>();
+  for (const item of customCatalogItems.value) {
+    if (item.source_kind === "builtin") {
+      map.set(item.semantic_category, item);
+    }
   }
   return map;
 });
@@ -786,7 +797,13 @@ const ghostInsideRoom = computed(() => {
 
 const canvas = computed(() => {
   revision.value;
-  return draft.value ? planCanvas(draft.value.document, customCatalogByPresetId.value) : null;
+  return draft.value
+    ? planCanvas(
+      draft.value.document,
+      customCatalogByPresetId.value,
+      builtinCatalogByCategory.value,
+    )
+    : null;
 });
 
 const furnitureCount = computed(() => {
@@ -1166,7 +1183,12 @@ function startScale(event: PointerEvent, id: string, handle: ScaleHandleKey = "s
   activeTab.value = "selected";
   const startDist = Math.hypot(point.x - item.x, point.y - item.y);
   if (startDist < 1) return;
-  const freeMode = customCatalogByPresetId.value.get(item.presetId)?.resize_mode === "free";
+  const matchedCatalog =
+    customCatalogByPresetId.value.get(item.presetId) ??
+    (!item.presetId.startsWith("custom:")
+      ? builtinCatalogByCategory.value.get(item.categoryId)
+      : undefined);
+  const freeMode = matchedCatalog?.resize_mode === "free";
   drag = {
     kind: "scale",
     id,

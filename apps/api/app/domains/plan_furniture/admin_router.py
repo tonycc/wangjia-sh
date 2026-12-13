@@ -75,6 +75,7 @@ def list_plan_furniture_items(
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
     item_status: str | None = Query(default=None, alias="status"),
     semantic_category: str | None = Query(default=None),
+    source_kind: str | None = Query(default=None),
     keyword: str | None = Query(default=None),
     has_3d_asset: bool | None = Query(default=None),
 ) -> list[PlanFurnitureItemView]:
@@ -82,6 +83,7 @@ def list_plan_furniture_items(
         tenant_id=subject.tenant_id or "",
         status=item_status,
         semantic_category=semantic_category,
+        source_kind=source_kind,
         keyword=keyword,
         has_3d_asset=has_3d_asset,
     )

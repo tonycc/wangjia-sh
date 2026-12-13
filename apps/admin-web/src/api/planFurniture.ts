@@ -16,6 +16,8 @@ export type PlanFurnitureCatalogResponse =
   components["schemas"]["PlanFurnitureCatalogResponse"];
 export type PlanFurnitureResizeMode =
   components["schemas"]["PlanFurnitureItemView"]["resize_mode"];
+export type PlanFurnitureSourceKind =
+  components["schemas"]["PlanFurnitureItemView"]["source_kind"];
 
 export async function listPlanFurnitureCategories(): Promise<PlanFurnitureCategoryOption[]> {
   return apiRequest({
@@ -27,6 +29,7 @@ export async function listPlanFurnitureCategories(): Promise<PlanFurnitureCatego
 export async function listPlanFurnitureItems(query?: {
   status?: string;
   semantic_category?: string;
+  source_kind?: string;
   keyword?: string;
   has_3d_asset?: boolean;
 }): Promise<PlanFurnitureItemView[]> {
@@ -36,6 +39,7 @@ export async function listPlanFurnitureItems(query?: {
     query: {
       status: query?.status || undefined,
       semantic_category: query?.semantic_category || undefined,
+      source_kind: query?.source_kind || undefined,
       keyword: query?.keyword || undefined,
       has_3d_asset:
         query?.has_3d_asset === undefined ? undefined : String(query.has_3d_asset),

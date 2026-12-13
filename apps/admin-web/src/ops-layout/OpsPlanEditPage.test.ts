@@ -462,6 +462,7 @@ describe("OpsPlanEditPage", () => {
           name: "长条岩板岛台",
           semantic_category: "dining-table",
           space_group: "餐厅",
+          source_kind: "custom",
           width_mm: 1800,
           depth_mm: 900,
           height_mm: 850,
@@ -495,6 +496,54 @@ describe("OpsPlanEditPage", () => {
     expect(wrapper.find('[data-testid="edge-scale-handle-e"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="edge-scale-handle-n"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="free-size-controls"]').exists()).toBe(true);
+
+    wrapper.unmount();
+  });
+
+  it("uses database builtin items without duplicating hardcoded catalog and applies builtin free resize mode", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValueOnce({
+      items: [
+        {
+          id: "pf-builtin-desk",
+          code: "BUILTIN-DESK",
+          preset_id: "desk-1",
+          name: "标准书桌",
+          semantic_category: "desk",
+          space_group: "书房",
+          source_kind: "builtin",
+          width_mm: 1400,
+          depth_mm: 600,
+          height_mm: 750,
+          resize_mode: "free",
+          design_asset_id: null,
+          linked_asset_code: null,
+          linked_asset_name: null,
+          image_url: null,
+          image_content_hash: null,
+          image_width_px: null,
+          image_height_px: null,
+        },
+      ],
+      url_expires_in_seconds: 900,
+    });
+
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    // 仅展示数据库返回的已发布内置项（去重且下线项不出现）
+    expect(wrapper.findAll(".catalog-card")).toHaveLength(1);
+    const deskCard = wrapper.find('.catalog-card[data-category="desk"]');
+    expect(deskCard.exists()).toBe(true);
+    await deskCard.trigger("click");
+    await flushPromises();
+
+    const svgEl = wrapper.find(".plan-canvas").element;
+    dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
+    await flushPromises();
+
+    // 内置项设为自由拉伸时同样显示边手柄
+    expect(wrapper.find('[data-testid="edge-scale-handle-e"]').exists()).toBe(true);
 
     wrapper.unmount();
   });
