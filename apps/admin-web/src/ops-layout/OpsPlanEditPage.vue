@@ -1,20 +1,21 @@
 <template>
-  <section class="ops-page">
-    <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon @close="errorMessage = ''" />
-    <el-alert v-if="notice" :title="notice" type="success" show-icon @close="notice = ''" />
+  <section class="ops-page plan-edit-page">
+    <div v-if="errorMessage || notice" class="editor-alerts">
+      <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon @close="errorMessage = ''" />
+      <el-alert v-if="notice" :title="notice" type="success" show-icon @close="notice = ''" />
+    </div>
 
-    <div class="content-panel plan-editor" v-loading="loading" element-loading-text="正在生成布局…">
+    <div class="plan-editor" v-loading="loading" element-loading-text="正在生成布局…">
       <template v-if="draft && canvas">
-        <div class="panel-toolbar">
-          <div class="toolbar-heading">
+        <div class="editor-toolbar">
+          <div class="toolbar-heading" :title="dispositionText">
             <div class="title-row">
-              <h2 class="page-title">{{ planName }}</h2>
+              <h2 class="editor-title">{{ planName }}</h2>
               <span class="status-badge">{{ furnitureCount }} 件家具</span>
               <span v-if="outsideFurnitureIds.length > 0" class="status-badge status-badge-danger">
                 {{ outsideFurnitureIds.length }} 件在房间外
               </span>
             </div>
-            <p class="page-subtitle">{{ dispositionText }}</p>
           </div>
           <div class="toolbar-actions">
             <div class="mode-switch" role="group" aria-label="编辑模式">
@@ -45,6 +46,13 @@
               @click="undoWallEdit"
             >
               撤销
+            </el-button>
+            <el-button
+              size="small"
+              data-testid="toggle-panel-btn"
+              @click="togglePanel"
+            >
+              {{ panelCollapsed ? "展开面板" : "收起面板" }}
             </el-button>
             <el-button type="primary" size="small" :loading="saving" :disabled="loading" @click="save">保存布局</el-button>
           </div>
@@ -590,7 +598,7 @@
             </div>
           </div>
 
-          <aside v-if="editMode === 'wall'" class="plan-actions" data-testid="wall-editor-panel">
+          <aside v-if="editMode === 'wall' && !panelCollapsed" class="plan-actions" data-testid="wall-editor-panel">
             <div class="panel-body wall-panel">
               <div class="wall-tool-section">
                 <el-button
@@ -723,7 +731,7 @@
             </div>
           </aside>
 
-          <aside v-else class="plan-actions">
+          <aside v-else-if="!panelCollapsed" class="plan-actions">
             <div class="panel-tabs" role="tablist">
               <button
                 type="button"
@@ -1046,6 +1054,7 @@ const wallCursorSnap = ref<WallSnapResult | null>(null);
 const newWallStructure = ref<WallStructure>("partition");
 const newWallThickness = ref<number>(120);
 const activeTab = ref<PanelTab>("add");
+const panelCollapsed = ref(false);
 const canvasSvg = ref<SVGSVGElement | null>(null);
 const canvasGroup = ref<SVGGElement | null>(null);
 const handoffKey = ref("");
@@ -1216,6 +1225,10 @@ function wallTypeLabel(structure: WallStructure): string {
     default:
       return "普通墙体";
   }
+}
+
+function togglePanel() {
+  panelCollapsed.value = !panelCollapsed.value;
 }
 
 function setEditMode(mode: EditMode) {
@@ -2125,11 +2138,59 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.plan-edit-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  gap: 0;
+  overflow: hidden;
+}
+
+.editor-alerts {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(560px, calc(100% - 32px));
+  pointer-events: auto;
+}
+
 .plan-editor {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-height: 420px;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  background: var(--color-bg-base);
+  overflow: hidden;
+}
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-base);
+  flex-shrink: 0;
+}
+
+.editor-title {
+  margin: 0;
+  color: var(--color-text-heading);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-heading);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .toolbar-heading {
@@ -2139,8 +2200,9 @@ onBeforeUnmount(() => {
 .title-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .status-badge {
@@ -2153,6 +2215,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 .status-badge-danger {
@@ -2162,16 +2225,18 @@ onBeforeUnmount(() => {
 }
 
 .plan-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 16px;
-  align-items: start;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
 }
 
 .canvas-shell {
   position: relative;
-  border: 1px solid #d9d9d6;
-  border-radius: var(--radius-card);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
   overflow: hidden;
   background: #e8e8e6;
 }
@@ -2220,7 +2285,7 @@ onBeforeUnmount(() => {
 .plan-canvas {
   display: block;
   width: 100%;
-  height: min(78vh, 820px);
+  height: 100%;
   touch-action: none;
   cursor: default;
 }
@@ -2662,9 +2727,10 @@ onBeforeUnmount(() => {
 .plan-actions {
   display: flex;
   flex-direction: column;
-  height: min(78vh, 820px);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  width: 280px;
+  flex-shrink: 0;
+  height: 100%;
+  border-left: 1px solid var(--color-border);
   background: var(--color-bg-base);
   overflow: hidden;
 }
@@ -2981,16 +3047,19 @@ onBeforeUnmount(() => {
 
 @media (max-width: 900px) {
   .plan-stage {
-    grid-template-columns: 1fr;
+    flex-direction: column;
   }
 
-  .plan-canvas {
-    height: 520px;
+  .canvas-shell {
+    min-height: 460px;
   }
 
   .plan-actions {
+    width: 100%;
     height: auto;
-    max-height: 480px;
+    max-height: 360px;
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
   }
 }
 </style>

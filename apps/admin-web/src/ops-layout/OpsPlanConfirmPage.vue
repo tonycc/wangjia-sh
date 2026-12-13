@@ -1,12 +1,13 @@
 <template>
-  <section class="ops-page">
-    <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon @close="errorMessage = ''" />
+  <section class="ops-page plan-confirm-page">
+    <div v-if="errorMessage" class="confirm-alerts">
+      <el-alert :title="errorMessage" type="error" show-icon @close="errorMessage = ''" />
+    </div>
 
-    <div class="content-panel confirm-panel" v-loading="loading" element-loading-text="正在读取户型结构…">
-      <div class="panel-toolbar">
-        <div>
-          <h2 class="page-title">{{ title }}</h2>
-          <p class="page-subtitle">点击空间可修改名称，确认后进入家具布局。</p>
+    <div class="confirm-panel" v-loading="loading" element-loading-text="正在读取户型结构…">
+      <div class="confirm-toolbar">
+        <div class="confirm-heading">
+          <h2 class="confirm-title">{{ title }}</h2>
         </div>
         <el-button type="primary" size="small" :disabled="!session || loading" @click="goNext">下一步：布局</el-button>
       </div>
@@ -422,16 +423,66 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.plan-confirm-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  gap: 0;
+  overflow: hidden;
+}
+
+.confirm-alerts {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  width: min(560px, calc(100% - 32px));
+}
+
 .confirm-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  background: var(--color-bg-base);
+  overflow: hidden;
+}
+
+.confirm-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-base);
+  flex-shrink: 0;
+}
+
+.confirm-heading {
+  min-width: 0;
+}
+
+.confirm-title {
+  margin: 0;
+  color: var(--color-text-heading);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-heading);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .canvas-shell {
   position: relative;
-  border: 1px solid #d9d9d6;
-  border-radius: var(--radius-card);
+  flex: 1;
+  min-height: 0;
+  width: 100%;
   overflow: hidden;
   background: #e8e8e6;
 }
@@ -439,7 +490,7 @@ onBeforeUnmount(() => {
 .plan-canvas {
   display: block;
   width: 100%;
-  height: min(78vh, 820px);
+  height: 100%;
   cursor: default;
 }
 

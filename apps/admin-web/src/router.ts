@@ -376,12 +376,12 @@ const router = createRouter({
         {
           path: "admin/plan-layouts/confirm",
           component: () => import("./ops-layout/OpsPlanConfirmPage.vue"),
-          meta: { title: "确认户型", permission: "ops:plan_layout:write", module: "render" },
+          meta: { title: "确认户型", permission: "ops:plan_layout:write", module: "render", fullBleed: true },
         },
         {
           path: "admin/plan-layouts/edit",
           component: () => import("./ops-layout/OpsPlanEditPage.vue"),
-          meta: { title: "编辑布局", permission: "ops:plan_layout:write", module: "render" },
+          meta: { title: "编辑布局", permission: "ops:plan_layout:write", module: "render", fullBleed: true },
         },
         {
           path: "admin/render-jobs/:id",
