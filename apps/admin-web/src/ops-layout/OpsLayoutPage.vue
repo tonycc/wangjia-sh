@@ -353,14 +353,6 @@
                   fill="none"
                 />
                 <g
-                  v-for="room in previewCanvas.rooms"
-                  :key="`label-${room.id}`"
-                  :transform="`translate(${room.labelX} ${room.labelY}) scale(1,-1)`"
-                >
-                  <text class="room-name" text-anchor="middle" dominant-baseline="auto" y="-20">{{ room.name }}</text>
-                  <text class="room-area" text-anchor="middle" dominant-baseline="hanging" y="24">{{ room.areaText }}</text>
-                </g>
-                <g
                   v-for="item in previewCanvas.furniture"
                   :key="item.id"
                   :transform="`translate(${item.x} ${item.y}) rotate(${item.rotation})`"
@@ -423,6 +415,14 @@
                       />
                     </template>
                   </g>
+                </g>
+                <g
+                  v-for="room in previewCanvas.rooms"
+                  :key="`label-${room.id}`"
+                  :transform="`translate(${room.labelX} ${room.labelY}) scale(1,-1)`"
+                >
+                  <text class="room-name" text-anchor="middle" dominant-baseline="auto" y="-20">{{ room.name }}</text>
+                  <text class="room-area" text-anchor="middle" dominant-baseline="hanging" y="24">{{ room.areaText }}</text>
                 </g>
               </g>
             </svg>

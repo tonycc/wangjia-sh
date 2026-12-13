@@ -72,6 +72,7 @@
                   :width="canvas.grid.maxX - canvas.grid.minX"
                   :height="canvas.grid.maxY - canvas.grid.minY"
                   @pointerdown="onBackdropPointerDown"
+                  @dblclick="onBackdropDoubleClick"
                 />
                 <line
                   v-for="(line, index) in gridLines.vertical"
@@ -98,6 +99,12 @@
                   class="room-floor"
                   :d="room.path"
                   :fill="roomFill(room)"
+                />
+                <path
+                  v-if="highlightedRoom"
+                  class="room-highlight"
+                  data-testid="room-highlight"
+                  :d="highlightedRoom.path"
                 />
                 <path
                   v-for="wall in canvas.walls"
@@ -153,19 +160,6 @@
                   :transform="`translate(${dim.x} ${dim.y}) rotate(${dim.rotation}) scale(1,-1)`"
                 >
                   <text class="dim-text" text-anchor="middle" dominant-baseline="middle">{{ dim.text }}</text>
-                </g>
-                <g
-                  v-for="room in canvas.rooms"
-                  :key="`label-${room.id}`"
-                  class="room-label"
-                  :class="{ placing: Boolean(placingEntry) }"
-                  :data-room-id="room.id"
-                  :transform="`translate(${room.labelX} ${room.labelY}) scale(1,-1)`"
-                  @pointerdown.stop
-                  @click.stop="openRoomEditor(room.id)"
-                >
-                  <text class="room-name" text-anchor="middle" dominant-baseline="auto" y="-20">{{ room.name }}</text>
-                  <text class="room-area" text-anchor="middle" dominant-baseline="hanging" y="24">{{ room.areaText }}</text>
                 </g>
 
                 <g
@@ -242,36 +236,61 @@
                       />
                     </template>
                   </g>
-                  <g v-if="item.id === selectedId && !placingEntry" class="scale-handles">
-                    <line
-                      class="rotate-stem"
-                      :class="{ outside: outsideFurnitureSet.has(item.id) }"
-                      x1="0"
-                      :y1="rotateHandle(item).stemStartY"
-                      x2="0"
-                      :y2="rotateHandle(item).cy - rotateHandle(item).r"
-                    />
-                    <circle
-                      class="rotate-handle"
-                      :class="{ outside: outsideFurnitureSet.has(item.id), dragging: isRotating }"
-                      data-testid="rotate-handle"
-                      cx="0"
-                      :cy="rotateHandle(item).cy"
-                      :r="rotateHandle(item).r"
-                      @pointerdown.stop.prevent="startRotate($event, item.id)"
-                    />
-                    <rect
-                      v-for="handle in scaleHandles(item)"
-                      :key="handle.key"
-                      class="scale-handle"
-                      :class="{ outside: outsideFurnitureSet.has(item.id) }"
-                      :x="handle.x"
-                      :y="handle.y"
-                      :width="handle.size"
-                      :height="handle.size"
-                      @pointerdown.stop.prevent="startScale($event, item.id)"
-                    />
-                  </g>
+                </g>
+
+                <g
+                  v-for="room in canvas.rooms"
+                  :key="`label-${room.id}`"
+                  class="room-label"
+                  :class="{
+                    placing: Boolean(placingEntry) || isDragging,
+                    highlighted: room.id === highlightedRoomId,
+                  }"
+                  :data-room-id="room.id"
+                  :transform="`translate(${room.labelX} ${room.labelY}) scale(1,-1)`"
+                  @pointerdown.stop
+                  @click.stop="openRoomEditor(room.id)"
+                >
+                  <text class="room-name" text-anchor="middle" dominant-baseline="auto" y="-20">{{ room.name }}</text>
+                  <text class="room-area" text-anchor="middle" dominant-baseline="hanging" y="24">{{ room.areaText }}</text>
+                </g>
+
+                <g
+                  v-if="selectedCanvasItem && !placingEntry"
+                  class="scale-handles"
+                  :transform="`translate(${selectedCanvasItem.x} ${selectedCanvasItem.y}) rotate(${selectedCanvasItem.rotation})`"
+                >
+                  <line
+                    class="rotate-stem"
+                    :class="{ outside: outsideFurnitureSet.has(selectedCanvasItem.id) }"
+                    x1="0"
+                    :y1="rotateHandle(selectedCanvasItem).stemStartY"
+                    x2="0"
+                    :y2="rotateHandle(selectedCanvasItem).cy - rotateHandle(selectedCanvasItem).r"
+                  />
+                  <circle
+                    class="rotate-handle"
+                    :class="{
+                      outside: outsideFurnitureSet.has(selectedCanvasItem.id),
+                      dragging: isRotating,
+                    }"
+                    data-testid="rotate-handle"
+                    cx="0"
+                    :cy="rotateHandle(selectedCanvasItem).cy"
+                    :r="rotateHandle(selectedCanvasItem).r"
+                    @pointerdown.stop.prevent="startRotate($event, selectedCanvasItem.id)"
+                  />
+                  <rect
+                    v-for="handle in scaleHandles(selectedCanvasItem)"
+                    :key="handle.key"
+                    class="scale-handle"
+                    :class="{ outside: outsideFurnitureSet.has(selectedCanvasItem.id) }"
+                    :x="handle.x"
+                    :y="handle.y"
+                    :width="handle.size"
+                    :height="handle.size"
+                    @pointerdown.stop.prevent="startScale($event, selectedCanvasItem.id)"
+                  />
                 </g>
 
                 <g
@@ -582,7 +601,12 @@
                   v-for="room in roomRows"
                   :key="room.id"
                   class="room-row"
+                  :class="{ active: highlightedRoomId === room.id }"
                   :data-room-row="room.id"
+                  @mouseenter="highlightedRoomId = room.id"
+                  @mouseleave="clearRoomHighlight(room.id)"
+                  @focusin="highlightedRoomId = room.id"
+                  @focusout="clearRoomHighlight(room.id)"
                 >
                   <div class="room-row-meta">
                     <span class="room-row-area">{{ room.areaText }}</span>
@@ -644,7 +668,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { LayoutDraft } from "@tonycc/plan-editor";
 import { ApiClientError, getErrorMessage } from "../api/client";
@@ -690,6 +714,8 @@ const ghostPoint = ref<{ x: number; y: number } | null>(null);
 const roomEditorVisible = ref(false);
 const editingRoomId = ref<string | null>(null);
 const editingRoomName = ref("");
+const highlightedRoomId = ref<string | null>(null);
+const isDragging = ref(false);
 
 type MoveDrag = { kind: "move"; id: string; dx: number; dy: number };
 type ScaleDrag = {
@@ -785,6 +811,24 @@ const selected = computed(() => {
   if (!draft.value || !selectedId.value) return null;
   return draft.value.document.furniture[selectedId.value] ?? null;
 });
+
+const selectedCanvasItem = computed(() => {
+  if (!selectedId.value || !canvas.value) return null;
+  return canvas.value.furniture.find((item) => item.id === selectedId.value) ?? null;
+});
+
+const highlightedRoom = computed(() => {
+  if (!highlightedRoomId.value || !canvas.value) return null;
+  return canvas.value.rooms.find((room) => room.id === highlightedRoomId.value) ?? null;
+});
+
+watch(activeTab, (tab) => {
+  if (tab !== "rooms") highlightedRoomId.value = null;
+});
+
+function clearRoomHighlight(roomId: string) {
+  if (highlightedRoomId.value === roomId) highlightedRoomId.value = null;
+}
 
 const selectedRoomName = computed(() => {
   revision.value;
@@ -999,7 +1043,7 @@ async function save() {
   }
 }
 
-function worldPoint(event: PointerEvent): { x: number; y: number } | null {
+function worldPoint(event: MouseEvent): { x: number; y: number } | null {
   const matrix = canvasGroup.value?.getScreenCTM();
   if (!matrix) return null;
   const inv = matrix.inverse();
@@ -1054,6 +1098,14 @@ function onBackdropPointerDown() {
   activeTab.value = "add";
 }
 
+function onBackdropDoubleClick(event: MouseEvent) {
+  if (placingEntry.value || drag || !draft.value) return;
+  const point = worldPoint(event);
+  if (!point) return;
+  const roomId = draft.value.roomAt(point);
+  if (roomId) openRoomEditor(roomId);
+}
+
 function onFurniturePointerDown(event: PointerEvent, id: string) {
   if (placingEntry.value) return;
   event.stopPropagation();
@@ -1068,6 +1120,7 @@ function startMove(event: PointerEvent, id: string) {
   selectedId.value = id;
   activeTab.value = "selected";
   drag = { kind: "move", id, dx: point.x - item.x, dy: point.y - item.y };
+  isDragging.value = true;
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 }
 
@@ -1086,6 +1139,7 @@ function startScale(event: PointerEvent, id: string) {
     startDepth: item.depth,
     startDist,
   };
+  isDragging.value = true;
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 }
 
@@ -1101,6 +1155,7 @@ function startRotate(event: PointerEvent, id: string) {
     startRotation: item.rotation,
     startPoint: point,
   };
+  isDragging.value = true;
   isRotating.value = true;
   rotatingBadge.value = { x: item.x, y: item.y, angle: normalizeAngle(item.rotation) };
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
@@ -1158,6 +1213,7 @@ function onCanvasPointerMove(event: PointerEvent) {
 
 function endDrag() {
   drag = null;
+  isDragging.value = false;
   isRotating.value = false;
   rotatingBadge.value = null;
 }
@@ -1338,6 +1394,14 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
+.room-highlight {
+  fill: rgba(37, 99, 235, 0.14);
+  stroke: var(--color-primary);
+  stroke-width: 56;
+  stroke-dasharray: 120 80;
+  pointer-events: none;
+}
+
 .wall-fill {
   stroke: none;
   pointer-events: none;
@@ -1389,7 +1453,8 @@ onBeforeUnmount(() => {
   cursor: crosshair;
 }
 
-.room-label:not(.placing):hover .room-name {
+.room-label:not(.placing):hover .room-name,
+.room-label.highlighted .room-name {
   fill: var(--color-primary);
 }
 
@@ -1398,8 +1463,8 @@ onBeforeUnmount(() => {
   font-size: 230px;
   font-weight: 600;
   paint-order: stroke;
-  stroke: rgba(255, 252, 248, 0.9);
-  stroke-width: 48px;
+  stroke: rgba(255, 252, 248, 0.96);
+  stroke-width: 52px;
 }
 
 .room-area {
@@ -1833,6 +1898,12 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-bg-subtle);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.room-row.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
 }
 
 .room-row-meta {

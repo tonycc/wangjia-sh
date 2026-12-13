@@ -387,4 +387,54 @@ describe("OpsPlanEditPage", () => {
 
     wrapper.unmount();
   });
+
+  it("renders room labels above furniture, handles above labels, highlights hovered room, and supports floor double-click rename", async () => {
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    // 选中一件家具，校验 DOM 图层顺序：plan-furniture < room-label < scale-handles
+    const svgEl = wrapper.find(".plan-canvas").element;
+    await wrapper.find('.catalog-card[data-category="desk"]').trigger("click");
+    dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
+    await flushPromises();
+
+    const ordered = Array.from(
+      svgEl.querySelectorAll(".plan-furniture, .room-label, .scale-handles"),
+    );
+    const lastFurnitureIdx = ordered.map((el) => el.classList.contains("plan-furniture")).lastIndexOf(true);
+    const firstLabelIdx = ordered.findIndex((el) => el.classList.contains("room-label"));
+    const lastLabelIdx = ordered.map((el) => el.classList.contains("room-label")).lastIndexOf(true);
+    const handlesIdx = ordered.findIndex((el) => el.classList.contains("scale-handles"));
+    expect(firstLabelIdx).toBeGreaterThan(lastFurnitureIdx);
+    expect(handlesIdx).toBeGreaterThan(lastLabelIdx);
+
+    // 切到「空间」Tab，悬停房间行时画布高亮对应房间轮廓和标签，移出后取消高亮
+    await wrapper.find('[data-tab="rooms"]').trigger("click");
+    await flushPromises();
+    const firstRow = wrapper.findAll("[data-room-row]")[0];
+    const firstRoomId = firstRow.attributes("data-room-row")!;
+    await firstRow.trigger("mouseenter");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(true);
+    expect(wrapper.find(`.room-label[data-room-id="${firstRoomId}"]`).classes()).toContain("highlighted");
+    await firstRow.trigger("mouseleave");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(false);
+
+    // 双击左房空白地板 (2000, 2000) 直接弹出改名弹窗并改为「书房」
+    const backdrop = wrapper.find(".canvas-backdrop").element;
+    dispatchPointer(backdrop, "dblclick", 2000, 2000, 0);
+    await flushPromises();
+    const dialog = wrapper.findComponent({ name: "ElDialog" });
+    expect(dialog.props("modelValue")).toBe(true);
+    await dialog.findComponent({ name: "ElSelect" }).vm.$emit("update:modelValue", "书房");
+    await flushPromises();
+    const confirmBtn = dialog.findAll("button").find((btn) => btn.text() === "确定")!;
+    await confirmBtn.trigger("click");
+    await flushPromises();
+    expect(wrapper.find(`.room-label[data-room-id="${firstRoomId}"] .room-name`).text()).toBe("书房");
+
+    wrapper.unmount();
+  });
 });
