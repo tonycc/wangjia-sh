@@ -16,7 +16,38 @@
             </div>
             <p class="page-subtitle">{{ dispositionText }}</p>
           </div>
-          <el-button type="primary" size="small" :loading="saving" :disabled="loading" @click="save">保存布局</el-button>
+          <div class="toolbar-actions">
+            <div class="mode-switch" role="group" aria-label="编辑模式">
+              <button
+                type="button"
+                class="mode-pill"
+                :class="{ active: editMode === 'furniture' }"
+                data-mode="furniture"
+                @click="setEditMode('furniture')"
+              >
+                摆家具
+              </button>
+              <button
+                type="button"
+                class="mode-pill"
+                :class="{ active: editMode === 'wall' }"
+                data-mode="wall"
+                @click="setEditMode('wall')"
+              >
+                编辑墙体
+              </button>
+            </div>
+            <el-button
+              v-if="editMode === 'wall'"
+              size="small"
+              data-testid="undo-wall-btn"
+              :disabled="!canUndoWall"
+              @click="undoWallEdit"
+            >
+              撤销
+            </el-button>
+            <el-button type="primary" size="small" :loading="saving" :disabled="loading" @click="save">保存布局</el-button>
+          </div>
         </div>
 
         <div class="plan-stage">
@@ -26,10 +57,17 @@
               <span class="placing-banner-hint">点击房间内放置 · Esc 取消</span>
               <button type="button" class="placing-banner-cancel" @click="cancelPlacing">取消</button>
             </div>
+            <div v-else-if="editMode === 'wall' && drawingWall" class="placing-banner" data-testid="draw-wall-banner">
+              <span class="placing-banner-title">{{ drawStartPoint ? "确定墙体终点" : "确定墙体起点" }}</span>
+              <span class="placing-banner-hint">
+                {{ drawPreviewLength ? `长度 ${drawPreviewLength} mm · ` : "" }}Esc 结束绘制
+              </span>
+              <button type="button" class="placing-banner-cancel" @click="cancelDrawingWall">取消</button>
+            </div>
 
             <svg
               class="plan-canvas"
-              :class="{ placing: Boolean(placingEntry) }"
+              :class="{ placing: Boolean(placingEntry) || (editMode === 'wall' && drawingWall) }"
               :viewBox="canvas.viewBox"
               @pointerdown="onCanvasPointerDown"
               @pointermove="onCanvasPointerMove"
@@ -110,9 +148,55 @@
                   v-for="wall in canvas.walls"
                   :key="`wall-${wall.id}`"
                   class="wall-fill"
+                  :class="{
+                    editable: editMode === 'wall',
+                    selected: editMode === 'wall' && wall.id === selectedWallId,
+                    virtual: wall.structure === 'virtual',
+                  }"
+                  :data-wall-id="wall.id"
                   :d="wall.path"
                   :fill="wall.fill"
+                  @pointerdown="onWallPointerDown($event, wall.id)"
                 />
+                <g v-if="editMode === 'wall' && selectedWallCanvas" class="wall-selected-overlay">
+                  <circle :cx="selectedWallCanvas.ax" :cy="selectedWallCanvas.ay" r="85" class="wall-endpoint" />
+                  <circle :cx="selectedWallCanvas.bx" :cy="selectedWallCanvas.by" r="85" class="wall-endpoint" />
+                </g>
+                <g v-if="editMode === 'wall' && drawingWall" class="wall-draw-overlay">
+                  <line
+                    v-if="drawStartPoint && wallCursorSnap"
+                    :x1="drawStartPoint.x"
+                    :y1="drawStartPoint.y"
+                    :x2="wallCursorSnap.point.x"
+                    :y2="wallCursorSnap.point.y"
+                    class="wall-draw-preview"
+                    :class="{ virtual: newWallStructure === 'virtual' }"
+                    :stroke-width="newWallStructure === 'virtual' ? 40 : newWallThickness"
+                  />
+                  <g
+                    v-if="drawStartPoint && wallCursorSnap && drawPreviewLength"
+                    :transform="`translate(${(drawStartPoint.x + wallCursorSnap.point.x) / 2} ${(drawStartPoint.y + wallCursorSnap.point.y) / 2}) scale(1,-1)`"
+                  >
+                    <text class="wall-draw-length" text-anchor="middle" dominant-baseline="middle">
+                      {{ drawPreviewLength }} mm
+                    </text>
+                  </g>
+                  <circle
+                    v-if="drawStartPoint"
+                    :cx="drawStartPoint.x"
+                    :cy="drawStartPoint.y"
+                    r="85"
+                    class="wall-snap-dot active"
+                  />
+                  <circle
+                    v-if="wallCursorSnap"
+                    :cx="wallCursorSnap.point.x"
+                    :cy="wallCursorSnap.point.y"
+                    r="80"
+                    class="wall-snap-dot"
+                    :class="{ snapped: wallCursorSnap.kind === 'node' || wallCursorSnap.kind === 'wall' }"
+                  />
+                </g>
                 <path
                   v-for="pillar in canvas.pillars"
                   :key="`pillar-${pillar.id}`"
@@ -166,7 +250,11 @@
                   v-for="item in canvas.furniture"
                   :key="item.id"
                   class="plan-furniture"
-                  :class="{ selected: item.id === selectedId, placing: Boolean(placingEntry) }"
+                  :class="{
+                    selected: editMode === 'furniture' && item.id === selectedId,
+                    placing: Boolean(placingEntry),
+                    dimmed: editMode === 'wall',
+                  }"
                   :transform="`translate(${item.x} ${item.y}) rotate(${item.rotation})`"
                   @pointerdown="onFurniturePointerDown($event, item.id)"
                 >
@@ -431,7 +519,140 @@
             </svg>
           </div>
 
-          <aside class="plan-actions">
+          <aside v-if="editMode === 'wall'" class="plan-actions" data-testid="wall-editor-panel">
+            <div class="panel-body wall-panel">
+              <div class="wall-tool-section">
+                <el-button
+                  :type="drawingWall ? 'danger' : 'primary'"
+                  size="small"
+                  style="width: 100%"
+                  data-testid="toggle-draw-wall"
+                  @click="toggleDrawWall"
+                >
+                  {{ drawingWall ? "结束绘制" : "绘制墙体" }}
+                </el-button>
+                <div class="section-label">新建墙体类型</div>
+                <div class="size-chip-grid">
+                  <button
+                    v-for="opt in WALL_TYPE_OPTIONS"
+                    :key="opt.value"
+                    type="button"
+                    class="size-chip"
+                    :class="{ active: newWallStructure === opt.value }"
+                    :data-new-wall-type="opt.value"
+                    @click="newWallStructure = opt.value"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+                <template v-if="newWallStructure !== 'virtual'">
+                  <div class="section-label">默认厚度 (mm)</div>
+                  <div class="size-chip-grid">
+                    <button
+                      v-for="thick in WALL_THICKNESS_PRESETS"
+                      :key="thick"
+                      type="button"
+                      class="size-chip"
+                      :class="{ active: newWallThickness === thick }"
+                      @click="newWallThickness = thick"
+                    >
+                      {{ thick }}
+                    </button>
+                  </div>
+                </template>
+              </div>
+
+              <div v-if="selectedWall && selectedWallCanvas" class="wall-selected-section" data-testid="selected-wall-panel">
+                <div class="action-header">
+                  <div class="selected-title-row">
+                    <p class="selected-name">{{ wallTypeLabel(selectedWall.structure) }}</p>
+                    <span class="mini-tag">{{ selectedWallCanvas.lengthMm }} mm</span>
+                  </div>
+                  <div v-if="selectedWallOpeningCount > 0" class="selected-meta-row">
+                    <span class="mini-tag">附着 {{ selectedWallOpeningCount }} 个门窗</span>
+                  </div>
+                </div>
+
+                <div class="section-label">墙体类型</div>
+                <div class="size-chip-grid">
+                  <button
+                    v-for="opt in WALL_TYPE_OPTIONS"
+                    :key="opt.value"
+                    type="button"
+                    class="size-chip"
+                    :class="{ active: selectedWall.structure === opt.value }"
+                    :data-wall-type="opt.value"
+                    @click="updateSelectedWall({ structure: opt.value })"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+
+                <div v-if="selectedWall.structure !== 'virtual'" class="wall-prop-group">
+                  <div class="section-label">墙体厚度 (mm)</div>
+                  <div class="size-chip-grid">
+                    <button
+                      v-for="thick in WALL_THICKNESS_PRESETS"
+                      :key="thick"
+                      type="button"
+                      class="size-chip"
+                      :class="{ active: selectedWall.thickness === thick }"
+                      :data-wall-thickness="thick"
+                      @click="updateSelectedWall({ thickness: thick })"
+                    >
+                      {{ thick }}
+                    </button>
+                  </div>
+                  <div class="free-size-row">
+                    <span class="section-label">自定义</span>
+                    <el-input-number
+                      data-testid="wall-thickness-input"
+                      :model-value="selectedWall.thickness"
+                      :min="50"
+                      :max="1000"
+                      :step="10"
+                      size="small"
+                      controls-position="right"
+                      @update:model-value="onWallThicknessInput"
+                    />
+                  </div>
+                </div>
+
+                <div class="free-size-row">
+                  <span class="section-label">墙顶高度 (mm)</span>
+                  <el-input-number
+                    data-testid="wall-top-input"
+                    :model-value="selectedWall.top"
+                    :min="500"
+                    :max="6000"
+                    :step="100"
+                    size="small"
+                    controls-position="right"
+                    @update:model-value="onWallTopInput"
+                  />
+                </div>
+
+                <div class="action-danger-row">
+                  <el-button
+                    type="danger"
+                    plain
+                    size="small"
+                    style="width: 100%"
+                    data-testid="delete-wall-btn"
+                    @click="removeSelectedWall"
+                  >
+                    删除墙体
+                  </el-button>
+                </div>
+              </div>
+
+              <div v-else class="selected-empty">
+                <p class="selected-label">点击画布上的墙体可修改属性或拆除，双击空间可修改名称。</p>
+              </div>
+            </div>
+          </aside>
+
+          <aside v-else class="plan-actions">
             <div class="panel-tabs" role="tablist">
               <button
                 type="button"
@@ -701,7 +922,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import type { LayoutDraft } from "@tonycc/plan-editor";
+import { ElMessageBox } from "element-plus";
+import type { LayoutDraft, WallSnapResult, WallStructure, WallUpdatePatch } from "@tonycc/plan-editor";
 import { ApiClientError, getErrorMessage } from "../api/client";
 import {
   fetchPublishedPlanFurnitureCatalog,
@@ -725,6 +947,14 @@ import { buildRoomNameOptions, resolveRoomTypeForName } from "./roomOptions";
 import type { StructureRoomFill } from "./structureCanvas";
 
 type PanelTab = "add" | "selected";
+type EditMode = "furniture" | "wall";
+
+const WALL_TYPE_OPTIONS: readonly { value: WallStructure; label: string }[] = [
+  { value: "partition", label: "隔断墙" },
+  { value: "load_bearing", label: "承重墙" },
+  { value: "virtual", label: "虚拟分区线" },
+];
+const WALL_THICKNESS_PRESETS = [120, 200, 240] as const;
 
 const route = useRoute();
 const router = useRouter();
@@ -735,7 +965,14 @@ const notice = ref("");
 const draft = ref<LayoutDraft | null>(null);
 const planName = ref("");
 const revision = ref(0);
+const editMode = ref<EditMode>("furniture");
 const selectedId = ref<string | null>(null);
+const selectedWallId = ref<string | null>(null);
+const drawingWall = ref(false);
+const drawStartPoint = ref<{ x: number; y: number } | null>(null);
+const wallCursorSnap = ref<WallSnapResult | null>(null);
+const newWallStructure = ref<WallStructure>("partition");
+const newWallThickness = ref<number>(120);
 const activeTab = ref<PanelTab>("add");
 const canvasGroup = ref<SVGGElement | null>(null);
 const handoffKey = ref("");
@@ -816,9 +1053,151 @@ const canvas = computed(() => {
       draft.value.document,
       customCatalogByPresetId.value,
       builtinCatalogByCategory.value,
+      { includeVirtualWalls: editMode.value === "wall" },
     )
     : null;
 });
+
+const selectedWall = computed(() => {
+  revision.value;
+  if (!draft.value || !selectedWallId.value) return null;
+  return draft.value.document.walls[selectedWallId.value] ?? null;
+});
+
+const selectedWallCanvas = computed(() => {
+  if (!selectedWallId.value || !canvas.value) return null;
+  return canvas.value.walls.find((wall) => wall.id === selectedWallId.value) ?? null;
+});
+
+const selectedWallOpeningCount = computed(() => {
+  revision.value;
+  if (!draft.value || !selectedWallId.value) return 0;
+  return draft.value.wallOpenings(selectedWallId.value).length;
+});
+
+const canUndoWall = computed(() => {
+  revision.value;
+  return Boolean(draft.value?.canUndo());
+});
+
+const drawPreviewLength = computed(() => {
+  if (!drawStartPoint.value || !wallCursorSnap.value) return 0;
+  return Math.round(
+    Math.hypot(
+      wallCursorSnap.value.point.x - drawStartPoint.value.x,
+      wallCursorSnap.value.point.y - drawStartPoint.value.y,
+    ),
+  );
+});
+
+function wallTypeLabel(structure: WallStructure): string {
+  switch (structure) {
+    case "load_bearing":
+      return "承重墙";
+    case "partition":
+      return "隔断墙";
+    case "virtual":
+      return "虚拟分区线";
+    default:
+      return "普通墙体";
+  }
+}
+
+function setEditMode(mode: EditMode) {
+  if (editMode.value === mode) return;
+  editMode.value = mode;
+  errorMessage.value = "";
+  highlightedRoomId.value = null;
+  if (mode === "wall") {
+    cancelPlacing();
+    selectedId.value = null;
+  } else {
+    cancelDrawingWall();
+    selectedWallId.value = null;
+  }
+}
+
+function toggleDrawWall() {
+  if (drawingWall.value) {
+    cancelDrawingWall();
+    return;
+  }
+  errorMessage.value = "";
+  selectedWallId.value = null;
+  highlightedRoomId.value = null;
+  drawingWall.value = true;
+  drawStartPoint.value = null;
+  wallCursorSnap.value = null;
+}
+
+function cancelDrawingWall() {
+  drawingWall.value = false;
+  drawStartPoint.value = null;
+  wallCursorSnap.value = null;
+}
+
+function updateSelectedWall(patch: WallUpdatePatch) {
+  if (!draft.value || !selectedWallId.value) return;
+  const nextId = draft.value.updateWall(selectedWallId.value, patch);
+  if (!nextId) {
+    errorMessage.value = "墙体参数无效，请检查厚度与高度设置。";
+    return;
+  }
+  errorMessage.value = "";
+  selectedWallId.value = nextId;
+  revision.value += 1;
+}
+
+function onWallThicknessInput(value: number | undefined) {
+  if (value === undefined || !Number.isFinite(value)) return;
+  updateSelectedWall({ thickness: value });
+}
+
+function onWallTopInput(value: number | undefined) {
+  if (value === undefined || !Number.isFinite(value)) return;
+  updateSelectedWall({ top: value });
+}
+
+async function removeSelectedWall() {
+  const current = draft.value;
+  const wallId = selectedWallId.value;
+  if (!current || !wallId) return;
+  const wall = current.document.walls[wallId];
+  if (!wall) return;
+  const openingCount = current.wallOpenings(wallId).length;
+  if (wall.structure === "load_bearing" || openingCount > 0) {
+    const reasons: string[] = [];
+    if (wall.structure === "load_bearing") reasons.push("该墙体标记为承重墙");
+    if (openingCount > 0) reasons.push(`将同时移除附着其上的 ${openingCount} 个门窗洞口`);
+    try {
+      await ElMessageBox.confirm(
+        `${reasons.join("，且")}。确认拆除这段墙体吗？`,
+        "确认拆除墙体",
+        {
+          confirmButtonText: "确认拆除",
+          cancelButtonText: "取消",
+          type: "warning",
+        },
+      );
+    } catch {
+      return;
+    }
+  }
+  if (current.removeWall(wallId)) {
+    selectedWallId.value = null;
+    errorMessage.value = "";
+    revision.value += 1;
+  }
+}
+
+function undoWallEdit() {
+  if (!draft.value?.undo()) return;
+  if (selectedWallId.value && !draft.value.document.walls[selectedWallId.value]) {
+    selectedWallId.value = null;
+  }
+  errorMessage.value = "";
+  revision.value += 1;
+}
 
 const furnitureCount = computed(() => {
   revision.value;
@@ -995,18 +1374,36 @@ function cancelPlacing() {
 
 function clearGhost() {
   ghostPoint.value = null;
+  wallCursorSnap.value = null;
 }
 
 function onWindowKeyDown(event: KeyboardEvent) {
-  if (event.key === "Escape" && placingCategoryId.value) {
-    cancelPlacing();
+  if (event.key === "Escape") {
+    if (placingCategoryId.value) cancelPlacing();
+    if (drawingWall.value) cancelDrawingWall();
+    return;
+  }
+  if (
+    editMode.value === "wall"
+    && selectedWallId.value
+    && (event.key === "Delete" || event.key === "Backspace")
+    && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
+  ) {
+    event.preventDefault();
+    void removeSelectedWall();
   }
 }
 
 function onCanvasContextMenu(event: MouseEvent) {
-  if (!placingCategoryId.value) return;
-  event.preventDefault();
-  cancelPlacing();
+  if (placingCategoryId.value) {
+    event.preventDefault();
+    cancelPlacing();
+    return;
+  }
+  if (drawingWall.value) {
+    event.preventDefault();
+    cancelDrawingWall();
+  }
 }
 
 async function bootstrap() {
@@ -1063,6 +1460,7 @@ async function save() {
     if (session) {
       session.version = current.version;
       session.seed = current.seed();
+      session.document = { ...current.document, furniture: {} };
       const nextRoomEdits: typeof session.roomEdits = {};
       for (const [id, room] of Object.entries(current.document.rooms)) {
         nextRoomEdits[id] = { name: room.name, type: room.type };
@@ -1130,7 +1528,43 @@ function rotateHandle(item: { width: number; depth: number }) {
   return rotateHandleGeometry(item);
 }
 
+function onWallPointerDown(event: PointerEvent, wallId: string) {
+  if (editMode.value !== "wall" || drawingWall.value) return;
+  if (event.button !== 0) return;
+  event.stopPropagation();
+  event.preventDefault();
+  highlightedRoomId.value = null;
+  selectedWallId.value = wallId;
+}
+
 function onCanvasPointerDown(event: PointerEvent) {
+  if (editMode.value === "wall") {
+    if (!drawingWall.value || !draft.value || event.button !== 0) return;
+    event.preventDefault();
+    const raw = worldPoint(event);
+    if (!raw) return;
+    const snapped = draft.value.snapWallPoint(raw, drawStartPoint.value ?? undefined);
+    if (!drawStartPoint.value) {
+      drawStartPoint.value = snapped.point;
+      wallCursorSnap.value = snapped;
+      errorMessage.value = "";
+      return;
+    }
+    const createdWallId = draft.value.addWall(drawStartPoint.value, snapped.point, {
+      thickness: newWallThickness.value,
+      structure: newWallStructure.value,
+    });
+    if (!createdWallId) {
+      errorMessage.value = "墙体长度不能小于 100 mm。";
+      return;
+    }
+    errorMessage.value = "";
+    drawStartPoint.value = null;
+    wallCursorSnap.value = null;
+    selectedWallId.value = createdWallId;
+    revision.value += 1;
+    return;
+  }
   if (!placingEntry.value || !draft.value) return;
   if (event.button !== 0) return;
   event.preventDefault();
@@ -1154,7 +1588,19 @@ function onCanvasPointerDown(event: PointerEvent) {
 }
 
 function onBackdropPointerDown(event: PointerEvent) {
-  if (placingEntry.value || drag) return;
+  if (placingEntry.value || drawingWall.value || drag) return;
+  if (editMode.value === "wall") {
+    const point = worldPoint(event);
+    const hitWall = point && draft.value ? draft.value.wallAt(point) : null;
+    if (hitWall) {
+      selectedWallId.value = hitWall;
+      highlightedRoomId.value = null;
+      return;
+    }
+    selectedWallId.value = null;
+    highlightedRoomId.value = point && draft.value ? draft.value.roomAt(point) : null;
+    return;
+  }
   selectedId.value = null;
   activeTab.value = "add";
   const point = worldPoint(event);
@@ -1162,7 +1608,7 @@ function onBackdropPointerDown(event: PointerEvent) {
 }
 
 function onBackdropDoubleClick(event: MouseEvent) {
-  if (placingEntry.value || drag || !draft.value) return;
+  if (placingEntry.value || drawingWall.value || drag || !draft.value) return;
   const point = worldPoint(event);
   if (!point) return;
   const roomId = draft.value.roomAt(point);
@@ -1170,7 +1616,7 @@ function onBackdropDoubleClick(event: MouseEvent) {
 }
 
 function onFurniturePointerDown(event: PointerEvent, id: string) {
-  if (placingEntry.value) return;
+  if (editMode.value !== "furniture" || placingEntry.value) return;
   event.stopPropagation();
   event.preventDefault();
   startMove(event, id);
@@ -1253,6 +1699,11 @@ function onRotationInput(value: number | undefined) {
 }
 
 function onCanvasPointerMove(event: PointerEvent) {
+  if (editMode.value === "wall" && drawingWall.value && draft.value) {
+    const raw = worldPoint(event);
+    wallCursorSnap.value = raw ? draft.value.snapWallPoint(raw, drawStartPoint.value ?? undefined) : null;
+    return;
+  }
   if (placingEntry.value) {
     ghostPoint.value = worldPoint(event);
     return;
@@ -1509,6 +1960,124 @@ onBeforeUnmount(() => {
 .wall-fill {
   stroke: none;
   pointer-events: none;
+}
+
+.wall-fill.editable {
+  pointer-events: all;
+  cursor: pointer;
+}
+
+.wall-fill.editable:hover {
+  stroke: var(--color-primary);
+  stroke-width: 40;
+}
+
+.wall-fill.virtual {
+  fill: none;
+  stroke: #7c847d;
+  stroke-width: 48;
+  stroke-dasharray: 120 90;
+}
+
+.wall-fill.selected {
+  stroke: var(--color-primary);
+  stroke-width: 72;
+}
+
+.wall-endpoint {
+  fill: var(--color-bg-base);
+  stroke: var(--color-primary);
+  stroke-width: 36;
+  pointer-events: none;
+}
+
+.wall-draw-preview {
+  stroke: var(--color-primary);
+  stroke-opacity: 0.65;
+  stroke-linecap: butt;
+  pointer-events: none;
+}
+
+.wall-draw-preview.virtual {
+  stroke-dasharray: 120 90;
+}
+
+.wall-draw-length {
+  fill: var(--color-primary);
+  font-size: 160px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-width: 42px;
+  pointer-events: none;
+}
+
+.wall-snap-dot {
+  fill: var(--color-bg-base);
+  stroke: var(--color-primary);
+  stroke-width: 30;
+  pointer-events: none;
+}
+
+.wall-snap-dot.snapped,
+.wall-snap-dot.active {
+  fill: var(--color-primary);
+}
+
+.plan-furniture.dimmed {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mode-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-tag);
+  background: var(--color-bg-subtle);
+}
+
+.mode-pill {
+  border: 0;
+  padding: 4px 10px;
+  border-radius: calc(var(--radius-tag) - 1px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mode-pill.active {
+  background: var(--color-bg-base);
+  color: var(--color-primary);
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08);
+}
+
+.wall-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wall-tool-section,
+.wall-selected-section,
+.wall-prop-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wall-selected-section {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
 }
 
 .opening-clear {

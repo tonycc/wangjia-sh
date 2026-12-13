@@ -214,7 +214,7 @@ def write_for_snapshot(
 ) -> int | None:
     plan_id, content_hash = _content_key(db, structure_snapshot_id)
     row = _load_row(db, plan_id, content_hash)
-    if not seed.furniture and not seed.rooms:
+    if not seed.furniture and not seed.rooms and seed.structure is None:
         return _delete_empty(db, row, expected_version)
     if row is None:
         if expected_version is not None:

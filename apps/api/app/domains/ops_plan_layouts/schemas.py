@@ -2,7 +2,14 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.domains.plan_documents.schemas import Identifier, PlanFurniture
+from app.domains.plan_documents.schemas import (
+    Identifier,
+    PlanFurniture,
+    PlanOpening,
+    PlanPoint,
+    PlanRoom,
+    PlanWall,
+)
 
 _RESERVED_KEYS = frozenset({"__proto__", "constructor", "prototype"})
 
@@ -14,6 +21,31 @@ class PlanRoomOverride(BaseModel):
     type: Identifier
 
 
+class PlanStructureOverride(BaseModel):
+    """墙体/结构编辑后的覆盖快照（与 PlanDocument 同源几何语义）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nodes: dict[Identifier, PlanPoint] = Field(max_length=5000)
+    walls: dict[Identifier, PlanWall] = Field(max_length=5000)
+    openings: dict[Identifier, PlanOpening] = Field(max_length=1000)
+    rooms: dict[Identifier, PlanRoom] = Field(max_length=200)
+
+    @model_validator(mode="after")
+    def references_and_size(self) -> Self:
+        for collection in (self.nodes, self.walls, self.openings, self.rooms):
+            if _RESERVED_KEYS.intersection(collection):
+                raise ValueError("实体 ID 不能使用保留名称")
+        for wall in self.walls.values():
+            if wall.a not in self.nodes or wall.b not in self.nodes:
+                raise ValueError("墙引用了不存在的节点")
+        if any(opening.wallId not in self.walls for opening in self.openings.values()):
+            raise ValueError("洞口引用了不存在的墙")
+        if len(self.model_dump_json().encode("utf-8")) > 1_048_576:
+            raise ValueError("结构覆盖正文不能超过 1 MB")
+        return self
+
+
 class PlanLayoutSeed(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -22,6 +54,7 @@ class PlanLayoutSeed(BaseModel):
     generatorVersion: Identifier
     furniture: dict[Identifier, PlanFurniture] = Field(max_length=2000)
     rooms: dict[Identifier, PlanRoomOverride] | None = Field(default=None, max_length=200)
+    structure: PlanStructureOverride | None = Field(default=None)
 
     @model_validator(mode="after")
     def furniture_ids(self) -> Self:

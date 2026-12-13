@@ -16,6 +16,7 @@ export * from "./internal/projection";
 export * from "./internal/dining";
 export * from "./internal/shower";
 export * from "./internal/topology";
+export * from "./internal/wall-edit";
 export * from "./internal/presets";
 export * from "./internal/materials";
 export * from "./internal/catalog";

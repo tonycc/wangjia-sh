@@ -25304,6 +25304,16 @@
               }
             ],
             "title": "Rooms"
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanStructureOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -25723,6 +25733,68 @@
           "polygon"
         ],
         "title": "PlanStructuralElement"
+      },
+      "PlanStructureOverride": {
+        "properties": {
+          "nodes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanPoint"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 5000,
+            "title": "Nodes"
+          },
+          "walls": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanWall"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 5000,
+            "title": "Walls"
+          },
+          "openings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanOpening"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 1000,
+            "title": "Openings"
+          },
+          "rooms": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlanRoom"
+            },
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Rooms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nodes",
+          "walls",
+          "openings",
+          "rooms"
+        ],
+        "title": "PlanStructureOverride",
+        "description": "墙体/结构编辑后的覆盖快照（与 PlanDocument 同源几何语义）。"
       },
       "PlanWall": {
         "properties": {

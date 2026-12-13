@@ -548,3 +548,111 @@ def test_room_overrides_persist_in_seed_and_reject_reserved_keys(
         },
     )
     assert bad.status_code == 422
+
+
+def test_structure_override_persists_even_without_furniture_and_validates_refs(
+    sessions: sessionmaker[Session],
+) -> None:
+    with sessions() as session:
+        _add_plan(
+            session,
+            plan_id="plan-wall-seed",
+            snapshot_id="snap-wall-seed",
+            floor_id="floor-wall-seed",
+            rooms=ROOMS,
+        )
+        session.commit()
+
+    _use_ops_writer()
+    client = _client()
+    structure_payload = {
+        "nodes": {
+            "n0": {"x": 0, "y": 0},
+            "n1": {"x": 4000, "y": 0},
+        },
+        "walls": {
+            "w1": {
+                "a": "n0",
+                "b": "n1",
+                "thickness": 120,
+                "bottom": 0,
+                "top": 2800,
+                "structure": "partition",
+            }
+        },
+        "openings": {},
+        "rooms": {
+            "r1": {
+                "type": "living",
+                "name": "客厅",
+                "floorMaterialId": "floor-wood-1",
+                "anchor": {"x": 2000, "y": 1500},
+            }
+        },
+    }
+    seed_only_structure = {
+        "schemaVersion": 1,
+        "catalogVersion": "catalog-1",
+        "generatorVersion": "generator-1",
+        "furniture": {},
+        "structure": structure_payload,
+    }
+    saved = client.put(
+        "/api/v1/ops/plan-layouts/snap-wall-seed",
+        json={"seed": seed_only_structure},
+    )
+    assert saved.status_code == 200
+    assert saved.json() == {"version": 1}
+
+    ops_read = client.get("/api/v1/ops/plan-layouts/snap-wall-seed").json()
+    assert ops_read["seed"]["structure"]["walls"]["w1"]["thickness"] == 120
+
+    # 墙引用不存在的节点 -> 422
+    bad_wall = client.put(
+        "/api/v1/ops/plan-layouts/snap-wall-seed",
+        json={
+            "expected_version": 1,
+            "seed": {
+                **seed_only_structure,
+                "structure": {
+                    **structure_payload,
+                    "walls": {
+                        "w-bad": {
+                            "a": "missing-node",
+                            "b": "n1",
+                            "thickness": 120,
+                            "bottom": 0,
+                            "top": 2800,
+                            "structure": "partition",
+                        }
+                    },
+                },
+            },
+        },
+    )
+    assert bad_wall.status_code == 422
+
+    # 洞口引用不存在的墙 -> 422
+    bad_opening = client.put(
+        "/api/v1/ops/plan-layouts/snap-wall-seed",
+        json={
+            "expected_version": 1,
+            "seed": {
+                **seed_only_structure,
+                "structure": {
+                    **structure_payload,
+                    "openings": {
+                        "o-bad": {
+                            "wallId": "missing-wall",
+                            "offset": 1000,
+                            "width": 900,
+                            "sill": 0,
+                            "head": 2100,
+                            "kind": "swing_door",
+                        }
+                    },
+                },
+            },
+        },
+    )
+    assert bad_opening.status_code == 422

@@ -23,9 +23,15 @@ from app.domains.rendering.viewport_contract import (
     build_camera_viewport_contract,
 )
 from app.domains.scenes.document_layout import (
+    UNRENDERABLE_ROOM_TYPES,
     DocumentLayoutError,
     document_room_layout,
     match_document_room,
+)
+from app.domains.scenes.document_spatial import (
+    document_has_geometry,
+    document_structure_hash,
+    spatial_model_from_document,
 )
 from app.domains.scenes.plan_assets import bind_layout_assets
 from app.domains.scenes.plan_camera import NoCameraError, auto_camera, auto_cameras
@@ -73,13 +79,32 @@ def resolve_document_room(
     custom_asset_bindings: dict[str, str] | None = None,
     builtin_asset_bindings: dict[str, str] | None = None,
 ) -> DocumentRoomContext:
-    source = structure_snapshot_source(structure_snapshot)
-    spatial_model = SpatialModelBuilder().build(source)
-    structure_hash = layout_structure_hash(source)
-    try:
-        room = match_document_room(document, spatial_model, document_room_id)
-    except DocumentLayoutError as exc:
-        raise DocumentFreezeError(exc.code, exc.message) from exc
+    if document_has_geometry(document):
+        doc_room = document.rooms.get(document_room_id)
+        if doc_room is None:
+            raise DocumentFreezeError(
+                "document_room_missing", f"方案中没有房间 {document_room_id}"
+            )
+        if doc_room.type in UNRENDERABLE_ROOM_TYPES:
+            raise DocumentFreezeError(
+                "document_room_unrenderable", f"房间类型 {doc_room.type} 不支持出图"
+            )
+        spatial_model = spatial_model_from_document(document)
+        structure_hash = document_structure_hash(document)
+        room = next((r for r in spatial_model.rooms if r.id == document_room_id), None)
+        if room is None:
+            try:
+                room = match_document_room(document, spatial_model, document_room_id)
+            except DocumentLayoutError as exc:
+                raise DocumentFreezeError(exc.code, exc.message) from exc
+    else:
+        source = structure_snapshot_source(structure_snapshot)
+        spatial_model = SpatialModelBuilder().build(source)
+        structure_hash = layout_structure_hash(source)
+        try:
+            room = match_document_room(document, spatial_model, document_room_id)
+        except DocumentLayoutError as exc:
+            raise DocumentFreezeError(exc.code, exc.message) from exc
     layout = document_room_layout(
         document,
         room,
