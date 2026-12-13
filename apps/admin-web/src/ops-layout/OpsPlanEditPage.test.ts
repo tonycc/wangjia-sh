@@ -662,4 +662,82 @@ describe("OpsPlanEditPage", () => {
     confirmSpy.mockRestore();
     wrapper.unmount();
   });
+
+  it("supports dragging walls to move them (with undo and load-bearing confirm) and zooming canvas viewBox", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValue({ items: [], url_expires_in_seconds: 900 });
+    const confirmSpy = vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    // 1. 缩放控件放大、缩小与重置，以及滚轮缩放
+    const svg = wrapper.find(".plan-canvas");
+    const initialViewBox = svg.attributes("viewBox")!;
+    expect(wrapper.find('[data-testid="zoom-reset-btn"]').text()).toBe("100%");
+
+    await wrapper.find('[data-testid="zoom-in-btn"]').trigger("click");
+    expect(wrapper.find('[data-testid="zoom-reset-btn"]').text()).toBe("125%");
+    expect(svg.attributes("viewBox")).not.toBe(initialViewBox);
+
+    await wrapper.find('[data-testid="zoom-reset-btn"]').trigger("click");
+    expect(wrapper.find('[data-testid="zoom-reset-btn"]').text()).toBe("100%");
+    expect(svg.attributes("viewBox")).toBe(initialViewBox);
+
+    svg.element.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -120,
+        clientX: 200,
+        clientY: 200,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await flushPromises();
+    expect(wrapper.find('[data-testid="zoom-reset-btn"]').text()).not.toBe("100%");
+    await wrapper.find('[data-testid="zoom-reset-btn"]').trigger("click");
+
+    // 2. 切到编辑墙体模式，点击 (6000, 3000) 选中中间竖直隔断墙，再向右拖动 1000mm
+    await wrapper.find('[data-mode="wall"]').trigger("click");
+    const svgEl = svg.element;
+    dispatchPointer(wrapper.find(".canvas-backdrop").element, "pointerdown", 6000, 3000, 0);
+    await flushPromises();
+    const splitPath = wrapper.find(".wall-fill.selected");
+    expect(splitPath.exists()).toBe(true);
+    const splitId = splitPath.attributes("data-wall-id")!;
+
+    dispatchPointer(splitPath.element, "pointerdown", 6000, 3000, 0);
+    dispatchPointer(svgEl, "pointermove", 7000, 3000);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="wall-drag-preview"]').exists()).toBe(true);
+    dispatchPointer(svgEl, "pointerup", 7000, 3000, 0);
+    await flushPromises();
+
+    // 移动后新墙出现在 x=7000 附近（6900~7100）
+    expect(wrapper.find('[data-testid="wall-drag-preview"]').exists()).toBe(false);
+    const movedPath = wrapper.find(`.wall-fill[data-wall-id="${splitId}"]`);
+    expect(movedPath.exists()).toBe(true);
+    expect(movedPath.attributes("d")).toContain("7100");
+    expect(movedPath.attributes("d")).toContain("6900");
+
+    // 3. 将该墙设为承重墙再拖动，应触发 ElMessageBox.confirm 二次确认
+    await wrapper.find('[data-wall-type="load_bearing"]').trigger("click");
+    await flushPromises();
+    const bearingPath = wrapper.find(".wall-fill.selected");
+    dispatchPointer(bearingPath.element, "pointerdown", 7000, 3000, 0);
+    dispatchPointer(svgEl, "pointermove", 6500, 3000);
+    dispatchPointer(svgEl, "pointerup", 6500, 3000, 0);
+    await flushPromises();
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+
+    // 4. 撤销能恢复回 x=7000
+    await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");
+    await flushPromises();
+    const restoredPath = wrapper.find(".wall-fill.selected");
+    expect(restoredPath.attributes("d")).toContain("7100");
+    expect(restoredPath.attributes("d")).toContain("6900");
+
+    confirmSpy.mockRestore();
+    wrapper.unmount();
+  });
 });

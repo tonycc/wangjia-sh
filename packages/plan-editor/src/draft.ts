@@ -9,6 +9,8 @@ import { regions } from "./internal/projection";
 import { normalize } from "./internal/topology";
 import {
   addWallToDocument,
+  moveWallEndpointInDocument,
+  moveWallInDocument,
   removeWallFromDocument,
   snapWallPoint as computeWallSnap,
   updateWallInDocument,
@@ -49,6 +51,10 @@ export interface LayoutDraft {
   addWall(a: Point, b: Point, options?: WallAddOptions): string | null;
   /** 修改墙体厚度、类型或标高，返回更新后的墙 ID（若发生共线合并可能变更）或 null。 */
   updateWall(id: string, patch: WallUpdatePatch): string | null;
+  /** 沿法向平移整堵墙（单位 mm），返回移动后的墙 ID；若会压扁相邻空间或与门窗冲突返回 null。 */
+  moveWall(id: string, offsetMm: number): string | null;
+  /** 拖动墙体单个端点到新坐标，返回移动后的墙 ID；长度不足或越界返回 null。 */
+  moveWallEndpoint(id: string, endpoint: "a" | "b", point: Point): string | null;
   /** 拆除指定墙体并级联清理附着门窗洞口。 */
   removeWall(id: string): boolean;
   canUndo(): boolean;
@@ -233,6 +239,22 @@ class Draft implements LayoutDraft {
 
   updateWall(id: string, patch: WallUpdatePatch): string | null {
     const result = updateWallInDocument(this.preview, id, patch);
+    if (!result) return null;
+    this.pushHistory();
+    this.applyStructure(result.document);
+    return result.wallId;
+  }
+
+  moveWall(id: string, offsetMm: number): string | null {
+    const result = moveWallInDocument(this.preview, id, offsetMm);
+    if (!result) return null;
+    this.pushHistory();
+    this.applyStructure(result.document);
+    return result.wallId;
+  }
+
+  moveWallEndpoint(id: string, endpoint: "a" | "b", point: Point): string | null {
+    const result = moveWallEndpointInDocument(this.preview, id, endpoint, point);
     if (!result) return null;
     this.pushHistory();
     this.applyStructure(result.document);

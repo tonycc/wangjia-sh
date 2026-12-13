@@ -66,9 +66,14 @@
             </div>
 
             <svg
+              ref="canvasSvg"
               class="plan-canvas"
-              :class="{ placing: Boolean(placingEntry) || (editMode === 'wall' && drawingWall) }"
-              :viewBox="canvas.viewBox"
+              :class="{
+                placing: Boolean(placingEntry) || (editMode === 'wall' && drawingWall),
+                panning: spacePressed || viewport.isPanning.value,
+              }"
+              :viewBox="viewport.viewBox.value"
+              @wheel.prevent="onCanvasWheel"
               @pointerdown="onCanvasPointerDown"
               @pointermove="onCanvasPointerMove"
               @pointerup="endDrag"
@@ -105,10 +110,10 @@
               <g ref="canvasGroup" transform="scale(1,-1)">
                 <rect
                   class="canvas-backdrop"
-                  :x="canvas.grid.minX"
-                  :y="canvas.grid.minY"
-                  :width="canvas.grid.maxX - canvas.grid.minX"
-                  :height="canvas.grid.maxY - canvas.grid.minY"
+                  :x="canvas.grid.minX - 20000"
+                  :y="canvas.grid.minY - 20000"
+                  :width="canvas.grid.maxX - canvas.grid.minX + 40000"
+                  :height="canvas.grid.maxY - canvas.grid.minY + 40000"
                   @pointerdown="onBackdropPointerDown"
                   @dblclick="onBackdropDoubleClick"
                 />
@@ -158,9 +163,43 @@
                   :fill="wall.fill"
                   @pointerdown="onWallPointerDown($event, wall.id)"
                 />
-                <g v-if="editMode === 'wall' && selectedWallCanvas" class="wall-selected-overlay">
-                  <circle :cx="selectedWallCanvas.ax" :cy="selectedWallCanvas.ay" r="85" class="wall-endpoint" />
-                  <circle :cx="selectedWallCanvas.bx" :cy="selectedWallCanvas.by" r="85" class="wall-endpoint" />
+                <g v-if="editMode === 'wall' && selectedWallCanvas && !wallDragPreview" class="wall-selected-overlay">
+                  <circle
+                    :cx="selectedWallCanvas.ax"
+                    :cy="selectedWallCanvas.ay"
+                    r="95"
+                    class="wall-endpoint"
+                    data-testid="wall-endpoint-a"
+                    @pointerdown="onWallEndpointPointerDown($event, selectedWallCanvas.id, 'a')"
+                  />
+                  <circle
+                    :cx="selectedWallCanvas.bx"
+                    :cy="selectedWallCanvas.by"
+                    r="95"
+                    class="wall-endpoint"
+                    data-testid="wall-endpoint-b"
+                    @pointerdown="onWallEndpointPointerDown($event, selectedWallCanvas.id, 'b')"
+                  />
+                </g>
+                <g v-if="editMode === 'wall' && wallDragPreview" class="wall-draw-overlay" data-testid="wall-drag-preview">
+                  <line
+                    :x1="wallDragPreview.ax"
+                    :y1="wallDragPreview.ay"
+                    :x2="wallDragPreview.bx"
+                    :y2="wallDragPreview.by"
+                    class="wall-draw-preview"
+                    :class="{ virtual: wallDragPreview.virtual }"
+                    :stroke-width="wallDragPreview.virtual ? 44 : wallDragPreview.thickness"
+                  />
+                  <g
+                    :transform="`translate(${(wallDragPreview.ax + wallDragPreview.bx) / 2} ${(wallDragPreview.ay + wallDragPreview.by) / 2}) scale(1,-1)`"
+                  >
+                    <text class="wall-draw-length" text-anchor="middle" dominant-baseline="middle">
+                      {{ wallDragPreview.label }}
+                    </text>
+                  </g>
+                  <circle :cx="wallDragPreview.ax" :cy="wallDragPreview.ay" r="85" class="wall-snap-dot active" />
+                  <circle :cx="wallDragPreview.bx" :cy="wallDragPreview.by" r="85" class="wall-snap-dot active" />
                 </g>
                 <g v-if="editMode === 'wall' && drawingWall" class="wall-draw-overlay">
                   <line
@@ -517,6 +556,38 @@
                 </g>
               </g>
             </svg>
+
+            <div class="zoom-controls" data-testid="canvas-zoom-controls">
+              <button
+                type="button"
+                class="zoom-btn"
+                data-testid="zoom-out-btn"
+                :disabled="!viewport.canZoomOut.value"
+                title="缩小 (-)"
+                @click="viewport.zoomOut()"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                class="zoom-btn zoom-percent"
+                data-testid="zoom-reset-btn"
+                title="重置为 100% (0)"
+                @click="viewport.resetView()"
+              >
+                {{ viewport.zoomPercent.value }}%
+              </button>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-testid="zoom-in-btn"
+                :disabled="!viewport.canZoomIn.value"
+                title="放大 (+)"
+                @click="viewport.zoomIn()"
+              >
+                +
+              </button>
+            </div>
           </div>
 
           <aside v-if="editMode === 'wall'" class="plan-actions" data-testid="wall-editor-panel">
@@ -945,6 +1016,7 @@ import {
 import { planCanvas } from "./planCanvas";
 import { buildRoomNameOptions, resolveRoomTypeForName } from "./roomOptions";
 import type { StructureRoomFill } from "./structureCanvas";
+import { useCanvasViewport } from "./useCanvasViewport";
 
 type PanelTab = "add" | "selected";
 type EditMode = "furniture" | "wall";
@@ -974,8 +1046,19 @@ const wallCursorSnap = ref<WallSnapResult | null>(null);
 const newWallStructure = ref<WallStructure>("partition");
 const newWallThickness = ref<number>(120);
 const activeTab = ref<PanelTab>("add");
+const canvasSvg = ref<SVGSVGElement | null>(null);
 const canvasGroup = ref<SVGGElement | null>(null);
 const handoffKey = ref("");
+const spacePressed = ref(false);
+const wallDragPreview = ref<{
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  thickness: number;
+  virtual: boolean;
+  label: string;
+} | null>(null);
 
 const customCatalogItems = ref<PlanFurnitureCatalogItem[]>([]);
 const customCatalogByPresetId = computed(() => {
@@ -1028,7 +1111,32 @@ type RotateDrag = {
   startRotation: number;
   startPoint: { x: number; y: number };
 };
-let drag: MoveDrag | ScaleDrag | RotateDrag | null = null;
+type WallMoveDrag = {
+  kind: "wall-move";
+  wallId: string;
+  structure: WallStructure;
+  thickness: number;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  nx: number;
+  ny: number;
+  startPoint: { x: number; y: number };
+  offsetMm: number;
+  moved: boolean;
+};
+type WallEndpointDrag = {
+  kind: "wall-endpoint";
+  wallId: string;
+  endpoint: "a" | "b";
+  structure: WallStructure;
+  thickness: number;
+  fixedPoint: { x: number; y: number };
+  currentPoint: { x: number; y: number };
+  moved: boolean;
+};
+let drag: MoveDrag | ScaleDrag | RotateDrag | WallMoveDrag | WallEndpointDrag | null = null;
 const isRotating = ref(false);
 const rotatingBadge = ref<{ x: number; y: number; angle: number } | null>(null);
 
@@ -1057,6 +1165,13 @@ const canvas = computed(() => {
     )
     : null;
 });
+
+const baseViewBox = computed(() => canvas.value?.viewBox ?? null);
+const viewport = useCanvasViewport(baseViewBox);
+
+function onCanvasWheel(event: WheelEvent) {
+  viewport.handleWheel(event, canvasSvg.value);
+}
 
 const selectedWall = computed(() => {
   revision.value;
@@ -1378,19 +1493,49 @@ function clearGhost() {
 }
 
 function onWindowKeyDown(event: KeyboardEvent) {
+  const isTyping =
+    event.target instanceof HTMLInputElement
+    || event.target instanceof HTMLTextAreaElement
+    || (event.target instanceof HTMLElement && event.target.isContentEditable);
   if (event.key === "Escape") {
     if (placingCategoryId.value) cancelPlacing();
     if (drawingWall.value) cancelDrawingWall();
+    return;
+  }
+  if (isTyping) return;
+  if (event.code === "Space") {
+    event.preventDefault();
+    spacePressed.value = true;
+    return;
+  }
+  if (event.key === "+" || event.key === "=") {
+    event.preventDefault();
+    viewport.zoomIn();
+    return;
+  }
+  if (event.key === "-" || event.key === "_") {
+    event.preventDefault();
+    viewport.zoomOut();
+    return;
+  }
+  if (event.key === "0") {
+    event.preventDefault();
+    viewport.resetView();
     return;
   }
   if (
     editMode.value === "wall"
     && selectedWallId.value
     && (event.key === "Delete" || event.key === "Backspace")
-    && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
   ) {
     event.preventDefault();
     void removeSelectedWall();
+  }
+}
+
+function onWindowKeyUp(event: KeyboardEvent) {
+  if (event.code === "Space") {
+    spacePressed.value = false;
   }
 }
 
@@ -1530,14 +1675,74 @@ function rotateHandle(item: { width: number; depth: number }) {
 
 function onWallPointerDown(event: PointerEvent, wallId: string) {
   if (editMode.value !== "wall" || drawingWall.value) return;
+  if (event.button === 1 || (event.button === 0 && spacePressed.value)) return;
   if (event.button !== 0) return;
   event.stopPropagation();
   event.preventDefault();
   highlightedRoomId.value = null;
   selectedWallId.value = wallId;
+  const current = draft.value;
+  const wall = current?.document.walls[wallId];
+  const point = worldPoint(event);
+  if (!current || !wall || !point) return;
+  const a = current.document.nodes[wall.a];
+  const b = current.document.nodes[wall.b];
+  if (!a || !b) return;
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len <= 1e-6) return;
+  const ux = (b.x - a.x) / len;
+  const uy = (b.y - a.y) / len;
+  drag = {
+    kind: "wall-move",
+    wallId,
+    structure: wall.structure,
+    thickness: wall.thickness,
+    ax: a.x,
+    ay: a.y,
+    bx: b.x,
+    by: b.y,
+    nx: -uy,
+    ny: ux,
+    startPoint: point,
+    offsetMm: 0,
+    moved: false,
+  };
+  isDragging.value = true;
+  (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+}
+
+function onWallEndpointPointerDown(event: PointerEvent, wallId: string, endpoint: "a" | "b") {
+  if (editMode.value !== "wall" || drawingWall.value) return;
+  if (event.button !== 0 || spacePressed.value) return;
+  event.stopPropagation();
+  event.preventDefault();
+  const current = draft.value;
+  const wall = current?.document.walls[wallId];
+  if (!current || !wall) return;
+  const fixedNode = current.document.nodes[endpoint === "a" ? wall.b : wall.a];
+  const movingNode = current.document.nodes[endpoint === "a" ? wall.a : wall.b];
+  if (!fixedNode || !movingNode) return;
+  drag = {
+    kind: "wall-endpoint",
+    wallId,
+    endpoint,
+    structure: wall.structure,
+    thickness: wall.thickness,
+    fixedPoint: { x: fixedNode.x, y: fixedNode.y },
+    currentPoint: { x: movingNode.x, y: movingNode.y },
+    moved: false,
+  };
+  isDragging.value = true;
+  (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 }
 
 function onCanvasPointerDown(event: PointerEvent) {
+  if (event.button === 1 || (event.button === 0 && spacePressed.value)) {
+    event.preventDefault();
+    viewport.startPan(event, canvasSvg.value);
+    (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+    return;
+  }
   if (editMode.value === "wall") {
     if (!drawingWall.value || !draft.value || event.button !== 0) return;
     event.preventDefault();
@@ -1699,6 +1904,10 @@ function onRotationInput(value: number | undefined) {
 }
 
 function onCanvasPointerMove(event: PointerEvent) {
+  if (viewport.isPanning.value) {
+    viewport.movePan(event);
+    return;
+  }
   if (editMode.value === "wall" && drawingWall.value && draft.value) {
     const raw = worldPoint(event);
     wallCursorSnap.value = raw ? draft.value.snapWallPoint(raw, drawStartPoint.value ?? undefined) : null;
@@ -1711,6 +1920,48 @@ function onCanvasPointerMove(event: PointerEvent) {
   if (!drag || !draft.value) return;
   const point = worldPoint(event);
   if (!point) return;
+  if (drag.kind === "wall-move") {
+    const step = event.altKey ? 10 : 50;
+    const rawOffset =
+      (point.x - drag.startPoint.x) * drag.nx + (point.y - drag.startPoint.y) * drag.ny;
+    const snappedOffset = Math.round(rawOffset / step) * step;
+    drag.offsetMm = snappedOffset;
+    if (Math.abs(snappedOffset) >= step) drag.moved = true;
+    if (drag.moved) {
+      const dx = drag.nx * snappedOffset;
+      const dy = drag.ny * snappedOffset;
+      wallDragPreview.value = {
+        ax: drag.ax + dx,
+        ay: drag.ay + dy,
+        bx: drag.bx + dx,
+        by: drag.by + dy,
+        thickness: drag.thickness || 120,
+        virtual: drag.structure === "virtual",
+        label: `${snappedOffset >= 0 ? "+" : ""}${snappedOffset} mm`,
+      };
+    } else {
+      wallDragPreview.value = null;
+    }
+    return;
+  }
+  if (drag.kind === "wall-endpoint") {
+    const snapped = draft.value.snapWallPoint(point, drag.fixedPoint);
+    drag.currentPoint = snapped.point;
+    drag.moved = true;
+    const len = Math.round(
+      Math.hypot(snapped.point.x - drag.fixedPoint.x, snapped.point.y - drag.fixedPoint.y),
+    );
+    wallDragPreview.value = {
+      ax: drag.fixedPoint.x,
+      ay: drag.fixedPoint.y,
+      bx: snapped.point.x,
+      by: snapped.point.y,
+      thickness: drag.thickness || 120,
+      virtual: drag.structure === "virtual",
+      label: `${len} mm`,
+    };
+    return;
+  }
   if (drag.kind === "move") {
     draft.value.move(drag.id, point.x - drag.dx, point.y - drag.dy);
     revision.value += 1;
@@ -1754,11 +2005,55 @@ function onCanvasPointerMove(event: PointerEvent) {
   }
 }
 
+async function commitWallDrag(activeDrag: WallMoveDrag | WallEndpointDrag) {
+  const current = draft.value;
+  if (!current) return;
+  if (activeDrag.structure === "load_bearing") {
+    try {
+      await ElMessageBox.confirm(
+        "该墙体标记为承重墙，确认移动其位置吗？",
+        "确认移动承重墙",
+        {
+          confirmButtonText: "确认移动",
+          cancelButtonText: "取消",
+          type: "warning",
+        },
+      );
+    } catch {
+      return;
+    }
+  }
+  const nextId =
+    activeDrag.kind === "wall-move"
+      ? current.moveWall(activeDrag.wallId, activeDrag.offsetMm)
+      : current.moveWallEndpoint(activeDrag.wallId, activeDrag.endpoint, activeDrag.currentPoint);
+  if (!nextId) {
+    errorMessage.value = "无法移动到该位置：会压扁相邻空间或与现有门窗冲突。";
+    return;
+  }
+  errorMessage.value = "";
+  selectedWallId.value = nextId;
+  revision.value += 1;
+}
+
 function endDrag() {
+  if (viewport.isPanning.value) {
+    viewport.endPan();
+  }
+  const finished = drag;
   drag = null;
   isDragging.value = false;
   isRotating.value = false;
   rotatingBadge.value = null;
+  wallDragPreview.value = null;
+  if (
+    finished
+    && (finished.kind === "wall-move" || finished.kind === "wall-endpoint")
+    && finished.moved
+    && (finished.kind === "wall-endpoint" || Math.abs(finished.offsetMm) >= 10)
+  ) {
+    void commitWallDrag(finished);
+  }
 }
 
 function applyPresetSize(option: { width: number; depth: number; height: number }) {
@@ -1819,11 +2114,13 @@ function removeSelected() {
 
 onMounted(() => {
   window.addEventListener("keydown", onWindowKeyDown);
+  window.addEventListener("keyup", onWindowKeyUp);
   void bootstrap();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onWindowKeyDown);
+  window.removeEventListener("keyup", onWindowKeyUp);
 });
 </script>
 
@@ -1932,6 +2229,53 @@ onBeforeUnmount(() => {
   cursor: crosshair;
 }
 
+.plan-canvas.panning {
+  cursor: grab;
+}
+
+.zoom-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-tag);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08);
+  overflow: hidden;
+}
+
+.zoom-btn {
+  border: 0;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoom-btn:hover:not(:disabled) {
+  background: var(--color-bg-subtle);
+  color: var(--color-primary);
+}
+
+.zoom-btn:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.zoom-percent {
+  min-width: 52px;
+  border-left: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border);
+}
+
 .canvas-backdrop {
   fill: transparent;
   cursor: inherit;
@@ -1964,7 +2308,7 @@ onBeforeUnmount(() => {
 
 .wall-fill.editable {
   pointer-events: all;
-  cursor: pointer;
+  cursor: move;
 }
 
 .wall-fill.editable:hover {
@@ -1988,7 +2332,8 @@ onBeforeUnmount(() => {
   fill: var(--color-bg-base);
   stroke: var(--color-primary);
   stroke-width: 36;
-  pointer-events: none;
+  pointer-events: all;
+  cursor: grab;
 }
 
 .wall-draw-preview {
