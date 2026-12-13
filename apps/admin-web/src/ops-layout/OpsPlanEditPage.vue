@@ -278,18 +278,32 @@
                     x2="0"
                     :y2="rotateHandle(selectedCanvasItem).cy - rotateHandle(selectedCanvasItem).r"
                   />
-                  <circle
+                  <g
                     class="rotate-handle"
                     :class="{
                       outside: outsideFurnitureSet.has(selectedCanvasItem.id),
                       dragging: isRotating,
                     }"
                     data-testid="rotate-handle"
-                    cx="0"
-                    :cy="rotateHandle(selectedCanvasItem).cy"
-                    :r="rotateHandle(selectedCanvasItem).r"
+                    :transform="`translate(0 ${rotateHandle(selectedCanvasItem).cy}) scale(1,-1)`"
                     @pointerdown.stop.prevent="startRotate($event, selectedCanvasItem.id)"
-                  />
+                  >
+                    <title>拖拽旋转家具（按住 Shift 15° 步进，按住 Alt 取消吸附）</title>
+                    <circle
+                      class="rotate-handle-bg"
+                      cx="0"
+                      cy="0"
+                      :r="rotateHandle(selectedCanvasItem).r"
+                    />
+                    <g
+                      class="rotate-handle-icon"
+                      data-testid="rotate-handle-icon"
+                      :transform="`scale(${(rotateHandle(selectedCanvasItem).r * 1.48) / 24}) translate(-12 -12)`"
+                    >
+                      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                      <path d="M21 3v5h-5" />
+                    </g>
+                  </g>
                   <rect
                     v-for="handle in scaleHandles(selectedCanvasItem)"
                     :key="handle.key"
@@ -1625,19 +1639,61 @@ onBeforeUnmount(() => {
 }
 
 .rotate-handle {
+  cursor: grab;
+  pointer-events: all;
+}
+
+.rotate-handle-bg {
   fill: #fff;
   stroke: #8a5a12;
   stroke-width: 24;
-  cursor: grab;
-  pointer-events: all;
+  transition: fill 0.12s ease, stroke 0.12s ease;
+}
+
+.rotate-handle-icon {
+  fill: none;
+  stroke: #8a5a12;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition: stroke 0.12s ease;
+}
+
+.rotate-handle:hover .rotate-handle-bg {
+  fill: #fef3c7;
 }
 
 .rotate-handle.dragging {
   cursor: grabbing;
 }
 
-.rotate-handle.outside {
+.rotate-handle.dragging .rotate-handle-bg {
+  fill: #8a5a12;
+}
+
+.rotate-handle.dragging .rotate-handle-icon {
+  stroke: #fff;
+}
+
+.rotate-handle.outside .rotate-handle-bg {
   stroke: #ef4444;
+}
+
+.rotate-handle.outside .rotate-handle-icon {
+  stroke: #ef4444;
+}
+
+.rotate-handle.outside:hover .rotate-handle-bg {
+  fill: #fef2f2;
+}
+
+.rotate-handle.outside.dragging .rotate-handle-bg {
+  fill: #ef4444;
+}
+
+.rotate-handle.outside.dragging .rotate-handle-icon {
+  stroke: #fff;
 }
 
 .rotate-badge {

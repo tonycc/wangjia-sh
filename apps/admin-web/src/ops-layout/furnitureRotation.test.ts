@@ -120,7 +120,8 @@ describe("furnitureRotation", () => {
     const geom = rotateHandleGeometry({ width: 1400, depth: 600 });
     expect(geom.stemStartY).toBe(300);
     expect(geom.cy).toBeGreaterThan(geom.stemStartY);
-    expect(geom.r).toBeGreaterThanOrEqual(68);
-    expect(geom.r).toBeLessThanOrEqual(100);
+    expect(geom.cy - geom.r).toBeGreaterThan(geom.stemStartY);
+    expect(geom.r).toBeGreaterThanOrEqual(105);
+    expect(geom.r).toBeLessThanOrEqual(140);
   });
 });
