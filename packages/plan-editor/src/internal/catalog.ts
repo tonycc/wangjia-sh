@@ -30,7 +30,8 @@ export default {
     "vanity": {"label": "浴室柜", "sizes": [[1000, 500, 850], [600, 500, 850]], "symbol": "vanity"},
     "side-table": {"label": "边几", "sizes": [[500, 500, 550], [400, 400, 550]], "symbol": "side-table"},
     "rug": {"label": "地毯", "sizes": [[2400, 1700, 10], [2000, 1400, 10], [1600, 1200, 10]], "symbol": "rug"},
-    "dresser": {"label": "梳妆台", "sizes": [[1000, 450, 750], [800, 400, 750]], "symbol": "dresser"}
+    "dresser": {"label": "梳妆台", "sizes": [[1000, 450, 750], [800, 400, 750]], "symbol": "dresser"},
+    "soft-decor": {"label": "软装摆件", "sizes": [[600, 600, 1200]], "symbol": "soft-decor"}
   },
   templates: {"hallway": [], "bedroom": ["bed", "wardrobe"], "living": ["sofa", "coffee-table", "tv-cabinet"], "living_dining": ["sofa", "coffee-table", "tv-cabinet", "dining-set"], "dining": ["dining-set"], "kitchen": ["sink", "stove", "kitchen-cabinet"], "bathroom": ["toilet", "washbasin", "shower"], "study": ["desk"], "balcony": ["washing-machine"]}
 };

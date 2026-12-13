@@ -1,0 +1,166 @@
+import ElementPlus from "element-plus";
+import { flushPromises, mount } from "@vue/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DesignAsset } from "../../api/client";
+import type {
+  PlanFurnitureCategoryOption,
+  PlanFurnitureItemView,
+} from "../../api/planFurniture";
+
+const mocks = vi.hoisted(() => ({
+  hasPermission: vi.fn(),
+  listDesignAssets: vi.fn(),
+  listPlanFurnitureCategories: vi.fn(),
+  listPlanFurnitureItems: vi.fn(),
+  uploadPlanFurnitureImage: vi.fn(),
+  createPlanFurnitureItem: vi.fn(),
+  updatePlanFurnitureItem: vi.fn(),
+  publishPlanFurnitureItem: vi.fn(),
+  retirePlanFurnitureItem: vi.fn(),
+  deletePlanFurnitureItem: vi.fn(),
+}));
+
+vi.mock("../../stores/identity", () => ({
+  useIdentityStore: () => ({ hasPermission: mocks.hasPermission }),
+}));
+
+vi.mock("../../api/client", async () => {
+  const actual = await vi.importActual<typeof import("../../api/client")>("../../api/client");
+  return {
+    ...actual,
+    listDesignAssets: mocks.listDesignAssets,
+    getErrorMessage: (error: unknown) => (error instanceof Error ? error.message : "error"),
+  };
+});
+
+vi.mock("../../api/planFurniture", () => ({
+  listPlanFurnitureCategories: mocks.listPlanFurnitureCategories,
+  listPlanFurnitureItems: mocks.listPlanFurnitureItems,
+  uploadPlanFurnitureImage: mocks.uploadPlanFurnitureImage,
+  createPlanFurnitureItem: mocks.createPlanFurnitureItem,
+  updatePlanFurnitureItem: mocks.updatePlanFurnitureItem,
+  publishPlanFurnitureItem: mocks.publishPlanFurnitureItem,
+  retirePlanFurnitureItem: mocks.retirePlanFurnitureItem,
+  deletePlanFurnitureItem: mocks.deletePlanFurnitureItem,
+}));
+
+import PlanFurnitureIndexView from "./index.vue";
+
+const sampleCategories: PlanFurnitureCategoryOption[] = [
+  {
+    code: "sofa",
+    label: "沙发",
+    space_group: "客厅",
+    default_width_mm: 2400,
+    default_depth_mm: 950,
+    default_height_mm: 850,
+    design_asset_category: "sofa",
+    supports_3d_binding: true,
+  },
+  {
+    code: "soft-decor",
+    label: "软装 · 跳过控制图",
+    space_group: "客厅",
+    default_width_mm: 600,
+    default_depth_mm: 600,
+    default_height_mm: 1200,
+    design_asset_category: null,
+    supports_3d_binding: false,
+  },
+];
+
+const sampleItems: PlanFurnitureItemView[] = [
+  {
+    id: "pf-1",
+    code: "PF-2D001",
+    preset_id: "custom:PF-2D001",
+    name: "L 型转角沙发",
+    semantic_category: "sofa",
+    semantic_label: "沙发",
+    space_group: "客厅",
+    width_mm: 2800,
+    depth_mm: 1750,
+    height_mm: 820,
+    resize_mode: "proportional",
+    design_asset_id: "asset-1",
+    linked_asset: {
+      id: "asset-1",
+      code: "DA-SOFA01",
+      name: "意式 L 型沙发",
+      semantic_category: "sofa",
+      status: "active",
+      width_mm: 2800,
+      depth_mm: 1750,
+      height_mm: 820,
+    },
+    image_object_path: "plan-furniture/t1/hash.webp",
+    image_content_hash: "a".repeat(64),
+    image_byte_size: 2048,
+    image_width_px: 768,
+    image_height_px: 480,
+    image_url: "https://assets.test/hash.webp",
+    status: "active",
+    created_at: "2026-12-13T00:00:00Z",
+    updated_at: "2026-12-13T00:00:00Z",
+  },
+];
+
+const sampleAssets = [
+  {
+    id: "asset-1",
+    code: "DA-SOFA01",
+    name: "意式 L 型沙发",
+    semantic_category: "sofa",
+    status: "active",
+    version: {
+      width_mm: 2800,
+      depth_mm: 1750,
+      height_mm: 820,
+    },
+  },
+] as unknown as DesignAsset[];
+
+describe("PlanFurnitureIndexView", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.listPlanFurnitureCategories.mockResolvedValue(sampleCategories);
+    mocks.listPlanFurnitureItems.mockResolvedValue(sampleItems);
+    mocks.listDesignAssets.mockResolvedValue(sampleAssets);
+  });
+
+  it("renders list items and hides write button when permission is absent", async () => {
+    mocks.hasPermission.mockReturnValue(false);
+    const wrapper = mount(PlanFurnitureIndexView, {
+      global: { plugins: [ElementPlus], stubs: { teleport: true } },
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("L 型转角沙发");
+    expect(wrapper.text()).toContain("DA-SOFA01");
+    expect(wrapper.find('[data-testid="open-create-btn"]').exists()).toBe(false);
+  });
+
+  it("opens create drawer and keeps resize mode as independent parameter", async () => {
+    const wrapper = mount(PlanFurnitureIndexView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDrawer: {
+            props: ["modelValue"],
+            template: '<div v-if="modelValue"><slot /><slot name="footer" /></div>',
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="open-create-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="resize-mode-proportional"]').classes()).toContain("active");
+    await wrapper.get('[data-testid="resize-mode-free"]').trigger("click");
+    expect(wrapper.find('[data-testid="resize-mode-free"]').classes()).toContain("active");
+  });
+});

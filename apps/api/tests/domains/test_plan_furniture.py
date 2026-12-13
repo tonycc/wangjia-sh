@@ -1,0 +1,325 @@
+"""2D 家具库图片处理、管理端 API（含租户隔离与权限）与小程序只读目录测试。"""
+
+import io
+from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+import pytest
+from fastapi import Depends
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.core.security import get_current_user_id
+from app.core.storage import StorageObject
+from app.core.tenancy import DEFAULT_TENANT_ID
+from app.db.base import Base
+from app.db.session import get_db_session
+from app.domains.design_assets.models import DesignAsset
+from app.domains.identity.dependencies import CurrentSubject, require_subject
+from app.domains.identity.models import Tenant, TenantModuleAccess
+from app.domains.plan_furniture import admin_router as pf_admin_router
+from app.domains.plan_furniture import router as pf_miniapp_router
+from app.domains.plan_furniture.image_processor import (
+    PlanFurnitureImageError,
+    parse_file_name_hints,
+    process_plan_furniture_image,
+)
+from app.domains.plan_furniture.service import PlanFurnitureService
+from app.main import app
+
+
+class _MemoryStorage:
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+
+    def put_bytes(
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+        *,
+        public_read: bool = False,
+        metadata: dict[str, str] | None = None,
+    ) -> StorageObject:
+        del public_read, metadata
+        self.objects[path] = data
+        return StorageObject(path, f"memory://{path}", content_type, len(data))
+
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        return f"https://storage.test/{path}?expires={expires_seconds}"
+
+
+def _make_png(
+    size: tuple[int, int] = (200, 120),
+    *,
+    transparent: bool = True,
+    box: tuple[int, int, int, int] = (20, 10, 180, 110),
+    empty: bool = False,
+) -> bytes:
+    mode = "RGBA" if transparent else "RGB"
+    bg = (0, 0, 0, 0) if transparent else (255, 255, 255)
+    img = Image.new(mode, size, bg)
+    if not empty:
+        fg = (60, 70, 80, 255) if transparent else (60, 70, 80)
+        for x in range(box[0], box[2]):
+            for y in range(box[1], box[3]):
+                img.putpixel((x, y), fg)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _subject(
+    *,
+    tenant_id: str = DEFAULT_TENANT_ID,
+    permissions: list[str] | None = None,
+    scope: str = "tenant",
+) -> CurrentSubject:
+    return CurrentSubject(
+        identity_user_id="user-ops-1",
+        tenant_id=tenant_id,
+        membership_id="mem-1" if scope == "tenant" else None,
+        session_id="sess-1",
+        client_id="admin-web",
+        client_type="web",
+        subject_scope=scope,
+        roles=["tenant_admin"],
+        permissions=permissions
+        if permissions is not None
+        else [
+            "design_asset:read",
+            "design_asset:write",
+            "design_asset:publish",
+            "ops:plan_layout:write",
+        ],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+
+
+def test_image_processor_trims_and_scales_to_768_webp() -> None:
+    raw = _make_png(size=(1600, 1000), transparent=True, box=(100, 100, 1500, 800))
+    processed = process_plan_furniture_image(raw, "L型沙发_2800x1750x820.png")
+    assert processed.trimmed is True
+    assert processed.has_transparency is True
+    assert max(processed.width_px, processed.height_px) == 768
+    assert processed.width_px == 768
+    assert processed.height_px == 384
+    assert processed.hints.suggested_name == "L型沙发"
+    assert processed.hints.detected_width_mm == 2800
+    assert processed.hints.detected_depth_mm == 1750
+    assert processed.hints.detected_height_mm == 820
+
+
+def test_image_processor_rejects_opaque_and_non_image() -> None:
+    opaque = _make_png(transparent=False)
+    with pytest.raises(PlanFurnitureImageError) as exc_info:
+        process_plan_furniture_image(opaque, "sofa.png")
+    assert exc_info.value.code == "PLAN_FURNITURE_IMAGE_TRANSPARENCY_REQUIRED"
+
+    empty = _make_png(transparent=True, empty=True)
+    with pytest.raises(PlanFurnitureImageError) as exc_empty:
+        process_plan_furniture_image(empty, "empty.png")
+    assert exc_empty.value.code == "PLAN_FURNITURE_IMAGE_EMPTY"
+
+    with pytest.raises(PlanFurnitureImageError) as exc_bad:
+        process_plan_furniture_image(b"<svg></svg>", "bad.svg")
+    assert exc_bad.value.code == "PLAN_FURNITURE_IMAGE_UNREADABLE"
+
+
+def test_parse_file_name_hints() -> None:
+    h = parse_file_name_hints("圆角餐桌 1800*900.webp")
+    assert h.suggested_name == "圆角餐桌"
+    assert h.detected_width_mm == 1800
+    assert h.detected_depth_mm == 900
+    assert h.detected_height_mm is None
+
+
+@pytest.fixture()
+def api_env() -> Generator[
+    tuple[TestClient, sessionmaker[Session], _MemoryStorage, list[CurrentSubject]]
+]:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    SessionTesting = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    storage = _MemoryStorage()
+    current_subject_box = [_subject()]
+
+    with SessionTesting() as db:
+        for tid, code in ((DEFAULT_TENANT_ID, "default"), ("tenant-other", "other")):
+            db.add(Tenant(id=tid, code=code, name=code, status="active"))
+            db.add(
+                TenantModuleAccess(
+                    id=f"mod-{tid}",
+                    tenant_id=tid,
+                    module_code="render",
+                    enabled=True,
+                )
+            )
+        db.add(
+            DesignAsset(
+                id="asset-3d-active",
+                tenant_id=DEFAULT_TENANT_ID,
+                code="DA-SOFA01",
+                name="意式 L 型沙发",
+                semantic_category="sofa",
+                applicable_room_type_codes_json=["living"],
+                asset_kind="furniture",
+                content_version="v1",
+                status="active",
+                quality_status="passed",
+                width_mm=2800.0,
+                depth_mm=1750.0,
+                height_mm=820.0,
+            )
+        )
+        db.commit()
+
+    def override_db() -> Generator[Session]:
+        db = SessionTesting()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    def override_service(db: Annotated[Session, Depends(override_db)]) -> PlanFurnitureService:
+        return PlanFurnitureService(db, storage)
+
+    def override_subject() -> CurrentSubject:
+        return current_subject_box[0]
+
+    app.dependency_overrides[get_db_session] = override_db
+    app.dependency_overrides[pf_admin_router._service] = override_service
+    app.dependency_overrides[require_subject] = override_subject
+    app.dependency_overrides[get_current_user_id] = lambda: "miniapp-user-1"
+
+    orig_build_storage = pf_miniapp_router.build_storage
+    pf_miniapp_router.build_storage = lambda _settings: storage
+    try:
+        yield TestClient(app), SessionTesting, storage, current_subject_box
+    finally:
+        pf_miniapp_router.build_storage = orig_build_storage
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_admin_crud_lifecycle_tenant_isolation_and_miniapp_catalog(
+    api_env: tuple[TestClient, sessionmaker[Session], _MemoryStorage, list[CurrentSubject]],
+) -> None:
+    client, _session_factory, _storage, subject_box = api_env
+
+    # 1. 上传图片并解析元数据
+    png_bytes = _make_png(size=(400, 250), transparent=True, box=(40, 25, 360, 225))
+    upload_resp = client.post(
+        "/api/v1/admin/plan-furniture/image-uploads",
+        files={"file": ("L型转角沙发_2800x1750.png", png_bytes, "image/png")},
+    )
+    assert upload_resp.status_code == 201, upload_resp.text
+    uploaded = upload_resp.json()
+    assert uploaded["trimmed"] is True
+    assert uploaded["suggested_name"] == "L型转角沙发"
+    assert uploaded["detected_width_mm"] == 2800
+    assert uploaded["detected_depth_mm"] == 1750
+
+    # 2. 创建草稿（关联 3D 资产 + 自由拉伸）
+    create_resp = client.post(
+        "/api/v1/admin/plan-furniture",
+        json={
+            "name": "L型转角沙发",
+            "semantic_category": "sofa",
+            "width_mm": 2800,
+            "depth_mm": 1750,
+            "height_mm": 820,
+            "resize_mode": "free",
+            "design_asset_id": "asset-3d-active",
+            "image_object_path": uploaded["image_object_path"],
+            "image_content_hash": uploaded["image_content_hash"],
+            "image_byte_size": uploaded["image_byte_size"],
+            "image_width_px": uploaded["image_width_px"],
+            "image_height_px": uploaded["image_height_px"],
+            "publish": False,
+        },
+    )
+    assert create_resp.status_code == 201, create_resp.text
+    created = create_resp.json()
+    item_id = created["id"]
+    assert created["status"] == "draft"
+    assert created["space_group"] == "客厅"
+    assert created["resize_mode"] == "free"
+    assert created["preset_id"].startswith("custom:PF-")
+    assert created["linked_asset"]["code"] == "DA-SOFA01"
+
+    # 草稿不出现在小程序目录中
+    miniapp_empty = client.get("/api/v1/plan-furniture-catalog")
+    assert miniapp_empty.status_code == 200
+    assert miniapp_empty.json()["items"] == []
+
+    # 3. 发布后出现在管理端 published-catalog 和小程序目录中
+    pub_resp = client.post(f"/api/v1/admin/plan-furniture/{item_id}/publish")
+    assert pub_resp.status_code == 200
+    assert pub_resp.json()["status"] == "active"
+
+    miniapp_active = client.get("/api/v1/plan-furniture-catalog")
+    assert miniapp_active.status_code == 200
+    miniapp_items = miniapp_active.json()["items"]
+    assert len(miniapp_items) == 1
+    assert miniapp_items[0]["preset_id"] == created["preset_id"]
+    assert miniapp_items[0]["resize_mode"] == "free"
+
+    # 4. 已发布禁止删除（409）
+    del_active = client.delete(f"/api/v1/admin/plan-furniture/{item_id}")
+    assert del_active.status_code == 409
+
+    # 5. 跨租户访问返回 404
+    subject_box[0] = _subject(tenant_id="tenant-other")
+    cross_patch = client.patch(
+        f"/api/v1/admin/plan-furniture/{item_id}",
+        json={"name": "越权修改"},
+    )
+    assert cross_patch.status_code == 404
+    cross_list = client.get("/api/v1/admin/plan-furniture")
+    assert cross_list.status_code == 200
+    assert cross_list.json() == []
+
+    # 6. 无发布权限直接 publish=True 返回 403
+    subject_box[0] = _subject(
+        tenant_id=DEFAULT_TENANT_ID,
+        permissions=["design_asset:read", "design_asset:write"],
+    )
+    forbid_pub = client.post(
+        "/api/v1/admin/plan-furniture",
+        json={
+            "name": "绿植",
+            "semantic_category": "soft-decor",
+            "width_mm": 600,
+            "depth_mm": 600,
+            "height_mm": 1200,
+            "resize_mode": "proportional",
+            "image_object_path": uploaded["image_object_path"],
+            "image_content_hash": uploaded["image_content_hash"],
+            "image_byte_size": uploaded["image_byte_size"],
+            "image_width_px": uploaded["image_width_px"],
+            "image_height_px": uploaded["image_height_px"],
+            "publish": True,
+        },
+    )
+    assert forbid_pub.status_code == 403
+
+    # 7. 恢复完整权限：下线后可软删除
+    subject_box[0] = _subject(tenant_id=DEFAULT_TENANT_ID)
+    retire_resp = client.post(f"/api/v1/admin/plan-furniture/{item_id}/retire")
+    assert retire_resp.status_code == 200
+    assert retire_resp.json()["status"] == "retired"
+
+    del_resp = client.delete(f"/api/v1/admin/plan-furniture/{item_id}")
+    assert del_resp.status_code == 204
+    assert client.get("/api/v1/admin/plan-furniture").json() == []

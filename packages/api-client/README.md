@@ -7,6 +7,12 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.54.0 本地候选合同（后台 2D 家具库、3D 显式绑定与小程序 2D 目录，未发布）
+
+- 新增管理端 2D 家具库接口（`/api/v1/admin/plan-furniture`，租户隔离 + `render` 模块 + `design_asset:*` 权限）：列表查询、类别字典（`/categories`）、已发布画布目录（`/published-catalog`）、透明 PNG/WebP 图片上传预处理（`/image-uploads`）、创建/编辑/发布/下线/软删除。
+- 新增 C 端小程序只读目录接口 `GET /api/v1/plan-furniture-catalog`（需用户登录，按当前小程序租户返回已发布自定义 2D 家具，含 `preset_id`、`resize_mode` 与 768px 透明 WebP 签名 URL）。
+- `PlanFurnitureModelItem` 新增可选字段 `preset_id`（`custom:PF-*` 命中时优先钉定关联的已发布 3D 资产，未关联或下架时平滑回退自动匹配）。纯新增路径与可选字段，旧请求与小程序旧版本不受影响。本版本尚未发布。
+
 ## 0.53.0 本地候选合同（运营户型布局种子支持空间名称覆盖，未发布）
 
 - `PlanLayoutSeed`（`GET/PUT /api/v1/ops/plan-layouts/{structure_snapshot_id}` 与 `GET /api/v1/plan-layout-seeds/{structure_snapshot_id}`）新增可选字段 `rooms`（`Record<string, PlanRoomOverride> | null`，含 `name` 与 `type`），用于持久化运营端调整后的空间名称与用途（如将卧室改为书房）。

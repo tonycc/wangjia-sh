@@ -479,6 +479,11 @@ const router = createRouter({
             backTo: { label: "返回设计资产", to: "/admin/design-assets" },
           },
         },
+        {
+          path: "plan-furniture",
+          component: () => import("./views/plan-furniture/index.vue"),
+          meta: { title: "2D 家具库", permission: "design_asset:read", module: "render" },
+        },
       ],
     },
     {

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
 from app.core.storage import Storage
+from app.domains.plan_furniture.service import resolve_custom_asset_bindings
 from app.domains.rendering.schemas import (
     PlanFurnitureModel,
     PlanFurnitureModelRequest,
@@ -29,6 +30,11 @@ def preview_furniture_models(
     tenant_id: str,
     request: PlanFurnitureModelRequest,
 ) -> PlanFurnitureModelResponse:
+    custom_bindings = resolve_custom_asset_bindings(
+        db_session,
+        tenant_id=tenant_id,
+        preset_ids=(item.preset_id for item in request.items if item.preset_id),
+    )
     items = [
         PreviewItem(
             key=item.key,
@@ -37,6 +43,7 @@ def preview_furniture_models(
             depth_mm=item.depth_mm,
             height_mm=item.height_mm,
             room_type_code=item.room_type,
+            asset_id=custom_bindings.get(item.preset_id or ""),
         )
         for item in request.items
         if (mapping := CATEGORY_MAPPINGS.get(item.category_id)) is not None

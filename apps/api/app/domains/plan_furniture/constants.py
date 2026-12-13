@@ -1,0 +1,94 @@
+"""2D 家具库受控类别、空间归组与约束常量。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+PLAN_FURNITURE_CODE_PREFIX = "PF-"
+PLAN_FURNITURE_CODE_RANDOM_LENGTH = 8
+PLAN_FURNITURE_CODE_GENERATE_MAX_ATTEMPTS = 10
+
+CUSTOM_PRESET_PREFIX = "custom:"
+SOFT_DECOR_CATEGORY = "soft-decor"
+
+STATUS_DRAFT = "draft"
+STATUS_ACTIVE = "active"
+STATUS_RETIRED = "retired"
+PLAN_FURNITURE_STATUSES = frozenset({STATUS_DRAFT, STATUS_ACTIVE, STATUS_RETIRED})
+
+RESIZE_MODE_PROPORTIONAL = "proportional"
+RESIZE_MODE_FREE = "free"
+RESIZE_MODES = frozenset({RESIZE_MODE_PROPORTIONAL, RESIZE_MODE_FREE})
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 4096 * 4096
+TARGET_MAX_EDGE_PX = 768
+SIGNED_URL_EXPIRES_SECONDS = 900
+
+MIN_PLAN_DIMENSION_MM = 100
+MAX_PLAN_DIMENSION_MM = 10_000
+MIN_HEIGHT_MM = 10
+MAX_HEIGHT_MM = 4_000
+
+
+@dataclass(frozen=True, slots=True)
+class PlanFurnitureCategoryMeta:
+    code: str
+    label: str
+    space_group: str
+    default_width_mm: int
+    default_depth_mm: int
+    default_height_mm: int
+    design_asset_category: str | None
+
+
+# 对齐 scenes.document_layout.CATEGORY_MAPPINGS 的 28 个受控类别 + 软装 soft-decor
+CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = (
+    # 客厅
+    PlanFurnitureCategoryMeta("sofa", "沙发", "客厅", 2400, 950, 850, "sofa"),
+    PlanFurnitureCategoryMeta("coffee-table", "茶几", "客厅", 1100, 600, 450, "coffee_table"),
+    PlanFurnitureCategoryMeta("tv-cabinet", "电视柜", "客厅", 1800, 400, 500, "tv_stand"),
+    PlanFurnitureCategoryMeta("lounge-chair", "休闲椅", "客厅", 800, 850, 900, "lounge_chair"),
+    PlanFurnitureCategoryMeta("side-table", "边几", "客厅", 500, 500, 550, "side_table"),
+    # 卧室
+    PlanFurnitureCategoryMeta("bed", "床", "卧室", 1800, 2000, 900, "bed"),
+    PlanFurnitureCategoryMeta("kids-bed", "儿童床", "卧室", 1200, 2000, 900, "children_bed"),
+    PlanFurnitureCategoryMeta("wardrobe", "衣柜", "卧室", 2400, 600, 2200, "wardrobe"),
+    PlanFurnitureCategoryMeta("nightstand", "床头柜", "卧室", 500, 450, 500, "nightstand"),
+    PlanFurnitureCategoryMeta("dresser", "梳妆台", "卧室", 1000, 450, 750, "dresser"),
+    # 餐厅
+    PlanFurnitureCategoryMeta("dining-set", "餐桌椅组", "餐厅", 1600, 1800, 850, "dining_set"),
+    PlanFurnitureCategoryMeta("dining-table", "餐桌", "餐厅", 1400, 800, 750, "dining_table"),
+    PlanFurnitureCategoryMeta("chair", "椅子", "餐厅", 450, 500, 850, "chair"),
+    PlanFurnitureCategoryMeta("sideboard", "餐边柜", "餐厅", 1600, 400, 900, "sideboard"),
+    # 书房
+    PlanFurnitureCategoryMeta("desk", "书桌", "书房", 1400, 600, 750, "desk"),
+    PlanFurnitureCategoryMeta("bookshelf", "书架", "书房", 1200, 350, 1800, "bookshelf"),
+    # 厨房
+    PlanFurnitureCategoryMeta("kitchen-cabinet", "橱柜", "厨房", 1200, 600, 850, "kitchen_cabinet"),
+    PlanFurnitureCategoryMeta("stove", "灶台柜", "厨房", 800, 600, 850, "cooktop"),
+    PlanFurnitureCategoryMeta("sink", "水槽柜", "厨房", 800, 600, 850, "kitchen_sink"),
+    PlanFurnitureCategoryMeta("refrigerator", "冰箱", "厨房", 900, 700, 1800, "refrigerator"),
+    # 卫浴
+    PlanFurnitureCategoryMeta("toilet", "马桶", "卫浴", 700, 800, 800, "toilet"),
+    PlanFurnitureCategoryMeta("washbasin", "洗手台", "卫浴", 800, 500, 850, "washbasin"),
+    PlanFurnitureCategoryMeta("vanity", "浴室柜", "卫浴", 1000, 500, 850, "vanity"),
+    PlanFurnitureCategoryMeta("shower", "淋浴区", "卫浴", 900, 900, 2100, "shower"),
+    # 玄关阳台
+    PlanFurnitureCategoryMeta(
+        "washing-machine", "洗衣机", "玄关阳台", 600, 650, 850, "washing_machine"
+    ),
+    PlanFurnitureCategoryMeta("shoe-cabinet", "鞋柜", "玄关阳台", 1200, 350, 1000, "shoe_cabinet"),
+    PlanFurnitureCategoryMeta(
+        "storage-cabinet", "储物柜", "玄关阳台", 1200, 450, 1800, "storage_cabinet"
+    ),
+    PlanFurnitureCategoryMeta("coat-rack", "衣帽架", "玄关阳台", 500, 500, 1700, "clothes_rack"),
+    # 软装（不进入 AI 控制图，不可绑定 3D 资产）
+    PlanFurnitureCategoryMeta(
+        SOFT_DECOR_CATEGORY, "软装 · 跳过控制图", "客厅", 600, 600, 1200, None
+    ),
+)
+
+CATEGORY_META_BY_CODE: dict[str, PlanFurnitureCategoryMeta] = {
+    item.code: item for item in CATEGORY_META_LIST
+}
