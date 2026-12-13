@@ -86,9 +86,9 @@
     <section class="content-panel">
       <el-table
         v-loading="loading"
-        :data="filteredItems"
+        :data="pagedItems"
         class="data-table"
-        :empty-text="hasActiveFilters ? '没有找到匹配的 2D 家具' : '暂无自定义 2D 家具'"
+        :empty-text="hasActiveFilters ? '没有找到匹配的 2D 家具' : '暂无 2D 家具'"
       >
         <el-table-column label="家具" min-width="220">
           <template #default="{ row }">
@@ -268,6 +268,36 @@
           </template>
         </el-table-column>
       </el-table>
+      <div class="table-footer">
+        <span class="footer-total">
+          {{ hasActiveFilters
+            ? `筛选结果 ${filteredItems.length} 条 · 全部家具 ${items.length} 条`
+            : `共 ${items.length} 条` }}
+        </span>
+        <div class="table-footer-actions">
+          <el-button
+            v-if="hasActiveFilters"
+            link
+            type="primary"
+            size="small"
+            data-testid="reset-filters-btn"
+            @click="resetFilters"
+          >
+            清空筛选条件
+          </el-button>
+          <el-pagination
+            v-if="filteredItems.length > 0"
+            v-model:current-page="currentPage"
+            v-model:page-size="pageSize"
+            class="plan-furniture-pagination"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="filteredItems.length"
+            background
+            layout="total, sizes, prev, pager, next"
+            size="small"
+          />
+        </div>
+      </div>
     </section>
 
     <!-- 快速靠墙预览弹窗 -->
@@ -674,6 +704,7 @@ import {
   type PlanFurnitureItemView,
   type PlanFurnitureResizeMode,
 } from "../../api/planFurniture";
+import { useLocalPagination } from "../../composables/useLocalPagination";
 import { useIdentityStore } from "../../stores/identity";
 
 defineOptions({ name: "PlanFurnitureIndexView" });
@@ -730,6 +761,19 @@ const filteredItems = computed(() => {
     return true;
   });
 });
+
+const { currentPage, pageSize, pagedItems } = useLocalPagination(
+  filteredItems,
+  [statusFilter, keyword, categoryFilter, sourceFilter, linkFilter],
+);
+
+function resetFilters() {
+  statusFilter.value = "all";
+  keyword.value = "";
+  categoryFilter.value = "";
+  sourceFilter.value = "";
+  linkFilter.value = "";
+}
 
 function vectorViewBox(widthMm: number, depthMm: number): string {
   const w = Math.max(100, widthMm || 100);
@@ -1480,5 +1524,18 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.table-footer {
+  gap: var(--spacing-card);
+  flex-wrap: wrap;
+}
+
+.table-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-card);
+  min-width: 0;
 }
 </style>

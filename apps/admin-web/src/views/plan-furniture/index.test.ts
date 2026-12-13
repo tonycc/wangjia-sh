@@ -203,4 +203,54 @@ describe("PlanFurnitureIndexView", () => {
     // 只有 custom 行有删除按钮，builtin 行无删除按钮
     expect(wrapper.findAll('[data-testid="delete-item-btn"]')).toHaveLength(1);
   });
+
+  it("paginates items locally and resets to page 1 when filters change", async () => {
+    const manyItems: PlanFurnitureItemView[] = Array.from({ length: 25 }, (_, idx) => ({
+      ...sampleItems[1]!,
+      id: `pf-page-${idx + 1}`,
+      code: `BUILTIN-ITEM-${String(idx + 1).padStart(2, "0")}`,
+      preset_id: `sofa-${idx + 1}`,
+      name: `测试家具 ${String(idx + 1).padStart(2, "0")}`,
+    }));
+    mocks.listPlanFurnitureItems.mockResolvedValue(manyItems);
+
+    const wrapper = mount(PlanFurnitureIndexView, {
+      global: { plugins: [ElementPlus], stubs: { teleport: true } },
+    });
+    await flushPromises();
+
+    expect(wrapper.find(".el-pagination").exists()).toBe(true);
+    expect(wrapper.find(".footer-total").text()).toContain("共 25 条");
+    expect(wrapper.findAll(".el-table__body tbody tr")).toHaveLength(20);
+    expect(wrapper.text()).toContain("测试家具 01");
+    expect(wrapper.text()).not.toContain("测试家具 25");
+
+    // 切换到第 2 页
+    const pageTwoButton = wrapper
+      .findAll(".el-pager .number")
+      .find((node) => node.text().trim() === "2");
+    expect(pageTwoButton).toBeDefined();
+    await pageTwoButton!.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.findAll(".el-table__body tbody tr")).toHaveLength(5);
+    expect(wrapper.text()).toContain("测试家具 25");
+    expect(wrapper.text()).not.toContain("测试家具 01");
+
+    // 修改筛选条件后自动回到第 1 页并展示清空按钮
+    const searchInput = wrapper.get('input[placeholder="搜索名称或编码"]');
+    await searchInput.setValue("测试家具 01");
+    await flushPromises();
+
+    expect(wrapper.find(".footer-total").text()).toContain("筛选结果 1 条 · 全部家具 25 条");
+    expect(wrapper.findAll(".el-table__body tbody tr")).toHaveLength(1);
+    expect(wrapper.text()).toContain("测试家具 01");
+
+    // 点击清空筛选恢复全部 25 条（第 1 页 20 条）
+    await wrapper.get('[data-testid="reset-filters-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find(".footer-total").text()).toContain("共 25 条");
+    expect(wrapper.findAll(".el-table__body tbody tr")).toHaveLength(20);
+  });
 });
