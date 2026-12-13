@@ -12,7 +12,17 @@
       </div>
 
       <div v-if="session && canvas" class="canvas-shell">
-        <svg class="plan-canvas" :viewBox="canvas.viewBox">
+        <svg
+          ref="canvasSvg"
+          class="plan-canvas"
+          :class="{ panning: spacePressed || viewport.isPanning.value }"
+          :viewBox="viewport.viewBox.value"
+          @wheel.prevent="onCanvasWheel"
+          @pointerdown="onCanvasPointerDown"
+          @pointermove="onCanvasPointerMove"
+          @pointerup="endPan"
+          @pointercancel="endPan"
+        >
           <defs>
             <pattern
               id="wood-grain"
@@ -134,6 +144,38 @@
             </g>
           </g>
         </svg>
+
+        <div class="zoom-controls" data-testid="canvas-zoom-controls">
+          <button
+            type="button"
+            class="zoom-btn"
+            data-testid="zoom-out-btn"
+            :disabled="!viewport.canZoomOut.value"
+            title="缩小 (-)"
+            @click="viewport.zoomOut()"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            class="zoom-btn zoom-percent"
+            data-testid="zoom-reset-btn"
+            title="重置为 100% (0)"
+            @click="viewport.resetView()"
+          >
+            {{ viewport.zoomPercent.value }}%
+          </button>
+          <button
+            type="button"
+            class="zoom-btn"
+            data-testid="zoom-in-btn"
+            :disabled="!viewport.canZoomIn.value"
+            title="放大 (+)"
+            @click="viewport.zoomIn()"
+          >
+            +
+          </button>
+        </div>
       </div>
     </div>
 
@@ -165,7 +207,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, toRaw } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, toRaw } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getErrorMessage } from "../api/client";
 import { preparePlanSession } from "./client";
@@ -178,6 +220,7 @@ import {
 } from "./handoff";
 import { structureCanvas, type StructureRoomFill } from "./structureCanvas";
 import { buildRoomNameOptions, resolveRoomTypeForName } from "./roomOptions";
+import { useCanvasViewport } from "./useCanvasViewport";
 
 const route = useRoute();
 const router = useRouter();
@@ -188,6 +231,8 @@ const handoffKey = ref("");
 const editorVisible = ref(false);
 const selectedRoomId = ref<string | null>(null);
 const editingName = ref("");
+const canvasSvg = ref<SVGSVGElement | null>(null);
+const spacePressed = ref(false);
 
 const roomNameOptions = computed(() => {
   const type = selectedRoomId.value
@@ -214,6 +259,60 @@ const canvas = computed(() => {
   }
   return structureCanvas({ ...document, rooms });
 });
+
+const baseViewBox = computed(() => canvas.value?.viewBox ?? null);
+const viewport = useCanvasViewport(baseViewBox);
+
+function onCanvasWheel(event: WheelEvent) {
+  viewport.handleWheel(event, canvasSvg.value);
+}
+
+function onCanvasPointerDown(event: PointerEvent) {
+  if (event.button === 1 || (event.button === 0 && spacePressed.value)) {
+    event.preventDefault();
+    viewport.startPan(event, canvasSvg.value);
+    (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+  }
+}
+
+function onCanvasPointerMove(event: PointerEvent) {
+  if (viewport.isPanning.value) {
+    viewport.movePan(event);
+  }
+}
+
+function endPan() {
+  if (viewport.isPanning.value) {
+    viewport.endPan();
+  }
+}
+
+function onWindowKeyDown(event: KeyboardEvent) {
+  const isTyping =
+    event.target instanceof HTMLInputElement
+    || event.target instanceof HTMLTextAreaElement
+    || (event.target instanceof HTMLElement && event.target.isContentEditable);
+  if (isTyping || editorVisible.value) return;
+  if (event.code === "Space") {
+    event.preventDefault();
+    spacePressed.value = true;
+  } else if (event.key === "+" || event.key === "=") {
+    event.preventDefault();
+    viewport.zoomIn();
+  } else if (event.key === "-" || event.key === "_") {
+    event.preventDefault();
+    viewport.zoomOut();
+  } else if (event.key === "0") {
+    event.preventDefault();
+    viewport.resetView();
+  }
+}
+
+function onWindowKeyUp(event: KeyboardEvent) {
+  if (event.code === "Space") {
+    spacePressed.value = false;
+  }
+}
 
 const gridLines = computed(() => {
   const model = canvas.value;
@@ -311,7 +410,14 @@ function goNext() {
 }
 
 onMounted(() => {
+  window.addEventListener("keydown", onWindowKeyDown);
+  window.addEventListener("keyup", onWindowKeyUp);
   void bootstrap();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onWindowKeyDown);
+  window.removeEventListener("keyup", onWindowKeyUp);
 });
 </script>
 
@@ -323,6 +429,7 @@ onMounted(() => {
 }
 
 .canvas-shell {
+  position: relative;
   border: 1px solid #d9d9d6;
   border-radius: var(--radius-card);
   overflow: hidden;
@@ -334,6 +441,53 @@ onMounted(() => {
   width: 100%;
   height: min(78vh, 820px);
   cursor: default;
+}
+
+.plan-canvas.panning {
+  cursor: grab;
+}
+
+.zoom-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-tag);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08);
+  overflow: hidden;
+}
+
+.zoom-btn {
+  border: 0;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoom-btn:hover:not(:disabled) {
+  background: var(--color-bg-subtle);
+  color: var(--color-primary);
+}
+
+.zoom-btn:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.zoom-percent {
+  min-width: 52px;
+  border-left: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border);
 }
 
 .grid-line {

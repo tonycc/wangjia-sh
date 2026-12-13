@@ -684,3 +684,37 @@ def test_resolve_document_room_uses_edited_walls_for_split_merge_and_properties(
     assert {item.slot_id for item in merged_ctx.layout.items} == {"r-left:f-sofa", "r-left:f-desk"}
     spec_merged = build_plan_scene_spec(_scene_input(merged_ctx))
     validate_scene_spec(spec_merged)
+
+
+def test_moved_partition_wall_updates_room_areas_and_frozen_scene_spec() -> None:
+    from app.domains.scenes.document_freezing import resolve_document_room
+
+    structure = db_models.StructureSnapshot(
+        id="struct-wall-move",
+        floor_plan_snapshot_id="fps-wall-move",
+        rooms=[],
+        walls=[],
+        openings=[],
+        element_mesh_summary=[],
+    )
+    before_doc = _wall_document(include_split=True, split_thickness=120.0)
+    before_left = resolve_document_room(structure, before_doc, "r-left")
+    before_right = resolve_document_room(structure, before_doc, "r-right")
+
+    # 模拟将隔断墙从 x=4000 向右平移至 x=5000（左房扩大、右房缩小）
+    moved_payload = before_doc.model_dump(mode="json")
+    moved_payload["nodes"]["n1"]["x"] = 5000
+    moved_payload["nodes"]["n4"]["x"] = 5000
+    moved_doc = PlanDocument.model_validate(moved_payload)
+
+    after_left = resolve_document_room(structure, moved_doc, "r-left")
+    after_right = resolve_document_room(structure, moved_doc, "r-right")
+
+    assert after_left.structure_hash != before_left.structure_hash
+    assert (after_left.room.area or 0) > (before_left.room.area or 0) + 3.0
+    assert (after_right.room.area or 0) < (before_right.room.area or 0) - 3.0
+
+    spec_after = build_plan_scene_spec(_scene_input(after_left))
+    validate_scene_spec(spec_after)
+    frozen_split = next(w for w in spec_after.structure.walls if w.id == "w-split")
+    assert all(p.x == pytest.approx(5000.0) for p in frozen_split.points)

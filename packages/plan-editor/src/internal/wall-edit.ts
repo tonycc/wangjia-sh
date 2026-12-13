@@ -1,11 +1,18 @@
 import {
+  add,
   anchor as computeAnchor,
   area,
   contains,
+  cross,
   distance,
+  dot,
   lerp,
+  mul,
+  normal,
   projection,
   segmentDistance,
+  sub,
+  unit,
 } from "./geometry";
 import { clone, type Document, type Point, type Wall } from "./model";
 import { allocator, floors, normalize, type Issue } from "./topology";
@@ -338,6 +345,205 @@ export function removeWallFromDocument(
   return {
     document: normalized,
     removedOpeningIds,
+    issues,
+  };
+}
+
+function captureOpeningWorldCenters(document: Document): Map<string, Point> {
+  const centers = new Map<string, Point>();
+  for (const [oid, opening] of Object.entries(document.openings)) {
+    const wall = document.walls[opening.wallId];
+    if (!wall) continue;
+    const a = document.nodes[wall.a];
+    const b = document.nodes[wall.b];
+    if (!a || !b) continue;
+    const len = distance(a, b);
+    if (len <= 1e-6) continue;
+    const u = unit(sub(b, a));
+    centers.set(oid, add(a, mul(u, opening.offset)));
+  }
+  return centers;
+}
+
+function restoreOpeningOffsets(
+  document: Document,
+  wallIds: Set<string>,
+  worldCenters: Map<string, Point>,
+): boolean {
+  for (const [oid, opening] of Object.entries(document.openings)) {
+    if (!wallIds.has(opening.wallId)) continue;
+    const wall = document.walls[opening.wallId];
+    if (!wall) return false;
+    const a = document.nodes[wall.a];
+    const b = document.nodes[wall.b];
+    if (!a || !b) return false;
+    const len = distance(a, b);
+    if (len < MIN_WALL_LENGTH_MM) return false;
+    const center = worldCenters.get(oid);
+    if (!center) continue;
+    const u = unit(sub(b, a));
+    const nextOffset = dot(sub(center, a), u);
+    if (nextOffset - opening.width / 2 < -1 || nextOffset + opening.width / 2 > len + 1) {
+      return false;
+    }
+    opening.offset = Math.round(nextOffset * 1000) / 1000;
+  }
+  return true;
+}
+
+/** 沿墙体法向平移整堵墙（正值为法向 normal(unit(b - a))），自动联动相邻垂直墙、拆分共线邻居并保护已有门窗。 */
+export function moveWallInDocument(
+  document: Document,
+  wallId: string,
+  offsetMm: number,
+): WallMutationResult | null {
+  const existing = document.walls[wallId];
+  if (!existing || !Number.isFinite(offsetMm)) return null;
+  const roundedOffset = Math.round(offsetMm);
+  if (Math.abs(roundedOffset) < 1) return null;
+
+  const origA = document.nodes[existing.a];
+  const origB = document.nodes[existing.b];
+  if (!origA || !origB) return null;
+  const wallLen = distance(origA, origB);
+  if (wallLen < MIN_WALL_LENGTH_MM) return null;
+
+  const u = unit(sub(origB, origA));
+  const n = normal(u);
+  const delta = mul(n, roundedOffset);
+
+  const next = clone(document);
+  const alloc = allocator(next);
+  const openingWorldCenters = captureOpeningWorldCenters(next);
+
+  const beforeVecs = new Map<string, Point>();
+  for (const [id, w] of Object.entries(next.walls)) {
+    if (id === wallId) continue;
+    const wa = next.nodes[w.a];
+    const wb = next.nodes[w.b];
+    if (wa && wb) beforeVecs.set(id, sub(wb, wa));
+  }
+
+  const affectedNeighborWalls = new Set<string>();
+  const endpoints: ("a" | "b")[] = ["a", "b"];
+  for (const key of endpoints) {
+    const nodeId = existing[key];
+    const nodePoint = document.nodes[nodeId];
+    const targetPoint: Point = {
+      x: Math.round(nodePoint.x + delta.x),
+      y: Math.round(nodePoint.y + delta.y),
+    };
+    const incidentOthers = Object.entries(document.walls).filter(
+      ([id, w]) => id !== wallId && (w.a === nodeId || w.b === nodeId),
+    );
+    const hasCollinearOther = incidentOthers.some(([, w]) => {
+      const wa = document.nodes[w.a];
+      const wb = document.nodes[w.b];
+      if (!wa || !wb || distance(wa, wb) <= 1e-6) return false;
+      return Math.abs(cross(unit(sub(wb, wa)), u)) < 0.05;
+    });
+
+    if (hasCollinearOther) {
+      const splitNodeId = alloc("node");
+      const bridgeWallId = alloc("wall");
+      next.nodes[splitNodeId] = targetPoint;
+      next.walls[wallId][key] = splitNodeId;
+      next.walls[bridgeWallId] = {
+        a: nodeId,
+        b: splitNodeId,
+        thickness: existing.thickness,
+        bottom: existing.bottom,
+        top: existing.top,
+        structure: existing.structure,
+      };
+    } else {
+      next.nodes[nodeId] = targetPoint;
+      for (const [otherId] of incidentOthers) {
+        affectedNeighborWalls.add(otherId);
+      }
+    }
+  }
+
+  // 校验所有被联动拉伸/缩短的邻居墙体不反转、不短于最小长度
+  for (const otherId of affectedNeighborWalls) {
+    const w = next.walls[otherId];
+    const before = beforeVecs.get(otherId);
+    if (!w || !before) continue;
+    const wa = next.nodes[w.a];
+    const wb = next.nodes[w.b];
+    if (!wa || !wb) return null;
+    const after = sub(wb, wa);
+    if (distance(wa, wb) < MIN_WALL_LENGTH_MM) return null;
+    if (dot(before, after) <= 0) return null;
+  }
+
+  if (!restoreOpeningOffsets(next, affectedNeighborWalls, openingWorldCenters)) {
+    return null;
+  }
+
+  const issues: Issue[] = [];
+  const normalized = normalize(next, issues, true);
+  reconcileRooms(normalized, document.rooms);
+  const newMid: Point = {
+    x: (origA.x + origB.x) / 2 + delta.x,
+    y: (origA.y + origB.y) / 2 + delta.y,
+  };
+  return {
+    document: normalized,
+    wallId: locateWallNearMidpoint(normalized, newMid, wallId),
+    issues,
+  };
+}
+
+/** 拖动墙体单个端点到新位置；若该端点被多条墙共享，仅拆分当前墙端点而不破坏其他墙交点。 */
+export function moveWallEndpointInDocument(
+  document: Document,
+  wallId: string,
+  endpoint: "a" | "b",
+  target: Point,
+): WallMutationResult | null {
+  const existing = document.walls[wallId];
+  if (!existing || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return null;
+  const fixedKey = endpoint === "a" ? "b" : "a";
+  const fixedPoint = document.nodes[existing[fixedKey]];
+  const oldMovingNodeId = existing[endpoint];
+  const oldMovingPoint = document.nodes[oldMovingNodeId];
+  if (!fixedPoint || !oldMovingPoint) return null;
+
+  const roundedTarget: Point = { x: Math.round(target.x), y: Math.round(target.y) };
+  if (distance(fixedPoint, roundedTarget) < MIN_WALL_LENGTH_MM) return null;
+  if (distance(oldMovingPoint, roundedTarget) < 1) return null;
+
+  const next = clone(document);
+  const alloc = allocator(next);
+  const openingWorldCenters = captureOpeningWorldCenters(next);
+
+  const sharedByOthers = Object.entries(document.walls).some(
+    ([id, w]) => id !== wallId && (w.a === oldMovingNodeId || w.b === oldMovingNodeId),
+  );
+  if (sharedByOthers) {
+    const newNodeId = alloc("node");
+    next.nodes[newNodeId] = roundedTarget;
+    next.walls[wallId][endpoint] = newNodeId;
+  } else {
+    next.nodes[oldMovingNodeId] = roundedTarget;
+  }
+
+  // 若墙体带门窗，检查拖动后门窗仍可落在墙内
+  if (!restoreOpeningOffsets(next, new Set([wallId]), openingWorldCenters)) {
+    return null;
+  }
+
+  const issues: Issue[] = [];
+  const normalized = normalize(next, issues, true);
+  reconcileRooms(normalized, document.rooms);
+  const newMid: Point = {
+    x: (fixedPoint.x + roundedTarget.x) / 2,
+    y: (fixedPoint.y + roundedTarget.y) / 2,
+  };
+  return {
+    document: normalized,
+    wallId: locateWallNearMidpoint(normalized, newMid, wallId),
     issues,
   };
 }

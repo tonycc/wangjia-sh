@@ -174,4 +174,65 @@ describe("Wall editing in LayoutDraft", () => {
     expect(hit).toBeTruthy();
     expect(reopened.document.walls[hit!].thickness).toBe(150);
   });
+
+  it("moves a T-junction interior wall along its normal, shifts attached door, updates rooms, and supports undo", () => {
+    const draft = open();
+    const splitId = draft.wallAt({ x: 6000, y: 3000 })!;
+    const splitWall = draft.document.walls[splitId];
+    const origA = draft.document.nodes[splitWall.a];
+    const origB = draft.document.nodes[splitWall.b];
+    // 根据方向计算向 +x 移动 1000mm 所需的法向符号
+    const ny = origB.y - origA.y;
+    const offsetForPlusX = ny > 0 ? -1000 : 1000;
+
+    const movedId = draft.moveWall(splitId, offsetForPlusX);
+    expect(movedId).toBeTruthy();
+    expect(draft.structureModified).toBe(true);
+    // 原位置 x=6000 已无墙，新位置 x=7000 处命中移动后的墙
+    expect(draft.wallAt({ x: 6000, y: 3000 })).toBeNull();
+    const hitNew = draft.wallAt({ x: 7000, y: 3000 });
+    expect(hitNew).toBeTruthy();
+    // 门洞仍附着在移动后的墙上
+    expect(draft.wallOpenings(hitNew!).length).toBeGreaterThan(0);
+    // 房间仍为 2 间，且 (6500, 3000) 已归属左卧
+    expect(Object.keys(draft.document.rooms)).toHaveLength(2);
+    expect(draft.roomAt({ x: 6500, y: 3000 })).toBe(draft.roomAt({ x: 2000, y: 3000 }));
+
+    // 越界拖动超过隔壁房间（如移动 6500mm）应被拒绝
+    expect(draft.moveWall(hitNew!, offsetForPlusX * 7)).toBeNull();
+
+    // 撤销恢复回 x=6000
+    expect(draft.undo()).toBe(true);
+    expect(draft.wallAt({ x: 6000, y: 3000 })).toBeTruthy();
+  });
+
+  it("splits collinear neighbor nodes cleanly when moving a segmented outer wall", () => {
+    const draft = open();
+    // 南外墙左段 (0,0)->(6000,0) 与右段 (6000,0)->(12000,0) 共线
+    const southLeftId = draft.wallAt({ x: 3000, y: 0 })!;
+    const movedId = draft.moveWall(southLeftId, -500);
+    expect(movedId).toBeTruthy();
+    // 右段南外墙仍应保持水平 y=0（没有被拉斜）
+    const southRightId = draft.wallAt({ x: 9000, y: 0 });
+    expect(southRightId).toBeTruthy();
+    const sr = draft.document.walls[southRightId!];
+    expect(draft.document.nodes[sr.a].y).toBe(0);
+    expect(draft.document.nodes[sr.b].y).toBe(0);
+    // 房间仍保持闭合（2 个房间）
+    expect(Object.keys(draft.document.rooms)).toHaveLength(2);
+  });
+
+  it("moves a wall endpoint and supports undo", () => {
+    const draft = open();
+    const stubId = draft.addWall({ x: 1500, y: 1500 }, { x: 1500, y: 3500 }, { thickness: 120 })!;
+    const movedId = draft.moveWallEndpoint(stubId, "b", { x: 1500, y: 4500 });
+    expect(movedId).toBeTruthy();
+    const updated = draft.document.walls[movedId!];
+    const len = Math.hypot(
+      draft.document.nodes[updated.b].x - draft.document.nodes[updated.a].x,
+      draft.document.nodes[updated.b].y - draft.document.nodes[updated.a].y,
+    );
+    expect(Math.round(len)).toBe(3000);
+    expect(draft.undo()).toBe(true);
+  });
 });

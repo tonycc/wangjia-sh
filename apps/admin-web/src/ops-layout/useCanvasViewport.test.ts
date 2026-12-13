@@ -1,0 +1,64 @@
+import { ref } from "vue";
+import { describe, expect, it } from "vitest";
+import {
+  MAX_CANVAS_ZOOM,
+  MIN_CANVAS_ZOOM,
+  parseViewBox,
+  useCanvasViewport,
+} from "./useCanvasViewport";
+
+describe("useCanvasViewport", () => {
+  it("keeps base viewBox intact at 100% and clamps zoom within bounds", () => {
+    const base = ref("0 -6000 12000 6000");
+    const viewport = useCanvasViewport(base);
+
+    expect(viewport.viewBox.value).toBe("0 -6000 12000 6000");
+    expect(viewport.zoomPercent.value).toBe(100);
+
+    viewport.zoomIn();
+    expect(viewport.zoomPercent.value).toBe(125);
+    const zoomed = parseViewBox(viewport.viewBox.value);
+    expect(zoomed.width).toBeCloseTo(12000 / 1.25, 2);
+    expect(zoomed.height).toBeCloseTo(6000 / 1.25, 2);
+
+    viewport.setZoom(10);
+    expect(viewport.zoom.value).toBe(MAX_CANVAS_ZOOM);
+    expect(viewport.canZoomIn.value).toBe(false);
+
+    viewport.setZoom(0.1);
+    expect(viewport.zoom.value).toBe(MIN_CANVAS_ZOOM);
+    expect(viewport.canZoomOut.value).toBe(false);
+
+    viewport.resetView();
+    expect(viewport.viewBox.value).toBe("0 -6000 12000 6000");
+    expect(viewport.zoomPercent.value).toBe(100);
+  });
+
+  it("zooms around mouse cursor focus and pans proportionally", () => {
+    const base = ref("0 0 1000 1000");
+    const viewport = useCanvasViewport(base);
+
+    const fakeSvg = {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+    } as unknown as SVGSVGElement;
+
+    // 光标在 (125, 125) 即 (0.25, 0.25) -> 对应世界点 (250, 250)
+    viewport.handleWheel(
+      { deltaY: -120, clientX: 125, clientY: 125 } as WheelEvent,
+      fakeSvg,
+    );
+    expect(viewport.zoom.value).toBeGreaterThan(1);
+    const after = parseViewBox(viewport.viewBox.value);
+    // 缩放后该光标比例 (0.25, 0.25) 下的世界坐标仍为 (250, 250)
+    expect(after.x + 0.25 * after.width).toBeCloseTo(250, 1);
+    expect(after.y + 0.25 * after.height).toBeCloseTo(250, 1);
+
+    // 平移测试
+    const beforePanX = viewport.panX.value;
+    viewport.startPan({ clientX: 100, clientY: 100 } as PointerEvent, fakeSvg);
+    viewport.movePan({ clientX: 150, clientY: 100 } as PointerEvent);
+    viewport.endPan();
+    expect(viewport.panX.value).toBeLessThan(beforePanX);
+    expect(viewport.isPanning.value).toBe(false);
+  });
+});
