@@ -339,41 +339,66 @@ describe("OpsPlanEditPage", () => {
     wrapper.unmount();
   });
 
-  it("supports renaming rooms via rooms tab and canvas room label, persisting in seed", async () => {
+  it("renders only add/selected tabs, highlights clicked rooms on canvas, and persists room renames via label click or floor double-click", async () => {
     const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
     await flushPromises();
     attachIdentityCtm(wrapper);
 
-    // 切到「空间」Tab，列出 2 个房间（主卧、次卧）
-    await wrapper.find('[data-tab="rooms"]').trigger("click");
-    await flushPromises();
-    const roomRows = wrapper.findAll("[data-room-row]");
-    expect(roomRows).toHaveLength(2);
-    const firstRoomId = roomRows[0].attributes("data-room-row")!;
+    // 右侧仅保留「添加家具」和「已选家具」两个 Tab，不再渲染「空间」Tab
+    expect(wrapper.find('[data-tab="rooms"]').exists()).toBe(false);
+    expect(wrapper.findAll('[role="tab"]').map((el) => el.text())).toEqual(["添加家具", "已选家具"]);
 
-    // 通过侧栏下拉将主卧改为书房
-    const firstSelect = roomRows[0].findComponent({ name: "ElSelect" });
-    await firstSelect.vm.$emit("update:modelValue", "书房");
-    await flushPromises();
+    const labels = wrapper.findAll(".room-label");
+    const leftRoomId = labels.find((el) => el.find(".room-name").text() === "主卧")!.attributes("data-room-id")!;
+    const rightRoomId = labels.find((el) => el.find(".room-name").text() === "次卧")!.attributes("data-room-id")!;
+    const backdrop = wrapper.find(".canvas-backdrop").element;
 
-    // 画布标签即时更新为「书房」
-    const renamedLabel = wrapper.find(`.room-label[data-room-id="${firstRoomId}"] .room-name`);
-    expect(renamedLabel.text()).toBe("书房");
+    // 初始无高亮
+    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(false);
 
-    // 点击第二个房间的画布标签弹出改名弹窗并改为「客厅」
-    const secondRoomId = roomRows[1].attributes("data-room-row")!;
-    await wrapper.find(`.room-label[data-room-id="${secondRoomId}"]`).trigger("click");
+    // 点击左房空白地板 (2000, 2000) 自动高亮左房轮廓与标签
+    dispatchPointer(backdrop, "pointerdown", 2000, 2000, 0);
     await flushPromises();
-    const dialogSelect = wrapper.findComponent({ name: "ElDialog" }).findComponent({ name: "ElSelect" });
-    await dialogSelect.vm.$emit("update:modelValue", "客厅");
+    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(true);
+    expect(wrapper.find(`.room-label[data-room-id="${leftRoomId}"]`).classes()).toContain("highlighted");
+    expect(wrapper.find(`.room-label[data-room-id="${rightRoomId}"]`).classes()).not.toContain("highlighted");
+
+    // 点击右房空白地板 (8000, 2000) 切换高亮至右房
+    dispatchPointer(backdrop, "pointerdown", 8000, 2000, 0);
     await flushPromises();
-    const confirmBtn = wrapper
-      .findComponent({ name: "ElDialog" })
-      .findAll("button")
-      .find((btn) => btn.text() === "确定")!;
-    await confirmBtn.trigger("click");
+    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(true);
+    expect(wrapper.find(`.room-label[data-room-id="${rightRoomId}"]`).classes()).toContain("highlighted");
+    expect(wrapper.find(`.room-label[data-room-id="${leftRoomId}"]`).classes()).not.toContain("highlighted");
+
+    // 点击房间外区域 (-1000, -1000) 取消高亮
+    dispatchPointer(backdrop, "pointerdown", -1000, -1000, 0);
     await flushPromises();
-    expect(wrapper.find(`.room-label[data-room-id="${secondRoomId}"] .room-name`).text()).toBe("客厅");
+    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(false);
+
+    // 点击左房标签：高亮左房并弹出改名弹窗，改为「书房」
+    await wrapper.find(`.room-label[data-room-id="${leftRoomId}"]`).trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(true);
+    expect(wrapper.find(`.room-label[data-room-id="${leftRoomId}"]`).classes()).toContain("highlighted");
+    const firstDialog = wrapper.findComponent({ name: "ElDialog" });
+    expect(firstDialog.props("modelValue")).toBe(true);
+    await firstDialog.findComponent({ name: "ElSelect" }).vm.$emit("update:modelValue", "书房");
+    await flushPromises();
+    await firstDialog.findAll("button").find((btn) => btn.text() === "确定")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find(`.room-label[data-room-id="${leftRoomId}"] .room-name`).text()).toBe("书房");
+
+    // 双击右房空白地板 (8000, 2000)：高亮右房并弹出改名弹窗，改为「客厅」
+    dispatchPointer(backdrop, "dblclick", 8000, 2000, 0);
+    await flushPromises();
+    expect(wrapper.find(`.room-label[data-room-id="${rightRoomId}"]`).classes()).toContain("highlighted");
+    const secondDialog = wrapper.findComponent({ name: "ElDialog" });
+    expect(secondDialog.props("modelValue")).toBe(true);
+    await secondDialog.findComponent({ name: "ElSelect" }).vm.$emit("update:modelValue", "客厅");
+    await flushPromises();
+    await secondDialog.findAll("button").find((btn) => btn.text() === "确定")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find(`.room-label[data-room-id="${rightRoomId}"] .room-name`).text()).toBe("客厅");
 
     // 保存布局时提交的 seed 包含 rooms 覆盖
     await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
@@ -381,21 +406,31 @@ describe("OpsPlanEditPage", () => {
     expect(saveLayout).toHaveBeenCalledTimes(1);
     const savedSeed = saveLayout.mock.calls[0][0].seed();
     expect(savedSeed.rooms).toEqual({
-      [firstRoomId]: { name: "书房", type: "study" },
-      [secondRoomId]: { name: "客厅", type: "living" },
+      [leftRoomId]: { name: "书房", type: "study" },
+      [rightRoomId]: { name: "客厅", type: "living" },
     });
 
     wrapper.unmount();
   });
 
-  it("renders room labels above furniture, handles above labels, highlights hovered room, and supports floor double-click rename", async () => {
+  it("renders room labels above furniture and handles above labels, and clears room highlight when interacting with furniture", async () => {
     const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
     await flushPromises();
     attachIdentityCtm(wrapper);
 
-    // 选中一件家具，校验 DOM 图层顺序：plan-furniture < room-label < scale-handles
     const svgEl = wrapper.find(".plan-canvas").element;
+    const backdrop = wrapper.find(".canvas-backdrop").element;
+
+    // 先点击左房使其高亮，再进入放置态应清除高亮
+    dispatchPointer(backdrop, "pointerdown", 2000, 2000, 0);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(true);
+
+    // 放置并选中一件家具，校验高亮清除且 DOM 图层顺序：plan-furniture < room-label < scale-handles
     await wrapper.find('.catalog-card[data-category="desk"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(false);
+
     dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
     await flushPromises();
 
@@ -408,32 +443,6 @@ describe("OpsPlanEditPage", () => {
     const handlesIdx = ordered.findIndex((el) => el.classList.contains("scale-handles"));
     expect(firstLabelIdx).toBeGreaterThan(lastFurnitureIdx);
     expect(handlesIdx).toBeGreaterThan(lastLabelIdx);
-
-    // 切到「空间」Tab，悬停房间行时画布高亮对应房间轮廓和标签，移出后取消高亮
-    await wrapper.find('[data-tab="rooms"]').trigger("click");
-    await flushPromises();
-    const firstRow = wrapper.findAll("[data-room-row]")[0];
-    const firstRoomId = firstRow.attributes("data-room-row")!;
-    await firstRow.trigger("mouseenter");
-    await flushPromises();
-    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(true);
-    expect(wrapper.find(`.room-label[data-room-id="${firstRoomId}"]`).classes()).toContain("highlighted");
-    await firstRow.trigger("mouseleave");
-    await flushPromises();
-    expect(wrapper.find('[data-testid="room-highlight"]').exists()).toBe(false);
-
-    // 双击左房空白地板 (2000, 2000) 直接弹出改名弹窗并改为「书房」
-    const backdrop = wrapper.find(".canvas-backdrop").element;
-    dispatchPointer(backdrop, "dblclick", 2000, 2000, 0);
-    await flushPromises();
-    const dialog = wrapper.findComponent({ name: "ElDialog" });
-    expect(dialog.props("modelValue")).toBe(true);
-    await dialog.findComponent({ name: "ElSelect" }).vm.$emit("update:modelValue", "书房");
-    await flushPromises();
-    const confirmBtn = dialog.findAll("button").find((btn) => btn.text() === "确定")!;
-    await confirmBtn.trigger("click");
-    await flushPromises();
-    expect(wrapper.find(`.room-label[data-room-id="${firstRoomId}"] .room-name`).text()).toBe("书房");
 
     wrapper.unmount();
   });

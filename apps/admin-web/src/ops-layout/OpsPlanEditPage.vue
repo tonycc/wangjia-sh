@@ -418,17 +418,6 @@
               >
                 已选家具
               </button>
-              <button
-                type="button"
-                role="tab"
-                class="panel-tab"
-                :class="{ active: activeTab === 'rooms' }"
-                :aria-selected="activeTab === 'rooms'"
-                data-tab="rooms"
-                @click="activeTab = 'rooms'"
-              >
-                空间
-              </button>
             </div>
 
             <div v-if="activeTab === 'add'" class="panel-body catalog-panel">
@@ -526,7 +515,7 @@
               </div>
             </div>
 
-            <div v-else-if="activeTab === 'selected'" class="panel-body selected-panel">
+            <div v-else class="panel-body selected-panel">
               <template v-if="selected">
                 <div class="action-header">
                   <div class="selected-title-row">
@@ -594,42 +583,6 @@
                 <el-button size="small" @click="activeTab = 'add'">+ 添加家具</el-button>
               </div>
             </div>
-
-            <div v-else class="panel-body rooms-panel">
-              <div class="room-list">
-                <div
-                  v-for="room in roomRows"
-                  :key="room.id"
-                  class="room-row"
-                  :class="{ active: highlightedRoomId === room.id }"
-                  :data-room-row="room.id"
-                  @mouseenter="highlightedRoomId = room.id"
-                  @mouseleave="clearRoomHighlight(room.id)"
-                  @focusin="highlightedRoomId = room.id"
-                  @focusout="clearRoomHighlight(room.id)"
-                >
-                  <div class="room-row-meta">
-                    <span class="room-row-area">{{ room.areaText }}</span>
-                    <span class="mini-tag">{{ room.furnitureCount }} 件</span>
-                  </div>
-                  <el-select
-                    :model-value="room.name"
-                    size="small"
-                    filterable
-                    placeholder="请选择空间名称"
-                    style="width: 100%"
-                    @update:model-value="onRoomSelectChange(room.id, String($event ?? ''))"
-                  >
-                    <el-option
-                      v-for="opt in roomOptionsFor(room.name, room.type)"
-                      :key="opt.label"
-                      :label="opt.label"
-                      :value="opt.label"
-                    />
-                  </el-select>
-                </div>
-              </div>
-            </div>
           </aside>
         </div>
       </template>
@@ -668,7 +621,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { LayoutDraft } from "@tonycc/plan-editor";
 import { ApiClientError, getErrorMessage } from "../api/client";
@@ -689,7 +642,7 @@ import { planCanvas } from "./planCanvas";
 import { buildRoomNameOptions, resolveRoomTypeForName } from "./roomOptions";
 import type { StructureRoomFill } from "./structureCanvas";
 
-type PanelTab = "add" | "selected" | "rooms";
+type PanelTab = "add" | "selected";
 
 const route = useRoute();
 const router = useRouter();
@@ -822,14 +775,6 @@ const highlightedRoom = computed(() => {
   return canvas.value.rooms.find((room) => room.id === highlightedRoomId.value) ?? null;
 });
 
-watch(activeTab, (tab) => {
-  if (tab !== "rooms") highlightedRoomId.value = null;
-});
-
-function clearRoomHighlight(roomId: string) {
-  if (highlightedRoomId.value === roomId) highlightedRoomId.value = null;
-}
-
 const selectedRoomName = computed(() => {
   revision.value;
   const current = draft.value;
@@ -848,25 +793,6 @@ const selectedSizeOptions = computed(() => {
 
 const selectedRotation = computed(() => (selected.value ? normalizeAngle(selected.value.rotation) : 0));
 
-const roomRows = computed(() => {
-  revision.value;
-  const current = draft.value;
-  const model = canvas.value;
-  if (!current || !model) return [];
-  const counts = new Map<string, number>();
-  for (const item of Object.values(current.document.furniture)) {
-    const rid = current.roomAt(item);
-    if (rid) counts.set(rid, (counts.get(rid) ?? 0) + 1);
-  }
-  return model.rooms.map((room) => ({
-    id: room.id,
-    name: current.document.rooms[room.id]?.name ?? room.name,
-    type: current.document.rooms[room.id]?.type ?? "unknown",
-    areaText: room.areaText,
-    furnitureCount: counts.get(room.id) ?? 0,
-  }));
-});
-
 const editingRoomOptions = computed(() => {
   const currentType = editingRoomId.value
     ? draft.value?.document.rooms[editingRoomId.value]?.type ?? "unknown"
@@ -874,14 +800,12 @@ const editingRoomOptions = computed(() => {
   return buildRoomNameOptions(editingRoomName.value, currentType);
 });
 
-function roomOptionsFor(name: string, type: string) {
-  return buildRoomNameOptions(name, type);
-}
-
 function openRoomEditor(roomId: string) {
   if (placingEntry.value || drag) return;
   const room = draft.value?.document.rooms[roomId];
   if (!room) return;
+  selectedId.value = null;
+  highlightedRoomId.value = roomId;
   editingRoomId.value = roomId;
   editingRoomName.value = room.name;
   roomEditorVisible.value = true;
@@ -896,10 +820,6 @@ function applyRoomRename(roomId: string, nextName: string) {
   const nextType = resolveRoomTypeForName(trimmed, room.type);
   current.renameRoom(roomId, trimmed, nextType);
   revision.value += 1;
-}
-
-function onRoomSelectChange(roomId: string, nextName: string) {
-  applyRoomRename(roomId, nextName);
 }
 
 function confirmRoomEdit() {
@@ -946,6 +866,7 @@ function labelOf(categoryId: string): string {
 
 function togglePlacing(categoryId: string) {
   errorMessage.value = "";
+  highlightedRoomId.value = null;
   if (placingCategoryId.value === categoryId) {
     cancelPlacing();
     return;
@@ -1092,10 +1013,12 @@ function onCanvasPointerDown(event: PointerEvent) {
   revision.value += 1;
 }
 
-function onBackdropPointerDown() {
+function onBackdropPointerDown(event: PointerEvent) {
   if (placingEntry.value || drag) return;
   selectedId.value = null;
   activeTab.value = "add";
+  const point = worldPoint(event);
+  highlightedRoomId.value = point && draft.value ? draft.value.roomAt(point) : null;
 }
 
 function onBackdropDoubleClick(event: MouseEvent) {
@@ -1117,6 +1040,7 @@ function startMove(event: PointerEvent, id: string) {
   const item = draft.value?.document.furniture[id];
   const point = worldPoint(event);
   if (!item || !point) return;
+  highlightedRoomId.value = null;
   selectedId.value = id;
   activeTab.value = "selected";
   drag = { kind: "move", id, dx: point.x - item.x, dy: point.y - item.y };
@@ -1128,6 +1052,7 @@ function startScale(event: PointerEvent, id: string) {
   const item = draft.value?.document.furniture[id];
   const point = worldPoint(event);
   if (!item || !point) return;
+  highlightedRoomId.value = null;
   selectedId.value = id;
   activeTab.value = "selected";
   const startDist = Math.hypot(point.x - item.x, point.y - item.y);
@@ -1147,6 +1072,7 @@ function startRotate(event: PointerEvent, id: string) {
   const item = draft.value?.document.furniture[id];
   const point = worldPoint(event);
   if (!item || !point) return;
+  highlightedRoomId.value = null;
   selectedId.value = id;
   activeTab.value = "selected";
   drag = {
@@ -1611,7 +1537,7 @@ onBeforeUnmount(() => {
 
 .panel-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1fr;
   border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
 }
@@ -1878,45 +1804,6 @@ onBeforeUnmount(() => {
   margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid var(--color-border);
-}
-
-.rooms-panel {
-  overflow-y: auto;
-}
-
-.room-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.room-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-bg-subtle);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.room-row.active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-light);
-}
-
-.room-row-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.room-row-area {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-caption);
-  font-variant-numeric: tabular-nums;
 }
 
 .selected-empty {
