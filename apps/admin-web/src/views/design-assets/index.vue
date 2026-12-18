@@ -434,7 +434,7 @@
     <el-dialog
       v-model="createVisible"
       title="新建 3D 家具"
-      width="620px"
+      width="780px"
       class="design-asset-create-dialog"
       @closed="resetCreateForm"
     >
@@ -455,6 +455,22 @@
           :closable="false"
           show-icon
         />
+        <el-form-item label="源模型（FBX/OBJ/ZIP）" required>
+          <input
+            id="design-asset-source-file"
+            ref="sourceFileInput"
+            class="file-input"
+            type="file"
+            accept=".fbx,.obj,.zip,model/obj,text/plain,application/zip,application/octet-stream"
+            :disabled="creating"
+            @change="selectSourceFile"
+          />
+          <div class="selected-file">{{ sourceFile?.name || "尚未选择文件" }}</div>
+          <p class="field-hint">
+            支持单个 Binary FBX、单个 OBJ，或仅含一个 FBX/OBJ、MTL 与本地贴图的 ZIP，
+            最大 200 MiB。选择文件后将自动带入名称并派生 2D、3D 预览和 AI 控制产物。
+          </p>
+        </el-form-item>
         <el-form-item label="名称" required>
           <el-input v-model="form.name" placeholder="请输入资产名称" />
         </el-form-item>
@@ -502,63 +518,46 @@
             </div>
           </div>
         </el-form-item>
-        <el-form-item label="适用空间">
-          <el-select
-            v-model="form.applicable_room_type_codes"
-            multiple
-            collapse-tags
-            collapse-tags-tooltip
-            placeholder="不选择则适用于全部空间"
-            style="width: 100%"
-          >
-            <el-option
-              v-for="item in roomTypeOptions"
-              :key="item.code"
-              :label="item.label"
-              :value="item.code"
-            />
-          </el-select>
-          <p class="field-hint">
-            已按物品类别带入推荐空间，可继续调整；源模型入库并开始派生后物品类别将锁定。
-          </p>
-        </el-form-item>
-        <el-form-item v-if="styleTemplates.length" label="适用风格">
-          <el-select
-            v-model="createStyleTemplateIds"
-            data-field="create-style-templates"
-            multiple
-            collapse-tags
-            collapse-tags-tooltip
-            placeholder="不选则默认通用"
-            style="width: 100%"
-          >
-            <el-option
-              v-for="tpl in styleTemplates"
-              :key="tpl.id"
-              :label="tpl.name"
-              :value="tpl.id"
-            />
-          </el-select>
-        </el-form-item>
+        <div class="create-form-row">
+          <el-form-item label="适用空间">
+            <el-select
+              v-model="form.applicable_room_type_codes"
+              multiple
+              collapse-tags
+              collapse-tags-tooltip
+              placeholder="不选择则适用于全部空间"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in roomTypeOptions"
+                :key="item.code"
+                :label="item.label"
+                :value="item.code"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="styleTemplates.length" label="适用风格">
+            <el-select
+              v-model="createStyleTemplateIds"
+              data-field="create-style-templates"
+              multiple
+              collapse-tags
+              collapse-tags-tooltip
+              placeholder="不选则默认通用"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="tpl in styleTemplates"
+                :key="tpl.id"
+                :label="tpl.name"
+                :value="tpl.id"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
         <p class="derived-field-hint">
           资产编码由系统自动生成；长、宽、高将在源模型转换后自动识别，无需手工填写。
         </p>
-        <el-form-item label="源模型（FBX/OBJ/ZIP）" required>
-          <input
-            id="design-asset-source-file"
-            ref="sourceFileInput"
-            class="file-input"
-            type="file"
-            accept=".fbx,.obj,.zip,model/obj,text/plain,application/zip,application/octet-stream"
-            :disabled="creating"
-            @change="selectSourceFile"
-          />
-          <div class="selected-file">{{ sourceFile?.name || "尚未选择文件" }}</div>
-          <p class="field-hint">
-            支持单个 Binary FBX、单个 OBJ，或仅含一个 FBX/OBJ、MTL 与本地贴图的 ZIP，
-            最大 200 MiB。系统会自动派生 2D、3D 预览和 AI 控制产物。
-          </p>
-        </el-form-item>
       </el-form>
       <template #footer>
         <div class="create-dialog-footer">
@@ -1469,9 +1468,19 @@ onMounted(load);
   gap: 8px;
 }
 
+.design-asset-create-dialog {
+  max-width: calc(100vw - 32px);
+}
+
 .design-asset-create-dialog :deep(.el-dialog__body) {
   padding-top: 4px;
   padding-bottom: 8px;
+}
+
+.create-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
 }
 
 .category-picker {
@@ -1530,10 +1539,10 @@ onMounted(load);
 .category-chip-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  max-height: 152px;
+  gap: 8px;
+  max-height: 200px;
   overflow-y: auto;
-  padding: 8px;
+  padding: 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-bg-subtle);
