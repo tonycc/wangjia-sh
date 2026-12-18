@@ -134,6 +134,7 @@ class PlanFurnitureCatalogItem(BaseModel):
     design_asset_id: str | None = None
     linked_asset_code: str | None = None
     linked_asset_name: str | None = None
+    model_glb_url: str | None = None
     image_url: str | None = None
     image_content_hash: str | None = None
     image_width_px: int | None = None

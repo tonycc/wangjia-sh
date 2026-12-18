@@ -6,3 +6,156 @@ declare module "*.vue" {
   const component: DefineComponent<object, object, unknown>;
   export default component;
 }
+
+declare module "three" {
+  export const DoubleSide: number;
+  export const PCFSoftShadowMap: number;
+  export const SRGBColorSpace: string;
+  export const ACESFilmicToneMapping: number;
+
+  export class Vector2 {
+    x: number;
+    y: number;
+    constructor(x?: number, y?: number);
+  }
+  export class Vector3 {
+    x: number;
+    y: number;
+    z: number;
+    constructor(x?: number, y?: number, z?: number);
+    set(x: number, y: number, z: number): this;
+  }
+  export class Color {
+    constructor(color?: number | string);
+  }
+  export class Box3 {
+    min: Vector3;
+    max: Vector3;
+    setFromObject(object: Object3D): this;
+    getSize(target: Vector3): Vector3;
+    getCenter(target: Vector3): Vector3;
+  }
+  export class Object3D {
+    parent: Object3D | null;
+    children: Object3D[];
+    position: Vector3;
+    rotation: { x: number; y: number; z: number };
+    scale: Vector3;
+    userData: Record<string, unknown>;
+    castShadow: boolean;
+    receiveShadow: boolean;
+    add(...objects: Object3D[]): this;
+    remove(...objects: Object3D[]): this;
+    traverse(callback: (object: Object3D) => void): void;
+    clone(recursive?: boolean): this;
+    updateMatrixWorld(force?: boolean): void;
+  }
+  export class Group extends Object3D {}
+  export class Scene extends Object3D {
+    background: Color | null;
+  }
+  export class BufferGeometry {
+    dispose(): void;
+  }
+  export class BoxGeometry extends BufferGeometry {
+    constructor(width?: number, height?: number, depth?: number);
+  }
+  export class PlaneGeometry extends BufferGeometry {
+    constructor(width?: number, height?: number);
+  }
+  export class Path {
+    constructor(points?: Vector2[]);
+  }
+  export class Shape extends Path {
+    holes: Path[];
+  }
+  export class ShapeGeometry extends BufferGeometry {
+    constructor(shapes: Shape | Shape[]);
+  }
+  export class EdgesGeometry extends BufferGeometry {
+    constructor(geometry?: BufferGeometry);
+  }
+  export class Material {
+    dispose(): void;
+    clone(): this;
+  }
+  export class MeshStandardMaterial extends Material {
+    constructor(params?: Record<string, unknown>);
+  }
+  export class MeshPhysicalMaterial extends Material {
+    constructor(params?: Record<string, unknown>);
+  }
+  export class MeshBasicMaterial extends Material {
+    constructor(params?: Record<string, unknown>);
+  }
+  export class LineBasicMaterial extends Material {
+    constructor(params?: Record<string, unknown>);
+  }
+  export class Mesh extends Object3D {
+    geometry: BufferGeometry;
+    material: Material | Material[];
+    constructor(geometry?: BufferGeometry, material?: Material | Material[]);
+  }
+  export class LineSegments extends Object3D {
+    geometry: BufferGeometry;
+    material: Material | Material[];
+    constructor(geometry?: BufferGeometry, material?: Material | Material[]);
+  }
+  export class PerspectiveCamera extends Object3D {
+    aspect: number;
+    constructor(fov?: number, aspect?: number, near?: number, far?: number);
+    updateProjectionMatrix(): void;
+  }
+  export class HemisphereLight extends Object3D {
+    constructor(skyColor?: number, groundColor?: number, intensity?: number);
+  }
+  export class DirectionalLight extends Object3D {
+    constructor(color?: number, intensity?: number);
+  }
+  export class GridHelper extends Object3D {
+    constructor(size?: number, divisions?: number, color1?: number, color2?: number);
+  }
+  export class Raycaster {
+    setFromCamera(coords: Vector2, camera: PerspectiveCamera): void;
+    intersectObjects(objects: Object3D[], recursive?: boolean): { object: Object3D }[];
+  }
+  export class WebGLRenderer {
+    domElement: HTMLCanvasElement;
+    shadowMap: { enabled: boolean; type: number };
+    outputColorSpace: string;
+    toneMapping: number;
+    toneMappingExposure: number;
+    constructor(params?: Record<string, unknown>);
+    setPixelRatio(value: number): void;
+    setSize(width: number, height: number): void;
+    render(scene: Scene, camera: PerspectiveCamera): void;
+    dispose(): void;
+  }
+}
+
+declare module "three/examples/jsm/controls/OrbitControls.js" {
+  import type { PerspectiveCamera, Vector3 } from "three";
+  export class OrbitControls {
+    target: Vector3;
+    enableDamping: boolean;
+    dampingFactor: number;
+    maxPolarAngle: number;
+    minDistance: number;
+    maxDistance: number;
+    constructor(camera: PerspectiveCamera, domElement: HTMLElement);
+    update(): void;
+    dispose(): void;
+  }
+}
+
+declare module "three/examples/jsm/loaders/GLTFLoader.js" {
+  import type { Group } from "three";
+  export class GLTFLoader {
+    load(
+      url: string,
+      onLoad: (gltf: { scene: Group }) => void,
+      onProgress?: (event: ProgressEvent) => void,
+      onError?: (err: unknown) => void,
+    ): void;
+  }
+}

@@ -6038,6 +6038,8 @@ export interface components {
             linked_asset_code?: string | null;
             /** Linked Asset Name */
             linked_asset_name?: string | null;
+            /** Model Glb Url */
+            model_glb_url?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Image Content Hash */

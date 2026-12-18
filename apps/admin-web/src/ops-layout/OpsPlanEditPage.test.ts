@@ -809,4 +809,112 @@ describe("OpsPlanEditPage", () => {
 
     wrapper.unmount();
   });
+
+  it("switches between 2D and 3D views and replaces furniture in place with 2D sync and undo", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValue({
+      items: [
+        {
+          id: "builtin-bed",
+          code: "BUILTIN-BED",
+          preset_id: "bed-1",
+          name: "标准双人床",
+          semantic_category: "bed",
+          space_group: "卧室",
+          source_kind: "builtin",
+          width_mm: 1800,
+          depth_mm: 2000,
+          height_mm: 950,
+          resize_mode: "proportional",
+          design_asset_id: null,
+          linked_asset_code: null,
+          linked_asset_name: null,
+          model_glb_url: null,
+          image_url: null,
+        },
+        {
+          id: "custom-bed-2",
+          code: "PF-BED-NEW",
+          preset_id: "custom:PF-BED-NEW",
+          name: "现代真皮大床",
+          semantic_category: "bed",
+          space_group: "卧室",
+          source_kind: "custom",
+          width_mm: 2100,
+          depth_mm: 2200,
+          height_mm: 1080,
+          resize_mode: "proportional",
+          design_asset_id: "asset-bed-1",
+          linked_asset_code: "DA-BED01",
+          linked_asset_name: "现代真皮大床",
+          model_glb_url: "https://storage.test/bed-lod2.glb",
+          image_url: "https://storage.test/bed-2d.png",
+        },
+      ],
+      url_expires_in_seconds: 900,
+    });
+
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    // 切换到 3D 视角
+    await wrapper.find('[data-view="3d"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="plan-scene-3d"]').exists()).toBe(true);
+    expect(wrapper.find(".plan-canvas").exists()).toBe(false);
+    expect(wrapper.find('[data-mode="wall"]').exists()).toBe(false);
+
+    const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
+    const sceneData = scene3d.props("sceneData") as {
+      furniture: { id: string; categoryId: string; position: { x: number; z: number }; rotationY: number }[];
+    };
+    const bedBefore = sceneData.furniture.find((item) => item.categoryId === "bed")!;
+    expect(bedBefore).toBeTruthy();
+
+    // 在 3D 场景中点击选中床
+    scene3d.vm.$emit("select", bedBefore.id);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="replace-furniture-panel"]').exists()).toBe(true);
+
+    // 点击更换为「现代真皮大床」
+    const replaceBtn = wrapper.find('[data-replace-entry="custom:PF-BED-NEW"]');
+    expect(replaceBtn.exists()).toBe(true);
+    expect(replaceBtn.text()).toContain("3D");
+    await replaceBtn.trigger("click");
+    await flushPromises();
+
+    const updatedSceneData = scene3d.props("sceneData") as {
+      furniture: {
+        id: string;
+        presetId: string;
+        position: { x: number; z: number };
+        rotationY: number;
+        width: number;
+        depth: number;
+        height: number;
+        modelGlbUrl?: string;
+      }[];
+    };
+    const bedAfter = updatedSceneData.furniture.find((item) => item.id === bedBefore.id)!;
+    expect(bedAfter.presetId).toBe("custom:PF-BED-NEW");
+    expect(bedAfter.position).toEqual(bedBefore.position);
+    expect(bedAfter.rotationY).toBeCloseTo(bedBefore.rotationY, 6);
+    expect(bedAfter.width).toBeCloseTo(2.1, 4);
+    expect(bedAfter.depth).toBeCloseTo(2.2, 4);
+    expect(bedAfter.height).toBeCloseTo(1.08, 4);
+    expect(bedAfter.modelGlbUrl).toBe("https://storage.test/bed-lod2.glb");
+
+    // 切回 2D 视角，同步展示新款式与选中态
+    await wrapper.find('[data-testid="switch-2d-adjust-btn"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".plan-canvas").exists()).toBe(true);
+    expect(wrapper.find(".selected-name").text()).toContain("现代真皮大床");
+    expect(wrapper.find(".selected-size").text()).toContain("2100 × 2200");
+
+    // 点击撤销恢复原款式
+    await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".selected-size").text()).not.toContain("2100 × 2200");
+
+    wrapper.unmount();
+  });
 });

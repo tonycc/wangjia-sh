@@ -399,3 +399,101 @@ def test_builtin_plan_furniture_sync_edit_override_restore_and_protections(
     sofa_again = next(i for i in again if i["semantic_category"] == "sofa")
     assert sofa_again["name"] == "标准意式沙发"
     assert sofa_again["design_asset_id"] == "asset-3d-active"
+
+
+def test_published_catalog_returns_linked_3d_model_glb_url(
+    api_env: tuple[TestClient, sessionmaker[Session], _MemoryStorage, list[CurrentSubject]],
+) -> None:
+    from app.domains.design_assets.artifact_profiles import derivation_profile_hash
+    from app.domains.design_assets.models import (
+        DesignAssetArtifact,
+        DesignAssetDerivationJob,
+        DesignAssetVersion,
+    )
+
+    client, session_factory, _storage, _subject_box = api_env
+
+    # 为 asset-3d-active 构造版本、成功派生任务和 preview_lod1 / preview_lod2 GLB 工件
+    with session_factory() as db:
+        asset = db.get(DesignAsset, "asset-3d-active")
+        assert asset is not None
+        version = DesignAssetVersion(
+            id="ver-sofa-1",
+            tenant_id=DEFAULT_TENANT_ID,
+            design_asset_id=asset.id,
+            content_version="v1",
+            status="active",
+            source_format="glb",
+            source_object_path="assets/source/sofa.glb",
+            source_content_hash="a" * 64,
+            source_byte_size=1024,
+        )
+        job = DesignAssetDerivationJob(
+            id="job-sofa-1",
+            tenant_id=DEFAULT_TENANT_ID,
+            design_asset_id=asset.id,
+            design_asset_version_id=version.id,
+            status="completed",
+            current_stage="done",
+            source_object_path="assets/source/sofa.glb",
+            source_content_hash="a" * 64,
+            profile_version="v1",
+            profile_hash=derivation_profile_hash(),
+            idempotency_key="idem-sofa-1",
+        )
+        lod1 = DesignAssetArtifact(
+            id="art-lod1",
+            tenant_id=DEFAULT_TENANT_ID,
+            design_asset_id=asset.id,
+            design_asset_version_id=version.id,
+            derivation_job_id=job.id,
+            purpose="preview_lod1",
+            variant="default",
+            format="glb",
+            mime_type="model/gltf-binary",
+            object_path="assets/derived/sofa-lod1.glb",
+            content_hash="b" * 64,
+            byte_size=512,
+            profile_version="v1",
+            profile_hash=derivation_profile_hash(),
+            quality_status="passed",
+        )
+        lod2 = DesignAssetArtifact(
+            id="art-lod2",
+            tenant_id=DEFAULT_TENANT_ID,
+            design_asset_id=asset.id,
+            design_asset_version_id=version.id,
+            derivation_job_id=job.id,
+            purpose="preview_lod2",
+            variant="default",
+            format="glb",
+            mime_type="model/gltf-binary",
+            object_path="assets/derived/sofa-lod2.glb",
+            content_hash="c" * 64,
+            byte_size=256,
+            profile_version="v1",
+            profile_hash=derivation_profile_hash(),
+            quality_status="passed",
+        )
+        db.add_all([version, job, lod1, lod2])
+        asset.active_version_id = version.id
+        db.commit()
+
+    items = client.get("/api/v1/admin/plan-furniture", params={"source_kind": "builtin"}).json()
+    sofa = next(i for i in items if i["semantic_category"] == "sofa")
+    patch_resp = client.patch(
+        f"/api/v1/admin/plan-furniture/{sofa['id']}",
+        json={"design_asset_id": "asset-3d-active"},
+    )
+    assert patch_resp.status_code == 200, patch_resp.text
+
+    catalog_resp = client.get("/api/v1/admin/plan-furniture/published-catalog")
+    assert catalog_resp.status_code == 200, catalog_resp.text
+    catalog_items = catalog_resp.json()["items"]
+    sofa_entry = next(i for i in catalog_items if i["semantic_category"] == "sofa")
+    bed_entry = next(i for i in catalog_items if i["semantic_category"] == "bed")
+    # 优先下发更轻量的 preview_lod2 GLB
+    assert sofa_entry["model_glb_url"].startswith(
+        "https://storage.test/assets/derived/sofa-lod2.glb"
+    )
+    assert bed_entry["model_glb_url"] is None

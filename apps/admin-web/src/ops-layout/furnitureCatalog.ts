@@ -83,6 +83,7 @@ export interface FurnitureCatalogEntry {
   isCustom?: boolean;
   linkedAssetCode?: string | null;
   linkedAssetName?: string | null;
+  modelGlbUrl?: string;
 }
 
 function remoteItemToEntry(item: PlanFurnitureCatalogItem): FurnitureCatalogEntry {
@@ -118,6 +119,7 @@ function remoteItemToEntry(item: PlanFurnitureCatalogItem): FurnitureCatalogEntr
     isCustom: !isBuiltin,
     linkedAssetCode: item.linked_asset_code ?? null,
     linkedAssetName: item.linked_asset_name ?? null,
+    modelGlbUrl: item.model_glb_url || undefined,
   };
 }
 
