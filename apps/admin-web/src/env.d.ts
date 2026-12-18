@@ -12,11 +12,13 @@ declare module "three" {
   export const PCFSoftShadowMap: number;
   export const SRGBColorSpace: string;
   export const ACESFilmicToneMapping: number;
+  export const RepeatWrapping: number;
 
   export class Vector2 {
     x: number;
     y: number;
     constructor(x?: number, y?: number);
+    set(x: number, y: number): this;
   }
   export class Vector3 {
     x: number;
@@ -53,9 +55,29 @@ declare module "three" {
   export class Group extends Object3D {}
   export class Scene extends Object3D {
     background: Color | null;
+    environment: unknown;
+  }
+  export class Texture {
+    wrapS: number;
+    wrapT: number;
+    colorSpace: string;
+    anisotropy: number;
+    repeat: Vector2;
+    needsUpdate: boolean;
+    dispose(): void;
+  }
+  export class CanvasTexture extends Texture {
+    constructor(canvas: HTMLCanvasElement);
+  }
+  export class PMREMGenerator {
+    constructor(renderer: WebGLRenderer);
+    fromScene(scene: Scene, sigma?: number): { texture: Texture; dispose(): void };
+    dispose(): void;
   }
   export class BufferGeometry {
     dispose(): void;
+    clone(): this;
+    setFromPoints(points: Vector3[]): this;
   }
   export class BoxGeometry extends BufferGeometry {
     constructor(width?: number, height?: number, depth?: number);
@@ -101,6 +123,14 @@ declare module "three" {
     material: Material | Material[];
     constructor(geometry?: BufferGeometry, material?: Material | Material[]);
   }
+  export class Line extends Object3D {
+    geometry: BufferGeometry;
+    material: Material | Material[];
+    constructor(geometry?: BufferGeometry, material?: Material | Material[]);
+  }
+  export class AmbientLight extends Object3D {
+    constructor(color?: number, intensity?: number);
+  }
   export class PerspectiveCamera extends Object3D {
     aspect: number;
     constructor(fov?: number, aspect?: number, near?: number, far?: number);
@@ -144,6 +174,14 @@ declare module "three/examples/jsm/controls/OrbitControls.js" {
     maxDistance: number;
     constructor(camera: PerspectiveCamera, domElement: HTMLElement);
     update(): void;
+    dispose(): void;
+  }
+}
+
+declare module "three/examples/jsm/environments/RoomEnvironment.js" {
+  import type { Scene } from "three";
+  export class RoomEnvironment extends Scene {
+    constructor();
     dispose(): void;
   }
 }

@@ -47,6 +47,8 @@ export interface OpeningVisual3D {
   width: number;
   height: number;
   thickness: number;
+  hinge?: "start" | "end" | null;
+  swingSide?: "left" | "right" | null;
 }
 
 export interface FurnitureNode3D {
@@ -162,16 +164,17 @@ function resolveRoomMaterial(
   roomType: string,
   floorMaterialId: string,
 ): { material: RoomFloor3D["material"]; color: number } {
-  if (WET_ROOM_TYPES.has(roomType) || floorMaterialId.includes("tile")) {
-    return { material: "tile", color: 0xeaeceb };
+  if (WET_ROOM_TYPES.has(roomType) || roomType === "balcony" || floorMaterialId.includes("tile")) {
+    return { material: "tile", color: 0xd9d6cf };
   }
-  if (floorMaterialId.includes("wood") || ["bedroom", "study"].includes(roomType)) {
-    return { material: "wood", color: 0xdec8a8 };
+  // 客餐厅与走廊按建筑彩平风格统一铺设柔光米白大砖，卧室与书房铺设原木地板
+  if (["living", "living_dining", "dining", "hallway", "entry"].includes(roomType)) {
+    return { material: "default", color: 0xe9e3d7 };
   }
-  if (["living", "living_dining", "dining", "hallway"].includes(roomType)) {
-    return { material: "default", color: 0xeee6d8 };
+  if (["bedroom", "study"].includes(roomType) || floorMaterialId.includes("wood")) {
+    return { material: "wood", color: 0xc9a882 };
   }
-  return { material: "default", color: 0xf1ede5 };
+  return { material: "default", color: 0xece7dd };
 }
 
 interface WallOpeningSlice {
@@ -181,6 +184,8 @@ interface WallOpeningSlice {
   endMm: number;
   sillMm: number;
   headMm: number;
+  hinge?: "start" | "end" | null;
+  swingSide?: "left" | "right" | null;
 }
 
 /**
@@ -278,6 +283,8 @@ export function sliceWallWithOpenings(params: {
         width: (endMm - startMm) * MM_TO_M,
         height: (op.headMm - op.sillMm) * MM_TO_M,
         thickness: thicknessM,
+        hinge: op.hinge ?? null,
+        swingSide: op.swingSide ?? null,
       });
       cursorMm = endMm;
     }
@@ -352,6 +359,8 @@ export function buildPlanScene3DData(
       endMm: opening.offset + halfWidth,
       sillMm: opening.sill,
       headMm: opening.head,
+      hinge: opening.hinge ?? null,
+      swingSide: opening.swingSide ?? null,
     });
     openingsByWall.set(opening.wallId, list);
   }
