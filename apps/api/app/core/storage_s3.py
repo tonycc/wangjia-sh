@@ -63,6 +63,7 @@ class S3Storage:
         signing_secret: str | None = None,
         url_expire_seconds: int = 86400,
         addressing_style: str | None = None,
+        require_presigned_urls: bool = False,
     ) -> None:
         self.bucket = bucket
         self.environment = environment
@@ -71,6 +72,7 @@ class S3Storage:
         self.public_base_url = public_base_url.rstrip("/") if public_base_url else None
         self.signing_secret = signing_secret
         self.url_expire_seconds = url_expire_seconds
+        self.require_presigned_urls = require_presigned_urls
         self.client = client or self._create_client(
             access_key_id=access_key_id,
             endpoint_url=endpoint_url,
@@ -145,7 +147,7 @@ class S3Storage:
         # 直接下发明文 path-style URL——无 query 签名参数，微信无从破坏；生产 COS
         # (environment!=local 或公网 endpoint)不受影响，仍走预签名。
         # 仅作「未配置公网代理」时的兜底（展示用途；供应商投递须走上面的代理）。
-        if self.environment == "local" and self.endpoint_url:
+        if not self.require_presigned_urls and self.environment == "local" and self.endpoint_url:
             parsed = urlparse(self.endpoint_url)
             if _hostname_is_internal(parsed.hostname or ""):
                 return f"{self.endpoint_url}/{self.bucket}/{normalized_path}"

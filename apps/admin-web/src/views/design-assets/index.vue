@@ -459,56 +459,25 @@
           <el-input v-model="form.name" placeholder="请输入资产名称" />
         </el-form-item>
         <el-form-item label="物品类别" required>
-          <div class="category-lookup">
-            <el-input
-              v-model="categoryLookupKeyword"
-              clearable
-              placeholder="搜索名称、编码或别名"
-              size="small"
-            />
-            <el-select v-model="roomLookup" clearable placeholder="全部空间" size="small">
-              <el-option
-                v-for="item in recommendedRoomOptions"
-                :key="item.code"
-                :label="item.label"
-                :value="item.code"
-              />
-            </el-select>
-            <el-select v-model="zoneLookup" clearable placeholder="全部功能区" size="small">
-              <el-option
-                v-for="item in recommendedZoneOptions"
-                :key="item.code"
-                :label="item.label"
-                :value="item.code"
-              />
-            </el-select>
-            <el-button link type="primary" size="small" @click="viewAllCategories">
-              查看全部
-            </el-button>
-          </div>
-          <div v-if="selectedCategoryOutsideLookup" class="field-hint lookup-warning">
-            已选类别不符合当前查找条件，仍保留选择；清除条件或点击“查看全部”可恢复。
-          </div>
-          <el-alert
-            v-if="!filteredEnabledCategories.length"
-            class="lookup-empty"
-            title="当前查找没有结果，可点击“查看全部”恢复完整目录"
-            type="info"
-            :closable="false"
-          />
           <el-select
             v-model="form.semantic_category"
             data-field="semantic-category"
             filterable
-            placeholder="请选择物品类别"
+            placeholder="搜索或选择物品类别"
             style="width: 100%"
           >
-            <el-option
-              v-for="item in filteredEnabledCategories"
-              :key="item.code"
-              :label="semanticCategoryDisplayLabel(item)"
-              :value="item.code"
-            />
+            <el-option-group
+              v-for="group in groupedEnabledCategories"
+              :key="group.label"
+              :label="group.label"
+            >
+              <el-option
+                v-for="item in group.items"
+                :key="item.code"
+                :label="semanticCategoryDisplayLabel(item)"
+                :value="item.code"
+              />
+            </el-option-group>
           </el-select>
         </el-form-item>
         <el-form-item label="适用空间">
@@ -531,12 +500,31 @@
             已按物品类别带入推荐空间，可继续调整；源模型入库并开始派生后物品类别将锁定。
           </p>
         </el-form-item>
+        <el-form-item v-if="styleTemplates.length" label="适用风格">
+          <el-select
+            v-model="createStyleTemplateIds"
+            data-field="create-style-templates"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="不选则默认通用"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="tpl in styleTemplates"
+              :key="tpl.id"
+              :label="tpl.name"
+              :value="tpl.id"
+            />
+          </el-select>
+        </el-form-item>
         <p class="derived-field-hint">
           资产编码由系统自动生成；长、宽、高将在源模型转换后自动识别，无需手工填写。
         </p>
         <el-form-item label="源模型（FBX/OBJ/ZIP）" required>
           <input
             id="design-asset-source-file"
+            ref="sourceFileInput"
             class="file-input"
             type="file"
             accept=".fbx,.obj,.zip,model/obj,text/plain,application/zip,application/octet-stream"
@@ -546,22 +534,28 @@
           <div class="selected-file">{{ sourceFile?.name || "尚未选择文件" }}</div>
           <p class="field-hint">
             支持单个 Binary FBX、单个 OBJ，或仅含一个 FBX/OBJ、MTL 与本地贴图的 ZIP，
-            最大 200 MiB。OBJ 如需保留完整材质请使用 ZIP，并按 1 单位 = 1 米、Y-up、-Z 前方
-            导出。系统会自动派生 2D、小程序预览和 AI 控制产物，无需分别上传。
+            最大 200 MiB。系统会自动派生 2D、3D 预览和 AI 控制产物。
           </p>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button :disabled="creating" @click="createVisible = false">取消</el-button>
-        <el-button
-          v-if="canWrite"
-          type="primary"
-          :loading="creating || sourceFileChecking"
-          :disabled="sourceFileChecking || !categoryCatalogReady"
-          @click="createAsset"
-        >
-          {{ sourceFileChecking ? "检查文件" : uploadStage || "创建并上传" }}
-        </el-button>
+        <div class="create-dialog-footer">
+          <el-checkbox v-model="stayAfterCreate" :disabled="creating" data-field="stay-after-create">
+            上传后继续添加
+          </el-checkbox>
+          <div class="create-dialog-actions">
+            <el-button :disabled="creating" @click="createVisible = false">取消</el-button>
+            <el-button
+              v-if="canWrite"
+              type="primary"
+              :loading="creating || sourceFileChecking"
+              :disabled="sourceFileChecking || preflightFailed || !categoryCatalogReady"
+              @click="createAsset"
+            >
+              {{ sourceFileChecking ? "检查文件" : uploadStage || "创建并上传" }}
+            </el-button>
+          </div>
+        </div>
       </template>
     </el-dialog>
   </section>
@@ -596,7 +590,6 @@ import {
 import { useIdentityStore } from "../../stores/identity";
 import { preflightDesignAssetSourceFile } from "./source-file-preflight";
 import {
-  filterSemanticCategories,
   semanticCategoryDisplayLabel,
 } from "./semantic-category-labels";
 import {
@@ -627,9 +620,11 @@ const formError = ref("");
 const formNotice = ref("");
 const editError = ref("");
 const uploadStage = ref("");
-const categoryLookupKeyword = ref("");
-const roomLookup = ref("");
-const zoneLookup = ref("");
+const createStyleTemplateIds = ref<string[]>([]);
+const stayAfterCreate = ref(false);
+const sourceFileInput = ref<HTMLInputElement | null>(null);
+const preflightPassedFile = ref<File | null>(null);
+const preflightFailed = ref(false);
 const keyword = ref("");
 const category = ref("");
 const derivationFilter = ref("");
@@ -688,36 +683,15 @@ const enabledCategories = computed(() =>
   semanticCategories.value.filter((item) => item.enabled),
 );
 const roomTypeOptions = computed(() => roomTypes.value);
-const recommendedRoomOptions = roomTypeOptions;
-const recommendedZoneOptions = computed(() => {
-  const options = new Map<string, string>();
-  for (const category of enabledCategories.value) {
-    for (const context of category.recommended_contexts ?? []) {
-      if ((!roomLookup.value || context.room_type_code === roomLookup.value) && context.zone_type_code) {
-        options.set(context.zone_type_code, context.zone_type_label || context.zone_type_code);
-      }
-    }
+const groupedEnabledCategories = computed(() => {
+  const groups = new Map<string, DesignAssetSemanticCategory[]>();
+  for (const item of enabledCategories.value) {
+    const primaryRoom = item.recommended_contexts?.[0]?.room_type_label || "通用 / 其他";
+    const list = groups.get(primaryRoom) ?? [];
+    list.push(item);
+    groups.set(primaryRoom, list);
   }
-  return [...options.entries()]
-    .map(([code, label]) => ({ code, label }))
-    .sort((left, right) => left.label.localeCompare(right.label));
-});
-const filteredEnabledCategories = computed(() => {
-  return filterSemanticCategories(enabledCategories.value, {
-    keyword: categoryLookupKeyword.value,
-    roomTypeCode: roomLookup.value,
-    zoneTypeCode: zoneLookup.value,
-    selectedCode: form.value.semantic_category,
-  });
-});
-const selectedCategoryOutsideLookup = computed(() => {
-  const selected = form.value.semantic_category;
-  if (!selected) return false;
-  return !filterSemanticCategories(enabledCategories.value, {
-    keyword: categoryLookupKeyword.value,
-    roomTypeCode: roomLookup.value,
-    zoneTypeCode: zoneLookup.value,
-  }).some((item) => item.code === selected);
+  return [...groups.entries()].map(([label, items]) => ({ label, items }));
 });
 const categoryOptions = computed(() => {
   const options = new Map(
@@ -896,14 +870,7 @@ watch(pagedAssets, () => {
   resetPreview();
 });
 
-function viewAllCategories() {
-  categoryLookupKeyword.value = "";
-  roomLookup.value = "";
-  zoneLookup.value = "";
-}
-
 function openCreateDialog() {
-  viewAllCategories();
   createVisible.value = true;
 }
 
@@ -1046,19 +1013,33 @@ async function selectSourceFile(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0] || null;
   const sequence = ++sourceFileCheckSequence;
   sourceFile.value = file;
+  preflightPassedFile.value = null;
+  preflightFailed.value = false;
   formError.value = "";
   formNotice.value = "";
   if (!file) return;
+
+  // 名称为空时自动去掉模型扩展名回填，减少手工输入
+  if (!form.value.name.trim()) {
+    const inferred = file.name.replace(/\.(fbx|obj|zip)$/i, "").trim();
+    if (inferred) {
+      form.value.name = inferred;
+    }
+  }
 
   sourceFileChecking.value = true;
   try {
     const result = await preflightDesignAssetSourceFile(file);
     if (sequence !== sourceFileCheckSequence) return;
+    preflightPassedFile.value = file;
+    preflightFailed.value = false;
     if (result.ignoredArchiveMetadataCount > 0) {
       formNotice.value = `文件预检通过；已识别并会忽略 ${result.ignoredArchiveMetadataCount} 个 macOS 隐藏文件。`;
     }
   } catch (error) {
     if (sequence !== sourceFileCheckSequence) return;
+    preflightPassedFile.value = null;
+    preflightFailed.value = true;
     formError.value = getErrorMessage(error, "源模型文件预检失败，请重新选择文件");
   } finally {
     if (sequence === sourceFileCheckSequence) sourceFileChecking.value = false;
@@ -1072,23 +1053,18 @@ function resetCreateForm() {
     semantic_category: "",
     applicable_room_type_codes: [],
   };
+  createStyleTemplateIds.value = [];
   sourceFile.value = null;
+  if (sourceFileInput.value) {
+    sourceFileInput.value.value = "";
+  }
+  preflightPassedFile.value = null;
+  preflightFailed.value = false;
   sourceFileChecking.value = false;
   formError.value = "";
   formNotice.value = "";
   uploadStage.value = "";
-  viewAllCategories();
 }
-
-watch(roomLookup, (roomCode) => {
-  if (
-    zoneLookup.value
-    && !recommendedZoneOptions.value.some((item) => item.code === zoneLookup.value)
-  ) {
-    zoneLookup.value = "";
-  }
-  if (!roomCode) zoneLookup.value = "";
-});
 
 watch(
   () => form.value.semantic_category,
@@ -1208,12 +1184,16 @@ async function createAsset() {
   creating.value = true;
   let createdAsset: DesignAsset | null = null;
   try {
-    uploadStage.value = "检查文件";
-    const preflightResult = await preflightDesignAssetSourceFile(file);
-    if (!validateCreateForm()) return;
-    formNotice.value = preflightResult.ignoredArchiveMetadataCount > 0
-      ? `文件预检通过；已识别并会忽略 ${preflightResult.ignoredArchiveMetadataCount} 个 macOS 隐藏文件。`
-      : "";
+    if (preflightPassedFile.value !== file) {
+      uploadStage.value = "检查文件";
+      const preflightResult = await preflightDesignAssetSourceFile(file);
+      if (!validateCreateForm()) return;
+      preflightPassedFile.value = file;
+      preflightFailed.value = false;
+      formNotice.value = preflightResult.ignoredArchiveMetadataCount > 0
+        ? `文件预检通过；已识别并会忽略 ${preflightResult.ignoredArchiveMetadataCount} 个 macOS 隐藏文件。`
+        : "";
+    }
     uploadStage.value = "创建草稿";
     createdAsset = await createDesignAsset({
       name: form.value.name.trim(),
@@ -1236,29 +1216,36 @@ async function createAsset() {
     uploadStage.value = "上传源模型";
     await uploadDesignAssetSourceFile(intent, file);
     uploadStage.value = "校验并入库";
-    const completedAsset = await completeDesignAssetSourceUpload(
+    let completedAsset = await completeDesignAssetSourceUpload(
       createdAsset.id,
       createdAsset.version.id,
       intent.id,
     );
+    if (createStyleTemplateIds.value.length > 0) {
+      completedAsset = await updateDesignAsset(completedAsset.id, {
+        style_template_ids: [...createStyleTemplateIds.value],
+      });
+    }
     assets.value = [completedAsset, ...assets.value.filter((item) => item.id !== completedAsset.id)];
     currentPage.value = 1;
-    createVisible.value = false;
-    await router.push(`/admin/design-assets/${completedAsset.id}`);
+    if (stayAfterCreate.value) {
+      const uploadedName = completedAsset.name;
+      resetCreateForm();
+      formNotice.value = `「${uploadedName}」已上传并开始自动派生，可继续添加下一个。`;
+    } else {
+      createVisible.value = false;
+      await router.push(`/admin/design-assets/${completedAsset.id}`);
+    }
   } catch (error) {
     if (createdAsset) {
-      const sourceUploadReason = getErrorMessage(
-        error,
-        "源模型上传失败，请检查文件后重试",
-      ).slice(0, 500);
-      createVisible.value = false;
-      await router.push({
-        path: `/admin/design-assets/${createdAsset.id}`,
-        query: { sourceUpload: "failed", sourceUploadReason },
-      });
-    } else {
-      formError.value = getErrorMessage(error, "3D 家具创建失败");
+      // 上传或入库失败时自动清理空草稿，避免列表残留脏记录
+      try {
+        await deleteDesignAsset(createdAsset.id);
+      } catch {
+        // 清理失败不覆盖原始上传错误提示
+      }
     }
+    formError.value = getErrorMessage(error, "3D 家具创建失败，请检查文件后重试");
   } finally {
     creating.value = false;
     uploadStage.value = "";
@@ -1410,23 +1397,6 @@ onMounted(load);
   line-height: 1.5;
 }
 
-.category-lookup {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) 132px 132px auto;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.lookup-warning {
-  margin-bottom: 8px;
-  color: var(--color-warning);
-}
-
-.lookup-empty {
-  margin-bottom: 8px;
-}
-
 .derived-field-hint {
   margin: 0 0 var(--spacing-card);
   color: var(--color-text-secondary);
@@ -1434,14 +1404,22 @@ onMounted(load);
   line-height: 1.5;
 }
 
+.create-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.create-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .design-asset-create-dialog :deep(.el-dialog__body) {
   padding-top: 4px;
   padding-bottom: 8px;
-}
-
-@media (max-width: 720px) {
-  .category-lookup {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
 }
 </style>
