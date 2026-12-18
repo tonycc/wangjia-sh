@@ -70,14 +70,39 @@ onMounted(async () => {
   }
 });
 
+let errorSequence = 0;
+
 function handleLoad() {
+  errorSequence += 1;
   loaded.value = true;
   errorMessage.value = "";
 }
 
-function handleError() {
+async function handleError() {
   loaded.value = false;
-  errorMessage.value = "模型地址可能已过期，或当前浏览器不支持该 GLB。";
+  const seq = ++errorSequence;
+  const targetUrl = props.src;
+  errorMessage.value = "模型加载失败，正在诊断原因…";
+  if (!targetUrl || typeof fetch !== "function") {
+    errorMessage.value = "模型地址无效，请刷新预览链接。";
+    return;
+  }
+  try {
+    const res = await fetch(targetUrl, { method: "HEAD" });
+    if (seq !== errorSequence) return;
+    if (res.status === 403) {
+      errorMessage.value = "模型链接无访问权限或签名已过期 (403)，请刷新预览链接或检查存储桶权限。";
+    } else if (res.status === 404) {
+      errorMessage.value = "模型文件不存在 (404)，请重新派生或重新上传源模型。";
+    } else if (!res.ok) {
+      errorMessage.value = `模型下载失败 (HTTP ${res.status})，请刷新预览链接后重试。`;
+    } else {
+      errorMessage.value = "模型文件已下载，但 GLB 解析失败或当前浏览器不支持 WebGL。";
+    }
+  } catch {
+    if (seq !== errorSequence) return;
+    errorMessage.value = "无法连接到模型地址（可能是网络异常或跨域 CORS 限制），请检查存储服务配置。";
+  }
 }
 </script>
 

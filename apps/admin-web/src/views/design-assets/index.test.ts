@@ -1,4 +1,4 @@
-import ElementPlus, { ElButton, ElDialog, ElPopover, ElSelect } from "element-plus";
+import ElementPlus, { ElButton, ElPopover, ElSelect } from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -334,59 +334,92 @@ describe("DesignAssetList", () => {
     expect(routerPush).toHaveBeenCalledWith("/admin/design-assets/asset-1");
   });
 
-  it.each([false, true])("A24 查找路径不改变创建请求：使用筛选=%s", async (lookup) => {
+  it("自动从文件名回填名称，支持创建时绑定风格并勾选继续添加留在弹窗", async () => {
+    clientMocks.listStyleTemplateOptions.mockResolvedValueOnce([
+      { id: "style-modern", code: "modern", name: "现代简约" },
+    ]);
+    clientMocks.updateDesignAsset.mockResolvedValueOnce({
+      id: "asset-1",
+      code: "DA-CHAIR01",
+      name: "北欧餐椅",
+      semantic_category: "chair",
+      applicable_room_type_codes: ["dining"],
+      style_template_ids: ["style-modern"],
+      status: "draft",
+      derivation_status: "queued",
+      version: { id: "version-1" },
+    });
     const wrapper = mountPage();
     await flushPromises();
-    await wrapper.get('input[placeholder="请输入资产名称"]').setValue("休闲椅");
     const select = wrapper.findAllComponents(ElSelect)
       .find((s) => s.attributes("data-field") === "semantic-category")!;
     select.vm.$emit("update:modelValue", "chair");
+    const styleSelect = wrapper.findAllComponents(ElSelect)
+      .find((s) => s.attributes("data-field") === "create-style-templates");
+    styleSelect?.vm.$emit("update:modelValue", ["style-modern"]);
+
+    // 名称留空时，选择文件自动回填去扩展名后的名称
     const source = wrapper.get('input[type="file"]');
-    Object.defineProperty(source.element, "files", { value: [new File([
-      "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
-    ], "chair.obj", { type: "model/obj" })] });
+    Object.defineProperty(source.element, "files", {
+      value: [new File(["v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"], "北欧餐椅.obj", { type: "model/obj" })],
+      configurable: true,
+    });
     await source.trigger("change");
     await flushPromises();
-    if (lookup) {
-      await wrapper.get('input[placeholder="搜索名称、编码或别名"]').setValue("无匹配类别");
-      expect(wrapper.text()).toContain("仍保留选择");
-      expect(select.props("modelValue")).toBe("chair");
-      expect(wrapper.text()).toContain("chair.obj");
-    }
-    await vi.waitFor(() => expect(wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")).toBeDefined());
+    expect((wrapper.get('input[placeholder="请输入资产名称"]').element as HTMLInputElement).value).toBe("北欧餐椅");
+
+    // 勾选「上传后继续添加」
+    const stayCheckbox = wrapper.get('[data-field="stay-after-create"] input[type="checkbox"]');
+    await stayCheckbox.setValue(true);
+
+    await vi.waitFor(() =>
+      expect(wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")).toBeDefined(),
+    );
     await wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")!.trigger("click");
     await flushPromises();
-    await vi.waitFor(() => expect(clientMocks.createDesignAsset).toHaveBeenCalledWith({
-      name: "休闲椅",
+    await vi.waitFor(() => expect(clientMocks.updateDesignAsset).toHaveBeenCalledTimes(1));
+
+    expect(clientMocks.createDesignAsset).toHaveBeenCalledWith({
+      name: "北欧餐椅",
       semantic_category: "chair",
       applicable_room_type_codes: ["dining"],
-    }));
-    await flushPromises();
+    });
+    expect(clientMocks.updateDesignAsset).toHaveBeenCalledWith("asset-1", {
+      style_template_ids: ["style-modern"],
+    });
+    // 留在当前页继续添加，不跳转详情页
+    expect(routerPush).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("可继续添加下一个");
     wrapper.unmount();
   });
 
-  it("A23 查看全部保留选择和名称，关闭后重新打开清除查找状态", async () => {
+  it("源模型直传失败时自动清理空草稿并停留在弹窗报错", async () => {
+    clientMocks.uploadDesignAssetSourceFile.mockRejectedValueOnce(new Error("网络中断"));
     const wrapper = mountPage();
     await flushPromises();
-    await wrapper.get('input[placeholder="请输入资产名称"]').setValue("保留名称");
     const select = wrapper.findAllComponents(ElSelect)
       .find((s) => s.attributes("data-field") === "semantic-category")!;
     select.vm.$emit("update:modelValue", "chair");
-    const search = wrapper.get('input[placeholder="搜索名称、编码或别名"]');
-    await search.setValue("不存在");
-    expect(wrapper.text()).toContain("仍保留选择");
-    await wrapper.findAll("button").find((b) => b.text().trim() === "查看全部")!.trigger("click");
-    expect((search.element as HTMLInputElement).value).toBe("");
-    expect(select.props("modelValue")).toBe("chair");
-    expect((wrapper.get('input[placeholder="请输入资产名称"]').element as HTMLInputElement).value).toBe("保留名称");
-    await search.setValue("再次查找");
-    wrapper.findAllComponents(ElDialog)
-      .find((dialog) => dialog.attributes("class")?.includes("design-asset-create-dialog"))
-      ?.vm.$emit("closed");
+
+    const source = wrapper.get('input[type="file"]');
+    Object.defineProperty(source.element, "files", {
+      value: [new File(["v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"], "chair.obj", { type: "model/obj" })],
+      configurable: true,
+    });
+    await source.trigger("change");
     await flushPromises();
-    await wrapper.get(".create-button").trigger("click");
-    expect((search.element as HTMLInputElement).value).toBe("");
-    expect(select.props("modelValue")).toBe("");
+
+    await vi.waitFor(() =>
+      expect(wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")).toBeDefined(),
+    );
+    await wrapper.findAll("button").find((b) => b.text().trim() === "创建并上传")!.trigger("click");
+    await flushPromises();
+    await vi.waitFor(() => expect(clientMocks.deleteDesignAsset).toHaveBeenCalledWith("asset-1"));
+
+    expect(clientMocks.createDesignAsset).toHaveBeenCalledTimes(1);
+    expect(clientMocks.deleteDesignAsset).toHaveBeenCalledWith("asset-1");
+    expect(routerPush).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("网络中断");
     wrapper.unmount();
   });
 

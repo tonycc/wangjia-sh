@@ -495,3 +495,27 @@ def test_render_pipeline_stores_real_renderer_bytes_to_s3(
     assert {asset.image_url for asset in assets} == {
         f"s3://ai-interior-test/{call['Key']}" for call in scene_put_calls
     }
+
+
+def test_design_model_storage_presigns_local_private_bucket_urls() -> None:
+    from types import SimpleNamespace
+
+    from app.core.storage import build_design_model_storage
+
+    client = FakeS3Client()
+    settings = SimpleNamespace(
+        environment="local",
+        design_model_storage_bucket="wangjia-design-models",
+        design_model_storage_endpoint_url="http://127.0.0.1:9000",
+        design_model_storage_region="us-east-1",
+        design_model_storage_access_key_id="minioadmin",
+        design_model_storage_secret_access_key="minioadmin",
+        design_model_storage_addressing_style="path",
+        jwt_secret_key="secret",
+        storage_url_expire_seconds=600,
+    )
+    storage = build_design_model_storage(settings, s3_client=client)
+    url = storage.signed_url("design-assets/t/a/v/preview_lod1.glb", expires_seconds=600)
+    assert url.endswith("?expires=600")
+    assert client.presign_calls[-1]["ClientMethod"] == "get_object"
+    assert client.presign_calls[-1]["Params"]["Bucket"] == "wangjia-design-models"

@@ -151,4 +151,5 @@ def build_design_model_storage(settings: Any, s3_client: Any | None = None) -> S
         signing_secret=getattr(settings, "jwt_secret_key", None),
         url_expire_seconds=getattr(settings, "storage_url_expire_seconds", 86400),
         addressing_style=getattr(settings, "design_model_storage_addressing_style", None),
+        require_presigned_urls=True,
     )
