@@ -223,44 +223,26 @@ function createSwingDoorAssembly(op: OpeningVisual3D): THREE.Group {
   headJamb.position.y = op.height / 2 - jambW / 2;
   group.add(leftJamb, rightJamb, headJamb);
 
-  // 开启约 72° 的浅原木色门扇 + 地面 1/4 弧线轨迹
+  // 关闭状态的浅原木色实心门扇（平整闭合在门洞内）
   const leafWidth = Math.max(0.4, op.width - jambW * 2);
   const leafHeight = Math.max(1.2, op.height - jambW);
-  const hingeAtEnd = op.hinge === "end";
-  const hingeX = hingeAtEnd ? leafWidth / 2 : -leafWidth / 2;
-  const swingDir = op.swingSide === "right" ? 1 : -1;
-  const openAngle = (72 * Math.PI) / 180;
-
-  const leafPivot = new THREE.Group();
-  leafPivot.position.set(hingeX, -jambW / 2, 0);
-  leafPivot.rotation.y = hingeAtEnd ? swingDir * openAngle : -swingDir * openAngle;
-
   const leafMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(leafWidth, leafHeight, 0.036),
-    new THREE.MeshStandardMaterial({ color: 0xd8c3a8, roughness: 0.68, metalness: 0.02 }),
+    new THREE.BoxGeometry(leafWidth, leafHeight, 0.042),
+    new THREE.MeshStandardMaterial({ color: 0xdcc7ab, roughness: 0.66, metalness: 0.02 }),
   );
-  leafMesh.position.x = hingeAtEnd ? -leafWidth / 2 : leafWidth / 2;
-  leafMesh.castShadow = true;
-  leafMesh.receiveShadow = true;
-  leafPivot.add(leafMesh);
-  group.add(leafPivot);
+  leafMesh.position.set(0, -jambW / 2, 0);
+  group.add(leafMesh);
 
-  // 地面柔和开门弧线
-  const arcPoints: THREE.Vector3[] = [];
-  const floorY = -op.height / 2 + 0.012;
-  const segments = 20;
-  for (let i = 0; i <= segments; i += 1) {
-    const t = (i / segments) * openAngle;
-    const dx = hingeAtEnd ? -Math.cos(t) * leafWidth : Math.cos(t) * leafWidth;
-    const dz = swingDir * Math.sin(t) * leafWidth;
-    arcPoints.push(new THREE.Vector3(hingeX + dx, floorY, dz));
-  }
-  const arcGeom = new THREE.BufferGeometry().setFromPoints(arcPoints);
-  const arcLine = new THREE.Line(
-    arcGeom,
-    new THREE.LineBasicMaterial({ color: 0x999287, transparent: true, opacity: 0.52 }),
-  );
-  group.add(arcLine);
+  // 简约金属门把手（双面）
+  const handleSide = op.hinge === "end" ? -1 : 1;
+  const handleX = handleSide * (leafWidth / 2 - 0.09);
+  const handleY = -op.height / 2 + 1.0;
+  const handleMat = new THREE.MeshStandardMaterial({ color: 0x6f7378, roughness: 0.35, metalness: 0.55 });
+  const handleFront = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.024), handleMat);
+  handleFront.position.set(handleX, handleY, 0.032);
+  const handleBack = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.024), handleMat.clone());
+  handleBack.position.set(handleX, handleY, -0.032);
+  group.add(handleFront, handleBack);
 
   return group;
 }
@@ -398,21 +380,21 @@ function buildStructure() {
     }
   }
 
-  // 整栋户型底部柔和外投影（对标参考图纯白画纸上的建筑模型悬浮影）
+  // 整栋户型底部柔和外投影（在纯白画布上呈现淡雅悬浮建筑影）
   if (floorTextures?.contactGlow) {
-    const spanX = Math.max(4, data.bounds.maxX - data.bounds.minX) * 1.22;
-    const spanZ = Math.max(4, data.bounds.maxZ - data.bounds.minZ) * 1.22;
+    const spanX = Math.max(4, data.bounds.maxX - data.bounds.minX) * 1.18;
+    const spanZ = Math.max(4, data.bounds.maxZ - data.bounds.minZ) * 1.18;
     const houseGlow = new THREE.Mesh(
       new THREE.PlaneGeometry(spanX, spanZ),
       new THREE.MeshBasicMaterial({
         map: floorTextures.contactGlow,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.24,
         depthWrite: false,
       }),
     );
     houseGlow.rotation.x = -Math.PI / 2;
-    houseGlow.position.set(data.bounds.center.x + 0.35, -0.001, data.bounds.center.z + 0.45);
+    houseGlow.position.set(data.bounds.center.x + 0.25, -0.002, data.bounds.center.z + 0.3);
     structureGroup.add(houseGlow);
   }
 
@@ -509,16 +491,16 @@ function buildFurniture() {
     // 家具底部柔和贴地接触投影（消除悬浮感，增强体积立体感）
     if (floorTextures?.contactGlow && item.categoryId !== "rug") {
       const contactPlane = new THREE.Mesh(
-        new THREE.PlaneGeometry(item.width * 1.18, item.depth * 1.18),
+        new THREE.PlaneGeometry(item.width * 1.16, item.depth * 1.16),
         new THREE.MeshBasicMaterial({
           map: floorTextures.contactGlow,
           transparent: true,
-          opacity: 0.65,
+          opacity: 0.48,
           depthWrite: false,
         }),
       );
       contactPlane.rotation.x = -Math.PI / 2;
-      contactPlane.position.set(0.04, 0.004, 0.05);
+      contactPlane.position.set(0.03, 0.004, 0.04);
       node.add(contactPlane);
     }
 
@@ -625,11 +607,11 @@ function initRenderer() {
   }
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // 关闭默认 512px/[-5,5]m 截断硬边斜影，采用柔和贴地 AO 投影与三点柔光呈现建筑渲染质感
+  renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.88;
+  renderer.toneMappingExposure = 1.0;
 
   const width = Math.max(1, el.clientWidth);
   const height = Math.max(1, el.clientHeight);
@@ -640,13 +622,13 @@ function initRenderer() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xffffff);
 
-  // 低强度工作室环境反射，保留金属/布艺质感但不洗白墙面明暗对比
+  // 柔和工作室环境反射，提升 GLB 家具木纹/布艺/金属质感同时不洗白墙面明暗
   try {
     pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRenderTarget.texture;
-    (scene as unknown as { environmentIntensity?: number }).environmentIntensity = 0.28;
+    (scene as unknown as { environmentIntensity?: number }).environmentIntensity = 0.32;
     roomEnv.dispose();
   } catch {
     // 环境贴图初始化失败时优雅回退到基础灯光
@@ -663,28 +645,17 @@ function initRenderer() {
   controls.minDistance = 2.0;
   controls.maxDistance = 60;
 
-  // 强方向对比建筑主光 + 低漫射环境光（避免过曝，拉出墙体转角立体明暗）
-  const hemiLight = new THREE.HemisphereLight(0xfcfbf7, 0xb8b0a3, 0.42);
+  // 明亮通透的建筑三点柔光：保持纯白画布，同时让垂直相邻墙面呈现自然明暗对比
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8d0c4, 0.72);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.35);
-  keyLight.position.set(11, 19, 12);
-  keyLight.castShadow = true;
+  const keyLight = new THREE.DirectionalLight(0xfff9ef, 0.92);
+  keyLight.position.set(12, 20, 14);
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xdce6f5, 0.2);
-  fillLight.position.set(-12, 9, -10);
+  const fillLight = new THREE.DirectionalLight(0xedf3fb, 0.34);
+  fillLight.position.set(-12, 11, -10);
   scene.add(fillLight);
-
-  // 纯白接影画布底板（替代杂乱网格线）
-  const backdropPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(80, 80),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }),
-  );
-  backdropPlane.rotation.x = -Math.PI / 2;
-  backdropPlane.position.y = -0.004;
-  backdropPlane.receiveShadow = true;
-  scene.add(backdropPlane);
 
   structureGroup = new THREE.Group();
   furnitureGroup = new THREE.Group();
