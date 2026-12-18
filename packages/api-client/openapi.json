@@ -24301,6 +24301,17 @@
             ],
             "title": "Linked Asset Name"
           },
+          "model_glb_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Glb Url"
+          },
           "image_url": {
             "anyOf": [
               {

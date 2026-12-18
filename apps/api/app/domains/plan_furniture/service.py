@@ -12,6 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.core.storage import Storage, StorageBackendError
 from app.domains.design_assets import constants as DA
+from app.domains.design_assets.active_artifacts import (
+    PURPOSE_CANONICAL,
+    PURPOSE_PREVIEW_LOD1,
+    PURPOSE_PREVIEW_LOD2,
+    resolve_active_artifacts,
+)
 from app.domains.design_assets.models import DesignAsset
 from app.domains.plan_furniture import constants as C
 from app.domains.plan_furniture.image_processor import (
@@ -230,6 +236,7 @@ class PlanFurnitureService:
             ).all()
         )
         assets_by_id = self._load_linked_assets(tenant_id, rows)
+        model_glb_urls = self._resolve_model_glb_urls(assets_by_id)
         items: list[PlanFurnitureCatalogItem] = []
         for row in rows:
             linked = assets_by_id.get(row.design_asset_id or "")
@@ -249,6 +256,7 @@ class PlanFurnitureService:
                     design_asset_id=row.design_asset_id,
                     linked_asset_code=linked.code if linked else None,
                     linked_asset_name=linked.name if linked else None,
+                    model_glb_url=model_glb_urls.get(linked.id) if linked else None,
                     image_url=self._sign_url(row.image_object_path)
                     if row.image_object_path
                     else None,
@@ -509,6 +517,25 @@ class PlanFurnitureService:
             )
         ).all()
         return {asset.id: asset for asset in assets}
+
+    def _resolve_model_glb_urls(
+        self, assets_by_id: dict[str, DesignAsset]
+    ) -> dict[str, str]:
+        urls: dict[str, str] = {}
+        priority = (PURPOSE_PREVIEW_LOD2, PURPOSE_PREVIEW_LOD1, PURPOSE_CANONICAL)
+        for asset_id, asset in assets_by_id.items():
+            artifacts = resolve_active_artifacts(self.db, asset)
+            for purpose in priority:
+                artifact = artifacts.get(purpose)
+                if artifact is None or artifact.format != DA.LOD_FORMAT_GLB:
+                    continue
+                if not artifact.object_path:
+                    continue
+                signed = self._sign_url(artifact.object_path)
+                if signed:
+                    urls[asset_id] = signed
+                    break
+        return urls
 
     def _sign_url(self, object_path: str) -> str:
         try:

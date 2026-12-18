@@ -74,6 +74,17 @@ export interface LayoutDraft {
   ): string | null;
   /** 复制一件已有家具到同房间（或有效房间）内安全偏移处，返回新建家具 ID。 */
   duplicate(id: string): string | null;
+  /** 原地更换家具款式/品类与尺寸，保留位置 (x, y) 与朝向 rotation，支持撤销。 */
+  replace(
+    id: string,
+    target: {
+      categoryId: string;
+      presetId?: string;
+      width?: number;
+      depth?: number;
+      height?: number;
+    },
+  ): boolean;
   move(id: string, x: number, y: number): void;
   rotate(id: string, degrees: number): void;
   remove(id: string): void;
@@ -366,6 +377,55 @@ class Draft implements LayoutDraft {
       rotation: item.rotation,
       presetId: item.presetId,
     });
+  }
+
+  replace(
+    id: string,
+    target: {
+      categoryId: string;
+      presetId?: string;
+      width?: number;
+      depth?: number;
+      height?: number;
+    },
+  ): boolean {
+    const item = this.preview.furniture[id];
+    if (!item) return false;
+    const categoryId = target.categoryId.trim();
+    if (!categoryId) return false;
+    const fallbackPreset = presets(categoryId)[0];
+    const fallbackSize = catalog.categories[categoryId]?.sizes[0];
+    const width =
+      target.width !== undefined && Number.isFinite(target.width) && target.width > 0
+        ? Math.round(target.width)
+        : (fallbackSize?.[0] ?? item.width);
+    const depth =
+      target.depth !== undefined && Number.isFinite(target.depth) && target.depth > 0
+        ? Math.round(target.depth)
+        : (fallbackSize?.[1] ?? item.depth);
+    const height =
+      target.height !== undefined && Number.isFinite(target.height) && target.height > 0
+        ? Math.round(target.height)
+        : (fallbackSize?.[2] ?? item.height);
+    const presetId = target.presetId?.trim() || fallbackPreset?.id || item.presetId;
+    if (
+      item.categoryId === categoryId &&
+      item.presetId === presetId &&
+      item.width === width &&
+      item.depth === depth &&
+      item.height === height
+    ) {
+      return false;
+    }
+    this.pushHistory();
+    this.edit(id, (furniture) => {
+      furniture.categoryId = categoryId;
+      furniture.presetId = presetId;
+      furniture.width = width;
+      furniture.depth = depth;
+      furniture.height = height;
+    });
+    return true;
   }
 
   move(id: string, x: number, y: number): void {

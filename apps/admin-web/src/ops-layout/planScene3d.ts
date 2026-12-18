@@ -1,0 +1,422 @@
+import { WET_ROOM_TYPES, regions, type Document } from "@tonycc/plan-editor";
+import type { PlanFurnitureCatalogItem } from "../api/planFurniture";
+
+export const MM_TO_M = 0.001;
+const DEFAULT_WALL_HEIGHT_MM = 2800;
+const MIN_WALL_SEGMENT_MM = 1;
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface RoomFloor3D {
+  id: string;
+  name: string;
+  material: "wood" | "tile" | "default";
+  color: number;
+  /** 外环及孔洞点集（单位 m，采用 (x, y) 平面坐标，渲染时 rotateX(-PI/2) 映射到 (x, 0, -y)）。 */
+  polygons: { outer: [number, number][]; holes: [number, number][][] }[];
+}
+
+export interface WallBox3D {
+  id: string;
+  wallId: string;
+  structure: "load_bearing" | "partition" | "unknown";
+  center: Vec3;
+  rotationY: number;
+  /** 沿墙长度 (m) */
+  length: number;
+  /** 高度 (m) */
+  height: number;
+  /** 厚度 (m) */
+  thickness: number;
+}
+
+export interface OpeningVisual3D {
+  id: string;
+  wallId: string;
+  kind: "window" | "swing_door" | "sliding_door" | "opening";
+  center: Vec3;
+  rotationY: number;
+  width: number;
+  height: number;
+  thickness: number;
+}
+
+export interface FurnitureNode3D {
+  id: string;
+  categoryId: string;
+  presetId: string;
+  label: string;
+  position: Vec3;
+  rotationY: number;
+  width: number;
+  depth: number;
+  height: number;
+  color: number;
+  modelGlbUrl?: string;
+  isOutside: boolean;
+}
+
+export interface Scene3DBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  maxY: number;
+  center: Vec3;
+  radius: number;
+}
+
+export interface PlanScene3DData {
+  rooms: RoomFloor3D[];
+  wallBoxes: WallBox3D[];
+  openings: OpeningVisual3D[];
+  furniture: FurnitureNode3D[];
+  bounds: Scene3DBounds;
+}
+
+export interface BuildPlanScene3DOptions {
+  customByPresetId?: ReadonlyMap<string, PlanFurnitureCatalogItem>;
+  builtinByCategory?: ReadonlyMap<string, PlanFurnitureCatalogItem>;
+  outsideFurnitureIds?: ReadonlySet<string>;
+}
+
+const CATEGORY_COLORS: Record<string, number> = {
+  sofa: 0x8ea39b,
+  "coffee-table": 0xc8a984,
+  "tv-cabinet": 0x9b7e63,
+  "lounge-chair": 0xa5b4a7,
+  "side-table": 0xc9b08f,
+  rug: 0xd9cfc0,
+  "soft-decor": 0x9cb39e,
+  bed: 0xb9c5d3,
+  wardrobe: 0xd5cbbd,
+  nightstand: 0xb89c7c,
+  dresser: 0xc8b299,
+  "kids-bed": 0xc5d3c6,
+  "dining-set": 0xb8946e,
+  "dining-table": 0xb8946e,
+  chair: 0xa6896b,
+  sideboard: 0xb79b7e,
+  desk: 0xa78d70,
+  bookshelf: 0x9f8367,
+  sink: 0xd8dfe3,
+  stove: 0x72787d,
+  "kitchen-cabinet": 0xd8d3cb,
+  refrigerator: 0xc9d2d8,
+  toilet: 0xebeef0,
+  washbasin: 0xe3e8eb,
+  shower: 0xcbe0eb,
+  vanity: 0xd7dce0,
+  "washing-machine": 0xdbe0e4,
+  "shoe-cabinet": 0xc4ab8d,
+  "storage-cabinet": 0xc9b79f,
+  "coat-rack": 0x9a8c7b,
+};
+
+/**
+ * 将 2D 户型世界坐标（单位 mm，Y 轴向上）映射到 Three.js 右手坐标系（单位 m，Y 轴向上，-Z 对应 2D +Y）。
+ */
+export function planPointTo3D(xMm: number, yMm: number, elevMm = 0): Vec3 {
+  return {
+    x: xMm * MM_TO_M,
+    y: elevMm * MM_TO_M,
+    z: -yMm * MM_TO_M,
+  };
+}
+
+/**
+ * 将 2D 逆时针角度（度，Y 轴向上）映射到 Three.js 绕 Y 轴旋转弧度。
+ */
+export function planRotationTo3D(rotationDeg: number): number {
+  return (rotationDeg * Math.PI) / 180;
+}
+
+function resolveRoomMaterial(
+  roomType: string,
+  floorMaterialId: string,
+): { material: RoomFloor3D["material"]; color: number } {
+  if (WET_ROOM_TYPES.has(roomType) || floorMaterialId.includes("tile")) {
+    return { material: "tile", color: 0xeaeceb };
+  }
+  if (floorMaterialId.includes("wood") || ["bedroom", "study"].includes(roomType)) {
+    return { material: "wood", color: 0xdec8a8 };
+  }
+  if (["living", "living_dining", "dining", "hallway"].includes(roomType)) {
+    return { material: "default", color: 0xeee6d8 };
+  }
+  return { material: "default", color: 0xf1ede5 };
+}
+
+interface WallOpeningSlice {
+  id: string;
+  kind: OpeningVisual3D["kind"];
+  startMm: number;
+  endMm: number;
+  sillMm: number;
+  headMm: number;
+}
+
+/**
+ * 将单面墙按附着门窗洞口切分为多个无重叠实墙块（左右实墙、窗台下墙、过梁上墙）及门窗视觉项。
+ */
+export function sliceWallWithOpenings(params: {
+  wallId: string;
+  structure: WallBox3D["structure"];
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  thicknessMm: number;
+  bottomMm: number;
+  topMm: number;
+  openings: WallOpeningSlice[];
+}): { boxes: WallBox3D[]; openings: OpeningVisual3D[] } {
+  const dx = params.bx - params.ax;
+  const dy = params.by - params.ay;
+  const lengthMm = Math.hypot(dx, dy);
+  if (lengthMm < MIN_WALL_SEGMENT_MM) {
+    return { boxes: [], openings: [] };
+  }
+
+  const bottomMm = Number.isFinite(params.bottomMm) ? params.bottomMm : 0;
+  const topMm =
+    Number.isFinite(params.topMm) && params.topMm > bottomMm
+      ? params.topMm
+      : bottomMm + DEFAULT_WALL_HEIGHT_MM;
+  const thicknessM = Math.max(40, params.thicknessMm || 120) * MM_TO_M;
+  const ux = dx / lengthMm;
+  const uy = dy / lengthMm;
+  const rotationY = Math.atan2(dy, dx);
+
+  const normalizedOpenings = params.openings
+    .map((op) => {
+      const startMm = Math.max(0, Math.min(lengthMm, op.startMm));
+      const endMm = Math.max(0, Math.min(lengthMm, op.endMm));
+      const sillMm = Math.max(bottomMm, Math.min(topMm, op.sillMm));
+      const headMm = Math.max(sillMm, Math.min(topMm, op.headMm));
+      return { ...op, startMm, endMm, sillMm, headMm };
+    })
+    .filter((op) => op.endMm - op.startMm >= MIN_WALL_SEGMENT_MM && op.headMm - op.sillMm >= MIN_WALL_SEGMENT_MM)
+    .sort((a, b) => a.startMm - b.startMm || a.endMm - b.endMm);
+
+  const boxes: WallBox3D[] = [];
+  const visuals: OpeningVisual3D[] = [];
+
+  const pushBox = (suffix: string, segStartMm: number, segEndMm: number, y0Mm: number, y1Mm: number) => {
+    const segLenMm = segEndMm - segStartMm;
+    const segHeightMm = y1Mm - y0Mm;
+    if (segLenMm < MIN_WALL_SEGMENT_MM || segHeightMm < MIN_WALL_SEGMENT_MM) return;
+    const midDist = (segStartMm + segEndMm) / 2;
+    const mx = params.ax + ux * midDist;
+    const my = params.ay + uy * midDist;
+    const myElev = (y0Mm + y1Mm) / 2;
+    boxes.push({
+      id: `${params.wallId}:${suffix}`,
+      wallId: params.wallId,
+      structure: params.structure,
+      center: planPointTo3D(mx, my, myElev),
+      rotationY,
+      length: segLenMm * MM_TO_M,
+      height: segHeightMm * MM_TO_M,
+      thickness: thicknessM,
+    });
+  };
+
+  let cursorMm = 0;
+  normalizedOpenings.forEach((op, idx) => {
+    const startMm = Math.max(cursorMm, op.startMm);
+    if (startMm > cursorMm + MIN_WALL_SEGMENT_MM) {
+      pushBox(`solid-${idx}`, cursorMm, startMm, bottomMm, topMm);
+    }
+    const endMm = Math.max(startMm, op.endMm);
+    if (endMm > startMm + MIN_WALL_SEGMENT_MM) {
+      // 窗台下实墙
+      if (op.sillMm > bottomMm + MIN_WALL_SEGMENT_MM) {
+        pushBox(`sill-${idx}`, startMm, endMm, bottomMm, op.sillMm);
+      }
+      // 洞口上方过梁墙
+      if (topMm > op.headMm + MIN_WALL_SEGMENT_MM) {
+        pushBox(`head-${idx}`, startMm, endMm, op.headMm, topMm);
+      }
+      const midDist = (startMm + endMm) / 2;
+      const mx = params.ax + ux * midDist;
+      const my = params.ay + uy * midDist;
+      const myElev = (op.sillMm + op.headMm) / 2;
+      visuals.push({
+        id: op.id,
+        wallId: params.wallId,
+        kind: op.kind,
+        center: planPointTo3D(mx, my, myElev),
+        rotationY,
+        width: (endMm - startMm) * MM_TO_M,
+        height: (op.headMm - op.sillMm) * MM_TO_M,
+        thickness: thicknessM,
+      });
+      cursorMm = endMm;
+    }
+  });
+
+  if (lengthMm > cursorMm + MIN_WALL_SEGMENT_MM) {
+    pushBox("solid-tail", cursorMm, lengthMm, bottomMm, topMm);
+  }
+
+  return { boxes, openings: visuals };
+}
+
+export function buildPlanScene3DData(
+  document: Document,
+  options?: BuildPlanScene3DOptions,
+): PlanScene3DData {
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minZ = Number.POSITIVE_INFINITY;
+  let maxZ = Number.NEGATIVE_INFINITY;
+  let maxY = 2.8;
+
+  const includePoint = (x: number, z: number, y = 0) => {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+    if (Number.isFinite(y)) {
+      maxY = Math.max(maxY, y);
+    }
+  };
+
+  // 1. 房间地面
+  const rooms: RoomFloor3D[] = regions(document).map((region) => {
+    const { material, color } = resolveRoomMaterial(
+      region.room.type,
+      region.room.floorMaterialId,
+    );
+    const polygons = region.polygon
+      .filter((rings) => rings.length > 0 && rings[0].length >= 3)
+      .map((rings) => {
+        const outer: [number, number][] = rings[0].map(([x, y]) => {
+          const mx = x * MM_TO_M;
+          const my = y * MM_TO_M;
+          includePoint(mx, -my, 0);
+          return [mx, my];
+        });
+        const holes: [number, number][][] = rings.slice(1).map((ring) =>
+          ring.map(([x, y]) => [x * MM_TO_M, y * MM_TO_M] as [number, number]),
+        );
+        return { outer, holes };
+      });
+    return {
+      id: region.id,
+      name: region.room.name,
+      material,
+      color,
+      polygons,
+    };
+  });
+
+  // 2. 按墙体归类门窗洞口
+  const openingsByWall = new Map<string, WallOpeningSlice[]>();
+  for (const [id, opening] of Object.entries(document.openings)) {
+    const list = openingsByWall.get(opening.wallId) ?? [];
+    list.push({
+      id,
+      kind: opening.kind,
+      startMm: opening.offset,
+      endMm: opening.offset + opening.width,
+      sillMm: opening.sill,
+      headMm: opening.head,
+    });
+    openingsByWall.set(opening.wallId, list);
+  }
+
+  // 3. 实体墙体（过滤虚墙）
+  const wallBoxes: WallBox3D[] = [];
+  const openings: OpeningVisual3D[] = [];
+  for (const [wallId, wall] of Object.entries(document.walls)) {
+    if (wall.structure === "virtual") continue;
+    const nodeA = document.nodes[wall.a];
+    const nodeB = document.nodes[wall.b];
+    if (!nodeA || !nodeB) continue;
+
+    const pA = planPointTo3D(nodeA.x, nodeA.y, wall.top || DEFAULT_WALL_HEIGHT_MM);
+    const pB = planPointTo3D(nodeB.x, nodeB.y, wall.top || DEFAULT_WALL_HEIGHT_MM);
+    includePoint(pA.x, pA.z, pA.y);
+    includePoint(pB.x, pB.z, pB.y);
+
+    const sliced = sliceWallWithOpenings({
+      wallId,
+      structure: wall.structure,
+      ax: nodeA.x,
+      ay: nodeA.y,
+      bx: nodeB.x,
+      by: nodeB.y,
+      thicknessMm: wall.thickness,
+      bottomMm: wall.bottom,
+      topMm: wall.top,
+      openings: openingsByWall.get(wallId) ?? [],
+    });
+    wallBoxes.push(...sliced.boxes);
+    openings.push(...sliced.openings);
+  }
+
+  // 4. 家具实体（与 2D 坐标、旋转、尺寸严格一一对应）
+  const furniture: FurnitureNode3D[] = Object.entries(document.furniture).map(([id, item]) => {
+    const matched =
+      options?.customByPresetId?.get(item.presetId) ??
+      (!item.presetId.startsWith("custom:")
+        ? options?.builtinByCategory?.get(item.categoryId)
+        : undefined);
+    const pos = planPointTo3D(item.x, item.y, 0);
+    const width = Math.max(50, item.width) * MM_TO_M;
+    const depth = Math.max(50, item.depth) * MM_TO_M;
+    const height = Math.max(20, item.height || 750) * MM_TO_M;
+    includePoint(pos.x, pos.z, height);
+
+    return {
+      id,
+      categoryId: item.categoryId,
+      presetId: item.presetId,
+      label: matched?.name || item.categoryId,
+      position: pos,
+      rotationY: planRotationTo3D(item.rotation),
+      width,
+      depth,
+      height,
+      color: CATEGORY_COLORS[item.categoryId] ?? 0xb8b1a6,
+      modelGlbUrl: matched?.model_glb_url || undefined,
+      isOutside: Boolean(options?.outsideFurnitureIds?.has(id)),
+    };
+  });
+
+  if (!Number.isFinite(minX)) {
+    minX = -4;
+    maxX = 4;
+    minZ = -4;
+    maxZ = 4;
+  }
+
+  const centerX = (minX + maxX) / 2;
+  const centerZ = (minZ + maxZ) / 2;
+  const spanX = Math.max(2, maxX - minX);
+  const spanZ = Math.max(2, maxZ - minZ);
+  const radius = Math.hypot(spanX, spanZ) / 2;
+
+  return {
+    rooms,
+    wallBoxes,
+    openings,
+    furniture,
+    bounds: {
+      minX,
+      maxX,
+      minZ,
+      maxZ,
+      maxY,
+      center: { x: centerX, y: 0, z: centerZ },
+      radius,
+    },
+  };
+}

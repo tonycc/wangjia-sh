@@ -297,4 +297,55 @@ describe("LayoutDraft", () => {
     );
     expect(refilledCategories).toContain("desk");
   });
+
+  it("replaces furniture in place preserving position and rotation and supports undo", () => {
+    const draft = open();
+    const addedId = draft.add("sofa", { x: 3000, y: 3000 }, {
+      width: 2200,
+      depth: 950,
+      height: 800,
+      rotation: 90,
+      presetId: "sofa-1",
+    });
+    expect(addedId).toBeTruthy();
+
+    const changed = draft.replace(addedId!, {
+      categoryId: "sofa",
+      presetId: "custom:PF-SOFA-L",
+      width: 2800,
+      depth: 1750,
+      height: 850,
+    });
+    expect(changed).toBe(true);
+
+    const replaced = draft.document.furniture[addedId!];
+    expect(replaced.x).toBe(3000);
+    expect(replaced.y).toBe(3000);
+    expect(replaced.rotation).toBe(90);
+    expect(replaced.presetId).toBe("custom:PF-SOFA-L");
+    expect(replaced.width).toBe(2800);
+    expect(replaced.depth).toBe(1750);
+    expect(replaced.height).toBe(850);
+    expect(replaced.origin).toBe("user");
+
+    // 重复替换为完全相同的目标返回 false
+    expect(
+      draft.replace(addedId!, {
+        categoryId: "sofa",
+        presetId: "custom:PF-SOFA-L",
+        width: 2800,
+        depth: 1750,
+        height: 850,
+      }),
+    ).toBe(false);
+
+    // 撤销恢复替换前款式与尺寸
+    expect(draft.canUndo()).toBe(true);
+    expect(draft.undo()).toBe(true);
+    const restored = draft.document.furniture[addedId!];
+    expect(restored.presetId).toBe("sofa-1");
+    expect(restored.width).toBe(2200);
+    expect(restored.depth).toBe(950);
+    expect(restored.height).toBe(800);
+  });
 });
