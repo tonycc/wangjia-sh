@@ -340,15 +340,16 @@ export function buildPlanScene3DData(
     };
   });
 
-  // 2. 按墙体归类门窗洞口
+  // 2. 按墙体归类门窗洞口（opening.offset 为洞口中心点沿墙偏移，与 structureCanvas 保持一致）
   const openingsByWall = new Map<string, WallOpeningSlice[]>();
   for (const [id, opening] of Object.entries(document.openings)) {
     const list = openingsByWall.get(opening.wallId) ?? [];
+    const halfWidth = opening.width / 2;
     list.push({
       id,
       kind: opening.kind,
-      startMm: opening.offset,
-      endMm: opening.offset + opening.width,
+      startMm: opening.offset - halfWidth,
+      endMm: opening.offset + halfWidth,
       sillMm: opening.sill,
       headMm: opening.head,
     });

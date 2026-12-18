@@ -148,6 +148,10 @@ describe("planScene3d", () => {
     // 虚墙 wv 不应生成任何实体墙块
     expect(data.wallBoxes.some((b) => b.wallId === "wv")).toBe(false);
     expect(data.openings).toHaveLength(2);
+    // opening.offset 为洞口中心点（win1: offset=1000, width=1500 -> center.x = 1.0m）
+    const win1 = data.openings.find((op) => op.id === "win1")!;
+    expect(win1.center.x).toBeCloseTo(1.0, 5);
+    expect(win1.width).toBeCloseTo(1.5, 5);
     expect(data.furniture).toHaveLength(1);
 
     const sofa = data.furniture[0];
