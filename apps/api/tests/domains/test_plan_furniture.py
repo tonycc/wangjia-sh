@@ -520,3 +520,18 @@ def test_published_catalog_returns_linked_3d_model_glb_url(
             preset_ids=["asset:asset-3d-active", "asset:non-existent"],
         )
         assert resolved == {"asset:asset-3d-active": "asset-3d-active"}
+
+        # 当通用存储与 3D 模型专用存储分离时，3D 模型链接走 design_model_storage
+        class _ModelStorage(_MemoryStorage):
+            def signed_url(self, path: str, expires_seconds: int) -> str:
+                return f"http://127.0.0.1:9000/wangjia-design-models/{path}"
+
+        svc = PlanFurnitureService(db, _storage, design_model_storage=_ModelStorage())
+        split_catalog = svc.list_published_catalog(tenant_id=DEFAULT_TENANT_ID)
+        split_sofa = next(i for i in split_catalog.items if i.semantic_category == "sofa")
+        assert split_sofa.model_glb_url == (
+            "http://127.0.0.1:9000/wangjia-design-models/assets/derived/sofa-lod2.glb"
+        )
+        assert split_catalog.assets_3d[0].model_glb_url == (
+            "http://127.0.0.1:9000/wangjia-design-models/assets/derived/sofa-lod2.glb"
+        )
