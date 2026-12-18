@@ -47,6 +47,8 @@ export interface OpeningVisual3D {
   width: number;
   height: number;
   thickness: number;
+  hinge?: "start" | "end" | null;
+  swingSide?: "left" | "right" | null;
 }
 
 export interface FurnitureNode3D {
@@ -181,6 +183,8 @@ interface WallOpeningSlice {
   endMm: number;
   sillMm: number;
   headMm: number;
+  hinge?: "start" | "end" | null;
+  swingSide?: "left" | "right" | null;
 }
 
 /**
@@ -278,6 +282,8 @@ export function sliceWallWithOpenings(params: {
         width: (endMm - startMm) * MM_TO_M,
         height: (op.headMm - op.sillMm) * MM_TO_M,
         thickness: thicknessM,
+        hinge: op.hinge ?? null,
+        swingSide: op.swingSide ?? null,
       });
       cursorMm = endMm;
     }
@@ -352,6 +358,8 @@ export function buildPlanScene3DData(
       endMm: opening.offset + halfWidth,
       sillMm: opening.sill,
       headMm: opening.head,
+      hinge: opening.hinge ?? null,
+      swingSide: opening.swingSide ?? null,
     });
     openingsByWall.set(opening.wallId, list);
   }
