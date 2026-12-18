@@ -150,9 +150,15 @@ def _preset_id_for_row(row: PlanFurnitureItem) -> str:
         return f"{row.semantic_category}-1"
     return f"{C.CUSTOM_PRESET_PREFIX}{row.code}"
 class PlanFurnitureService:
-    def __init__(self, db: Session, storage: Storage) -> None:
+    def __init__(
+        self,
+        db: Session,
+        storage: Storage,
+        design_model_storage: Storage | None = None,
+    ) -> None:
         self.db = db
         self.storage = storage
+        self.design_model_storage = design_model_storage or storage
 
     def upload_image(
         self,
@@ -569,7 +575,7 @@ class PlanFurnitureService:
                     or not artifact.object_path
                 ):
                     continue
-                signed = self._sign_url(artifact.object_path)
+                signed = self._sign_model_url(artifact.object_path)
                 if signed:
                     glb_url = signed
                     break
@@ -581,7 +587,7 @@ class PlanFurnitureService:
                 artifact = artifacts.get(purpose)
                 if artifact is None or not artifact.object_path:
                     continue
-                signed = self._sign_url(artifact.object_path)
+                signed = self._sign_model_url(artifact.object_path)
                 if signed:
                     thumb_url = signed
                     break
@@ -632,11 +638,19 @@ class PlanFurnitureService:
                     continue
                 if not artifact.object_path:
                     continue
-                signed = self._sign_url(artifact.object_path)
+                signed = self._sign_model_url(artifact.object_path)
                 if signed:
                     urls[asset_id] = signed
                     break
         return urls
+
+    def _sign_model_url(self, object_path: str) -> str:
+        try:
+            return self.design_model_storage.signed_url(
+                object_path, C.SIGNED_URL_EXPIRES_SECONDS
+            )
+        except StorageBackendError:
+            return ""
 
     def _sign_url(self, object_path: str) -> str:
         try:

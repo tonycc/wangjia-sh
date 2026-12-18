@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.storage import build_storage
+from app.core.storage import build_design_model_storage, build_storage
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import (
     CurrentSubject,
@@ -38,7 +38,11 @@ def _service(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> PlanFurnitureService:
-    return PlanFurnitureService(db, build_storage(settings))
+    return PlanFurnitureService(
+        db,
+        build_storage(settings),
+        design_model_storage=build_design_model_storage(settings),
+    )
 
 
 def _raise(error: PlanFurnitureError) -> None:
