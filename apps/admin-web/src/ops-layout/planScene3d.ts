@@ -141,6 +141,23 @@ export function planRotationTo3D(rotationDeg: number): number {
   return (rotationDeg * Math.PI) / 180;
 }
 
+/**
+ * 后端规范化派生的 GLB 资产默认正面朝向为 "+Z"（见 design_assets/derivation.py），
+ * 而 2D 布局映射到 Three.js 后局部正面为 "-Z"，需要绕 Y 轴补偿旋转对齐。
+ */
+export function glbForwardAlignmentY(forwardAxis: "+Z" | "-Z" | "+X" | "-X" = "+Z"): number {
+  switch (forwardAxis) {
+    case "+Z":
+      return Math.PI;
+    case "-Z":
+      return 0;
+    case "+X":
+      return Math.PI / 2;
+    case "-X":
+      return -Math.PI / 2;
+  }
+}
+
 function resolveRoomMaterial(
   roomType: string,
   floorMaterialId: string,

@@ -29,7 +29,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { FurnitureNode3D, PlanScene3DData } from "./planScene3d";
+import { glbForwardAlignmentY, type FurnitureNode3D, type PlanScene3DData } from "./planScene3d";
 
 defineOptions({ name: "PlanScene3D" });
 
@@ -284,6 +284,7 @@ function fitGlbToBounds(template: THREE.Group, item: FurnitureNode3D): THREE.Gro
   });
 
   const wrapper = new THREE.Group();
+  wrapper.rotation.y = glbForwardAlignmentY("+Z");
   wrapper.add(clone);
   return wrapper;
 }

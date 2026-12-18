@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Document } from "@tonycc/plan-editor";
 import {
   buildPlanScene3DData,
+  glbForwardAlignmentY,
   planPointTo3D,
   planRotationTo3D,
   sliceWallWithOpenings,
@@ -84,6 +85,8 @@ describe("planScene3d", () => {
     expect(pos).toEqual({ x: 2.5, y: 0.8, z: -1.5 });
     expect(planRotationTo3D(90)).toBeCloseTo(Math.PI / 2, 6);
     expect(planRotationTo3D(180)).toBeCloseTo(Math.PI, 6);
+    expect(glbForwardAlignmentY("+Z")).toBeCloseTo(Math.PI, 6);
+    expect(glbForwardAlignmentY("-Z")).toBe(0);
   });
 
   it("slices walls around windows and doors with sill and lintel blocks", () => {
