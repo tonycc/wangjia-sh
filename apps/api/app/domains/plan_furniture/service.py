@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 from app.core.storage import Storage, StorageBackendError
 from app.domains.design_assets import constants as DA
 from app.domains.design_assets.active_artifacts import (
+    PURPOSE_APPEARANCE_REF,
     PURPOSE_CANONICAL,
+    PURPOSE_PLAN_2D,
     PURPOSE_PREVIEW_LOD1,
     PURPOSE_PREVIEW_LOD2,
     resolve_active_artifacts,
@@ -26,6 +28,7 @@ from app.domains.plan_furniture.image_processor import (
 )
 from app.domains.plan_furniture.models import PlanFurnitureItem
 from app.domains.plan_furniture.schemas import (
+    PlanFurniture3DAssetCatalogItem,
     PlanFurnitureCatalogItem,
     PlanFurnitureCatalogResponse,
     PlanFurnitureCategoryOption,
@@ -73,31 +76,51 @@ def resolve_custom_asset_bindings(
     tenant_id: str,
     preset_ids: Iterable[str],
 ) -> dict[str, str]:
-    """批量解析 custom:<code > 到关联的 design_asset_id（仅租户内未删除条目）。"""
+    """批量解析 custom:<code> 与 asset:<id> 到关联的 design_asset_id（仅租户内未删除条目）。"""
+    pid_list = [pid for pid in preset_ids if isinstance(pid, str)]
+    result: dict[str, str] = {}
+
     codes = sorted(
         {
             pid[len(C.CUSTOM_PRESET_PREFIX) :]
-            for pid in preset_ids
-            if isinstance(pid, str)
-            and pid.startswith(C.CUSTOM_PRESET_PREFIX)
+            for pid in pid_list
+            if pid.startswith(C.CUSTOM_PRESET_PREFIX)
             and len(pid) > len(C.CUSTOM_PRESET_PREFIX)
         }
     )
-    if not codes:
-        return {}
-    rows = db.scalars(
-        select(PlanFurnitureItem).where(
-            PlanFurnitureItem.tenant_id == tenant_id,
-            PlanFurnitureItem.deleted_at.is_(None),
-            PlanFurnitureItem.code.in_(codes),
-            PlanFurnitureItem.design_asset_id.is_not(None),
-        )
-    ).all()
-    return {
-        f"{C.CUSTOM_PRESET_PREFIX}{row.code}": row.design_asset_id
-        for row in rows
-        if row.design_asset_id
-    }
+    if codes:
+        rows = db.scalars(
+            select(PlanFurnitureItem).where(
+                PlanFurnitureItem.tenant_id == tenant_id,
+                PlanFurnitureItem.deleted_at.is_(None),
+                PlanFurnitureItem.code.in_(codes),
+                PlanFurnitureItem.design_asset_id.is_not(None),
+            )
+        ).all()
+        for row in rows:
+            if row.design_asset_id:
+                result[f"{C.CUSTOM_PRESET_PREFIX}{row.code}"] = row.design_asset_id
+
+    asset_ids = sorted(
+        {
+            pid[len(C.ASSET_PRESET_PREFIX) :]
+            for pid in pid_list
+            if pid.startswith(C.ASSET_PRESET_PREFIX)
+            and len(pid) > len(C.ASSET_PRESET_PREFIX)
+        }
+    )
+    if asset_ids:
+        found_asset_ids = db.scalars(
+            select(DesignAsset.id).where(
+                DesignAsset.tenant_id == tenant_id,
+                DesignAsset.deleted_at.is_(None),
+                DesignAsset.id.in_(asset_ids),
+            )
+        ).all()
+        for asset_id in found_asset_ids:
+            result[f"{C.ASSET_PRESET_PREFIX}{asset_id}"] = asset_id
+
+    return result
 
 
 def resolve_builtin_asset_bindings(
@@ -265,8 +288,10 @@ class PlanFurnitureService:
                     image_height_px=row.image_height_px,
                 )
             )
+        assets_3d = self._list_active_3d_assets(tenant_id=tenant_id)
         return PlanFurnitureCatalogResponse(
             items=items,
+            assets_3d=assets_3d,
             url_expires_in_seconds=C.SIGNED_URL_EXPIRES_SECONDS,
         )
 
@@ -517,6 +542,82 @@ class PlanFurnitureService:
             )
         ).all()
         return {asset.id: asset for asset in assets}
+
+    def _list_active_3d_assets(self, *, tenant_id: str) -> list[PlanFurniture3DAssetCatalogItem]:
+        assets = list(
+            self.db.scalars(
+                select(DesignAsset)
+                .where(
+                    DesignAsset.tenant_id == tenant_id,
+                    DesignAsset.deleted_at.is_(None),
+                    DesignAsset.status == DA.ASSET_STATUS_ACTIVE,
+                )
+                .order_by(DesignAsset.code.asc())
+            ).all()
+        )
+        glb_priority = (PURPOSE_PREVIEW_LOD2, PURPOSE_PREVIEW_LOD1, PURPOSE_CANONICAL)
+        thumb_priority = (PURPOSE_APPEARANCE_REF, PURPOSE_PLAN_2D)
+        result: list[PlanFurniture3DAssetCatalogItem] = []
+        for asset in assets:
+            artifacts = resolve_active_artifacts(self.db, asset)
+            glb_url = ""
+            for purpose in glb_priority:
+                artifact = artifacts.get(purpose)
+                if (
+                    artifact is None
+                    or artifact.format != DA.LOD_FORMAT_GLB
+                    or not artifact.object_path
+                ):
+                    continue
+                signed = self._sign_url(artifact.object_path)
+                if signed:
+                    glb_url = signed
+                    break
+            if not glb_url:
+                continue
+
+            thumb_url: str | None = None
+            for purpose in thumb_priority:
+                artifact = artifacts.get(purpose)
+                if artifact is None or not artifact.object_path:
+                    continue
+                signed = self._sign_url(artifact.object_path)
+                if signed:
+                    thumb_url = signed
+                    break
+
+            meta = C.CATEGORY_META_BY_DESIGN_ASSET_CATEGORY.get(asset.semantic_category)
+            width_mm = (
+                round(asset.width_mm)
+                if asset.width_mm and asset.width_mm > 0
+                else (meta.default_width_mm if meta else 1000)
+            )
+            depth_mm = (
+                round(asset.depth_mm)
+                if asset.depth_mm and asset.depth_mm > 0
+                else (meta.default_depth_mm if meta else 800)
+            )
+            height_mm = (
+                round(asset.height_mm)
+                if asset.height_mm and asset.height_mm > 0
+                else (meta.default_height_mm if meta else 800)
+            )
+            result.append(
+                PlanFurniture3DAssetCatalogItem(
+                    id=asset.id,
+                    code=asset.code,
+                    name=asset.name,
+                    semantic_category=asset.semantic_category,
+                    layout_category=meta.code if meta else None,
+                    space_group=meta.space_group if meta else "其他",
+                    width_mm=width_mm,
+                    depth_mm=depth_mm,
+                    height_mm=height_mm,
+                    model_glb_url=glb_url,
+                    thumbnail_url=thumb_url,
+                )
+            )
+        return result
 
     def _resolve_model_glb_urls(
         self, assets_by_id: dict[str, DesignAsset]

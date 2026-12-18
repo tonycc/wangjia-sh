@@ -157,4 +157,49 @@ describe("planScene3d", () => {
     expect(sofa.modelGlbUrl).toBe("https://storage.test/sofa-lod2.glb");
     expect(sofa.isOutside).toBe(true);
   });
+
+  it("defaults to closest 3D library asset by category and honors explicit asset:<id> preset", () => {
+    const doc = sampleDocument();
+    doc.furniture.f1.presetId = "sofa-1"; // 未显式绑定 3D 资产的内置沙发 (2400x950x820)
+    const assets3d = [
+      {
+        id: "asset-sofa-small",
+        code: "DA-SOFA-S",
+        name: "双人布艺沙发",
+        semantic_category: "sofa",
+        layout_category: "sofa",
+        space_group: "客厅",
+        width_mm: 1600,
+        depth_mm: 850,
+        height_mm: 800,
+        model_glb_url: "https://storage.test/sofa-small.glb",
+        thumbnail_url: null,
+      },
+      {
+        id: "asset-sofa-match",
+        code: "DA-SOFA-M",
+        name: "三人意式沙发",
+        semantic_category: "sofa",
+        layout_category: "sofa",
+        space_group: "客厅",
+        width_mm: 2450,
+        depth_mm: 960,
+        height_mm: 830,
+        model_glb_url: "https://storage.test/sofa-match.glb",
+        thumbnail_url: null,
+      },
+    ];
+
+    // 默认按尺寸最接近匹配到 asset-sofa-match
+    const defaultData = buildPlanScene3DData(doc, { assets3d });
+    expect(defaultData.furniture[0].resolvedAsset3DId).toBe("asset-sofa-match");
+    expect(defaultData.furniture[0].modelGlbUrl).toBe("https://storage.test/sofa-match.glb");
+
+    // 更换为 asset:asset-sofa-small 后精确使用对应 3D 资产
+    doc.furniture.f1.presetId = "asset:asset-sofa-small";
+    const explicitData = buildPlanScene3DData(doc, { assets3d });
+    expect(explicitData.furniture[0].resolvedAsset3DId).toBe("asset-sofa-small");
+    expect(explicitData.furniture[0].modelGlbUrl).toBe("https://storage.test/sofa-small.glb");
+    expect(explicitData.furniture[0].label).toBe("双人布艺沙发");
+  });
 });

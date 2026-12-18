@@ -1,6 +1,10 @@
 import { furnitureSvgNodes, type FurnitureSvgNode } from "@tonycc/plan-editor";
 import type { components } from "../../../../packages/api-client/src/generated/schema";
-import type { PlanFurnitureCatalogItem, PlanFurnitureResizeMode } from "../api/planFurniture";
+import type {
+  PlanFurniture3DAssetCatalogItem,
+  PlanFurnitureCatalogItem,
+  PlanFurnitureResizeMode,
+} from "../api/planFurniture";
 import {
   structureCanvas,
   type StructureCanvasModel,
@@ -34,12 +38,16 @@ export function planCanvas(
   customByPresetId?: ReadonlyMap<string, PlanFurnitureCatalogItem>,
   builtinByCategory?: ReadonlyMap<string, PlanFurnitureCatalogItem>,
   options?: StructureCanvasOptions,
+  assets3dById?: ReadonlyMap<string, PlanFurniture3DAssetCatalogItem>,
 ): PlanCanvasModel {
   const structure = structureCanvas(document, options);
   const furniture = Object.entries(document.furniture).map(([id, item]) => {
+    const matchedAsset3D = item.presetId.startsWith("asset:")
+      ? assets3dById?.get(item.presetId.slice("asset:".length))
+      : undefined;
     const matched =
       customByPresetId?.get(item.presetId) ??
-      (!item.presetId.startsWith("custom:")
+      (!item.presetId.startsWith("custom:") && !item.presetId.startsWith("asset:")
         ? builtinByCategory?.get(item.categoryId)
         : undefined);
     const symbol = furnitureSvgNodes({
@@ -61,7 +69,7 @@ export function planCanvas(
       shapes: symbol.nodes,
       imageUrl: matched?.image_url || undefined,
       resizeMode: matched?.resize_mode ?? "proportional",
-      customName: matched?.name,
+      customName: matchedAsset3D?.name ?? matched?.name,
     };
   });
   return { ...structure, furniture };

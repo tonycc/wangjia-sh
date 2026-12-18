@@ -9,6 +9,7 @@ PLAN_FURNITURE_CODE_RANDOM_LENGTH = 8
 PLAN_FURNITURE_CODE_GENERATE_MAX_ATTEMPTS = 10
 
 CUSTOM_PRESET_PREFIX = "custom:"
+ASSET_PRESET_PREFIX = "asset:"
 SOFT_DECOR_CATEGORY = "soft-decor"
 
 SOURCE_KIND_BUILTIN = "builtin"
@@ -98,6 +99,12 @@ CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = (
 
 CATEGORY_META_BY_CODE: dict[str, PlanFurnitureCategoryMeta] = {
     item.code: item for item in CATEGORY_META_LIST
+}
+
+CATEGORY_META_BY_DESIGN_ASSET_CATEGORY: dict[str, PlanFurnitureCategoryMeta] = {
+    item.design_asset_category: item
+    for item in CATEGORY_META_LIST
+    if item.design_asset_category is not None
 }
 
 BUILTIN_CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = tuple(
