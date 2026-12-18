@@ -350,22 +350,22 @@ function buildStructure() {
     }
   }
 
-  // 2. 双色建筑剖面墙体：顶面沉稳建筑灰 (#8e9398)，立面柔和暖白墙漆 (#f4f2ee)
+  // 2. 双色建筑剖面墙体：顶面沉稳建筑深灰 (#73787e)，立面暖白墙漆 (#ebe7df)，墙脚带柔和阴角条
   for (const wall of data.wallBoxes) {
     const geom = new THREE.BoxGeometry(wall.length, wall.height, wall.thickness);
-    const capColor = wall.structure === "load_bearing" ? 0x898e94 : 0x979ca2;
+    const capColor = wall.structure === "load_bearing" ? 0x6f747a : 0x7e8389;
     const sideMat = new THREE.MeshStandardMaterial({
-      color: 0xf4f2ee,
-      roughness: 0.88,
-      metalness: 0.01,
+      color: 0xebe7df,
+      roughness: 0.9,
+      metalness: 0.0,
     });
     const capMat = new THREE.MeshStandardMaterial({
       color: capColor,
-      roughness: 0.92,
-      metalness: 0.02,
+      roughness: 0.96,
+      metalness: 0.0,
     });
     const bottomMat = new THREE.MeshStandardMaterial({
-      color: 0xe4e0d9,
+      color: 0xd5d0c7,
       roughness: 0.95,
       metalness: 0.0,
     });
@@ -384,6 +384,36 @@ function buildStructure() {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     structureGroup.add(mesh);
+
+    // 落地墙底阴角踢脚线（增强墙与地面交界处的立体纵深感）
+    if (wall.center.y - wall.height / 2 <= 0.05) {
+      const skirtH = 0.08;
+      const skirtMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(wall.length + 0.004, skirtH, wall.thickness + 0.012),
+        new THREE.MeshStandardMaterial({ color: 0xcbc5ba, roughness: 0.92, metalness: 0.0 }),
+      );
+      skirtMesh.position.set(wall.center.x, skirtH / 2 + 0.002, wall.center.z);
+      skirtMesh.rotation.y = wall.rotationY;
+      structureGroup.add(skirtMesh);
+    }
+  }
+
+  // 整栋户型底部柔和外投影（对标参考图纯白画纸上的建筑模型悬浮影）
+  if (floorTextures?.contactGlow) {
+    const spanX = Math.max(4, data.bounds.maxX - data.bounds.minX) * 1.22;
+    const spanZ = Math.max(4, data.bounds.maxZ - data.bounds.minZ) * 1.22;
+    const houseGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(spanX, spanZ),
+      new THREE.MeshBasicMaterial({
+        map: floorTextures.contactGlow,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      }),
+    );
+    houseGlow.rotation.x = -Math.PI / 2;
+    houseGlow.position.set(data.bounds.center.x + 0.35, -0.001, data.bounds.center.z + 0.45);
+    structureGroup.add(houseGlow);
   }
 
   // 3. 精致门窗组件
@@ -475,6 +505,23 @@ function buildFurniture() {
 
     const placeholder = createPlaceholderFurniture(item);
     node.add(placeholder);
+
+    // 家具底部柔和贴地接触投影（消除悬浮感，增强体积立体感）
+    if (floorTextures?.contactGlow && item.categoryId !== "rug") {
+      const contactPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(item.width * 1.18, item.depth * 1.18),
+        new THREE.MeshBasicMaterial({
+          map: floorTextures.contactGlow,
+          transparent: true,
+          opacity: 0.65,
+          depthWrite: false,
+        }),
+      );
+      contactPlane.rotation.x = -Math.PI / 2;
+      contactPlane.position.set(0.04, 0.004, 0.05);
+      node.add(contactPlane);
+    }
+
     furnitureGroup.add(node);
 
     if (item.modelGlbUrl) {
@@ -582,7 +629,7 @@ function initRenderer() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = 0.88;
 
   const width = Math.max(1, el.clientWidth);
   const height = Math.max(1, el.clientHeight);
@@ -593,15 +640,16 @@ function initRenderer() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xffffff);
 
-  // 工作室级全局环境反射，让 GLB 家具与墙体呈现柔和真实明暗
+  // 低强度工作室环境反射，保留金属/布艺质感但不洗白墙面明暗对比
   try {
     pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRenderTarget.texture;
+    (scene as unknown as { environmentIntensity?: number }).environmentIntensity = 0.28;
     roomEnv.dispose();
   } catch {
-    // 环境贴图初始化失败时优雅回退到基础三点光
+    // 环境贴图初始化失败时优雅回退到基础灯光
   }
 
   floorTextures = createFloorTextureSet();
@@ -615,20 +663,17 @@ function initRenderer() {
   controls.minDistance = 2.0;
   controls.maxDistance = 60;
 
-  // 工作室柔和三点光
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
-  scene.add(ambientLight);
-
-  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xeae5dc, 0.72);
+  // 强方向对比建筑主光 + 低漫射环境光（避免过曝，拉出墙体转角立体明暗）
+  const hemiLight = new THREE.HemisphereLight(0xfcfbf7, 0xb8b0a3, 0.42);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xfffaf2, 0.95);
-  keyLight.position.set(10, 18, 11);
+  const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.35);
+  keyLight.position.set(11, 19, 12);
   keyLight.castShadow = true;
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xf3f7fc, 0.38);
-  fillLight.position.set(-10, 10, -8);
+  const fillLight = new THREE.DirectionalLight(0xdce6f5, 0.2);
+  fillLight.position.set(-12, 9, -10);
   scene.add(fillLight);
 
   // 纯白接影画布底板（替代杂乱网格线）
