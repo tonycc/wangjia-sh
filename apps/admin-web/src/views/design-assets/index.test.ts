@@ -291,10 +291,7 @@ describe("DesignAssetList", () => {
     expect(wrapper.text()).toContain("长、宽、高将在源模型转换后自动识别");
 
     await wrapper.get('input[placeholder="请输入资产名称"]').setValue("休闲椅");
-    wrapper
-      .findAllComponents(ElSelect)
-      .find((s) => s.attributes("data-field") === "semantic-category")
-      ?.vm.$emit("update:modelValue", "chair");
+    await wrapper.get('[data-category-code="chair"]').trigger("click");
     const sourceInput = wrapper.get('input[type="file"]');
     const sourceFile = new File([
       "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
@@ -351,9 +348,11 @@ describe("DesignAssetList", () => {
     });
     const wrapper = mountPage();
     await flushPromises();
-    const select = wrapper.findAllComponents(ElSelect)
-      .find((s) => s.attributes("data-field") === "semantic-category")!;
-    select.vm.$emit("update:modelValue", "chair");
+    // 横向空间分组默认包含「全部」和对应空间
+    expect(wrapper.find('[data-category-group="全部"]').exists()).toBe(true);
+    expect(wrapper.find('[data-category-group="餐厅"]').exists()).toBe(true);
+    await wrapper.get('[data-category-group="餐厅"]').trigger("click");
+    await wrapper.get('[data-category-code="chair"]').trigger("click");
     const styleSelect = wrapper.findAllComponents(ElSelect)
       .find((s) => s.attributes("data-field") === "create-style-templates");
     styleSelect?.vm.$emit("update:modelValue", ["style-modern"]);
@@ -397,9 +396,7 @@ describe("DesignAssetList", () => {
     clientMocks.uploadDesignAssetSourceFile.mockRejectedValueOnce(new Error("网络中断"));
     const wrapper = mountPage();
     await flushPromises();
-    const select = wrapper.findAllComponents(ElSelect)
-      .find((s) => s.attributes("data-field") === "semantic-category")!;
-    select.vm.$emit("update:modelValue", "chair");
+    await wrapper.get('[data-category-code="chair"]').trigger("click");
 
     const source = wrapper.get('input[type="file"]');
     Object.defineProperty(source.element, "files", {
@@ -429,11 +426,7 @@ describe("DesignAssetList", () => {
     ] });
     const wrapper = mountPage();
     await flushPromises();
-    const select = wrapper.findAllComponents(ElSelect)
-      .find((s) => s.attributes("data-field") === "semantic-category")!;
-    await select.get(".el-select__wrapper").trigger("click");
-    await flushPromises();
-    select.vm.$emit("update:modelValue", "custom");
+    await wrapper.get('[data-category-code="custom"]').trigger("click");
     await wrapper.get('input[placeholder="请输入资产名称"]').setValue("自定义资产");
     const source = wrapper.get('input[type="file"]');
     Object.defineProperty(source.element, "files", { value: [new File([
@@ -456,8 +449,6 @@ describe("DesignAssetList", () => {
     const wrapper = mountPage();
     await flushPromises();
     await wrapper.get('input[placeholder="请输入资产名称"]').setValue("残留输入");
-    wrapper.findAllComponents(ElSelect).find((s) => s.attributes("data-field") === "semantic-category")!
-      .vm.$emit("update:modelValue", "removed-category");
     const source = wrapper.get('input[type="file"]');
     Object.defineProperty(source.element, "files", { value: [new File([
       "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
@@ -492,10 +483,7 @@ describe("DesignAssetList", () => {
     await flushPromises();
 
     await wrapper.get('input[placeholder="请输入资产名称"]').setValue("休闲椅");
-    wrapper
-      .findAllComponents(ElSelect)
-      .find((s) => s.attributes("data-field") === "semantic-category")
-      ?.vm.$emit("update:modelValue", "chair");
+    await wrapper.get('[data-category-code="chair"]').trigger("click");
     const sourceInput = wrapper.get('input[type="file"]');
     const sourceFile = new File(["not-a-zip"], "chair.zip", {
       type: "application/zip",
