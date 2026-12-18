@@ -459,26 +459,48 @@
           <el-input v-model="form.name" placeholder="请输入资产名称" />
         </el-form-item>
         <el-form-item label="物品类别" required>
-          <el-select
-            v-model="form.semantic_category"
-            data-field="semantic-category"
-            filterable
-            placeholder="搜索或选择物品类别"
-            style="width: 100%"
-          >
-            <el-option-group
-              v-for="group in groupedEnabledCategories"
-              :key="group.label"
-              :label="group.label"
-            >
-              <el-option
-                v-for="item in group.items"
-                :key="item.code"
-                :label="semanticCategoryDisplayLabel(item)"
-                :value="item.code"
+          <div class="category-picker" data-field="semantic-category">
+            <div class="category-picker-toolbar">
+              <div class="category-group-pills" role="tablist" aria-label="按空间筛选类别">
+                <button
+                  v-for="group in categoryGroupTabs"
+                  :key="group"
+                  type="button"
+                  role="tab"
+                  class="category-group-pill"
+                  :class="{ active: activeCategoryGroup === group }"
+                  :aria-selected="activeCategoryGroup === group"
+                  :data-category-group="group"
+                  @click="activeCategoryGroup = group"
+                >
+                  {{ group }}
+                </button>
+              </div>
+              <el-input
+                v-model="categorySearchKeyword"
+                size="small"
+                clearable
+                placeholder="搜索类别"
+                class="category-search-input"
               />
-            </el-option-group>
-          </el-select>
+            </div>
+            <div class="category-chip-list">
+              <button
+                v-for="item in visibleEnabledCategories"
+                :key="item.code"
+                type="button"
+                class="category-chip"
+                :class="{ active: form.semantic_category === item.code }"
+                :data-category-code="item.code"
+                @click="form.semantic_category = item.code"
+              >
+                {{ semanticCategoryDisplayLabel(item) }}
+              </button>
+              <span v-if="!visibleEnabledCategories.length" class="category-chip-empty">
+                无匹配类别
+              </span>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="适用空间">
           <el-select
@@ -620,6 +642,8 @@ const formError = ref("");
 const formNotice = ref("");
 const editError = ref("");
 const uploadStage = ref("");
+const activeCategoryGroup = ref("全部");
+const categorySearchKeyword = ref("");
 const createStyleTemplateIds = ref<string[]>([]);
 const stayAfterCreate = ref(false);
 const sourceFileInput = ref<HTMLInputElement | null>(null);
@@ -686,12 +710,37 @@ const roomTypeOptions = computed(() => roomTypes.value);
 const groupedEnabledCategories = computed(() => {
   const groups = new Map<string, DesignAssetSemanticCategory[]>();
   for (const item of enabledCategories.value) {
-    const primaryRoom = item.recommended_contexts?.[0]?.room_type_label || "通用 / 其他";
-    const list = groups.get(primaryRoom) ?? [];
-    list.push(item);
-    groups.set(primaryRoom, list);
+    const contexts = item.recommended_contexts ?? [];
+    const roomLabels = contexts.length
+      ? [...new Set(contexts.map((ctx) => ctx.room_type_label || ctx.room_type_code).filter(Boolean))]
+      : ["通用 / 其他"];
+    for (const roomLabel of roomLabels) {
+      const list = groups.get(roomLabel) ?? [];
+      list.push(item);
+      groups.set(roomLabel, list);
+    }
   }
   return [...groups.entries()].map(([label, items]) => ({ label, items }));
+});
+const categoryGroupTabs = computed(() => [
+  "全部",
+  ...groupedEnabledCategories.value.map((group) => group.label),
+]);
+const visibleEnabledCategories = computed(() => {
+  const base = activeCategoryGroup.value === "全部"
+    ? enabledCategories.value
+    : (groupedEnabledCategories.value.find((group) => group.label === activeCategoryGroup.value)?.items ?? []);
+  const needle = categorySearchKeyword.value.trim().toLowerCase();
+  if (!needle) return base;
+  return base.filter((item) => {
+    const display = semanticCategoryDisplayLabel(item).toLowerCase();
+    const aliases = (item.aliases ?? []).join(" ").toLowerCase();
+    return (
+      display.includes(needle)
+      || item.code.toLowerCase().includes(needle)
+      || aliases.includes(needle)
+    );
+  });
 });
 const categoryOptions = computed(() => {
   const options = new Map(
@@ -1053,6 +1102,8 @@ function resetCreateForm() {
     semantic_category: "",
     applicable_room_type_codes: [],
   };
+  activeCategoryGroup.value = "全部";
+  categorySearchKeyword.value = "";
   createStyleTemplateIds.value = [];
   sourceFile.value = null;
   if (sourceFileInput.value) {
@@ -1421,5 +1472,99 @@ onMounted(load);
 .design-asset-create-dialog :deep(.el-dialog__body) {
   padding-top: 4px;
   padding-bottom: 8px;
+}
+
+.category-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.category-picker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.category-group-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.category-group-pill {
+  padding: 3px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg-base);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.category-group-pill:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.category-group-pill.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+.category-search-input {
+  width: 140px;
+  flex-shrink: 0;
+}
+
+.category-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 152px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+}
+
+.category-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.category-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.category-chip.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.category-chip-empty {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
 }
 </style>
