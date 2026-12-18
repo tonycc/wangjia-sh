@@ -1,7 +1,11 @@
 import { WET_ROOM_TYPES, regions, type Document } from "@tonycc/plan-editor";
-import type { PlanFurnitureCatalogItem } from "../api/planFurniture";
+import type {
+  PlanFurniture3DAssetCatalogItem,
+  PlanFurnitureCatalogItem,
+} from "../api/planFurniture";
 
 export const MM_TO_M = 0.001;
+export const ASSET_PRESET_PREFIX = "asset:";
 const DEFAULT_WALL_HEIGHT_MM = 2800;
 const MIN_WALL_SEGMENT_MM = 1;
 
@@ -57,6 +61,7 @@ export interface FurnitureNode3D {
   height: number;
   color: number;
   modelGlbUrl?: string;
+  resolvedAsset3DId?: string;
   isOutside: boolean;
 }
 
@@ -81,6 +86,7 @@ export interface PlanScene3DData {
 export interface BuildPlanScene3DOptions {
   customByPresetId?: ReadonlyMap<string, PlanFurnitureCatalogItem>;
   builtinByCategory?: ReadonlyMap<string, PlanFurnitureCatalogItem>;
+  assets3d?: readonly PlanFurniture3DAssetCatalogItem[];
   outsideFurnitureIds?: ReadonlySet<string>;
 }
 
@@ -362,13 +368,54 @@ export function buildPlanScene3DData(
     openings.push(...sliced.openings);
   }
 
-  // 4. 家具实体（与 2D 坐标、旋转、尺寸严格一一对应）
+  // 4. 家具实体（与 2D 坐标、旋转、尺寸严格一一对应，默认优先使用 3D 家具库中的模型）
+  const assets3d = options?.assets3d ?? [];
+  const assets3dById = new Map<string, PlanFurniture3DAssetCatalogItem>(
+    assets3d.map((asset) => [asset.id, asset]),
+  );
+  const assets3dByLayoutCategory = new Map<string, PlanFurniture3DAssetCatalogItem[]>();
+  for (const asset of assets3d) {
+    if (!asset.layout_category) continue;
+    const list = assets3dByLayoutCategory.get(asset.layout_category) ?? [];
+    list.push(asset);
+    assets3dByLayoutCategory.set(asset.layout_category, list);
+  }
+
+  const pickDefault3DAsset = (
+    categoryId: string,
+    widthMm: number,
+    depthMm: number,
+    heightMm: number,
+  ): PlanFurniture3DAssetCatalogItem | undefined => {
+    const candidates = assets3dByLayoutCategory.get(categoryId);
+    if (!candidates?.length) return undefined;
+    const relErr = (asset: PlanFurniture3DAssetCatalogItem): number => {
+      const rw = Math.abs(asset.width_mm - widthMm) / Math.max(widthMm, 1);
+      const rd = Math.abs(asset.depth_mm - depthMm) / Math.max(depthMm, 1);
+      const rh = Math.abs(asset.height_mm - heightMm) / Math.max(heightMm, 1);
+      return rw + rd + rh;
+    };
+    return [...candidates].sort((a, b) => relErr(a) - relErr(b) || a.code.localeCompare(b.code))[0];
+  };
+
   const furniture: FurnitureNode3D[] = Object.entries(document.furniture).map(([id, item]) => {
-    const matched =
+    const explicitAsset = item.presetId.startsWith(ASSET_PRESET_PREFIX)
+      ? assets3dById.get(item.presetId.slice(ASSET_PRESET_PREFIX.length))
+      : undefined;
+    const matched2d =
       options?.customByPresetId?.get(item.presetId) ??
-      (!item.presetId.startsWith("custom:")
+      (!item.presetId.startsWith("custom:") && !item.presetId.startsWith(ASSET_PRESET_PREFIX)
         ? options?.builtinByCategory?.get(item.categoryId)
         : undefined);
+    const linkedAsset = matched2d?.design_asset_id
+      ? assets3dById.get(matched2d.design_asset_id)
+      : undefined;
+    const defaultAsset =
+      !explicitAsset && !linkedAsset && !matched2d?.model_glb_url
+        ? pickDefault3DAsset(item.categoryId, item.width, item.depth, item.height || 750)
+        : undefined;
+    const resolvedAsset = explicitAsset ?? linkedAsset ?? defaultAsset;
+
     const pos = planPointTo3D(item.x, item.y, 0);
     const width = Math.max(50, item.width) * MM_TO_M;
     const depth = Math.max(50, item.depth) * MM_TO_M;
@@ -379,14 +426,15 @@ export function buildPlanScene3DData(
       id,
       categoryId: item.categoryId,
       presetId: item.presetId,
-      label: matched?.name || item.categoryId,
+      label: explicitAsset?.name || matched2d?.name || resolvedAsset?.name || item.categoryId,
       position: pos,
       rotationY: planRotationTo3D(item.rotation),
       width,
       depth,
       height,
       color: CATEGORY_COLORS[item.categoryId] ?? 0xb8b1a6,
-      modelGlbUrl: matched?.model_glb_url || undefined,
+      modelGlbUrl: resolvedAsset?.model_glb_url || matched2d?.model_glb_url || undefined,
+      resolvedAsset3DId: resolvedAsset?.id,
       isOutside: Boolean(options?.outsideFurnitureIds?.has(id)),
     };
   });

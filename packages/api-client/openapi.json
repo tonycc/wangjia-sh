@@ -24214,6 +24214,81 @@
         ],
         "title": "PlanFurniture"
       },
+      "PlanFurniture3DAssetCatalogItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "semantic_category": {
+            "type": "string",
+            "title": "Semantic Category"
+          },
+          "layout_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Category"
+          },
+          "space_group": {
+            "type": "string",
+            "title": "Space Group"
+          },
+          "width_mm": {
+            "type": "integer",
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "type": "integer",
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "type": "integer",
+            "title": "Height Mm"
+          },
+          "model_glb_url": {
+            "type": "string",
+            "title": "Model Glb Url"
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "semantic_category",
+          "space_group",
+          "width_mm",
+          "depth_mm",
+          "height_mm",
+          "model_glb_url"
+        ],
+        "title": "PlanFurniture3DAssetCatalogItem"
+      },
       "PlanFurnitureCatalogItem": {
         "properties": {
           "id": {
@@ -24381,6 +24456,13 @@
             },
             "type": "array",
             "title": "Items"
+          },
+          "assets_3d": {
+            "items": {
+              "$ref": "#/components/schemas/PlanFurniture3DAssetCatalogItem"
+            },
+            "type": "array",
+            "title": "Assets 3D"
           },
           "url_expires_in_seconds": {
             "type": "integer",

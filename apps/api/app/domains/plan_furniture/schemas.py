@@ -141,6 +141,21 @@ class PlanFurnitureCatalogItem(BaseModel):
     image_height_px: int | None = None
 
 
+class PlanFurniture3DAssetCatalogItem(BaseModel):
+    id: str
+    code: str
+    name: str
+    semantic_category: str
+    layout_category: str | None = None
+    space_group: str
+    width_mm: int
+    depth_mm: int
+    height_mm: int
+    model_glb_url: str
+    thumbnail_url: str | None = None
+
+
 class PlanFurnitureCatalogResponse(BaseModel):
     items: list[PlanFurnitureCatalogItem] = Field(default_factory=list)
+    assets_3d: list[PlanFurniture3DAssetCatalogItem] = Field(default_factory=list)
     url_expires_in_seconds: int

@@ -489,7 +489,8 @@ def test_published_catalog_returns_linked_3d_model_glb_url(
 
     catalog_resp = client.get("/api/v1/admin/plan-furniture/published-catalog")
     assert catalog_resp.status_code == 200, catalog_resp.text
-    catalog_items = catalog_resp.json()["items"]
+    catalog_body = catalog_resp.json()
+    catalog_items = catalog_body["items"]
     sofa_entry = next(i for i in catalog_items if i["semantic_category"] == "sofa")
     bed_entry = next(i for i in catalog_items if i["semantic_category"] == "bed")
     # 优先下发更轻量的 preview_lod2 GLB
@@ -497,3 +498,25 @@ def test_published_catalog_returns_linked_3d_model_glb_url(
         "https://storage.test/assets/derived/sofa-lod2.glb"
     )
     assert bed_entry["model_glb_url"] is None
+
+    # 3D 家具库列表 assets_3d 包含已激活且具备 GLB 的资产
+    assets_3d = catalog_body["assets_3d"]
+    assert len(assets_3d) == 1
+    assert assets_3d[0]["id"] == "asset-3d-active"
+    assert assets_3d[0]["code"] == "DA-SOFA01"
+    assert assets_3d[0]["layout_category"] == "sofa"
+    assert assets_3d[0]["width_mm"] == 2800
+    assert assets_3d[0]["model_glb_url"].startswith(
+        "https://storage.test/assets/derived/sofa-lod2.glb"
+    )
+
+    # resolve_custom_asset_bindings 同时支持 asset:<id> 显式绑定
+    from app.domains.plan_furniture.service import resolve_custom_asset_bindings
+
+    with session_factory() as db:
+        resolved = resolve_custom_asset_bindings(
+            db,
+            tenant_id=DEFAULT_TENANT_ID,
+            preset_ids=["asset:asset-3d-active", "asset:non-existent"],
+        )
+        assert resolved == {"asset:asset-3d-active": "asset-3d-active"}

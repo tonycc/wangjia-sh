@@ -810,44 +810,35 @@ describe("OpsPlanEditPage", () => {
     wrapper.unmount();
   });
 
-  it("switches between 2D and 3D views and replaces furniture in place with 2D sync and undo", async () => {
+  it("switches between 2D and 3D views, disables 2D-only buttons instead of hiding them, defaults to 3D asset library and replaces from it", async () => {
     fetchPublishedPlanFurnitureCatalog.mockResolvedValue({
-      items: [
+      items: [],
+      assets_3d: [
         {
-          id: "builtin-bed",
-          code: "BUILTIN-BED",
-          preset_id: "bed-1",
-          name: "标准双人床",
+          id: "asset-bed-default",
+          code: "DA-BED-01",
+          name: "原木双人床",
           semantic_category: "bed",
+          layout_category: "bed",
           space_group: "卧室",
-          source_kind: "builtin",
           width_mm: 1800,
           depth_mm: 2000,
           height_mm: 950,
-          resize_mode: "proportional",
-          design_asset_id: null,
-          linked_asset_code: null,
-          linked_asset_name: null,
-          model_glb_url: null,
-          image_url: null,
+          model_glb_url: "https://storage.test/bed-default.glb",
+          thumbnail_url: "https://storage.test/bed-default.png",
         },
         {
-          id: "custom-bed-2",
-          code: "PF-BED-NEW",
-          preset_id: "custom:PF-BED-NEW",
+          id: "asset-bed-leather",
+          code: "DA-BED-02",
           name: "现代真皮大床",
           semantic_category: "bed",
+          layout_category: "bed",
           space_group: "卧室",
-          source_kind: "custom",
           width_mm: 2100,
           depth_mm: 2200,
           height_mm: 1080,
-          resize_mode: "proportional",
-          design_asset_id: "asset-bed-1",
-          linked_asset_code: "DA-BED01",
-          linked_asset_name: "现代真皮大床",
-          model_glb_url: "https://storage.test/bed-lod2.glb",
-          image_url: "https://storage.test/bed-2d.png",
+          model_glb_url: "https://storage.test/bed-leather.glb",
+          thumbnail_url: "https://storage.test/bed-leather.png",
         },
       ],
       url_expires_in_seconds: 900,
@@ -861,24 +852,51 @@ describe("OpsPlanEditPage", () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="plan-scene-3d"]').exists()).toBe(true);
     expect(wrapper.find(".plan-canvas").exists()).toBe(false);
-    expect(wrapper.find('[data-mode="wall"]').exists()).toBe(false);
+
+    // 3D 视角下不可操作的按钮变灰禁用，而不是消失
+    const wallModeBtn = wrapper.find('[data-mode="wall"]');
+    const furnitureModeBtn = wrapper.find('[data-mode="furniture"]');
+    const addTabBtn = wrapper.find('[data-tab="add"]');
+    expect(wallModeBtn.exists()).toBe(true);
+    expect((wallModeBtn.element as HTMLButtonElement).disabled).toBe(true);
+    expect(furnitureModeBtn.exists()).toBe(true);
+    expect((furnitureModeBtn.element as HTMLButtonElement).disabled).toBe(true);
+    expect(addTabBtn.exists()).toBe(true);
+    expect((addTabBtn.element as HTMLButtonElement).disabled).toBe(true);
 
     const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
     const sceneData = scene3d.props("sceneData") as {
-      furniture: { id: string; categoryId: string; position: { x: number; z: number }; rotationY: number }[];
+      furniture: {
+        id: string;
+        categoryId: string;
+        position: { x: number; z: number };
+        rotationY: number;
+        resolvedAsset3DId?: string;
+        modelGlbUrl?: string;
+      }[];
     };
     const bedBefore = sceneData.furniture.find((item) => item.categoryId === "bed")!;
     expect(bedBefore).toBeTruthy();
+    // 默认自动命中 3D 家具库中尺寸最接近的床模型
+    expect(bedBefore.resolvedAsset3DId).toBe("asset-bed-default");
+    expect(bedBefore.modelGlbUrl).toBe("https://storage.test/bed-default.glb");
 
     // 在 3D 场景中点击选中床
     scene3d.vm.$emit("select", bedBefore.id);
     await flushPromises();
-    expect(wrapper.find('[data-testid="replace-furniture-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="replace-furniture-panel-3d"]').exists()).toBe(true);
 
-    // 点击更换为「现代真皮大床」
-    const replaceBtn = wrapper.find('[data-replace-entry="custom:PF-BED-NEW"]');
+    // 2D 专属编辑按钮（如旋转 90°、删除）保持展示但置灰禁用
+    const rotateBtn = wrapper.findAll("button").find((btn) => btn.text() === "旋转 90°")!;
+    const deleteBtn = wrapper.findAll("button").find((btn) => btn.text() === "删除")!;
+    expect(rotateBtn.exists()).toBe(true);
+    expect((rotateBtn.element as HTMLButtonElement).disabled).toBe(true);
+    expect(deleteBtn.exists()).toBe(true);
+    expect((deleteBtn.element as HTMLButtonElement).disabled).toBe(true);
+
+    // 从 3D 家具库中点击更换为「现代真皮大床」
+    const replaceBtn = wrapper.find('[data-replace-3d-asset="asset-bed-leather"]');
     expect(replaceBtn.exists()).toBe(true);
-    expect(replaceBtn.text()).toContain("3D");
     await replaceBtn.trigger("click");
     await flushPromises();
 
@@ -891,24 +909,27 @@ describe("OpsPlanEditPage", () => {
         width: number;
         depth: number;
         height: number;
+        resolvedAsset3DId?: string;
         modelGlbUrl?: string;
       }[];
     };
     const bedAfter = updatedSceneData.furniture.find((item) => item.id === bedBefore.id)!;
-    expect(bedAfter.presetId).toBe("custom:PF-BED-NEW");
+    expect(bedAfter.presetId).toBe("asset:asset-bed-leather");
+    expect(bedAfter.resolvedAsset3DId).toBe("asset-bed-leather");
     expect(bedAfter.position).toEqual(bedBefore.position);
     expect(bedAfter.rotationY).toBeCloseTo(bedBefore.rotationY, 6);
     expect(bedAfter.width).toBeCloseTo(2.1, 4);
     expect(bedAfter.depth).toBeCloseTo(2.2, 4);
     expect(bedAfter.height).toBeCloseTo(1.08, 4);
-    expect(bedAfter.modelGlbUrl).toBe("https://storage.test/bed-lod2.glb");
+    expect(bedAfter.modelGlbUrl).toBe("https://storage.test/bed-leather.glb");
 
-    // 切回 2D 视角，同步展示新款式与选中态
-    await wrapper.find('[data-testid="switch-2d-adjust-btn"]').trigger("click");
+    // 切回 2D 视角，同步展示新款式名称与尺寸，且 2D 按钮恢复可用
+    await wrapper.find('[data-view="2d"]').trigger("click");
     await flushPromises();
     expect(wrapper.find(".plan-canvas").exists()).toBe(true);
     expect(wrapper.find(".selected-name").text()).toContain("现代真皮大床");
     expect(wrapper.find(".selected-size").text()).toContain("2100 × 2200");
+    expect((wrapper.find('[data-mode="wall"]').element as HTMLButtonElement).disabled).toBe(false);
 
     // 点击撤销恢复原款式
     await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");

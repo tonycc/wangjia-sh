@@ -6002,6 +6002,31 @@ export interface components {
              */
             origin: "auto" | "user";
         };
+        /** PlanFurniture3DAssetCatalogItem */
+        PlanFurniture3DAssetCatalogItem: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Semantic Category */
+            semantic_category: string;
+            /** Layout Category */
+            layout_category?: string | null;
+            /** Space Group */
+            space_group: string;
+            /** Width Mm */
+            width_mm: number;
+            /** Depth Mm */
+            depth_mm: number;
+            /** Height Mm */
+            height_mm: number;
+            /** Model Glb Url */
+            model_glb_url: string;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+        };
         /** PlanFurnitureCatalogItem */
         PlanFurnitureCatalogItem: {
             /** Id */
@@ -6053,6 +6078,8 @@ export interface components {
         PlanFurnitureCatalogResponse: {
             /** Items */
             items?: components["schemas"]["PlanFurnitureCatalogItem"][];
+            /** Assets 3D */
+            assets_3d?: components["schemas"]["PlanFurniture3DAssetCatalogItem"][];
             /** Url Expires In Seconds */
             url_expires_in_seconds: number;
         };
