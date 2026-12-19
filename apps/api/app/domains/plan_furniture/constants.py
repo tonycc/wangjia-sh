@@ -51,7 +51,7 @@ class PlanFurnitureCategoryMeta:
     design_asset_category: str | None
 
 
-# 对齐 scenes.document_layout.CATEGORY_MAPPINGS 的 28 个受控类别 + 软装 soft-decor
+# 对齐 scenes.document_layout.CATEGORY_MAPPINGS 的受控类别 + 软装 soft-decor
 CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = (
     # 客厅
     PlanFurnitureCategoryMeta("sofa", "沙发", "客厅", 2400, 950, 850, "sofa"),
@@ -94,6 +94,12 @@ CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = (
         "storage-cabinet", "储物柜", "玄关阳台", 1200, 450, 1800, "storage_cabinet"
     ),
     PlanFurnitureCategoryMeta("coat-rack", "衣帽架", "玄关阳台", 500, 500, 1700, "clothes_rack"),
+    # 墙面装饰（尺寸与 plan-editor 目录一致，离地高度由 plan-editor 目录提供）
+    PlanFurnitureCategoryMeta("wall-art", "装饰画", "墙面装饰", 900, 40, 600, "wall_art"),
+    PlanFurnitureCategoryMeta("wall-mirror", "挂镜", "墙面装饰", 600, 30, 900, "wall_mirror"),
+    PlanFurnitureCategoryMeta("wall-tv", "壁挂电视", "墙面装饰", 1450, 60, 830, "wall_tv"),
+    PlanFurnitureCategoryMeta("wall-shelf", "壁挂置物架", "墙面装饰", 1000, 250, 40, "wall_shelf"),
+    PlanFurnitureCategoryMeta("wall-lamp", "壁灯", "墙面装饰", 200, 150, 300, "wall_lamp"),
     # 软装（不进入 AI 控制图，不可绑定 3D 资产）
     PlanFurnitureCategoryMeta(
         SOFT_DECOR_CATEGORY, "软装 · 跳过控制图", "客厅", 600, 600, 1200, None

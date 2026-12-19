@@ -17,6 +17,15 @@ export * from "./internal/dining";
 export * from "./internal/shower";
 export * from "./internal/topology";
 export * from "./internal/wall-edit";
+export {
+  MIN_WALL_MOUNT_WIDTH_MM,
+  defaultElevation,
+  wallFaces,
+  wallMountIssues,
+  type WallFace,
+  type WallMountIssue,
+  type WallMountIssueKind,
+} from "./internal/wall-mount";
 export * from "./internal/presets";
 export * from "./internal/materials";
 export * from "./internal/catalog";

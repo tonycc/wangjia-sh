@@ -15,6 +15,9 @@
               <span v-if="outsideFurnitureIds.length > 0" class="status-badge status-badge-danger">
                 {{ outsideFurnitureIds.length }} 件在房间外
               </span>
+              <span v-if="wallIssueIds.size > 0" class="status-badge status-badge-danger" data-testid="wall-issue-badge">
+                {{ wallIssueIds.size }} 件墙饰待调整
+              </span>
             </div>
           </div>
           <div class="toolbar-actions">
@@ -338,8 +341,20 @@
                   @pointerdown="onFurniturePointerDown($event, item.id)"
                 >
                   <rect
+                    v-if="isWallMounted(item)"
+                    class="plan-furniture-touch"
+                    data-testid="wall-item-touch"
+                    :x="-Math.max(item.width, minTouchMm) / 2"
+                    :y="-Math.max(item.depth, minTouchMm) / 2"
+                    :width="Math.max(item.width, minTouchMm)"
+                    :height="Math.max(item.depth, minTouchMm)"
+                  />
+                  <rect
                     class="plan-furniture-hit"
-                    :class="{ selected: item.id === selectedId, outside: outsideFurnitureSet.has(item.id) }"
+                    :class="{
+                      selected: item.id === selectedId,
+                      outside: outsideFurnitureSet.has(item.id) || wallIssueIds.has(item.id),
+                    }"
                     :x="-item.width / 2"
                     :y="-item.depth / 2"
                     :width="item.width"
@@ -438,6 +453,7 @@
                   :transform="`translate(${selectedCanvasItem.x} ${selectedCanvasItem.y}) rotate(${selectedCanvasItem.rotation})`"
                 >
                   <line
+                    v-if="!isWallMounted(selectedCanvasItem)"
                     class="rotate-stem"
                     :class="{ outside: outsideFurnitureSet.has(selectedCanvasItem.id) }"
                     x1="0"
@@ -446,6 +462,7 @@
                     :y2="rotateHandle(selectedCanvasItem).cy - rotateHandle(selectedCanvasItem).r"
                   />
                   <g
+                    v-if="!isWallMounted(selectedCanvasItem)"
                     class="rotate-handle"
                     :class="{
                       outside: outsideFurnitureSet.has(selectedCanvasItem.id),
@@ -511,13 +528,13 @@
                 </g>
 
                 <g
-                  v-if="placingEntry && ghostPoint"
+                  v-if="placingEntry && ghostPose"
                   class="placement-ghost"
-                  :transform="`translate(${ghostPoint.x} ${ghostPoint.y})`"
+                  :transform="`translate(${ghostPose.x} ${ghostPose.y}) rotate(${ghostPose.rotation})`"
                 >
                   <rect
                     class="placement-ghost-box"
-                    :class="ghostInsideRoom ? 'valid' : 'invalid'"
+                    :class="ghostPose.valid ? 'valid' : 'invalid'"
                     :x="-placingEntry.defaultWidth / 2"
                     :y="-placingEntry.defaultDepth / 2"
                     :width="placingEntry.defaultWidth"
@@ -923,6 +940,14 @@
                     <span class="mini-tag" :class="selectedRoomName ? '' : 'mini-tag-danger'">
                       {{ selectedRoomName || "房间外" }}
                     </span>
+                    <span
+                      v-for="text in selectedWallIssues"
+                      :key="text"
+                      class="mini-tag mini-tag-danger"
+                      data-testid="selected-wall-issue"
+                    >
+                      {{ text }}
+                    </span>
                   </div>
                 </div>
 
@@ -986,7 +1011,60 @@
                   </div>
                 </div>
 
-                <div v-if="selectedCanvasItem?.resizeMode === 'free'" class="free-size-controls" :class="{ 'is-disabled-block': viewDimension === '3d' }" data-testid="free-size-controls">
+                <div v-if="selectedIsWallMounted" class="free-size-controls" :class="{ 'is-disabled-block': viewDimension === '3d' }" data-testid="wall-size-controls">
+                  <div class="free-size-row">
+                    <span class="section-label">宽 W</span>
+                    <el-input-number
+                      data-testid="wall-item-width-input"
+                      :model-value="selected.width"
+                      :min="selectedMinSize.width"
+                      :max="MAX_SIDE"
+                      :step="50"
+                      size="small"
+                      :disabled="viewDimension === '3d'"
+                      controls-position="right"
+                      @update:model-value="onWallItemSizeInput($event, undefined)"
+                    />
+                  </div>
+                  <div class="free-size-row">
+                    <span class="section-label">高 H</span>
+                    <el-input-number
+                      data-testid="wall-item-height-input"
+                      :model-value="selected.height"
+                      :min="10"
+                      :max="4000"
+                      :step="50"
+                      size="small"
+                      :disabled="viewDimension === '3d'"
+                      controls-position="right"
+                      @update:model-value="onWallItemSizeInput(undefined, $event)"
+                    />
+                  </div>
+                  <div class="free-size-row">
+                    <span class="section-label">离地高度 (mm)</span>
+                    <el-input-number
+                      data-testid="wall-item-elevation-input"
+                      :model-value="selected.elevation ?? 0"
+                      :min="0"
+                      :max="4000"
+                      :step="50"
+                      size="small"
+                      :disabled="viewDimension === '3d'"
+                      controls-position="right"
+                      @update:model-value="onElevationInput"
+                    />
+                  </div>
+                  <el-button
+                    size="small"
+                    data-testid="reset-elevation-btn"
+                    :disabled="viewDimension === '3d' || selected.elevation === defaultElevation(selected.categoryId)"
+                    @click="resetElevation"
+                  >
+                    恢复默认高度
+                  </el-button>
+                </div>
+
+                <div v-else-if="selectedCanvasItem?.resizeMode === 'free'" class="free-size-controls" :class="{ 'is-disabled-block': viewDimension === '3d' }" data-testid="free-size-controls">
                   <div class="free-size-row">
                     <span class="section-label">宽 W</span>
                     <el-input-number
@@ -1034,7 +1112,7 @@
                   </div>
                 </div>
 
-                <div class="rotation-control" :class="{ 'is-disabled-block': viewDimension === '3d' }">
+                <div v-if="!selectedIsWallMounted" class="rotation-control" :class="{ 'is-disabled-block': viewDimension === '3d' }">
                   <span class="section-label">旋转角度</span>
                   <div class="rotation-input-wrap">
                     <el-input-number
@@ -1055,7 +1133,7 @@
                 <div class="action-grid">
                   <el-button size="small" :disabled="viewDimension === '3d' || !canShrink" @click="scaleSelected(1 / 1.1)">缩小 (-10%)</el-button>
                   <el-button size="small" :disabled="viewDimension === '3d' || !canGrow" @click="scaleSelected(1.1)">放大 (+10%)</el-button>
-                  <el-button size="small" :disabled="viewDimension === '3d'" @click="rotateSelected">旋转 90°</el-button>
+                  <el-button v-if="!selectedIsWallMounted" size="small" :disabled="viewDimension === '3d'" @click="rotateSelected">旋转 90°</el-button>
                   <el-button size="small" :disabled="viewDimension === '3d' || !selectedRoomName" @click="duplicateSelected">复制一件</el-button>
                 </div>
 
@@ -1168,10 +1246,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessageBox } from "element-plus";
-import type { LayoutDraft, WallSnapResult, WallStructure, WallUpdatePatch } from "@tonycc/plan-editor";
+import {
+  defaultElevation,
+  isWallMounted,
+  type LayoutDraft,
+  type WallMountIssueKind,
+  type WallSnapResult,
+  type WallStructure,
+  type WallUpdatePatch,
+} from "@tonycc/plan-editor";
 import { ApiClientError, getErrorMessage } from "../api/client";
 import {
   fetchPublishedPlanFurnitureCatalog,
@@ -1241,6 +1327,7 @@ const panelCollapsed = ref(false);
 const panMode = ref(false);
 const canvasSvg = ref<SVGSVGElement | null>(null);
 const canvasGroup = ref<SVGGElement | null>(null);
+const canvasSize = ref({ width: 0, height: 0 });
 const handoffKey = ref("");
 const spacePressed = ref(false);
 const wallDragPreview = ref<{
@@ -1345,10 +1432,17 @@ const placingEntry = computed(() =>
   placingCategoryId.value ? catalogEntryMap.value.get(placingCategoryId.value) ?? null : null,
 );
 
-const ghostInsideRoom = computed(() => {
+const ghostPose = computed(() => {
   revision.value;
-  if (!draft.value || !ghostPoint.value) return false;
-  return Boolean(draft.value.roomAt(ghostPoint.value));
+  const current = draft.value;
+  const point = ghostPoint.value;
+  const entry = placingEntry.value;
+  if (!current || !point || !entry) return null;
+  if (isWallMounted({ categoryId: entry.semanticCategory })) {
+    const mounted = current.wallMountAt(point, { width: entry.defaultWidth, depth: entry.defaultDepth });
+    return mounted ? { ...mounted, valid: true } : { ...point, rotation: 0, valid: false };
+  }
+  return { ...point, rotation: 0, valid: Boolean(current.roomAt(point)) };
 });
 
 const canvas = computed(() => {
@@ -1366,6 +1460,17 @@ const canvas = computed(() => {
 
 const baseViewBox = computed(() => canvas.value?.viewBox ?? null);
 const viewport = useCanvasViewport(baseViewBox);
+
+let canvasObserver: ResizeObserver | null = null;
+watch(canvasSvg, (svg) => {
+  canvasObserver?.disconnect();
+  canvasObserver = null;
+  if (!svg || typeof ResizeObserver === "undefined") return;
+  canvasObserver = new ResizeObserver(([entry]) => {
+    canvasSize.value = { width: entry.contentRect.width, height: entry.contentRect.height };
+  });
+  canvasObserver.observe(svg);
+});
 
 function onCanvasWheel(event: WheelEvent) {
   viewport.handleWheel(event, canvasSvg.value);
@@ -1697,6 +1802,28 @@ const outsideFurnitureItems = computed(() => {
   return model.furniture.filter((item) => outsideFurnitureSet.value.has(item.id));
 });
 
+const WALL_ISSUE_LABELS: Record<WallMountIssueKind, string> = {
+  detached: "未靠墙",
+  opening: "与门窗冲突",
+  overflow: "超出墙面",
+  overlap: "墙饰重叠",
+};
+
+const wallIssues = computed(() => {
+  revision.value;
+  return draft.value?.wallMountIssues() ?? [];
+});
+
+const wallIssueIds = computed(() => new Set(wallIssues.value.map((issue) => issue.furnitureId)));
+
+function wallIssueTexts(id: string | null): string[] {
+  return wallIssues.value
+    .filter((issue) => issue.furnitureId === id)
+    .map((issue) => WALL_ISSUE_LABELS[issue.kind]);
+}
+
+const selectedWallIssues = computed(() => wallIssueTexts(selectedId.value));
+
 const gridLines = computed(() => {
   const model = canvas.value;
   if (!model) {
@@ -1760,6 +1887,12 @@ const selectedCanvasItem = computed(() => {
   return canvas.value.furniture.find((item) => item.id === selectedId.value) ?? null;
 });
 
+const selectedIsWallMounted = computed(() => Boolean(selected.value && isWallMounted(selected.value)));
+
+/** 墙饰只有几十毫米厚，点击区域按屏幕 12px 折算成图纸尺寸。 */
+const MIN_TOUCH_PX = 12;
+const minTouchMm = computed(() => MIN_TOUCH_PX * viewport.worldPerPixel(canvasSize.value));
+
 const highlightedRoom = computed(() => {
   if (!highlightedRoomId.value || !canvas.value) return null;
   return canvas.value.rooms.find((room) => room.id === highlightedRoomId.value) ?? null;
@@ -1818,12 +1951,12 @@ function confirmRoomEdit() {
   roomEditorVisible.value = false;
 }
 
-const MIN_SIDE = 200;
 const MAX_SIDE = 8000;
 
 const canShrink = computed(() => {
   if (!selected.value) return false;
-  return Math.min(selected.value.width, selected.value.depth) > MIN_SIDE;
+  if (selectedIsWallMounted.value) return selected.value.width > selectedMinSize.value.width;
+  return Math.min(selected.value.width, selected.value.depth) > 200;
 });
 
 const canGrow = computed(() => {
@@ -1984,6 +2117,15 @@ async function save() {
     errorMessage.value = `有 ${outsideFurnitureIds.value.length} 件家具落在房间外，请拖回房间内后再保存。`;
     return;
   }
+  if (wallIssueIds.value.size > 0) {
+    const [firstId] = wallIssueIds.value;
+    setEditMode("furniture");
+    selectedId.value = firstId;
+    activeTab.value = "selected";
+    notice.value = "";
+    errorMessage.value = `有 ${wallIssueIds.value.size} 件墙饰需要调整，已选中第一件：${wallIssueTexts(firstId).join("、")}。`;
+    return;
+  }
   saving.value = true;
   errorMessage.value = "";
   notice.value = "";
@@ -2028,7 +2170,24 @@ function worldPoint(event: MouseEvent): { x: number; y: number } | null {
   };
 }
 
-function scaleHandles(item: { width: number; depth: number; resizeMode?: "proportional" | "free" }) {
+function scaleHandles(item: {
+  categoryId: string;
+  width: number;
+  depth: number;
+  resizeMode?: "proportional" | "free";
+}) {
+  if (isWallMounted(item)) {
+    // 墙饰厚度固定，只保留左右两端的宽度手柄。
+    const side = Math.min(120, Math.max(minTouchMm.value, 60));
+    return ([["w", -1], ["e", 1]] as const).map(([key, direction]) => ({
+      key: key as ScaleHandleKey,
+      x: (direction * item.width) / 2 - side / 2,
+      y: -side / 2,
+      width: side,
+      height: side,
+      edge: true,
+    }));
+  }
   const size = Math.max(90, Math.min(160, Math.min(item.width, item.depth) * 0.12));
   const hx = item.width / 2;
   const hy = item.depth / 2;
@@ -2246,7 +2405,7 @@ function startScale(event: PointerEvent, id: string, handle: ScaleHandleKey = "s
     (!item.presetId.startsWith("custom:")
       ? builtinCatalogByCategory.value.get(item.categoryId)
       : undefined);
-  const freeMode = matchedCatalog?.resize_mode === "free";
+  const freeMode = isWallMounted(item) || matchedCatalog?.resize_mode === "free";
   drag = {
     kind: "scale",
     id,
@@ -2467,6 +2626,25 @@ function onFreeDepthInput(value: number | undefined) {
   revision.value += 1;
 }
 
+function onWallItemSizeInput(width: number | undefined, height: number | undefined) {
+  const item = selected.value;
+  if (!draft.value || !selectedId.value || !item) return;
+  draft.value.setSize(selectedId.value, width ?? item.width, item.depth, height ?? item.height);
+  revision.value += 1;
+}
+
+function onElevationInput(value: number | undefined) {
+  if (!draft.value || !selectedId.value || value === undefined || !Number.isFinite(value)) return;
+  draft.value.setElevation(selectedId.value, value);
+  revision.value += 1;
+}
+
+function resetElevation() {
+  if (!draft.value || !selectedId.value) return;
+  draft.value.setElevation(selectedId.value);
+  revision.value += 1;
+}
+
 function scaleSelected(factor: number) {
   if (!draft.value || !selectedId.value || !selected.value) return;
   draft.value.scaleTo(
@@ -2512,6 +2690,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  canvasObserver?.disconnect();
   window.removeEventListener("keydown", onWindowKeyDown);
   window.removeEventListener("keyup", onWindowKeyUp);
 });
@@ -2959,6 +3138,11 @@ onBeforeUnmount(() => {
   cursor: crosshair;
 }
 
+.plan-furniture-touch {
+  fill: transparent;
+  stroke: none;
+}
+
 .plan-furniture-hit {
   fill: transparent;
   stroke: none;
@@ -3275,6 +3459,7 @@ onBeforeUnmount(() => {
 .selected-title-row,
 .selected-meta-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

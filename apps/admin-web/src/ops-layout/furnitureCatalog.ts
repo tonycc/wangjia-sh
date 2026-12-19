@@ -1,7 +1,6 @@
 import {
   catalogData,
   furnitureSvgNodes,
-  isWallMounted,
   presets,
   type FurnitureSvgNode,
 } from "@tonycc/plan-editor";
@@ -19,6 +18,7 @@ export const FURNITURE_GROUPS = [
   "卫浴",
   "书房",
   "玄关阳台",
+  "墙面装饰",
 ] as const;
 
 export type FurnitureGroup = (typeof FURNITURE_GROUPS)[number] | "其他";
@@ -62,6 +62,12 @@ const CATEGORY_GROUP_MAP: Record<string, FurnitureGroup> = {
   "shoe-cabinet": "玄关阳台",
   "storage-cabinet": "玄关阳台",
   "coat-rack": "玄关阳台",
+  // 墙面装饰
+  "wall-art": "墙面装饰",
+  "wall-mirror": "墙面装饰",
+  "wall-tv": "墙面装饰",
+  "wall-shelf": "墙面装饰",
+  "wall-lamp": "墙面装饰",
 };
 
 const GROUP_ORDER = new Map<string, number>(
@@ -140,8 +146,7 @@ export function buildFurnitureCatalog(
       { label: string; sizes: readonly (readonly number[])[]; symbol: string }
     >;
     for (const [id, category] of Object.entries(categories)) {
-      // 墙饰待小程序适配并全量发布后再开放，暂不进入目录。
-      if (id === "soft-decor" || isWallMounted({ categoryId: id })) continue;
+      if (id === "soft-decor") continue;
       const firstSize = category.sizes[0];
       if (!firstSize || firstSize.length < 2) continue;
       const defaultWidth = firstSize[0];

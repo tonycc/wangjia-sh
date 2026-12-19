@@ -9,6 +9,18 @@ import { presets } from "./internal/presets";
 import { regions } from "./internal/projection";
 import { normalize } from "./internal/topology";
 import {
+  MIN_WALL_MOUNT_WIDTH_MM,
+  adjacentOnFace,
+  defaultElevation,
+  mountOnFace,
+  mountedFace,
+  nearestWallFace,
+  wallFaces,
+  wallMountIssues as findWallMountIssues,
+  type WallFace,
+  type WallMountIssue,
+} from "./internal/wall-mount";
+import {
   addWallToDocument,
   moveWallEndpointInDocument,
   moveWallInDocument,
@@ -61,7 +73,7 @@ export interface LayoutDraft {
   canUndo(): boolean;
   undo(): boolean;
   categories(): { id: string; label: string }[];
-  /** 在指定房间内坐标添加一件家具，返回新建家具 ID；落点不在房间内或品类无效时返回 null。 */
+  /** 在指定房间内坐标添加一件家具，返回新建家具 ID；落点不在房间内或品类无效时返回 null。墙饰自动贴到附近墙面。 */
   add(
     categoryId: string,
     point: Point,
@@ -71,11 +83,13 @@ export interface LayoutDraft {
       height?: number;
       rotation?: number;
       presetId?: string;
+      /** 离地高度（毫米），仅墙饰有效；缺省取类目默认值。 */
+      elevation?: number;
     },
   ): string | null;
-  /** 复制一件已有家具到同房间（或有效房间）内安全偏移处，返回新建家具 ID。 */
+  /** 复制一件已有家具到同房间（或有效房间）内安全偏移处，返回新建家具 ID。墙饰沿墙错开一个自身宽度。 */
   duplicate(id: string): string | null;
-  /** 原地更换家具款式/品类与尺寸，保留位置 (x, y) 与朝向 rotation，支持撤销。 */
+  /** 原地更换家具款式/品类与尺寸，保留位置 (x, y)、朝向 rotation 与墙饰离地高度，支持撤销。 */
   replace(
     id: string,
     target: {
@@ -87,7 +101,14 @@ export interface LayoutDraft {
     },
   ): boolean;
   move(id: string, x: number, y: number): void;
+  /** 墙饰朝向由所在墙决定，调用无效。 */
   rotate(id: string, degrees: number): void;
+  /** 设置墙饰离地高度（毫米）；缺省恢复类目默认值，非墙饰无效。 */
+  setElevation(id: string, elevation?: number): void;
+  /** 预览墙饰在该点的贴墙位置与朝向；附近没有实体墙时返回 null。 */
+  wallMountAt(point: Point, size: { width: number; depth: number }): { x: number; y: number; rotation: number } | null;
+  /** 墙饰的未靠墙、与门窗冲突、超出墙面与互相重叠问题，按当前文档实时计算。 */
+  wallMountIssues(): WallMountIssue[];
   remove(id: string): void;
   /** 修改指定房间的名称与用途（如卧室改为书房），同步更新底稿与当前画布。 */
   renameRoom(id: string, name: string, type: string): void;
@@ -95,7 +116,7 @@ export interface LayoutDraft {
   resize(id: string, step: 1 | -1): void;
   /** 设为指定宽深（毫米），用于目录尺码选择。 */
   setSize(id: string, width: number, depth: number, height?: number): void;
-  /** 缩放至指定宽深（毫米）；proportional 等比夹紧，free 按双轴独立夹紧。 */
+  /** 缩放至指定宽深（毫米）；proportional 等比夹紧，free 按双轴独立夹紧。墙饰只改宽度，厚度固定。 */
   scaleTo(id: string, width: number, depth: number, mode?: "proportional" | "free"): void;
   /** 缩放时宽、深各自的下限（毫米）：通常为 200，本就更薄的家具以其原有边长为准。 */
   minSize(id: string): { width: number; depth: number };
@@ -162,12 +183,14 @@ export function createLayoutDraft(input: {
 
 const MAX_HISTORY_STEPS = 30;
 const MIN_SCALE_SIDE = 200;
+const MAX_SCALE_SIDE = 8000;
+const MAX_ELEVATION_MM = 4000;
 
 class Draft implements LayoutDraft {
   readonly importIssues: readonly string[];
   readonly structureSnapshotId: string;
   private preview: PlanDocument;
-  private regionCache: { document: PlanDocument; rooms: ReturnType<typeof regions> } | null = null;
+  private regionCache: { document: PlanDocument; rooms: ReturnType<typeof regions>; faces?: WallFace[] } | null = null;
   private base: ReturnType<typeof withoutFurniture>;
   private readonly initialRooms: Record<string, { name: string; type: string }>;
   private versionValue: number | null;
@@ -313,11 +336,13 @@ class Draft implements LayoutDraft {
       height?: number;
       rotation?: number;
       presetId?: string;
+      elevation?: number;
     },
   ): string | null {
     const category = catalog.categories[categoryId];
     if (!category || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
-    if (!this.roomAt(point)) return null;
+    const wallMounted = isWallMounted({ categoryId });
+    if (!wallMounted && !this.roomAt(point)) return null;
     const defaultSize = category.sizes[0];
     if (!defaultSize) return null;
     const width =
@@ -336,12 +361,11 @@ class Draft implements LayoutDraft {
       options?.rotation !== undefined && Number.isFinite(options.rotation) ? options.rotation : 0;
     const rotation = ((rotationRaw % 360) + 360) % 360;
     const presetId = options?.presetId || presets(categoryId)[0]?.id || `${categoryId}-1`;
-    const id = this.allocateUserId(categoryId);
-    this.preview.furniture[id] = {
+    const item: Furniture = {
       categoryId,
       presetId,
-      x: Math.round(point.x),
-      y: Math.round(point.y),
+      x: wallMounted ? point.x : Math.round(point.x),
+      y: wallMounted ? point.y : Math.round(point.y),
       rotation,
       width,
       depth,
@@ -349,6 +373,14 @@ class Draft implements LayoutDraft {
       locked: false,
       origin: "user",
     };
+    if (wallMounted) {
+      item.elevation = normalizeElevation(options?.elevation, categoryId);
+      // 允许点在墙体上：贴墙后落入房间即可。
+      this.mount(item, null);
+      if (!this.roomAt(item)) return null;
+    }
+    const id = this.allocateUserId(categoryId);
+    this.preview.furniture[id] = item;
     return id;
   }
 
@@ -357,6 +389,16 @@ class Draft implements LayoutDraft {
     if (!item) return null;
     const originRoomId = this.roomAt(item);
     if (!originRoomId) return null;
+    const face = isWallMounted(item) ? mountedFace(this.faces(), item) : null;
+    if (face) {
+      const others = Object.values(this.preview.furniture).filter((other) => other !== item);
+      const spot = adjacentOnFace(face, item, others, this.faces());
+      const copy: Furniture = { ...clone(item), ...spot, locked: false, origin: "user" };
+      this.mount(copy, face);
+      const copyId = this.allocateUserId(item.categoryId);
+      this.preview.furniture[copyId] = copy;
+      return copyId;
+    }
 
     let candidate: Point | null = null;
     for (const [dx, dy] of DUPLICATE_OFFSETS) {
@@ -382,6 +424,7 @@ class Draft implements LayoutDraft {
       height: item.height,
       rotation: item.rotation,
       presetId: item.presetId,
+      elevation: item.elevation ?? undefined,
     });
   }
 
@@ -425,6 +468,9 @@ class Draft implements LayoutDraft {
     }
     this.pushHistory();
     this.edit(id, (furniture) => {
+      const wasWallMounted = isWallMounted(furniture);
+      if (!isWallMounted({ categoryId })) delete furniture.elevation;
+      else if (!wasWallMounted) furniture.elevation = defaultElevation(categoryId);
       furniture.categoryId = categoryId;
       furniture.presetId = presetId;
       furniture.width = width;
@@ -439,14 +485,36 @@ class Draft implements LayoutDraft {
     this.edit(id, (item) => {
       item.x = x;
       item.y = y;
-    });
+    }, true);
   }
 
   rotate(id: string, degrees: number): void {
-    if (!Number.isFinite(degrees)) return;
+    const current = this.preview.furniture[id];
+    if (!Number.isFinite(degrees) || !current || isWallMounted(current)) return;
     this.edit(id, (item) => {
       item.rotation = ((item.rotation + degrees) % 360 + 360) % 360;
     });
+  }
+
+  setElevation(id: string, elevation?: number): void {
+    const current = this.preview.furniture[id];
+    if (!current || !isWallMounted(current)) return;
+    const next = normalizeElevation(elevation, current.categoryId);
+    if (next === current.elevation) return;
+    this.edit(id, (item) => {
+      item.elevation = next;
+    });
+  }
+
+  wallMountAt(point: Point, size: { width: number; depth: number }): { x: number; y: number; rotation: number } | null {
+    const face = nearestWallFace(this.faces(), point, size.depth, this.roomAt(point));
+    return face && mountOnFace(face, { ...point, ...size });
+  }
+
+  wallMountIssues(): WallMountIssue[] {
+    return Object.values(this.preview.furniture).some(isWallMounted)
+      ? findWallMountIssues(this.preview, this.faces())
+      : [];
   }
 
   remove(id: string): void {
@@ -519,7 +587,7 @@ class Draft implements LayoutDraft {
     const item = this.preview.furniture[id];
     if (!item || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return;
     const nextWidth = Math.round(width);
-    const nextDepth = Math.round(depth);
+    const nextDepth = isWallMounted(item) ? item.depth : Math.round(depth);
     const nextHeight = height === undefined ? item.height : Math.round(height);
     if (nextWidth === item.width && nextDepth === item.depth && nextHeight === item.height) return;
     this.edit(id, (furniture) => {
@@ -540,8 +608,11 @@ class Draft implements LayoutDraft {
     let w = width;
     let d = depth;
     const min = this.minSize(id);
-    const maxSide = 8000;
-    if (mode === "free") {
+    const maxSide = MAX_SCALE_SIDE;
+    if (isWallMounted(item)) {
+      w = Math.max(min.width, Math.min(maxSide, w));
+      d = item.depth;
+    } else if (mode === "free") {
       w = Math.max(min.width, Math.min(maxSide, w));
       d = Math.max(min.depth, Math.min(maxSide, d));
     } else {
@@ -556,7 +627,7 @@ class Draft implements LayoutDraft {
       }
     }
     w = Math.round(w);
-    d = Math.round(d);
+    if (!isWallMounted(item)) d = Math.round(d);
     if (w === item.width && d === item.depth) return;
     this.edit(id, (furniture) => {
       furniture.width = w;
@@ -567,6 +638,9 @@ class Draft implements LayoutDraft {
   minSize(id: string): { width: number; depth: number } {
     const item = this.preview.furniture[id];
     if (!item) return { width: MIN_SCALE_SIDE, depth: MIN_SCALE_SIDE };
+    if (isWallMounted(item)) {
+      return { width: Math.min(MIN_WALL_MOUNT_WIDTH_MM, item.width), depth: item.depth };
+    }
     // 换款后尺寸基准随之改变，不沿用旧款的下限。
     const key = `${id}:${item.categoryId}:${item.presetId}`;
     const known = this.scaleFloors.get(key);
@@ -622,14 +696,23 @@ class Draft implements LayoutDraft {
     this.disposition = Object.keys(this.preview.furniture).length > 0 ? "applied" : "absent";
   }
 
-  private edit(id: string, apply: (item: Furniture) => void): void {
+  /** 墙饰每次修改后重新贴墙：拖动时按新位置找墙，其余修改保持在原墙面。 */
+  private edit(id: string, apply: (item: Furniture) => void, moved = false): void {
     const item = this.preview.furniture[id];
     if (!item) return;
     const before = this.roomAt(item);
     const wallMounted = isWallMounted(item);
+    const face = wallMounted && !moved ? mountedFace(this.faces(), item) : null;
     apply(item);
     item.origin = "user";
+    if (isWallMounted(item)) this.mount(item, face);
     if (!wallMounted) this.releaseIfEmpty(before);
+  }
+
+  /** 贴到指定墙面，未指定时取附近最近的墙面；附近没有墙则保持原位。 */
+  private mount(item: Furniture, face: WallFace | null): void {
+    const target = face ?? nearestWallFace(this.faces(), item, item.depth, this.roomAt(item));
+    if (target) Object.assign(item, mountOnFace(target, item));
   }
 
   /** 某间房间地面家具被清空时，用其余种子 + 自动布局把该间补回，避免留下空房；墙饰不算，且原样保留。 */
@@ -683,4 +766,17 @@ class Draft implements LayoutDraft {
     }
     return this.regionCache.rooms;
   }
+
+  private faces(): WallFace[] {
+    const rooms = this.rooms();
+    const cache = this.regionCache!;
+    cache.faces ??= wallFaces(this.preview, rooms);
+    return cache.faces;
+  }
+}
+
+function normalizeElevation(elevation: number | undefined, categoryId: string): number {
+  return elevation !== undefined && Number.isFinite(elevation)
+    ? Math.round(Math.max(0, Math.min(MAX_ELEVATION_MM, elevation)))
+    : defaultElevation(categoryId);
 }

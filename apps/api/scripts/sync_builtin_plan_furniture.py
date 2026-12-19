@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""手动将内置 29 类 2D 家具幂等同步到数据库中全部租户。
+"""手动将内置 2D 家具幂等同步到数据库中全部租户。
 
 用法（在 apps/api 下）：
   uv run python scripts/sync_builtin_plan_furniture.py
