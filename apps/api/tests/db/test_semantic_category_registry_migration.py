@@ -7,6 +7,9 @@ import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from sqlalchemy.orm import Session
+
+from scripts.run_production_expand import semantic_catalog_errors
 
 
 def _create_previous_schema(connection: sa.Connection) -> sa.Table:
@@ -194,3 +197,55 @@ def test_registry_migration_rejects_tenant_alias_before_writing(monkeypatch) -> 
             )
             == 0
         )
+
+
+SEED_MIGRATIONS = (
+    "260907_semantic_category_registry",
+    "260909_wall_cabinet_rug",
+    "261219_curtain_category",
+)
+
+
+def _run_seed_migration(connection, monkeypatch, name: str) -> None:
+    migration = import_module(f"app.db.migrations.versions.{name}")
+    monkeypatch.setattr(migration, "op", Operations(MigrationContext.configure(connection)))
+    migration.upgrade()
+
+
+def test_seed_migrations_produce_the_runtime_catalog(monkeypatch) -> None:
+    """注册表新增类别却漏写迁移时，生产 expand 会在切换前失败；在 CI 提前拦截。"""
+    engine = sa.create_engine("sqlite:///:memory:")
+    with engine.begin() as connection:
+        categories = _create_previous_schema(connection)
+        _insert_snapshot(connection, categories)
+        for name in SEED_MIGRATIONS:
+            _run_seed_migration(connection, monkeypatch, name)
+        # 重复执行保持幂等
+        _run_seed_migration(connection, monkeypatch, SEED_MIGRATIONS[-1])
+
+        with Session(connection) as db:
+            assert semantic_catalog_errors(db) == []
+
+
+def test_curtain_migration_rejects_tenant_alias_before_writing(monkeypatch) -> None:
+    engine = sa.create_engine("sqlite:///:memory:")
+    with engine.begin() as connection:
+        categories = _create_previous_schema(connection)
+        now = datetime.now(UTC)
+        connection.execute(
+            categories.insert().values(
+                tenant_id="tenant-a",
+                id="custom-1",
+                created_at=now,
+                updated_at=now,
+                version=1,
+                code="custom-drape",
+                label="自定义软装",
+                aliases_json=["纱帘"],
+                enabled=True,
+                sort_order=1000,
+            )
+        )
+        with pytest.raises(RuntimeError, match="tenant-a:custom-drape"):
+            _run_seed_migration(connection, monkeypatch, "261219_curtain_category")
+        assert connection.scalar(sa.select(sa.func.count()).select_from(categories)) == 1
