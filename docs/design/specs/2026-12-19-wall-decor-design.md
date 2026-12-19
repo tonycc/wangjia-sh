@@ -180,7 +180,7 @@ GLB 朝向沿用 `glbForwardAlignmentY("+Z")`，正面朝房间内。
 `wangjia-sh-app` 需要：
 
 - 升级 `plan-editor` 与 `api-client`
-- `core/rules.ts`：墙饰跳过重叠和门区检查，中心仍须在房间内（与 5.5 节「房间外」检查一致）；与低梁的检查计入离地高度
+- `core/rules.ts`：墙饰跳过重叠、门区和地面边界检查，中心仍须在房间内（与 5.5 节「房间外」检查一致）；与低梁的检查计入离地高度
 - `core/navigation.ts`：3D 点选计入离地高度
 - `view3d`：实例分组键和模型位置计入离地高度
 
