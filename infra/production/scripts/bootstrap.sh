@@ -41,6 +41,7 @@ compose=(docker compose --project-name wangjia-prod --file "$COMPOSE_FILE" \
 "${compose[@]}" pull
 "${compose[@]}" run --rm --no-deps --entrypoint /opt/blender/blender \
   model-derivation-worker --version
+DEPLOY_DIR="$DEPLOY_DIR" "$SCRIPT_DIR/object-storage.sh" check OBJECT_STORAGE_COS
 "${compose[@]}" up -d
 
 for endpoint in healthz readyz; do

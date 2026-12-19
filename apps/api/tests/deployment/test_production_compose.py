@@ -19,9 +19,13 @@ def test_production_compose_requires_immutable_images_and_migration_gate() -> No
     assert "LEGACY_CONTRACT_COLUMN" in runner
     # 应用部署链路 depends_on 只能依赖 expand 服务
     assert "migration-expand:" in source
-    assert "minio-init:" in source
-    assert "mc mb --ignore-existing" in source
-    assert source.count("condition: service_completed_successfully") >= 5
+    assert "minio" not in source.lower()
+    # api / celery-worker / celery-beat / model-derivation-worker 均等待 expand 迁移完成
+    assert source.count("condition: service_completed_successfully") == 4
+    for field in ("BUCKET", "ENDPOINT", "REGION", "SECRET_ID", "SECRET_KEY"):
+        assert f"${{OBJECT_STORAGE_COS_{field}:?}}" in source
+    assert "AI_INTERIOR_OBJECT_STORAGE_ADDRESSING_STYLE" in source
+    assert 'AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL: ""' in source
     assert "http://127.0.0.1/admin/" in source
     assert ":latest" not in source
     assert "model-derivation-worker:" in source

@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[4]
 PRODUCTION = ROOT / "infra/production"
 CHECK_ENV = PRODUCTION / "scripts/check-env.sh"
@@ -11,14 +13,16 @@ SMOKE_TEST = SCRIPTS / "smoke-test.sh"
 
 def _valid_env() -> str:
     return """\
-ENV_SCHEMA_VERSION=2
+ENV_SCHEMA_VERSION=3
 POSTGRES_USER=ai_interior
 POSTGRES_PASSWORD=postgres-secret-value
 POSTGRES_DB=ai_interior
-MINIO_ROOT_USER=wangjia-minio
-MINIO_ROOT_PASSWORD=minio-secret-value
-OBJECT_STORAGE_BUCKET=ai-interior-prod
-OBJECT_STORAGE_REGION=us-east-1
+OBJECT_STORAGE_COS_ENDPOINT=https://cos.ap-guangzhou.myqcloud.com
+OBJECT_STORAGE_COS_REGION=ap-guangzhou
+OBJECT_STORAGE_COS_BUCKET=wangjia-primary-1234567890
+OBJECT_STORAGE_COS_SECRET_ID=primary-cos-secret-id-value
+OBJECT_STORAGE_COS_SECRET_KEY=primary-cos-secret-key-value
+OBJECT_STORAGE_COS_ADDRESSING_STYLE=virtual
 DESIGN_MODEL_COS_ENDPOINT=https://cos.ap-guangzhou.myqcloud.com
 DESIGN_MODEL_COS_REGION=ap-guangzhou
 DESIGN_MODEL_COS_BUCKET=wangjia-models-1234567890
@@ -48,8 +52,6 @@ COS_BACKUP_SECRET_KEY=cos-secret-key-value
 BACKUP_SOURCE_ID=lighthouse-guangzhou-01
 API_HOST_PORT=8000
 ADMIN_HOST_PORT=8080
-MINIO_API_HOST_PORT=9000
-MINIO_CONSOLE_HOST_PORT=9001
 """
 
 
@@ -108,7 +110,7 @@ def test_check_env_rejects_missing_required_secret(tmp_path: Path) -> None:
 def test_check_env_rejects_schema_version_mismatch(tmp_path: Path) -> None:
     env_file = tmp_path / ".env.production"
     env_file.write_text(
-        _valid_env().replace("ENV_SCHEMA_VERSION=2", "ENV_SCHEMA_VERSION=3"),
+        _valid_env().replace("ENV_SCHEMA_VERSION=3", "ENV_SCHEMA_VERSION=2"),
         encoding="utf-8",
     )
 
@@ -132,6 +134,21 @@ def test_check_env_rejects_quoted_placeholder_values(tmp_path: Path) -> None:
 
     assert result.returncode != 0
     assert "POSTGRES_PASSWORD" in result.stderr
+
+
+@pytest.mark.parametrize("key", ["DESIGN_MODEL_COS_BUCKET", "COS_BACKUP_BUCKET"])
+def test_check_env_rejects_shared_primary_bucket(tmp_path: Path, key: str) -> None:
+    env_file = tmp_path / ".env.production"
+    lines = [
+        f"{key}=wangjia-primary-1234567890" if line.startswith(f"{key}=") else line
+        for line in _valid_env().splitlines()
+    ]
+    env_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    result = _run_check(env_file)
+
+    assert result.returncode != 0
+    assert f"must differ from {key}" in result.stderr
 
 
 def test_check_env_warns_about_unknown_legacy_variables(tmp_path: Path) -> None:
@@ -326,6 +343,12 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
     assert "http://127.0.0.1:8000/readyz" in smoke_requests
     assert "http://127.0.0.1:8080/admin/" in smoke_requests
     assert not (deploy_dir / ".release.env.tmp").exists()
+    # 主存储必须在迁移与应用切换之前，用候选镜像完成连通性检查
+    storage_check = docker_commands.index("object_storage.py check OBJECT_STORAGE_COS")
+    assert storage_check < docker_commands.index("run --rm migration-expand")
+    assert "127.0.0.1:15000/acme/wangjia-sh-api:2222222 /opt/object_storage.py" in docker_commands
+    assert "primary-cos-secret-key-value" not in docker_commands
+    assert "minio" not in docker_commands
 
 
 def test_deploy_reuses_previous_model_image_when_requested(tmp_path: Path) -> None:
@@ -599,13 +622,9 @@ def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     assert "pg_dump" in backup_source
     assert "--format=custom" in backup_source
     assert "BACKUP_SOURCE_ID" in backup_source
-    assert 'mc mb --ignore-existing "local/$OBJECT_STORAGE_BUCKET"' in backup_source
-    assert 'mc ls "cos/$COS_BACKUP_BUCKET/$BACKUP_SOURCE_ID"' in backup_source
-    assert "mc mirror" in backup_source
-    assert "--path off" in backup_source
-    assert '--user "$(id -u):$(id -g)"' in backup_source
-    assert "MC_CONFIG_DIR=/tmp/.mc" in backup_source
-    assert "/root/.mc" not in backup_source
+    assert "upload COS_BACKUP" in backup_source
+    assert "mirror OBJECT_STORAGE_COS COS_BACKUP" in backup_source
+    assert "minio/mc" not in backup_source
     assert "if ! find \"$BACKUP_ROOT\"" in backup_source
     assert "backup uploaded, but one or more expired local backup directories" in backup_source
     assert "set -x" not in backup_source
@@ -613,13 +632,9 @@ def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     assert "pg_restore" in restore_source
     assert "--confirm-empty" in restore_source
     assert '"wangjia-prod"' in restore_source
-    assert "--path off" in restore_source
-    assert '--user "$(id -u):$(id -g)"' in restore_source
-    assert "MC_CONFIG_DIR=/tmp/.mc" in restore_source
-    assert "/root/.mc" not in restore_source
-    assert (
-        'mc ls "cos/$COS_BACKUP_BUCKET/$RESTORE_SOURCE_ID/minio"' in restore_source
-    )
+    assert "mirror COS_BACKUP OBJECT_STORAGE_COS" in restore_source
+    assert "--require-source --require-empty --verify" in restore_source
+    assert "minio/mc" not in restore_source
     assert "User=wangjia-deploy" in service_source
     assert "OnCalendar=*-*-* 00/6:15:00" in timer_source
     assert "systemctl enable --now wangjia-backup.timer" in prepare_source
@@ -709,3 +724,161 @@ def test_deploy_rejects_invalid_miniapp_tenant_id(tmp_path: Path) -> None:
 
     assert result.returncode != 0
     assert "MINIAPP_TENANT_ID" in result.stderr
+
+
+def _storage_deployment(tmp_path: Path, extra_env: str = "") -> tuple[dict[str, str], Path]:
+    deploy_dir = tmp_path / "deployment"
+    deploy_dir.mkdir()
+    (deploy_dir / ".env.production").write_text(_valid_env() + extra_env, encoding="utf-8")
+    (deploy_dir / ".release.env").write_text(
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n", encoding="utf-8"
+    )
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    docker_log = tmp_path / "docker.log"
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text(
+        "#!/bin/sh\n"
+        'printf \'%s | bucket=%s\\n\' "$*" "$OBJECT_STORAGE_COS_BUCKET" >> "$DOCKER_LOG"\n'
+        # 恢复前的卷存在性检查：报告不存在；其余命令成功，pg_dump 需要非空输出
+        'case "$*" in "volume inspect "*) exit 1 ;; *pg_dump*) echo dump ;; esac\n'
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_docker.chmod(0o755)
+    for name in ("curl", "jq"):
+        tool = fake_bin / name
+        tool.write_text("#!/bin/sh\necho smoke-token\n", encoding="utf-8")
+        tool.chmod(0o755)
+    env = {
+        "DEPLOY_DIR": str(deploy_dir),
+        "DOCKER_LOG": str(docker_log),
+        "PATH": f"{fake_bin}:/usr/bin:/bin",
+        "SMOKE_USERNAME": "smoke-user",
+        "SMOKE_PASSWORD": "smoke-password",
+        "SMOKE_CLIENT_ID": "platform-admin-web",
+    }
+    return env, docker_log
+
+
+def _run_script(name: str, *args: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(SCRIPTS / name), *args],
+        text=True,
+        capture_output=True,
+        check=False,
+        env=env,
+    )
+
+
+def test_backup_uploads_dump_then_mirrors_primary_bucket(tmp_path: Path) -> None:
+    env, docker_log = _storage_deployment(tmp_path)
+    env["BACKUP_ROOT"] = str(tmp_path / "backups")
+
+    result = _run_script("backup.sh", env=env)
+
+    assert result.returncode == 0, result.stderr
+    commands = docker_log.read_text(encoding="utf-8")
+    upload = commands.index("upload COS_BACKUP lighthouse-guangzhou-01/postgres/6hourly/")
+    mirrored = commands.index(
+        "mirror OBJECT_STORAGE_COS COS_BACKUP --target-prefix lighthouse-guangzhou-01/minio/"
+    )
+    assert upload < mirrored
+    assert "secret-key-value" not in commands
+
+
+def test_storage_check_failure_stops_deploy_before_switch(tmp_path: Path) -> None:
+    env, docker_log = _storage_deployment(tmp_path)
+    deploy_dir = Path(env["DEPLOY_DIR"])
+    (deploy_dir / ".env.production.example").write_text(
+        TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (deploy_dir / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    current = deploy_dir / ".release.env"
+    original_release = current.read_text(encoding="utf-8")
+    fake_bin = tmp_path / "bin"
+    _write_model_host_tools(fake_bin)
+    (fake_bin / "docker").write_text(
+        '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$DOCKER_LOG"\n'
+        'case "$*" in *"object_storage.py check"*) exit 1 ;; esac\n',
+        encoding="utf-8",
+    )
+    env["MODEL_DERIVATION_DOCKER_ROOT"] = "/tmp"
+
+    result = _run_script("deploy.sh", "acme", "2222222", env=env)
+
+    assert result.returncode != 0
+    assert "rolling back" not in result.stderr.lower()
+    commands = docker_log.read_text(encoding="utf-8")
+    assert "object_storage.py check OBJECT_STORAGE_COS" in commands
+    assert "migration-expand" not in commands
+    assert " up -d " not in commands
+    assert current.read_text(encoding="utf-8") == original_release
+    assert not (deploy_dir / ".release.env.tmp").exists()
+
+
+def _restore_args(tmp_path: Path) -> list[str]:
+    dump = tmp_path / "source.dump"
+    dump.write_text("dump", encoding="utf-8")
+    return ["--source", str(dump), "--project", "restore-drill", "--confirm-empty"]
+
+
+@pytest.mark.parametrize(
+    "bucket",
+    ["", "wangjia-primary-1234567890", "wangjia-models-1234567890", "wangjia-backups"],
+)
+def test_restore_refuses_missing_or_production_bucket(tmp_path: Path, bucket: str) -> None:
+    env, docker_log = _storage_deployment(tmp_path)
+    env["RESTORE_OBJECT_STORAGE_COS_BUCKET"] = bucket
+
+    result = _run_script("restore.sh", *_restore_args(tmp_path), env=env)
+
+    assert result.returncode != 0
+    assert "bucket" in result.stderr.lower()
+    commands = docker_log.read_text(encoding="utf-8")
+    assert "mirror" not in commands
+    assert "compose" not in commands
+
+
+def test_restore_never_targets_production_bucket(tmp_path: Path) -> None:
+    env, docker_log = _storage_deployment(tmp_path)
+    env["RESTORE_OBJECT_STORAGE_COS_BUCKET"] = "wangjia-restore-1234567890"
+
+    result = _run_script("restore.sh", *_restore_args(tmp_path), env=env)
+
+    assert result.returncode == 0, result.stderr
+    used = [
+        line
+        for line in docker_log.read_text(encoding="utf-8").splitlines()
+        if not line.startswith("volume inspect")
+    ]
+    assert any("mirror COS_BACKUP OBJECT_STORAGE_COS" in line for line in used)
+    assert any(" up -d --no-deps " in line for line in used)
+    assert all(line.endswith("bucket=wangjia-restore-1234567890") for line in used)
+
+
+def test_minio_migration_requires_legacy_credentials(tmp_path: Path) -> None:
+    env, docker_log = _storage_deployment(tmp_path)
+
+    result = _run_script("migrate-minio-to-cos.sh", env=env)
+
+    assert result.returncode != 0
+    assert "MINIO_ROOT_USER" in result.stderr
+    assert not docker_log.exists()
+
+
+def test_minio_migration_copies_without_overwriting(tmp_path: Path) -> None:
+    env, docker_log = _storage_deployment(
+        tmp_path,
+        "MINIO_ROOT_USER=wangjia-minio\n"
+        "MINIO_ROOT_PASSWORD=minio-secret-value\n"
+        "OBJECT_STORAGE_BUCKET=wangjia-prod\n",
+    )
+
+    result = _run_script("migrate-minio-to-cos.sh", env=env)
+
+    assert result.returncode == 0, result.stderr
+    command = docker_log.read_text(encoding="utf-8")
+    assert "--network wangjia-prod_default" in command
+    assert "mirror LEGACY_MINIO OBJECT_STORAGE_COS --skip-existing --verify" in command
+    assert "minio-secret-value" not in command

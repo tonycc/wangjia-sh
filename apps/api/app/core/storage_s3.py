@@ -113,8 +113,7 @@ class S3Storage:
         metadata: dict[str, str] | None = None,
     ) -> StorageObject:
         normalized_path = normalize_storage_path(path)
-        # public_read=True 用于小程序直接展示的对象(渲染结果图):
-        # COS 桶默认私有,对象级 public-read ACL 才能匿名 URL 访问(同家具素材上传口径)
+        # 对象默认私有,展示统一走 /storage 签名代理;public_read 会绕过签名,仅供确需匿名访问的对象
         kwargs: dict[str, Any] = {"ACL": "public-read"} if public_read else {}
         if metadata:
             kwargs["Metadata"] = metadata
@@ -295,7 +294,12 @@ class S3Storage:
 
         # 腾讯云 COS 禁 path-style,须 virtual-hosted(<bucket>.cos.<region>.myqcloud.com);
         # MinIO/本地默认 path-style。故寻址风格可配,None 时用 boto3 默认(不改变原行为)。
-        config = Config(s3={"addressing_style": addressing_style}) if addressing_style else None
+        # 新版 boto3 默认附加 CRC 校验(HTTPS 下为 aws-chunked 尾部),S3 兼容服务未必支持。
+        config = Config(
+            s3={"addressing_style": addressing_style} if addressing_style else None,
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        )
         return boto3.client(
             "s3",
             aws_access_key_id=access_key_id,

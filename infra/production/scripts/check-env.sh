@@ -51,7 +51,9 @@ validate_env_file "$TEMPLATE_FILE"
 
 required=(
   ENV_SCHEMA_VERSION POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB
-  MINIO_ROOT_USER MINIO_ROOT_PASSWORD OBJECT_STORAGE_BUCKET
+  OBJECT_STORAGE_COS_ENDPOINT OBJECT_STORAGE_COS_REGION OBJECT_STORAGE_COS_BUCKET
+  OBJECT_STORAGE_COS_SECRET_ID OBJECT_STORAGE_COS_SECRET_KEY
+  OBJECT_STORAGE_COS_ADDRESSING_STYLE
   DESIGN_MODEL_COS_ENDPOINT DESIGN_MODEL_COS_REGION DESIGN_MODEL_COS_BUCKET
   DESIGN_MODEL_COS_SECRET_ID DESIGN_MODEL_COS_SECRET_KEY
   DESIGN_MODEL_COS_ADDRESSING_STYLE
@@ -71,10 +73,20 @@ for key in "${required[@]}"; do
   fi
 done
 
-if [[ "$(get_value "$ENV_FILE" DESIGN_MODEL_COS_ADDRESSING_STYLE || true)" != "virtual" ]]; then
-  echo "ERROR: DESIGN_MODEL_COS_ADDRESSING_STYLE must be virtual for Tencent COS" >&2
-  failed=1
-fi
+for key in OBJECT_STORAGE_COS_ADDRESSING_STYLE DESIGN_MODEL_COS_ADDRESSING_STYLE; do
+  if [[ "$(get_value "$ENV_FILE" "$key" || true)" != "virtual" ]]; then
+    echo "ERROR: $key must be virtual for Tencent COS" >&2
+    failed=1
+  fi
+done
+
+primary_bucket=$(get_value "$ENV_FILE" OBJECT_STORAGE_COS_BUCKET || true)
+for key in DESIGN_MODEL_COS_BUCKET COS_BACKUP_BUCKET; do
+  if [[ -n "$primary_bucket" && "$primary_bucket" == "$(get_value "$ENV_FILE" "$key" || true)" ]]; then
+    echo "ERROR: OBJECT_STORAGE_COS_BUCKET must differ from $key" >&2
+    failed=1
+  fi
+done
 
 actual_schema=$(get_value "$ENV_FILE" ENV_SCHEMA_VERSION || true)
 template_schema=$(get_value "$TEMPLATE_FILE" ENV_SCHEMA_VERSION || true)

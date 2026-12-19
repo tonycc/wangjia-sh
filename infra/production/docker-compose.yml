@@ -5,12 +5,14 @@ x-api-runtime-env: &api-runtime-env
   AI_INTERIOR_JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
   AI_INTERIOR_PHONE_HASH_SECRET: ${PHONE_HASH_SECRET:?}
   AI_INTERIOR_CONFIG_ENCRYPTION_KEY: ${CONFIG_ENCRYPTION_KEY:?}
-  AI_INTERIOR_OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:?}
-  AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL: http://minio:9000
+  AI_INTERIOR_OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_COS_BUCKET:?}
+  AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL: ${OBJECT_STORAGE_COS_ENDPOINT:?}
+  # 私有 Bucket：对象只经 API /storage 签名代理对外，不配置公开地址。
   AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL: ""
-  AI_INTERIOR_OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
-  AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?}
-  AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?}
+  AI_INTERIOR_OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_COS_REGION:?}
+  AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_COS_SECRET_ID:?}
+  AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_COS_SECRET_KEY:?}
+  AI_INTERIOR_OBJECT_STORAGE_ADDRESSING_STYLE: ${OBJECT_STORAGE_COS_ADDRESSING_STYLE:-virtual}
   AI_INTERIOR_PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:?}
   AI_INTERIOR_MINIAPP_TENANT_ID: ${MINIAPP_TENANT_ID:-system_default}
 
@@ -57,42 +59,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-
-  minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
-    command: ["server", "/data", "--console-address", ":9001"]
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
-    ports:
-      - "127.0.0.1:${MINIO_API_HOST_PORT:-9000}:9000"
-      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
-    volumes:
-      - miniodata:/data
-    restart: unless-stopped
-    logging: *default-logging
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-  minio-init:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
-    entrypoint: ["/bin/sh", "-eu", "-c"]
-    command:
-      - |
-        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" --api S3v4
-        mc mb --ignore-existing "local/$$OBJECT_STORAGE_BUCKET"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
-      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:?}
-    depends_on:
-      minio:
-        condition: service_healthy
-    restart: "no"
-    logging: *default-logging
 
   # 迁移拆分为固定、不可覆盖目标的独立服务，避免 env/shell 覆盖导致误升级：
   #  - migration-expand：应用部署预切换迁移；现有库须先通过独立 contract 门禁，
@@ -151,8 +117,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
       migration-expand:
         condition: service_completed_successfully
     ports:
@@ -188,8 +152,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
       migration-expand:
         condition: service_completed_successfully
     restart: unless-stopped
@@ -253,4 +215,3 @@ services:
 volumes:
   pgdata:
   redisdata:
-  miniodata:

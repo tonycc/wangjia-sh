@@ -70,7 +70,7 @@ recovery `off` 启动，普通租户保持关闭；专用租户的真实供应�
 | `80/TCP` | HTTP 与证书签发 | 全部 IPv4/IPv6 |
 | `443/TCP` | HTTPS | 全部 IPv4/IPv6 |
 
-不要开放 PostgreSQL、Redis、MinIO、API 或 Admin 的内部端口。轻量服务器防火墙的官方操作说明见[管理防火墙模板](https://cloud.tencent.com/document/product/1207/96198)。
+不要开放 PostgreSQL、Redis、API 或 Admin 的内部端口。轻量服务器防火墙的官方操作说明见[管理防火墙模板](https://cloud.tencent.com/document/product/1207/96198)。
 
 成功标准：公网只能访问计划中的 `22/80/443`。
 
@@ -91,16 +91,17 @@ dig +short <PRODUCTION_DOMAIN>
 
 成功标准：命令返回 `<SERVER_IP>`。
 
-### 1.4 创建 COS 备份/模型 Bucket 与 CAM 凭据
+### 1.4 创建 COS 主业务/备份/模型 Bucket 与 CAM 凭据
 
 **执行位置：腾讯云控制台 → 对象存储 COS**
 
 1. 创建与服务器同地域的私有备份 Bucket `<COS_BUCKET>`。
 2. 另建私有设计模型 Bucket `<MODEL_COS_BUCKET>`，用于不可变 FBX/OBJ/ZIP 源对象、GLB/WebP 派生产物和 manifest；不要与公开图片 Bucket 混用。
-3. 两个 Bucket 均开启版本控制；官方路径见[版本控制配置](https://cloud.tencent.com/document/product/436/19884)。
-4. 开启默认服务端加密，建议使用 SSE-COS；原理与可选方式见[数据安全性提升](https://cloud.tencent.com/document/product/436/118303)。
-5. 为备份设置保留周期；为模型 Bucket 设置仅清理未完成分块上传和经确认的孤儿对象的生命周期规则，不自动删除数据库仍引用的内容寻址产物。
-6. 模型 Bucket CORS 只允许可信管理端 Origin 的 `PUT/GET/HEAD`，允许 `Content-Type`、boto3 预签名实际要求的 `x-amz-meta-upload-intent-id` 及业务使用的 `x-cos-meta-*` 请求头，并暴露 `ETag`；不配置公开读。
+3. 另建私有主业务 Bucket `<PRIMARY_COS_BUCKET>`，存放效果图、产品图、户型原始数据和导出文件；对象只经 API `/storage` 签名代理对外，无需 CORS，不配置公开读。
+4. 三个 Bucket 均开启版本控制；官方路径见[版本控制配置](https://cloud.tencent.com/document/product/436/19884)。
+5. 开启默认服务端加密，建议使用 SSE-COS；原理与可选方式见[数据安全性提升](https://cloud.tencent.com/document/product/436/118303)。
+6. 为备份设置保留周期；为模型 Bucket 设置仅清理未完成分块上传和经确认的孤儿对象的生命周期规则，不自动删除数据库仍引用的内容寻址产物。
+7. 模型 Bucket CORS 只允许可信管理端 Origin 的 `PUT/GET/HEAD`，允许 `Content-Type`、boto3 预签名实际要求的 `x-amz-meta-upload-intent-id` 及业务使用的 `x-cos-meta-*` 请求头，并暴露 `ETag`；不配置公开读。
 
 **执行位置：腾讯云控制台 → 访问管理 CAM**
 
@@ -123,10 +124,14 @@ Bucket 读取权限作用于 `<COS_BUCKET>`，对象权限只作用于 `<COS_BUC
 公开 ACL 或跨 Bucket 权限。当前 Compose 为 API 与 Worker 注入同一组模型凭据，因此生产可先
 使用上述权限并把进一步拆分 API/Worker 身份列为后续加固项。
 
-COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](https://cloud.tencent.com/document/product/598/69901)。
-2024 年后创建的 Bucket 不支持 path-style；备份与恢复脚本通过 `mc --path off` 强制 virtual-hosted-style，规则见[腾讯云 COS 域名合规问题](https://cloud.tencent.com/document/product/436/102489)。`COS_BACKUP_ENDPOINT` 保持地域级 endpoint，不要在其中重复填写 Bucket 名。
+为主业务 Bucket 创建第三组 CAM 凭据，只允许 `<PRIMARY_COS_BUCKET>`：Bucket 级 `GetBucket`、
+`HeadBucket`，对象级 `GetObject`、`HeadObject`、`PutObject`、`DeleteObject` 以及上述分块上传权限；
+不授予 `PutObjectACL`、公开读或跨 Bucket 权限。
 
-成功标准：已获得 `<COS_ENDPOINT>`、两个 Bucket、两组 CAM 凭据和 `<BACKUP_SOURCE_ID>`；两个 Bucket 均保持私有，模型 Bucket 的浏览器预签名 PUT CORS 已配置。
+COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](https://cloud.tencent.com/document/product/598/69901)。
+2024 年后创建的 Bucket 不支持 path-style；应用与运维脚本均使用 virtual-hosted-style，规则见[腾讯云 COS 域名合规问题](https://cloud.tencent.com/document/product/436/102489)。`COS_BACKUP_ENDPOINT` 保持地域级 endpoint，不要在其中重复填写 Bucket 名。
+
+成功标准：已获得 `<COS_ENDPOINT>`、三个 Bucket、三组 CAM 凭据和 `<BACKUP_SOURCE_ID>`；三个 Bucket 均保持私有，模型 Bucket 的浏览器预签名 PUT CORS 已配置。
 
 ## 2. 触发首次镜像和部署包构建
 
@@ -298,13 +303,13 @@ nano /opt/wangjia-sh/.env.production
 
 至少逐项替换：
 
-- PostgreSQL、MinIO、JWT、手机号哈希、配置加密和初始管理员密码。
+- PostgreSQL、JWT、手机号哈希、配置加密和初始管理员密码。
 - `PUBLIC_API_BASE_URL=https://<PRODUCTION_DOMAIN>`。
 - `CORS_ALLOWED_ORIGINS=https://<PRODUCTION_DOMAIN>`；如有多个可信前端域名，按后端支持格式填写，不使用 `*`。
 - COS endpoint、Bucket、SecretId、SecretKey、`BACKUP_SOURCE_ID`。
 - `DESIGN_MODEL_COS_*`：填写模型专用 Bucket/CAM，endpoint 使用地域级地址，寻址方式保持 `virtual`。
 - `MODEL_DERIVATION_*`：同机部署固定保留默认 `4 vCPU / 8 GiB` 宿主机门槛、`2 CPU / 4g` 容器限制、单并发和 `1200s` 转换超时；本阶段不执行服务器并发压力和资源峰值测试，如需调整必须单独评审配置及故障隔离影响。
-- `OBJECT_STORAGE_BUCKET` 等业务存储配置。
+- `OBJECT_STORAGE_COS_*`：填写主业务专用私有 Bucket/CAM，不得与模型、备份 Bucket 相同。
 
 ### 6.4 编辑 `.release.env`
 
@@ -349,9 +354,7 @@ cd /opt/wangjia-sh
 ./scripts/bootstrap.sh
 ```
 
-bootstrap 会先执行 x86_64/CPU/内存/Docker 磁盘预检，拉取三个应用镜像，并在候选模型镜像内执行 `Blender --version` 以捕获宿主机指令集或运行库不兼容；随后启动 PostgreSQL/Redis/MinIO、通过一次性 `minio-init` 创建私有业务 Bucket、执行 migration、启动 API/Admin/通用 Worker/Beat/Model Derivation Worker，并使用初始平台管理员执行认证冒烟。
-
-生产 Compose 仍钉 `minio/minio:RELEASE.2025-04-22T22-12-26Z` 和 `minio/mc:RELEASE.2025-04-16T18-13-26Z`。Docker Hub 已删除 `minio/minio`，本地开发改为 `pgsty/silo`，生产镜像这次不替换。已经缓存这两个标签的主机可以继续启动；新机器不能再从 Docker Hub 拉到它们，更换镜像需要单独的生产变更。
+bootstrap 会先执行 x86_64/CPU/内存/Docker 磁盘预检，拉取三个应用镜像，并在候选模型镜像内执行 `Blender --version` 以捕获宿主机指令集或运行库不兼容；随后实测主业务 COS Bucket 的读写列删权限，启动 PostgreSQL/Redis、执行 migration、启动 API/Admin/通用 Worker/Beat/Model Derivation Worker，并使用初始平台管理员执行认证冒烟。
 
 检查容器与端点：
 
@@ -365,7 +368,7 @@ curl -fsS http://127.0.0.1/readyz
 curl -fsS http://127.0.0.1/admin/ -o /dev/null
 ```
 
-成功标准：migration 成功退出；API、Admin、PostgreSQL、Redis、MinIO 和 `model-derivation-worker` healthy；通用 Worker、Beat 正常运行；Blender 输出固定 LTS 版本；三个 curl 均成功。
+成功标准：migration 成功退出；API、Admin、PostgreSQL、Redis 和 `model-derivation-worker` healthy；通用 Worker、Beat 正常运行；Blender 输出固定 LTS 版本；三个 curl 均成功。
 
 失败时不要重复运行迁移或删除数据卷，先查看：
 
@@ -515,11 +518,13 @@ COS 中应出现：
 <BACKUP_SOURCE_ID>/minio/<OBJECT_KEY>
 ```
 
-当前策略每 6 小时执行 custom-format `pg_dump` 和 MinIO `mc mirror`，目标 RPO 为 6 小时。备份脚本会幂等确认 `OBJECT_STORAGE_BUCKET` 存在，因此首次空桶也可以完成备份。
+当前策略每 6 小时执行 custom-format `pg_dump`，并把主业务 Bucket 增量复制到备份 Bucket，目标 RPO 为 6 小时。复制只新增或更新，不删除备份对象。`minio/` 是沿用的历史前缀，内容为主业务对象。
 
-成功标准：命令输出 `Backup uploaded for ...`，COS 中同时存在 PostgreSQL dump 和 MinIO 对象前缀。
+备份与恢复都通过 `scripts/object-storage.sh` 在当前 API 镜像内执行，不依赖 `minio/mc`。
 
-如果出现 `must be addressed using COS virtual-styled domain`，说明服务器部署包仍是未包含 `mc --path off` 的旧版本，应先发布最新部署包再重试。若旧脚本遗留了 root 所有的临时目录，由 root 将本次失败目录归还部署用户后删除；只处理日志中对应的时间戳目录，不要清空整个备份根目录：
+成功标准：命令输出 `Backup uploaded for ...`，备份 Bucket 中同时存在 PostgreSQL dump 和 `minio/` 对象前缀（主业务 Bucket 为空时没有该前缀）。
+
+若旧脚本遗留了 root 所有的临时目录，由 root 将本次失败目录归还部署用户后删除；只处理日志中对应的时间戳目录，不要清空整个备份根目录：
 
 ```bash
 chown -R wangjia-deploy:wangjia-deploy \
@@ -528,13 +533,13 @@ runuser -u wangjia-deploy -- rm -rf \
   /var/lib/wangjia-backups/<FAILED_UTC_TIMESTAMP>
 ```
 
-如果 MinIO mirror 出现 `Unable to list comparison ... Access Denied`，说明 CAM 身份缺少 `cos:GetBucket` 等列表权限。本次备份不合格；补齐上述最小权限并部署包含 COS 列表预检的最新脚本后重试。
+如果出现 `AccessDenied`，说明对应 CAM 身份缺少列表或读写权限。本次备份不合格；补齐最小权限后重试。
 
 ## 11. 执行首次独立恢复演练
 
-恢复脚本拒绝覆盖 `wangjia-prod`，并使用独立项目和新卷。下面创建只用于恢复验收的无敏感标记，备份后再从生产环境删除；COS 中的演练备份保留。
+恢复脚本拒绝覆盖 `wangjia-prod`，并使用独立项目、新卷和独立的空 Bucket。恢复项目会启动 API 与 Worker，因此脚本拒绝使用生产主业务、模型或备份 Bucket。演练前在同地域新建一个私有 Bucket，并准备可读写它的 CAM 密钥。下面创建只用于恢复验收的无敏感标记，备份后再从生产环境删除；COS 中的演练备份保留。
 
-### 11.1 创建数据库和 MinIO 验收标记
+### 11.1 创建数据库和对象验收标记
 
 **执行位置：服务器部署用户**
 
@@ -561,25 +566,15 @@ INSERT INTO admin_configs (
 );
 SQL
 
-read -r -p 'MinIO root user: ' MINIO_USER
-read -r -s -p 'MinIO root password: ' MINIO_PASSWORD
-printf '\n'
-export MINIO_USER MINIO_PASSWORD RESTORE_MARKER
-export OBJECT_BUCKET='<OBJECT_STORAGE_BUCKET>'
-docker run --rm --network wangjia-prod_default \
-  --entrypoint /bin/sh \
-  -e MINIO_USER -e MINIO_PASSWORD -e RESTORE_MARKER -e OBJECT_BUCKET \
-  minio/mc:RELEASE.2025-04-16T18-13-26Z -eu -c '
-    mc alias set local http://minio:9000 "$MINIO_USER" "$MINIO_PASSWORD" --api S3v4
-    printf "%s\n" "$RESTORE_MARKER" |
-      mc pipe "local/$OBJECT_BUCKET/ops/restore-drill/$RESTORE_MARKER.txt"
-  '
-unset MINIO_USER MINIO_PASSWORD OBJECT_BUCKET
+printf '%s\n' "$RESTORE_MARKER" > "/tmp/$RESTORE_MARKER.txt"
+OBJECT_STORAGE_WORK_DIR=/tmp ./scripts/object-storage.sh upload OBJECT_STORAGE_COS \
+  "ops/restore-drill/$RESTORE_MARKER.txt" "/work/$RESTORE_MARKER.txt"
+rm "/tmp/$RESTORE_MARKER.txt"
 ```
 
-`<POSTGRES_USER>`、`<POSTGRES_DB>`、`<OBJECT_STORAGE_BUCKET>` 必须与 `.env.production` 一致。保存 `RESTORE_MARKER`；如果中途重新登录服务器，先用保存的值重新执行 `RESTORE_MARKER='<保存的标记>'`。
+`<POSTGRES_USER>`、`<POSTGRES_DB>` 必须与 `.env.production` 一致。保存 `RESTORE_MARKER`；如果中途重新登录服务器，先用保存的值重新执行 `RESTORE_MARKER='<保存的标记>'`。
 
-成功标准：SQL 输出 `INSERT 0 1`，`mc pipe` 上传成功。
+成功标准：SQL 输出 `INSERT 0 1`，对象上传命令无报错。
 
 ### 11.2 重新备份并找到最新 dump key
 
@@ -613,12 +608,18 @@ read -r -s -p 'Smoke password: ' SMOKE_PASSWORD
 export SMOKE_PASSWORD
 export SMOKE_CLIENT_ID='supply-web'
 export SMOKE_TENANT_ID='<SMOKE_TENANT_ID>'
+export RESTORE_OBJECT_STORAGE_COS_BUCKET='<RESTORE_BUCKET_WITH_APPID>'
+read -r -p 'Restore COS SecretId: ' RESTORE_OBJECT_STORAGE_COS_SECRET_ID
+read -r -s -p 'Restore COS SecretKey: ' RESTORE_OBJECT_STORAGE_COS_SECRET_KEY
+export RESTORE_OBJECT_STORAGE_COS_SECRET_ID RESTORE_OBJECT_STORAGE_COS_SECRET_KEY
 ./scripts/restore.sh \
   --source '<LATEST_TEST_DUMP_KEY>' \
   --project wangjia-restore-drill \
   --confirm-empty
 unset SMOKE_USERNAME SMOKE_PASSWORD SMOKE_CLIENT_ID SMOKE_TENANT_ID
 ```
+
+恢复 Bucket 与生产主业务 Bucket 共用密钥时，可以不设置两个 `RESTORE_OBJECT_STORAGE_COS_SECRET_*`。**不要对恢复项目手工执行 `docker compose up`**：脱离上述变量后，它会连接 `.env.production` 中的生产 Bucket。
 
 成功标准：输出 `Restore project wangjia-restore-drill passed smoke verification.`。
 
@@ -645,22 +646,14 @@ docker compose --project-name wangjia-restore-drill \
 查询恢复对象：
 
 ```bash
-read -r -p 'MinIO root user: ' MINIO_USER
-read -r -s -p 'MinIO root password: ' MINIO_PASSWORD
-printf '\n'
-export MINIO_USER MINIO_PASSWORD RESTORE_MARKER
-export OBJECT_BUCKET='<OBJECT_STORAGE_BUCKET>'
-docker run --rm --network wangjia-restore-drill_default \
-  --entrypoint /bin/sh \
-  -e MINIO_USER -e MINIO_PASSWORD -e RESTORE_MARKER -e OBJECT_BUCKET \
-  minio/mc:RELEASE.2025-04-16T18-13-26Z -eu -c '
-    mc alias set restored http://minio:9000 "$MINIO_USER" "$MINIO_PASSWORD" --api S3v4
-    mc stat "restored/$OBJECT_BUCKET/ops/restore-drill/$RESTORE_MARKER.txt"
-  '
-unset MINIO_USER MINIO_PASSWORD OBJECT_BUCKET
+OBJECT_STORAGE_COS_BUCKET="$RESTORE_OBJECT_STORAGE_COS_BUCKET" \
+OBJECT_STORAGE_COS_SECRET_ID="${RESTORE_OBJECT_STORAGE_COS_SECRET_ID:-}" \
+OBJECT_STORAGE_COS_SECRET_KEY="${RESTORE_OBJECT_STORAGE_COS_SECRET_KEY:-}" \
+  ./scripts/object-storage.sh stat OBJECT_STORAGE_COS \
+  "ops/restore-drill/$RESTORE_MARKER.txt"
 ```
 
-成功标准：数据库返回唯一一行且 key 等于 `RESTORE_MARKER`，`mc stat` 返回对象信息。不要把 MinIO 内部端口开放到公网。
+成功标准：数据库返回唯一一行且 key 等于 `RESTORE_MARKER`，`stat` 返回对象信息。
 
 ### 11.5 清理生产标记和恢复项目
 
@@ -676,19 +669,8 @@ docker compose --project-name wangjia-prod \
   psql --username '<POSTGRES_USER>' --dbname '<POSTGRES_DB>' \
   --command "DELETE FROM admin_configs WHERE key = '$RESTORE_MARKER';"
 
-read -r -p 'MinIO root user: ' MINIO_USER
-read -r -s -p 'MinIO root password: ' MINIO_PASSWORD
-printf '\n'
-export MINIO_USER MINIO_PASSWORD RESTORE_MARKER
-export OBJECT_BUCKET='<OBJECT_STORAGE_BUCKET>'
-docker run --rm --network wangjia-prod_default \
-  --entrypoint /bin/sh \
-  -e MINIO_USER -e MINIO_PASSWORD -e RESTORE_MARKER -e OBJECT_BUCKET \
-  minio/mc:RELEASE.2025-04-16T18-13-26Z -eu -c '
-    mc alias set local http://minio:9000 "$MINIO_USER" "$MINIO_PASSWORD" --api S3v4
-    mc rm "local/$OBJECT_BUCKET/ops/restore-drill/$RESTORE_MARKER.txt"
-  '
-unset MINIO_USER MINIO_PASSWORD OBJECT_BUCKET RESTORE_MARKER
+./scripts/object-storage.sh delete OBJECT_STORAGE_COS \
+  "ops/restore-drill/$RESTORE_MARKER.txt"
 
 docker compose --project-name wangjia-restore-drill \
   --file docker-compose.yml \
@@ -696,7 +678,7 @@ docker compose --project-name wangjia-restore-drill \
   --env-file .release.env down --volumes
 ```
 
-不要删除 COS 中用于演练的备份。以后每月执行一次完整恢复演练。
+随后在腾讯云控制台清空并删除演练专用 Bucket，并清除 shell 中的 `RESTORE_OBJECT_STORAGE_COS_*` 变量。不要删除 COS 中用于演练的备份。以后每月执行一次完整恢复演练。
 
 ## 12. 后续功能更新后的发布
 
@@ -742,9 +724,34 @@ cd /opt/wangjia-sh
 ./scripts/rollback.sh
 ```
 
-回滚只恢复 API、Admin、通用 Worker、Beat 和 Model Derivation Worker 镜像，不执行 Alembic downgrade，也不修改 PostgreSQL、Redis、MinIO 卷或 COS 对象。若旧代码不兼容新 schema，停止自动重试，发布兼容修复镜像或在新卷执行受控恢复。
+回滚只恢复 API、Admin、通用 Worker、Beat 和 Model Derivation Worker 镜像，不执行 Alembic downgrade，也不修改 PostgreSQL、Redis 卷或 COS 对象。若旧代码不兼容新 schema，停止自动重试，发布兼容修复镜像或在新卷执行受控恢复。
 
-### 13.2 常用排障命令
+### 13.2 主存储从 MinIO 切换到 COS
+
+仅适用于仍运行 `wangjia-prod-minio-1` 的旧环境，按顺序执行：
+
+1. 创建主业务专用私有 Bucket 与 CAM 密钥，见 1.4。
+2. 执行一次 `./scripts/backup.sh`，确认旧备份成功。
+3. 编辑 `.env.production`：新增全部 `OBJECT_STORAGE_COS_*`，把 `ENV_SCHEMA_VERSION` 改为 `3`。**保留** `MINIO_ROOT_USER`、`MINIO_ROOT_PASSWORD` 和 `OBJECT_STORAGE_BUCKET`，迁移与回退都要使用；校验脚本只会对它们给出 legacy 警告。
+4. 触发生产发布。必须先完成第 3 步：发布会先解压新脚本再校验环境变量，缺少新变量时发布会中止，定时备份也会失败。发布在切换应用前会实测 COS 读写列删，失败则保持旧版本运行；但新版 `backup.sh` 此时已经生效，不再备份 MinIO 对象，应尽快修正并重新发布。
+5. 发布成功后立即复制旧对象。复制完成前，旧图片会暂时返回 404：
+
+   ```bash
+   cd /opt/wangjia-sh
+   ./scripts/migrate-minio-to-cos.sh
+   ```
+
+6. 验收：在管理端打开一张旧图片，上传一张产品图，完成一次出图，再执行一次 `./scripts/backup.sh`。
+
+MinIO 容器与数据卷不再由 Compose 管理，但会继续运行，Compose 会提示 orphan container，属于预期。观察期内不要使用 `--remove-orphans`，也不要清理 `minio/minio` 镜像。
+
+`rollback.sh` 只回滚应用镜像，仍然使用 COS。旧版本应用写入效果图时会附带 `public-read` ACL，回滚期间新生成的效果图可能可匿名访问；CAM 未授予 `PutObjectACL` 时则会写入失败。
+
+要退回 MinIO，须重新部署切换前的部署包，把 `ENV_SCHEMA_VERSION` 改回 `2`，并把切换后新增的 COS 对象复制回 MinIO。
+
+观察期结束后，先确认备份与恢复演练均正常，再由运维人员停止并删除 MinIO 容器、数据卷与 `.env.production` 中的旧变量。
+
+### 13.3 常用排障命令
 
 ```bash
 cd /opt/wangjia-sh
@@ -799,6 +806,7 @@ SSH 应禁用密码登录和 root 远程登录；部署密钥、GHCR Token、COS
 - [ ] 域名已备案并解析到服务器。
 - [ ] 私有 COS Bucket 已启用版本控制、加密和生命周期。
 - [ ] CAM 备份身份只允许目标 Bucket/前缀。
+- [ ] 主业务 COS Bucket 为私有读写，且未与模型、备份共用。
 - [ ] 模型专用 COS Bucket/CORS 已配置，CAM 只允许 `design-assets/*` 所需对象操作。
 - [ ] 宿主机为 x86_64 且至少 4 vCPU / 8 GiB，模型 Worker 资源预检与 Blender 版本检查通过。
 - [ ] 服务器只保存部署包，没有完整源码仓库。
