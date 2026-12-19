@@ -1,6 +1,6 @@
 # 从单机 A 方案演进到托管 B 方案
 
-当前 A 方案把应用、PostgreSQL、Redis、MinIO 放在一台轻量应用服务器。性能或可用性不足时可迁移到 B 方案：CVM/容器运行应用，TencentDB for PostgreSQL、Redis 和 COS 承载状态。
+当前 A 方案把应用、PostgreSQL、Redis 放在一台轻量应用服务器，业务对象已存放在 COS。性能或可用性不足时可迁移到 B 方案：CVM/容器运行应用，TencentDB for PostgreSQL、Redis 和 COS 承载状态。
 
 ## 网络边界
 
@@ -11,8 +11,8 @@
 1. 创建同地域 VPC、CVM、TencentDB PostgreSQL、Redis 与私有 COS，配置最小权限安全组和 CAM。
 2. 在 CVM 部署同一 Git SHA 镜像，通过临时域名验证 `/healthz`，但暂不接生产流量。
 3. 执行一次 PostgreSQL 全量 dump/restore，测量停机窗口；持续写入场景需另行设计逻辑复制，不在本单机方案中隐式开启。
-4. 将 MinIO 全量 `mc mirror` 到 COS，业务改用 COS endpoint/bucket/凭据；停机切换前再执行一次增量 mirror。
-5. 发布窗口暂停新任务和写请求，等待 Celery 队列归零，停止旧 Worker/Beat，执行最终数据库 dump/restore 与对象同步。
+4. 业务对象继续使用现有主业务 COS Bucket，无需搬迁；确认新环境可以访问该 Bucket。
+5. 发布窗口暂停新任务和写请求，等待 Celery 队列归零，停止旧 Worker/Beat，执行最终数据库 dump/restore。
 6. 更新新环境的数据库、Redis、对象存储变量，运行 migration、启动应用和认证 smoke。
 7. 将域名 DNS/负载均衡切换到新应用，保持旧单机只读观察，不让两套 Beat 同时运行。
 8. 观察至少一个完整业务周期后再退役旧服务；COS 与数据库备份按保留策略继续保存。

@@ -3017,7 +3017,6 @@ class RenderPipeline:
             self._asset_path(job_id, scene_id, attempt_no, result, suffix),
             result.mime_type,
             result.image_bytes,
-            public_read=True,
         ).url
 
     def _check_render_result(self, scene_id: str, result: AiRenderResult) -> None:

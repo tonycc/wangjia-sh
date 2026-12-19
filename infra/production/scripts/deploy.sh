@@ -170,7 +170,10 @@ for service in api admin-web model-derivation-worker; do
 done
 "${compose[@]}" run --rm --no-deps --entrypoint /opt/blender/blender \
   model-derivation-worker --version
-"${compose[@]}" up -d postgres redis minio
+# readyz 与 smoke 不访问对象存储，切换前用候选镜像实测主 Bucket 的读写列删。
+API_IMAGE="$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-api:$GIT_SHA" DEPLOY_DIR="$DEPLOY_DIR" \
+  "$SCRIPT_DIR/object-storage.sh" check OBJECT_STORAGE_COS
+"${compose[@]}" up -d postgres redis
 # 现有库只有在 run-contract-migration.sh 已经完成删列后才能越过旧 expand head；
 # run_production_expand.py 会先 fail-closed 检查，再升到固定 revision 并校验语义类别。
 "${compose[@]}" run --rm migration-expand

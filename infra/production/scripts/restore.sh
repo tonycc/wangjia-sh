@@ -38,7 +38,7 @@ if [[ ! "$PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
   exit 1
 fi
 
-for volume in "${PROJECT}_pgdata" "${PROJECT}_miniodata" "${PROJECT}_redisdata"; do
+for volume in "${PROJECT}_pgdata" "${PROJECT}_redisdata"; do
   if docker volume inspect "$volume" >/dev/null 2>&1; then
     echo "ERROR: target volume already exists and will not be overwritten: $volume" >&2
     exit 1
@@ -50,10 +50,7 @@ DEPLOY_DIR=${DEPLOY_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}
 ENV_FILE="$DEPLOY_DIR/.env.production"
 RELEASE_FILE="$DEPLOY_DIR/.release.env"
 COMPOSE_FILE="$DEPLOY_DIR/docker-compose.yml"
-MC_IMAGE=${MC_IMAGE:-minio/mc:RELEASE.2025-04-16T18-13-26Z}
 work_dir=$(mktemp -d)
-mc_config="$work_dir/mc"
-mkdir -m 0700 "$mc_config"
 cleanup() {
   rm -rf "$work_dir"
 }
@@ -71,13 +68,30 @@ get_env_value() {
   return 1
 }
 
-for key in POSTGRES_USER POSTGRES_DB MINIO_ROOT_USER MINIO_ROOT_PASSWORD \
-  OBJECT_STORAGE_BUCKET COS_BACKUP_ENDPOINT COS_BACKUP_BUCKET \
-  COS_BACKUP_SECRET_ID COS_BACKUP_SECRET_KEY BACKUP_SOURCE_ID; do
+for key in POSTGRES_USER POSTGRES_DB BACKUP_SOURCE_ID; do
   value=$(get_env_value "$key")
   printf -v "$key" '%s' "$value"
   export "$key"
 done
+
+# 恢复项目会启动 API 与 Worker，必须使用独立的空 Bucket，绝不能指向生产主 Bucket。
+if [[ -z "${RESTORE_OBJECT_STORAGE_COS_BUCKET:-}" ]]; then
+  echo "ERROR: RESTORE_OBJECT_STORAGE_COS_BUCKET is required" >&2
+  exit 1
+fi
+for key in OBJECT_STORAGE_COS_BUCKET DESIGN_MODEL_COS_BUCKET COS_BACKUP_BUCKET; do
+  if [[ "$RESTORE_OBJECT_STORAGE_COS_BUCKET" == "$(get_env_value "$key")" ]]; then
+    echo "ERROR: restore bucket must differ from $key" >&2
+    exit 1
+  fi
+done
+# shell 环境变量优先于 --env-file，以下改写同时作用于 Compose 与 object-storage.sh。
+export OBJECT_STORAGE_COS_BUCKET=$RESTORE_OBJECT_STORAGE_COS_BUCKET
+if [[ -n "${RESTORE_OBJECT_STORAGE_COS_SECRET_ID:-}" ]]; then
+  export OBJECT_STORAGE_COS_SECRET_ID=$RESTORE_OBJECT_STORAGE_COS_SECRET_ID
+  export OBJECT_STORAGE_COS_SECRET_KEY=${RESTORE_OBJECT_STORAGE_COS_SECRET_KEY:?}
+fi
+export DEPLOY_DIR
 
 dump_file="$work_dir/postgres.dump"
 restore_source_id=${RESTORE_SOURCE_ID:-$BACKUP_SOURCE_ID}
@@ -87,49 +101,23 @@ else
   case "$SOURCE" in
     */*) restore_source_id=${SOURCE%%/*} ;;
   esac
-  export SOURCE COS_BACKUP_ENDPOINT COS_BACKUP_BUCKET \
-    COS_BACKUP_SECRET_ID COS_BACKUP_SECRET_KEY
-  docker run --rm --user "$(id -u):$(id -g)" --entrypoint /bin/sh \
-    -e MC_CONFIG_DIR=/tmp/.mc \
-    -e SOURCE -e COS_BACKUP_ENDPOINT -e COS_BACKUP_BUCKET \
-    -e COS_BACKUP_SECRET_ID -e COS_BACKUP_SECRET_KEY \
-    -v "$work_dir:/restore" -v "$mc_config:/tmp/.mc" \
-    "$MC_IMAGE" -eu -c '
-      mc alias set cos "$COS_BACKUP_ENDPOINT" "$COS_BACKUP_SECRET_ID" "$COS_BACKUP_SECRET_KEY" --api S3v4 --path off
-      mc cp "cos/$COS_BACKUP_BUCKET/$SOURCE" /restore/postgres.dump
-    '
+  OBJECT_STORAGE_WORK_DIR="$work_dir" "$SCRIPT_DIR/object-storage.sh" \
+    download COS_BACKUP "$SOURCE" /work/postgres.dump
 fi
 test -s "$dump_file"
+"$SCRIPT_DIR/object-storage.sh" mirror COS_BACKUP OBJECT_STORAGE_COS \
+  --source-prefix "$restore_source_id/minio/" --require-source --require-empty --verify
 
 export API_HOST_PORT=${RESTORE_API_HOST_PORT:-18000}
 export ADMIN_HOST_PORT=${RESTORE_ADMIN_HOST_PORT:-18080}
-export MINIO_API_HOST_PORT=${RESTORE_MINIO_API_HOST_PORT:-19000}
-export MINIO_CONSOLE_HOST_PORT=${RESTORE_MINIO_CONSOLE_HOST_PORT:-19001}
 compose=(docker compose --project-name "$PROJECT" --file "$COMPOSE_FILE" \
   --env-file "$ENV_FILE" --env-file "$RELEASE_FILE")
-"${compose[@]}" up -d --wait postgres redis minio
+"${compose[@]}" up -d --wait postgres redis
 "${compose[@]}" cp "$dump_file" postgres:/tmp/restore.dump
 "${compose[@]}" exec -T postgres \
   pg_restore --clean --if-exists --no-owner \
   --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" /tmp/restore.dump
 "${compose[@]}" exec -T postgres rm -f /tmp/restore.dump
-
-export MINIO_ROOT_USER MINIO_ROOT_PASSWORD OBJECT_STORAGE_BUCKET \
-  COS_BACKUP_ENDPOINT COS_BACKUP_BUCKET COS_BACKUP_SECRET_ID \
-  COS_BACKUP_SECRET_KEY RESTORE_SOURCE_ID="$restore_source_id"
-docker run --rm --user "$(id -u):$(id -g)" \
-  --network "${PROJECT}_default" --entrypoint /bin/sh \
-  -e MC_CONFIG_DIR=/tmp/.mc \
-  -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -e OBJECT_STORAGE_BUCKET \
-  -e COS_BACKUP_ENDPOINT -e COS_BACKUP_BUCKET \
-  -e COS_BACKUP_SECRET_ID -e COS_BACKUP_SECRET_KEY -e RESTORE_SOURCE_ID \
-  -v "$mc_config:/tmp/.mc" "$MC_IMAGE" -eu -c '
-    mc alias set cos "$COS_BACKUP_ENDPOINT" "$COS_BACKUP_SECRET_ID" "$COS_BACKUP_SECRET_KEY" --api S3v4 --path off
-    mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" --api S3v4
-    mc ls "cos/$COS_BACKUP_BUCKET/$RESTORE_SOURCE_ID/minio" >/dev/null
-    mc mb --ignore-existing "local/$OBJECT_STORAGE_BUCKET"
-    mc mirror --overwrite "cos/$COS_BACKUP_BUCKET/$RESTORE_SOURCE_ID/minio" "local/$OBJECT_STORAGE_BUCKET"
-  '
 
 # restore 恢复到 head（备份可能已处于 contract revision，不能用固定 expand 祖先目标）
 # migration-head 经 restore profile 显式启用（P1-2）
