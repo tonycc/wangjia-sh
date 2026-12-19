@@ -207,6 +207,86 @@ function createWindowAssembly(op: OpeningVisual3D): THREE.Group {
   );
   group.add(glass);
 
+  // 室内侧窗帘（自动挂在室内一侧墙面，不穿墙到室外）
+  if (op.curtainSide === 1 || op.curtainSide === -1) {
+    const side = op.curtainSide;
+    const isDrape = op.curtainStyle !== "sheer";
+    const curtainTopY = op.height / 2 + 0.08;
+    const curtainBottomY = isDrape
+      ? Math.min(-op.height / 2 - 0.12, -op.center.y + 0.04)
+      : -op.height / 2 - 0.06;
+    const dropH = Math.max(0.45, curtainTopY - curtainBottomY);
+    const centerY = (curtainTopY + curtainBottomY) / 2;
+
+    // 极简顶装金属窗帘杆
+    const rodW = op.width + (isDrape ? 0.24 : 0.08);
+    const rodZ = side * (op.thickness / 2 + (isDrape ? 0.058 : 0.032));
+    const rodMat = new THREE.MeshStandardMaterial({
+      color: 0x7a7e85,
+      roughness: 0.38,
+      metalness: 0.45,
+    });
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(rodW, 0.022, 0.022), rodMat);
+    rod.position.set(0, curtainTopY + 0.014, rodZ);
+    group.add(rod);
+
+    // 轻盈柔光暖白薄纱帘（紧贴窗框内侧，保留采光通透感）
+    const sheerZ = side * (op.thickness / 2 + 0.026);
+    const sheerMat = new THREE.MeshStandardMaterial({
+      color: 0xfbf8f2,
+      transparent: true,
+      opacity: isDrape ? 0.34 : 0.48,
+      roughness: 0.92,
+      metalness: 0.0,
+      depthWrite: false,
+    });
+    const sheerPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(op.width + 0.04, dropH, 0.012),
+      sheerMat,
+    );
+    sheerPanel.position.set(0, centerY, sheerZ);
+    group.add(sheerPanel);
+
+    // 客厅 / 卧室双层自然拉开波浪褶皱亚麻布帘
+    if (isDrape) {
+      const panelW = Math.min(0.42, Math.max(0.2, op.width * 0.23));
+      const pleats = 6;
+      const pleatStep = panelW / pleats;
+      const pleatR = pleatStep * 0.62;
+      const drapeZ = side * (op.thickness / 2 + 0.068);
+      const lightFabricMat = new THREE.MeshStandardMaterial({
+        color: 0xd2c6b4,
+        roughness: 0.94,
+        metalness: 0.0,
+      });
+      const deepFabricMat = new THREE.MeshStandardMaterial({
+        color: 0xc2b49f,
+        roughness: 0.95,
+        metalness: 0.0,
+      });
+
+      const addDrapeSide = (dirX: -1 | 1) => {
+        // 外边缘略微超出窗洞 8cm，中间留出通透采光区
+        const outerEdgeX = dirX * (op.width / 2 + 0.08);
+        for (let i = 0; i < pleats; i += 1) {
+          const px = outerEdgeX - dirX * (pleatStep * (i + 0.5));
+          const waveOffset = (i % 2 === 0 ? 1 : -1) * 0.014 * side;
+          const pleatGeom = new THREE.CylinderGeometry(pleatR, pleatR * 1.08, dropH, 10);
+          const pleatMesh = new THREE.Mesh(
+            pleatGeom,
+            (i % 2 === 0 ? lightFabricMat : deepFabricMat).clone(),
+          );
+          pleatMesh.position.set(px, centerY, drapeZ + waveOffset);
+          pleatMesh.scale.set(0.92, 1, 1.15);
+          group.add(pleatMesh);
+        }
+      };
+
+      addDrapeSide(-1);
+      addDrapeSide(1);
+    }
+  }
+
   return group;
 }
 
