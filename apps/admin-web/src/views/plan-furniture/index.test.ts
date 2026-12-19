@@ -253,4 +253,62 @@ describe("PlanFurnitureIndexView", () => {
     expect(wrapper.find(".footer-total").text()).toContain("共 25 条");
     expect(wrapper.findAll(".el-table__body tbody tr")).toHaveLength(20);
   });
+
+  it("keeps the thin depth of wall decor when an uploaded image has no size in its name", async () => {
+    const builtin = sampleItems[1];
+    mocks.listPlanFurnitureItems.mockResolvedValue([
+      {
+        ...builtin,
+        id: "pf-art",
+        code: "BUILTIN-WALL-ART",
+        preset_id: "wall-art-1",
+        name: "装饰画",
+        semantic_category: "wall-art",
+        semantic_label: "装饰画",
+        space_group: "墙面装饰",
+        width_mm: 900,
+        depth_mm: 40,
+        height_mm: 600,
+      },
+    ]);
+    mocks.uploadPlanFurnitureImage.mockResolvedValue({
+      image_object_path: "plan-furniture/t1/art.webp",
+      image_content_hash: "b".repeat(64),
+      image_byte_size: 1024,
+      image_width_px: 768,
+      image_height_px: 128,
+      aspect_ratio: 6,
+      trimmed: true,
+      has_transparency: true,
+      image_url: "https://assets.test/art.webp",
+      suggested_name: "",
+    });
+    mocks.updatePlanFurnitureItem.mockResolvedValue({});
+    const wrapper = mount(PlanFurnitureIndexView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDrawer: {
+            props: ["modelValue"],
+            template: '<div v-if="modelValue"><slot /><slot name="footer" /></div>',
+          },
+        },
+      },
+    });
+    await flushPromises();
+    await wrapper.findAll("button").find((btn) => btn.text() === "编辑")!.trigger("click");
+    await flushPromises();
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", { value: [new File(["x"], "art.webp")] });
+    await input.trigger("change");
+    await flushPromises();
+    await wrapper.findAll("button").find((btn) => btn.text().startsWith("保存"))!.trigger("click");
+    await flushPromises();
+    expect(mocks.updatePlanFurnitureItem).toHaveBeenCalledWith(
+      "pf-art",
+      expect.objectContaining({ width_mm: 900, depth_mm: 40, image_object_path: "plan-furniture/t1/art.webp" }),
+    );
+    wrapper.unmount();
+  });
 });

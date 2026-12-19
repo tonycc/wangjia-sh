@@ -152,6 +152,15 @@ export function wallAt(document: Document, point: Point, toleranceMm = 140): str
   return best?.id ?? null;
 }
 
+/** 空间编号不复用：删除后重建或重新打开再加墙，都不会与旧空间同号，避免其他端把旧空间的修改套到新空间。 */
+function createRoomId(used: ReadonlySet<string>): string {
+  let id: string;
+  do {
+    id = `room-edit-${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 6).toString(36).padStart(6, "0")}`;
+  } while (used.has(id));
+  return id;
+}
+
 /** 墙体拓扑变更后，根据新闭合净地面同步房间锚点：保留已有房间、清理多余锚点、为新围合区域创建默认房间。 */
 export function reconcileRooms(
   document: Document,
@@ -160,7 +169,6 @@ export function reconcileRooms(
   const polys = floors(document);
   if (polys.length === 0) return;
 
-  const nextId = allocator(document);
   const nextRooms: Document["rooms"] = {};
   const usedOldIds = new Set<string>();
   const sortedOld = Object.entries(previousRooms).sort(([a], [b]) => a.localeCompare(b));
@@ -182,7 +190,7 @@ export function reconcileRooms(
     } catch {
       continue;
     }
-    const createdId = nextId("room-edit");
+    const createdId = createRoomId(new Set([...Object.keys(previousRooms), ...Object.keys(nextRooms)]));
     nextRooms[createdId] = {
       type: "unknown",
       name: "新建空间",

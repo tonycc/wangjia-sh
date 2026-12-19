@@ -1,4 +1,4 @@
-import { WET_ROOM_TYPES, regions, type Document } from "@tonycc/plan-editor";
+import { WET_ROOM_TYPES, isWallMounted, regions, type Document } from "@tonycc/plan-editor";
 import type {
   PlanFurniture3DAssetCatalogItem,
   PlanFurnitureCatalogItem,
@@ -70,6 +70,8 @@ export interface FurnitureNode3D {
   modelGlbUrl?: string;
   resolvedAsset3DId?: string;
   isOutside: boolean;
+  /** 挂在墙上的装饰：position.y 为离地高度，不画地面接触阴影。 */
+  isWallMounted?: boolean;
   /** 由窗户自动派生的默认窗帘节点（尚未持久化到 document.furniture，点击换款后自动落位） */
   isVirtualWindowCurtain?: boolean;
   /** 仅用于无 GLB 兜底时的程序化窗帘样式 */
@@ -137,6 +139,11 @@ const CATEGORY_COLORS: Record<string, number> = {
   "shoe-cabinet": 0xc4ab8d,
   "storage-cabinet": 0xc9b79f,
   "coat-rack": 0x9a8c7b,
+  "wall-art": 0x8f7355,
+  "wall-mirror": 0xb9a27f,
+  "wall-tv": 0x1f2326,
+  "wall-shelf": 0xb08a62,
+  "wall-lamp": 0xf3e3c3,
 };
 
 /**
@@ -550,11 +557,13 @@ export function buildPlanScene3DData(
         : undefined;
     const resolvedAsset = explicitAsset ?? linkedAsset ?? defaultAsset;
 
-    const pos = planPointTo3D(item.x, item.y, 0);
+    const wallMounted = isWallMounted(item);
+    const pos = planPointTo3D(item.x, item.y, item.elevation ?? 0);
     const width = Math.max(50, item.width) * MM_TO_M;
-    const depth = Math.max(50, item.depth) * MM_TO_M;
+    // 墙饰按实际厚度显示，放大会嵌入墙体。
+    const depth = (wallMounted ? item.depth : Math.max(50, item.depth)) * MM_TO_M;
     const height = Math.max(20, item.height || 750) * MM_TO_M;
-    includePoint(pos.x, pos.z, height);
+    includePoint(pos.x, pos.z, pos.y + height);
 
     return {
       id,
@@ -570,6 +579,7 @@ export function buildPlanScene3DData(
       modelGlbUrl: resolvedAsset?.model_glb_url || matched2d?.model_glb_url || undefined,
       resolvedAsset3DId: resolvedAsset?.id,
       isOutside: Boolean(options?.outsideFurnitureIds?.has(id)),
+      isWallMounted: wallMounted,
     };
   });
 

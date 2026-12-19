@@ -276,4 +276,28 @@ describe("planScene3d", () => {
     const persistedCurtain = persistedData.furniture.find((item) => item.id === "c1")!;
     expect(persistedCurtain.modelGlbUrl).toBe("https://storage.test/curtain-linen.glb");
   });
+
+  it("hangs wall decor at its elevation with its real thickness and includes it in the scene height", () => {
+    const document = sampleDocument();
+    document.furniture = {
+      art: {
+        categoryId: "wall-art",
+        presetId: "wall-art-1",
+        x: 2000,
+        y: 120,
+        rotation: 0,
+        width: 900,
+        depth: 40,
+        height: 600,
+        elevation: 2600,
+        locked: false,
+        origin: "user",
+      },
+    };
+    const scene = buildPlanScene3DData(document);
+    const art = scene.furniture.find((item) => item.id === "art")!;
+    expect(art).toMatchObject({ isWallMounted: true, depth: 0.04, height: 0.6 });
+    expect(art.position.y).toBeCloseTo(2.6);
+    expect(scene.bounds.maxY).toBeCloseTo(3.2);
+  });
 });

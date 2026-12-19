@@ -1,4 +1,4 @@
-import { furnitureSvgNodes, type FurnitureSvgNode } from "@tonycc/plan-editor";
+import { furnitureSvgNodes, isWallMounted, type FurnitureSvgNode } from "@tonycc/plan-editor";
 import type { components } from "../../../../packages/api-client/src/generated/schema";
 import type {
   PlanFurniture3DAssetCatalogItem,
@@ -68,9 +68,12 @@ export function planCanvas(
       ink: symbol.ink,
       shapes: symbol.nodes,
       imageUrl: matched?.image_url || undefined,
-      resizeMode: matched?.resize_mode ?? "proportional",
+      // 墙饰只改宽度，图片须随实际宽度拉伸。
+      resizeMode: isWallMounted(item) ? "free" : matched?.resize_mode ?? "proportional",
       customName: matchedAsset3D?.name ?? matched?.name,
     };
   });
+  // 墙饰画在最上层，避免被靠墙的柜子、沙发盖住而无法点选。
+  furniture.sort((a, b) => Number(isWallMounted(a)) - Number(isWallMounted(b)));
   return { ...structure, furniture };
 }

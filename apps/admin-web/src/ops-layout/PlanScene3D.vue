@@ -848,6 +848,54 @@ function createPlaceholderFurniture(item: FurnitureNode3D): THREE.Group {
     return holder;
   }
 
+  // 墙饰：背面贴墙（+Z），正面朝房间内（-Z）
+  if (item.isWallMounted) {
+    const box = (bw: number, bh: number, bd: number, color: number, roughness = 0.7, extra = {}) =>
+      new THREE.Mesh(
+        new THREE.BoxGeometry(bw, bh, bd),
+        new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02, ...extra }),
+      );
+    if (cat === "wall-art" || cat === "wall-mirror" || cat === "wall-tv") {
+      const border = Math.min(cat === "wall-tv" ? 0.012 : 0.03, w * 0.15, h * 0.15);
+      const frame = box(w, h, d * 0.9, item.color);
+      frame.position.set(0, h / 2, d * 0.05);
+      const face =
+        cat === "wall-art"
+          ? box(w - border * 2, h - border * 2, d * 0.1, 0xf3ece0, 0.9)
+          : cat === "wall-mirror"
+            ? box(w - border * 2, h - border * 2, d * 0.1, 0xdfeaee, 0.12, { metalness: 0.35 })
+            : box(w - border * 2, h - border * 2, d * 0.1, 0x0b0d0f, 0.25);
+      face.position.set(0, h / 2, -d * 0.45);
+      holder.add(frame, face);
+      if (cat === "wall-art") {
+        const picture = box(w * 0.5, h * 0.5, d * 0.02, 0x9fb0a3, 0.95);
+        picture.position.set(0, h / 2, -d * 0.51);
+        holder.add(picture);
+      }
+    } else if (cat === "wall-lamp") {
+      const plate = box(w * 0.5, h * 0.5, d * 0.2, 0xb39b76, 0.45);
+      plate.position.set(0, h / 2, d * 0.4);
+      const shadeRadius = Math.min(w, d * 0.8) / 2;
+      const shade = new THREE.Mesh(
+        new THREE.CylinderGeometry(shadeRadius * 0.75, shadeRadius, h, 24),
+        new THREE.MeshStandardMaterial({
+          color: item.color,
+          emissive: 0xffe2ad,
+          emissiveIntensity: 0.45,
+          roughness: 0.7,
+        }),
+      );
+      shade.position.set(0, h / 2, -d / 2 + shadeRadius);
+      holder.add(plate, shade);
+    } else {
+      const board = box(w, h, d, item.color);
+      board.position.y = h / 2;
+      holder.add(board);
+    }
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
   // 兜底：柔和暖灰/原木哑光体块 + 顶部柔和前向标识条
   const bodyGeom = new THREE.BoxGeometry(w, h, d);
   const bodyMat = new THREE.MeshStandardMaterial({
@@ -921,7 +969,7 @@ function buildFurniture() {
     node.add(placeholder);
 
     // 家具底部柔和贴地接触投影（消除悬浮感，增强体积立体感；地毯与窗帘不需要底影）
-    if (floorTextures?.contactGlow && item.categoryId !== "rug" && item.categoryId !== "curtain") {
+    if (floorTextures?.contactGlow && !item.isWallMounted && item.categoryId !== "rug" && item.categoryId !== "curtain") {
       const contactPlane = new THREE.Mesh(
         new THREE.PlaneGeometry(item.width * 1.16, item.depth * 1.16),
         new THREE.MeshBasicMaterial({
@@ -979,6 +1027,8 @@ function updateSelectionHighlight() {
   );
   wire.rotation.y = target.rotationY;
   selectionGroup.add(wire);
+
+  if (target.isWallMounted) return;
 
   // 底部柔和选中光环
   const ringGeom = new THREE.PlaneGeometry(target.width + 0.14, target.depth + 0.14);

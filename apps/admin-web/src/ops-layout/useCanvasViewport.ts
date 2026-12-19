@@ -186,6 +186,13 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
     return didPan;
   }
 
+  /** 当前缩放下屏幕 1px 对应的图纸毫米数；画布按比例居中显示，取较大的一边。 */
+  function worldPerPixel(size: { width: number; height: number }): number {
+    const box = activeBox.value;
+    if (size.width <= 0 || size.height <= 0) return box.width / 1000;
+    return Math.max(box.width / size.width, box.height / size.height);
+  }
+
   return {
     zoom,
     panX,
@@ -207,5 +214,6 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
     hasPanSession,
     movePan,
     endPan,
+    worldPerPixel,
   };
 }

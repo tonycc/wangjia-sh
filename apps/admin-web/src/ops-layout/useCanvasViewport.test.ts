@@ -86,4 +86,12 @@ describe("useCanvasViewport", () => {
     expect(viewport.endPan()).toBe(true);
     expect(viewport.hasPanSession()).toBe(false);
   });
+
+  it("converts screen pixels to plan millimetres at the current zoom", () => {
+    const viewport = useCanvasViewport(ref("0 0 12000 6000"));
+    expect(viewport.worldPerPixel({ width: 1000, height: 1000 })).toBe(12);
+    expect(viewport.worldPerPixel({ width: 1000, height: 250 })).toBe(24);
+    viewport.setZoom(2);
+    expect(viewport.worldPerPixel({ width: 1000, height: 1000 })).toBe(6);
+  });
 });

@@ -1,4 +1,4 @@
-"""内置 29 类 2D 家具幂等同步种子（不覆盖运营已修改的配置与自定义覆盖图）。"""
+"""内置 2D 家具幂等同步种子（不覆盖运营已修改的配置与自定义覆盖图）。"""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ SEED_ACTOR = "system:plan-furniture-seed"
 
 
 def ensure_builtin_plan_furniture(db: Session, tenant_id: str) -> int:
-    """确保指定租户拥有全部 29 类内置 2D 家具记录；仅补建缺失项，绝不覆盖已有配置。"""
+    """确保指定租户拥有全部内置 2D 家具记录；仅补建缺失项，绝不覆盖已有配置。"""
     if not tenant_id:
         return 0
     existing_categories = set(
@@ -62,6 +62,6 @@ def ensure_builtin_plan_furniture(db: Session, tenant_id: str) -> int:
 
 
 def seed_builtin_plan_furniture(db: Session) -> int:
-    """为所有未删除租户幂等补建内置 29 类 2D 家具记录。"""
+    """为所有未删除租户幂等补建内置 2D 家具记录。"""
     tenant_ids = db.scalars(select(Tenant.id).where(Tenant.deleted_at.is_(None))).all()
     return sum(ensure_builtin_plan_furniture(db, tenant_id) for tenant_id in tenant_ids)

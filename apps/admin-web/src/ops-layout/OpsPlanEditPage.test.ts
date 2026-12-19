@@ -145,11 +145,11 @@ describe("OpsPlanEditPage", () => {
     routerReplace.mockReset();
   });
 
-  it("renders all 30 furniture categories and supports group filtering and keyword search", async () => {
+  it("renders all 35 furniture categories and supports group filtering and keyword search", async () => {
     const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 
-    expect(wrapper.findAll(".catalog-card")).toHaveLength(30);
+    expect(wrapper.findAll(".catalog-card")).toHaveLength(35);
 
     await wrapper.findAll(".group-pill").find((btn) => btn.text() === "书房")!.trigger("click");
     expect(wrapper.findAll(".catalog-card").map((el) => el.attributes("data-category"))).toEqual([
@@ -290,6 +290,123 @@ describe("OpsPlanEditPage", () => {
     await flushPromises();
     expect(saveLayout).toHaveBeenCalledTimes(1);
 
+    wrapper.unmount();
+  });
+
+  it("mounts wall decor on the wall with width, height and elevation controls, and blocks saving until it is valid", async () => {
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    await wrapper.findAll(".group-pill").find((btn) => btn.text() === "墙面装饰")!.trigger("click");
+    expect(wrapper.findAll(".catalog-card").map((el) => el.attributes("data-category"))).toEqual([
+      "wall-art",
+      "wall-mirror",
+      "wall-tv",
+      "wall-shelf",
+      "wall-lamp",
+    ]);
+
+    const svgEl = wrapper.find(".plan-canvas").element;
+    await wrapper.find('.catalog-card[data-category="wall-art"]').trigger("click");
+    // 虚影直接显示贴墙后的位置；远离墙面时提示无效
+    dispatchPointer(svgEl, "pointermove", 3000, 250);
+    await flushPromises();
+    expect(wrapper.find(".placement-ghost").attributes("transform")).toBe("translate(3000 120) rotate(0)");
+    expect(wrapper.find(".placement-ghost-box").classes()).toContain("valid");
+    dispatchPointer(svgEl, "pointermove", 3000, 3000);
+    await flushPromises();
+    expect(wrapper.find(".placement-ghost-box").classes()).toContain("invalid");
+
+    dispatchPointer(svgEl, "pointerdown", 3000, 250, 0);
+    await flushPromises();
+    expect(wrapper.find(".selected-name").text()).toBe("装饰画");
+    expect(wrapper.find('[data-testid="rotate-handle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="rotation-input"]').exists()).toBe(false);
+    expect(wrapper.findAll(".scale-handle").map((el) => el.attributes("data-testid"))).toEqual([
+      "edge-scale-handle-w",
+      "edge-scale-handle-e",
+    ]);
+    // 墙饰画在最上层，点击区域明显厚于实际厚度
+    const items = wrapper.findAll(".plan-furniture");
+    const item = items[items.length - 1];
+    expect(Number(item.find('[data-testid="wall-item-touch"]').attributes("height"))).toBeGreaterThan(40);
+    expect(item.find(".plan-furniture-hit").attributes("height")).toBe("40");
+
+    const input = (id: string) =>
+      wrapper.findAllComponents({ name: "ElInputNumber" }).find((el) => el.attributes("data-testid") === id)!;
+    const resetButton = () => wrapper.find('[data-testid="reset-elevation-btn"]');
+    expect(input("wall-item-elevation-input").props("modelValue")).toBe(1300);
+    expect(resetButton().attributes("disabled")).toBeDefined();
+    input("wall-item-width-input").vm.$emit("update:modelValue", 1200);
+    input("wall-item-height-input").vm.$emit("update:modelValue", 800);
+    input("wall-item-elevation-input").vm.$emit("update:modelValue", 2500);
+    await flushPromises();
+    expect(wrapper.find(".selected-size").text()).toBe("1200 × 40 mm");
+    expect(wrapper.find('[data-testid="selected-wall-issue"]').text()).toBe("超出墙面");
+    expect(wrapper.find('[data-testid="wall-issue-badge"]').text()).toBe("1 件墙饰待调整");
+
+    const saveBtn = wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!;
+    await saveBtn.trigger("click");
+    await flushPromises();
+    expect(saveLayout).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("有 1 件墙饰需要调整，已选中第一件：超出墙面。");
+
+    await resetButton().trigger("click");
+    expect(wrapper.find('[data-testid="wall-issue-badge"]').exists()).toBe(false);
+    await saveBtn.trigger("click");
+    await flushPromises();
+    expect(saveLayout).toHaveBeenCalledTimes(1);
+    const saved = Object.values(saveLayout.mock.calls[0][0].seed().furniture as Record<string, { categoryId: string }>);
+    expect(saved.find((f) => f.categoryId === "wall-art")).toMatchObject({
+      x: 3000,
+      y: 120,
+      width: 1200,
+      depth: 40,
+      height: 800,
+      elevation: 1300,
+    });
+    wrapper.unmount();
+  });
+
+  it("stretches custom wall decor images and drags one edge with the other fixed", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValueOnce({
+      items: [
+        {
+          id: "pf-art",
+          preset_id: "wall-art-1",
+          source_kind: "builtin",
+          name: "装饰画",
+          semantic_category: "wall-art",
+          space_group: "墙面装饰",
+          width_mm: 900,
+          depth_mm: 40,
+          height_mm: 600,
+          resize_mode: "proportional",
+          image_url: "https://assets.test/art.webp",
+        },
+      ],
+      url_expires_in_seconds: 900,
+    });
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+    const svgEl = wrapper.find(".plan-canvas").element;
+    await wrapper.find('.catalog-card[data-category="wall-art"]').trigger("click");
+    dispatchPointer(svgEl, "pointerdown", 3000, 250, 0);
+    await flushPromises();
+
+    dispatchPointer(wrapper.find('[data-testid="edge-scale-handle-e"]').element, "pointerdown", 3450, 120, 0);
+    dispatchPointer(svgEl, "pointermove", 3850, 120);
+    dispatchPointer(svgEl, "pointerup", 3850, 120);
+    await flushPromises();
+    expect(wrapper.find(".selected-size").text()).toBe("1300 × 40 mm");
+    const image = wrapper.find('[data-testid="custom-furniture-image"]');
+    expect(image.attributes("width")).toBe("1300");
+    expect(image.attributes("preserveAspectRatio")).toBe("none");
+    expect(wrapper.find(".selected-panel").text()).not.toContain("等比例");
+    const art = wrapper.findAll(".plan-furniture").find((el) => el.find("image").exists())!;
+    expect(art.attributes("transform")).toBe("translate(3200 120) rotate(0)");
     wrapper.unmount();
   });
 
