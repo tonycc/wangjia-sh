@@ -13,7 +13,10 @@ from app.domains.quotas.service import QuotaService
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import QualityCheckError, QualityIssue
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
-from app.domains.rendering.service import RenderJobService
+from app.domains.rendering.service import (
+    RenderJobService,
+    _render_asset_url_expires_seconds,
+)
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -434,6 +437,61 @@ def test_consumer_sees_only_selected_admin_sees_all_candidates(db_session: Sessi
     admin_job = service.get_admin_render_job(job_id=job_id)
     admin_assets = {a.id: a.status for a in admin_job.scenes[0].assets}
     assert admin_assets == {"asset-selected": "selected", "asset-rejected": "rejected"}
+
+
+class _FailingSignStorage(RecordingStorage):
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        raise RuntimeError("sign failed")
+
+
+@pytest.mark.parametrize(
+    ("object_path", "storage", "resigned"),
+    [
+        ("render-jobs/j/scenes/a.png", RecordingStorage(), True),
+        (None, RecordingStorage(), False),
+        ("render-jobs/j/scenes/a.png", _FailingSignStorage(), False),
+        ("render-jobs/j/scenes/a.png", None, False),
+    ],
+)
+def test_render_asset_url_is_resigned_on_read(
+    db_session: Session, object_path, storage, resigned
+) -> None:
+    job_id, scene_id = _make_job_with_scene(db_session)
+    stored_url = "https://assets.test/old.png?exp=1&sig=expired"
+    db_session.add(
+        db_models.RenderAsset(
+            id="asset-signed",
+            render_scene_id=scene_id,
+            image_url=stored_url,
+            object_path=object_path,
+            width=8,
+            height=8,
+            status="selected",
+        )
+    )
+    db_session.get(db_models.RenderScene, scene_id).selected_asset_id = "asset-signed"
+    db_session.commit()
+    service = _build_service(db_session)
+    service.storage = storage
+
+    consumer = service.get_render_job(user_id="user-x", job_id=job_id)
+    admin = service.get_admin_render_job(job_id=job_id)
+
+    for job in (consumer, admin):
+        url = job.scenes[0].assets[0].image_url
+        if resigned:
+            assert url.startswith(f"https://assets.test/{object_path}?expires=")
+        else:
+            assert url == stored_url
+
+
+def test_render_asset_url_expiry_is_stable_within_window() -> None:
+    day = 24 * 3600
+    start = 20_000 * day
+    times = (start, start + 5, start + day - 1)
+    expiries = {t + _render_asset_url_expires_seconds(t) for t in times}
+    assert expiries == {start + 2 * day}
+    assert _render_asset_url_expires_seconds(start + day - 1) > day
 
 
 def test_admin_detail_includes_full_execution_evidence(db_session: Session) -> None:
