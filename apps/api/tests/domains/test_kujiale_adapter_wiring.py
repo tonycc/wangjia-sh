@@ -77,5 +77,6 @@ def test_render_service_uses_lazy_adapter_without_exploding_on_misconfig(
     monkeypatch.setattr(rj_router, "get_effective_config", lambda db: _real_missing_creds())
 
     service = rj_router.get_render_job_service(db_session=db_session, settings=Settings())
+    assert service.storage is not None  # 小程序效果图地址依赖存储重新签名
 
     assert isinstance(service.floorplan_service.adapter, LazyKujialeAdapter)

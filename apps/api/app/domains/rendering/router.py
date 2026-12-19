@@ -61,11 +61,12 @@ def get_render_job_service(
     # 懒构建:adapter 仅在冷 plan_id 兜底建快照时才被调用;real 模式错配不应
     # 炸掉不触 adapter 的 list/get/retry 端点。
     cfg = get_effective_config(db_session)
+    storage = build_storage(settings)
     floorplan_service = FloorPlanService(
         db_session=db_session,
         adapter=LazyKujialeAdapter(lambda: build_kujiale_adapter(cfg)),
         cache=KujialeCache(db_session),
-        storage=build_storage(settings),
+        storage=storage,
     )
     quota_service = QuotaService(
         db_session=db_session,
@@ -77,6 +78,7 @@ def get_render_job_service(
         quota_service=quota_service,
         queue=CeleryRenderJobQueue(),
         scene_max_retries=settings.render_scene_max_retries,
+        storage=storage,
     )
 
 

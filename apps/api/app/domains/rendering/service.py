@@ -1,4 +1,5 @@
 import json
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -39,6 +40,14 @@ from app.domains.rendering.state_machine import (
 )
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
 from app.domains.styles.schemas import StyleTemplate
+
+RENDER_ASSET_URL_WINDOW_SECONDS = 24 * 3600
+
+
+def _render_asset_url_expires_seconds(now: float) -> int:
+    """到期时间对齐到固定时间窗（剩余 24–48 小时），轮询时同一张图的签名地址不变。"""
+    window = RENDER_ASSET_URL_WINDOW_SECONDS
+    return 2 * window - int(now) % window
 
 
 class RenderJobNotFoundError(Exception):
@@ -714,11 +723,13 @@ class RenderJobService:
             ),
         )
 
-    def _signed_artifact_url(self, object_path: str | None) -> str | None:
+    def _signed_artifact_url(
+        self, object_path: str | None, expires_seconds: int = 3600
+    ) -> str | None:
         if object_path is None or self.storage is None:
             return None
         try:
-            return self.storage.signed_url(object_path, 3600)
+            return self.storage.signed_url(object_path, expires_seconds)
         except Exception:  # noqa: BLE001 - 中间产物签名失败不阻断详情主数据。
             return None
 
@@ -1171,10 +1182,14 @@ class RenderJobService:
         )
 
     def _to_render_asset_schema(self, asset: db_models.RenderAsset) -> RenderAsset:
+        # 库中 image_url 是生成时的地址，签名会过期；对象私有，读取时按路径重新签名。
+        signed_url = self._signed_artifact_url(
+            asset.object_path, _render_asset_url_expires_seconds(time.time())
+        )
         return RenderAsset(
             id=asset.id,
             scene_id=asset.render_scene_id,
-            image_url=asset.image_url,
+            image_url=signed_url or asset.image_url,
             width=asset.width,
             height=asset.height,
             provider_request_id=asset.provider_request_id,
