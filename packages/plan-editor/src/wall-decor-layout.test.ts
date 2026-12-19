@@ -86,6 +86,18 @@ describe("automatic wall decor rules", () => {
     expect(decorate("living", against("sofa", 2000), (d) => { Object.values(d.rooms)[0].ceilingHeight = 1800; })).toEqual([]);
   });
 
+  it("skips decor that would run into a low beam", () => {
+    const beam = (bottom: number, y = 100) => (d: Document) => {
+      d.structuralElements.b = { kind: "beam", polygon: [{ x: 0, y }, { x: 6000, y }, { x: 6000, y: y + 300 }, { x: 0, y: y + 300 }], bottom, top: 2800 };
+    };
+    // 画顶离地 1900：刚好相接不算冲突。
+    expect(decorate("living", against("sofa", 2000), beam(1900))).toHaveLength(1);
+    expect(decorate("living", against("sofa", 2000), beam(1899))).toEqual([]);
+    expect(decorate("living", against("sofa", 2000), beam(1500, 2000))).toHaveLength(1);
+    const raised = (d: Document) => { beam(1950)(d); Object.values(d.rooms)[0].floorElevation = 100; };
+    expect(decorate("living", against("sofa", 2000), raised)).toEqual([]);
+  });
+
   it("ignores other room types and anchors", () => {
     expect(decorate("study", against("sofa", 2000))).toEqual([]);
     expect(decorate("bedroom", against("sofa", 2000))).toEqual([]);

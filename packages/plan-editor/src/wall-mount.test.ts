@@ -79,6 +79,23 @@ describe("wall mounting", () => {
     expect(kinds(reopened)).toEqual([]);
   });
 
+  it("reports low beams and keeps copies clear of them", () => {
+    const withBeam = { ...twoRooms, element_mesh_summary: [
+      { id: "beam", tp: "beam", interval: { s: 1500, e: 2800 }, geomLoop2d: loop([[3500, 100], [4500, 100], [4500, 400], [3500, 400]]) },
+    ] } as unknown as Snapshot;
+    const draft = open(withBeam);
+    const id = draft.add("wall-art", { x: 4000, y: 150 })!;
+    expect(kinds(draft)).toEqual(["beam"]);
+    draft.setElevation(id, 900);
+    expect(kinds(draft)).toEqual([]);
+    draft.setElevation(id, 1300);
+    draft.move(id, 3000, 120);
+    expect(kinds(draft)).toEqual([]);
+    const copy = draft.duplicate(id)!;
+    expect(item(draft, copy).x).toBe(2100);
+    expect(kinds(draft)).toEqual([]);
+  });
+
   it("clamps to the usable wall face, excluding the adjoining walls at corners", () => {
     const draft = open();
     const id = draft.add("wall-art", { x: 400, y: 150 })!;

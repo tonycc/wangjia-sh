@@ -31,7 +31,7 @@ export function addWallDecor(document: Document, rooms: Region[], existing: Furn
     let id = `auto-${r.id}-${rule.categoryId}`;
     while (document.furniture[id]) id += "-new";
     document.furniture[id] = item;
-    // 与门窗冲突或超出墙面时放弃，不挪位。
+    // 与门窗、低梁冲突或超出墙面时放弃，不挪位。
     if (wallMountIssues(document, faces).some(issue => issue.furnitureId === id)) delete document.furniture[id];
   }
 }

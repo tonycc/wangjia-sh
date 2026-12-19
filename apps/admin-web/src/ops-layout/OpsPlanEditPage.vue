@@ -1806,6 +1806,7 @@ const outsideFurnitureItems = computed(() => {
 const WALL_ISSUE_LABELS: Record<WallMountIssueKind, string> = {
   detached: "未靠墙",
   opening: "与门窗冲突",
+  beam: "与低梁冲突",
   overflow: "超出墙面",
   overlap: "墙饰重叠",
 };
