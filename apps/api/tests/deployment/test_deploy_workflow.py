@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 CI_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 WORKFLOW = ROOT / ".github/workflows/deploy.yml"
+VERIFY_SCRIPT = ROOT / "scripts/verify.mjs"
 CONTRACT_WORKFLOW = ROOT / ".github/workflows/production-contract-migration.yml"
 API_DOCKERFILE = ROOT / "apps/api/Dockerfile"
 MODEL_DOCKERFILE = ROOT / "infra/model-derivation/Dockerfile"
@@ -23,7 +24,16 @@ def test_ci_workflow_runs_on_pr_and_main_without_deploying_production() -> None:
     assert "deploy:" not in source
     assert "environment: production" not in source
     assert "appleboy/ssh-action" not in source
-    assert "npm run check:ai-render-retired-paths" in source
+    for group in ("repo", "admin", "contracts"):
+        assert f"run: npm run verify -- {group}\n" in source
+    verify_script = VERIFY_SCRIPT.read_text(encoding="utf-8")
+    for command in (
+        "npm run check:ai-render-retired-paths",
+        "npm run check:secrets",
+        "npm --workspace packages/plan-editor run test",
+        "npm --workspace apps/admin-web run build",
+    ):
+        assert command in verify_script
     assert "shard: [0, 1]" in source
     assert "PYTEST_SHARD_INDEX: ${{ matrix.shard }}" in source
     assert "PYTEST_SHARD_TOTAL: 2" in source
