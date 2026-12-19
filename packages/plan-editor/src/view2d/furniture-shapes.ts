@@ -177,11 +177,27 @@ function rug(w: number, d: number): Shape[] {
     ...xs.flatMap(x => [line(x, 0, x, fringe), line(x, d - fringe, x, d)])];
 }
 
+// 窗帘：建筑平面轨道线 + 波浪褶皱折线。
+function curtain(w: number, d: number): Shape[] {
+  const steps = Math.max(8, Math.round(w / 100));
+  const wave: [number, number][] = range(steps + 1).map(i => {
+    const t = i / steps;
+    const x = t * w;
+    const y = d * 0.5 + Math.sin(t * Math.PI * steps * 0.5) * (d * 0.36);
+    return [x, y];
+  });
+  return [
+    rect(0, 0, w, d, 0, "detail-fill"),
+    line(0, d * 0.16, w, d * 0.16),
+    poly(wave),
+  ];
+}
+
 const builders: Record<string, (width: number, depth: number) => Shape[]> = {
   bed, "kids-bed": kidsBed, sofa, "lounge-chair": loungeChair, chair, "dining-set": diningSet,
   "dining-table": (w, d) => tableTop(w, d), "coffee-table": (w, d) => tableTop(w, d, 60, 60), desk, dresser, nightstand, "side-table": sideTable,
   wardrobe, "tv-cabinet": tvCabinet, sideboard: cabinet(500), "shoe-cabinet": cabinet(400), "storage-cabinet": storageCabinet, bookshelf, "coat-rack": coatRack, refrigerator,
-  "kitchen-cabinet": kitchenCabinet, stove, sink, toilet, washbasin, vanity, shower, "washing-machine": washingMachine, rug,
+  "kitchen-cabinet": kitchenCabinet, stove, sink, toilet, washbasin, vanity, shower, "washing-machine": washingMachine, rug, curtain,
 };
 export const shapeCategories = Object.keys(builders);
 // 未知类别只画占地外框，保证新类别上线前仍可见、可点选。

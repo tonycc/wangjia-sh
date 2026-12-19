@@ -1194,7 +1194,11 @@ import {
 } from "./furnitureRotation";
 import { planCanvas } from "./planCanvas";
 import PlanScene3D from "./PlanScene3D.vue";
-import { ASSET_PRESET_PREFIX, buildPlanScene3DData } from "./planScene3d";
+import {
+  ASSET_PRESET_PREFIX,
+  WINDOW_CURTAIN_ID_PREFIX,
+  buildPlanScene3DData,
+} from "./planScene3d";
 import { buildRoomNameOptions, resolveRoomTypeForName } from "./roomOptions";
 import type { StructureRoomFill } from "./structureCanvas";
 import { useCanvasViewport } from "./useCanvasViewport";
@@ -1538,6 +1542,9 @@ function setViewDimension(next: ViewDimension) {
     activeTab.value = "selected";
   } else {
     replacePanelOpen.value = false;
+    if (selectedId.value?.startsWith(WINDOW_CURTAIN_ID_PREFIX)) {
+      selectedId.value = null;
+    }
   }
 }
 
@@ -1590,6 +1597,32 @@ function isCurrent3DAsset(asset: PlanFurniture3DAssetCatalogItem): boolean {
 
 function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem) {
   if (!draft.value || !selectedId.value || !selected.value) return;
+  const virtualCurtain = selectedScene3DNode.value;
+  if (virtualCurtain?.isVirtualWindowCurtain) {
+    const createdId = draft.value.add(
+      asset.layout_category || "curtain",
+      {
+        x: virtualCurtain.planXMm ?? Math.round(virtualCurtain.position.x * 1000),
+        y: virtualCurtain.planYMm ?? Math.round(-virtualCurtain.position.z * 1000),
+      },
+      {
+        width: Math.round(virtualCurtain.width * 1000),
+        depth: Math.min(280, Math.max(80, asset.depth_mm || 140)),
+        height: Math.round(virtualCurtain.height * 1000),
+        rotation: virtualCurtain.planRotationDeg ?? 0,
+        presetId: `${ASSET_PRESET_PREFIX}${asset.id}`,
+      },
+    );
+    if (!createdId) {
+      errorMessage.value = "无法在该窗户室内侧落位窗帘，请在 2D 视图调整房间边界后重试。";
+      return;
+    }
+    selectedId.value = createdId;
+    errorMessage.value = "";
+    notice.value = `已更换为「${asset.name}」`;
+    revision.value += 1;
+    return;
+  }
   const changed = draft.value.replace(selectedId.value, {
     categoryId: asset.layout_category || selected.value.categoryId,
     presetId: `${ASSET_PRESET_PREFIX}${asset.id}`,
@@ -1695,7 +1728,24 @@ function roomFill(room: StructureRoomFill): string {
 const selected = computed(() => {
   revision.value;
   if (!draft.value || !selectedId.value) return null;
-  return draft.value.document.furniture[selectedId.value] ?? null;
+  const persisted = draft.value.document.furniture[selectedId.value];
+  if (persisted) return persisted;
+  const virtualNode = selectedScene3DNode.value;
+  if (virtualNode?.isVirtualWindowCurtain) {
+    return {
+      categoryId: virtualNode.categoryId,
+      presetId: virtualNode.presetId,
+      x: virtualNode.planXMm ?? Math.round(virtualNode.position.x * 1000),
+      y: virtualNode.planYMm ?? Math.round(-virtualNode.position.z * 1000),
+      rotation: virtualNode.planRotationDeg ?? 0,
+      width: Math.round(virtualNode.width * 1000),
+      depth: Math.round(virtualNode.depth * 1000),
+      height: Math.round(virtualNode.height * 1000),
+      locked: false,
+      origin: "auto" as const,
+    };
+  }
+  return null;
 });
 
 const selectedCanvasItem = computed(() => {

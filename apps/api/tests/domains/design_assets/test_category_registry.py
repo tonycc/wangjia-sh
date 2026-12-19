@@ -18,8 +18,9 @@ from app.domains.design_assets.semantic_categories import (
 
 
 def test_registry_has_frozen_baseline_shape() -> None:
-    assert len(CATEGORY_REGISTRY) == 42
+    assert len(CATEGORY_REGISTRY) == 43
     assert len(CATEGORY_BY_CODE) == len(CATEGORY_REGISTRY)
+    assert "curtain" in CATEGORY_BY_CODE
     assert not validate_category_registry()
     assert tuple(CATEGORY_BY_CODE) == registry_codes()
     assert CATEGORY_BY_CODE["wall_lamp"].placement_profile == "wall_mount"

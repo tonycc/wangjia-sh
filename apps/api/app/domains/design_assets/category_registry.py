@@ -576,6 +576,23 @@ CATEGORY_REGISTRY: tuple[CategoryDefinition, ...] = (
         contexts=(_context("living", "meeting"), _context("living_dining", "meeting")),
         conditions=("floor_support", "passage_clearance"),
     ),
+    _category(
+        "curtain",
+        "窗帘",
+        "wall_mount",
+        ("wall", "ceiling"),
+        aliases=("布帘", "纱帘", "落地窗帘", "drape"),
+        contexts=(
+            _context("living"),
+            _context("living_dining"),
+            _context("bedroom"),
+            _context("master_bedroom"),
+            _context("guest_bedroom"),
+            _context("study"),
+            _context("balcony"),
+        ),
+        conditions=("wall_support", "mounting_mode_evidence"),
+    ),
 )
 
 
@@ -673,8 +690,8 @@ def validate_category_registry() -> tuple[str, ...]:
     """返回注册表结构错误，不触碰数据库，也不修改运行时配置。"""
 
     errors: list[str] = []
-    if len(CATEGORY_REGISTRY) != 42:
-        errors.append(f"expected 42 categories, got {len(CATEGORY_REGISTRY)}")
+    if len(CATEGORY_REGISTRY) != 43:
+        errors.append(f"expected 43 categories, got {len(CATEGORY_REGISTRY)}")
     if len(CATEGORY_BY_CODE) != len(CATEGORY_REGISTRY):
         errors.append("category codes are not unique")
 

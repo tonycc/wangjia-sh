@@ -30,6 +30,7 @@ const CATEGORY_GROUP_MAP: Record<string, FurnitureGroup> = {
   "lounge-chair": "客厅",
   "side-table": "客厅",
   rug: "客厅",
+  curtain: "客厅",
   "soft-decor": "客厅",
   // 卧室
   bed: "卧室",

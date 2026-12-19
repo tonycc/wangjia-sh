@@ -207,86 +207,6 @@ function createWindowAssembly(op: OpeningVisual3D): THREE.Group {
   );
   group.add(glass);
 
-  // 室内侧窗帘（自动挂在室内一侧墙面，不穿墙到室外）
-  if (op.curtainSide === 1 || op.curtainSide === -1) {
-    const side = op.curtainSide;
-    const isDrape = op.curtainStyle !== "sheer";
-    const curtainTopY = op.height / 2 + 0.08;
-    const curtainBottomY = isDrape
-      ? Math.min(-op.height / 2 - 0.12, -op.center.y + 0.04)
-      : -op.height / 2 - 0.06;
-    const dropH = Math.max(0.45, curtainTopY - curtainBottomY);
-    const centerY = (curtainTopY + curtainBottomY) / 2;
-
-    // 极简顶装金属窗帘杆
-    const rodW = op.width + (isDrape ? 0.24 : 0.08);
-    const rodZ = side * (op.thickness / 2 + (isDrape ? 0.058 : 0.032));
-    const rodMat = new THREE.MeshStandardMaterial({
-      color: 0x7a7e85,
-      roughness: 0.38,
-      metalness: 0.45,
-    });
-    const rod = new THREE.Mesh(new THREE.BoxGeometry(rodW, 0.022, 0.022), rodMat);
-    rod.position.set(0, curtainTopY + 0.014, rodZ);
-    group.add(rod);
-
-    // 轻盈柔光暖白薄纱帘（紧贴窗框内侧，保留采光通透感）
-    const sheerZ = side * (op.thickness / 2 + 0.026);
-    const sheerMat = new THREE.MeshStandardMaterial({
-      color: 0xfbf8f2,
-      transparent: true,
-      opacity: isDrape ? 0.34 : 0.48,
-      roughness: 0.92,
-      metalness: 0.0,
-      depthWrite: false,
-    });
-    const sheerPanel = new THREE.Mesh(
-      new THREE.BoxGeometry(op.width + 0.04, dropH, 0.012),
-      sheerMat,
-    );
-    sheerPanel.position.set(0, centerY, sheerZ);
-    group.add(sheerPanel);
-
-    // 客厅 / 卧室双层自然拉开波浪褶皱亚麻布帘
-    if (isDrape) {
-      const panelW = Math.min(0.42, Math.max(0.2, op.width * 0.23));
-      const pleats = 6;
-      const pleatStep = panelW / pleats;
-      const pleatR = pleatStep * 0.62;
-      const drapeZ = side * (op.thickness / 2 + 0.068);
-      const lightFabricMat = new THREE.MeshStandardMaterial({
-        color: 0xd2c6b4,
-        roughness: 0.94,
-        metalness: 0.0,
-      });
-      const deepFabricMat = new THREE.MeshStandardMaterial({
-        color: 0xc2b49f,
-        roughness: 0.95,
-        metalness: 0.0,
-      });
-
-      const addDrapeSide = (dirX: -1 | 1) => {
-        // 外边缘略微超出窗洞 8cm，中间留出通透采光区
-        const outerEdgeX = dirX * (op.width / 2 + 0.08);
-        for (let i = 0; i < pleats; i += 1) {
-          const px = outerEdgeX - dirX * (pleatStep * (i + 0.5));
-          const waveOffset = (i % 2 === 0 ? 1 : -1) * 0.014 * side;
-          const pleatGeom = new THREE.CylinderGeometry(pleatR, pleatR * 1.08, dropH, 10);
-          const pleatMesh = new THREE.Mesh(
-            pleatGeom,
-            (i % 2 === 0 ? lightFabricMat : deepFabricMat).clone(),
-          );
-          pleatMesh.position.set(px, centerY, drapeZ + waveOffset);
-          pleatMesh.scale.set(0.92, 1, 1.15);
-          group.add(pleatMesh);
-        }
-      };
-
-      addDrapeSide(-1);
-      addDrapeSide(1);
-    }
-  }
-
   return group;
 }
 
@@ -574,6 +494,71 @@ function createPlaceholderFurniture(item: FurnitureNode3D): THREE.Group {
     const rightBorder = new THREE.Mesh(new THREE.BoxGeometry(borderW, borderH, innerD), borderMat.clone());
     rightBorder.position.set(w / 2 - borderW / 2, borderH / 2 + 0.004, 0);
     holder.add(topBorder, bottomBorder, leftBorder, rightBorder);
+
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 1b. 窗帘（未绑定 3D 家具库 GLB 模型时的程序化兜底简模：窗帘杆 + 柔光白纱 + 两侧波浪褶皱亚麻布帘）
+  if (cat === "curtain") {
+    const isDrape = item.curtainStyle !== "sheer";
+    const rodMat = new THREE.MeshStandardMaterial({
+      color: 0x7a7e85,
+      roughness: 0.38,
+      metalness: 0.45,
+    });
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.022, 0.022), rodMat);
+    rod.position.set(0, h + 0.012, 0);
+    holder.add(rod);
+
+    // 柔光暖白薄纱帘（局部 +Z 靠窗一侧）
+    const sheerMat = new THREE.MeshStandardMaterial({
+      color: 0xfbf8f2,
+      transparent: true,
+      opacity: isDrape ? 0.34 : 0.48,
+      roughness: 0.92,
+      metalness: 0.0,
+      depthWrite: false,
+    });
+    const sheerPanel = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, h, 0.014), sheerMat);
+    sheerPanel.position.set(0, h / 2, d * 0.25);
+    holder.add(sheerPanel);
+
+    if (isDrape) {
+      const panelW = Math.min(0.44, Math.max(0.2, w * 0.24));
+      const pleats = 6;
+      const pleatStep = panelW / pleats;
+      const pleatR = pleatStep * 0.62;
+      const drapeZ = -d * 0.16;
+      const lightFabricMat = new THREE.MeshStandardMaterial({
+        color: 0xd2c6b4,
+        roughness: 0.94,
+        metalness: 0.0,
+      });
+      const deepFabricMat = new THREE.MeshStandardMaterial({
+        color: 0xc2b49f,
+        roughness: 0.95,
+        metalness: 0.0,
+      });
+
+      const addDrapeSide = (dirX: -1 | 1) => {
+        const outerEdgeX = dirX * (w / 2);
+        for (let i = 0; i < pleats; i += 1) {
+          const px = outerEdgeX - dirX * (pleatStep * (i + 0.5));
+          const waveOffset = (i % 2 === 0 ? 1 : -1) * 0.014;
+          const pleatMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(pleatR, pleatR * 1.08, h, 10),
+            (i % 2 === 0 ? lightFabricMat : deepFabricMat).clone(),
+          );
+          pleatMesh.position.set(px, h / 2, drapeZ + waveOffset);
+          pleatMesh.scale.set(0.92, 1, 1.15);
+          holder.add(pleatMesh);
+        }
+      };
+
+      addDrapeSide(-1);
+      addDrapeSide(1);
+    }
 
     tagFurnitureGroup(holder, item.id);
     return holder;
@@ -935,8 +920,8 @@ function buildFurniture() {
     const placeholder = createPlaceholderFurniture(item);
     node.add(placeholder);
 
-    // 家具底部柔和贴地接触投影（消除悬浮感，增强体积立体感）
-    if (floorTextures?.contactGlow && item.categoryId !== "rug") {
+    // 家具底部柔和贴地接触投影（消除悬浮感，增强体积立体感；地毯与窗帘不需要底影）
+    if (floorTextures?.contactGlow && item.categoryId !== "rug" && item.categoryId !== "curtain") {
       const contactPlane = new THREE.Mesh(
         new THREE.PlaneGeometry(item.width * 1.16, item.depth * 1.16),
         new THREE.MeshBasicMaterial({
@@ -987,7 +972,11 @@ function updateSelectionHighlight() {
     new THREE.EdgesGeometry(boxGeom),
     new THREE.LineBasicMaterial({ color: 0x0f766e, transparent: true, opacity: 0.85 }),
   );
-  wire.position.set(target.position.x, target.height / 2 + pad / 2, target.position.z);
+  wire.position.set(
+    target.position.x,
+    target.position.y + target.height / 2 + pad / 2,
+    target.position.z,
+  );
   wire.rotation.y = target.rotationY;
   selectionGroup.add(wire);
 
