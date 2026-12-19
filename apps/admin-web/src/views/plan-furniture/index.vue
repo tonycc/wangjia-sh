@@ -485,7 +485,7 @@
                 <span class="dim-label">深 D</span>
                 <el-input-number
                   v-model="form.depth_mm"
-                  :min="100"
+                  :min="10"
                   :max="10000"
                   :step="50"
                   controls-position="right"
@@ -578,7 +578,7 @@
               <svg
                 v-else
                 class="calibration-svg"
-                :viewBox="`0 0 ${Math.max(100, form.width_mm)} ${Math.max(100, form.depth_mm)}`"
+                :viewBox="`0 0 ${Math.max(100, form.width_mm)} ${Math.max(10, form.depth_mm)}`"
                 preserveAspectRatio="none"
               >
                 <template v-for="shape in formVectorSymbol.nodes" :key="shape.key">
@@ -777,7 +777,7 @@ function resetFilters() {
 
 function vectorViewBox(widthMm: number, depthMm: number): string {
   const w = Math.max(100, widthMm || 100);
-  const d = Math.max(100, depthMm || 100);
+  const d = Math.max(10, depthMm || 100);
   const pad = Math.round(Math.max(w, d) * 0.12);
   return `${-pad} ${-pad} ${w + pad * 2} ${d + pad * 2}`;
 }
@@ -786,7 +786,7 @@ function vectorSymbolFor(row: Pick<PlanFurnitureItemView, "semantic_category" | 
   return furnitureSvgNodes({
     categoryId: row.semantic_category,
     width: Math.max(100, row.width_mm || 100),
-    depth: Math.max(100, row.depth_mm || 100),
+    depth: Math.max(10, row.depth_mm || 100),
     presetId: row.preset_id,
   });
 }
@@ -866,7 +866,7 @@ const formVectorSymbol = computed(() =>
   furnitureSvgNodes({
     categoryId: form.semantic_category,
     width: Math.max(100, form.width_mm || 100),
-    depth: Math.max(100, form.depth_mm || 100),
+    depth: Math.max(10, form.depth_mm || 100),
     presetId: editingItem.value?.preset_id || `${form.semantic_category}-1`,
   }),
 );
@@ -890,7 +890,7 @@ const calibrationBoxStyle = computed(() => {
   const maxW = 200;
   const maxH = 170;
   const w = Math.max(100, form.width_mm || 100);
-  const d = Math.max(100, form.depth_mm || 100);
+  const d = Math.max(10, form.depth_mm || 100);
   const scale = Math.min(maxW / w, maxH / d);
   return {
     width: `${Math.max(52, Math.round(w * scale))}px`,

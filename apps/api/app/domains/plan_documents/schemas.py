@@ -83,6 +83,8 @@ class PlanFurniture(PlanValue):
     width: Dimension
     depth: Dimension
     height: Dimension
+    # 家具底部到所在房间地面的高度（mm），缺省为落地。
+    elevation: Annotated[float, Field(ge=0, le=4000, allow_inf_nan=False)] | None = None
     locked: bool
     origin: Literal["auto", "user"]
 

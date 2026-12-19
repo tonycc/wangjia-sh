@@ -1,5 +1,5 @@
 import { isOpenShower } from "./shower";
-import { isRug } from "./floor-items";
+import { clearsFloor, isWallMounted } from "./floor-items";
 import { doorDirections } from "./door-directions";
 // 布置共用的几何约束；候选与终检使用同一门区、使用空间口径。
 import type { Document, Furniture, Point } from "./model";
@@ -50,8 +50,8 @@ export function usage(f: Furniture, singleBedSide: 1 | -1 = 1): MultiPolygon[] {
   if (isOpenShower(f)) return [footprint(f)];
   // 900 方形柜是目录中的独占转角模块，开启面朝局部右前方。
   if(f.categoryId==="kitchen-cabinet"&&f.width===900&&f.depth===900){const p=local(f,700,700);return [box(p.x,p.y,500,500,f.rotation)];}
-  // 茶几、边几从沙发上取用，地毯贴地，均不单独预留使用区。
-  if (f.categoryId === "coffee-table" || f.categoryId === "side-table" || isRug(f)) return [];
+  // 茶几、边几从沙发上取用，地毯贴地，墙饰不占地面，均不单独预留使用区。
+  if (f.categoryId === "coffee-table" || f.categoryId === "side-table" || clearsFloor(f)) return [];
   if (["bed", "kids-bed"].includes(f.categoryId)) return (f.width <= 1000 ? [singleBedSide] : [-1, 1]).map(side => {
     const p = local(f, side * (f.width / 2 + 300), 250);
     return box(p.x, p.y, 600, f.depth - 500, f.rotation);
@@ -96,7 +96,7 @@ export function usageAlternatives(f: Furniture, room?: MultiPolygon): MultiPolyg
   return alternatives;
 }
 export function clearUsageAlternatives(f: Furniture, room: MultiPolygon, others: Furniture[]): MultiPolygon[][] {
-  return usageAlternatives(f,room).filter(zones => zones.every(z => outsideArea(z, room) <= 1 && others.every(o => isOpenShower(o) || isRug(o) || sharesUsage(f, o) || overlapArea(z, footprint(o)) <= 1)));
+  return usageAlternatives(f,room).filter(zones => zones.every(z => outsideArea(z, room) <= 1 && others.every(o => isOpenShower(o) || clearsFloor(o) || sharesUsage(f, o) || overlapArea(z, footprint(o)) <= 1)));
 }
 export function usable(f: Furniture, room: MultiPolygon, others: Furniture[]): boolean {
   const items=[...others,f];
@@ -105,7 +105,7 @@ export function usable(f: Furniture, room: MultiPolygon, others: Furniture[]): b
 }
 // 窗前摆放规则（家具离开窗的墙 300 mm 以内、与窗洞水平重叠 50 mm 以上）。窗台按房间地面起算的绝对高度。
 // 硬规则 blocksWindow（布置检查统一调用，所有摆放路径都经过）：背面或正面对窗、或床/沙发侧面对窗时，家具高于窗台即挡窗。
-// 橱柜、马桶等端头靠近窗边的转角关系不算挡窗；开放淋浴区、地毯贴地不受限。
+// 橱柜、马桶等端头靠近窗边的转角关系不算挡窗；开放淋浴区、地毯贴地不受限；墙饰与门窗的冲突按墙面另行判断。
 // 软规则 backToWindow：床头、沙发靠背、洗手台/浴室柜背面对窗（即使低于窗台）不利于采光、开窗或用镜，
 // 由方案比较尽量避开，但不为此丢掉核心家具或把双人床缩成单人床（见 layout.ts 的比较顺序）。
 const BACK_NOT_TO_WINDOW = new Set(["bed", "kids-bed", "sofa", "washbasin", "vanity"]);
@@ -117,7 +117,7 @@ function faceHeight(f: Furniture, toward: number): number {
   return f.height;
 }
 function windowFaces(d: Document, r: Region, f: Furniture): { toward: number; high: boolean }[] {
-  if (isOpenShower(f) || isRug(f)) return [];
+  if (isOpenShower(f) || clearsFloor(f)) return [];
   const a = f.rotation * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a), back = { x: Math.sin(a), y: -Math.cos(a) };
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: f.x + ux * i * f.width / 2 - uy * j * f.depth / 2, y: f.y + uy * i * f.width / 2 + ux * j * f.depth / 2 }));
   const floor = r.room.floorElevation ?? 0, faces: { toward: number; high: boolean }[] = [];
@@ -167,12 +167,12 @@ export function placementChecker(d: Document, r: Region, reserved: MultiPolygon[
     let valid = staticChecks.get(f);
     if (valid == null) {
       valid = (!isOpenShower(f) || r.room.type === "bathroom") && outsideArea(body, r.polygon) <= 1 && choices.length > 0 && !blocksWindow(d, r, f)
-        && (isOpenShower(f) || !reserved.some(z => overlaps(body, z))) && !beams.some(e => (r.room.floorElevation ?? 0) + f.height > e.bottom
-          && (r.room.floorElevation ?? 0) < e.top && overlaps(body, e.polygon));
+        && (isOpenShower(f) || isWallMounted(f) || !reserved.some(z => overlaps(body, z))) && !beams.some(e => (r.room.floorElevation ?? 0) + (f.elevation ?? 0) + f.height > e.bottom
+          && (r.room.floorElevation ?? 0) + (f.elevation ?? 0) < e.top && overlaps(body, e.polygon));
       staticChecks.set(f, valid);
     }
-    if (valid && isRug(f)) return true;
-    const solid = others.filter(o => !isRug(o));
+    if (valid && clearsFloor(f)) return true;
+    const solid = others.filter(o => !clearsFloor(o));
     return valid && !solid.some(o=>overlaps(body,shape(o).body)) && choices.some(zones=>zones.every(z=>solid.every(o=>isOpenShower(o)||sharesUsage(f,o)||!overlaps(z,shape(o).body)))) && !solid.some(o => {
       const other=shape(o);
       if(overlaps(body,other.body))return true;

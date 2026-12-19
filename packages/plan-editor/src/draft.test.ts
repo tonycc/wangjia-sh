@@ -149,6 +149,30 @@ describe("LayoutDraft", () => {
     expect(scaled.origin).toBe("user");
   });
 
+  it("scales thin furniture without inflating it, and lets it shrink back", () => {
+    const draft = open();
+    const id = draft.add("storage-cabinet", { x: 3000, y: 3000 }, { width: 900, depth: 40, height: 600 })!;
+    const size = () => [draft.document.furniture[id].width, draft.document.furniture[id].depth];
+    expect(draft.minSize(id)).toEqual({ width: 200, depth: 40 });
+    draft.scaleTo(id, 990, 44);
+    expect(size()).toEqual([990, 44]);
+    draft.scaleTo(id, 891, 39.6);
+    expect(size()).toEqual([900, 40]);
+    draft.scaleTo(id, 900, 300, "free");
+    draft.scaleTo(id, 100, 10, "free");
+    expect(size()).toEqual([200, 40]);
+  });
+
+  it("keeps the 200 mm floor for regular furniture and resets it after a replacement", () => {
+    const draft = open();
+    const id = draft.add("storage-cabinet", { x: 3000, y: 3000 }, { width: 900, depth: 40, height: 600, presetId: "thin" })!;
+    draft.minSize(id);
+    draft.replace(id, { categoryId: "storage-cabinet", presetId: "regular", width: 800, depth: 400, height: 900 });
+    expect(draft.minSize(id)).toEqual({ width: 200, depth: 200 });
+    draft.scaleTo(id, 80, 40);
+    expect([draft.document.furniture[id].width, draft.document.furniture[id].depth]).toEqual([400, 200]);
+  });
+
   it("grows and shrinks by footprint area, not catalog array order", () => {
     const draft = open();
     const leftIds = idsIn(draft, { x: 3000, y: 3000 });

@@ -11,6 +11,7 @@ from app.domains.plan_furniture.constants import (
     MAX_HEIGHT_MM,
     MAX_PLAN_DIMENSION_MM,
     MIN_HEIGHT_MM,
+    MIN_PLAN_DEPTH_MM,
     MIN_PLAN_DIMENSION_MM,
 )
 
@@ -90,7 +91,7 @@ class PlanFurnitureCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     semantic_category: str = Field(min_length=1, max_length=64)
     width_mm: int = Field(ge=MIN_PLAN_DIMENSION_MM, le=MAX_PLAN_DIMENSION_MM)
-    depth_mm: int = Field(ge=MIN_PLAN_DIMENSION_MM, le=MAX_PLAN_DIMENSION_MM)
+    depth_mm: int = Field(ge=MIN_PLAN_DEPTH_MM, le=MAX_PLAN_DIMENSION_MM)
     height_mm: int = Field(ge=MIN_HEIGHT_MM, le=MAX_HEIGHT_MM)
     resize_mode: PlanFurnitureResizeMode = "proportional"
     design_asset_id: str | None = Field(default=None, max_length=36)
@@ -108,7 +109,7 @@ class PlanFurnitureUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=64)
     semantic_category: str | None = Field(default=None, min_length=1, max_length=64)
     width_mm: int | None = Field(default=None, ge=MIN_PLAN_DIMENSION_MM, le=MAX_PLAN_DIMENSION_MM)
-    depth_mm: int | None = Field(default=None, ge=MIN_PLAN_DIMENSION_MM, le=MAX_PLAN_DIMENSION_MM)
+    depth_mm: int | None = Field(default=None, ge=MIN_PLAN_DEPTH_MM, le=MAX_PLAN_DIMENSION_MM)
     height_mm: int | None = Field(default=None, ge=MIN_HEIGHT_MM, le=MAX_HEIGHT_MM)
     resize_mode: PlanFurnitureResizeMode | None = None
     design_asset_id: str | None = Field(default=None, max_length=36)

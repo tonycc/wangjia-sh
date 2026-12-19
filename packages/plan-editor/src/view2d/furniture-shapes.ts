@@ -193,11 +193,32 @@ function curtain(w: number, d: number): Shape[] {
   ];
 }
 
+// 墙饰：y=0 为贴墙侧，只有几十毫米厚，细节按厚度比例取值，不超出占地。
+// 装饰画厚度放不下完整内框，只画两端的内框线，避免与外框粘连成电视的深色窄条。
+function wallArt(w: number, d: number): Shape[] {
+  const m = Math.min(80, w * .15);
+  return [rect(0, 0, w, d), line(m, 0, m, d), line(w - m, 0, w - m, d)];
+}
+function wallMirror(w: number, d: number): Shape[] {
+  const n = Math.max(2, Math.round(w / 150)), lean = Math.min(w / n / 2, d);
+  return [rect(0, 0, w, d), ...range(n).map(i => { const x = w * (i + .5) / n; return line(x - lean / 2, d, x + lean / 2, 0); })];
+}
+// 电视用密排横线画成深色窄条，不另加填充样式（小程序按现有样式表绘制）。
+function wallTv(w: number, d: number): Shape[] {
+  const n = Math.max(2, Math.ceil(d / 12));
+  return [rect(0, 0, w, d), ...range(n - 1).map(i => line(0, d * (i + 1) / n, w, d * (i + 1) / n))];
+}
+const wallShelf = (w: number, d: number): Shape[] => [rect(0, 0, w, d), ...dividers(w, 250, d * .6, d)];
+function wallLamp(w: number, d: number): Shape[] {
+  return [poly(range(13).map((i): [number, number] => { const a = Math.PI * i / 12; return [w / 2 - Math.cos(a) * w / 2, Math.sin(a) * d]; }), true, "outline")];
+}
+
 const builders: Record<string, (width: number, depth: number) => Shape[]> = {
   bed, "kids-bed": kidsBed, sofa, "lounge-chair": loungeChair, chair, "dining-set": diningSet,
   "dining-table": (w, d) => tableTop(w, d), "coffee-table": (w, d) => tableTop(w, d, 60, 60), desk, dresser, nightstand, "side-table": sideTable,
   wardrobe, "tv-cabinet": tvCabinet, sideboard: cabinet(500), "shoe-cabinet": cabinet(400), "storage-cabinet": storageCabinet, bookshelf, "coat-rack": coatRack, refrigerator,
   "kitchen-cabinet": kitchenCabinet, stove, sink, toilet, washbasin, vanity, shower, "washing-machine": washingMachine, rug, curtain,
+  "wall-art": wallArt, "wall-mirror": wallMirror, "wall-tv": wallTv, "wall-shelf": wallShelf, "wall-lamp": wallLamp,
 };
 export const shapeCategories = Object.keys(builders);
 // 未知类别只画占地外框，保证新类别上线前仍可见、可点选。

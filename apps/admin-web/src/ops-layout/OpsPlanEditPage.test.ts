@@ -503,6 +503,54 @@ describe("OpsPlanEditPage", () => {
     wrapper.unmount();
   });
 
+  it("keeps the depth of thin free-resize furniture when it is selected", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValueOnce({
+      items: [
+        {
+          id: "pf-thin-1",
+          code: "PF-THIN01",
+          preset_id: "custom:PF-THIN01",
+          name: "超薄展示板",
+          semantic_category: "storage-cabinet",
+          space_group: "餐厅",
+          source_kind: "custom",
+          width_mm: 900,
+          depth_mm: 40,
+          height_mm: 850,
+          resize_mode: "free",
+          design_asset_id: null,
+          linked_asset_code: null,
+          linked_asset_name: null,
+          image_url: "https://assets.test/island.webp",
+          image_content_hash: "a".repeat(64),
+          image_width_px: 768,
+          image_height_px: 384,
+        },
+      ],
+      url_expires_in_seconds: 900,
+    });
+
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    const svgEl = wrapper.find(".plan-canvas").element;
+    const customCard = wrapper.find('.catalog-card[data-category="custom:PF-THIN01"]');
+    expect(customCard.exists()).toBe(true);
+    await customCard.trigger("click");
+    await flushPromises();
+
+    dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
+    await flushPromises();
+
+    const value = (id: string) =>
+      (wrapper.find(`[data-testid="${id}"] input`).element as HTMLInputElement).value;
+    expect(value("free-width-input")).toBe("900");
+    expect(value("free-depth-input")).toBe("40");
+
+    wrapper.unmount();
+  });
+
   it("uses database builtin items without duplicating hardcoded catalog and applies builtin free resize mode", async () => {
     fetchPublishedPlanFurnitureCatalog.mockResolvedValueOnce({
       items: [

@@ -1,3 +1,4 @@
+// 未声明 mounting 的类目落地摆放；elevation 为壁挂类目的默认离地高度（毫米）。
 // 标准家具目录；二维符号按类别现算（view2d/furniture-shapes.ts），未发布的目录 v1。
 export default {
   version: "1",
@@ -32,7 +33,12 @@ export default {
     "rug": {"label": "地毯", "sizes": [[2400, 1700, 10], [2000, 1400, 10], [1600, 1200, 10]], "symbol": "rug"},
     "curtain": {"label": "窗帘", "sizes": [[1800, 180, 2600], [1500, 180, 2600], [2400, 180, 2600]], "symbol": "curtain"},
     "dresser": {"label": "梳妆台", "sizes": [[1000, 450, 750], [800, 400, 750]], "symbol": "dresser"},
-    "soft-decor": {"label": "软装摆件", "sizes": [[600, 600, 1200]], "symbol": "soft-decor"}
+    "soft-decor": {"label": "软装摆件", "sizes": [[600, 600, 1200]], "symbol": "soft-decor"},
+    "wall-art": {"label": "装饰画", "sizes": [[900, 40, 600]], "symbol": "wall-art", "mounting": "wall", "elevation": 1300},
+    "wall-mirror": {"label": "挂镜", "sizes": [[600, 30, 900]], "symbol": "wall-mirror", "mounting": "wall", "elevation": 1100},
+    "wall-tv": {"label": "壁挂电视", "sizes": [[1450, 60, 830]], "symbol": "wall-tv", "mounting": "wall", "elevation": 900},
+    "wall-shelf": {"label": "壁挂置物架", "sizes": [[1000, 250, 40]], "symbol": "wall-shelf", "mounting": "wall", "elevation": 1500},
+    "wall-lamp": {"label": "壁灯", "sizes": [[200, 150, 300]], "symbol": "wall-lamp", "mounting": "wall", "elevation": 1600}
   },
   templates: {"hallway": [], "bedroom": ["bed", "wardrobe"], "living": ["sofa", "coffee-table", "tv-cabinet"], "living_dining": ["sofa", "coffee-table", "tv-cabinet", "dining-set"], "dining": ["dining-set"], "kitchen": ["sink", "stove", "kitchen-cabinet"], "bathroom": ["toilet", "washbasin", "shower"], "study": ["desk"], "balcony": ["washing-machine"]}
 };

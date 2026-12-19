@@ -9,6 +9,7 @@ import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from PIL import Image
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -28,6 +29,7 @@ from app.domains.plan_furniture.image_processor import (
     parse_file_name_hints,
     process_plan_furniture_image,
 )
+from app.domains.plan_furniture.schemas import PlanFurnitureUpdateRequest
 from app.domains.plan_furniture.service import PlanFurnitureService
 from app.main import app
 
@@ -137,6 +139,26 @@ def test_parse_file_name_hints() -> None:
     assert h.detected_width_mm == 1800
     assert h.detected_depth_mm == 900
     assert h.detected_height_mm is None
+
+    thin = parse_file_name_hints("装饰画 900x40x600.png")
+    assert (thin.detected_width_mm, thin.detected_depth_mm) == (900, 40)
+    assert thin.suggested_name == "装饰画"
+
+
+@pytest.mark.parametrize("stem", ["书桌 120x60x75", "沙发 220x90", "衣柜 120x60x200"])
+def test_parse_file_name_hints_ignores_centimetre_sizes(stem: str) -> None:
+    hints = parse_file_name_hints(f"{stem}.png")
+    assert hints.suggested_name == stem
+    assert hints.detected_width_mm is None
+    assert hints.detected_depth_mm is None
+    assert hints.detected_height_mm is None
+
+
+def test_plan_depth_allows_thin_items_but_width_does_not() -> None:
+    assert PlanFurnitureUpdateRequest(depth_mm=10).depth_mm == 10
+    for field, value in (("depth_mm", 9), ("width_mm", 99)):
+        with pytest.raises(ValidationError):
+            PlanFurnitureUpdateRequest(**{field: value})
 
 
 @pytest.fixture()
