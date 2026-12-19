@@ -58,6 +58,7 @@ CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = (
     PlanFurnitureCategoryMeta("lounge-chair", "休闲椅", "客厅", 800, 850, 900, "lounge_chair"),
     PlanFurnitureCategoryMeta("side-table", "边几", "客厅", 500, 500, 550, "side_table"),
     PlanFurnitureCategoryMeta("rug", "地毯", "客厅", 2400, 1700, 10, None),
+    PlanFurnitureCategoryMeta("curtain", "窗帘", "客厅", 1800, 180, 2600, "curtain"),
     # 卧室
     PlanFurnitureCategoryMeta("bed", "床", "卧室", 1800, 2000, 900, "bed"),
     PlanFurnitureCategoryMeta("kids-bed", "儿童床", "卧室", 1200, 2000, 900, "children_bed"),

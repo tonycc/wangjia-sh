@@ -58,8 +58,8 @@ CATEGORY_MAPPINGS: dict[str, CategoryMapping] = {
     "shower": CategoryMapping("淋浴", "fixture", "shower"),
     "washing-machine": CategoryMapping("洗衣机", "fixture", "washing_machine"),
 }
-# 地毯与自定义软装不进入控制图（避免被当成地台或体量）；交给风格自由发挥。
-SKIPPED_CATEGORIES = frozenset({"rug", "soft-decor"})
+# 地毯、窗帘与自定义软装不进入控制图（避免被当成地台或体量）；交给风格自由发挥。
+SKIPPED_CATEGORIES = frozenset({"rug", "curtain", "soft-decor"})
 
 # 编辑器房型 → 渲染场景房型名（与 semantic_expectation 别名表一致）。
 ROOM_TYPE_LABELS: dict[str, str] = {

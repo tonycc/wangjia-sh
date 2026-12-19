@@ -145,11 +145,11 @@ describe("OpsPlanEditPage", () => {
     routerReplace.mockReset();
   });
 
-  it("renders all 29 furniture categories and supports group filtering and keyword search", async () => {
+  it("renders all 30 furniture categories and supports group filtering and keyword search", async () => {
     const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 
-    expect(wrapper.findAll(".catalog-card")).toHaveLength(29);
+    expect(wrapper.findAll(".catalog-card")).toHaveLength(30);
 
     await wrapper.findAll(".group-pill").find((btn) => btn.text() === "书房")!.trigger("click");
     expect(wrapper.findAll(".catalog-card").map((el) => el.attributes("data-category"))).toEqual([

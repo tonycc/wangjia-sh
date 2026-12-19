@@ -6,6 +6,7 @@ import type {
 
 export const MM_TO_M = 0.001;
 export const ASSET_PRESET_PREFIX = "asset:";
+export const WINDOW_CURTAIN_ID_PREFIX = "window-curtain:";
 const DEFAULT_WALL_HEIGHT_MM = 2800;
 const MIN_WALL_SEGMENT_MM = 1;
 
@@ -69,6 +70,14 @@ export interface FurnitureNode3D {
   modelGlbUrl?: string;
   resolvedAsset3DId?: string;
   isOutside: boolean;
+  /** 由窗户自动派生的默认窗帘节点（尚未持久化到 document.furniture，点击换款后自动落位） */
+  isVirtualWindowCurtain?: boolean;
+  /** 仅用于无 GLB 兜底时的程序化窗帘样式 */
+  curtainStyle?: "drape" | "sheer";
+  /** 对应的 2D 户型毫米坐标与朝向（供一键换款落位使用） */
+  planXMm?: number;
+  planYMm?: number;
+  planRotationDeg?: number;
 }
 
 export interface Scene3DBounds {
@@ -103,6 +112,7 @@ const CATEGORY_COLORS: Record<string, number> = {
   "lounge-chair": 0xa5b4a7,
   "side-table": 0xc9b08f,
   rug: 0xd9cfc0,
+  curtain: 0xcfc3b2,
   "soft-decor": 0x9cb39e,
   bed: 0xb9c5d3,
   wardrobe: 0xd5cbbd,
@@ -562,6 +572,68 @@ export function buildPlanScene3DData(
       isOutside: Boolean(options?.outsideFurnitureIds?.has(id)),
     };
   });
+
+  // 5. 为尚未手动放置窗帘的窗户生成可点选/可换款的默认 3D 窗帘节点（默认优先匹配 3D 家具库窗帘模型）
+  for (const op of openings) {
+    if (op.kind !== "window" || (op.curtainSide !== 1 && op.curtainSide !== -1)) continue;
+    const isDrape = op.curtainStyle !== "sheer";
+    const curtainDepthM = isDrape ? 0.14 : 0.06;
+    const curtainWidthM = op.width + (isDrape ? 0.2 : 0.06);
+    const curtainTopY = op.center.y + op.height / 2 + 0.08;
+    const curtainBottomY = isDrape
+      ? Math.max(0.02, Math.min(op.center.y - op.height / 2 - 0.12, 0.04))
+      : Math.max(0.04, op.center.y - op.height / 2 - 0.06);
+    const curtainHeightM = Math.max(0.45, curtainTopY - curtainBottomY);
+
+    const wallOffsetM = op.thickness / 2 + curtainDepthM / 2 + 0.02;
+    const cx = op.center.x + Math.sin(op.rotationY) * op.curtainSide * wallOffsetM;
+    const cz = op.center.z + Math.cos(op.rotationY) * op.curtainSide * wallOffsetM;
+
+    // 若该窗户附近已存在手动摆放或已换款的真实窗帘节点，则不再生成默认虚拟窗帘
+    const hasExistingCurtain = furniture.some(
+      (f) =>
+        f.categoryId === "curtain" &&
+        Math.hypot(f.position.x - cx, f.position.z - cz) <= op.width / 2 + 0.55,
+    );
+    if (hasExistingCurtain) continue;
+
+    // 家具局部正面为 -Z，让窗帘正面始终朝向室内方向（curtainSide）
+    const curtainRotY = op.curtainSide === -1 ? op.rotationY : op.rotationY + Math.PI;
+    const widthMm = Math.round(curtainWidthM / MM_TO_M);
+    const depthMm = Math.round(curtainDepthM / MM_TO_M);
+    const heightMm = Math.round(curtainHeightM / MM_TO_M);
+
+    const defaultCurtainAsset = pickDefault3DAsset("curtain", widthMm, depthMm, heightMm);
+    const builtinCurtain = options?.builtinByCategory?.get("curtain");
+    const resolvedGlbUrl =
+      defaultCurtainAsset?.model_glb_url || builtinCurtain?.model_glb_url || undefined;
+    const resolvedAsset3DId =
+      defaultCurtainAsset?.id || builtinCurtain?.design_asset_id || undefined;
+    const resolvedLabel = defaultCurtainAsset?.name || builtinCurtain?.name || "窗帘";
+
+    furniture.push({
+      id: `${WINDOW_CURTAIN_ID_PREFIX}${op.id}`,
+      categoryId: "curtain",
+      presetId: defaultCurtainAsset
+        ? `${ASSET_PRESET_PREFIX}${defaultCurtainAsset.id}`
+        : "curtain-default",
+      label: resolvedLabel,
+      position: { x: cx, y: curtainBottomY, z: cz },
+      rotationY: curtainRotY,
+      width: curtainWidthM,
+      depth: curtainDepthM,
+      height: curtainHeightM,
+      color: CATEGORY_COLORS.curtain ?? 0xcfc3b2,
+      modelGlbUrl: resolvedGlbUrl,
+      resolvedAsset3DId,
+      isOutside: false,
+      isVirtualWindowCurtain: true,
+      curtainStyle: op.curtainStyle,
+      planXMm: Math.round(cx / MM_TO_M),
+      planYMm: Math.round(-cz / MM_TO_M),
+      planRotationDeg: ((Math.round((curtainRotY * 180) / Math.PI) % 360) + 360) % 360,
+    });
+  }
 
   if (!Number.isFinite(minX)) {
     minX = -4;

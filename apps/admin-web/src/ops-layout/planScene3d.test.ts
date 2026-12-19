@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Document } from "@tonycc/plan-editor";
 import {
+  WINDOW_CURTAIN_ID_PREFIX,
   buildPlanScene3DData,
   glbForwardAlignmentY,
   planPointTo3D,
@@ -156,9 +157,14 @@ describe("planScene3d", () => {
     // 客厅在 y=[0, 3000]（3D 中为 z=[-3, 0]），w1 在 z=0，故室内侧为 -Z（curtainSide === -1）
     expect(win1.curtainSide).toBe(-1);
     expect(win1.curtainStyle).toBe("drape");
-    expect(data.furniture).toHaveLength(1);
+    // 家具列表含文档内沙发 f1 + 窗户自动派生的可换款默认窗帘节点
+    expect(data.furniture).toHaveLength(2);
+    const autoCurtain = data.furniture.find((item) => item.id === `${WINDOW_CURTAIN_ID_PREFIX}win1`)!;
+    expect(autoCurtain).toBeTruthy();
+    expect(autoCurtain.categoryId).toBe("curtain");
+    expect(autoCurtain.isVirtualWindowCurtain).toBe(true);
 
-    const sofa = data.furniture[0];
+    const sofa = data.furniture.find((item) => item.id === "f1")!;
     expect(sofa.label).toBe("意式三人沙发");
     expect(sofa.position).toEqual({ x: 2, y: 0, z: -1.2 });
     expect(sofa.rotationY).toBeCloseTo(Math.PI / 2, 6);
@@ -222,5 +228,52 @@ describe("planScene3d", () => {
     expect(resolveRoomMaterial("bathroom", "default")).toEqual({ material: "wet_tile", color: 0xbeb9b0 });
     expect(resolveRoomMaterial("kitchen", "default")).toEqual({ material: "kitchen_tile", color: 0xdad0be });
     expect(resolveRoomMaterial("balcony", "default")).toEqual({ material: "kitchen_tile", color: 0xdad0be });
+  });
+
+  it("matches 3D library curtain GLB by default and skips virtual curtain when persisted curtain exists", () => {
+    const doc = sampleDocument();
+    const assets3d = [
+      {
+        id: "asset-curtain-1",
+        code: "DA-CURTAIN-1",
+        name: "奶油亚麻双层窗帘",
+        semantic_category: "curtain",
+        layout_category: "curtain",
+        space_group: "客厅",
+        width_mm: 1800,
+        depth_mm: 160,
+        height_mm: 2400,
+        model_glb_url: "https://storage.test/curtain-linen.glb",
+        thumbnail_url: null,
+      },
+    ];
+
+    const data = buildPlanScene3DData(doc, { assets3d });
+    const virtualCurtain = data.furniture.find(
+      (item) => item.id === `${WINDOW_CURTAIN_ID_PREFIX}win1`,
+    )!;
+    expect(virtualCurtain.resolvedAsset3DId).toBe("asset-curtain-1");
+    expect(virtualCurtain.modelGlbUrl).toBe("https://storage.test/curtain-linen.glb");
+    expect(virtualCurtain.label).toBe("奶油亚麻双层窗帘");
+
+    // 当窗户室内侧已落位真实 curtain 家具后，不再重复生成虚拟窗帘
+    doc.furniture.c1 = {
+      categoryId: "curtain",
+      presetId: "asset:asset-curtain-1",
+      x: virtualCurtain.planXMm!,
+      y: virtualCurtain.planYMm!,
+      rotation: virtualCurtain.planRotationDeg!,
+      width: 1700,
+      depth: 160,
+      height: 2240,
+      locked: false,
+      origin: "user",
+    };
+    const persistedData = buildPlanScene3DData(doc, { assets3d });
+    expect(
+      persistedData.furniture.some((item) => item.id === `${WINDOW_CURTAIN_ID_PREFIX}win1`),
+    ).toBe(false);
+    const persistedCurtain = persistedData.furniture.find((item) => item.id === "c1")!;
+    expect(persistedCurtain.modelGlbUrl).toBe("https://storage.test/curtain-linen.glb");
   });
 });
