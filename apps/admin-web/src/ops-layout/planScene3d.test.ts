@@ -5,6 +5,7 @@ import {
   glbForwardAlignmentY,
   planPointTo3D,
   planRotationTo3D,
+  resolveRoomMaterial,
   sliceWallWithOpenings,
 } from "./planScene3d";
 
@@ -208,5 +209,15 @@ describe("planScene3d", () => {
     expect(explicitData.furniture[0].resolvedAsset3DId).toBe("asset-sofa-small");
     expect(explicitData.furniture[0].modelGlbUrl).toBe("https://storage.test/sofa-small.glb");
     expect(explicitData.furniture[0].label).toBe("双人布艺沙发");
+  });
+
+  it("maps room types to exact reference floor materials and palette", () => {
+    expect(resolveRoomMaterial("bedroom", "default")).toEqual({ material: "wood", color: 0xccb08c });
+    expect(resolveRoomMaterial("study", "default")).toEqual({ material: "wood", color: 0xccb08c });
+    expect(resolveRoomMaterial("living", "default")).toEqual({ material: "default", color: 0xece6db });
+    expect(resolveRoomMaterial("dining", "default")).toEqual({ material: "default", color: 0xece6db });
+    expect(resolveRoomMaterial("bathroom", "default")).toEqual({ material: "wet_tile", color: 0xc8c5be });
+    expect(resolveRoomMaterial("kitchen", "default")).toEqual({ material: "kitchen_tile", color: 0xe5dfd4 });
+    expect(resolveRoomMaterial("balcony", "default")).toEqual({ material: "kitchen_tile", color: 0xe5dfd4 });
   });
 });

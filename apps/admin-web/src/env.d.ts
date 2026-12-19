@@ -82,6 +82,17 @@ declare module "three" {
   export class BoxGeometry extends BufferGeometry {
     constructor(width?: number, height?: number, depth?: number);
   }
+  export class CylinderGeometry extends BufferGeometry {
+    constructor(
+      radiusTop?: number,
+      radiusBottom?: number,
+      height?: number,
+      radialSegments?: number,
+    );
+  }
+  export class SphereGeometry extends BufferGeometry {
+    constructor(radius?: number, widthSegments?: number, heightSegments?: number);
+  }
   export class PlaneGeometry extends BufferGeometry {
     constructor(width?: number, height?: number);
   }
@@ -183,6 +194,44 @@ declare module "three/examples/jsm/environments/RoomEnvironment.js" {
   export class RoomEnvironment extends Scene {
     constructor();
     dispose(): void;
+  }
+}
+
+declare module "three/examples/jsm/postprocessing/EffectComposer.js" {
+  import type { WebGLRenderer } from "three";
+  export class EffectComposer {
+    constructor(renderer: WebGLRenderer);
+    addPass(pass: unknown): void;
+    setSize(width: number, height: number): void;
+    setPixelRatio(ratio: number): void;
+    render(): void;
+    dispose(): void;
+  }
+}
+
+declare module "three/examples/jsm/postprocessing/RenderPass.js" {
+  import type { PerspectiveCamera, Scene } from "three";
+  export class RenderPass {
+    constructor(scene: Scene, camera: PerspectiveCamera);
+  }
+}
+
+declare module "three/examples/jsm/postprocessing/GTAOPass.js" {
+  import type { PerspectiveCamera, Scene } from "three";
+  export class GTAOPass {
+    output: number;
+    blendIntensity: number;
+    constructor(scene: Scene, camera: PerspectiveCamera, width?: number, height?: number);
+    updateGtaoMaterial(params: Record<string, unknown>): void;
+    updatePdMaterial(params: Record<string, unknown>): void;
+    setSize(width: number, height: number): void;
+    dispose(): void;
+  }
+}
+
+declare module "three/examples/jsm/postprocessing/OutputPass.js" {
+  export class OutputPass {
+    constructor();
   }
 }
 

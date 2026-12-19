@@ -30,6 +30,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import {
   glbForwardAlignmentY,
   type FurnitureNode3D,
@@ -76,6 +80,8 @@ function loadGlbTemplate(url: string): Promise<THREE.Group> {
 }
 
 let renderer: THREE.WebGLRenderer | null = null;
+let composer: EffectComposer | null = null;
+let gtaoPass: GTAOPass | null = null;
 let scene: THREE.Scene | null = null;
 let camera: THREE.PerspectiveCamera | null = null;
 let controls: OrbitControls | null = null;
@@ -297,16 +303,20 @@ function buildStructure() {
 
   const data = props.sceneData;
 
-  // 1. 房间地面（按房间类型铺设程序化木地板 / 柔光米白大砖 / 浅灰厨卫砖）
+  // 1. 房间地面（与参考图完全一致的四类空间铺装：卧室橡木地板 / 客餐厅米白大砖 / 卫生间水泥灰砖 / 厨房阳台浅米方砖）
   for (const room of data.rooms) {
-    const map =
-      room.material === "wood"
-        ? floorTextures?.wood ?? null
-        : room.material === "tile"
-          ? floorTextures?.tile ?? null
-          : floorTextures?.default ?? null;
-
-    const roughness = room.material === "tile" ? 0.58 : room.material === "wood" ? 0.7 : 0.52;
+    let map: THREE.Texture | null = floorTextures?.default ?? null;
+    let roughness = 0.5;
+    if (room.material === "wood") {
+      map = floorTextures?.wood ?? null;
+      roughness = 0.72;
+    } else if (room.material === "wet_tile") {
+      map = floorTextures?.wetTile ?? null;
+      roughness = 0.62;
+    } else if (room.material === "kitchen_tile") {
+      map = floorTextures?.kitchenTile ?? null;
+      roughness = 0.56;
+    }
     const baseColor = map ? 0xffffff : room.color;
 
     for (const poly of room.polygons) {
@@ -410,25 +420,347 @@ function buildStructure() {
   }
 }
 
+function tagFurnitureGroup(group: THREE.Group, furnitureId: string) {
+  group.traverse((child: THREE.Object3D) => {
+    child.userData.furnitureId = furnitureId;
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+}
+
 function createPlaceholderFurniture(item: FurnitureNode3D): THREE.Group {
   const holder = new THREE.Group();
-  const bodyGeom = new THREE.BoxGeometry(item.width, item.height, item.depth);
-  // 柔和暖灰/原木哑光白模，融入建筑风格不突兀
+  const w = item.width;
+  const h = item.height;
+  const d = item.depth;
+  const cat = item.categoryId.toLowerCase();
+
+  if (item.isOutside) {
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ color: 0xe5a1a1, roughness: 0.78, metalness: 0.02 }),
+    );
+    body.position.y = h / 2;
+    holder.add(body);
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 1. 编织地毯（参考图同款暖米麻绳编织纹理）
+  if (cat === "rug") {
+    const rugH = Math.max(0.014, Math.min(0.024, h));
+    const rugMat = new THREE.MeshStandardMaterial({
+      color: floorTextures?.rugWeave ? 0xffffff : 0xd9ccb9,
+      map: floorTextures?.rugWeave ?? null,
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    const rugMesh = new THREE.Mesh(new THREE.BoxGeometry(w, rugH, d), rugMat);
+    rugMesh.position.y = rugH / 2 + 0.002;
+    holder.add(rugMesh);
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 2. 餐桌椅组合 / 餐桌（原木桌面 + 细腿 + 两侧餐椅）
+  if (cat === "dining-set" || cat === "dining-table") {
+    const isSet = cat === "dining-set";
+    const tableH = Math.min(0.78, Math.max(0.68, h));
+    const topThick = 0.045;
+    const oakMat = new THREE.MeshStandardMaterial({ color: 0xd4b58e, roughness: 0.68, metalness: 0.02 });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0xc2a178, roughness: 0.72, metalness: 0.02 });
+
+    const tableW = isSet ? w * 0.56 : w;
+    const tableD = isSet ? d * 0.72 : d;
+
+    // 桌面
+    const topMesh = new THREE.Mesh(new THREE.BoxGeometry(tableW, topThick, tableD), oakMat);
+    topMesh.position.y = tableH - topThick / 2;
+    holder.add(topMesh);
+
+    // 四根细桌腿
+    const legH = tableH - topThick;
+    const legR = 0.024;
+    const legGeom = new THREE.CylinderGeometry(legR, legR * 0.82, legH, 10);
+    const lx = tableW / 2 - 0.08;
+    const lz = tableD / 2 - 0.08;
+    for (const [px, pz] of [
+      [-lx, -lz],
+      [lx, -lz],
+      [-lx, lz],
+      [lx, lz],
+    ]) {
+      const leg = new THREE.Mesh(legGeom.clone(), legMat.clone());
+      leg.position.set(px, legH / 2, pz);
+      holder.add(leg);
+    }
+
+    // 餐桌中心简约果盘装饰
+    const bowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.07, 0.04, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.55, metalness: 0.02 }),
+    );
+    bowl.position.set(0, tableH + 0.02, 0);
+    holder.add(bowl);
+
+    // 两侧与两端餐椅
+    if (isSet) {
+      const seatMat = new THREE.MeshStandardMaterial({ color: 0xdec4a2, roughness: 0.72, metalness: 0.02 });
+      const backMat = new THREE.MeshStandardMaterial({ color: 0xc8a982, roughness: 0.72, metalness: 0.02 });
+      const buildChair = (cx: number, cz: number, rotY: number) => {
+        const chair = new THREE.Group();
+        chair.position.set(cx, 0, cz);
+        chair.rotation.y = rotY;
+        const seatW = 0.42;
+        const seatD = 0.4;
+        const seatH = 0.44;
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(seatW, 0.036, seatD), seatMat.clone());
+        seat.position.y = seatH;
+        const back = new THREE.Mesh(new THREE.BoxGeometry(seatW, 0.36, 0.032), backMat.clone());
+        back.position.set(0, seatH + 0.18, -seatD / 2 + 0.018);
+        chair.add(seat, back);
+        for (const [clx, clz] of [
+          [-seatW / 2 + 0.03, -seatD / 2 + 0.03],
+          [seatW / 2 - 0.03, -seatD / 2 + 0.03],
+          [-seatW / 2 + 0.03, seatD / 2 - 0.03],
+          [seatW / 2 - 0.03, seatD / 2 - 0.03],
+        ]) {
+          const cleg = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, seatH, 8), legMat.clone());
+          cleg.position.set(clx, seatH / 2, clz);
+          chair.add(cleg);
+        }
+        holder.add(chair);
+      };
+
+      const alongZ = tableD >= tableW;
+      if (alongZ) {
+        const countPerSide = tableD >= 1.7 ? 3 : 2;
+        const sideOffset = tableW / 2 + 0.22;
+        for (let i = 0; i < countPerSide; i += 1) {
+          const t = (i / (countPerSide - 1) - 0.5) * Math.max(0.2, tableD - 0.48);
+          buildChair(-sideOffset, t, Math.PI / 2);
+          buildChair(sideOffset, t, -Math.PI / 2);
+        }
+        buildChair(0, -tableD / 2 - 0.2, 0);
+        buildChair(0, tableD / 2 + 0.2, Math.PI);
+      } else {
+        const countPerSide = tableW >= 1.7 ? 3 : 2;
+        const sideOffset = tableD / 2 + 0.22;
+        for (let i = 0; i < countPerSide; i += 1) {
+          const t = (i / (countPerSide - 1) - 0.5) * Math.max(0.2, tableW - 0.48);
+          buildChair(t, -sideOffset, 0);
+          buildChair(t, sideOffset, Math.PI);
+        }
+        buildChair(-tableW / 2 - 0.2, 0, Math.PI / 2);
+        buildChair(tableW / 2 + 0.2, 0, -Math.PI / 2);
+      }
+    }
+
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 3. 厨房灶台（奶白柜体 + 浅石台面 + 黑色双灶面与双炉头）
+  if (cat === "stove") {
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.72, metalness: 0.02 });
+    const topMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f2, roughness: 0.5, metalness: 0.02 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, h - 0.04, d), cabMat);
+    base.position.y = (h - 0.04) / 2;
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(w + 0.01, 0.04, d + 0.01), topMat);
+    counter.position.y = h - 0.02;
+    const cooktop = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.76, 0.016, d * 0.66),
+      new THREE.MeshStandardMaterial({ color: 0x24272c, roughness: 0.22, metalness: 0.2 }),
+    );
+    cooktop.position.y = h + 0.008;
+    holder.add(base, counter, cooktop);
+
+    const burnerMat = new THREE.MeshStandardMaterial({ color: 0x454a52, roughness: 0.45, metalness: 0.35 });
+    for (const bx of [-w * 0.19, w * 0.19]) {
+      const burner = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) * 0.14, Math.min(w, d) * 0.15, 0.01, 16), burnerMat.clone());
+      burner.position.set(bx, h + 0.019, 0);
+      holder.add(burner);
+    }
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 4. 厨房水槽（奶白柜体 + 浅石台面 + 不锈钢双槽 + 龙头）
+  if (cat === "sink") {
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.72, metalness: 0.02 });
+    const topMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f2, roughness: 0.5, metalness: 0.02 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xb7bdc4, roughness: 0.32, metalness: 0.55 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, h - 0.04, d), cabMat);
+    base.position.y = (h - 0.04) / 2;
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(w + 0.01, 0.04, d + 0.01), topMat);
+    counter.position.y = h - 0.02;
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(w * 0.76, 0.012, d * 0.62), steelMat);
+    rim.position.y = h + 0.006;
+    const basin = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.66, 0.014, d * 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x8f969e, roughness: 0.36, metalness: 0.45 }),
+    );
+    basin.position.y = h + 0.008;
+    const faucet = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.14, 10), steelMat.clone());
+    faucet.position.set(0, h + 0.07, -d * 0.34);
+    holder.add(base, counter, rim, basin, faucet);
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 5. 厨房橱柜（奶白柜体 + 浅石台面）
+  if (cat === "kitchen-cabinet") {
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.74, metalness: 0.02 });
+    const topMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f2, roughness: 0.5, metalness: 0.02 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, h - 0.04, d), cabMat);
+    base.position.y = (h - 0.04) / 2;
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(w + 0.01, 0.04, d + 0.01), topMat);
+    counter.position.y = h - 0.02;
+    holder.add(base, counter);
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 6. 冰箱（哑光银灰机身 + 精致门缝）
+  if (cat === "refrigerator") {
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ color: 0xcbd0d6, roughness: 0.38, metalness: 0.25 }),
+    );
+    body.position.y = h / 2;
+    const seamMat = new THREE.MeshStandardMaterial({ color: 0x8a9099, roughness: 0.5, metalness: 0.3 });
+    const vSeam = new THREE.Mesh(new THREE.BoxGeometry(0.012, h * 0.96, 0.008), seamMat);
+    vSeam.position.set(0, h / 2, -d / 2 - 0.003);
+    const hSeam = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.012, 0.008), seamMat.clone());
+    hSeam.position.set(0, h * 0.42, -d / 2 - 0.003);
+    holder.add(body, vSeam, hSeam);
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 7. 马桶（洁白陶瓷水箱 + 圆润坐圈）
+  if (cat === "toilet") {
+    const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xf6f6f4, roughness: 0.26, metalness: 0.04 });
+    const tankD = d * 0.3;
+    const tank = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, h, tankD), ceramicMat);
+    tank.position.set(0, h / 2, d / 2 - tankD / 2);
+    const bowlH = h * 0.52;
+    const bowlR = Math.min(w * 0.46, d * 0.34);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(bowlR, bowlR * 0.78, bowlH, 18), ceramicMat.clone());
+    bowl.position.set(0, bowlH / 2, -d * 0.14);
+    const lid = new THREE.Mesh(
+      new THREE.CylinderGeometry(bowlR * 0.96, bowlR * 0.96, 0.025, 18),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22, metalness: 0.02 }),
+    );
+    lid.position.set(0, bowlH + 0.012, -d * 0.14);
+    holder.add(tank, bowl, lid);
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 8. 洗手台 / 浴室柜（浅灰白柜体 + 白色台盆 + 龙头）
+  if (cat === "washbasin" || cat === "vanity") {
+    const cab = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h - 0.05, d),
+      new THREE.MeshStandardMaterial({ color: 0xebe8e2, roughness: 0.68, metalness: 0.02 }),
+    );
+    cab.position.y = (h - 0.05) / 2;
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.01, 0.05, d + 0.01),
+      new THREE.MeshStandardMaterial({ color: 0xf8f8f6, roughness: 0.3, metalness: 0.03 }),
+    );
+    counter.position.y = h - 0.025;
+    const basin = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.64, 0.018, d * 0.58),
+      new THREE.MeshStandardMaterial({ color: 0xdcdad5, roughness: 0.35, metalness: 0.05 }),
+    );
+    basin.position.y = h + 0.004;
+    const tap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.014, 0.11, 10),
+      new THREE.MeshStandardMaterial({ color: 0x9ea5ad, roughness: 0.28, metalness: 0.65 }),
+    );
+    tap.position.set(0, h + 0.055, d * 0.34);
+    holder.add(cab, counter, basin, tap);
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 9. 淋浴房（浅灰防滑底盘 + 极窄灰框透明玻璃隔断）
+  if (cat === "shower") {
+    const tray = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.045, d),
+      new THREE.MeshStandardMaterial({ color: 0xd4d3ce, roughness: 0.65, metalness: 0.02 }),
+    );
+    tray.position.y = 0.022;
+    const glassH = Math.min(2.05, Math.max(1.75, h));
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcbe2ee,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.12,
+      metalness: 0.08,
+    });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x72777e, roughness: 0.4, metalness: 0.4 });
+
+    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(w, glassH, 0.014), glassMat);
+    frontGlass.position.set(0, glassH / 2 + 0.04, -d / 2 + 0.012);
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.014, glassH, d), glassMat.clone());
+    sideGlass.position.set(w / 2 - 0.012, glassH / 2 + 0.04, 0);
+
+    const topFrontBar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.026, 0.028), frameMat);
+    topFrontBar.position.set(0, glassH + 0.04, -d / 2 + 0.012);
+    const topSideBar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.026, d), frameMat.clone());
+    topSideBar.position.set(w / 2 - 0.012, glassH + 0.04, 0);
+
+    holder.add(tray, frontGlass, sideGlass, topFrontBar, topSideBar);
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 10. 床头柜（暖橡木小柜 + 柔和暖光小台灯，呼应参考图卧室氛围）
+  if (cat === "nightstand") {
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ color: 0xc9ab84, roughness: 0.72, metalness: 0.02 }),
+    );
+    body.position.y = h / 2;
+    const lampBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.055, 0.06, 12),
+      new THREE.MeshStandardMaterial({ color: 0xb8966e, roughness: 0.55, metalness: 0.15 }),
+    );
+    lampBase.position.set(0, h + 0.03, 0);
+    const shadeR = Math.min(w, d) * 0.24;
+    const lampShade = new THREE.Mesh(
+      new THREE.CylinderGeometry(shadeR * 0.78, shadeR, 0.15, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0xfff3dc,
+        emissive: 0xffd99b,
+        emissiveIntensity: 0.52,
+        roughness: 0.65,
+        metalness: 0.0,
+      }),
+    );
+    lampShade.position.set(0, h + 0.135, 0);
+    holder.add(body, lampBase, lampShade);
+    tagFurnitureGroup(holder, item.id);
+    return holder;
+  }
+
+  // 兜底：柔和暖灰/原木哑光体块 + 顶部柔和前向标识条
+  const bodyGeom = new THREE.BoxGeometry(w, h, d);
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: item.isOutside ? 0xe5a1a1 : item.color,
+    color: item.color,
     roughness: 0.78,
     metalness: 0.02,
   });
   const bodyMesh = new THREE.Mesh(bodyGeom, bodyMat);
-  bodyMesh.position.y = item.height / 2;
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  bodyMesh.userData.furnitureId = item.id;
+  bodyMesh.position.y = h / 2;
   holder.add(bodyMesh);
 
-  // 顶部柔和前向标识条（便于核对与 2D 朝向一致）
-  const markerWidth = Math.max(0.08, item.width * 0.36);
-  const markerDepth = Math.max(0.035, Math.min(0.09, item.depth * 0.11));
+  const markerWidth = Math.max(0.08, w * 0.36);
+  const markerDepth = Math.max(0.035, Math.min(0.09, d * 0.11));
   const markerGeom = new THREE.BoxGeometry(markerWidth, 0.01, markerDepth);
   const markerMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -437,10 +769,10 @@ function createPlaceholderFurniture(item: FurnitureNode3D): THREE.Group {
     opacity: 0.55,
   });
   const marker = new THREE.Mesh(markerGeom, markerMat);
-  marker.position.set(0, item.height + 0.006, -item.depth / 2 + markerDepth * 0.8);
-  marker.userData.furnitureId = item.id;
+  marker.position.set(0, h + 0.006, -d / 2 + markerDepth * 0.8);
   holder.add(marker);
 
+  tagFurnitureGroup(holder, item.id);
   return holder;
 }
 
@@ -662,6 +994,38 @@ function initRenderer() {
   selectionGroup = new THREE.Group();
   scene.add(structureGroup, furnitureGroup, selectionGroup);
 
+  // 接入屏幕空间 GTAO 环境光遮蔽管线：为墙角、踢脚线、门框与家具底部提供自然柔和的建筑级体积纵深
+  try {
+    composer = new EffectComposer(renderer);
+    composer.setSize(width, height);
+    composer.addPass(new RenderPass(scene, camera));
+
+    gtaoPass = new GTAOPass(scene, camera, width, height);
+    gtaoPass.output = 0;
+    gtaoPass.blendIntensity = 0.58;
+    gtaoPass.updateGtaoMaterial({
+      radius: 0.45,
+      distanceExponent: 1.5,
+      thickness: 0.55,
+      scale: 1.0,
+      samples: 12,
+    });
+    gtaoPass.updatePdMaterial({
+      lumaPhi: 10,
+      depthPhi: 2,
+      normalPhi: 3,
+      radius: 4,
+      samples: 12,
+    });
+    composer.addPass(gtaoPass);
+    composer.addPass(new OutputPass());
+  } catch {
+    gtaoPass?.dispose();
+    gtaoPass = null;
+    composer?.dispose();
+    composer = null;
+  }
+
   renderer.domElement.addEventListener("pointerdown", onPointerDown);
   renderer.domElement.addEventListener("pointerup", onPointerUp);
 
@@ -673,6 +1037,8 @@ function initRenderer() {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      composer?.setSize(w, h);
+      gtaoPass?.setSize(w, h);
     });
     resizeObserver.observe(el);
   }
@@ -686,7 +1052,9 @@ function initRenderer() {
   const animate = () => {
     animFrameId = window.requestAnimationFrame(animate);
     controls?.update();
-    if (renderer && scene && camera) {
+    if (composer) {
+      composer.render();
+    } else if (renderer && scene && camera) {
       renderer.render(scene, camera);
     }
   };
@@ -742,6 +1110,10 @@ onBeforeUnmount(() => {
   envRenderTarget = null;
   pmremGenerator?.dispose();
   pmremGenerator = null;
+  gtaoPass?.dispose();
+  gtaoPass = null;
+  composer?.dispose();
+  composer = null;
   renderer?.dispose();
   renderer = null;
   scene = null;
