@@ -1,6 +1,7 @@
 import {
   catalogData,
   furnitureSvgNodes,
+  isWallMounted,
   presets,
   type FurnitureSvgNode,
 } from "@tonycc/plan-editor";
@@ -122,7 +123,7 @@ function remoteItemToEntry(item: PlanFurnitureCatalogItem): FurnitureCatalogEntr
     ink: symbol.ink,
     shapes: symbol.nodes,
     viewBox: `${-pad} ${-pad} ${item.width_mm + pad * 2} ${item.depth_mm + pad * 2}`,
-    resizeMode: item.resize_mode,
+    resizeMode: isWallMounted({ categoryId: item.semantic_category }) ? "free" : item.resize_mode,
     imageUrl,
     isCustom: !isBuiltin,
     linkedAssetCode: item.linked_asset_code ?? null,

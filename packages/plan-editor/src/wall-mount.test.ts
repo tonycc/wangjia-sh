@@ -125,6 +125,47 @@ describe("wall mounting", () => {
     expect(item(draft, id).rotation).toBe(0);
   });
 
+  it("returns to the original spot after widening against the wall end and shrinking back", () => {
+    const draft = open();
+    const lamp = draft.add("wall-lamp", { x: 200, y: 5800 })!;
+    draft.scaleTo(lamp, 2000, 150);
+    expect(item(draft, lamp).x).toBe(1100);
+    draft.setSize(lamp, 1000, 150);
+    expect(item(draft, lamp).x).toBe(600);
+    draft.scaleTo(lamp, 200, 150);
+    expect(item(draft, lamp).x).toBe(200);
+    // 主动移动后以新位置为准。
+    draft.scaleTo(lamp, 2000, 150);
+    draft.move(lamp, 2500, 5800);
+    draft.scaleTo(lamp, 200, 150);
+    expect(item(draft, lamp).x).toBe(2500);
+  });
+
+  it("drags one edge while the other stays put and stops at the wall end", () => {
+    const draft = open();
+    const id = draft.add("wall-art", { x: 1500, y: 200 })!;
+    const from = { x: 1500, y: 120, width: 900 };
+    draft.dragWallEdge(id, 1, 1300, from);
+    expect(item(draft, id)).toMatchObject({ x: 1700, y: 120, width: 1300 });
+    draft.dragWallEdge(id, -1, 5000, from);
+    expect(item(draft, id)).toMatchObject({ x: 1025, width: 1850 });
+    draft.dragWallEdge(id, -1, 10, from);
+    expect(item(draft, id)).toMatchObject({ x: 1900, width: 100 });
+    draft.dragWallEdge(id, -1, 900, from);
+    expect(item(draft, id)).toMatchObject({ x: 1500, width: 900 });
+    // 朝向相反的北墙：局部 +X 端朝向 x 减小的一侧。
+    const north = draft.add("wall-art", { x: 1500, y: 5800 })!;
+    draft.dragWallEdge(north, 1, 1300, { x: 1500, y: 5880, width: 900 });
+    expect(item(draft, north)).toMatchObject({ x: 1300, y: 5880, width: 1300 });
+  });
+
+  it("duplicates into a spot clear of doors and windows", () => {
+    const draft = open({ ...twoRooms, openings: [{ id: "door", tp: "door", hostIds: ["w0"], location: { p0: { x: 3500, y: 0 }, p1: { x: 4400, y: 0 } }, width: 900 }] } as unknown as Snapshot);
+    const id = draft.add("wall-art", { x: 3000, y: 200 })!;
+    expect(item(draft, draft.duplicate(id)!).x).toBe(2100);
+    expect(kinds(draft)).toEqual([]);
+  });
+
   it("keeps elevation when replacing or duplicating and resets it on request", () => {
     const draft = open();
     const id = draft.add("wall-art", { x: 3000, y: 200 })!;

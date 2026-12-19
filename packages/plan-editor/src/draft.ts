@@ -15,6 +15,7 @@ import {
   mountOnFace,
   mountedFace,
   nearestWallFace,
+  reachOnFace,
   wallFaces,
   wallMountIssues as findWallMountIssues,
   type WallFace,
@@ -118,6 +119,11 @@ export interface LayoutDraft {
   setSize(id: string, width: number, depth: number, height?: number): void;
   /** 缩放至指定宽深（毫米）；proportional 等比夹紧，free 按双轴独立夹紧。墙饰只改宽度，厚度固定。 */
   scaleTo(id: string, width: number, depth: number, mode?: "proportional" | "free"): void;
+  /**
+   * 拖动墙饰一端改宽度，另一端保持不动，且不超出墙面。
+   * edge 为 1 表示局部 +X 端，-1 表示 -X 端；from 为拖动开始时的中心与宽度。
+   */
+  dragWallEdge(id: string, edge: 1 | -1, width: number, from: { x: number; y: number; width: number }): void;
   /** 缩放时宽、深各自的下限（毫米）：通常为 200，本就更薄的家具以其原有边长为准。 */
   minSize(id: string): { width: number; depth: number };
   sizeOptions(id: string): { width: number; depth: number; height: number }[];
@@ -204,6 +210,8 @@ class Draft implements LayoutDraft {
   private nextUserIdSeq = 1;
   /** 每件家具的缩放下限；只降不升，薄件放大后仍可缩回原尺寸。 */
   private readonly scaleFloors = new Map<string, { width: number; depth: number }>();
+  /** 墙饰变宽被墙端推开前的中心；placed 与当前位置一致时才有效，缩回后据此复位。 */
+  private readonly wallCenters = new Map<string, { origin: Point; placed: Point }>();
 
   constructor(
     base: ReturnType<typeof withoutFurniture>,
@@ -485,7 +493,7 @@ class Draft implements LayoutDraft {
     this.edit(id, (item) => {
       item.x = x;
       item.y = y;
-    }, true);
+    }, "move");
   }
 
   rotate(id: string, degrees: number): void {
@@ -635,6 +643,23 @@ class Draft implements LayoutDraft {
     });
   }
 
+  dragWallEdge(id: string, edge: 1 | -1, width: number, from: { x: number; y: number; width: number }): void {
+    const item = this.preview.furniture[id];
+    if (!item || !isWallMounted(item) || !Number.isFinite(width)) return;
+    const angle = item.rotation * Math.PI / 180;
+    const outward = { x: Math.cos(angle) * edge, y: Math.sin(angle) * edge };
+    const fixed = { x: from.x - outward.x * from.width / 2, y: from.y - outward.y * from.width / 2 };
+    const face = mountedFace(this.faces(), item);
+    const limit = Math.min(MAX_SCALE_SIDE, face ? Math.floor(reachOnFace(face, fixed, outward) + 0.01) : MAX_SCALE_SIDE);
+    const next = Math.round(Math.max(this.minSize(id).width, Math.min(limit, width)));
+    if (next === item.width) return;
+    this.edit(id, (furniture) => {
+      furniture.width = next;
+      furniture.x = fixed.x + outward.x * next / 2;
+      furniture.y = fixed.y + outward.y * next / 2;
+    }, "pinned");
+  }
+
   minSize(id: string): { width: number; depth: number } {
     const item = this.preview.furniture[id];
     if (!item) return { width: MIN_SCALE_SIDE, depth: MIN_SCALE_SIDE };
@@ -696,16 +721,24 @@ class Draft implements LayoutDraft {
     this.disposition = Object.keys(this.preview.furniture).length > 0 ? "applied" : "absent";
   }
 
-  /** 墙饰每次修改后重新贴墙：拖动时按新位置找墙，其余修改保持在原墙面。 */
-  private edit(id: string, apply: (item: Furniture) => void, moved = false): void {
+  /** 墙饰每次修改后重新贴墙：move 按新位置找墙；pinned 保持在原墙面并采用给定位置；resize 另按原中心复位。 */
+  private edit(id: string, apply: (item: Furniture) => void, mode: "resize" | "move" | "pinned" = "resize"): void {
     const item = this.preview.furniture[id];
     if (!item) return;
     const before = this.roomAt(item);
     const wallMounted = isWallMounted(item);
-    const face = wallMounted && !moved ? mountedFace(this.faces(), item) : null;
+    const face = wallMounted && mode !== "move" ? mountedFace(this.faces(), item) : null;
     apply(item);
     item.origin = "user";
-    if (isWallMounted(item)) this.mount(item, face);
+    if (isWallMounted(item)) {
+      const known = this.wallCenters.get(id);
+      const origin = face && mode === "resize" && known?.placed.x === item.x && known.placed.y === item.y
+        ? known.origin
+        : { x: item.x, y: item.y };
+      Object.assign(item, origin);
+      this.mount(item, face);
+      this.wallCenters.set(id, { origin, placed: { x: item.x, y: item.y } });
+    }
     if (!wallMounted) this.releaseIfEmpty(before);
   }
 

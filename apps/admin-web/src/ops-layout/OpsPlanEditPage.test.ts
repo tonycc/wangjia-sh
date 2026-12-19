@@ -369,6 +369,47 @@ describe("OpsPlanEditPage", () => {
     wrapper.unmount();
   });
 
+  it("stretches custom wall decor images and drags one edge with the other fixed", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValueOnce({
+      items: [
+        {
+          id: "pf-art",
+          preset_id: "wall-art-1",
+          source_kind: "builtin",
+          name: "装饰画",
+          semantic_category: "wall-art",
+          space_group: "墙面装饰",
+          width_mm: 900,
+          depth_mm: 40,
+          height_mm: 600,
+          resize_mode: "proportional",
+          image_url: "https://assets.test/art.webp",
+        },
+      ],
+      url_expires_in_seconds: 900,
+    });
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+    const svgEl = wrapper.find(".plan-canvas").element;
+    await wrapper.find('.catalog-card[data-category="wall-art"]').trigger("click");
+    dispatchPointer(svgEl, "pointerdown", 3000, 250, 0);
+    await flushPromises();
+
+    dispatchPointer(wrapper.find('[data-testid="edge-scale-handle-e"]').element, "pointerdown", 3450, 120, 0);
+    dispatchPointer(svgEl, "pointermove", 3850, 120);
+    dispatchPointer(svgEl, "pointerup", 3850, 120);
+    await flushPromises();
+    expect(wrapper.find(".selected-size").text()).toBe("1300 × 40 mm");
+    const image = wrapper.find('[data-testid="custom-furniture-image"]');
+    expect(image.attributes("width")).toBe("1300");
+    expect(image.attributes("preserveAspectRatio")).toBe("none");
+    expect(wrapper.find(".selected-panel").text()).not.toContain("等比例");
+    const art = wrapper.findAll(".plan-furniture").find((el) => el.find("image").exists())!;
+    expect(art.attributes("transform")).toBe("translate(3200 120) rotate(0)");
+    wrapper.unmount();
+  });
+
   it("supports arbitrary-angle rotation via canvas handle drag and panel input", async () => {
     const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
     await flushPromises();

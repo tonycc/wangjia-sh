@@ -934,7 +934,7 @@
                   </div>
                   <div class="selected-meta-row">
                     <span class="selected-size">{{ selected.width }} × {{ selected.depth }} mm</span>
-                    <span v-if="selectedCanvasItem?.imageUrl" class="mini-tag">
+                    <span v-if="selectedCanvasItem?.imageUrl && !selectedIsWallMounted" class="mini-tag">
                       {{ selectedCanvasItem.resizeMode === "free" ? "自由拉伸" : "等比例" }}
                     </span>
                     <span class="mini-tag" :class="selectedRoomName ? '' : 'mini-tag-danger'">
@@ -1388,6 +1388,7 @@ type ScaleDrag = {
   startDepth: number;
   startDist: number;
   startPoint: { x: number; y: number };
+  startCenter: { x: number; y: number };
 };
 type RotateDrag = {
   kind: "rotate";
@@ -2415,6 +2416,7 @@ function startScale(event: PointerEvent, id: string, handle: ScaleHandleKey = "s
     startDepth: item.depth,
     startDist,
     startPoint: point,
+    startCenter: { x: item.x, y: item.y },
   };
   isDragging.value = true;
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
@@ -2528,6 +2530,15 @@ function onCanvasPointerMove(event: PointerEvent) {
       const dy = point.y - drag.startPoint.y;
       const localDx = dx * cos + dy * sin;
       const localDy = -dx * sin + dy * cos;
+      if (isWallMounted(item)) {
+        const edge = drag.handle === "e" ? 1 : -1;
+        draft.value.dragWallEdge(drag.id, edge, drag.startWidth + edge * localDx, {
+          ...drag.startCenter,
+          width: drag.startWidth,
+        });
+        revision.value += 1;
+        return;
+      }
       let nextW = drag.startWidth;
       let nextD = drag.startDepth;
       if (drag.handle.includes("e")) nextW = drag.startWidth + 2 * localDx;

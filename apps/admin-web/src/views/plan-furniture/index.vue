@@ -685,7 +685,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessageBox } from "element-plus";
-import { furnitureSvgNodes } from "@tonycc/plan-editor";
+import { furnitureSvgNodes, isWallMounted } from "@tonycc/plan-editor";
 import {
   getErrorMessage,
   listDesignAssets,
@@ -898,6 +898,9 @@ const calibrationBoxStyle = computed(() => {
   };
 });
 
+/** 墙饰只有几十毫米厚，俯视图比例推算不出可靠厚度，沿用当前尺寸。 */
+const isWallCategory = computed(() => isWallMounted({ categoryId: form.semantic_category }));
+
 function round50(value: number): number {
   return Math.max(100, Math.min(10000, Math.round(value / 50) * 50));
 }
@@ -962,7 +965,7 @@ function onCategoryChange() {
   const meta = selectedCategoryMeta.value;
   if (!editingItem.value && meta && !form.design_asset_id && sizeSourceLabel.value !== "文件名识别") {
     form.height_mm = meta.default_height_mm;
-    if (form.image_width_px > 0 && form.image_height_px > 0) {
+    if (!isWallCategory.value && form.image_width_px > 0 && form.image_height_px > 0) {
       form.width_mm = meta.default_width_mm;
       form.depth_mm = round50(form.width_mm / (form.image_width_px / form.image_height_px));
       sizeSourceLabel.value = "按比例推算";
@@ -1011,7 +1014,7 @@ async function onFileSelected(event: Event) {
         form.depth_mm = res.detected_depth_mm;
         if (res.detected_height_mm) form.height_mm = res.detected_height_mm;
         sizeSourceLabel.value = "文件名识别";
-      } else if (res.aspect_ratio > 0) {
+      } else if (!isWallCategory.value && res.aspect_ratio > 0) {
         const baseW = selectedCategoryMeta.value?.default_width_mm || form.width_mm || 1200;
         form.width_mm = baseW;
         form.depth_mm = round50(baseW / res.aspect_ratio);

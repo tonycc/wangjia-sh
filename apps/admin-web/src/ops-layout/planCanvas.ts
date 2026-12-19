@@ -68,7 +68,8 @@ export function planCanvas(
       ink: symbol.ink,
       shapes: symbol.nodes,
       imageUrl: matched?.image_url || undefined,
-      resizeMode: matched?.resize_mode ?? "proportional",
+      // 墙饰只改宽度，图片须随实际宽度拉伸。
+      resizeMode: isWallMounted(item) ? "free" : matched?.resize_mode ?? "proportional",
       customName: matchedAsset3D?.name ?? matched?.name,
     };
   });

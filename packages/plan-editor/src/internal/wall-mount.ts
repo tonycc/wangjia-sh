@@ -150,13 +150,19 @@ const heights = (face: WallFace, f: Furniture): Span => {
   return { start, end: start + f.height };
 };
 
-/** 沿墙错开自身宽度的首个空位（优先正向、由近及远）；墙面已满时退回正向一个宽度。 */
+/** 从墙面上一点沿指定方向到墙面端点的距离。 */
+export function reachOnFace(face: WallFace, p: Point, direction: Point): number {
+  return dot(direction, face.along) > 0 ? face.end - position(face, p) : position(face, p) - face.start;
+}
+
+/** 沿墙错开自身宽度的首个空位（优先正向、由近及远，避开门窗与其他墙饰）；没有空位时退回正向一个宽度。 */
 export function adjacentOnFace(face: WallFace, f: Furniture, others: Furniture[], faces: WallFace[]): Point {
   const shift = (k: number): Point => add(f, mul(face.along, k * f.width));
   const placed = others.filter(o => isWallMounted(o) && mountedFace(faces, o) === face);
   for (let k = 1; k * f.width <= face.end - face.start; k++) for (const step of [k, -k]) {
     const candidate = { ...f, ...shift(step) }, span = horizontal(face, candidate);
     if (span.start < face.start - TOLERANCE_MM || span.end > face.end + TOLERANCE_MM) continue;
+    if (face.openings.some(o => overlaps(span, o) && overlaps(heights(face, candidate), vertical(o)))) continue;
     if (placed.some(o => overlaps(span, horizontal(face, o)) && overlaps(heights(face, candidate), heights(face, o)))) continue;
     return { x: candidate.x, y: candidate.y };
   }
