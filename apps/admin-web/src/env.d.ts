@@ -105,6 +105,13 @@ declare module "three" {
   export class ShapeGeometry extends BufferGeometry {
     constructor(shapes: Shape | Shape[]);
   }
+  export class ExtrudeGeometry extends BufferGeometry {
+    constructor(shapes: Shape | Shape[], options?: { depth?: number; bevelEnabled?: boolean });
+    groups: { start: number; count: number; materialIndex?: number }[];
+    clearGroups(): void;
+    addGroup(start: number, count: number, materialIndex?: number): void;
+    rotateX(angle: number): this;
+  }
   export class EdgesGeometry extends BufferGeometry {
     constructor(geometry?: BufferGeometry);
   }

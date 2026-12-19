@@ -35,9 +35,11 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import {
+  expandPolygon,
   glbForwardAlignmentY,
   type FurnitureNode3D,
   type OpeningVisual3D,
+  type PlanePolygon,
   type PlanScene3DData,
 } from "./planScene3d";
 import { createFloorTextureSet, type FloorTextureSet } from "./planScene3dTextures";
@@ -297,6 +299,29 @@ function createSlidingDoorAssembly(op: OpeningVisual3D): THREE.Group {
   return group;
 }
 
+const SKIRT_HEIGHT_M = 0.08;
+const SKIRT_PROTRUSION_M = 0.006;
+
+function planeShape(polygon: PlanePolygon): THREE.Shape {
+  const toPath = (ring: [number, number][]) => ring.map(([x, y]) => new THREE.Vector2(x, y));
+  const shape = new THREE.Shape(toPath(polygon.outer));
+  shape.holes = polygon.holes.filter((hole) => hole.length >= 3).map((hole) => new THREE.Path(toPath(hole)));
+  return shape;
+}
+
+/** 向上拉伸平面多边形；材质分组依次为底面、顶面、侧面。 */
+function extrudePolygon(polygon: PlanePolygon, height: number): THREE.ExtrudeGeometry {
+  const geometry = new THREE.ExtrudeGeometry(planeShape(polygon), { depth: height, bevelEnabled: false });
+  // ExtrudeGeometry 把底面与顶面放在同一分组，且先底后顶、数量相等。
+  const [lids, sides] = geometry.groups;
+  geometry.clearGroups();
+  geometry.addGroup(lids.start, lids.count / 2, 0);
+  geometry.addGroup(lids.start + lids.count / 2, lids.count / 2, 1);
+  geometry.addGroup(sides.start, sides.count, 2);
+  geometry.rotateX(-Math.PI / 2);
+  return geometry;
+}
+
 function buildStructure() {
   if (!structureGroup) return;
   clearGroup(structureGroup);
@@ -320,13 +345,7 @@ function buildStructure() {
     const baseColor = map ? 0xffffff : room.color;
 
     for (const poly of room.polygons) {
-      if (poly.outer.length < 3) continue;
-      const shape = new THREE.Shape(poly.outer.map(([x, y]) => new THREE.Vector2(x, y)));
-      for (const hole of poly.holes) {
-        if (hole.length < 3) continue;
-        shape.holes.push(new THREE.Path(hole.map(([x, y]) => new THREE.Vector2(x, y))));
-      }
-      const geom = new THREE.ShapeGeometry(shape);
+      const geom = new THREE.ShapeGeometry(planeShape(poly));
       const floorMat = new THREE.MeshStandardMaterial({
         color: baseColor,
         map,
@@ -342,51 +361,40 @@ function buildStructure() {
     }
   }
 
-  // 2. 双色建筑剖面墙体：顶面沉稳建筑深灰 (#73787e)，立面暖白墙漆 (#ebe7df)，墙脚带柔和阴角条
-  for (const wall of data.wallBoxes) {
-    const geom = new THREE.BoxGeometry(wall.length, wall.height, wall.thickness);
-    const capColor = wall.structure === "load_bearing" ? 0x6f747a : 0x7e8389;
-    const sideMat = new THREE.MeshStandardMaterial({
-      color: 0xebe7df,
-      roughness: 0.9,
-      metalness: 0.0,
-    });
+  // 2. 双色建筑剖面墙体与柱子：顶面沉稳建筑深灰，立面暖白墙漆 (#ebe7df)，墙脚带柔和阴角条
+  for (const solid of data.solids) {
+    const loadBearing = solid.structure === "load_bearing";
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0xebe7df, roughness: 0.9, metalness: 0.0 });
     const capMat = new THREE.MeshStandardMaterial({
-      color: capColor,
+      color: loadBearing ? 0x6f747a : 0x7e8389,
       roughness: 0.96,
       metalness: 0.0,
+      // 墙体在转角处相互重叠，固定由承重墙覆盖，避免两种顶面颜色闪烁。
+      polygonOffset: loadBearing,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
-    const bottomMat = new THREE.MeshStandardMaterial({
-      color: 0xd5d0c7,
-      roughness: 0.95,
-      metalness: 0.0,
-    });
-    // BoxGeometry 面顺序：[+X, -X, +Y(顶), -Y(底), +Z, -Z]
-    const materials = [
-      sideMat,
-      sideMat.clone(),
-      capMat,
-      bottomMat,
-      sideMat.clone(),
-      sideMat.clone(),
-    ];
-    const mesh = new THREE.Mesh(geom, materials);
-    mesh.position.set(wall.center.x, wall.center.y, wall.center.z);
-    mesh.rotation.y = wall.rotationY;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    structureGroup.add(mesh);
-
-    // 落地墙底阴角踢脚线（增强墙与地面交界处的立体纵深感）
-    if (wall.center.y - wall.height / 2 <= 0.05) {
-      const skirtH = 0.08;
-      const skirtMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(wall.length + 0.004, skirtH, wall.thickness + 0.012),
-        new THREE.MeshStandardMaterial({ color: 0xcbc5ba, roughness: 0.92, metalness: 0.0 }),
+    const bottomMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c7, roughness: 0.95, metalness: 0.0 });
+    for (const polygon of solid.polygons) {
+      const mesh = new THREE.Mesh(
+        extrudePolygon(polygon, solid.top - solid.bottom),
+        [bottomMat, capMat, sideMat],
       );
-      skirtMesh.position.set(wall.center.x, skirtH / 2 + 0.002, wall.center.z);
-      skirtMesh.rotation.y = wall.rotationY;
-      structureGroup.add(skirtMesh);
+      mesh.position.y = solid.bottom;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      structureGroup.add(mesh);
+
+      // 落地墙底阴角踢脚线（增强墙与地面交界处的立体纵深感）
+      if (solid.bottom <= 0.05 && solid.top >= SKIRT_HEIGHT_M) {
+        const skirtMat = new THREE.MeshStandardMaterial({ color: 0xcbc5ba, roughness: 0.92, metalness: 0.0 });
+        const skirtMesh = new THREE.Mesh(
+          extrudePolygon(expandPolygon(polygon, SKIRT_PROTRUSION_M), SKIRT_HEIGHT_M),
+          [skirtMat, skirtMat, skirtMat],
+        );
+        skirtMesh.position.y = 0.002;
+        structureGroup.add(skirtMesh);
+      }
     }
   }
 
