@@ -5,6 +5,7 @@ import {
   buildPlanScene3DData,
   expandPolygon,
   glbForwardAlignmentY,
+  pickWallFace,
   planPointTo3D,
   planRotationTo3D,
   resolveRoomMaterial,
@@ -356,5 +357,47 @@ describe("planScene3d", () => {
     expect(art).toMatchObject({ isWallMounted: true, depth: 0.04, height: 0.6 });
     expect(art.position.y).toBeCloseTo(2.6);
     expect(scene.bounds.maxY).toBeCloseTo(3.2);
+  });
+
+  it("places wall faces 3mm inside the room with world-aligned texture coordinates", () => {
+    const document = sampleDocument();
+    delete document.walls.wv;
+    document.rooms.r1.wallMaterialId = "wall-tile-1";
+    const { wallFaces } = buildPlanScene3DData(document);
+    expect(wallFaces.length).toBeGreaterThan(0);
+    expect(new Set(wallFaces.map((face) => face.materialId))).toEqual(new Set(["wall-tile-1"]));
+
+    // w3 厚 200mm，位于 y=3000，内侧墙面在 y=2900。
+    const north = wallFaces.filter((face) => face.normal.z > 0.99);
+    expect(north.length).toBeGreaterThan(0);
+    for (const { corners, uvs } of north) {
+      const [left, right, rightTop] = corners;
+      corners.forEach((corner) => expect(corner.z).toBeCloseTo(-2.897, 6));
+      // 从房间内看左下、右下、右上，水平和竖直都按真实尺寸铺设。
+      expect(right.x).toBeGreaterThan(left.x);
+      expect(Math.abs(uvs[1][0] - uvs[0][0])).toBeCloseTo(right.x - left.x, 6);
+      expect(uvs[2][1] - uvs[1][1]).toBeCloseTo(rightTop.y - right.y, 6);
+    }
+  });
+
+  it("picks the nearest wall face seen from inside the room", () => {
+    const document = sampleDocument();
+    delete document.walls.wv;
+    const { wallFaces } = buildPlanScene3DData(document);
+    const north = { x: 0, y: 0, z: -1 };
+    expect(wallFaces.every((face) => face.materialId === null)).toBe(true);
+
+    const hit = pickWallFace(wallFaces, { x: 3, y: 1.5, z: -1.5 }, north);
+    expect(hit?.roomId).toBe("r1");
+    expect(hit?.distance).toBeCloseTo(1.397, 6);
+    // 从外侧看穿过南墙，命中的仍是北墙朝向房间的一面。
+    expect(pickWallFace(wallFaces, { x: 3, y: 1.5, z: 5 }, north)?.distance).toBeCloseTo(7.897, 6);
+    // 高过墙顶、背对墙面时不命中。
+    expect(pickWallFace(wallFaces, { x: 3, y: 3, z: -1.5 }, north)).toBeNull();
+    expect(pickWallFace(wallFaces, { x: 3, y: 1.5, z: -5 }, north)).toBeNull();
+    // 窗洞处没有墙面，窗台以下有。
+    const south = { x: 0, y: 0, z: 1 };
+    expect(pickWallFace(wallFaces, { x: 1, y: 1.5, z: -1.5 }, south)).toBeNull();
+    expect(pickWallFace(wallFaces, { x: 1, y: 0.5, z: -1.5 }, south)?.roomId).toBe("r1");
   });
 });

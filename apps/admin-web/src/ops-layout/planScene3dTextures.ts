@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { WallMaterial } from "@tonycc/plan-editor";
 
 export interface FloorTextureSet {
   wood: THREE.CanvasTexture | null;
@@ -377,4 +378,36 @@ export function createFloorTextureSet(): FloorTextureSet {
       contactGlow?.dispose();
     },
   };
+}
+
+const WALL_TEXTURE_SIZE = 256;
+
+/** 墙面纹理的明暗，与小程序一致；周期须整除纹理尺寸，接缝处才连续。 */
+function wallShade(id: string, x: number, y: number): number {
+  const wave = (value: number, cycles: number) => Math.sin((value / WALL_TEXTURE_SIZE) * 2 * Math.PI * cycles);
+  if (id.startsWith("wall-tile")) return x < 3 || y < 2 ? 200 : 253;
+  // 一个单元 600mm 宽，竖向分为 4 块板，木纹沿高度方向。
+  if (id.startsWith("wall-wood")) {
+    return x % 64 < 1 ? 190 : 244 + 6 * wave(x + 2 * wave(y, 1), 13) + 4 * wave(x, 37);
+  }
+  return 246 + 5 * wave(x, 16) + 3 * wave(y, 32) * wave(x, 8);
+}
+
+/** 墙面材质的纹理，已含材质颜色；纯色材质返回 null。 */
+export function createWallTexture({ id, color, texture }: WallMaterial): THREE.CanvasTexture | null {
+  const pair = texture ? createCanvas(WALL_TEXTURE_SIZE) : null;
+  if (!texture || !pair) return null;
+  const [canvas, ctx] = pair;
+  const rgb = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
+  const image = ctx.createImageData(WALL_TEXTURE_SIZE, WALL_TEXTURE_SIZE);
+  for (let y = 0; y < WALL_TEXTURE_SIZE; y += 1) {
+    for (let x = 0; x < WALL_TEXTURE_SIZE; x += 1) {
+      const shade = wallShade(id, x, y) / 255;
+      image.data.set([...rgb.map((channel) => channel * shade), 255], (y * WALL_TEXTURE_SIZE + x) * 4);
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const tex = configureSeamlessTexture(canvas, 1);
+  tex.repeat.set(1000 / texture.width, 1000 / texture.height);
+  return tex;
 }
