@@ -82,7 +82,17 @@ function twoBedroomSnapshot(): StructureSnapshot {
   };
 }
 
-function makeSessionKey() {
+type PlanLayoutSeed = components["schemas"]["PlanLayoutSeed"];
+
+/** 两间卧室都已有家具的方案：打开时不会自动补墙饰。 */
+function furnishedSeed(): PlanLayoutSeed {
+  const desk = (x: number) => ({
+    categoryId: "desk", presetId: "desk-1", x, y: 3000, rotation: 0, width: 1200, depth: 600, height: 750, origin: "user" as const, locked: false,
+  });
+  return { schemaVersion: 1, catalogVersion: "1", generatorVersion: "1", furniture: { left: desk(3000), right: desk(9000) } };
+}
+
+function makeSessionKey(seed: PlanLayoutSeed | null = null) {
   const snapshot = twoBedroomSnapshot();
   const plan = {
     plan_id: "plan-1",
@@ -99,8 +109,8 @@ function makeSessionKey() {
     plan,
     structureSnapshotId: snapshot.id,
     snapshot,
-    seed: null,
-    version: null,
+    seed,
+    version: seed ? 1 : null,
     document: imported.document,
     importIssues: [],
     roomEdits: {},
@@ -293,7 +303,19 @@ describe("OpsPlanEditPage", () => {
     wrapper.unmount();
   });
 
+  it("opens new plans with automatic wall decor that can be saved as is", async () => {
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="wall-item-touch"]')).toHaveLength(2);
+    expect(wrapper.find('[data-testid="wall-issue-badge"]').exists()).toBe(false);
+    await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
+    await flushPromises();
+    expect(saveLayout).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
   it("mounts wall decor on the wall with width, height and elevation controls, and blocks saving until it is valid", async () => {
+    currentRouteQuery = { handoff: makeSessionKey(furnishedSeed()) };
     const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
     await flushPromises();
     attachIdentityCtm(wrapper);
@@ -370,6 +392,7 @@ describe("OpsPlanEditPage", () => {
   });
 
   it("stretches custom wall decor images and drags one edge with the other fixed", async () => {
+    currentRouteQuery = { handoff: makeSessionKey(furnishedSeed()) };
     fetchPublishedPlanFurnitureCatalog.mockResolvedValueOnce({
       items: [
         {
