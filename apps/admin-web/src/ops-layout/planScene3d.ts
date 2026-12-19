@@ -1,4 +1,11 @@
-import { WET_ROOM_TYPES, isWallMounted, regions, type Document } from "@tonycc/plan-editor";
+import {
+  WET_ROOM_TYPES,
+  difference,
+  isWallMounted,
+  regions,
+  structuralSurfaces,
+  type Document,
+} from "@tonycc/plan-editor";
 import type {
   PlanFurniture3DAssetCatalogItem,
   PlanFurnitureCatalogItem,
@@ -7,8 +14,8 @@ import type {
 export const MM_TO_M = 0.001;
 export const ASSET_PRESET_PREFIX = "asset:";
 export const WINDOW_CURTAIN_ID_PREFIX = "window-curtain:";
-const DEFAULT_WALL_HEIGHT_MM = 2800;
-const MIN_WALL_SEGMENT_MM = 1;
+// 墙底低于地面时，门洞下方的墙体顶面与地面齐平，不应露出。
+const FLOOR_LEVEL_TOLERANCE_MM = 10;
 
 export interface Vec3 {
   x: number;
@@ -16,27 +23,28 @@ export interface Vec3 {
   z: number;
 }
 
+/** 平面多边形（单位 m，采用 (x, y) 平面坐标，渲染时 rotateX(-PI/2) 映射到 (x, 0, -y)）。 */
+export interface PlanePolygon {
+  outer: [number, number][];
+  holes: [number, number][][];
+}
+
 export interface RoomFloor3D {
   id: string;
   name: string;
   material: "wood" | "wet_tile" | "kitchen_tile" | "default";
   color: number;
-  /** 外环及孔洞点集（单位 m，采用 (x, y) 平面坐标，渲染时 rotateX(-PI/2) 映射到 (x, 0, -y)）。 */
-  polygons: { outer: [number, number][]; holes: [number, number][][] }[];
+  polygons: PlanePolygon[];
 }
 
-export interface WallBox3D {
+/** 一块墙体（整段或门窗上下的部分）或一根柱子。 */
+export interface StructureSolid3D {
   id: string;
-  wallId: string;
   structure: "load_bearing" | "partition" | "unknown";
-  center: Vec3;
-  rotationY: number;
-  /** 沿墙长度 (m) */
-  length: number;
-  /** 高度 (m) */
-  height: number;
-  /** 厚度 (m) */
-  thickness: number;
+  polygons: PlanePolygon[];
+  /** 底部与顶部标高 (m) */
+  bottom: number;
+  top: number;
 }
 
 export interface OpeningVisual3D {
@@ -94,7 +102,7 @@ export interface Scene3DBounds {
 
 export interface PlanScene3DData {
   rooms: RoomFloor3D[];
-  wallBoxes: WallBox3D[];
+  solids: StructureSolid3D[];
   openings: OpeningVisual3D[];
   furniture: FurnitureNode3D[];
   bounds: Scene3DBounds;
@@ -208,124 +216,127 @@ export function resolveRoomMaterial(
   return { material: "default", color: 0xe2d7c5 };
 }
 
-interface WallOpeningSlice {
-  id: string;
-  kind: OpeningVisual3D["kind"];
-  startMm: number;
-  endMm: number;
-  sillMm: number;
-  headMm: number;
-  hinge?: "start" | "end" | null;
-  swingSide?: "left" | "right" | null;
+function toPlanePolygons(polygon: [number, number][][][]): PlanePolygon[] {
+  const toMeters = (ring: [number, number][]) =>
+    ring.map(([x, y]) => [x * MM_TO_M, y * MM_TO_M] as [number, number]);
+  return polygon
+    .filter((rings) => rings.length > 0 && rings[0].length >= 3)
+    .map((rings) => ({ outer: toMeters(rings[0]), holes: rings.slice(1).map(toMeters) }));
 }
 
+type StructureSurface = ReturnType<typeof structuralSurfaces>[number];
+
 /**
- * 将单面墙按附着门窗洞口切分为多个无重叠实墙块（左右实墙、窗台下墙、过梁上墙）及门窗视觉项。
+ * 把按门窗高度切开的墙体重新合并：没有洞口的部分为整块，洞口上下各为一块。
+ * 保留分层会在墙面中间留下接缝，露出里面的深色顶面。
  */
-export function sliceWallWithOpenings(params: {
-  wallId: string;
-  structure: WallBox3D["structure"];
-  ax: number;
-  ay: number;
-  bx: number;
-  by: number;
-  thicknessMm: number;
-  bottomMm: number;
-  topMm: number;
-  openings: WallOpeningSlice[];
-}): { boxes: WallBox3D[]; openings: OpeningVisual3D[] } {
-  const dx = params.bx - params.ax;
-  const dy = params.by - params.ay;
-  const lengthMm = Math.hypot(dx, dy);
-  if (lengthMm < MIN_WALL_SEGMENT_MM) {
-    return { boxes: [], openings: [] };
+function mergeWallLayers(layers: StructureSurface[]): Pick<StructureSurface, "polygon" | "bottom" | "top">[] {
+  const [first, ...rest] = [...layers].sort((a, b) => a.bottom - b.bottom);
+  const cut = rest.flatMap((layer) => difference(first.polygon, layer.polygon));
+  const full = cut.length > 0 ? difference(first.polygon, cut) : first.polygon;
+  const pieces = new Map<string, Pick<StructureSurface, "polygon" | "bottom" | "top">[]>();
+  for (const { polygon, bottom, top } of [first, ...rest]) {
+    const around = difference(polygon, full).map((rings) => [rings]);
+    for (const part of [full, ...around]) {
+      const key = JSON.stringify(part);
+      const stack = pieces.get(key) ?? [];
+      const below = stack[stack.length - 1];
+      if (below && Math.abs(below.top - bottom) < 1e-6) below.top = top;
+      else stack.push({ polygon: part, bottom, top });
+      pieces.set(key, stack);
+    }
   }
+  return [...pieces.values()].flat();
+}
 
-  const bottomMm = Number.isFinite(params.bottomMm) ? params.bottomMm : 0;
-  const topMm =
-    Number.isFinite(params.topMm) && params.topMm > bottomMm
-      ? params.topMm
-      : bottomMm + DEFAULT_WALL_HEIGHT_MM;
-  const thicknessM = Math.max(40, params.thicknessMm || 120) * MM_TO_M;
-  const ux = dx / lengthMm;
-  const uy = dy / lengthMm;
-  const rotationY = Math.atan2(dy, dx);
+/** 墙体与柱子，形状取自共享包：转角、丁字口已补齐，门窗洞口已扣除。 */
+function buildStructureSolids(
+  document: Document,
+  planRegions: ReturnType<typeof regions>,
+): StructureSolid3D[] {
+  const wallLayers = new Map<string, StructureSurface[]>();
+  const solids: StructureSolid3D[] = [];
+  const add = (
+    id: string,
+    structure: StructureSolid3D["structure"],
+    { polygon, bottom, top }: Pick<StructureSurface, "polygon" | "bottom" | "top">,
+  ) => {
+    const polygons = toPlanePolygons(polygon);
+    if (polygons.length === 0 || top <= bottom || top <= FLOOR_LEVEL_TOLERANCE_MM) return;
+    solids.push({ id, structure, polygons, bottom: bottom * MM_TO_M, top: top * MM_TO_M });
+  };
+  for (const surface of structuralSurfaces(document, planRegions)) {
+    const element = document.structuralElements[surface.id];
+    if (element) {
+      if (element.kind === "pillar") add(surface.id, "load_bearing", surface);
+      continue;
+    }
+    // 墙体分层的标识为「墙体标识-层序号」。
+    const wallId = surface.id.replace(/-\d+$/, "");
+    if (document.walls[wallId]) wallLayers.set(wallId, [...(wallLayers.get(wallId) ?? []), surface]);
+  }
+  for (const [wallId, layers] of wallLayers) {
+    const { structure } = document.walls[wallId];
+    if (structure === "virtual") continue;
+    mergeWallLayers(layers).forEach((piece, index) => add(`${wallId}:${index}`, structure, piece));
+  }
+  return solids;
+}
 
-  const normalizedOpenings = params.openings
-    .map((op) => {
-      const startMm = Math.max(0, Math.min(lengthMm, op.startMm));
-      const endMm = Math.max(0, Math.min(lengthMm, op.endMm));
-      const sillMm = Math.max(bottomMm, Math.min(topMm, op.sillMm));
-      const headMm = Math.max(sillMm, Math.min(topMm, op.headMm));
-      return { ...op, startMm, endMm, sillMm, headMm };
-    })
-    .filter((op) => op.endMm - op.startMm >= MIN_WALL_SEGMENT_MM && op.headMm - op.sillMm >= MIN_WALL_SEGMENT_MM)
-    .sort((a, b) => a.startMm - b.startMm || a.endMm - b.endMm);
+/** 门窗组件的位置与尺寸；洞口高度以墙底为基准。 */
+function buildOpeningVisuals(document: Document): OpeningVisual3D[] {
+  return Object.entries(document.openings).flatMap(([id, opening]) => {
+    const wall = document.walls[opening.wallId];
+    const a = wall && document.nodes[wall.a];
+    const b = wall && document.nodes[wall.b];
+    if (!wall || wall.structure === "virtual" || !a || !b) return [];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const bottom = Math.max(wall.bottom, wall.bottom + opening.sill);
+    const top = Math.min(wall.top, wall.bottom + opening.head);
+    if (length <= 0 || opening.width <= 0 || top <= bottom) return [];
+    const ratio = opening.offset / length;
+    return [{
+      id,
+      wallId: opening.wallId,
+      kind: opening.kind,
+      center: planPointTo3D(a.x + (b.x - a.x) * ratio, a.y + (b.y - a.y) * ratio, (bottom + top) / 2),
+      rotationY: Math.atan2(b.y - a.y, b.x - a.x),
+      width: opening.width * MM_TO_M,
+      height: (top - bottom) * MM_TO_M,
+      thickness: wall.thickness * MM_TO_M,
+      hinge: opening.hinge ?? null,
+      swingSide: opening.swingSide ?? null,
+    }];
+  });
+}
 
-  const boxes: WallBox3D[] = [];
-  const visuals: OpeningVisual3D[] = [];
-
-  const pushBox = (suffix: string, segStartMm: number, segEndMm: number, y0Mm: number, y1Mm: number) => {
-    const segLenMm = segEndMm - segStartMm;
-    const segHeightMm = y1Mm - y0Mm;
-    if (segLenMm < MIN_WALL_SEGMENT_MM || segHeightMm < MIN_WALL_SEGMENT_MM) return;
-    const midDist = (segStartMm + segEndMm) / 2;
-    const mx = params.ax + ux * midDist;
-    const my = params.ay + uy * midDist;
-    const myElev = (y0Mm + y1Mm) / 2;
-    boxes.push({
-      id: `${params.wallId}:${suffix}`,
-      wallId: params.wallId,
-      structure: params.structure,
-      center: planPointTo3D(mx, my, myElev),
-      rotationY,
-      length: segLenMm * MM_TO_M,
-      height: segHeightMm * MM_TO_M,
-      thickness: thicknessM,
+/** 多边形每条边沿法线外扩 distance（孔洞相应缩小），用于略突出墙面的踢脚线。 */
+export function expandPolygon(polygon: PlanePolygon, distance: number): PlanePolygon {
+  const expand = (source: [number, number][], outward: 1 | -1): [number, number][] => {
+    const ring = source.filter(([x, y], i) => {
+      const [px, py] = source[(i + source.length - 1) % source.length];
+      return Math.hypot(x - px, y - py) > 1e-6;
+    });
+    const area = ring.reduce((sum, [x, y], i) => {
+      const [nx, ny] = ring[(i + 1) % ring.length];
+      return sum + x * ny - nx * y;
+    }, 0);
+    const sign = Math.sign(area) * outward;
+    const edgeNormal = (i: number): [number, number] => {
+      const [x, y] = ring[(i + ring.length) % ring.length];
+      const [nx, ny] = ring[(i + 1) % ring.length];
+      const length = Math.hypot(nx - x, ny - y);
+      return [(sign * (ny - y)) / length, (-sign * (nx - x)) / length];
+    };
+    return ring.map(([x, y], i) => {
+      const [ax, ay] = edgeNormal(i - 1);
+      const [bx, by] = edgeNormal(i);
+      // 极尖的角限制外扩长度。
+      const scale = distance / Math.max(0.25, 1 + ax * bx + ay * by);
+      return [x + (ax + bx) * scale, y + (ay + by) * scale];
     });
   };
-
-  let cursorMm = 0;
-  normalizedOpenings.forEach((op, idx) => {
-    const startMm = Math.max(cursorMm, op.startMm);
-    if (startMm > cursorMm + MIN_WALL_SEGMENT_MM) {
-      pushBox(`solid-${idx}`, cursorMm, startMm, bottomMm, topMm);
-    }
-    const endMm = Math.max(startMm, op.endMm);
-    if (endMm > startMm + MIN_WALL_SEGMENT_MM) {
-      // 窗台下实墙
-      if (op.sillMm > bottomMm + MIN_WALL_SEGMENT_MM) {
-        pushBox(`sill-${idx}`, startMm, endMm, bottomMm, op.sillMm);
-      }
-      // 洞口上方过梁墙
-      if (topMm > op.headMm + MIN_WALL_SEGMENT_MM) {
-        pushBox(`head-${idx}`, startMm, endMm, op.headMm, topMm);
-      }
-      const midDist = (startMm + endMm) / 2;
-      const mx = params.ax + ux * midDist;
-      const my = params.ay + uy * midDist;
-      const myElev = (op.sillMm + op.headMm) / 2;
-      visuals.push({
-        id: op.id,
-        wallId: params.wallId,
-        kind: op.kind,
-        center: planPointTo3D(mx, my, myElev),
-        rotationY,
-        width: (endMm - startMm) * MM_TO_M,
-        height: (op.headMm - op.sillMm) * MM_TO_M,
-        thickness: thicknessM,
-        hinge: op.hinge ?? null,
-        swingSide: op.swingSide ?? null,
-      });
-      cursorMm = endMm;
-    }
-  });
-
-  if (lengthMm > cursorMm + MIN_WALL_SEGMENT_MM) {
-    pushBox("solid-tail", cursorMm, lengthMm, bottomMm, topMm);
-  }
-
-  return { boxes, openings: visuals };
+  return { outer: expand(polygon.outer, 1), holes: polygon.holes.map((hole) => expand(hole, -1)) };
 }
 
 function pointInRing2D(px: number, py: number, ring: [number, number][]): boolean {
@@ -424,25 +435,14 @@ export function buildPlanScene3DData(
   };
 
   // 1. 房间地面
-  const rooms: RoomFloor3D[] = regions(document).map((region) => {
+  const planRegions = regions(document);
+  const rooms: RoomFloor3D[] = planRegions.map((region) => {
     const { material, color } = resolveRoomMaterial(
       region.room.type,
       region.room.floorMaterialId,
     );
-    const polygons = region.polygon
-      .filter((rings) => rings.length > 0 && rings[0].length >= 3)
-      .map((rings) => {
-        const outer: [number, number][] = rings[0].map(([x, y]) => {
-          const mx = x * MM_TO_M;
-          const my = y * MM_TO_M;
-          includePoint(mx, -my, 0);
-          return [mx, my];
-        });
-        const holes: [number, number][][] = rings.slice(1).map((ring) =>
-          ring.map(([x, y]) => [x * MM_TO_M, y * MM_TO_M] as [number, number]),
-        );
-        return { outer, holes };
-      });
+    const polygons = toPlanePolygons(region.polygon);
+    for (const { outer } of polygons) for (const [x, y] of outer) includePoint(x, -y, 0);
     return {
       id: region.id,
       name: region.room.name,
@@ -452,53 +452,14 @@ export function buildPlanScene3DData(
     };
   });
 
-  // 2. 按墙体归类门窗洞口（opening.offset 为洞口中心点沿墙偏移，与 structureCanvas 保持一致）
-  const openingsByWall = new Map<string, WallOpeningSlice[]>();
-  for (const [id, opening] of Object.entries(document.openings)) {
-    const list = openingsByWall.get(opening.wallId) ?? [];
-    const halfWidth = opening.width / 2;
-    list.push({
-      id,
-      kind: opening.kind,
-      startMm: opening.offset - halfWidth,
-      endMm: opening.offset + halfWidth,
-      sillMm: opening.sill,
-      headMm: opening.head,
-      hinge: opening.hinge ?? null,
-      swingSide: opening.swingSide ?? null,
-    });
-    openingsByWall.set(opening.wallId, list);
+  // 2. 墙体与柱子
+  const solids = buildStructureSolids(document, planRegions);
+  for (const { polygons, top } of solids) {
+    for (const { outer } of polygons) for (const [x, y] of outer) includePoint(x, -y, top);
   }
 
-  // 3. 实体墙体（过滤虚墙）
-  const wallBoxes: WallBox3D[] = [];
-  const openings: OpeningVisual3D[] = [];
-  for (const [wallId, wall] of Object.entries(document.walls)) {
-    if (wall.structure === "virtual") continue;
-    const nodeA = document.nodes[wall.a];
-    const nodeB = document.nodes[wall.b];
-    if (!nodeA || !nodeB) continue;
-
-    const pA = planPointTo3D(nodeA.x, nodeA.y, wall.top || DEFAULT_WALL_HEIGHT_MM);
-    const pB = planPointTo3D(nodeB.x, nodeB.y, wall.top || DEFAULT_WALL_HEIGHT_MM);
-    includePoint(pA.x, pA.z, pA.y);
-    includePoint(pB.x, pB.z, pB.y);
-
-    const sliced = sliceWallWithOpenings({
-      wallId,
-      structure: wall.structure,
-      ax: nodeA.x,
-      ay: nodeA.y,
-      bx: nodeB.x,
-      by: nodeB.y,
-      thicknessMm: wall.thickness,
-      bottomMm: wall.bottom,
-      topMm: wall.top,
-      openings: openingsByWall.get(wallId) ?? [],
-    });
-    wallBoxes.push(...sliced.boxes);
-    openings.push(...sliced.openings);
-  }
+  // 3. 门窗
+  const openings = buildOpeningVisuals(document);
 
   // 为所有窗户自动解析室内侧方向与窗帘款式（确保窗帘始终挂在室内一侧，不穿墙到室外）
   for (const op of openings) {
@@ -660,7 +621,7 @@ export function buildPlanScene3DData(
 
   return {
     rooms,
-    wallBoxes,
+    solids,
     openings,
     furniture,
     bounds: {

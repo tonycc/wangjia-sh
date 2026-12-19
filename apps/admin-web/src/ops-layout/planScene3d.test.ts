@@ -3,11 +3,13 @@ import type { Document } from "@tonycc/plan-editor";
 import {
   WINDOW_CURTAIN_ID_PREFIX,
   buildPlanScene3DData,
+  expandPolygon,
   glbForwardAlignmentY,
   planPointTo3D,
   planRotationTo3D,
   resolveRoomMaterial,
-  sliceWallWithOpenings,
+  type PlanScene3DData,
+  type PlanePolygon,
 } from "./planScene3d";
 
 function sampleDocument(): Document {
@@ -81,6 +83,20 @@ function sampleDocument(): Document {
   };
 }
 
+function inRing([x, y]: [number, number], ring: [number, number][]): boolean {
+  return ring.reduce((inside, [ax, ay], i) => {
+    const [bx, by] = ring[(i + 1) % ring.length];
+    return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !inside : inside;
+  }, false);
+}
+
+/** 指定位置（m）是否有墙体或柱子。 */
+function isSolid(scene: PlanScene3DData, x: number, y: number, z: number): boolean {
+  const within = ({ outer, holes }: PlanePolygon) =>
+    inRing([x, y], outer) && !holes.some((hole) => inRing([x, y], hole));
+  return scene.solids.some((s) => z > s.bottom && z < s.top && s.polygons.some(within));
+}
+
 describe("planScene3d", () => {
   it("maps 2D world coordinates and rotations accurately to Three.js space", () => {
     const pos = planPointTo3D(2500, 1500, 800);
@@ -91,29 +107,69 @@ describe("planScene3d", () => {
     expect(glbForwardAlignmentY("-Z")).toBe(0);
   });
 
-  it("slices walls around windows and doors with sill and lintel blocks", () => {
-    const sliced = sliceWallWithOpenings({
-      wallId: "w1",
-      structure: "load_bearing",
-      ax: 0,
-      ay: 0,
-      bx: 4000,
-      by: 0,
-      thicknessMm: 200,
-      bottomMm: 0,
-      topMm: 2800,
-      openings: [
-        { id: "win1", kind: "window", startMm: 1000, endMm: 2500, sillMm: 900, headMm: 2200 },
-      ],
-    });
+  it("cuts windows and doors out of walls and fills corners", () => {
+    const scene = buildPlanScene3DData(sampleDocument());
+    // w1 上的窗：中心 1m、宽 1.5m、高 0.9～2.2m
+    expect(isSolid(scene, 1, 0, 0.5)).toBe(true);
+    expect(isSolid(scene, 1, 0, 1.5)).toBe(false);
+    expect(isSolid(scene, 1, 0, 2.5)).toBe(true);
+    // w2 上的门：中心 0.8m、宽 0.9m、高 2.1m
+    expect(isSolid(scene, 4, 0.8, 1)).toBe(false);
+    expect(isSolid(scene, 4, 0.8, 2.5)).toBe(true);
+    // 窗两侧合为整块，只在窗的上下各分一块，墙面中间没有接缝
+    const pieces = scene.solids.filter((s) => s.id.startsWith("w1:"));
+    expect(pieces.map((s) => [s.bottom, s.top].map((z) => Number(z.toFixed(3)))).sort()).toEqual([
+      [0, 0.9], [0, 2.8], [2.2, 2.8],
+    ]);
+    // 外转角
+    expect(isSolid(scene, -0.09, -0.09, 1)).toBe(true);
+    expect(isSolid(scene, 4.05, -0.09, 1)).toBe(true);
+  });
 
-    // 左实墙 + 窗台墙 + 过梁墙 + 右实墙 = 4 块
-    expect(sliced.boxes).toHaveLength(4);
-    expect(sliced.openings).toHaveLength(1);
-    expect(sliced.openings[0].width).toBeCloseTo(1.5, 5);
-    expect(sliced.openings[0].height).toBeCloseTo(1.3, 5);
-    expect(sliced.openings[0].center.x).toBeCloseTo(1.75, 5);
-    expect(sliced.openings[0].center.y).toBeCloseTo(1.55, 5);
+  it("measures door and window heights from the wall bottom", () => {
+    const document = sampleDocument();
+    document.walls.w2.bottom = -120;
+    Object.assign(document.openings.door1, { sill: 120, head: 2220 });
+    const scene = buildPlanScene3DData(document);
+    const door = scene.openings.find((op) => op.id === "door1")!;
+    expect(door.center.y - door.height / 2).toBeCloseTo(0);
+    expect(door.center.y + door.height / 2).toBeCloseTo(2.1);
+    expect(isSolid(scene, 4, 0.8, 2.05)).toBe(false);
+    expect(isSolid(scene, 4, 0.8, 2.15)).toBe(true);
+    // 门洞下方与地面齐平的墙体不绘制
+    expect(scene.solids.every((s) => s.top > 0.01)).toBe(true);
+  });
+
+  it("draws pillars but not beams", () => {
+    const document = sampleDocument();
+    const square = (x: number, y: number) => [
+      { x, y }, { x: x + 400, y }, { x: x + 400, y: y + 400 }, { x, y: y + 400 },
+    ];
+    document.structuralElements = {
+      pillar1: { kind: "pillar", polygon: square(2000, 2000), bottom: 0, top: null },
+      beam1: { kind: "beam", polygon: square(1000, 2000), bottom: 2400, top: 2800 },
+    };
+    const scene = buildPlanScene3DData(document);
+    const pillar = scene.solids.find((s) => s.id === "pillar1")!;
+    expect(pillar.structure).toBe("load_bearing");
+    expect(pillar.top).toBeCloseTo(2.8);
+    expect(isSolid(scene, 2.2, 2.2, 1)).toBe(true);
+    expect(isSolid(scene, 1.2, 2.2, 2.6)).toBe(false);
+  });
+
+  it("expands polygons outward and shrinks holes regardless of winding", () => {
+    const ring: [number, number][] = [[0, 0], [4, 0], [4, 4], [0, 4]];
+    const hole: [number, number][] = [[1, 1], [2, 1], [2, 2], [1, 2]];
+    for (const outer of [ring, [...ring].reverse()]) {
+      const expanded = expandPolygon({ outer, holes: [hole, [...hole].reverse()] }, 0.1);
+      const range = (points: [number, number][]) => [Math.min(...points.flat()), Math.max(...points.flat())];
+      expect(range(expanded.outer)[0]).toBeCloseTo(-0.1);
+      expect(range(expanded.outer)[1]).toBeCloseTo(4.1);
+      for (const shrunk of expanded.holes) {
+        expect(range(shrunk)[0]).toBeCloseTo(1.1);
+        expect(range(shrunk)[1]).toBeCloseTo(1.9);
+      }
+    }
   });
 
   it("builds rooms, filters virtual walls, and resolves linked GLB urls for furniture", () => {
@@ -147,8 +203,9 @@ describe("planScene3d", () => {
       outsideFurnitureIds: new Set(["f1"]),
     });
 
-    // 虚墙 wv 不应生成任何实体墙块
-    expect(data.wallBoxes.some((b) => b.wallId === "wv")).toBe(false);
+    // 虚墙 wv（对角线）不应生成实体
+    expect(data.solids.some((solid) => solid.id.startsWith("wv"))).toBe(false);
+    expect(isSolid(data, 2, 1.5, 1)).toBe(false);
     expect(data.openings).toHaveLength(2);
     // opening.offset 为洞口中心点（win1: offset=1000, width=1500 -> center.x = 1.0m）
     const win1 = data.openings.find((op) => op.id === "win1")!;
