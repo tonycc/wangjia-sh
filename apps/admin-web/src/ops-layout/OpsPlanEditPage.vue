@@ -992,7 +992,7 @@
                     <el-input-number
                       data-testid="free-width-input"
                       :model-value="selected.width"
-                      :min="200"
+                      :min="selectedMinSize.width"
                       :max="8000"
                       :step="50"
                       size="small"
@@ -1006,7 +1006,7 @@
                     <el-input-number
                       data-testid="free-depth-input"
                       :model-value="selected.depth"
-                      :min="200"
+                      :min="selectedMinSize.depth"
                       :max="8000"
                       :step="50"
                       size="small"
@@ -1724,6 +1724,13 @@ function roomFill(room: StructureRoomFill): string {
   if (room.tile) return "url(#layout-tile-floor)";
   return room.fill;
 }
+
+const selectedMinSize = computed(() => {
+  revision.value;
+  return draft.value && selectedId.value
+    ? draft.value.minSize(selectedId.value)
+    : { width: 200, depth: 200 };
+});
 
 const selected = computed(() => {
   revision.value;

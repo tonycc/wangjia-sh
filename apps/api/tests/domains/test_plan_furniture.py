@@ -142,6 +142,16 @@ def test_parse_file_name_hints() -> None:
 
     thin = parse_file_name_hints("装饰画 900x40x600.png")
     assert (thin.detected_width_mm, thin.detected_depth_mm) == (900, 40)
+    assert thin.suggested_name == "装饰画"
+
+
+@pytest.mark.parametrize("stem", ["书桌 120x60x75", "沙发 220x90", "衣柜 120x60x200"])
+def test_parse_file_name_hints_ignores_centimetre_sizes(stem: str) -> None:
+    hints = parse_file_name_hints(f"{stem}.png")
+    assert hints.suggested_name == stem
+    assert hints.detected_width_mm is None
+    assert hints.detected_depth_mm is None
+    assert hints.detected_height_mm is None
 
 
 def test_plan_depth_allows_thin_items_but_width_does_not() -> None:

@@ -23,6 +23,8 @@ from app.domains.plan_furniture.constants import (
 
 _ALLOWED_FORMATS = frozenset({"PNG", "WEBP"})
 _ALPHA_VISIBLE_THRESHOLD = 10
+# 两位数深度只在宽度达到该值时按毫米采纳；更窄的多为厘米命名（如 120x60x75）。
+_THIN_DEPTH_MIN_WIDTH_MM = 500
 _DIM_PATTERN = re.compile(
     r"(\d{3,4})\s*[xX×*]\s*(\d{2,4})(?:\s*[xX×*]\s*(\d{2,4}))?"
 )
@@ -61,6 +63,8 @@ def parse_file_name_hints(file_name: str) -> FileNameHints:
     leaf = PurePosixPath((file_name or "").replace("\\", "/")).name
     stem = leaf.rsplit(".", 1)[0] if "." in leaf else leaf
     match = _DIM_PATTERN.search(stem)
+    if match and int(match.group(2)) < 100 and int(match.group(1)) < _THIN_DEPTH_MIN_WIDTH_MM:
+        match = None
     detected_w: int | None = None
     detected_d: int | None = None
     detected_h: int | None = None
@@ -77,7 +81,7 @@ def parse_file_name_hints(file_name: str) -> FileNameHints:
             if cand_h is not None and MIN_HEIGHT_MM <= cand_h <= MAX_HEIGHT_MM:
                 detected_h = cand_h
 
-    clean = _DIM_PATTERN.sub("", stem)
+    clean = _DIM_PATTERN.sub("", stem) if match else stem
     clean = re.sub(r"[\s_\-]+$", "", clean)
     clean = re.sub(r"^[\s_\-]+", "", clean)
     suggested_name = (clean or stem or "未命名家具")[:64]

@@ -97,6 +97,8 @@ export interface LayoutDraft {
   setSize(id: string, width: number, depth: number, height?: number): void;
   /** 缩放至指定宽深（毫米）；proportional 等比夹紧，free 按双轴独立夹紧。 */
   scaleTo(id: string, width: number, depth: number, mode?: "proportional" | "free"): void;
+  /** 缩放时宽、深各自的下限（毫米）：通常为 200，本就更薄的家具以其原有边长为准。 */
+  minSize(id: string): { width: number; depth: number };
   sizeOptions(id: string): { width: number; depth: number; height: number }[];
   seed(): PlanLayoutSeed;
   commitPreview(): { seed: PlanLayoutSeed; preview: PlanDocument };
@@ -159,6 +161,7 @@ export function createLayoutDraft(input: {
 }
 
 const MAX_HISTORY_STEPS = 30;
+const MIN_SCALE_SIDE = 200;
 
 class Draft implements LayoutDraft {
   readonly importIssues: readonly string[];
@@ -176,6 +179,8 @@ class Draft implements LayoutDraft {
     structureDirty: boolean;
   }[] = [];
   private nextUserIdSeq = 1;
+  /** 每件家具的缩放下限；只降不升，薄件放大后仍可缩回原尺寸。 */
+  private readonly scaleFloors = new Map<string, { width: number; depth: number }>();
 
   constructor(
     base: ReturnType<typeof withoutFurniture>,
@@ -534,18 +539,15 @@ class Draft implements LayoutDraft {
     if (!item || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return;
     let w = width;
     let d = depth;
-    const minSide = 200;
+    const min = this.minSize(id);
     const maxSide = 8000;
     if (mode === "free") {
-      w = Math.max(minSide, Math.min(maxSide, w));
-      d = Math.max(minSide, Math.min(maxSide, d));
+      w = Math.max(min.width, Math.min(maxSide, w));
+      d = Math.max(min.depth, Math.min(maxSide, d));
     } else {
-      const short = Math.min(w, d);
-      if (short < minSide) {
-        const lift = minSide / short;
-        w *= lift;
-        d *= lift;
-      }
+      const lift = Math.max(1, min.width / w, min.depth / d);
+      w *= lift;
+      d *= lift;
       const long = Math.max(w, d);
       if (long > maxSide) {
         const shrink = maxSide / long;
@@ -560,6 +562,20 @@ class Draft implements LayoutDraft {
       furniture.width = w;
       furniture.depth = d;
     });
+  }
+
+  minSize(id: string): { width: number; depth: number } {
+    const item = this.preview.furniture[id];
+    if (!item) return { width: MIN_SCALE_SIDE, depth: MIN_SCALE_SIDE };
+    // 换款后尺寸基准随之改变，不沿用旧款的下限。
+    const key = `${id}:${item.categoryId}:${item.presetId}`;
+    const known = this.scaleFloors.get(key);
+    const floor = {
+      width: Math.min(known?.width ?? MIN_SCALE_SIDE, item.width),
+      depth: Math.min(known?.depth ?? MIN_SCALE_SIDE, item.depth),
+    };
+    this.scaleFloors.set(key, floor);
+    return { ...floor };
   }
 
   /** 保存整套房型当前画布上的全部家具与已修改空间名，供小程序原样消费。 */
