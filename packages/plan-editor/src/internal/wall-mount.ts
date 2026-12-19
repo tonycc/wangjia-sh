@@ -171,10 +171,11 @@ const heights = (face: WallFace, f: Furniture): Span => {
   return { start, end: start + f.height };
 };
 
-// 与地面家具、小程序的低梁检查同一口径：高度刚好相接不算冲突。
+// 高度刚好相接不算冲突；占地四边各收进容差，避免墙内与墙面齐平的梁因取整误差被判为相碰。
 const hitsBeam = (face: WallFace, f: Furniture): boolean => {
-  const { start, end } = heights(face, f);
-  return face.beams.some(b => end > b.bottom && start < b.top && overlapArea(b.polygon, box(f.x, f.y, f.width, f.depth, f.rotation)) > 1);
+  const { start, end } = heights(face, f), inset = 2 * TOLERANCE_MM;
+  const body = box(f.x, f.y, f.width - inset, f.depth - inset, f.rotation);
+  return face.beams.some(b => end > b.bottom && start < b.top && overlapArea(b.polygon, body) > 1);
 };
 
 /** 从墙面上一点沿指定方向到墙面端点的距离。 */

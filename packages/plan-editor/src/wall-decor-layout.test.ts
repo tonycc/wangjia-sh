@@ -94,6 +94,9 @@ describe("automatic wall decor rules", () => {
     expect(decorate("living", against("sofa", 2000), beam(1900))).toHaveLength(1);
     expect(decorate("living", against("sofa", 2000), beam(1899))).toEqual([]);
     expect(decorate("living", against("sofa", 2000), beam(1500, 2000))).toHaveLength(1);
+    // 墙内的梁与墙面齐平，取整后略微凸出时不算相碰；真正伸进房间的仍算。
+    expect(decorate("living", against("sofa", 2000), beam(1500, -199.99))).toHaveLength(1);
+    expect(decorate("living", against("sofa", 2000), beam(1500, -190))).toEqual([]);
     const raised = (d: Document) => { beam(1950)(d); Object.values(d.rooms)[0].floorElevation = 100; };
     expect(decorate("living", against("sofa", 2000), raised)).toEqual([]);
   });
