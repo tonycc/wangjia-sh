@@ -733,7 +733,7 @@ cd /opt/wangjia-sh
 1. 创建主业务专用私有 Bucket 与 CAM 密钥，见 1.4。
 2. 执行一次 `./scripts/backup.sh`，确认旧备份成功。
 3. 编辑 `.env.production`：新增全部 `OBJECT_STORAGE_COS_*`，把 `ENV_SCHEMA_VERSION` 改为 `3`。**保留** `MINIO_ROOT_USER`、`MINIO_ROOT_PASSWORD` 和 `OBJECT_STORAGE_BUCKET`，迁移与回退都要使用；校验脚本只会对它们给出 legacy 警告。
-4. 触发生产发布。必须先完成第 3 步：发布会先解压新脚本再校验环境变量，缺少新变量时发布会中止，定时备份也会失败。发布在切换应用前会实测 COS 读写列删，失败则保持旧版本运行。
+4. 触发生产发布。必须先完成第 3 步：发布会先解压新脚本再校验环境变量，缺少新变量时发布会中止，定时备份也会失败。发布在切换应用前会实测 COS 读写列删，失败则保持旧版本运行；但新版 `backup.sh` 此时已经生效，不再备份 MinIO 对象，应尽快修正并重新发布。
 5. 发布成功后立即复制旧对象。复制完成前，旧图片会暂时返回 404：
 
    ```bash

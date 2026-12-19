@@ -787,6 +787,36 @@ def test_backup_uploads_dump_then_mirrors_primary_bucket(tmp_path: Path) -> None
     assert "secret-key-value" not in commands
 
 
+def test_storage_check_failure_stops_deploy_before_switch(tmp_path: Path) -> None:
+    env, docker_log = _storage_deployment(tmp_path)
+    deploy_dir = Path(env["DEPLOY_DIR"])
+    (deploy_dir / ".env.production.example").write_text(
+        TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (deploy_dir / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    current = deploy_dir / ".release.env"
+    original_release = current.read_text(encoding="utf-8")
+    fake_bin = tmp_path / "bin"
+    _write_model_host_tools(fake_bin)
+    (fake_bin / "docker").write_text(
+        '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$DOCKER_LOG"\n'
+        'case "$*" in *"object_storage.py check"*) exit 1 ;; esac\n',
+        encoding="utf-8",
+    )
+    env["MODEL_DERIVATION_DOCKER_ROOT"] = "/tmp"
+
+    result = _run_script("deploy.sh", "acme", "2222222", env=env)
+
+    assert result.returncode != 0
+    assert "rolling back" not in result.stderr.lower()
+    commands = docker_log.read_text(encoding="utf-8")
+    assert "object_storage.py check OBJECT_STORAGE_COS" in commands
+    assert "migration-expand" not in commands
+    assert " up -d " not in commands
+    assert current.read_text(encoding="utf-8") == original_release
+    assert not (deploy_dir / ".release.env.tmp").exists()
+
+
 def _restore_args(tmp_path: Path) -> list[str]:
     dump = tmp_path / "source.dump"
     dump.write_text("dump", encoding="utf-8")
