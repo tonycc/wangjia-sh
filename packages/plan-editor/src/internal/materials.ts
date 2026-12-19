@@ -12,6 +12,25 @@ export function floorMaterialOf(room: { type: string; floorMaterialId: string })
   const id = room.floorMaterialId === DEFAULT_FLOOR && WET_ROOM_TYPES.has(room.type) ? "floor-tile-1" : room.floorMaterialId;
   return floorMaterials.find(m => m.id === id);
 }
+export interface WallMaterial {
+  id: string;
+  label: string;
+  color: string;
+  /** 一个纹理单元的真实宽高（毫米）；纯色材质没有。 */
+  texture?: { width: number; height: number };
+}
+export const wallMaterials: readonly WallMaterial[] = [
+  { id: "wall-paint-white", label: "白色乳胶漆", color: "#f7f7f4" },
+  { id: "wall-paint-beige", label: "米色乳胶漆", color: "#e8dcc8" },
+  { id: "wall-paint-gray", label: "浅灰乳胶漆", color: "#cfd2d1" },
+  { id: "wall-paper-1", label: "浅纹壁纸", color: "#e3dccf", texture: { width: 530, height: 530 } },
+  { id: "wall-tile-1", label: "浅色瓷砖", color: "#e4e9e7", texture: { width: 300, height: 600 } },
+  { id: "wall-wood-1", label: "木饰面", color: "#c9a985", texture: { width: 600, height: 2400 } },
+];
+/** 未设置或不认识的材质返回 undefined，按默认墙面显示。 */
+export function wallMaterialOf(room: { wallMaterialId?: string | null }): WallMaterial | undefined {
+  return wallMaterials.find(m => m.id === room.wallMaterialId);
+}
 export const roomTypes = [
   ["bedroom", "卧室"], ["living", "客厅"], ["living_dining", "客餐厅"], ["dining", "餐厅"],
   ["kitchen", "厨房"], ["bathroom", "卫生间"], ["study", "书房"], ["balcony", "阳台"], ["hallway", "过道"], ["unknown", "待确认"], ["window_recess", "附属飘窗"], ["enclosed_recess", "附属封闭凹位"],

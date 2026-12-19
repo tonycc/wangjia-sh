@@ -5,6 +5,7 @@ import { importStructure } from "./internal/import";
 import { catalog } from "./internal/layout";
 import { isWallMounted } from "./internal/floor-items";
 import { clone, type Furniture, type Point } from "./internal/model";
+import { wallMaterials } from "./internal/materials";
 import { presets } from "./internal/presets";
 import { regions } from "./internal/projection";
 import { normalize } from "./internal/topology";
@@ -48,6 +49,7 @@ const DUPLICATE_OFFSETS: readonly (readonly [number, number])[] = [
 type PlanDocument = components["schemas"]["PlanDocument"];
 type PlanLayoutSeed = components["schemas"]["PlanLayoutSeed"];
 type StructureSnapshot = components["schemas"]["StructureSnapshot"];
+type RoomOverride = components["schemas"]["PlanRoomOverride"];
 
 export interface LayoutDraft {
   readonly document: PlanDocument;
@@ -113,6 +115,8 @@ export interface LayoutDraft {
   remove(id: string): void;
   /** 修改指定房间的名称与用途（如卧室改为书房），同步更新底稿与当前画布。 */
   renameRoom(id: string, name: string, type: string): void;
+  /** 更换整间房的墙面材质，null 恢复默认；不计入撤销记录，撤销其他操作时也保留。 */
+  setRoomWall(id: string, materialId: string | null): void;
   /** 按家具目录尺码阶梯放大/缩小；无更多档位时保持不变。 */
   resize(id: string, step: 1 | -1): void;
   /** 设为指定宽深（毫米），用于目录尺码选择。 */
@@ -139,8 +143,8 @@ export function createLayoutDraft(input: {
   saved: PlanLayoutSeed | null;
   version: number | null;
   structureSnapshotId: string;
-  /** 确认页改过的空间名称/用途，在自动布局前写回。 */
-  roomEdits?: Record<string, { name?: string; type?: string }>;
+  /** 确认页改过的空间属性，在自动布局前写回。 */
+  roomEdits?: Record<string, Partial<RoomOverride>>;
 }): LayoutDraft {
   const imported = importStructure(input.snapshot, input.planId, input.name);
   let structureModified = false;
@@ -153,13 +157,11 @@ export function createLayoutDraft(input: {
     imported.document = normalized;
     structureModified = true;
   }
-  const initialRooms: Record<string, { name: string; type: string }> = {};
+  const initialRooms: Record<string, RoomOverride> = {};
   for (const [id, room] of Object.entries(imported.document.rooms)) {
-    initialRooms[id] = { name: room.name, type: room.type };
+    initialRooms[id] = roomOverride(room);
   }
-  const applyRoomOverrides = (
-    overrides?: Record<string, { name?: string; type?: string }> | null,
-  ) => {
+  const applyRoomOverrides = (overrides?: Record<string, Partial<RoomOverride>> | null) => {
     if (!overrides) return;
     for (const [id, edit] of Object.entries(overrides)) {
       const room = imported.document.rooms[id];
@@ -168,6 +170,7 @@ export function createLayoutDraft(input: {
         ...room,
         ...(edit.name !== undefined ? { name: edit.name } : {}),
         ...(edit.type !== undefined ? { type: edit.type } : {}),
+        ...(edit.wallMaterialId !== undefined ? { wallMaterialId: edit.wallMaterialId ?? undefined } : {}),
       };
     }
   };
@@ -198,7 +201,7 @@ class Draft implements LayoutDraft {
   private preview: PlanDocument;
   private regionCache: { document: PlanDocument; rooms: ReturnType<typeof regions>; faces?: WallFace[] } | null = null;
   private base: ReturnType<typeof withoutFurniture>;
-  private readonly initialRooms: Record<string, { name: string; type: string }>;
+  private readonly initialRooms: Record<string, RoomOverride>;
   private versionValue: number | null;
   private disposition: SeedDisposition;
   private structureDirty: boolean;
@@ -220,7 +223,7 @@ class Draft implements LayoutDraft {
     version: number | null,
     importIssues: readonly string[],
     structureSnapshotId: string,
-    initialRooms: Record<string, { name: string; type: string }>,
+    initialRooms: Record<string, RoomOverride>,
     structureModified = false,
   ) {
     this.base = base;
@@ -324,8 +327,12 @@ class Draft implements LayoutDraft {
   undo(): boolean {
     const snapshot = this.history.pop();
     if (!snapshot) return false;
+    const current = this.preview.rooms;
     this.base = snapshot.base;
     this.preview = snapshot.preview;
+    for (const id of Object.keys(this.preview.rooms)) {
+      if (current[id]) this.applyRoomWall(id, current[id].wallMaterialId ?? null);
+    }
     this.structureDirty = snapshot.structureDirty;
     this.regionCache = null;
     return true;
@@ -546,6 +553,14 @@ class Draft implements LayoutDraft {
     this.regionCache = null;
   }
 
+  setRoomWall(id: string, materialId: string | null): void {
+    const room = this.preview.rooms[id];
+    if (!room || (room.wallMaterialId ?? null) === materialId) return;
+    if (materialId !== null && !wallMaterials.some((material) => material.id === materialId)) return;
+    this.applyRoomWall(id, materialId);
+    this.regionCache = null;
+  }
+
   sizeOptions(id: string): { width: number; depth: number; height: number }[] {
     const item = this.preview.furniture[id];
     if (!item) return [];
@@ -683,11 +698,17 @@ class Draft implements LayoutDraft {
     for (const [id, item] of Object.entries(this.preview.furniture)) {
       furniture[id] = clone(item);
     }
-    const rooms: Record<string, { name: string; type: string }> = {};
+    const rooms: Record<string, RoomOverride> = {};
     for (const [id, room] of Object.entries(this.preview.rooms)) {
       const initial = this.initialRooms[id];
-      if (!initial || room.name !== initial.name || room.type !== initial.type) {
-        rooms[id] = { name: room.name, type: room.type };
+      const next = roomOverride(room);
+      if (
+        !initial ||
+        next.name !== initial.name ||
+        next.type !== initial.type ||
+        next.wallMaterialId !== initial.wallMaterialId
+      ) {
+        rooms[id] = next;
       }
     }
     return {
@@ -771,6 +792,18 @@ class Draft implements LayoutDraft {
     }
   }
 
+  /** 底稿与画布一起改，重新生成家具时不丢失；恢复默认时去掉该字段。 */
+  private applyRoomWall(id: string, materialId: string | null): void {
+    for (const document of [this.base, this.preview]) {
+      const room = document.rooms[id];
+      if (!room) continue;
+      const next = { ...room };
+      if (materialId === null) delete next.wallMaterialId;
+      else next.wallMaterialId = materialId;
+      document.rooms[id] = next;
+    }
+  }
+
   private pushHistory(): void {
     this.history.push({
       base: clone(this.base),
@@ -806,6 +839,15 @@ class Draft implements LayoutDraft {
     cache.faces ??= wallFaces(this.preview, rooms);
     return cache.faces;
   }
+}
+
+/** 可单独保存的房间属性；未设置墙面时不带该字段。 */
+function roomOverride(room: PlanDocument["rooms"][string]): RoomOverride {
+  return {
+    name: room.name,
+    type: room.type,
+    ...(room.wallMaterialId ? { wallMaterialId: room.wallMaterialId } : {}),
+  };
 }
 
 function normalizeElevation(elevation: number | undefined, categoryId: string): number {

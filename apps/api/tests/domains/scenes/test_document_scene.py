@@ -55,6 +55,7 @@ from app.domains.scenes.document_layout import (
     document_room_layout,
     match_document_room,
 )
+from app.domains.scenes.document_spatial import document_structure_hash
 from app.domains.scenes.plan_assets import asset_fits_item, bind_layout_assets
 from app.domains.scenes.plan_camera import FOV_HORIZONTAL_DEG, auto_camera
 from app.domains.scenes.plan_scene_builder import (
@@ -224,6 +225,16 @@ def test_furniture_elevation_is_optional_and_bounded() -> None:
     for value in (-1, 4001, float("nan")):
         with pytest.raises(ValidationError):
             _document({"f": {**piece, "elevation": value}})
+
+
+def test_wall_material_does_not_change_structure_hash() -> None:
+    plain = _document({})
+    payload = plain.model_dump(mode="json")
+    for room in payload["rooms"].values():
+        room["wallMaterialId"] = "wall-tile-1"
+    tiled = PlanDocument.model_validate(payload)
+    assert all(room.wallMaterialId == "wall-tile-1" for room in tiled.rooms.values())
+    assert document_structure_hash(tiled) == document_structure_hash(plain)
 
 
 @pytest.mark.parametrize("rotation", [0, 37, 90, 180, 270, 315])

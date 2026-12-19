@@ -6429,6 +6429,8 @@ export interface components {
             name: string;
             /** Floormaterialid */
             floorMaterialId: string;
+            /** Wallmaterialid */
+            wallMaterialId?: string | null;
             /**
              * Floorelevation
              * @default 0
@@ -6457,6 +6459,8 @@ export interface components {
             name: string;
             /** Type */
             type: string;
+            /** Wallmaterialid */
+            wallMaterialId?: string | null;
         };
         /** PlanSource */
         PlanSource: {
