@@ -107,8 +107,39 @@ function createWoodTexture(): THREE.CanvasTexture | null {
   return configureSeamlessTexture(canvas, 1.8);
 }
 
+function drawSeamlessTileGrid(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  groutColor: string,
+  groutWidth: number,
+) {
+  const half = size / 2;
+  const edgeW = groutWidth / 2;
+  ctx.fillStyle = groutColor;
+  // 边缘各画一半宽度，RepeatWrapping 拼接后正好形成完整等宽砖缝
+  ctx.fillRect(0, 0, size, edgeW);
+  ctx.fillRect(0, size - edgeW, size, edgeW);
+  ctx.fillRect(0, 0, edgeW, size);
+  ctx.fillRect(size - edgeW, 0, edgeW, size);
+  // 中心十字完整砖缝
+  ctx.fillRect(0, half - edgeW, size, groutWidth);
+  ctx.fillRect(half - edgeW, 0, groutWidth, size);
+
+  // 砖面极淡内倒角亮边，增强单块瓷砖的立体平铺层次
+  ctx.strokeStyle = "rgba(255, 252, 245, 0.32)";
+  ctx.lineWidth = 1.5;
+  for (let r = 0; r < 2; r += 1) {
+    for (let c = 0; c < 2; c += 1) {
+      const x = c * half + edgeW + 1;
+      const y = r * half + edgeW + 1;
+      const span = half - groutWidth - 2;
+      ctx.strokeRect(x, y, span, span);
+    }
+  }
+}
+
 /**
- * 客餐厅 / 走廊：参考图同款 800×800 奶油柔光米白大砖（#ece6db，细浅暖灰砖缝）。
+ * 客餐厅 / 走廊：参考图同款 800×800 奶油暖米大砖（#e2d7c5，柔光微纹 + 清晰浅暖灰砖缝）。
  */
 function createLivingBeigeTileTexture(): THREE.CanvasTexture | null {
   const pair = createCanvas(512);
@@ -116,11 +147,11 @@ function createLivingBeigeTileTexture(): THREE.CanvasTexture | null {
   const [canvas, ctx] = pair;
   const size = 512;
 
-  ctx.fillStyle = "#ece6db";
+  ctx.fillStyle = "#e2d7c5";
   ctx.fillRect(0, 0, size, size);
 
   const half = size / 2;
-  const cellColors = ["#ede7dc", "#eae4d8", "#ece6db", "#eee8de"];
+  const cellColors = ["#e4d9c7", "#ded2bf", "#e2d7c5", "#e6dccb"];
   for (let row = 0; row < 2; row += 1) {
     for (let col = 0; col < 2; col += 1) {
       const x = col * half;
@@ -128,33 +159,36 @@ function createLivingBeigeTileTexture(): THREE.CanvasTexture | null {
       ctx.fillStyle = cellColors[row * 2 + col];
       ctx.fillRect(x, y, half, half);
 
+      // 柔和的暖石材云纹与微明暗过渡（避免过白高光洗色）
       const grad = ctx.createLinearGradient(x, y, x + half, y + half);
-      grad.addColorStop(0, "rgba(255, 255, 255, 0.1)");
-      grad.addColorStop(0.5, "rgba(195, 185, 168, 0.06)");
-      grad.addColorStop(1, "rgba(255, 255, 255, 0.08)");
+      grad.addColorStop(0, "rgba(255, 250, 240, 0.08)");
+      grad.addColorStop(0.5, "rgba(176, 160, 136, 0.09)");
+      grad.addColorStop(1, "rgba(255, 248, 236, 0.05)");
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, half, half);
+
+      // 细腻浅石纹斜脉
+      ctx.strokeStyle = "rgba(175, 160, 138, 0.14)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x + 24 + ((row * 37 + col * 53) % 40), y + 18);
+      ctx.quadraticCurveTo(
+        x + half * 0.52,
+        y + half * (row === col ? 0.42 : 0.62),
+        x + half - 20,
+        y + half - 26,
+      );
+      ctx.stroke();
     }
   }
 
-  ctx.strokeStyle = "#d9d2c5";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(size, 0);
-  ctx.moveTo(0, half);
-  ctx.lineTo(size, half);
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, size);
-  ctx.moveTo(half, 0);
-  ctx.lineTo(half, size);
-  ctx.stroke();
+  drawSeamlessTileGrid(ctx, size, "#beb19b", 5);
 
   return configureSeamlessTexture(canvas, 1.6);
 }
 
 /**
- * 卫生间 / 浴室：参考图同款 600×600 暖水泥灰石纹砖（#c8c5be，与客餐厅形成清晰冷暖对比）。
+ * 卫生间 / 浴室：参考图同款 600×600 暖水泥灰石纹砖（#beb9b0，与客餐厅形成清晰冷暖对比）。
  */
 function createWetBathroomTileTexture(): THREE.CanvasTexture | null {
   const pair = createCanvas(512);
@@ -162,11 +196,11 @@ function createWetBathroomTileTexture(): THREE.CanvasTexture | null {
   const [canvas, ctx] = pair;
   const size = 512;
 
-  ctx.fillStyle = "#c8c5be";
+  ctx.fillStyle = "#beb9b0";
   ctx.fillRect(0, 0, size, size);
 
   const half = size / 2;
-  const shades = ["#cac7c0", "#c4c1ba", "#c7c4bd", "#ccc9c2"];
+  const shades = ["#c1bcb3", "#b8b3aa", "#beb9b0", "#c3beb5"];
   for (let r = 0; r < 2; r += 1) {
     for (let c = 0; c < 2; c += 1) {
       const x = c * half;
@@ -175,32 +209,21 @@ function createWetBathroomTileTexture(): THREE.CanvasTexture | null {
       ctx.fillRect(x, y, half, half);
 
       const grad = ctx.createLinearGradient(x, y, x + half, y + half);
-      grad.addColorStop(0, "rgba(255, 255, 255, 0.08)");
-      grad.addColorStop(0.5, "rgba(120, 118, 112, 0.08)");
-      grad.addColorStop(1, "rgba(255, 255, 255, 0.05)");
+      grad.addColorStop(0, "rgba(255, 255, 255, 0.06)");
+      grad.addColorStop(0.5, "rgba(105, 102, 96, 0.11)");
+      grad.addColorStop(1, "rgba(255, 255, 255, 0.04)");
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, half, half);
     }
   }
 
-  ctx.strokeStyle = "#b0ada6";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(size, 0);
-  ctx.moveTo(0, half);
-  ctx.lineTo(size, half);
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, size);
-  ctx.moveTo(half, 0);
-  ctx.lineTo(half, size);
-  ctx.stroke();
+  drawSeamlessTileGrid(ctx, size, "#969188", 5);
 
   return configureSeamlessTexture(canvas, 1.2);
 }
 
 /**
- * 厨房 / 阳台：参考图同款 600×600 素雅浅米砖（#e5dfd4）。
+ * 厨房 / 阳台：参考图同款 600×600 素雅浅米砖（#dad0be）。
  */
 function createKitchenBalconyTileTexture(): THREE.CanvasTexture | null {
   const pair = createCanvas(512);
@@ -208,30 +231,28 @@ function createKitchenBalconyTileTexture(): THREE.CanvasTexture | null {
   const [canvas, ctx] = pair;
   const size = 512;
 
-  ctx.fillStyle = "#e5dfd4";
+  ctx.fillStyle = "#dad0be";
   ctx.fillRect(0, 0, size, size);
 
   const half = size / 2;
-  const shades = ["#e7e1d6", "#e2dcd1", "#e5dfd4", "#e8e2d8"];
+  const shades = ["#ddd3c2", "#d5cbb9", "#dad0be", "#dfd5c4"];
   for (let r = 0; r < 2; r += 1) {
     for (let c = 0; c < 2; c += 1) {
+      const x = c * half;
+      const y = r * half;
       ctx.fillStyle = shades[r * 2 + c];
-      ctx.fillRect(c * half, r * half, half, half);
+      ctx.fillRect(x, y, half, half);
+
+      const grad = ctx.createLinearGradient(x, y, x + half, y + half);
+      grad.addColorStop(0, "rgba(255, 252, 244, 0.06)");
+      grad.addColorStop(0.5, "rgba(168, 155, 134, 0.08)");
+      grad.addColorStop(1, "rgba(255, 252, 244, 0.04)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, half, half);
     }
   }
 
-  ctx.strokeStyle = "#d2cbc0";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(size, 0);
-  ctx.moveTo(0, half);
-  ctx.lineTo(size, half);
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, size);
-  ctx.moveTo(half, 0);
-  ctx.lineTo(half, size);
-  ctx.stroke();
+  drawSeamlessTileGrid(ctx, size, "#b5aa95", 5);
 
   return configureSeamlessTexture(canvas, 1.2);
 }

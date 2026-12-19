@@ -165,26 +165,26 @@ export function resolveRoomMaterial(
   floorMaterialId: string,
 ): { material: RoomFloor3D["material"]; color: number } {
   // 严格对齐参考图各空间地板样式与配色：
-  // 1. 卫生间/浴室：600x600 暖水泥灰石纹砖 (#c8c5be)
+  // 1. 卫生间/浴室：600x600 暖水泥灰石纹砖 (#beb9b0)
   if (["bathroom", "toilet", "restroom", "shower"].includes(roomType)) {
-    return { material: "wet_tile", color: 0xc8c5be };
+    return { material: "wet_tile", color: 0xbeb9b0 };
   }
-  // 2. 厨房/阳台：600x600 素雅浅米砖 (#e5dfd4)
+  // 2. 厨房/阳台：600x600 素雅浅米砖 (#dad0be)
   if (["kitchen", "balcony", "utility"].includes(roomType) || WET_ROOM_TYPES.has(roomType)) {
-    return { material: "kitchen_tile", color: 0xe5dfd4 };
+    return { material: "kitchen_tile", color: 0xdad0be };
   }
-  // 3. 客餐厅与走廊玄关：800x800 奶油柔光米白大砖 (#ece6db)
+  // 3. 客餐厅与走廊玄关：800x800 奶油暖米大砖 (#e2d7c5)
   if (["living", "living_dining", "dining", "hallway", "entry"].includes(roomType)) {
-    return { material: "default", color: 0xece6db };
+    return { material: "default", color: 0xe2d7c5 };
   }
   // 4. 卧室与书房：温润浅橡木长条地板 (#ccb08c)
   if (["bedroom", "study"].includes(roomType) || floorMaterialId.includes("wood")) {
     return { material: "wood", color: 0xccb08c };
   }
   if (floorMaterialId.includes("tile")) {
-    return { material: "kitchen_tile", color: 0xe5dfd4 };
+    return { material: "kitchen_tile", color: 0xdad0be };
   }
-  return { material: "default", color: 0xece6db };
+  return { material: "default", color: 0xe2d7c5 };
 }
 
 interface WallOpeningSlice {

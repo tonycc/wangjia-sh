@@ -303,19 +303,19 @@ function buildStructure() {
 
   const data = props.sceneData;
 
-  // 1. 房间地面（与参考图完全一致的四类空间铺装：卧室橡木地板 / 客餐厅米白大砖 / 卫生间水泥灰砖 / 厨房阳台浅米方砖）
+  // 1. 房间地面（与参考图完全一致的四类空间铺装：卧室橡木地板 / 客餐厅暖米大砖 / 卫生间水泥灰砖 / 厨房阳台浅米方砖）
   for (const room of data.rooms) {
     let map: THREE.Texture | null = floorTextures?.default ?? null;
-    let roughness = 0.5;
+    let roughness = 0.66;
     if (room.material === "wood") {
       map = floorTextures?.wood ?? null;
-      roughness = 0.72;
+      roughness = 0.74;
     } else if (room.material === "wet_tile") {
       map = floorTextures?.wetTile ?? null;
-      roughness = 0.62;
+      roughness = 0.7;
     } else if (room.material === "kitchen_tile") {
       map = floorTextures?.kitchenTile ?? null;
-      roughness = 0.56;
+      roughness = 0.68;
     }
     const baseColor = map ? 0xffffff : room.color;
 
