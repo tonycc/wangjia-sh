@@ -49,6 +49,10 @@ export interface OpeningVisual3D {
   thickness: number;
   hinge?: "start" | "end" | null;
   swingSide?: "left" | "right" | null;
+  /** 窗户窗帘挂装的局部 Z 方向：1 表示 +Z 侧为室内，-1 表示 -Z 侧为室内，0 表示不挂窗帘 */
+  curtainSide?: 1 | -1 | 0;
+  /** 窗帘样式：drape 为双层褶皱布帘+纱帘（客厅/卧室），sheer 为极简柔光纱帘（厨卫/窄窗） */
+  curtainStyle?: "drape" | "sheer";
 }
 
 export interface FurnitureNode3D {
@@ -307,6 +311,80 @@ export function sliceWallWithOpenings(params: {
   return { boxes, openings: visuals };
 }
 
+function pointInRing2D(px: number, py: number, ring: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function findRoomAtWorldXZ(wx: number, wz: number, rooms: RoomFloor3D[]): RoomFloor3D | null {
+  const px = wx;
+  const py = -wz;
+  for (const room of rooms) {
+    for (const poly of room.polygons) {
+      if (poly.outer.length < 3) continue;
+      if (!pointInRing2D(px, py, poly.outer)) continue;
+      const inHole = poly.holes.some((hole) => hole.length >= 3 && pointInRing2D(px, py, hole));
+      if (!inHole) return room;
+    }
+  }
+  return null;
+}
+
+function resolveWindowCurtain(
+  op: OpeningVisual3D,
+  rooms: RoomFloor3D[],
+): { curtainSide: 1 | -1 | 0; curtainStyle: "drape" | "sheer" } {
+  if (op.kind !== "window" || op.width < 0.55) {
+    return { curtainSide: 0, curtainStyle: "sheer" };
+  }
+  const probeDist = op.thickness / 2 + 0.32;
+  const sinY = Math.sin(op.rotationY);
+  const cosY = Math.cos(op.rotationY);
+
+  const posRoom = findRoomAtWorldXZ(op.center.x + sinY * probeDist, op.center.z + cosY * probeDist, rooms);
+  const negRoom = findRoomAtWorldXZ(op.center.x - sinY * probeDist, op.center.z - cosY * probeDist, rooms);
+
+  let chosenSide: 1 | -1 | 0 = 0;
+  let chosenRoom: RoomFloor3D | null = null;
+  if (posRoom && !negRoom) {
+    chosenSide = 1;
+    chosenRoom = posRoom;
+  } else if (negRoom && !posRoom) {
+    chosenSide = -1;
+    chosenRoom = negRoom;
+  } else if (posRoom && negRoom) {
+    // 两侧均为室内（如客厅与阳台之间内窗）：优先挂在主空间（卧室/客厅）一侧
+    const score = (r: RoomFloor3D) => (r.material === "wood" || r.material === "default" ? 2 : 1);
+    if (score(negRoom) > score(posRoom)) {
+      chosenSide = -1;
+      chosenRoom = negRoom;
+    } else {
+      chosenSide = 1;
+      chosenRoom = posRoom;
+    }
+  } else {
+    return { curtainSide: 0, curtainStyle: "sheer" };
+  }
+
+  const isWetOrCompact =
+    chosenRoom.material === "wet_tile" ||
+    chosenRoom.material === "kitchen_tile" ||
+    op.width < 0.95;
+
+  return {
+    curtainSide: chosenSide,
+    curtainStyle: isWetOrCompact ? "sheer" : "drape",
+  };
+}
+
 export function buildPlanScene3DData(
   document: Document,
   options?: BuildPlanScene3DOptions,
@@ -403,6 +481,15 @@ export function buildPlanScene3DData(
     });
     wallBoxes.push(...sliced.boxes);
     openings.push(...sliced.openings);
+  }
+
+  // 为所有窗户自动解析室内侧方向与窗帘款式（确保窗帘始终挂在室内一侧，不穿墙到室外）
+  for (const op of openings) {
+    if (op.kind === "window") {
+      const curtain = resolveWindowCurtain(op, rooms);
+      op.curtainSide = curtain.curtainSide;
+      op.curtainStyle = curtain.curtainStyle;
+    }
   }
 
   // 4. 家具实体（与 2D 坐标、旋转、尺寸严格一一对应，默认优先使用 3D 家具库中的模型）

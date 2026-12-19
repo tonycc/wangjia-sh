@@ -153,6 +153,9 @@ describe("planScene3d", () => {
     const win1 = data.openings.find((op) => op.id === "win1")!;
     expect(win1.center.x).toBeCloseTo(1.0, 5);
     expect(win1.width).toBeCloseTo(1.5, 5);
+    // 客厅在 y=[0, 3000]（3D 中为 z=[-3, 0]），w1 在 z=0，故室内侧为 -Z（curtainSide === -1）
+    expect(win1.curtainSide).toBe(-1);
+    expect(win1.curtainStyle).toBe("drape");
     expect(data.furniture).toHaveLength(1);
 
     const sofa = data.furniture[0];
