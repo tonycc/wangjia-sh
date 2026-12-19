@@ -15,6 +15,7 @@ import { passageTopology } from "./circulation-topology";
 import { kitchenOptions, kitchenIssues } from "./kitchen-layout";
 import { compositionScore } from "./layout-quality";
 import { isWallMounted } from "./floor-items";
+import { addWallDecor } from "./wall-decor-layout";
 export { catalog } from "./layout-candidates";
 export interface RoomLayoutResult { roomId: string; grade: "完整" | "减配" | "需调整"; reasons: string[]; checks: number; combinations: number; circulation: CirculationResult }
 // 每个房间的放置检查配额；卫浴预留终态淋浴检查，客餐厅预留无餐桌回退比较。
@@ -372,6 +373,7 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
     issues.push(`${name}：${result.grade}${result.reasons.length ? `；${result.reasons.join("；")}` : ""}`);
   }
   issues.push(...house.notes, house.entryReason);
+  addWallDecor(d, rs, Object.values(input.furniture), options.only);
   return { document: d, issues, results, house };
 }
 // 四座是餐区核心容量：自动放置的餐组只有双座时，生成与重载都判为「需调整」，不能以减配通过。

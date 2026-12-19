@@ -9,6 +9,8 @@ export const MIN_WALL_MOUNT_WIDTH_MM = 100;
 // 裁剪精度、坐标取整与相邻摆放的误差都在此以内；仅接触不算冲突。
 const TOLERANCE_MM = 2;
 const ANGLE_TOLERANCE = 0.01;
+// 自动布局的靠墙家具离墙 10mm，床头侧靠等取整后略有出入。
+const BACKED_GAP_MM = 50;
 
 interface Span { start: number; end: number }
 
@@ -143,6 +145,19 @@ export function mountedFace(faces: WallFace[], f: Furniture): WallFace | null {
       && Math.abs(offset(face, f) - f.depth / 2) <= TOLERANCE_MM
       && t >= face.start - TOLERANCE_MM && t <= face.end + TOLERANCE_MM;
   }) ?? null;
+}
+
+/** 在家具靠背的墙面上与其居中对齐的挂装位置；背后没有墙面，或居中放不下时返回 null。 */
+export function mountBehind(faces: WallFace[], anchor: Furniture, size: Pick<Furniture, "width" | "depth">): ReturnType<typeof mountOnFace> | null {
+  const angle = anchor.rotation * Math.PI / 180, front = { x: -Math.sin(angle), y: Math.cos(angle) };
+  const face = faces.find(candidate => {
+    const t = position(candidate, anchor), gap = offset(candidate, anchor) - anchor.depth / 2;
+    return dot(front, candidate.inward) > 0 && Math.abs(cross(front, candidate.inward)) <= ANGLE_TOLERANCE
+      && gap >= -TOLERANCE_MM && gap <= BACKED_GAP_MM && t >= candidate.start && t <= candidate.end;
+  });
+  if (!face) return null;
+  const pose = mountOnFace(face, { ...size, x: anchor.x, y: anchor.y });
+  return Math.abs(position(face, pose) - position(face, anchor)) <= TOLERANCE_MM ? pose : null;
 }
 
 const heights = (face: WallFace, f: Furniture): Span => {
