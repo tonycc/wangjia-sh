@@ -354,6 +354,17 @@ describe("LayoutDraft", () => {
     expect(open({ ...open().seed(), rooms }).seed().rooms).toEqual(rooms);
   });
 
+  it("运营端返回的空值按未设置处理，保存后可继续更换墙面", () => {
+    const room = open().roomAt({ x: 3000, y: 3000 })!;
+    const draft = open({ ...open().seed(), rooms: { [room]: { name: "书房", type: "study", wallMaterialId: null } } }, 1);
+    expect(draft.seed().rooms).toEqual({ [room]: { name: "书房", type: "study" } });
+    draft.setRoomWall(room, "wall-tile-1");
+    draft.acknowledge(2, draft.commitPreview().preview);
+    expect(draft.document.rooms[room].wallMaterialId).toBe("wall-tile-1");
+    draft.setRoomWall(room, "wall-wood-1");
+    expect(draft.seed().rooms![room].wallMaterialId).toBe("wall-wood-1");
+  });
+
   it("撤销换款时保留之后选的墙面材质", () => {
     const draft = open();
     const room = draft.roomAt({ x: 3000, y: 3000 })!;

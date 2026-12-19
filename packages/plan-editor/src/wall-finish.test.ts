@@ -92,15 +92,52 @@ describe("wallFinishes", () => {
     expect(covering(list, 1000, 100, 1000).map(f => f.wallId)).toEqual(["ab"]);
   });
 
-  it("净地面轮廓上零宽度的折返边不重复生成墙面", () => {
-    const d = plan(), rs = regions(d);
-    const left = rs.find(r => r.id === "left")!;
-    const ring = left.polygon[0][0];
-    const i = ring.findIndex(([x, y], k) => y < 200 && ring[(k + 1) % ring.length][1] < 200 && ring[(k + 1) % ring.length][0] > x);
-    ring.splice(i + 1, 0, [3000, ring[i][1]], [2000, ring[i][1]]);
-    const list = on(wallFinishes(d, rs), "left", "ab");
-    expect(list.length).toBeGreaterThan(0);
-    expect(list.every(f => f.end.x > f.start.x && f.inward.y > 0.99)).toBe(true);
+  it("柱子与墙之间有极窄的缝时，同一朝向的墙面不重复", () => {
+    const d = plan();
+    d.structuralElements = { pillar: { kind: "pillar", polygon: [[1000, 100.01], [1400, 100.01], [1400, 400], [1000, 400]].map(([x, y]) => ({ x, y })), bottom: 0, top: 2800 } };
+    const list = finishes(d);
+    for (const x of [500, 1200, 2000]) expect(covering(list, x, 100, 1000).filter(f => f.inward.y > 0)).toHaveLength(1);
+    expect(covering(list, 1200, 400, 1000).map(f => f.wallId)).toEqual([null]);
+  });
+
+  it("矮墙垛、矮柱和与地面平齐的矮墙上方，露出的墙面也算", () => {
+    const stub = (top: number, bottom = 0) => {
+      const d = plan();
+      d.nodes.p = { x: 2000, y: 0 };
+      d.nodes.q = { x: 2000, y: 1000 };
+      d.walls.ab.b = "p";
+      d.walls.pb = wall("p", "b");
+      d.walls.stub = wall("p", "q", { bottom, top });
+      return finishes(d);
+    };
+    const low = stub(1100);
+    expect(covering(low, 1950, 100, 500)).toEqual([]);
+    expect(covering(low, 1950, 100, 2000).map(f => [f.roomId, f.materialId])).toEqual([["left", "wall-tile-1"]]);
+    expect(covering(low, 1900, 600, 500).map(f => f.wallId)).toEqual(["stub"]);
+    expect(covering(low, 1900, 600, 2000)).toEqual([]);
+    for (const z of [10, 1500, 2700]) expect(covering(stub(0, -120), 1950, 100, z)).toHaveLength(1);
+
+    const d = plan();
+    d.structuralElements = { pillar: { kind: "pillar", polygon: [[1000, 100], [1400, 100], [1400, 400], [1000, 400]].map(([x, y]) => ({ x, y })), bottom: 0, top: 2000 } };
+    expect(covering(finishes(d), 1200, 100, 1000)).toEqual([]);
+    expect(covering(finishes(d), 1200, 100, 2400).map(f => f.wallId)).toEqual(["ab"]);
+  });
+
+  it("矮隔墙上方露出的墙面以墙中线为界，分属两侧房间", () => {
+    const list = finishes(plan({ top: 1100 }));
+    expect(covering(list, 3950, 100, 2000).map(f => f.roomId)).toEqual(["left"]);
+    expect(covering(list, 4050, 100, 2000).map(f => f.roomId)).toEqual(["right"]);
+    expect(covering(list, 3950, 100, 500)).toEqual([]);
+  });
+
+  it("斜墙沿墙面生成，法线指向房间内", () => {
+    const d = plan();
+    d.nodes.f = { x: -1500, y: 3000 };
+    const [f] = on(finishes(d), "left", "fa");
+    const l = Math.hypot(1500, 3000);
+    expect(f.inward.x).toBeCloseTo(3000 / l);
+    expect(f.inward.y).toBeCloseTo(1500 / l);
+    expect(f.start.x * f.inward.x + f.start.y * f.inward.y).toBeCloseTo(100, 1);
   });
 
   it("柱子与所在房间一致，梁和地面孔洞不产生墙面", () => {
