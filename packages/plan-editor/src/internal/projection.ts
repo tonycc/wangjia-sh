@@ -4,9 +4,9 @@ import { windowRecessPairs, RECESS_TYPE, ENCLOSED_TYPE, enclosedRecessPairs } fr
 import { diningSeats } from "./dining";
 import { floorMaterialOf } from "./materials";
 import { presetColor } from "./presets";
-import type { Document, Room } from "./model";
+import type { Document, Opening, Room } from "./model";
 import { floors, collinearOpenings } from "./topology";
-import { add, sub, mul, normal, unit, contains, box, polygon, difference, wallPolygon, type MultiPolygon } from "./geometry";
+import { add, sub, mul, normal, unit, contains, box, polygon, difference, distance, intersection, wallPolygon, type MultiPolygon } from "./geometry";
 export interface Surface {
   opacity?:number;
   materialId?:string;
@@ -40,6 +40,23 @@ export function regions(document: Document): Region[] {
     if (result[child].room.type === ENCLOSED_TYPE && result[parent].room.type !== ENCLOSED_TYPE) result[child].parentRoomId = result[parent].id;
   return result;
 }
+/** 墙体两端各延长半个墙厚以填满转角；斜接时延长部分会伸进相邻墙的门窗，需为其让出位置。墙体本身不裁。 */
+function capOpenings(d: Document, wallId: string, own: [string, Opening][]): { polygon: MultiPolygon; bottom: number; top: number }[] {
+  const w = d.walls[wallId], a = d.nodes[w.a], b = d.nodes[w.b], skip = new Set(own.map(([id]) => id));
+  return Object.entries(d.openings).flatMap(([id, o]) => {
+    const host = d.walls[o.wallId];
+    if (skip.has(id) || !host) return [];
+    const start = d.nodes[host.a], u = unit(sub(d.nodes[host.b], start)), center = add(start, mul(u, o.offset));
+    if (Math.min(distance(a, center), distance(b, center)) > o.width / 2 + host.thickness + w.thickness) return [];
+    const bottom = host.bottom + Math.max(0, o.sill), top = Math.min(host.top, host.bottom + o.head);
+    if (top <= w.bottom || bottom >= w.top) return [];
+    const body = wallPolygon(a, b, w.thickness, false), caps = difference(wallPolygon(a, b, w.thickness), body);
+    // 延长部分可能探出门窗所在墙的表面，前后各放宽一个墙厚。
+    const opening = wallPolygon(add(center, mul(u, -o.width / 2)), add(center, mul(u, o.width / 2)), host.thickness + w.thickness * 2, false);
+    const polygon = intersection(caps, opening);
+    return polygon.length ? [{ polygon, bottom, top }] : [];
+  });
+}
 export function structuralSurfaces(d: Document, rs = regions(d)): Surface[] {
   const surfaces: Surface[] = [];
   const directions = doorDirections(d);
@@ -60,11 +77,13 @@ export function structuralSurfaces(d: Document, rs = regions(d)): Surface[] {
     const a = d.nodes[w.a], u = unit(sub(d.nodes[w.b], a));
     const openings = Object.entries(d.openings).filter(([, o]) => o.wallId === id);
     const cutouts = collinearOpenings(d,id);
-    const levels = [...new Set([w.bottom, w.top, ...cutouts.flatMap(([, o]) => [Math.max(w.bottom, w.bottom + o.sill), Math.min(w.top, w.bottom + o.head)])])].filter(z => z >= w.bottom && z <= w.top).sort((a, b) => a - b);
+    const gaps = capOpenings(d, id, cutouts);
+    const levels = [...new Set([w.bottom, w.top, ...cutouts.flatMap(([, o]) => [Math.max(w.bottom, w.bottom + o.sill), Math.min(w.top, w.bottom + o.head)]), ...gaps.flatMap(g => [g.bottom, g.top])])].filter(z => z >= w.bottom && z <= w.top).sort((a, b) => a - b);
     const whole = wallPolygon(a, d.nodes[w.b], w.thickness);
     for (let i = 0; i < levels.length - 1; i++) {
       const bottom = levels[i], top = levels[i + 1];
       const holes = cutouts.filter(([, o]) => w.bottom + o.sill < top && w.bottom + o.head > bottom).map(([, o]) => wallPolygon(add(a, mul(u, o.offset - o.width / 2)), add(a, mul(u, o.offset + o.width / 2)), w.thickness + 2, false));
+      holes.push(...gaps.filter(g => g.bottom < top && g.top > bottom).map(g => g.polygon));
       surfaces.push({ id: `${id}-${i}`, polygon: difference(whole, ...holes), bottom, top, color: 0xecece6 });
     }
     for (const [oid, o] of openings) {
