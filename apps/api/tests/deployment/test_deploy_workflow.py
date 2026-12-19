@@ -1,3 +1,5 @@
+import json
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -10,6 +12,46 @@ API_DOCKERFILE = ROOT / "apps/api/Dockerfile"
 MODEL_DOCKERFILE = ROOT / "infra/model-derivation/Dockerfile"
 API_PYPROJECT = ROOT / "apps/api/pyproject.toml"
 DOCKERIGNORE = ROOT / ".dockerignore"
+
+CI_VERIFY_COMMANDS = {
+    "repo": {
+        "npm run check:ai-render-retired-paths",
+        "npm run check:repo-policy",
+        "npm run check:secrets",
+        "node --test scripts/check-secrets.test.mjs",
+        "python3 scripts/check_attempt_fencing.py",
+    },
+    "contracts": {
+        "导出 OpenAPI 并核对生成类型",
+        "npm run check:openapi-drift",
+        "npm --workspace packages/api-client run typecheck",
+        "npm --workspace packages/api-client run test",
+        "npm --workspace packages/api-client run check:contents",
+        "npm --workspace packages/shared-contracts run typecheck",
+    },
+    "admin": {
+        "npm --workspace packages/plan-editor run typecheck",
+        "npm --workspace packages/plan-editor run test",
+        "npm --workspace packages/plan-editor run build",
+        "npm run typecheck:admin",
+        "npm run lint:admin",
+        "npm --workspace apps/admin-web run validate:ui",
+        "npm --workspace apps/admin-web run test",
+        "npm --workspace apps/admin-web run build",
+    },
+}
+
+
+def test_ci_verify_groups_run_all_required_commands() -> None:
+    result = subprocess.run(
+        ["node", str(VERIFY_SCRIPT), "--list"],
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    groups = json.loads(result.stdout)
+    for group, required in CI_VERIFY_COMMANDS.items():
+        assert required <= set(groups[group])
 
 
 def test_ci_workflow_runs_on_pr_and_main_without_deploying_production() -> None:
@@ -24,16 +66,8 @@ def test_ci_workflow_runs_on_pr_and_main_without_deploying_production() -> None:
     assert "deploy:" not in source
     assert "environment: production" not in source
     assert "appleboy/ssh-action" not in source
-    for group in ("repo", "admin", "contracts"):
+    for group in CI_VERIFY_COMMANDS:
         assert f"run: npm run verify -- {group}\n" in source
-    verify_script = VERIFY_SCRIPT.read_text(encoding="utf-8")
-    for command in (
-        "npm run check:ai-render-retired-paths",
-        "npm run check:secrets",
-        "npm --workspace packages/plan-editor run test",
-        "npm --workspace apps/admin-web run build",
-    ):
-        assert command in verify_script
     assert "shard: [0, 1]" in source
     assert "PYTEST_SHARD_INDEX: ${{ matrix.shard }}" in source
     assert "PYTEST_SHARD_TOTAL: 2" in source

@@ -3,6 +3,7 @@
  *
  *   npm run verify                  全部分组
  *   npm run verify -- repo admin    只运行指定分组
+ *   npm run verify -- --list        以 JSON 列出各分组的命令，不执行
  */
 
 import { spawnSync } from "node:child_process";
@@ -72,6 +73,14 @@ function run({ command, cwd }) {
 }
 
 const requested = process.argv.slice(2);
+if (requested.length === 1 && requested[0] === "--list") {
+  const commands = Object.entries(GROUPS).map(([name, items]) => [
+    name,
+    items.map(({ command }) => command),
+  ]);
+  process.stdout.write(`${JSON.stringify(Object.fromEntries(commands))}\n`);
+  process.exit(0);
+}
 const unknown = requested.filter((name) => !Object.hasOwn(GROUPS, name));
 if (unknown.length > 0) {
   process.stderr.write(`未知分组：${unknown.join("、")}。可选：${Object.keys(GROUPS).join("、")}\n`);
