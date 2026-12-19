@@ -448,18 +448,53 @@ function createPlaceholderFurniture(item: FurnitureNode3D): THREE.Group {
     return holder;
   }
 
-  // 1. 编织地毯（参考图同款暖米麻绳编织纹理）
+  // 1. 编织地毯（参考图同款暖亚麻粗编织肌理 + 深一阶包边滚边 + 贴地暗边轮廓）
   if (cat === "rug") {
-    const rugH = Math.max(0.014, Math.min(0.024, h));
+    const rugH = Math.max(0.016, Math.min(0.026, h));
+
+    // 极薄贴地暗边，凸显地毯边缘厚度与落地层次
+    const baseRim = new THREE.Mesh(
+      new THREE.PlaneGeometry(w + 0.04, d + 0.04),
+      new THREE.MeshBasicMaterial({
+        color: 0x5c4c38,
+        transparent: true,
+        opacity: 0.18,
+        depthWrite: false,
+      }),
+    );
+    baseRim.rotation.x = -Math.PI / 2;
+    baseRim.position.y = 0.004;
+    holder.add(baseRim);
+
     const rugMat = new THREE.MeshStandardMaterial({
-      color: floorTextures?.rugWeave ? 0xffffff : 0xd9ccb9,
+      color: floorTextures?.rugWeave ? 0xffffff : 0xbda789,
       map: floorTextures?.rugWeave ?? null,
-      roughness: 0.95,
+      roughness: 0.96,
       metalness: 0.0,
     });
     const rugMesh = new THREE.Mesh(new THREE.BoxGeometry(w, rugH, d), rugMat);
-    rugMesh.position.y = rugH / 2 + 0.002;
+    rugMesh.position.y = rugH / 2 + 0.004;
     holder.add(rugMesh);
+
+    // 四周深一阶同色亚麻包边滚边
+    const borderW = Math.min(0.055, Math.min(w, d) * 0.06);
+    const borderH = rugH + 0.003;
+    const borderMat = new THREE.MeshStandardMaterial({
+      color: 0xa48c6d,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+    const topBorder = new THREE.Mesh(new THREE.BoxGeometry(w, borderH, borderW), borderMat);
+    topBorder.position.set(0, borderH / 2 + 0.004, -d / 2 + borderW / 2);
+    const bottomBorder = new THREE.Mesh(new THREE.BoxGeometry(w, borderH, borderW), borderMat.clone());
+    bottomBorder.position.set(0, borderH / 2 + 0.004, d / 2 - borderW / 2);
+    const innerD = Math.max(0.02, d - borderW * 2);
+    const leftBorder = new THREE.Mesh(new THREE.BoxGeometry(borderW, borderH, innerD), borderMat.clone());
+    leftBorder.position.set(-w / 2 + borderW / 2, borderH / 2 + 0.004, 0);
+    const rightBorder = new THREE.Mesh(new THREE.BoxGeometry(borderW, borderH, innerD), borderMat.clone());
+    rightBorder.position.set(w / 2 - borderW / 2, borderH / 2 + 0.004, 0);
+    holder.add(topBorder, bottomBorder, leftBorder, rightBorder);
+
     tagFurnitureGroup(holder, item.id);
     return holder;
   }

@@ -258,32 +258,68 @@ function createKitchenBalconyTileTexture(): THREE.CanvasTexture | null {
 }
 
 /**
- * 浅亚麻编织地毯纹理（对标参考图客厅与卧室浅亚麻地毯）。
+ * 暖亚麻/黄麻粗颗粒编织地毯纹理（对标参考图客厅与卧室编织地毯，与暖米地砖拉开清晰色差与肌理层次）。
  */
 function createRugWeaveTexture(): THREE.CanvasTexture | null {
-  const pair = createCanvas(256);
+  const pair = createCanvas(512);
   if (!pair) return null;
   const [canvas, ctx] = pair;
-  const size = 256;
+  const size = 512;
 
-  ctx.fillStyle = "#d9ccb9";
+  // 暖亚麻基色，与 #e2d7c5 客厅地砖形成明显但协调的层次差
+  ctx.fillStyle = "#bda789";
   ctx.fillRect(0, 0, size, size);
 
-  // 细密经纬亚麻编织感
-  for (let y = 0; y < size; y += 4) {
-    ctx.fillStyle = y % 8 === 0 ? "rgba(165, 146, 120, 0.22)" : "rgba(248, 242, 232, 0.2)";
-    ctx.fillRect(0, y, size, 2);
+  // 粗颗粒交叉经纬麻绳编织格（16px 单元，鸟瞰缩小时依然清晰保留编织肌理）
+  const cell = 16;
+  const cols = size / cell;
+  const rows = size / cell;
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const x = c * cell;
+      const y = r * cell;
+      const isWarp = (r + c) % 2 === 0;
+      const seed = (r * 31 + c * 17) % 11;
+      const toneShift = (seed - 5) * 2;
+
+      if (isWarp) {
+        // 纵向麻绳段
+        ctx.fillStyle = `rgb(${198 + toneShift}, ${178 + toneShift}, ${149 + toneShift})`;
+        ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        ctx.fillStyle = "rgba(122, 99, 71, 0.34)";
+        ctx.fillRect(x + 1, y + cell - 3, cell - 2, 2);
+        ctx.fillStyle = "rgba(245, 236, 220, 0.28)";
+        ctx.fillRect(x + 2, y + 1, cell - 4, 2);
+      } else {
+        // 横向麻绳段
+        ctx.fillStyle = `rgb(${176 + toneShift}, ${155 + toneShift}, ${126 + toneShift})`;
+        ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        ctx.fillStyle = "rgba(110, 88, 62, 0.36)";
+        ctx.fillRect(x + cell - 3, y + 1, 2, cell - 2);
+        ctx.fillStyle = "rgba(236, 224, 204, 0.22)";
+        ctx.fillRect(x + 1, y + 2, 2, cell - 4);
+      }
+    }
   }
-  for (let x = 0; x < size; x += 4) {
-    ctx.fillStyle = x % 8 === 0 ? "rgba(155, 136, 110, 0.18)" : "rgba(248, 242, 232, 0.16)";
-    ctx.fillRect(x, 0, 2, size);
+
+  // 编织缝隙微暗网格
+  ctx.strokeStyle = "rgba(112, 92, 68, 0.24)";
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i <= size; i += cell) {
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(size, i);
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, size);
+    ctx.stroke();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.repeat.set(6, 6);
+  tex.anisotropy = 8;
+  tex.repeat.set(3, 3);
   tex.needsUpdate = true;
   return tex;
 }
