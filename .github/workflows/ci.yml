@@ -71,18 +71,21 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/workflows/deploy.yml'
               - '.github/workflows/production-contract-migration.yml'
+              - 'scripts/verify.mjs'
             admin:
               - 'apps/admin-web/**'
               - 'packages/api-client/**'
               - 'packages/plan-editor/**'
               - 'package.json'
               - 'package-lock.json'
+              - 'scripts/verify.mjs'
             contracts:
               - 'apps/api/**'
               - 'packages/api-client/**'
               - 'packages/shared-contracts/**'
               - 'package.json'
               - 'package-lock.json'
+              - 'scripts/verify.mjs'
             model:
               # 只覆盖派生 Worker 实际执行的代码。其余 apps/api/app 改动复用已有镜像，
               # 避免生产机为身份、物料等发布重新拉取含 Blender 的模型层。
@@ -100,10 +103,7 @@ jobs:
               - 'infra/model-derivation/**'
               - '.dockerignore'
       - name: Run repository policy checks
-        run: |
-          npm run check:ai-render-retired-paths
-          npm run check:repo-policy
-          python3 scripts/check_attempt_fencing.py
+        run: npm run verify -- repo
       - name: Verify production scripts and compose config
         if: ${{ inputs.force_all == true || github.event_name == 'workflow_dispatch' || steps.filter.outputs.production == 'true' }}
         run: |
@@ -189,10 +189,8 @@ jobs:
           node-version: "20"
           cache: npm
       - run: npm ci
-      - run: npm run typecheck:admin
-      - run: npm run lint:admin
-      - run: npm --workspace apps/admin-web run validate:ui
-      - run: npm --workspace apps/admin-web run test
+      - name: Verify plan-editor and admin, including production build
+        run: npm run verify -- admin
 
   verify-contracts:
     if: ${{ needs.changes.outputs.contracts == 'true' }}
@@ -220,16 +218,8 @@ jobs:
           node-version: "20"
           cache: npm
       - run: npm ci
-      - name: Export OpenAPI and verify generated types are up to date
-        run: |
-          cd apps/api && uv sync --frozen && uv run python scripts/export_openapi.py
-          cd ../.. && npm --workspace packages/api-client run generate
-          git diff --exit-code -- packages/api-client/openapi.json packages/api-client/src/generated
-      - run: npm run check:openapi-drift
-      - run: npm --workspace packages/api-client run typecheck
-      - run: npm --workspace packages/shared-contracts run typecheck
-      - name: Verify package contents
-        run: npm --workspace packages/api-client run check:contents
+      - name: Verify contracts and generated types
+        run: npm run verify -- contracts
       - name: Require version bump on contract change
         if: ${{ github.event_name == 'pull_request' }}
         env:

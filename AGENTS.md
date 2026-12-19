@@ -6,11 +6,10 @@
 - 中文回复与文档；交付走功能分支 → PR → CI 绿灯后合并。
 - Workflow 与子任务默认使用 `workspace="inherit"` 复用当前工作树，避免复制 worktree；确需隔离并行写入时，任务结束后立即清理临时 worktree 与分支。
 
-常用检查：
+提交前运行 `npm run verify`，也可只选相关分组；CI 使用同一入口，仅 `api` 测试在 CI 中分片运行：
 ```sh
-cd apps/api && uv run pytest && uv run ruff check app tests
-cd apps/api && uv run python scripts/export_openapi.py
-npm --workspace packages/api-client run generate && npm run check:openapi-drift
-npm run typecheck:admin && npm run lint:admin && npm --workspace apps/admin-web run validate:ui && npm --workspace apps/admin-web run test
-npm run check:ai-render-retired-paths && npm run check:repo-policy && python3 scripts/check_attempt_fencing.py
+npm run verify -- repo
+npm run verify -- contracts
+npm run verify -- admin
+npm run verify -- api
 ```
