@@ -1,6 +1,6 @@
 import data from "./catalog";
 import { isWallMounted } from "./floor-items";
-import { add, contains, cross, distance, dot, millimeterPrecision, mul, normal, sub, unit } from "./geometry";
+import { add, box, contains, cross, distance, dot, millimeterPrecision, mul, normal, overlapArea, polygon, sub, unit, type MultiPolygon } from "./geometry";
 import type { Document, Furniture, Point } from "./model";
 import type { Region } from "./projection";
 
@@ -26,12 +26,15 @@ export interface WallFace extends Span {
   ceiling: number;
   walls: (Span & { bottom: number; top: number })[];
   openings: (Span & { bottom: number; top: number })[];
+  /** 全屋的梁；是否相碰按墙饰的实际占地判断。 */
+  beams: Beam[];
 }
+interface Beam { polygon: MultiPolygon; bottom: number; top: number }
 
 /**
- * detached 未靠墙；opening 与门窗冲突；overflow 超出墙面；overlap 与其他墙饰重叠。
+ * detached 未靠墙；opening 与门窗冲突；beam 与低梁冲突；overflow 超出墙面；overlap 与其他墙饰重叠。
  */
-export type WallMountIssueKind = "detached" | "opening" | "overflow" | "overlap";
+export type WallMountIssueKind = "detached" | "opening" | "beam" | "overflow" | "overlap";
 export interface WallMountIssue { furnitureId: string; kind: WallMountIssueKind }
 
 const overlaps = (a: Span, b: Span): boolean => Math.min(a.end, b.end) - Math.max(a.start, b.start) > TOLERANCE_MM;
@@ -51,6 +54,8 @@ export function wallFaces(document: Document, regions: Region[]): WallFace[] {
     const openings = Object.values(document.openings).filter(o => o.wallId === id);
     return [{ wall, a, u: unit(sub(b, a)), length: distance(a, b), openings }];
   });
+  const beams = Object.values(document.structuralElements).flatMap(({ kind, polygon: outline, bottom, top }) =>
+    kind === "beam" && bottom != null && top != null ? [{ polygon: polygon(outline), bottom, top }] : []);
   for (const region of regions) {
     const { floorElevation = 0, ceilingHeight } = region.room;
     for (const ring of region.polygon.flat()) for (let i = 0; i < ring.length; i++) {
@@ -74,6 +79,7 @@ export function wallFaces(document: Document, regions: Region[]): WallFace[] {
         faces.push({
           roomId: region.id, origin: p, along, inward, start, end, floor: floorElevation, ceiling: floorElevation + ceilingHeight,
           walls: [{ start, end, bottom: wall.bottom, top: wall.top }],
+          beams,
           openings: openings.map(o => ({ ...project(o.offset - o.width / 2, o.offset + o.width / 2), bottom: wall.bottom + o.sill, top: wall.bottom + o.head })),
         });
       }
@@ -165,12 +171,19 @@ const heights = (face: WallFace, f: Furniture): Span => {
   return { start, end: start + f.height };
 };
 
+// 高度刚好相接不算冲突；占地四边各收进容差，避免墙内与墙面齐平的梁因取整误差被判为相碰。
+const hitsBeam = (face: WallFace, f: Furniture): boolean => {
+  const { start, end } = heights(face, f), inset = 2 * TOLERANCE_MM;
+  const body = box(f.x, f.y, f.width - inset, f.depth - inset, f.rotation);
+  return face.beams.some(b => end > b.bottom && start < b.top && overlapArea(b.polygon, body) > 1);
+};
+
 /** 从墙面上一点沿指定方向到墙面端点的距离。 */
 export function reachOnFace(face: WallFace, p: Point, direction: Point): number {
   return dot(direction, face.along) > 0 ? face.end - position(face, p) : position(face, p) - face.start;
 }
 
-/** 沿墙错开自身宽度的首个空位（优先正向、由近及远，避开门窗与其他墙饰）；没有空位时退回正向一个宽度。 */
+/** 沿墙错开自身宽度的首个空位（优先正向、由近及远，避开门窗、低梁与其他墙饰）；没有空位时退回正向一个宽度。 */
 export function adjacentOnFace(face: WallFace, f: Furniture, others: Furniture[], faces: WallFace[]): Point {
   const shift = (k: number): Point => add(f, mul(face.along, k * f.width));
   const placed = others.filter(o => isWallMounted(o) && mountedFace(faces, o) === face);
@@ -178,6 +191,7 @@ export function adjacentOnFace(face: WallFace, f: Furniture, others: Furniture[]
     const candidate = { ...f, ...shift(step) }, span = horizontal(face, candidate);
     if (span.start < face.start - TOLERANCE_MM || span.end > face.end + TOLERANCE_MM) continue;
     if (face.openings.some(o => overlaps(span, o) && overlaps(heights(face, candidate), vertical(o)))) continue;
+    if (hitsBeam(face, candidate)) continue;
     if (placed.some(o => overlaps(span, horizontal(face, o)) && overlaps(heights(face, candidate), heights(face, o)))) continue;
     return { x: candidate.x, y: candidate.y };
   }
@@ -192,6 +206,7 @@ export function wallMountIssues(document: Document, faces: WallFace[]): WallMoun
     if (!face) return [issue("detached")];
     const span = horizontal(face, f), height = heights(face, f), issues: WallMountIssue[] = [];
     if (face.openings.some(o => overlaps(span, o) && overlaps(height, vertical(o)))) issues.push(issue("opening"));
+    if (hitsBeam(face, f)) issues.push(issue("beam"));
     const behind = face.walls.filter(w => overlaps(span, w));
     if (span.start < face.start - TOLERANCE_MM || span.end > face.end + TOLERANCE_MM
       || height.end > Math.min(face.ceiling, ...behind.map(w => w.top)) + TOLERANCE_MM
