@@ -5,7 +5,8 @@
       <el-alert v-if="notice" :title="notice" type="success" show-icon @close="notice = ''" />
     </div>
 
-    <div class="plan-editor" v-loading="loading" element-loading-text="正在生成布局…">
+    <!-- 保存完成后草稿会换成提交时的版本，期间的修改会丢失，因此锁定编辑。 -->
+    <div class="plan-editor" v-loading="loading" element-loading-text="正在生成布局…" :inert="saving || undefined">
       <template v-if="draft && canvas">
         <div class="editor-toolbar">
           <div class="toolbar-heading" :title="dispositionText">
@@ -2102,7 +2103,8 @@ function onWindowKeyDown(event: KeyboardEvent) {
     return;
   }
   if (
-    editMode.value === "wall"
+    !saving.value
+    && editMode.value === "wall"
     && selectedWallId.value
     && (event.key === "Delete" || event.key === "Backspace")
   ) {

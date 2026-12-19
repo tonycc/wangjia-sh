@@ -1193,4 +1193,41 @@ describe("OpsPlanEditPage", () => {
     expect(new Set(faces.filter((face) => face.roomId === left).map((face) => face.materialId))).toEqual(new Set(["wall-wood-1"]));
     reopened.unmount();
   });
+
+  it("locks editing until saving finishes or fails", async () => {
+    sessionKey = makeSessionKey(furnishedSeed());
+    currentRouteQuery = { handoff: sessionKey };
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await wrapper.find('[data-mode="wall"]').trigger("click");
+    attachIdentityCtm(wrapper);
+    const wallIds = () => wrapper.findAll("[data-wall-id]").map((el) => el.attributes("data-wall-id"));
+    const before = wallIds();
+    // 选中没有门窗的隔断墙
+    for (const id of before) {
+      dispatchPointer(wrapper.find(`[data-wall-id="${id}"]`).element, "pointerdown", 0, 0);
+      await flushPromises();
+      if (wrapper.find('[data-testid="selected-wall-panel"] .selected-name').text() !== "承重墙") break;
+    }
+    const pressDelete = async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" }));
+      await flushPromises();
+    };
+    const editor = wrapper.find(".plan-editor");
+    expect(editor.attributes("inert")).toBeUndefined();
+
+    let failSave!: (error: Error) => void;
+    saveLayout.mockImplementation(() => new Promise((_, reject) => { failSave = reject; }));
+    await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
+    expect(editor.attributes("inert")).toBeDefined();
+    await pressDelete();
+    expect(wallIds()).toEqual(before);
+
+    failSave(new Error("网络异常"));
+    await flushPromises();
+    expect(editor.attributes("inert")).toBeUndefined();
+    await pressDelete();
+    expect(wallIds().length).toBeLessThan(before.length);
+    wrapper.unmount();
+  });
 });
