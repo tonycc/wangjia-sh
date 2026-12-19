@@ -18,7 +18,7 @@ export interface Vec3 {
 export interface RoomFloor3D {
   id: string;
   name: string;
-  material: "wood" | "tile" | "default";
+  material: "wood" | "wet_tile" | "kitchen_tile" | "default";
   color: number;
   /** 外环及孔洞点集（单位 m，采用 (x, y) 平面坐标，渲染时 rotateX(-PI/2) 映射到 (x, 0, -y)）。 */
   polygons: { outer: [number, number][]; holes: [number, number][][] }[];
@@ -160,21 +160,31 @@ export function glbForwardAlignmentY(forwardAxis: "+Z" | "-Z" | "+X" | "-X" = "+
   }
 }
 
-function resolveRoomMaterial(
+export function resolveRoomMaterial(
   roomType: string,
   floorMaterialId: string,
 ): { material: RoomFloor3D["material"]; color: number } {
-  if (WET_ROOM_TYPES.has(roomType) || roomType === "balcony" || floorMaterialId.includes("tile")) {
-    return { material: "tile", color: 0xd9d6cf };
+  // 严格对齐参考图各空间地板样式与配色：
+  // 1. 卫生间/浴室：600x600 暖水泥灰石纹砖 (#c8c5be)
+  if (["bathroom", "toilet", "restroom", "shower"].includes(roomType)) {
+    return { material: "wet_tile", color: 0xc8c5be };
   }
-  // 客餐厅与走廊按建筑彩平风格统一铺设柔光米白大砖，卧室与书房铺设原木地板
+  // 2. 厨房/阳台：600x600 素雅浅米砖 (#e5dfd4)
+  if (["kitchen", "balcony", "utility"].includes(roomType) || WET_ROOM_TYPES.has(roomType)) {
+    return { material: "kitchen_tile", color: 0xe5dfd4 };
+  }
+  // 3. 客餐厅与走廊玄关：800x800 奶油柔光米白大砖 (#ece6db)
   if (["living", "living_dining", "dining", "hallway", "entry"].includes(roomType)) {
-    return { material: "default", color: 0xe9e3d7 };
+    return { material: "default", color: 0xece6db };
   }
+  // 4. 卧室与书房：温润浅橡木长条地板 (#ccb08c)
   if (["bedroom", "study"].includes(roomType) || floorMaterialId.includes("wood")) {
-    return { material: "wood", color: 0xc9a882 };
+    return { material: "wood", color: 0xccb08c };
   }
-  return { material: "default", color: 0xece7dd };
+  if (floorMaterialId.includes("tile")) {
+    return { material: "kitchen_tile", color: 0xe5dfd4 };
+  }
+  return { material: "default", color: 0xece6db };
 }
 
 interface WallOpeningSlice {
