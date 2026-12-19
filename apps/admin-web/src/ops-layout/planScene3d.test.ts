@@ -214,10 +214,10 @@ describe("planScene3d", () => {
   it("maps room types to exact reference floor materials and palette", () => {
     expect(resolveRoomMaterial("bedroom", "default")).toEqual({ material: "wood", color: 0xccb08c });
     expect(resolveRoomMaterial("study", "default")).toEqual({ material: "wood", color: 0xccb08c });
-    expect(resolveRoomMaterial("living", "default")).toEqual({ material: "default", color: 0xece6db });
-    expect(resolveRoomMaterial("dining", "default")).toEqual({ material: "default", color: 0xece6db });
-    expect(resolveRoomMaterial("bathroom", "default")).toEqual({ material: "wet_tile", color: 0xc8c5be });
-    expect(resolveRoomMaterial("kitchen", "default")).toEqual({ material: "kitchen_tile", color: 0xe5dfd4 });
-    expect(resolveRoomMaterial("balcony", "default")).toEqual({ material: "kitchen_tile", color: 0xe5dfd4 });
+    expect(resolveRoomMaterial("living", "default")).toEqual({ material: "default", color: 0xe2d7c5 });
+    expect(resolveRoomMaterial("dining", "default")).toEqual({ material: "default", color: 0xe2d7c5 });
+    expect(resolveRoomMaterial("bathroom", "default")).toEqual({ material: "wet_tile", color: 0xbeb9b0 });
+    expect(resolveRoomMaterial("kitchen", "default")).toEqual({ material: "kitchen_tile", color: 0xdad0be });
+    expect(resolveRoomMaterial("balcony", "default")).toEqual({ material: "kitchen_tile", color: 0xdad0be });
   });
 });
