@@ -1,5 +1,5 @@
 import { isOpenShower } from "./shower";
-import { isRug } from "./floor-items";
+import { clearsFloor } from "./floor-items";
 import type { Furniture, Point } from "./model";
 import { bounds, contains, distance, wallPolygon, type MultiPolygon } from "./geometry";
 export interface GridResult { seen: Uint8Array; indices: number[]; parents: Int32Array }
@@ -50,7 +50,7 @@ export function passageGrid(polygon: MultiPolygon, targets: Point[], shift: { x:
     return indices.sort((a, b) => distance(point(a), p) - distance(point(b), p));
   });
   function evaluate(furniture: Furniture[]) {
-    const clearance = ground.slice(), bodies = furniture.filter(f=>!isOpenShower(f)&&!isRug(f)).map(f => ({ ...f, cos: Math.cos(f.rotation * Math.PI / 180), sin: Math.sin(f.rotation * Math.PI / 180) }));
+    const clearance = ground.slice(), bodies = furniture.filter(f=>!isOpenShower(f)&&!clearsFloor(f)).map(f => ({ ...f, cos: Math.cos(f.rotation * Math.PI / 180), sin: Math.sin(f.rotation * Math.PI / 180) }));
     type Body = typeof bodies[number];
     const bodyDistance = (p: Point, f: Body) => {
       const dx = p.x - f.x, dy = p.y - f.y, x = Math.abs(dx * f.cos + dy * f.sin) - f.width / 2, y = Math.abs(-dx * f.sin + dy * f.cos) - f.depth / 2;

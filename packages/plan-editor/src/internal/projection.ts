@@ -99,7 +99,7 @@ export function structuralSurfaces(d: Document, rs = regions(d)): Surface[] {
 }
 export function furnitureSurfaces(d: Document, rs = regions(d)): Surface[] {
   return Object.entries(d.furniture).flatMap(([id, f]) => {
-    const z = rs.find(r => contains(r.polygon, { x: f.x, y: f.y }))?.room.floorElevation ?? 0;
+    const z = (rs.find(r => contains(r.polygon, { x: f.x, y: f.y }))?.room.floorElevation ?? 0) + (f.elevation ?? 0);
     const make = (suffix: string, x: number, y: number, w: number, depth: number, bottom: number, top: number, color: number): Surface => {
       const rad = f.rotation * Math.PI / 180;
       // 局部位移必须先乘各自轴的真实尺寸，再旋转。

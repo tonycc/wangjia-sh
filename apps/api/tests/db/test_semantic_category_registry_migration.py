@@ -203,6 +203,7 @@ SEED_MIGRATIONS = (
     "260907_semantic_category_registry",
     "260909_wall_cabinet_rug",
     "261219_curtain_category",
+    "261219_wall_decor_categories",
 )
 
 
@@ -249,3 +250,49 @@ def test_curtain_migration_rejects_tenant_alias_before_writing(monkeypatch) -> N
         with pytest.raises(RuntimeError, match="tenant-a:custom-drape"):
             _run_seed_migration(connection, monkeypatch, "261219_curtain_category")
         assert connection.scalar(sa.select(sa.func.count()).select_from(categories)) == 1
+
+
+@pytest.mark.parametrize("aliases", [["挂画"], ["wall_tv"]])
+def test_wall_decor_migration_rejects_tenant_conflict_before_writing(monkeypatch, aliases) -> None:
+    engine = sa.create_engine("sqlite:///:memory:")
+    with engine.begin() as connection:
+        categories = _create_previous_schema(connection)
+        now = datetime.now(UTC)
+        connection.execute(
+            categories.insert().values(
+                tenant_id="tenant-a",
+                id="custom-1",
+                created_at=now,
+                updated_at=now,
+                version=1,
+                code="custom-decor",
+                label="自定义墙饰",
+                aliases_json=aliases,
+                enabled=True,
+                sort_order=1000,
+            )
+        )
+        with pytest.raises(RuntimeError, match="tenant-a:custom-decor"):
+            _run_seed_migration(connection, monkeypatch, "261219_wall_decor_categories")
+        assert connection.scalar(sa.select(sa.func.count()).select_from(categories)) == 1
+
+
+def test_wall_decor_migration_fills_only_missing_categories(monkeypatch) -> None:
+    engine = sa.create_engine("sqlite:///:memory:")
+    with engine.begin() as connection:
+        categories = _create_previous_schema(connection)
+        _run_seed_migration(connection, monkeypatch, "261219_wall_decor_categories")
+        connection.execute(categories.delete().where(categories.c.code == "wall_tv"))
+        connection.execute(
+            categories.update().where(categories.c.code == "wall_art").values(enabled=False)
+        )
+
+        _run_seed_migration(connection, monkeypatch, "261219_wall_decor_categories")
+
+        rows = dict(connection.execute(sa.select(categories.c.code, categories.c.enabled)).all())
+        assert rows == {
+            "wall_art": False,
+            "wall_mirror": True,
+            "wall_tv": True,
+            "wall_shelf": True,
+        }

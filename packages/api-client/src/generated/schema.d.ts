@@ -5994,6 +5994,8 @@ export interface components {
             depth: number;
             /** Height */
             height: number;
+            /** Elevation */
+            elevation?: number | null;
             /** Locked */
             locked: boolean;
             /**

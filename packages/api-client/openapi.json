@@ -24185,6 +24185,19 @@
             "exclusiveMinimum": 0.0,
             "title": "Height"
           },
+          "elevation": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 4000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation"
+          },
           "locked": {
             "type": "boolean",
             "title": "Locked"
@@ -24552,7 +24565,7 @@
           "depth_mm": {
             "type": "integer",
             "maximum": 10000.0,
-            "minimum": 100.0,
+            "minimum": 10.0,
             "title": "Depth Mm"
           },
           "height_mm": {
@@ -25231,7 +25244,7 @@
               {
                 "type": "integer",
                 "maximum": 10000.0,
-                "minimum": 100.0
+                "minimum": 10.0
               },
               {
                 "type": "null"

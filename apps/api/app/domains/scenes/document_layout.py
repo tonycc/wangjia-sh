@@ -59,7 +59,19 @@ CATEGORY_MAPPINGS: dict[str, CategoryMapping] = {
     "washing-machine": CategoryMapping("洗衣机", "fixture", "washing_machine"),
 }
 # 地毯、窗帘与自定义软装不进入控制图（避免被当成地台或体量）；交给风格自由发挥。
-SKIPPED_CATEGORIES = frozenset({"rug", "curtain", "soft-decor"})
+# 墙饰暂不进入控制图：布局项尚不携带离地高度，直接放行会变成落地体块。
+SKIPPED_CATEGORIES = frozenset(
+    {
+        "rug",
+        "curtain",
+        "soft-decor",
+        "wall-art",
+        "wall-mirror",
+        "wall-tv",
+        "wall-shelf",
+        "wall-lamp",
+    }
+)
 
 # 编辑器房型 → 渲染场景房型名（与 semantic_expectation 别名表一致）。
 ROOM_TYPE_LABELS: dict[str, str] = {
@@ -165,7 +177,7 @@ def document_room_layout(
             continue
         if furniture.categoryId in SKIPPED_CATEGORIES:
             skipped.append(furniture.categoryId)
-            skipped_reasons[furniture.categoryId] = "软装不进入控制图"
+            skipped_reasons[furniture.categoryId] = "软装与墙饰不进入控制图"
             continue
         mapping = CATEGORY_MAPPINGS.get(furniture.categoryId)
         if mapping is None:

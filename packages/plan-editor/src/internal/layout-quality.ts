@@ -4,6 +4,7 @@ import type { Document, Furniture } from "./model";
 import { regions, type Region } from "./projection";
 import { sub, mul, unit, normal, dot, distance, contains, area } from "./geometry";
 import { local } from "./layout-space";
+import { isWallMounted } from "./floor-items";
 import { roomWallSpans, type WallSpan } from "./layout-candidates";
 import { passageTopology } from "./circulation-topology";
 
@@ -11,7 +12,8 @@ export interface QualityMetric { roomId: string; room: string; key: string; labe
 export interface BackSupport { span: WallSpan; offset: number; free: [number, number] }
 
 const COUNTER = ["sink", "stove", "kitchen-cabinet"];
-const inRoom = (d: Document, r: Region) => Object.values(d.furniture).filter(f => contains(r.polygon, f));
+// 墙饰不计入地面布局指标，否则衣柜旁的挂画会算进墙面利用率。
+const inRoom = (d: Document, r: Region) => Object.values(d.furniture).filter(f => !isWallMounted(f) && contains(r.polygon, f));
 const forward = (f: Furniture) => { const a = f.rotation * Math.PI / 180; return { x: -Math.sin(a), y: Math.cos(a) }; };
 
 // 家具背面贴靠的本房间内墙段：返回墙段、家具中心在墙上的位置，以及扣除门洞后的连续可用区间。

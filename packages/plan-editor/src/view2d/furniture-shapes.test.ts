@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { isWallMounted } from "../internal/floor-items";
+import { catalog } from "../internal/layout-candidates";
 import { furnitureShapes, shapeCategories } from "./furniture-shapes";
 import { furnitureSvgNodes } from "./svg-shapes";
 
@@ -23,6 +25,25 @@ describe("furnitureShapes", () => {
       origin: "auto",
     });
     expect(shapes.some((shape) => shape.kind === "rect" && shape.style === "detail-fill")).toBe(true);
+  });
+
+  it("draws every wall-mounted category inside its footprint", () => {
+    for (const [categoryId, { sizes: [[width, depth]] }] of Object.entries(catalog.categories)) {
+      if (!isWallMounted({ categoryId })) continue;
+      expect(shapeCategories).toContain(categoryId);
+      for (const node of furnitureSvgNodes({ categoryId, width, depth, presetId: `${categoryId}-1` }).nodes) {
+        const points = node.kind === "rect" ? [[node.x, node.y], [node.x + node.width, node.y + node.height]]
+          : node.kind === "line" ? [[node.x1, node.y1], [node.x2, node.y2]]
+          : node.kind === "polyline" ? node.points.split(" ").map((p) => p.split(",").map(Number)) : [];
+        expect(points.length).toBeGreaterThan(0);
+        for (const [x, y] of points) {
+          expect(x).toBeGreaterThanOrEqual(-1e-6);
+          expect(x).toBeLessThanOrEqual(width + 1e-6);
+          expect(y).toBeGreaterThanOrEqual(-1e-6);
+          expect(y).toBeLessThanOrEqual(depth + 1e-6);
+        }
+      }
+    }
   });
 
   it("exports svg nodes with the same ink color as the miniapp", () => {

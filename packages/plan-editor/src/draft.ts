@@ -3,6 +3,7 @@ import { composeWithSeedDisposition, withoutFurniture, type SeedDisposition } fr
 import { box, contains } from "./internal/geometry";
 import { importStructure } from "./internal/import";
 import { catalog } from "./internal/layout";
+import { isWallMounted } from "./internal/floor-items";
 import { clone, type Furniture, type Point } from "./internal/model";
 import { presets } from "./internal/presets";
 import { regions } from "./internal/projection";
@@ -448,7 +449,7 @@ class Draft implements LayoutDraft {
     if (!item) return;
     const roomId = this.roomAt(item);
     delete this.preview.furniture[id];
-    this.releaseIfEmpty(roomId);
+    if (!isWallMounted(item)) this.releaseIfEmpty(roomId);
   }
 
   renameRoom(id: string, name: string, type: string): void {
@@ -609,14 +610,15 @@ class Draft implements LayoutDraft {
     const item = this.preview.furniture[id];
     if (!item) return;
     const before = this.roomAt(item);
+    const wallMounted = isWallMounted(item);
     apply(item);
     item.origin = "user";
-    this.releaseIfEmpty(before);
+    if (!wallMounted) this.releaseIfEmpty(before);
   }
 
-  /** 某间房间家具被清空时，用其余种子 + 自动布局把该间补回，避免留下空房。 */
+  /** 某间房间地面家具被清空时，用其余种子 + 自动布局把该间补回，避免留下空房；墙饰不算，且原样保留。 */
   private releaseIfEmpty(roomId: string | null): void {
-    if (!roomId || this.furnitureIn(roomId).length > 0) return;
+    if (!roomId || this.furnitureIn(roomId).some(([, item]) => !isWallMounted(item))) return;
     const seed = this.seed();
     const composed = composeWithSeedDisposition(this.base, Object.keys(seed.furniture).length > 0 ? seed : null);
     this.preview = composed.document;

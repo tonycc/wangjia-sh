@@ -1,5 +1,5 @@
 import { isOpenShower } from "./shower";
-import { isRug } from "./floor-items";
+import { clearsFloor } from "./floor-items";
 import type { Document, Furniture } from "./model";
 import { regions, type Region } from "./projection";
 import { catalog } from "./layout-candidates";
@@ -54,7 +54,7 @@ export function createCirculation(d: Document, r: Region): (furniture: Furniture
 export const circulation = (d: Document, r: Region, furniture: Furniture[]) => createCirculation(d, r)(furniture);
 export interface HouseCirculation { passed: boolean; entryReason: string; notes: string[]; unreachableRooms: string[]; blockedDoors: string[] }
 export function houseCirculation(d: Document, topology: PassageTopology, checks: Map<string, CirculationResult>): HouseCirculation {
-  const bodies = Object.values(d.furniture).filter(f=>!isOpenShower(f)&&!isRug(f)).map(footprint);
+  const bodies = Object.values(d.furniture).filter(f=>!isOpenShower(f)&&!clearsFloor(f)).map(footprint);
   const blockedDoors = doorZoneGroups(d).filter(g => bodies.some(body => g.zones.some(zone => overlapArea(body, zone) > 1))).map(g => g.id);
   const edges = new Map(topology.groups.map(g => [g.id, new Set<string>()]));
   for (const door of topology.doors) {

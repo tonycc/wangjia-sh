@@ -16,6 +16,7 @@ from app.domains.plan_furniture.constants import (
     MAX_IMAGE_PIXELS,
     MAX_PLAN_DIMENSION_MM,
     MIN_HEIGHT_MM,
+    MIN_PLAN_DEPTH_MM,
     MIN_PLAN_DIMENSION_MM,
     TARGET_MAX_EDGE_PX,
 )
@@ -23,7 +24,7 @@ from app.domains.plan_furniture.constants import (
 _ALLOWED_FORMATS = frozenset({"PNG", "WEBP"})
 _ALPHA_VISIBLE_THRESHOLD = 10
 _DIM_PATTERN = re.compile(
-    r"(\d{3,4})\s*[xX×*]\s*(\d{3,4})(?:\s*[xX×*]\s*(\d{2,4}))?"
+    r"(\d{3,4})\s*[xX×*]\s*(\d{2,4})(?:\s*[xX×*]\s*(\d{2,4}))?"
 )
 
 
@@ -69,7 +70,7 @@ def parse_file_name_hints(file_name: str) -> FileNameHints:
         cand_h = int(match.group(3)) if match.group(3) else None
         if (
             MIN_PLAN_DIMENSION_MM <= cand_w <= MAX_PLAN_DIMENSION_MM
-            and MIN_PLAN_DIMENSION_MM <= cand_d <= MAX_PLAN_DIMENSION_MM
+            and MIN_PLAN_DEPTH_MM <= cand_d <= MAX_PLAN_DIMENSION_MM
         ):
             detected_w = cand_w
             detected_d = cand_d

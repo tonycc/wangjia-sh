@@ -14,6 +14,7 @@ import { groupCirculation, houseCirculation, type CirculationResult } from "./ci
 import { passageTopology } from "./circulation-topology";
 import { kitchenOptions, kitchenIssues } from "./kitchen-layout";
 import { compositionScore } from "./layout-quality";
+import { isWallMounted } from "./floor-items";
 export { catalog } from "./layout-candidates";
 export interface RoomLayoutResult { roomId: string; grade: "完整" | "减配" | "需调整"; reasons: string[]; checks: number; combinations: number; circulation: CirculationResult }
 // 每个房间的放置检查配额；卫浴预留终态淋浴检查，客餐厅预留无餐桌回退比较。
@@ -64,7 +65,8 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
       }
       return value;
     };
-    const fixed = Object.values(d.furniture).filter(f => contains(r.polygon, f));
+    // 墙饰不算已布置：只挂了画的房间仍要补地面家具，墙饰原样保留。
+    const fixed = Object.values(d.furniture).filter(f => !isWallMounted(f) && contains(r.polygon, f));
     // 卫浴保留 40 次终态淋浴检查，避免搜索配额耗尽被误判成空间不足。
     const searchLimit = searchLimitFor(r.room.type);
     const accept = (f: Furniture, others: Furniture[]) => checks < searchLimit && (++checks > 0) && canPlace(f, [...neighbors, ...others]);
@@ -297,10 +299,10 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
   }
   // 共享组必须在其它房间布置后再验证餐位；局部合格不能替代整组使用通路。
   for(const r of rs.filter(r=>!r.parentRoomId&&r.room.type==="living_dining"&&(!options.only||r.id===options.only))){
-    if(Object.values(input.furniture).some(f=>contains(r.polygon,f)))continue;
+    if(Object.values(input.furniture).some(f=>!isWallMounted(f)&&contains(r.polygon,f)))continue;
     const result=results.find(v=>v.roomId===r.id);if(!result)continue;
     const group=topology.byRoom.get(r.id)!,evaluator=evaluators.get(group.id)!;
-    const entries=Object.entries(d.furniture).filter(([,f])=>contains(group.polygon,f));
+    const entries=Object.entries(d.furniture).filter(([,f])=>!isWallMounted(f)&&contains(group.polygon,f));
     if(evaluator.evaluate(entries.map(([,f])=>f)).layoutPassed)continue;
     const table=entries.find(([,f])=>f.categoryId==="dining-set"&&contains(r.polygon,f));if(!table)continue;
     const others=entries.filter(([id])=>id!==table[0]).map(([,f])=>f);
@@ -315,7 +317,7 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
       const fallback=livingFallbacks.get(r.id)?.find(items=>items.every(f=>result.checks<SEARCH_LIMIT&&++result.checks>0&&check(f,[...adjacent,...items.filter(o=>o!==f)]))&&evaluator.evaluate([...adjacent,...items]).layoutPassed);
       if(fallback){
         for(const [id,f] of entries)if(contains(r.polygon,f))delete d.furniture[id];
-        fallback.forEach((f,i)=>{d.furniture[`auto-${r.id}-${i}`]=f;});
+        fallback.forEach((f,i)=>{let id=`auto-${r.id}-${i}`;while(d.furniture[id])id+="-new";d.furniture[id]=f;});
       }else if(evaluator.evaluate(others).layoutPassed)delete d.furniture[table[0]];
       else continue;
     }
@@ -332,7 +334,7 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
   // 房间仍为「需调整」并说明原因。只在整组使用通路仍然合格、房间通行不变差时采用，
   // 不会挤占后放房间（共享通路的卧室等已在场）。
   for(const r of rs.filter(r=>!r.parentRoomId&&["living_dining","dining"].includes(r.room.type)&&(!options.only||r.id===options.only))){
-    if(Object.values(input.furniture).some(f=>contains(r.polygon,f)))continue;
+    if(Object.values(input.furniture).some(f=>!isWallMounted(f)&&contains(r.polygon,f)))continue;
     const result=results.find(v=>v.roomId===r.id);if(!result)continue;
     const inRoom=Object.values(d.furniture).filter(f=>contains(r.polygon,f));
     if(inRoom.some(f=>f.categoryId==="dining-set"))continue;

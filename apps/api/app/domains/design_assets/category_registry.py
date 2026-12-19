@@ -593,6 +593,58 @@ CATEGORY_REGISTRY: tuple[CategoryDefinition, ...] = (
         ),
         conditions=("wall_support", "mounting_mode_evidence"),
     ),
+    _category(
+        "wall_art",
+        "装饰画",
+        "wall_mount",
+        ("wall",),
+        aliases=("挂画", "墙画"),
+        contexts=(
+            _context("living", "display"),
+            _context("living_dining", "display"),
+            _context("bedroom", "display"),
+        ),
+        conditions=("wall_support", "wall_clearance"),
+    ),
+    _category(
+        "wall_mirror",
+        "挂镜",
+        "wall_mount",
+        ("wall",),
+        aliases=("壁镜", "墙镜"),
+        contexts=(
+            _context("bathroom", "washing"),
+            _context("bedroom", "dressing"),
+            _context("entrance", "entrance"),
+        ),
+        conditions=("wall_support", "wall_clearance"),
+    ),
+    _category(
+        "wall_tv",
+        "壁挂电视",
+        "wall_mount",
+        ("wall",),
+        aliases=("挂墙电视",),
+        contexts=(
+            _context("living", "meeting"),
+            _context("living_dining", "meeting"),
+            _context("bedroom", "sleep"),
+        ),
+        conditions=("wall_support", "wall_clearance"),
+    ),
+    _category(
+        "wall_shelf",
+        "壁挂置物架",
+        "wall_mount",
+        ("wall",),
+        aliases=("墙面置物架",),
+        contexts=(
+            _context("study", "display"),
+            _context("living", "display"),
+            _context("kitchen", "storage"),
+        ),
+        conditions=("wall_support", "wall_clearance"),
+    ),
 )
 
 
@@ -690,8 +742,8 @@ def validate_category_registry() -> tuple[str, ...]:
     """返回注册表结构错误，不触碰数据库，也不修改运行时配置。"""
 
     errors: list[str] = []
-    if len(CATEGORY_REGISTRY) != 43:
-        errors.append(f"expected 43 categories, got {len(CATEGORY_REGISTRY)}")
+    if len(CATEGORY_REGISTRY) != 47:
+        errors.append(f"expected 47 categories, got {len(CATEGORY_REGISTRY)}")
     if len(CATEGORY_BY_CODE) != len(CATEGORY_REGISTRY):
         errors.append("category codes are not unique")
 

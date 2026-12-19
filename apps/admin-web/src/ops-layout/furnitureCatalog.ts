@@ -1,6 +1,7 @@
 import {
   catalogData,
   furnitureSvgNodes,
+  isWallMounted,
   presets,
   type FurnitureSvgNode,
 } from "@tonycc/plan-editor";
@@ -139,7 +140,8 @@ export function buildFurnitureCatalog(
       { label: string; sizes: readonly (readonly number[])[]; symbol: string }
     >;
     for (const [id, category] of Object.entries(categories)) {
-      if (id === "soft-decor") continue;
+      // 墙饰待小程序适配并全量发布后再开放，暂不进入目录。
+      if (id === "soft-decor" || isWallMounted({ categoryId: id })) continue;
       const firstSize = category.sizes[0];
       if (!firstSize || firstSize.length < 2) continue;
       const defaultWidth = firstSize[0];

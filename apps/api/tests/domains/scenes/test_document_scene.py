@@ -9,6 +9,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 from shapely.geometry import Polygon
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -202,6 +203,27 @@ def test_layout_copies_document_furniture_without_solving() -> None:
     assert (sofa.width_mm, sofa.depth_mm, sofa.height_mm) == (2400, 950, 850)
     assert sofa.orientation_deg == 270
     assert context.layout.skipped == ["rug"]
+
+
+def test_wall_decor_is_skipped_by_render_layout() -> None:
+    codes = ("wall-art", "wall-mirror", "wall-tv", "wall-shelf", "wall-lamp")
+    _, context = _context({
+        code: {**_furniture(code, 2500, 3900, 180, (900, 40, 600)), "elevation": 1300}
+        for code in codes
+    })
+    assert context.layout.items == []
+    assert sorted(context.layout.skipped) == sorted(codes)
+
+
+def test_furniture_elevation_is_optional_and_bounded() -> None:
+    piece = _furniture("wall-art", 2500, 3900, 180, (900, 40, 600))
+    assert _document({"f": piece}).furniture["f"].elevation is None
+    for value in (0, 1300, 4000):
+        document = _document({"f": {**piece, "elevation": value}})
+        assert document.furniture["f"].elevation == value
+    for value in (-1, 4001, float("nan")):
+        with pytest.raises(ValidationError):
+            _document({"f": {**piece, "elevation": value}})
 
 
 @pytest.mark.parametrize("rotation", [0, 37, 90, 180, 270, 315])
