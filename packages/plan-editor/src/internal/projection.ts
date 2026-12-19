@@ -57,6 +57,30 @@ function capOpenings(d: Document, wallId: string, own: [string, Opening][]): { p
     return polygon.length ? [{ polygon, bottom, top }] : [];
   });
 }
+export interface Solid { polygon: MultiPolygon; bottom: number; top: number }
+/** 实体墙按门窗高度分层后的形状，已扣除门窗。 */
+export function wallLayers(d: Document, id: string): Solid[] {
+  const w = d.walls[id];
+  if (w.structure === "virtual") return [];
+  const a = d.nodes[w.a], u = unit(sub(d.nodes[w.b], a));
+  const cutouts = collinearOpenings(d,id);
+  const gaps = capOpenings(d, id, cutouts);
+  const levels = [...new Set([w.bottom, w.top, ...cutouts.flatMap(([, o]) => [Math.max(w.bottom, w.bottom + o.sill), Math.min(w.top, w.bottom + o.head)]), ...gaps.flatMap(g => [g.bottom, g.top])])].filter(z => z >= w.bottom && z <= w.top).sort((a, b) => a - b);
+  const whole = wallPolygon(a, d.nodes[w.b], w.thickness);
+  return levels.slice(0, -1).map((bottom, i) => {
+    const top = levels[i + 1];
+    const holes = cutouts.filter(([, o]) => w.bottom + o.sill < top && w.bottom + o.head > bottom).map(([, o]) => wallPolygon(add(a, mul(u, o.offset - o.width / 2)), add(a, mul(u, o.offset + o.width / 2)), w.thickness + 2, false));
+    holes.push(...gaps.filter(g => g.bottom < top && g.top > bottom).map(g => g.polygon));
+    return { polygon: difference(whole, ...holes), bottom, top };
+  });
+}
+/** 柱子和梁的形状；地面孔洞与标高不全的梁没有实体。 */
+export function elementSolid(d: Document, id: string, rs: Region[]): Solid | null {
+  const e = d.structuralElements[id];
+  if (e.kind === "floor_hole" || e.kind === "beam" && (e.bottom == null || e.top == null)) return null;
+  const r = rs.find(r => contains(r.polygon, e.polygon[0]))?.room;
+  return { polygon: polygon(e.polygon), bottom: e.bottom ?? r?.floorElevation ?? 0, top: e.top ?? ((r?.floorElevation ?? 0) + (r?.ceilingHeight ?? 2800)) };
+}
 export function structuralSurfaces(d: Document, rs = regions(d)): Surface[] {
   const surfaces: Surface[] = [];
   const directions = doorDirections(d);
@@ -76,16 +100,7 @@ export function structuralSurfaces(d: Document, rs = regions(d)): Surface[] {
     }
     const a = d.nodes[w.a], u = unit(sub(d.nodes[w.b], a));
     const openings = Object.entries(d.openings).filter(([, o]) => o.wallId === id);
-    const cutouts = collinearOpenings(d,id);
-    const gaps = capOpenings(d, id, cutouts);
-    const levels = [...new Set([w.bottom, w.top, ...cutouts.flatMap(([, o]) => [Math.max(w.bottom, w.bottom + o.sill), Math.min(w.top, w.bottom + o.head)]), ...gaps.flatMap(g => [g.bottom, g.top])])].filter(z => z >= w.bottom && z <= w.top).sort((a, b) => a - b);
-    const whole = wallPolygon(a, d.nodes[w.b], w.thickness);
-    for (let i = 0; i < levels.length - 1; i++) {
-      const bottom = levels[i], top = levels[i + 1];
-      const holes = cutouts.filter(([, o]) => w.bottom + o.sill < top && w.bottom + o.head > bottom).map(([, o]) => wallPolygon(add(a, mul(u, o.offset - o.width / 2)), add(a, mul(u, o.offset + o.width / 2)), w.thickness + 2, false));
-      holes.push(...gaps.filter(g => g.bottom < top && g.top > bottom).map(g => g.polygon));
-      surfaces.push({ id: `${id}-${i}`, polygon: difference(whole, ...holes), bottom, top, color: 0xecece6 });
-    }
+    wallLayers(d, id).forEach((layer, i) => surfaces.push({ id: `${id}-${i}`, ...layer, color: 0xecece6 }));
     for (const [oid, o] of openings) {
       const center = add(a, mul(u, o.offset)), v = normal(u);
       const neighbors = [-1, 1].map(side => rs.find(r => contains(r.polygon, add(center, mul(v, side * (w.thickness / 2 + 25)))))).filter((r): r is Region => !!r);
@@ -106,13 +121,9 @@ export function structuralSurfaces(d: Document, rs = regions(d)): Surface[] {
           polygon: wallPolygon(add(center, mul(u, side * (o.width / 2 - 20) - 20)), add(center, mul(u, side * (o.width / 2 - 20) + 20)), w.thickness, false), bottom: lo, top: hi, color: 0xb9beb9 });
     }
   }
-  for (const [id, e] of Object.entries(d.structuralElements)) {
-    if (e.kind === "floor_hole")
-      continue;
-    const r = rs.find(r => contains(r.polygon, e.polygon[0]))?.room;
-    if (e.kind === "beam" && (e.bottom == null || e.top == null))
-      continue;
-    surfaces.push({ id, polygon: polygon(e.polygon), bottom: e.bottom ?? r?.floorElevation ?? 0, top: e.top ?? ((r?.floorElevation ?? 0) + (r?.ceilingHeight ?? 2800)), color: 0xd7d9d3 });
+  for (const id of Object.keys(d.structuralElements)) {
+    const solid = elementSolid(d, id, rs);
+    if (solid) surfaces.push({ id, ...solid, color: 0xd7d9d3 });
   }
   return surfaces;
 }

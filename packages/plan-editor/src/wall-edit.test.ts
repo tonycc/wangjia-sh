@@ -175,6 +175,49 @@ describe("Wall editing in LayoutDraft", () => {
     expect(reopened.document.walls[hit!].thickness).toBe(150);
   });
 
+  it("改墙后保留房间材质，拆出的空间用默认；撤销后保留最新选择", () => {
+    const draft = open();
+    const room = draft.roomAt({ x: 1000, y: 3000 })!;
+    draft.setRoomWall(room, "wall-tile-1");
+    draft.addWall({ x: 2000, y: 0 }, { x: 2000, y: 6000 }, { thickness: 150, structure: "partition" });
+    const kept = [1000, 4500].map((x) => draft.roomAt({ x, y: 3000 })!);
+    expect(kept).toContain(room);
+    const added = kept.find((id) => id !== room)!;
+    expect(draft.document.rooms[room].wallMaterialId).toBe("wall-tile-1");
+    expect(draft.document.rooms[added]).not.toHaveProperty("wallMaterialId");
+
+    draft.setRoomWall(added, "wall-paint-gray");
+    const reopened = open(draft.seed());
+    expect(reopened.document.rooms[room].wallMaterialId).toBe("wall-tile-1");
+    expect(reopened.document.rooms[added].wallMaterialId).toBe("wall-paint-gray");
+    reopened.setRoomWall(added, null);
+    expect(open(reopened.seed()).document.rooms[added]).not.toHaveProperty("wallMaterialId");
+
+    draft.setRoomWall(room, null);
+    expect(draft.undo()).toBe(true);
+    expect(draft.document.rooms[room]).not.toHaveProperty("wallMaterialId");
+    expect(draft.seed().rooms).toBeUndefined();
+  });
+
+  it("连续撤销改墙时保留最新的墙面材质，合并掉的房间恢复合并前的材质", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 1000, y: 3000 })!, right = draft.roomAt({ x: 9000, y: 3000 })!;
+    draft.setRoomWall(left, "wall-tile-1");
+    draft.setRoomWall(right, "wall-paper-1");
+    const split = draft.wallAt({ x: 6000, y: 3000 })!;
+    expect(draft.updateWall(split, { thickness: 240 })).toBeTruthy();
+    expect(draft.removeWall(draft.wallAt({ x: 6000, y: 3000 })!)).toBe(true);
+    const [merged] = Object.keys(draft.document.rooms);
+    const gone = merged === left ? right : left;
+    draft.setRoomWall(merged, "wall-wood-1");
+    for (let i = 0; i < 2; i++) {
+      expect(draft.undo()).toBe(true);
+      expect(draft.document.rooms[merged].wallMaterialId).toBe("wall-wood-1");
+      expect(draft.document.rooms[gone].wallMaterialId).toBe(gone === left ? "wall-tile-1" : "wall-paper-1");
+    }
+    expect(draft.canUndo()).toBe(false);
+  });
+
   it("moves a T-junction interior wall along its normal, shifts attached door, updates rooms, and supports undo", () => {
     const draft = open();
     const splitId = draft.wallAt({ x: 6000, y: 3000 })!;

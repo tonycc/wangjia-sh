@@ -69,6 +69,8 @@ class PlanRoom(PlanValue):
     type: Identifier
     name: str = Field(max_length=128)
     floorMaterialId: Identifier
+    # 整间房的墙面材质；缺省或 null 为默认外观，不校验是否在目录中。
+    wallMaterialId: Identifier | None = None
     floorElevation: Coordinate = 0
     ceilingHeight: Dimension = 2800
     anchor: PlanPoint

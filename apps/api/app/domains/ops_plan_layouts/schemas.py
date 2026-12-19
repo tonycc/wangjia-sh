@@ -19,6 +19,7 @@ class PlanRoomOverride(BaseModel):
 
     name: str = Field(min_length=1, max_length=128)
     type: Identifier
+    wallMaterialId: Identifier | None = None
 
 
 class PlanStructureOverride(BaseModel):

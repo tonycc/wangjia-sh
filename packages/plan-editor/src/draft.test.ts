@@ -322,6 +322,61 @@ describe("LayoutDraft", () => {
     expect(refilledCategories).toContain("desk");
   });
 
+  it("更换整间房墙面：只保存改过的房间，重新打开后保留，恢复默认后不再写入", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 3000, y: 3000 })!, right = draft.roomAt({ x: 9000, y: 3000 })!;
+    draft.setRoomWall(left, "wall-tile-1");
+    draft.setRoomWall(right, "不存在的材质");
+    expect(draft.canUndo()).toBe(false);
+    expect(draft.seed().rooms).toEqual({ [left]: { name: "左卧", type: "bedroom", wallMaterialId: "wall-tile-1" } });
+    expect(draft.seed().structure).toBeUndefined();
+
+    // 清空家具触发重新布局，材质不丢
+    for (const id of idsIn(draft, { x: 3000, y: 3000 })) draft.remove(id);
+    expect(draft.document.rooms[left].wallMaterialId).toBe("wall-tile-1");
+    const { seed, preview } = draft.commitPreview();
+    expect(preview.rooms[left].wallMaterialId).toBe("wall-tile-1");
+
+    const reopened = open(seed);
+    expect(reopened.document.rooms[left].wallMaterialId).toBe("wall-tile-1");
+    expect(reopened.seed().rooms).toEqual(seed.rooms);
+    reopened.renameRoom(left, "书房", "study");
+    expect(reopened.document.rooms[left].wallMaterialId).toBe("wall-tile-1");
+    reopened.renameRoom(left, "左卧", "bedroom");
+    reopened.setRoomWall(left, null);
+    expect(reopened.seed().rooms).toBeUndefined();
+    expect(reopened.document.rooms[left]).not.toHaveProperty("wallMaterialId");
+  });
+
+  it("保留不认识的墙面材质，以便以后增加", () => {
+    const room = open().roomAt({ x: 3000, y: 3000 })!;
+    const rooms = { [room]: { name: "左卧", type: "bedroom", wallMaterialId: "wall-future" } };
+    expect(open({ ...open().seed(), rooms }).seed().rooms).toEqual(rooms);
+  });
+
+  it("运营端返回的空值按未设置处理，保存后可继续更换墙面", () => {
+    const room = open().roomAt({ x: 3000, y: 3000 })!;
+    const draft = open({ ...open().seed(), rooms: { [room]: { name: "书房", type: "study", wallMaterialId: null } } }, 1);
+    expect(draft.seed().rooms).toEqual({ [room]: { name: "书房", type: "study" } });
+    draft.setRoomWall(room, "wall-tile-1");
+    draft.acknowledge(2, draft.commitPreview().preview);
+    expect(draft.document.rooms[room].wallMaterialId).toBe("wall-tile-1");
+    draft.setRoomWall(room, "wall-wood-1");
+    expect(draft.seed().rooms![room].wallMaterialId).toBe("wall-wood-1");
+  });
+
+  it("撤销换款时保留之后选的墙面材质", () => {
+    const draft = open();
+    const room = draft.roomAt({ x: 3000, y: 3000 })!;
+    const id = draft.add("sofa", { x: 3000, y: 3000 })!;
+    draft.setRoomWall(room, "wall-paper-1");
+    expect(draft.replace(id, { categoryId: "bed" })).toBe(true);
+    draft.setRoomWall(room, "wall-wood-1");
+    expect(draft.undo()).toBe(true);
+    expect(draft.document.furniture[id].categoryId).toBe("sofa");
+    expect(draft.document.rooms[room].wallMaterialId).toBe("wall-wood-1");
+  });
+
   it("replaces furniture in place preserving position and rotation and supports undo", () => {
     const draft = open();
     const addedId = draft.add("sofa", { x: 3000, y: 3000 }, {

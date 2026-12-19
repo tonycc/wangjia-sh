@@ -496,6 +496,71 @@ def test_ops_floorplan_facade_reuses_search_and_rejects_consumer_token(
     assert created.json()["structure_snapshot"]["id"]
 
 
+def test_room_wall_material_round_trips_in_rooms_and_structure(
+    sessions: sessionmaker[Session],
+) -> None:
+    with sessions() as session:
+        _add_plan(
+            session,
+            plan_id="plan-wall-material",
+            snapshot_id="snap-wall-material",
+            floor_id="floor-wall-material",
+            rooms=ROOMS,
+        )
+        session.commit()
+
+    _use_ops_writer()
+    client = _client()
+    url = "/api/v1/ops/plan-layouts/snap-wall-material"
+    consumer_url = "/api/v1/plan-layout-seeds/snap-wall-material"
+    override = {"name": "客厅", "type": "living"}
+    room = {
+        **override,
+        "floorMaterialId": "floor-wood-1",
+        "floorElevation": 0,
+        "ceilingHeight": 2800,
+        "anchor": {"x": 2000, "y": 1500},
+    }
+
+    def seed(**wall: str | None) -> dict:
+        return {
+            **_seed(),
+            "rooms": {"r1": {**override, **wall}},
+            "structure": {
+                "nodes": {}, "walls": {}, "openings": {}, "rooms": {"r1": {**room, **wall}},
+            },
+        }
+
+    def stored() -> list[dict]:
+        ops = client.get(url).json()["seed"]
+        consumer = client.get(consumer_url, headers=_consumer_headers()).json()
+        return [
+            owner["rooms"]["r1"]
+            for owner in (ops, ops["structure"], consumer, consumer["structure"])
+        ]
+
+    # 不认识的材质也能保存，目录由两端共享包维护
+    for version, material in enumerate(("wall-tile-1", "wall-future"), start=1):
+        body = {"seed": seed(wallMaterialId=material)}
+        if version > 1:
+            body["expected_version"] = version - 1
+        assert client.put(url, json=body).json() == {"version": version}
+        assert [item["wallMaterialId"] for item in stored()] == [material] * 4
+
+    # null 与缺省含义相同，重复保存不推进版本
+    cleared = client.put(url, json={"expected_version": 2, "seed": seed(wallMaterialId=None)})
+    assert cleared.json() == {"version": 3}
+    assert all(item.get("wallMaterialId") is None for item in stored())
+    omitted = client.put(url, json={"expected_version": 3, "seed": seed()})
+    assert omitted.json() == {"version": 3}
+
+    for invalid in ("", "x" * 129):
+        for part in ("rooms", "structure"):
+            payload = {**seed(), part: seed(wallMaterialId=invalid)[part]}
+            response = client.put(url, json={"expected_version": 3, "seed": payload})
+            assert response.status_code == 422
+
+
 def test_room_overrides_persist_in_seed_and_reject_reserved_keys(
     sessions: sessionmaker[Session],
 ) -> None:
@@ -532,7 +597,9 @@ def test_room_overrides_persist_in_seed_and_reject_reserved_keys(
 
     # 运营端与 C 端均能读回已保存的空间改名
     ops_read = client.get("/api/v1/ops/plan-layouts/snap-room-rename").json()
-    assert ops_read["seed"]["rooms"] == {"r1": {"name": "书房", "type": "study"}}
+    assert ops_read["seed"]["rooms"] == {
+        "r1": {"name": "书房", "type": "study", "wallMaterialId": None}
+    }
     consumer_read = client.get(
         "/api/v1/plan-layout-seeds/snap-room-rename",
         headers=_consumer_headers(),

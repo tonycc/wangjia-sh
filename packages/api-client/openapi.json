@@ -25671,6 +25671,19 @@
             "minLength": 1,
             "title": "Floormaterialid"
           },
+          "wallMaterialId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallmaterialid"
+          },
           "floorElevation": {
             "type": "number",
             "maximum": 1000000.0,
@@ -25753,6 +25766,19 @@
             "maxLength": 128,
             "minLength": 1,
             "title": "Type"
+          },
+          "wallMaterialId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallmaterialid"
           }
         },
         "additionalProperties": false,
