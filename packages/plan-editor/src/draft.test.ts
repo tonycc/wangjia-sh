@@ -1,5 +1,6 @@
 import type { components } from "@tonycc/api-client";
 import { describe, expect, it } from "vitest";
+import { clone } from "./internal/model";
 import { createLayoutDraft } from "./draft";
 
 type StructureSnapshot = components["schemas"]["StructureSnapshot"];
@@ -426,5 +427,99 @@ describe("LayoutDraft", () => {
     expect(restored.width).toBe(2200);
     expect(restored.depth).toBe(950);
     expect(restored.height).toBe(800);
+  });
+
+  it("撤销改墙时保留之后对家具和房间的修改", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 3000, y: 3000 })!;
+    const sofa = draft.add("sofa", { x: 3000, y: 3000 })!;
+    const before = clone(draft.document);
+    expect(draft.removeWall(draft.wallAt({ x: 6000, y: 3000 })!)).toBe(true);
+    const merged = draft.roomAt({ x: 3000, y: 3000 })!;
+
+    draft.move(sofa, 3500, 2500);
+    const chair = draft.add("chair", { x: 2000, y: 2000 })!;
+    draft.renameRoom(merged, "书房", "study");
+    draft.setRoomWall(merged, "wall-tile-1");
+
+    expect(draft.undo()).toBe(true);
+    expect(draft.document.walls).toEqual(before.walls);
+    expect(Object.keys(draft.document.rooms).sort()).toEqual(Object.keys(before.rooms).sort());
+    expect(draft.document.furniture[sofa]).toMatchObject({ x: 3500, y: 2500 });
+    expect(draft.document.furniture[chair]).toBeDefined();
+    expect(draft.document.rooms[merged]).toMatchObject({ name: "书房", type: "study", wallMaterialId: "wall-tile-1" });
+    expect(merged).toBe(left);
+    expect(draft.seed().structure).toBeUndefined();
+
+    // 底稿同步还原，清空房间后按改过的用途重新布置
+    const { preview } = draft.commitPreview();
+    expect(preview.rooms[left]).toMatchObject({ name: "书房", wallMaterialId: "wall-tile-1" });
+    expect(preview.walls).toEqual(before.walls);
+  });
+
+  it("撤销改墙时还原被这次改墙清掉的房间属性", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 3000, y: 3000 })!;
+    draft.setRoomWall(left, "wall-tile-1");
+    const before = clone(draft.document.rooms);
+    // 新墙穿过房间的定位点
+    const { anchor } = draft.document.rooms[left];
+    expect(draft.addWall({ x: anchor.x, y: 0 }, { x: anchor.x, y: 6000 })).toBeTruthy();
+    expect(Object.values(draft.document.rooms).some((room) => room.wallMaterialId)).toBe(false);
+    expect(draft.undo()).toBe(true);
+    expect(draft.document.rooms).toEqual(before);
+  });
+
+  it("撤销换款只还原款式与尺寸，保留之后的移动和其他家具的修改", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 3000, y: 3000 })!;
+    const sofa = draft.add("sofa", { x: 3000, y: 3000 }, { width: 2200, depth: 950, height: 800, presetId: "sofa-1" })!;
+    const chair = draft.add("chair", { x: 2000, y: 2000 })!;
+    draft.replace(sofa, { categoryId: "bed", presetId: "bed-1" });
+    draft.replace(sofa, { categoryId: "desk", presetId: "desk-1" });
+    draft.move(sofa, 3400, 3200);
+    draft.rotate(sofa, 90);
+    draft.move(chair, 2300, 1800);
+    draft.renameRoom(left, "书房", "study");
+
+    draft.undo();
+    expect(draft.document.furniture[sofa]).toMatchObject({ categoryId: "bed", x: 3400, y: 3200, rotation: 90 });
+    draft.undo();
+    expect(draft.document.furniture[sofa]).toMatchObject({
+      categoryId: "sofa", presetId: "sofa-1", width: 2200, depth: 950, height: 800, x: 3400, y: 3200, rotation: 90,
+    });
+    expect(draft.document.furniture[chair]).toMatchObject({ x: 2300, y: 1800 });
+    expect(draft.document.rooms[left].name).toBe("书房");
+    expect(draft.canUndo()).toBe(false);
+  });
+
+  it("删除换过款的家具后，不再保留它的撤销记录", () => {
+    const draft = open();
+    const sofa = draft.add("sofa", { x: 3000, y: 3000 })!;
+    draft.replace(sofa, { categoryId: "bed" });
+    draft.remove(sofa);
+    expect(draft.canUndo()).toBe(false);
+    expect(draft.undo()).toBe(false);
+  });
+
+  it("撤销墙饰换款：保留沿墙移动和离地高度；与落地家具互换时回到原位并清掉自动补入的家具", () => {
+    const draft = open();
+    const art = draft.add("wall-art", { x: 5800, y: 3000 })!;
+    const original = clone(draft.document.furniture[art]);
+    draft.replace(art, { categoryId: "wall-mirror" });
+    draft.move(art, 5800, 4000);
+    draft.setElevation(art, 1700);
+    draft.undo();
+    expect(draft.document.furniture[art]).toMatchObject({ categoryId: "wall-art", width: original.width, depth: original.depth, y: 4000, elevation: 1700 });
+    expect(draft.wallMountIssues().filter((issue) => issue.kind === "detached")).toEqual([]);
+
+    const ids = idsIn(draft, { x: 9000, y: 3000 }).filter((id) => draft.document.furniture[id].elevation === undefined);
+    for (const id of ids.slice(1)) draft.remove(id);
+    const before = clone(draft.document.furniture);
+    draft.replace(ids[0], { categoryId: "wall-lamp" });
+    draft.move(ids[0], 6200, 1000);
+    expect(Object.keys(draft.document.furniture).length).toBeGreaterThan(Object.keys(before).length);
+    draft.undo();
+    expect(draft.document.furniture).toEqual(before);
   });
 });
