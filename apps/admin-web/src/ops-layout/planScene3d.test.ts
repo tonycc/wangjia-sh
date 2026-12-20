@@ -5,11 +5,15 @@ import {
   buildPlanScene3DData,
   expandPolygon,
   glbForwardAlignmentY,
+  isDraggable,
   pickWallFace,
   planPointTo3D,
   planRotationTo3D,
+  rayAtHeight,
   resolvePickTarget,
   resolveRoomMaterial,
+  scenePointToPlan,
+  type FurnitureNode3D,
   type PlanScene3DData,
   type PlanePolygon,
 } from "./planScene3d";
@@ -427,5 +431,26 @@ describe("resolvePickTarget", () => {
     expect(resolvePickTarget(4, 5, [glass(3), solid(5)])).toBe("furniture");
     expect(resolvePickTarget(null, 5, [glass(3), solid(5)])).toBeNull();
     expect(resolvePickTarget(6, 5, [glass(3), solid(5)])).toBeNull();
+  });
+});
+
+describe("dragging furniture", () => {
+  it("converts a scene point back to plan millimetres", () => {
+    const { x, z } = planPointTo3D(1234, 5678);
+    expect(scenePointToPlan(x, z)).toEqual({ x: 1234, y: 5678 });
+  });
+
+  it("finds where a ray crosses a horizontal plane in front of it", () => {
+    const origin = { x: 1, y: 5, z: 2 };
+    expect(rayAtHeight(origin, { x: 0.6, y: -0.8, z: 0 }, 1)).toEqual({ x: 4, z: 2 });
+    expect(rayAtHeight(origin, { x: 1, y: 0, z: 0 }, 1)).toBeNull();
+    expect(rayAtHeight(origin, { x: 0.6, y: 0.8, z: 0 }, 1)).toBeNull();
+  });
+
+  it("excludes wall decor and curtains generated from windows", () => {
+    const item = { id: "a" } as FurnitureNode3D;
+    expect(isDraggable(item)).toBe(true);
+    expect(isDraggable({ ...item, isWallMounted: true })).toBe(false);
+    expect(isDraggable({ ...item, isVirtualWindowCurtain: true })).toBe(false);
   });
 });

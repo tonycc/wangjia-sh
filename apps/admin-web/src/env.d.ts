@@ -195,6 +195,7 @@ declare module "three/examples/jsm/controls/OrbitControls.js" {
   import type { PerspectiveCamera, Vector3 } from "three";
   export class OrbitControls {
     target: Vector3;
+    enabled: boolean;
     enableDamping: boolean;
     dampingFactor: number;
     maxPolarAngle: number;
