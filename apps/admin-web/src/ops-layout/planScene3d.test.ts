@@ -4,8 +4,8 @@ import {
   WINDOW_CURTAIN_ID_PREFIX,
   alongWall,
   buildPlanScene3DData,
-  clampElevation,
   expandPolygon,
+  fitOnWall,
   frontOf,
   glbForwardAlignmentY,
   isDraggable,
@@ -17,6 +17,8 @@ import {
   resolvePickTarget,
   resolveRoomMaterial,
   scenePointToPlan,
+  wallRun,
+  wallRunBehind,
   type FurnitureNode3D,
   type PlanScene3DData,
   type PlanePolygon,
@@ -469,11 +471,61 @@ describe("dragging furniture", () => {
     }
   });
 
-  it("keeps wall decor between the floor and the wall top", () => {
-    expect(clampElevation(1.234, 0.6, 2.8)).toBe(1.23);
-    expect(clampElevation(-0.3, 0.6, 2.8)).toBe(0);
-    expect(clampElevation(2.7, 0.6, 2.8)).toBeCloseTo(2.2, 6);
-    expect(clampElevation(1, 3, 2.8)).toBe(0);
+  const runAt = (document: Document, origin: { x: number; z: number }, direction: { x: number; z: number }, y = 0.3) => {
+    const { wallFaces } = buildPlanScene3DData(document);
+    const hit = pickWallFace(wallFaces, { ...origin, y }, { ...direction, y: 0 });
+    return wallRun(wallFaces, hit!.face);
+  };
+  const size = { width: 0.9, height: 0.6 };
+
+  it("treats wall pieces around a window as one wall and stops at its ends", () => {
+    const document = sampleDocument();
+    delete document.walls.wv;
+    const run = runAt(document, { x: 1, z: -1.5 }, { x: 0, z: 1 });
+    expect(run.end - run.start).toBeCloseTo(3.84, 6);
+    // 指着窗台以下时，高度仍以整面墙的墙顶为限，窗户冲突由校验提示。
+    expect(fitOnWall(run, { x: 1, z: -0.12 }, 5, size)).toMatchObject({ x: 1, y: expect.closeTo(2.2, 6) });
+    expect(fitOnWall(run, { x: 9, z: -0.12 }, 1.234, size)).toMatchObject({ x: expect.closeTo(3.49, 2), y: 1.234 });
+    expect(fitOnWall(run, { x: -9, z: -0.12 }, -1, size)).toMatchObject({ x: expect.closeTo(0.55, 2), y: 0 });
+    expect(fitOnWall(run, { x: 9, z: -0.12 }, 1, { width: 6, height: 0.6 }).x).toBeCloseTo(2.02, 2);
+  });
+
+  it("does not continue onto a collinear wall of the next room", () => {
+    const document = sampleDocument();
+    const { wallFaces } = buildPlanScene3DData(document);
+    const [face] = wallFaces;
+    const next = { ...face, roomId: "next" };
+    expect(wallRun([face, next], face).faces).toEqual([face]);
+  });
+
+  it("limits the height by the ceiling and by the lowest wall behind the item", () => {
+    const low = sampleDocument();
+    delete low.walls.wv;
+    low.rooms.r1.ceilingHeight = 2600;
+    const run = runAt(low, { x: 1, z: -1.5 }, { x: 0, z: 1 });
+    expect(fitOnWall(run, { x: 3, z: -0.12 }, 2.5, size).y).toBeCloseTo(2, 6);
+
+    const [face] = run.faces.filter((f) => f.corners[2].y > 2.5);
+    const [left, right, rightTop, leftTop] = face.corners;
+    const short = { ...face, corners: [left, right, { ...rightTop, y: 1.2 }, { ...leftTop, y: 1.2 }] as typeof face.corners };
+    const center = { x: (left.x + right.x) / 2, z: left.z };
+    expect(fitOnWall(wallRun([short], short), center, 1.1, size).y).toBeCloseTo(0.6, 6);
+  });
+
+  it("places wall decor above a raised floor and finds its wall", () => {
+    const document = sampleDocument();
+    delete document.walls.wv;
+    document.rooms.r1.floorElevation = 300;
+    document.furniture.art = {
+      ...document.furniture.f1, categoryId: "wall-art", presetId: "wall-art-1",
+      x: 3000, y: 120, rotation: 0, width: 900, depth: 40, height: 600, elevation: 1200,
+    };
+    const { furniture, wallFaces } = buildPlanScene3DData(document);
+    const art = furniture.find(({ id }) => id === "art")!;
+    expect(art.position.y).toBeCloseTo(1.5, 6);
+    expect(furniture.find(({ id }) => id === "f1")!.position.y).toBe(0);
+    expect(wallRunBehind(wallFaces, art)).toMatchObject({ floor: 0.3, normal: { z: -1 } });
+    expect(wallRunBehind(wallFaces, { ...art, position: { ...art.position, z: -1 } })).toBeNull();
   });
 
   it("excludes curtains generated from windows", () => {

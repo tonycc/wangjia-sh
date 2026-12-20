@@ -38,8 +38,8 @@ import { wallMaterials, type WallMaterial } from "@tonycc/plan-editor";
 import {
   MM_TO_M,
   alongWall,
-  clampElevation,
   expandPolygon,
+  fitOnWall,
   frontOf,
   glbForwardAlignmentY,
   isDraggable,
@@ -50,14 +50,16 @@ import {
   rayOnVerticalPlane,
   resolvePickTarget,
   scenePointToPlan,
+  wallRun,
+  wallRunBehind,
   type FurnitureNode3D,
   type OpeningVisual3D,
   type PlacingItem,
   type PlanePolygon,
   type PlanScene3DData,
   type Vec3,
-  type VerticalPlane,
   type WallFace3D,
+  type WallRun3D,
 } from "./planScene3d";
 import { createFloorTextureSet, createWallTexture, type FloorTextureSet } from "./planScene3dTextures";
 
@@ -143,10 +145,10 @@ interface FurnitureDrag {
   pointerId: number;
   /** 按下时命中的点；落地家具沿该点所在的水平面移动，始终跟住指针。 */
   grab: Vec3;
-  /** 仅墙饰：当前所沿的平面，以及按下处相对家具中心的沿墙距离和相对底边的高度。 */
-  wall: { plane: VerticalPlane; along: number; up: number } | null;
+  /** 仅墙饰：当前所沿的墙面，以及按下处相对家具中心的沿墙距离和相对底边的高度。 */
+  wall: { run: WallRun3D | null; along: number; up: number } | null;
   /** 当前落点；尚未移动时为 null。 */
-  placed: { position: Vec3; rotationY: number } | null;
+  placed: { position: Vec3; rotationY: number; elevation?: number } | null;
   moved: boolean;
 }
 let drag: FurnitureDrag | null = null;
@@ -155,8 +157,8 @@ let drag: FurnitureDrag | null = null;
 const ELEVATION_SNAP_M = 0.05;
 
 interface Placement {
-  point: PlanPoint;
-  rotation: number;
+  position: Vec3;
+  rotationY: number;
   elevation?: number;
   valid: boolean;
 }
@@ -1258,19 +1260,44 @@ function pick(event: PointerEvent): PickResult | null {
   return { kind: "furniture", id, point: aimedPoint(furnitureHit.distance) };
 }
 
-/** 指针所指、没有被挡住的墙面；depth 为墙饰厚度 (m)，返回墙饰中心所在的平面。 */
-function visibleWallPlane(depth: number): VerticalPlane | null {
+/** 指针所指、没有被挡住的墙面。 */
+function visibleWallRun(): WallRun3D | null {
   const wall = aimedWall();
   if (!wall || resolvePickTarget(null, wall.distance, aimedStructures()) !== "wall") return null;
-  const { corners: [corner], normal } = wall.face;
-  return {
-    point: { x: corner.x + (normal.x * depth) / 2, z: corner.z + (normal.z * depth) / 2 },
+  return wallRun(props.sceneData.wallFaces, wall.face);
+}
+
+/** 指针落在墙饰中心所在平面上的位置；depth 为墙饰厚度 (m)。 */
+function aimedAlongWall({ point, normal }: WallRun3D, depth: number): Vec3 | null {
+  return rayOnVerticalPlane(raycaster.ray.origin, raycaster.ray.direction, {
+    point: { x: point.x + (normal.x * depth) / 2, z: point.z + (normal.z * depth) / 2 },
     normal,
+  });
+}
+
+/** 墙饰贴在墙面上的位置；center 为其中心，bottom 为底边标高，尺寸单位均为 m。 */
+function mountOnWall(
+  run: WallRun3D,
+  center: { x: number; z: number },
+  bottom: number,
+  size: { width: number; depth: number; height: number },
+) {
+  const fitted = fitOnWall(run, center, bottom, size);
+  const pose = props.wallMountAt(
+    scenePointToPlan(fitted.x, fitted.z),
+    { width: size.width / MM_TO_M, depth: size.depth / MM_TO_M },
+  );
+  if (!pose) return null;
+  return {
+    position: { ...planPointTo3D(pose.x, pose.y), y: fitted.y },
+    rotationY: planRotationTo3D(pose.rotation),
+    elevation: Math.round((fitted.y - run.floor) / MM_TO_M),
   };
 }
 
-function wallTop(): number {
-  return Math.max(0, ...props.sceneData.wallFaces.map(({ corners }) => corners[2].y));
+/** 底边标高按离地高度取整到 10mm。 */
+function roundBottom(bottom: number, floor: number): number {
+  return floor + Math.round((bottom - floor) * 100) / 100;
 }
 
 /** 在捕获阶段触发，先于 OrbitControls 决定这次按下是拖家具还是转视角。 */
@@ -1281,10 +1308,15 @@ function onPointerDown(event: PointerEvent) {
     event.stopImmediatePropagation();
     return;
   }
+  if (!event.isPrimary) {
+    // 双指手势不算点击。
+    pointerDownPos = null;
+    return;
+  }
   if (event.button !== 0) return;
   pointerDownPos = { x: event.clientX, y: event.clientY };
   // 按住修饰键时由 OrbitControls 平移视角。
-  if (props.placing || !event.isPrimary || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (props.placing || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const target = pick(event);
   if (target?.kind !== "furniture" || !renderer || !controls) return;
   const item = props.sceneData.furniture.find(({ id }) => id === target.id);
@@ -1306,12 +1338,12 @@ function onPointerDown(event: PointerEvent) {
 
 function grabOnWall(item: FurnitureNode3D): FurnitureDrag["wall"] {
   const normal = frontOf(item.rotationY);
-  const plane = { point: item.position, normal };
-  const hit = rayOnVerticalPlane(raycaster.ray.origin, raycaster.ray.direction, plane);
-  if (!hit) return { plane, along: 0, up: item.height / 2 };
+  const run = wallRunBehind(props.sceneData.wallFaces, item);
+  const hit = rayOnVerticalPlane(raycaster.ray.origin, raycaster.ray.direction, { point: item.position, normal });
+  if (!hit) return { run, along: 0, up: item.height / 2 };
   const axis = alongWall(normal);
   return {
-    plane,
+    run,
     along: (hit.x - item.position.x) * axis.x + (hit.z - item.position.z) * axis.z,
     up: hit.y - item.position.y,
   };
@@ -1353,20 +1385,17 @@ function dragOnFloor(item: FurnitureNode3D, grab: Vec3): FurnitureDrag["placed"]
 
 /** 墙饰移到指针所指的墙上；没有指着墙时沿当前墙面继续移动。 */
 function dragOnWall(item: FurnitureNode3D, wall: NonNullable<FurnitureDrag["wall"]>): FurnitureDrag["placed"] {
-  wall.plane = visibleWallPlane(item.depth) ?? wall.plane;
-  const hit = rayOnVerticalPlane(raycaster.ray.origin, raycaster.ray.direction, wall.plane);
-  if (!hit) return null;
-  const axis = alongWall(wall.plane.normal);
-  const pose = props.wallMountAt(
-    scenePointToPlan(hit.x - axis.x * wall.along, hit.z - axis.z * wall.along),
-    { width: item.width / MM_TO_M, depth: item.depth / MM_TO_M },
-  );
-  if (!pose) return null;
+  wall.run = visibleWallRun() ?? wall.run;
+  const hit = wall.run && aimedAlongWall(wall.run, item.depth);
+  if (!wall.run || !hit) return null;
+  const axis = alongWall(wall.run.normal);
   const bottom = hit.y - wall.up;
-  const y = Math.abs(bottom - item.position.y) < ELEVATION_SNAP_M
-    ? item.position.y
-    : clampElevation(bottom, item.height, wallTop());
-  return { position: { ...planPointTo3D(pose.x, pose.y), y }, rotationY: planRotationTo3D(pose.rotation) };
+  return mountOnWall(
+    wall.run,
+    { x: hit.x - axis.x * wall.along, z: hit.z - axis.z * wall.along },
+    Math.abs(bottom - item.position.y) < ELEVATION_SNAP_M ? item.position.y : roundBottom(bottom, wall.run.floor),
+    item,
+  );
 }
 
 function placeDragged() {
@@ -1403,21 +1432,18 @@ function placementAt(event: PointerEvent): Placement | null {
   if (!item || !aimRaycaster(event)) return null;
   const { origin, direction } = raycaster.ray;
   if (item.isWallMounted) {
-    const plane = visibleWallPlane(item.depth * MM_TO_M);
-    const hit = plane && rayOnVerticalPlane(origin, direction, plane);
-    const pose = hit && props.wallMountAt(scenePointToPlan(hit.x, hit.z), item);
-    if (!pose) return null;
-    const height = item.height * MM_TO_M;
-    const elevation = Math.round(clampElevation(hit.y - height / 2, height, wallTop()) / MM_TO_M);
-    return { point: { x: pose.x, y: pose.y }, rotation: pose.rotation, elevation, valid: true };
+    const size = { width: item.width * MM_TO_M, depth: item.depth * MM_TO_M, height: item.height * MM_TO_M };
+    const run = visibleWallRun();
+    const hit = run && aimedAlongWall(run, size.depth);
+    const mounted = hit && mountOnWall(run, hit, roundBottom(hit.y - size.height / 2, run.floor), size);
+    return mounted && { ...mounted, valid: true };
   }
   const hit = rayAtHeight(origin, direction, 0);
   if (!hit) return null;
   const distance = Math.hypot(hit.x - origin.x, origin.y, hit.z - origin.z);
   const blocked = aimedStructures().some((other) => !other.isFloor && !other.seeThrough && other.distance < distance - 1e-4);
   if (blocked) return null;
-  const point = scenePointToPlan(hit.x, hit.z);
-  return { point, rotation: 0, valid: props.isInRoom(point) };
+  return { position: { ...hit, y: 0 }, rotationY: 0, valid: props.isInRoom(scenePointToPlan(hit.x, hit.z)) };
 }
 
 function removeGhost() {
@@ -1440,9 +1466,9 @@ function updateGhost(placement: Placement | null) {
     new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false })),
     new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color })),
   );
-  const { x, y, z } = planPointTo3D(placement.point.x, placement.point.y, placement.elevation);
+  const { x, y, z } = placement.position;
   ghost.position.set(x, y + height / 2, z);
-  ghost.rotation.y = planRotationTo3D(placement.rotation);
+  ghost.rotation.y = placement.rotationY;
   scene.add(ghost);
 }
 
@@ -1460,6 +1486,7 @@ function resumeDrag() {
     cancelDrag();
     return;
   }
+  if (drag.wall) drag.wall.up -= item.position.y - drag.item.position.y;
   drag.item = item;
   drag.node = node;
   placeDragged();
@@ -1495,8 +1522,8 @@ function onPointerUp(event: PointerEvent) {
     }
     if (placed) {
       endDrag();
-      const { x, y, z } = placed.position;
-      emit("move", item.id, scenePointToPlan(x, z), item.isWallMounted ? Math.round(y / MM_TO_M) : undefined);
+      const { x, z } = placed.position;
+      emit("move", item.id, scenePointToPlan(x, z), placed.elevation);
       return;
     }
   }
@@ -1507,7 +1534,8 @@ function onPointerUp(event: PointerEvent) {
 
   if (props.placing) {
     const placement = placementAt(event);
-    emit("place", placement?.valid ? placement.point : null, placement?.elevation);
+    const point = placement?.valid ? scenePointToPlan(placement.position.x, placement.position.z) : null;
+    emit("place", point, placement?.elevation);
     return;
   }
 
