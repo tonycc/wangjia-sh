@@ -340,6 +340,21 @@ export function pickWallFace(
   return nearest;
 }
 
+/** 点选结果：被墙体等挡住的家具和墙面都选不中；隔着玻璃能选中家具，不能选中墙面。 */
+export function resolvePickTarget(
+  furnitureDistance: number | null,
+  wallDistance: number | null,
+  structureHits: readonly { distance: number; seeThrough: boolean }[],
+): "furniture" | "wall" | null {
+  // 与饰面重合的命中来自饰面网格本身。
+  const isBefore = (hit: { distance: number }, distance: number) => hit.distance < distance - 1e-4;
+  const furniture = furnitureDistance !== null
+    && !structureHits.some((hit) => !hit.seeThrough && isBefore(hit, furnitureDistance));
+  const wall = wallDistance !== null && !structureHits.some((hit) => isBefore(hit, wallDistance));
+  if (wall && !(furniture && furnitureDistance <= wallDistance)) return "wall";
+  return furniture ? "furniture" : null;
+}
+
 /** 门窗组件的位置与尺寸；洞口高度以墙底为基准。 */
 function buildOpeningVisuals(document: Document): OpeningVisual3D[] {
   return Object.entries(document.openings).flatMap(([id, opening]) => {

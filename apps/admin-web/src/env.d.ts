@@ -121,6 +121,7 @@ declare module "three" {
     constructor(geometry?: BufferGeometry);
   }
   export class Material {
+    transparent: boolean;
     dispose(): void;
     clone(): this;
   }
