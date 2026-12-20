@@ -97,7 +97,8 @@
               :selected-id="selectedId"
               :selected-wall-room-id="selectedWallRoom?.id ?? null"
               :placing="placing3D"
-              :is-in-room="isInRoom"
+              :move-target="moveTarget"
+              :place-at="placeAt"
               :wall-mount-at="wallMountAt"
               @select="onSelectFrom3D"
               @select-wall="onSelectWallFrom3D"
@@ -1427,6 +1428,7 @@ type RotateDrag = {
   kind: "rotate";
   id: string;
   startRotation: number;
+  startCenter: { x: number; y: number };
   startPoint: { x: number; y: number };
 };
 type WallMoveDrag = {
@@ -1491,7 +1493,8 @@ const ghostPose = computed(() => {
     const mounted = current.wallMountAt(point, { width: entry.defaultWidth, depth: entry.defaultDepth });
     return mounted ? { ...mounted, valid: true } : { ...point, rotation: 0, valid: false };
   }
-  return { ...point, rotation: 0, valid: Boolean(current.roomAt(point)) };
+  const spot = current.placeAt(point, { width: entry.defaultWidth, depth: entry.defaultDepth, rotation: 0 });
+  return { ...(spot ?? point), rotation: 0, valid: Boolean(spot) };
 });
 
 const canvas = computed(() => {
@@ -1723,13 +1726,25 @@ function onMoveFrom3D(id: string, point: { x: number; y: number }, elevation?: n
   revision.value += 1;
 }
 
+const NO_ROOM_MESSAGE = "房间里放不下这件家具。";
+
+/** 家具操作完成后刷新画布；房间放不下时提示。 */
+function applyEdit(fits: boolean) {
+  errorMessage.value = fits ? "" : NO_ROOM_MESSAGE;
+  revision.value += 1;
+}
+
 function onPlaceFrom3D(point: { x: number; y: number } | null, elevation?: number) {
   if (point) placeFurniture(point, elevation);
   else errorMessage.value = placingOnWall.value ? "请点击墙面放置墙饰。" : "请点击房间内部区域放置家具。";
 }
 
-function isInRoom(point: { x: number; y: number }): boolean {
-  return Boolean(draft.value?.roomAt(point));
+function moveTarget(id: string, point: { x: number; y: number }) {
+  return draft.value?.moveTarget(id, point) ?? null;
+}
+
+function placeAt(point: { x: number; y: number }, size: { width: number; depth: number; rotation: number }) {
+  return draft.value?.placeAt(point, size) ?? null;
 }
 
 function wallMountAt(point: { x: number; y: number }, size: { width: number; depth: number }) {
@@ -1834,7 +1849,10 @@ function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem) {
     depth: asset.depth_mm,
     height: asset.height_mm,
   });
-  if (!changed) return;
+  if (!changed) {
+    if (!isCurrent3DAsset(asset)) errorMessage.value = NO_ROOM_MESSAGE;
+    return;
+  }
   errorMessage.value = "";
   notice.value = `已更换为「${asset.name}」`;
   revision.value += 1;
@@ -1871,7 +1889,10 @@ function replaceSelectedWith(entry: FurnitureCatalogEntry) {
     depth: entry.defaultDepth,
     height: entry.defaultHeight,
   });
-  if (!changed) return;
+  if (!changed) {
+    if (!isCurrentFurnitureEntry(entry)) errorMessage.value = NO_ROOM_MESSAGE;
+    return;
+  }
   errorMessage.value = "";
   notice.value = `已更换为「${entry.label}」`;
   revision.value += 1;
@@ -2443,7 +2464,7 @@ function placeFurniture(point: { x: number; y: number }, elevation?: number) {
     elevation,
   });
   if (!createdId) {
-    errorMessage.value = "请点击房间内部区域放置家具。";
+    errorMessage.value = !placingOnWall.value && draft.value.roomAt(point) ? NO_ROOM_MESSAGE : "请点击房间内部区域放置家具。";
     return;
   }
   errorMessage.value = "";
@@ -2544,6 +2565,7 @@ function startRotate(event: PointerEvent, id: string) {
     kind: "rotate",
     id,
     startRotation: item.rotation,
+    startCenter: { x: item.x, y: item.y },
     startPoint: point,
   };
   isDragging.value = true;
@@ -2552,20 +2574,21 @@ function startRotate(event: PointerEvent, id: string) {
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 }
 
-function setFurnitureRotation(id: string, angle: number) {
+function setFurnitureRotation(id: string, angle: number): boolean {
   const current = draft.value;
   const item = current?.document.furniture[id];
-  if (!current || !item) return;
+  if (!current || !item) return true;
   const next = normalizeAngle(angle);
   const delta = next - item.rotation;
-  if (delta === 0) return;
-  current.rotate(id, delta);
+  if (delta === 0) return true;
+  const fits = current.rotate(id, delta);
   revision.value += 1;
+  return fits;
 }
 
 function onRotationInput(value: number | undefined) {
   if (!selectedId.value || value === undefined || !Number.isFinite(value)) return;
-  setFurnitureRotation(selectedId.value, value);
+  applyEdit(setFurnitureRotation(selectedId.value, value));
 }
 
 function onCanvasPointerMove(event: PointerEvent) {
@@ -2658,7 +2681,7 @@ function onCanvasPointerMove(event: PointerEvent) {
       if (drag.handle.includes("n")) nextD = drag.startDepth - 2 * localDy;
       draft.value.scaleTo(drag.id, nextW, nextD, "free");
     } else {
-      const dist = Math.hypot(point.x - item.x, point.y - item.y);
+      const dist = Math.hypot(point.x - drag.startCenter.x, point.y - drag.startCenter.y);
       const factor = dist / drag.startDist;
       draft.value.scaleTo(drag.id, drag.startWidth * factor, drag.startDepth * factor, "proportional");
     }
@@ -2668,14 +2691,15 @@ function onCanvasPointerMove(event: PointerEvent) {
     if (!item) return;
     const nextAngle = computeDragRotation({
       startRotation: drag.startRotation,
-      center: item,
+      center: drag.startCenter,
       startPoint: drag.startPoint,
       currentPoint: point,
       shiftKey: event.shiftKey,
       altKey: event.altKey,
     });
     setFurnitureRotation(drag.id, nextAngle);
-    rotatingBadge.value = { x: item.x, y: item.y, angle: nextAngle };
+    const { x, y, rotation } = draft.value.document.furniture[drag.id];
+    rotatingBadge.value = { x, y, angle: normalizeAngle(rotation) };
   }
 }
 
@@ -2732,20 +2756,17 @@ function endDrag() {
 
 function applyPresetSize(option: { width: number; depth: number; height: number }) {
   if (!draft.value || !selectedId.value) return;
-  draft.value.setSize(selectedId.value, option.width, option.depth, option.height);
-  revision.value += 1;
+  applyEdit(draft.value.setSize(selectedId.value, option.width, option.depth, option.height));
 }
 
 function onFreeWidthInput(value: number | undefined) {
   if (!draft.value || !selectedId.value || !selected.value || value === undefined || !Number.isFinite(value)) return;
-  draft.value.scaleTo(selectedId.value, value, selected.value.depth, "free");
-  revision.value += 1;
+  applyEdit(draft.value.scaleTo(selectedId.value, value, selected.value.depth, "free"));
 }
 
 function onFreeDepthInput(value: number | undefined) {
   if (!draft.value || !selectedId.value || !selected.value || value === undefined || !Number.isFinite(value)) return;
-  draft.value.scaleTo(selectedId.value, selected.value.width, value, "free");
-  revision.value += 1;
+  applyEdit(draft.value.scaleTo(selectedId.value, selected.value.width, value, "free"));
 }
 
 function onWallItemSizeInput(width: number | undefined, height: number | undefined) {
@@ -2769,25 +2790,24 @@ function resetElevation() {
 
 function scaleSelected(factor: number) {
   if (!draft.value || !selectedId.value || !selected.value) return;
-  draft.value.scaleTo(
+  applyEdit(draft.value.scaleTo(
     selectedId.value,
     selected.value.width * factor,
     selected.value.depth * factor,
-  );
-  revision.value += 1;
+  ));
 }
 
 function rotateSelected() {
   if (!draft.value || !selectedId.value) return;
-  draft.value.rotate(selectedId.value, 90);
-  revision.value += 1;
+  applyEdit(draft.value.rotate(selectedId.value, 90));
 }
 
 function duplicateSelected() {
   if (!draft.value || !selectedId.value) return;
   const createdId = draft.value.duplicate(selectedId.value);
   if (!createdId) {
-    errorMessage.value = "家具在房间外，无法复制。";
+    const item = draft.value.document.furniture[selectedId.value];
+    errorMessage.value = item && draft.value.roomAt(item) ? NO_ROOM_MESSAGE : "家具在房间外，无法复制。";
     return;
   }
   errorMessage.value = "";

@@ -299,8 +299,7 @@ describe("LayoutDraft", () => {
     expect(draft.roomAt(copy)).toBe(draft.roomAt({ x: 3000, y: 3000 }));
     expect(copy.x !== 3000 || copy.y !== 3000).toBe(true);
 
-    // Move original outside all rooms: duplicate should return null
-    draft.move(addedId!, -2000, -2000);
+    Object.assign(draft.document.furniture[addedId!], { x: -2000, y: -2000 });
     expect(draft.duplicate(addedId!)).toBeNull();
   });
 
@@ -601,7 +600,7 @@ describe("LayoutDraft", () => {
     const draft = open();
     const sofa = draft.add("sofa", { x: 3000, y: 3000 })!;
     draft.replace(sofa, { categoryId: "bed" });
-    draft.move(sofa, -3000, 3000);
+    Object.assign(draft.document.furniture[sofa], { x: -3000, y: 3000 });
     for (const id of floorIdsIn(draft, { x: 9000, y: 3000 })) draft.remove(id);
     expect(floorIdsIn(draft, { x: 9000, y: 3000 }).length).toBeGreaterThan(0);
     expect(draft.document.furniture[sofa]).toMatchObject({ categoryId: "bed", x: -3000 });
@@ -617,7 +616,7 @@ describe("LayoutDraft", () => {
     // 自动布置的家具移出后，补入的同类家具不能顶掉它
     const auto = open();
     const [first, ...others] = floorIdsIn(auto, { x: 9000, y: 3000 });
-    auto.move(first, -3000, 3000);
+    Object.assign(auto.document.furniture[first], { x: -3000, y: 3000, origin: "user" });
     for (const id of others) auto.remove(id);
     expect(auto.document.furniture[first]).toMatchObject({ x: -3000, y: 3000 });
     expect(floorIdsIn(auto, { x: 9000, y: 3000 }).length).toBeGreaterThan(0);
