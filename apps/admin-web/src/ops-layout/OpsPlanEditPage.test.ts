@@ -155,6 +155,18 @@ describe("OpsPlanEditPage", () => {
     routerReplace.mockReset();
   });
 
+  it("loads the furniture catalog without waiting for the plan", async () => {
+    currentRouteQuery = { plan: encodeURIComponent(JSON.stringify({ plan_id: "p" })) };
+    preparePlanSession.mockReturnValue(new Promise(() => {}));
+    fetchPublishedPlanFurnitureCatalog.mockClear();
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(preparePlanSession).toHaveBeenCalledTimes(1);
+    expect(fetchPublishedPlanFurnitureCatalog).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
   it("renders all 35 furniture categories and supports group filtering and keyword search", async () => {
     const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
     await flushPromises();

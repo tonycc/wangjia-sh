@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -107,6 +109,41 @@ def test_create_snapshots_reuses_latest_snapshot_when_content_is_unchanged(
     assert db_session.scalar(
         select(func.count()).select_from(db_models.StructureSnapshot)
     ) == 1
+
+
+def test_create_snapshots_archives_to_storage_only_for_new_versions(
+    db_session: Session,
+) -> None:
+    written: list[str] = []
+
+    def put_json(path: str, data: object) -> SimpleNamespace:
+        written.append(path)
+        return SimpleNamespace(url=f"https://storage.test/{path}")
+
+    plan = "kjl-sz-sunshine-a2"
+    paths = [f"kujiale/floorplans/{plan}/{name}.json" for name in ("raw", "mesh")]
+    service = FloorPlanService(
+        db_session=db_session,
+        adapter=MockKujialeAdapter(),
+        cache=KujialeCache(db_session),
+        storage=SimpleNamespace(put_json=put_json),
+    )
+
+    first = service.create_snapshots(plan)
+    second = service.create_snapshots(plan)
+
+    assert written == paths
+    assert second.structure_snapshot.id == first.structure_snapshot.id
+    assert second.structure_snapshot.raw_snapshot_url == f"https://storage.test/{paths[1]}"
+
+    cached = db_session.scalar(
+        select(db_models.KujialeStructure).where(db_models.KujialeStructure.plan_id == plan)
+    )
+    cached.elements = [*(cached.elements or []), {"id": "new-structural-element"}]
+    db_session.commit()
+
+    assert service.create_snapshots(plan).structure_snapshot.id != first.structure_snapshot.id
+    assert written == paths * 2
 
 
 def test_create_snapshots_creates_new_version_when_structure_changes(
