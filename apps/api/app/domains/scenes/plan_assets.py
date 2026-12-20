@@ -38,8 +38,11 @@ from app.domains.design_assets.active_artifacts import (
 from app.domains.design_assets.converter_version import has_orientation_fix
 from app.domains.design_assets.integrity import design_asset_integrity_issue
 from app.domains.design_assets.models import DesignAsset, DesignAssetStyleBinding
+from app.domains.plan_furniture.constants import ASSET_PRESET_PREFIX
+from app.domains.plan_furniture.service import resolve_replace_categories
 from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 from app.domains.rendering.semantic_map import BOX_VOLUME_CATEGORIES
+from app.domains.scenes.document_layout import same_furniture_name
 from app.domains.scenes.plan_scene_builder import SlotBinding
 from app.domains.scenes.schemas_v2 import ArtifactRefSnapshotV1
 
@@ -210,6 +213,43 @@ def _candidates(
             _Candidate(asset, binding, 0 if bound_styles else 1)
         )
     return result
+
+
+def resolve_mismatched_presets(
+    db_session: Session, *, tenant_id: str, furniture: Iterable[tuple[str, str | None]]
+) -> frozenset[tuple[str, str]]:
+    """找出 asset:<id> 与家具类别不符的 (类别, presetId)，例如茶几指定了落地灯。
+
+    这类资产若照常绑定，控制图画的是落地灯，Prompt 写的却是茶几。
+    """
+    pairs = {
+        (category_id, preset_id)
+        for category_id, preset_id in furniture
+        if preset_id and preset_id.startswith(ASSET_PRESET_PREFIX)
+    }
+    if not pairs:
+        return frozenset()
+    asset_categories = {
+        f"{ASSET_PRESET_PREFIX}{asset_id}": category
+        for asset_id, category in db_session.execute(
+            select(DesignAsset.id, DesignAsset.semantic_category).where(
+                DesignAsset.tenant_id == tenant_id,
+                DesignAsset.deleted_at.is_(None),
+                DesignAsset.id.in_(
+                    sorted({preset[len(ASSET_PRESET_PREFIX) :] for _, preset in pairs})
+                ),
+            )
+        )
+    }
+    targets = resolve_replace_categories(
+        db_session, tenant_id=tenant_id, asset_categories=asset_categories.values()
+    )
+    return frozenset(
+        (category_id, preset_id)
+        for category_id, preset_id in pairs
+        if preset_id in asset_categories
+        and not same_furniture_name(category_id, targets.get(asset_categories[preset_id], ""))
+    )
 
 
 def _resolve_explicit_asset(
@@ -387,5 +427,6 @@ __all__ = [
     "PreviewItem",
     "asset_fits_item",
     "bind_layout_assets",
+    "resolve_mismatched_presets",
     "select_preview_models",
 ]

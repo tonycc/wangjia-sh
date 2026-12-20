@@ -521,6 +521,13 @@ def _seed_table(
         ("asset:table-chosen", "retired", "table-auto"),
         ("asset:table-chosen", "other_tenant", "table-auto"),
         ("asset:table-chosen", "distorted", "table-auto"),
+        # 类别不符：控制图与 Prompt 会矛盾，改为自动挑选
+        ("asset:table-chosen", "category:floor_lamp", "table-auto"),
+        ("asset:table-chosen", "category:dining_chair", "table-auto"),
+        # 名称相同的相近类别、映射到同类的租户自定义类别仍按指定使用
+        ("asset:table-chosen", "category:side_table", "table-chosen"),
+        ("asset:table-chosen", "category:my_tea_table", "table-chosen"),
+        ("custom:PF-TABLE", "category:floor_lamp", "table-chosen"),
         # custom: 与内置品类的既有行为不变
         ("custom:PF-TABLE", "ok", "table-chosen"),
         ("custom:PF-MISSING", "ok", "table-auto"),
@@ -533,7 +540,10 @@ def test_explicit_furniture_asset_is_used_by_render_and_preview(
     from datetime import UTC, datetime
 
     from app.domains.design_assets import constants as DA
-    from app.domains.design_assets.models import DesignAssetStyleBinding
+    from app.domains.design_assets.models import (
+        DesignAssetSemanticCategory,
+        DesignAssetStyleBinding,
+    )
     from app.domains.plan_furniture.models import PlanFurnitureItem
     from app.domains.rendering.router import get_design_model_storage
     from app.domains.scenes.service import SceneSpecSnapshotService
@@ -550,6 +560,12 @@ def test_explicit_furniture_asset_is_used_by_render_and_preview(
             chosen.deleted_at = datetime.now(UTC)
         elif chosen_state == "retired":
             chosen.status = DA.ASSET_STATUS_RETIRED
+        elif chosen_state.startswith("category:"):
+            chosen.semantic_category = chosen_state.removeprefix("category:")
+            db.add(DesignAssetSemanticCategory(
+                id="cat-tea", tenant_id="system_default", code="my_tea_table", label="茶台",
+                layout_category="coffee_table", aliases_json=[], enabled=True, sort_order=1,
+            ))
         elif chosen_state == "other_style":
             db.add(DesignAssetStyleBinding(
                 id="bind-chosen", tenant_id="system_default", design_asset_id="table-chosen",

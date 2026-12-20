@@ -78,6 +78,7 @@ def resolve_document_room(
     *,
     custom_asset_bindings: dict[str, str] | None = None,
     builtin_asset_bindings: dict[str, str] | None = None,
+    mismatched_presets: frozenset[tuple[str, str]] = frozenset(),
 ) -> DocumentRoomContext:
     if document_has_geometry(document):
         doc_room = document.rooms.get(document_room_id)
@@ -111,6 +112,7 @@ def resolve_document_room(
         structure_hash=structure_hash,
         custom_asset_bindings=custom_asset_bindings,
         builtin_asset_bindings=builtin_asset_bindings,
+        mismatched_presets=mismatched_presets,
     )
     return DocumentRoomContext(
         spatial_model=spatial_model,

@@ -22,7 +22,11 @@ from app.domains.rendering.schemas import (
     PlanFurnitureModelResponse,
 )
 from app.domains.scenes.document_layout import CATEGORY_MAPPINGS
-from app.domains.scenes.plan_assets import PreviewItem, select_preview_models
+from app.domains.scenes.plan_assets import (
+    PreviewItem,
+    resolve_mismatched_presets,
+    select_preview_models,
+)
 
 PREVIEW_URL_EXPIRES_SECONDS = 900
 
@@ -48,6 +52,11 @@ def preview_furniture_models(
             if not is_explicit_preset(item.preset_id)
         ),
     )
+    mismatched_presets = resolve_mismatched_presets(
+        db_session,
+        tenant_id=tenant_id,
+        furniture=((item.category_id, item.preset_id) for item in request.items),
+    )
     items = [
         PreviewItem(
             key=item.key,
@@ -57,7 +66,9 @@ def preview_furniture_models(
             height_mm=item.height_mm,
             room_type_code=item.room_type,
             asset_id=(
-                custom_bindings.get(item.preset_id or "")
+                None
+                if (item.category_id, item.preset_id) in mismatched_presets
+                else custom_bindings.get(item.preset_id or "")
                 if is_explicit_preset(item.preset_id)
                 else builtin_bindings.get(item.category_id)
             ),

@@ -24256,6 +24256,17 @@
             ],
             "title": "Layout Category"
           },
+          "replace_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace Category"
+          },
           "space_group": {
             "type": "string",
             "title": "Space Group"
