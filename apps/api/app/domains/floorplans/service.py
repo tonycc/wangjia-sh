@@ -385,7 +385,7 @@ class FloorPlanService:
         cached = self.cache.get_structure(plan_id)
         if cached is not None and self._usable_structure(cached):
             return cached
-        # 旧空缓存与过期缓存均重拉；已有方案失败不自动另建方案或覆盖有效缓存。
+        # 本地结构缺失或无效时才重拉；已有方案失败不自动另建方案或覆盖有效缓存。
         design_id = self.cache.get_design_id(plan_id)
         try:
             if not design_id:
@@ -400,8 +400,7 @@ class FloorPlanService:
             mesh = self.adapter.get_structure_mesh(design_id)
             if not self._usable_structure(mesh):
                 raise ValueError("empty_or_invalid_structure")
-            self.cache.save_structure(plan_id, mesh)
-            return mesh
+            return self.cache.save_structure(plan_id, mesh)
         except Exception as error:
             log_event("floorplan.resolve_structure.failed", plan_id=plan_id,
                       error_type=type(error).__name__)

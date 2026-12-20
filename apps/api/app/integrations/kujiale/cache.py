@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -10,6 +10,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.db import models as db_models
+from app.domains.floorplans.room_contours import canonical_room_contours
 from app.domains.floorplans.schemas import FloorPlanCommunitySearchResult
 from app.integrations.kujiale.schemas import (
     KujialeFloorPlan,
@@ -193,12 +194,13 @@ class KujialeCache:
     # ------------------------------------------------------------------
 
     def get_structure(self, plan_id: str) -> KujialeStructureMesh | None:
+        """结构取回后长期使用本地数据，不按时间过期。"""
         row = self._db.scalars(
             select(db_models.KujialeStructure).where(
                 db_models.KujialeStructure.plan_id == plan_id
             )
         ).first()
-        if not row or row.updated_at.replace(tzinfo=UTC) < datetime.now(UTC) - timedelta(hours=24):
+        if not row:
             return None
         return KujialeStructureMesh(
             plan_id=plan_id,
@@ -208,7 +210,11 @@ class KujialeCache:
             elementMeshInfoList=row.elements or [],
         )
 
-    def save_structure(self, plan_id: str, mesh: KujialeStructureMesh) -> None:
+    def save_structure(self, plan_id: str, mesh: KujialeStructureMesh) -> KujialeStructureMesh:
+        """统一轮廓起点后入库，并返回实际入库的结构。"""
+        mesh = mesh.model_copy(
+            update={"roomInfoList": canonical_room_contours(mesh.roomInfoList)}
+        )
         existing = self._db.scalars(
             select(db_models.KujialeStructure).where(
                 db_models.KujialeStructure.plan_id == plan_id
@@ -245,3 +251,4 @@ class KujialeCache:
                 )
             )
         self._db.flush()
+        return mesh
