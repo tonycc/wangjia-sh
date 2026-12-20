@@ -141,6 +141,7 @@ class FloorPlanService:
         plan_metadata: CreateSnapshotRequest | None = None,
     ) -> CreateSnapshotResponse:
         # 在任何供应商调用或缓存写入前锁定逻辑户型，首次创建也不依赖主行已存在。
+        # 不锁户型缓存行：写对象存储期间，搜索仍要能更新同一户型。
         if self.db_session.get_bind().dialect.name == "postgresql":
             key = int.from_bytes(hashlib.blake2b(
                 ("kujiale-snapshot:" + plan_id).encode(), digest_size=8,
@@ -149,25 +150,6 @@ class FloorPlanService:
         floorplan = self._resolve_floorplan(plan_id, plan_metadata)
         mesh = self._resolve_structure(plan_id)
 
-        floorplan_raw_url = floorplan.raw_snapshot_url
-        mesh_raw_url = mesh.raw_snapshot_url
-        if self.storage is not None:
-            floorplan_raw_url = self.storage.put_json(
-                f"kujiale/floorplans/{plan_id}/raw.json",
-                floorplan.model_dump(mode="json"),
-            ).url
-            mesh_raw_url = self.storage.put_json(
-                f"kujiale/floorplans/{plan_id}/mesh.json",
-                mesh.model_dump(mode="json"),
-            ).url
-
-        # 同一 plan 的快照创建以酷家乐缓存主行串行化。PostgreSQL 的 FOR UPDATE
-        # 可避免多个 API worker 同时查无后各插一份；SQLite 测试环境按串行调用验证。
-        self.db_session.execute(
-            select(db_models.KujialeFloorplan.plan_id)
-            .where(db_models.KujialeFloorplan.plan_id == plan_id)
-            .with_for_update()
-        ).scalar_one_or_none()
         reusable = self._find_matching_snapshots(floorplan, mesh)
         if reusable is not None:
             floorplan_row, structure_row = reusable
@@ -181,9 +163,21 @@ class FloorPlanService:
                 floor_plan_snapshot=self._to_floorplan_snapshot(floorplan_row),
                 structure_snapshot=self._to_structure_snapshot(structure_row),
             )
-            # 释放 plan 行锁，并持久化本轮结构解析可能补齐的 Kujiale 缓存。
+            # 释放户型锁，并持久化本轮结构解析可能补齐的 Kujiale 缓存。
             self.db_session.commit()
             return response
+
+        floorplan_raw_url = floorplan.raw_snapshot_url
+        mesh_raw_url = mesh.raw_snapshot_url
+        if self.storage is not None:
+            floorplan_raw_url = self.storage.put_json(
+                f"kujiale/floorplans/{plan_id}/raw.json",
+                floorplan.model_dump(mode="json"),
+            ).url
+            mesh_raw_url = self.storage.put_json(
+                f"kujiale/floorplans/{plan_id}/mesh.json",
+                mesh.model_dump(mode="json"),
+            ).url
 
         floorplan_row = db_models.FloorPlanSnapshot(
             id=str(uuid4()),

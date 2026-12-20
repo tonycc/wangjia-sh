@@ -2211,6 +2211,11 @@ async function bootstrap() {
   const key = typeof route.query.handoff === "string" ? route.query.handoff : "";
   handoffKey.value = key;
   let session = readPlanSession(key);
+  const catalogRequest = fetchPublishedPlanFurnitureCatalog().catch(() => ({
+    items: [],
+    assets_3d: [],
+    url_expires_in_seconds: 900,
+  }));
   try {
     if (!session) {
       const planRaw = typeof route.query.plan === "string" ? route.query.plan : "";
@@ -2222,13 +2227,7 @@ async function bootstrap() {
         query: { handoff: handoffKey.value },
       });
     }
-    const [catalogRes] = await Promise.all([
-      fetchPublishedPlanFurnitureCatalog().catch(() => ({
-        items: [],
-        assets_3d: [],
-        url_expires_in_seconds: 900,
-      })),
-    ]);
+    const catalogRes = await catalogRequest;
     customCatalogItems.value = catalogRes.items ?? [];
     assets3dItems.value = catalogRes.assets_3d ?? [];
     draft.value = createDraftFromSession(session);

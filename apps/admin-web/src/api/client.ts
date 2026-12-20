@@ -120,6 +120,8 @@ export function getErrorMessage(error: unknown, fallback = "操作失败"): stri
 let onUnauthorized: (() => void) | null = null;
 let onTokensRefreshed: ((response: LoginResponse) => void) | null = null;
 let tokenRefreshPromise: Promise<LoginResponse | null> | null = null;
+/** 最近一次刷新前后的令牌，用来区分“令牌已刷新”和“换了登录”。 */
+let lastRefresh: { from: string | null; to: string } | null = null;
 
 export function setOnUnauthorized(handler: () => void): void {
   onUnauthorized = handler;
@@ -137,6 +139,7 @@ async function refreshAccessToken(): Promise<LoginResponse | null> {
       .then((response) => {
         // A login/logout may have replaced the session while refresh was in flight.
         if (getRefreshToken() !== refreshToken) return null;
+        lastRefresh = { from: getAccessToken(), to: response.access_token };
         setTokens(response.access_token, response.refresh_token);
         onTokensRefreshed?.(response);
         return response;
@@ -165,8 +168,11 @@ async function fetchWithAuth(
   const headers = { ...init.headers };
   if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(url, { ...init, headers });
-  if (response.status !== 401 || !authenticate || !token || token !== getAccessToken()) {
-    return response;
+  if (response.status !== 401 || !authenticate || !token) return response;
+  if (token !== getAccessToken()) {
+    // 其他并发请求已刷新令牌时用新令牌重试；退出或换了登录则不重试。
+    const refreshed = lastRefresh?.from === token && lastRefresh.to === getAccessToken();
+    return refreshed && !retry ? fetchWithAuth(url, init, authenticate, true) : response;
   }
   if (!retry) {
     const refreshed = await refreshAccessToken();

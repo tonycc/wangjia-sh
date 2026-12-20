@@ -97,6 +97,54 @@ describe("api client unauthorized handling", () => {
       headers: expect.objectContaining({ Authorization: "Bearer refreshed-access-token" }),
     }));
   });
+
+  describe("when a concurrent request already refreshed the token", () => {
+    const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+
+    async function startLateRequest() {
+      let respondLate!: (response: Response) => void;
+      const late = new Promise<Response>((resolve) => {
+        respondLate = resolve;
+      });
+      const onUnauthorized = vi.fn();
+      setOnUnauthorized(onUnauthorized);
+      setTokens("expired-access-token", "active-refresh-token");
+      const fetchMock = vi.fn((url: string, init: RequestInit) => {
+        const authorization = new Headers(init.headers).get("authorization");
+        if (url.endsWith("/auth/refresh")) {
+          return Promise.resolve(json(200, { access_token: "refreshed", refresh_token: "next-refresh" }));
+        }
+        if (authorization === "Bearer refreshed") return Promise.resolve(json(200, { ok: true }));
+        return url.endsWith("/late") ? late : Promise.resolve(json(401, {}));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const request = apiRequest({ method: "GET", path: "/late" });
+      await apiRequest({ method: "GET", path: "/first" });
+      return { request, respondLate: () => respondLate(json(401, {})), fetchMock, onUnauthorized };
+    }
+
+    it("retries the late 401 with the new token without refreshing again", async () => {
+      const { request, respondLate, fetchMock, onUnauthorized } = await startLateRequest();
+      respondLate();
+
+      await expect(request).resolves.toEqual({ ok: true });
+      expect(fetchMock.mock.calls.filter(([url]) => url.endsWith("/auth/refresh"))).toHaveLength(1);
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["signed out", () => clearTokens()],
+      ["switched account", () => setTokens("other-access", "other-refresh")],
+    ])("does not retry after the user %s", async (_label, changeSession) => {
+      const { request, respondLate, fetchMock } = await startLateRequest();
+      changeSession();
+      const calls = fetchMock.mock.calls.length;
+      respondLate();
+
+      await expect(request).rejects.toMatchObject({ statusCode: 401 });
+      expect(fetchMock).toHaveBeenCalledTimes(calls);
+    });
+  });
 });
 
 describe("design asset direct source upload", () => {
