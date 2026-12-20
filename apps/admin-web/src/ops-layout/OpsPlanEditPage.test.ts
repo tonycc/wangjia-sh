@@ -1120,10 +1120,12 @@ describe("OpsPlanEditPage", () => {
     expect(wrapper.find(".selected-size").text()).toContain("2100 × 2200");
     expect((wrapper.find('[data-mode="wall"]').element as HTMLButtonElement).disabled).toBe(false);
 
-    // 点击撤销恢复原款式
+    // 点击撤销恢复原款式，换款提示一并消失
+    expect(wrapper.find(".editor-alerts").text()).toContain("已更换为");
     await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");
     await flushPromises();
     expect(wrapper.find(".selected-size").text()).not.toContain("2100 × 2200");
+    expect(wrapper.find(".editor-alerts").exists()).toBe(false);
 
     wrapper.unmount();
   });

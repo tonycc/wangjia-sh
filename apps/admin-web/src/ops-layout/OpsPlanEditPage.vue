@@ -1663,6 +1663,7 @@ function undoWallEdit() {
     selectedId.value = null;
   }
   errorMessage.value = "";
+  notice.value = "";
   revision.value += 1;
 }
 
