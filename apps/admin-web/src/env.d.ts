@@ -44,8 +44,12 @@ declare module "three" {
     constructor(x?: number, y?: number, z?: number, w?: number);
     setFromUnitVectors(vFrom: Vector3, vTo: Vector3): this;
   }
+  export class Matrix4 {}
   export class Color {
     constructor(color?: number | string);
+    multiplyScalar(scalar: number): this;
+    lerp(color: Color, alpha: number): this;
+    getHexString(): string;
   }
   export class Box3 {
     min: Vector3;
@@ -58,7 +62,8 @@ declare module "three" {
     parent: Object3D | null;
     children: Object3D[];
     position: Vector3;
-    rotation: { x: number; y: number; z: number };
+    rotation: { x: number; y: number; z: number; order: string; set(x: number, y: number, z: number, order?: string): void };
+    matrixWorld: Matrix4;
     quaternion: Quaternion;
     scale: Vector3;
     userData: Record<string, unknown>;
@@ -96,6 +101,14 @@ declare module "three" {
     constructor(array: Float32Array, itemSize: number);
   }
   export class BufferGeometry {
+    index: BufferAttribute | null;
+    attributes: Record<string, BufferAttribute>;
+    deleteAttribute(name: string): this;
+    toNonIndexed(): BufferGeometry;
+    applyMatrix4(matrix: Matrix4): this;
+    rotateX(angle: number): this;
+    rotateY(angle: number): this;
+    translate(x: number, y: number, z: number): this;
     setAttribute(name: string, attribute: BufferAttribute): this;
     setIndex(index: number[]): this;
     dispose(): void;
@@ -117,7 +130,18 @@ declare module "three" {
     constructor(radius?: number, height?: number, radialSegments?: number);
   }
   export class SphereGeometry extends BufferGeometry {
-    constructor(radius?: number, widthSegments?: number, heightSegments?: number);
+    constructor(
+      radius?: number,
+      widthSegments?: number,
+      heightSegments?: number,
+      phiStart?: number,
+      phiLength?: number,
+      thetaStart?: number,
+      thetaLength?: number,
+    );
+  }
+  export class CircleGeometry extends BufferGeometry {
+    constructor(radius?: number, segments?: number);
   }
   export class TorusGeometry extends BufferGeometry {
     constructor(
@@ -148,6 +172,9 @@ declare module "three" {
   }
   export class Path {
     constructor(points?: Vector2[]);
+    moveTo(x: number, y: number): this;
+    lineTo(x: number, y: number): this;
+    quadraticCurveTo(cpX: number, cpY: number, x: number, y: number): this;
   }
   export class Shape extends Path {
     holes: Path[];
@@ -156,11 +183,20 @@ declare module "three" {
     constructor(shapes: Shape | Shape[]);
   }
   export class ExtrudeGeometry extends BufferGeometry {
-    constructor(shapes: Shape | Shape[], options?: { depth?: number; bevelEnabled?: boolean });
+    constructor(
+      shapes: Shape | Shape[],
+      options?: {
+        depth?: number;
+        bevelEnabled?: boolean;
+        bevelThickness?: number;
+        bevelSize?: number;
+        bevelSegments?: number;
+        curveSegments?: number;
+      },
+    );
     groups: { start: number; count: number; materialIndex?: number }[];
     clearGroups(): void;
     addGroup(start: number, count: number, materialIndex?: number): void;
-    rotateX(angle: number): this;
   }
   export class EdgesGeometry extends BufferGeometry {
     constructor(geometry?: BufferGeometry);
@@ -177,6 +213,9 @@ declare module "three" {
     constructor(params?: Record<string, unknown>);
   }
   export class MeshBasicMaterial extends Material {
+    constructor(params?: Record<string, unknown>);
+  }
+  export class ShadowMaterial extends Material {
     constructor(params?: Record<string, unknown>);
   }
   export class LineBasicMaterial extends Material {
@@ -211,6 +250,22 @@ declare module "three" {
     constructor(skyColor?: number, groundColor?: number, intensity?: number);
   }
   export class DirectionalLight extends Object3D {
+    target: Object3D;
+    shadow: {
+      mapSize: Vector2;
+      bias: number;
+      normalBias: number;
+      radius: number;
+      camera: {
+        left: number;
+        right: number;
+        top: number;
+        bottom: number;
+        near: number;
+        far: number;
+        updateProjectionMatrix(): void;
+      };
+    };
     constructor(color?: number, intensity?: number);
   }
   export class GridHelper extends Object3D {
@@ -315,4 +370,9 @@ declare module "three/examples/jsm/geometries/RoundedBoxGeometry.js" {
   export class RoundedBoxGeometry extends BufferGeometry {
     constructor(width?: number, height?: number, depth?: number, segments?: number, radius?: number);
   }
+}
+
+declare module "three/examples/jsm/utils/BufferGeometryUtils.js" {
+  import type { BufferGeometry } from "three";
+  export function mergeGeometries(geometries: BufferGeometry[], useGroups?: boolean): BufferGeometry | null;
 }
