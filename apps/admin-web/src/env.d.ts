@@ -26,6 +26,23 @@ declare module "three" {
     z: number;
     constructor(x?: number, y?: number, z?: number);
     set(x: number, y: number, z: number): this;
+    clone(): Vector3;
+    add(v: Vector3): this;
+    sub(v: Vector3): this;
+    subVectors(a: Vector3, b: Vector3): this;
+    addVectors(a: Vector3, b: Vector3): this;
+    multiplyScalar(scalar: number): this;
+    normalize(): this;
+    length(): number;
+    distanceTo(v: Vector3): number;
+  }
+  export class Quaternion {
+    x: number;
+    y: number;
+    z: number;
+    w: number;
+    constructor(x?: number, y?: number, z?: number, w?: number);
+    setFromUnitVectors(vFrom: Vector3, vTo: Vector3): this;
   }
   export class Color {
     constructor(color?: number | string);
@@ -42,6 +59,7 @@ declare module "three" {
     children: Object3D[];
     position: Vector3;
     rotation: { x: number; y: number; z: number };
+    quaternion: Quaternion;
     scale: Vector3;
     userData: Record<string, unknown>;
     castShadow: boolean;
@@ -95,8 +113,35 @@ declare module "three" {
       radialSegments?: number,
     );
   }
+  export class ConeGeometry extends BufferGeometry {
+    constructor(radius?: number, height?: number, radialSegments?: number);
+  }
   export class SphereGeometry extends BufferGeometry {
     constructor(radius?: number, widthSegments?: number, heightSegments?: number);
+  }
+  export class TorusGeometry extends BufferGeometry {
+    constructor(
+      radius?: number,
+      tube?: number,
+      radialSegments?: number,
+      tubularSegments?: number,
+      arc?: number,
+    );
+  }
+  export class LatheGeometry extends BufferGeometry {
+    constructor(points?: Vector2[], segments?: number, phiStart?: number, phiLength?: number);
+  }
+  export class CatmullRomCurve3 {
+    constructor(points?: Vector3[], closed?: boolean, curveType?: string, tension?: number);
+  }
+  export class TubeGeometry extends BufferGeometry {
+    constructor(
+      path?: CatmullRomCurve3,
+      tubularSegments?: number,
+      radius?: number,
+      radialSegments?: number,
+      closed?: boolean,
+    );
   }
   export class PlaneGeometry extends BufferGeometry {
     constructor(width?: number, height?: number);
@@ -262,5 +307,12 @@ declare module "three/examples/jsm/loaders/GLTFLoader.js" {
       onProgress?: (event: ProgressEvent) => void,
       onError?: (err: unknown) => void,
     ): void;
+  }
+}
+
+declare module "three/examples/jsm/geometries/RoundedBoxGeometry.js" {
+  import type { BufferGeometry } from "three";
+  export class RoundedBoxGeometry extends BufferGeometry {
+    constructor(width?: number, height?: number, depth?: number, segments?: number, radius?: number);
   }
 }
