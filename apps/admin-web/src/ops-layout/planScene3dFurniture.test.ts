@@ -36,6 +36,12 @@ function countMeshes(root: THREE.Object3D): number {
   return count;
 }
 
+function measure(node: FurnitureNode3D): THREE.Vector3 {
+  const group = createProceduralFurniture3D(node);
+  group.updateMatrixWorld(true);
+  return new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+}
+
 describe("planScene3dFurniture (60 procedural 3D models)", () => {
   it("contains all 60 floorplan-3d furniture models across 6 groups", () => {
     expect(PROCEDURAL_FURNITURE_3D_CATALOG).toHaveLength(60);
@@ -293,6 +299,66 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
     expect(totalTops[5]).toBeCloseTo(1.2, 2);
     expect(totalTops[6]).toBeCloseTo(1.4, 2);
     expect(tableTops[6]).toBeGreaterThan(0.9);
+  });
+
+  it("uses a neutral shape for soft decor whose name does not identify the object", () => {
+    const cases: [string, number, number, number][] = [
+      ["软装摆件", 0.6, 0.6, 1.2],
+      ["屏风", 1.5, 0.3, 1.8],
+      ["收纳篮", 0.7, 0.4, 0.3],
+    ];
+    for (const [label, width, depth, height] of cases) {
+      const node = makeNode({ categoryId: "soft-decor", label, width, depth, height });
+      expect(resolveProceduralModelKey(node)).toBe("soft-decor");
+      const size = measure(node);
+      expect(size.x).toBeCloseTo(width, 2);
+      expect(size.y).toBeCloseTo(height, 2);
+      expect(size.z).toBeCloseTo(depth, 2);
+    }
+  });
+
+  it("draws a round dining table only when the name says so", () => {
+    for (const [label, width, depth] of [["餐桌", 0.8, 0.8], ["方形餐桌", 1.2, 1.2], ["方桌", 1.3, 1.2]] as const) {
+      const node = makeNode({ categoryId: "dining-table", label, width, depth, height: 0.75 });
+      expect(resolveProceduralModelKey(node)).toBe("dining-table");
+      const size = measure(node);
+      expect(size.x).toBeCloseTo(width, 2);
+      expect(size.z).toBeCloseTo(depth, 2);
+    }
+    for (const label of ["圆桌", "圆餐桌", "圆形餐桌"]) {
+      expect(resolveProceduralModelKey(makeNode({ categoryId: "dining-table", label, width: 1, depth: 1 }))).toBe("round-table");
+    }
+  });
+
+  it("fills the footprint of elongated side tables and keeps square ones round", () => {
+    for (const [width, depth] of [[1.2, 0.3], [0.3, 0.9], [0.5, 0.5]]) {
+      const size = measure(makeNode({ categoryId: "side-table", label: "边几", width, depth, height: 0.6 }));
+      expect(size.x).toBeCloseTo(width, 2);
+      expect(size.z).toBeCloseTo(depth, 2);
+    }
+    expect(countMeshes(createProceduralFurniture3D(makeNode({ categoryId: "side-table", label: "边几", width: 0.5, depth: 0.5 })))).toBe(3);
+  });
+
+  it("keeps dining sets inside their footprint without overlapping chairs", () => {
+    const sizes = [[1.6, 1.8], [0.9, 1.8], [2.2, 1.8], [1.8, 0.9], [1.2, 1.2], [0.8, 0.8], [1.32, 1.32], [3, 1.6]];
+    for (const [width, depth] of sizes) {
+      const node = makeNode({ categoryId: "dining-set", label: "餐桌椅组", width, depth, height: 0.85 });
+      const group = createProceduralFurniture3D(node);
+      group.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(group);
+      expect(Math.max(box.max.x, -box.min.x)).toBeLessThanOrEqual(width / 2 + 0.001);
+      expect(Math.max(box.max.z, -box.min.z)).toBeLessThanOrEqual(depth / 2 + 0.001);
+
+      const chairs = group.children
+        .filter((child) => child instanceof THREE.Group)
+        .map((child) => new THREE.Box3().setFromObject(child));
+      expect(chairs.length).toBeGreaterThanOrEqual(2);
+      chairs.forEach((a, i) => chairs.slice(i + 1).forEach((b) => {
+        const overlapX = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x);
+        const overlapZ = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z);
+        expect(Math.min(overlapX, overlapZ)).toBeLessThanOrEqual(0.001);
+      }));
+    }
   });
 
   it("keeps full multi-mesh geometry when item is outside bounds instead of reverting to a red box", () => {

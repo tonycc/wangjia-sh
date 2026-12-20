@@ -81,6 +81,7 @@ export type ProceduralModelKey =
   | "dining-set"
   | "curtain"
   | "coat-rack"
+  | "soft-decor"
   | "wall-art"
   | "wall-mirror"
   | "wall-shelf"
@@ -219,7 +220,7 @@ const CATEGORY_LABEL_RULES: Readonly<Partial<Record<string, readonly [RegExp, Pr
   ],
   "dining-table": [
     [/六人餐桌|长餐桌/, "dining-table-6"],
-    [/圆桌|圆餐桌/, "round-table"],
+    [/圆桌|圆餐桌|圆形餐桌/, "round-table"],
   ],
   "kitchen-cabinet": [
     [/岛台|中岛/, "kitchen-island"],
@@ -326,7 +327,6 @@ export function resolveProceduralModelKey(item: FurnitureNode3D): ProceduralMode
     case "dining-set":
       return "dining-set";
     case "dining-table":
-      if (Math.abs(w - d) <= 0.15 && w <= 1.35) return "round-table";
       return w >= 1.65 ? "dining-table-6" : "dining-table";
     case "kitchen-cabinet":
       return d >= 0.8 && w >= 1.4 ? "kitchen-island" : "kitchen-counter";
@@ -363,7 +363,8 @@ export function resolveProceduralModelKey(item: FurnitureNode3D): ProceduralMode
       return "wall-lamp";
     case "soft-decor":
       if (item.isWallMounted) return "wall-shelf";
-      return item.height >= 1.45 ? "floor-lamp" : w >= 0.65 ? "plant-large" : "plant";
+      // 名称没有说明具体物品时用中性造型，不按尺寸猜测
+      return "soft-decor";
     default:
       // 未知品类也不使用光秃方块，区分挂墙与落地
       return item.isWallMounted ? "wall-shelf" : "sideboard";
@@ -1032,13 +1033,29 @@ function buildCoffeeTable(group: THREE.Group, w: number, h: number, d: number) {
 }
 
 function buildSideTable(group: THREE.Group, w: number, h: number, d: number) {
-  const r = Math.min(w, d) / 2;
   const topMat = mat(0xd8c2a4, 0.52, 0.04);
   const metal = mat(0x5a5e66, 0.35, 0.6);
 
+  // 宽深相差较大时用矩形几面，占满实际尺寸
+  if (Math.min(w, d) < Math.max(w, d) * 0.9) {
+    const topT = 0.03;
+    rbox(group, w, topT, d, 0, h - topT / 2, 0, topMat, 0.012);
+    addLegs(group, w, d, h - topT, 0.04, 0.04, 0.014, 0.011, metal);
+    return;
+  }
+
+  const r = Math.min(w, d) / 2;
   cyl(group, r, r, 0.03, 0, h - 0.015, 0, topMat, 24);
   cyl(group, 0.018, 0.022, h - 0.05, 0, (h - 0.05) / 2 + 0.02, 0, metal, 12);
   cyl(group, r * 0.62, r * 0.66, 0.022, 0, 0.011, 0, metal, 20);
+}
+
+/** 未说明具体物品的软装：按实际尺寸绘制的中性摆件。 */
+function buildSoftDecor(group: THREE.Group, w: number, h: number, d: number, color: number) {
+  const baseMat = mat(0xc9bfb0, 0.8, 0.02);
+  const baseH = Math.min(0.04, h * 0.12);
+  rbox(group, w, baseH, d, 0, baseH / 2, 0, baseMat, 0.01);
+  rbox(group, w * 0.96, h - baseH, d * 0.96, 0, baseH + (h - baseH) / 2, 0, mat(color || 0x9cb39e, 0.86, 0.0), 0.03);
 }
 
 function buildTvCabinet(group: THREE.Group, w: number, h: number, d: number) {
@@ -1176,13 +1193,59 @@ function buildPlant(group: THREE.Group, w: number, h: number, d: number, large: 
   sphere(group, r * 0.36, 0, h * 0.86, 0, leafLight, 1.0, 0.8, 1.0);
 }
 
+interface DiningSetLayout {
+  tableW: number;
+  tableD: number;
+  chairs: { x: number; z: number; rotationY: number; width: number; depth: number }[];
+}
+
+/** 由占地尺寸反推桌面与餐椅位置：椅背外沿与占地边界对齐，椅面收进桌下。 */
+function layoutDiningSet(w: number, d: number): DiningSetLayout {
+  const chairSize = 0.44;
+  const minTable = 0.6;
+  const pullOut = 0.36;
+  const roomy = minTable + pullOut * 2;
+
+  // 放不下四面餐椅时，只在能放下的方向摆；都放不下时沿较长方向收紧
+  const tight = w < roomy && d < roomy;
+  const chairsOnX = w >= roomy || (tight && w > d);
+  const chairsOnZ = d >= roomy || (tight && w <= d);
+  const pullOutFor = (span: number) => Math.min(pullOut, Math.max(span * 0.12, (span - minTable) / 2));
+  const tableW = chairsOnX ? w - pullOutFor(w) * 2 : w;
+  const tableD = chairsOnZ ? d - pullOutFor(d) * 2 : d;
+
+  const chairs: DiningSetLayout["chairs"] = [];
+  const addPair = (axis: "x" | "z", single: boolean) => {
+    const span = axis === "x" ? w : d;
+    const edge = axis === "x" ? tableD : tableW;
+    const depth = Math.min(chairSize, span * 0.46);
+    const count = single ? 1 : Math.min(4, Math.max(1, Math.floor(edge / chairSize)));
+    const width = Math.min(chairSize, edge / count);
+    const offset = (span - depth) / 2;
+    for (let i = 0; i < count; i += 1) {
+      const t = (i - (count - 1) / 2) * (edge / count);
+      for (const dir of [-1, 1]) {
+        chairs.push(
+          axis === "x"
+            ? { x: dir * offset, z: t, rotationY: (dir * Math.PI) / 2, width, depth }
+            : { x: t, z: dir * offset, rotationY: dir === 1 ? 0 : Math.PI, width, depth },
+        );
+      }
+    }
+  };
+  // 四面都有餐椅时，桌子两端各放一把
+  const both = chairsOnX && chairsOnZ;
+  if (chairsOnX) addPair("x", both && tableD < tableW);
+  if (chairsOnZ) addPair("z", both && tableD >= tableW);
+  return { tableW, tableD, chairs };
+}
+
 function buildDiningTable(group: THREE.Group, w: number, h: number, d: number, round: boolean, withChairs: boolean) {
   const oak = mat(0xd4b58e, 0.65, 0.02);
   const legMat = mat(0xbe9c74, 0.7, 0.02);
   const tableH = Math.min(0.78, Math.max(0.68, h));
   const topT = 0.042;
-  const tableW = withChairs ? w * 0.56 : w;
-  const tableD = withChairs ? d * 0.72 : d;
+  const { tableW, tableD, chairs } = withChairs ? layoutDiningSet(w, d) : { tableW: w, tableD: d, chairs: [] };
 
   if (round) {
     const r = Math.min(tableW, tableD) / 2;
@@ -1212,36 +1275,12 @@ function buildDiningTable(group: THREE.Group, w: number, h: number, d: number, r
     18,
   );
 
-  if (withChairs) {
-    const addChairAt = (cx: number, cz: number, rotY: number) => {
-      const c = new THREE.Group();
-      buildChair(c, 0.44, 0.82, 0.44, "dining");
-      c.position.set(cx, 0, cz);
-      c.rotation.y = rotY;
-      group.add(c);
-    };
-    const alongZ = tableD >= tableW;
-    if (alongZ) {
-      const perSide = tableD >= 1.7 ? 3 : 2;
-      const sideOffset = tableW / 2 + 0.24;
-      for (let i = 0; i < perSide; i += 1) {
-        const t = (i / (perSide - 1) - 0.5) * Math.max(0.2, tableD - 0.52);
-        addChairAt(-sideOffset, t, -Math.PI / 2);
-        addChairAt(sideOffset, t, Math.PI / 2);
-      }
-      addChairAt(0, -tableD / 2 - 0.24, Math.PI);
-      addChairAt(0, tableD / 2 + 0.24, 0);
-    } else {
-      const perSide = tableW >= 1.7 ? 3 : 2;
-      const sideOffset = tableD / 2 + 0.24;
-      for (let i = 0; i < perSide; i += 1) {
-        const t = (i / (perSide - 1) - 0.5) * Math.max(0.2, tableW - 0.52);
-        addChairAt(t, -sideOffset, Math.PI);
-        addChairAt(t, sideOffset, 0);
-      }
-      addChairAt(-tableW / 2 - 0.24, 0, -Math.PI / 2);
-      addChairAt(tableW / 2 + 0.24, 0, Math.PI / 2);
-    }
+  for (const chair of chairs) {
+    const holder = new THREE.Group();
+    buildChair(holder, chair.width, 0.82, chair.depth, "dining");
+    holder.position.set(chair.x, 0, chair.z);
+    holder.rotation.y = chair.rotationY;
+    group.add(holder);
   }
 }
 
@@ -1894,6 +1933,9 @@ export function createProceduralFurniture3D(
       break;
     case "coat-rack":
       buildCoatRack(group, w, h, d);
+      break;
+    case "soft-decor":
+      buildSoftDecor(group, w, h, d, item.color);
       break;
     case "wall-art":
     case "wall-mirror":
