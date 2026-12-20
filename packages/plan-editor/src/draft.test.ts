@@ -1,5 +1,6 @@
 import type { components } from "@tonycc/api-client";
 import { describe, expect, it } from "vitest";
+import { clone } from "./internal/model";
 import { createLayoutDraft } from "./draft";
 
 type StructureSnapshot = components["schemas"]["StructureSnapshot"];
@@ -67,6 +68,16 @@ function idsIn(draft: ReturnType<typeof open>, point: { x: number; y: number }) 
   return Object.entries(draft.document.furniture)
     .filter(([, item]) => draft.roomAt(item) === roomId)
     .map(([id]) => id);
+}
+
+/** 房间内的落地家具。 */
+function floorIdsIn(draft: ReturnType<typeof open>, point: { x: number; y: number }) {
+  return idsIn(draft, point).filter((id) => draft.document.furniture[id].elevation === undefined);
+}
+
+/** 保存前后家具一致：不会在保存时才补入家具。 */
+function expectSettled(draft: ReturnType<typeof open>) {
+  expect(Object.keys(draft.commitPreview().preview.furniture).sort()).toEqual(Object.keys(draft.document.furniture).sort());
 }
 
 describe("LayoutDraft", () => {
@@ -426,5 +437,189 @@ describe("LayoutDraft", () => {
     expect(restored.width).toBe(2200);
     expect(restored.depth).toBe(950);
     expect(restored.height).toBe(800);
+  });
+
+  it("撤销改墙时保留之后对家具和房间的修改", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 3000, y: 3000 })!;
+    const sofa = draft.add("sofa", { x: 3000, y: 3000 })!;
+    const before = clone(draft.document);
+    expect(draft.removeWall(draft.wallAt({ x: 6000, y: 3000 })!)).toBe(true);
+    const merged = draft.roomAt({ x: 3000, y: 3000 })!;
+
+    draft.move(sofa, 3500, 2500);
+    const chair = draft.add("chair", { x: 2000, y: 2000 })!;
+    draft.renameRoom(merged, "书房", "study");
+    draft.setRoomWall(merged, "wall-tile-1");
+
+    expect(draft.undo()).toBe(true);
+    expect(draft.document.walls).toEqual(before.walls);
+    expect(Object.keys(draft.document.rooms).sort()).toEqual(Object.keys(before.rooms).sort());
+    expect(draft.document.furniture[sofa]).toMatchObject({ x: 3500, y: 2500 });
+    expect(draft.document.furniture[chair]).toBeDefined();
+    expect(draft.document.rooms[merged]).toMatchObject({ name: "书房", type: "study", wallMaterialId: "wall-tile-1" });
+    expect(merged).toBe(left);
+    expect(draft.seed().structure).toBeUndefined();
+
+    // 底稿同步还原，清空房间后按改过的用途重新布置
+    const { preview } = draft.commitPreview();
+    expect(preview.rooms[left]).toMatchObject({ name: "书房", wallMaterialId: "wall-tile-1" });
+    expect(preview.walls).toEqual(before.walls);
+  });
+
+  it("撤销改墙时还原被这次改墙清掉的房间属性", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 3000, y: 3000 })!;
+    draft.setRoomWall(left, "wall-tile-1");
+    const before = clone(draft.document.rooms);
+    // 新墙穿过房间的定位点
+    const { anchor } = draft.document.rooms[left];
+    expect(draft.addWall({ x: anchor.x, y: 0 }, { x: anchor.x, y: 6000 })).toBeTruthy();
+    expect(Object.values(draft.document.rooms).some((room) => room.wallMaterialId)).toBe(false);
+    expect(draft.undo()).toBe(true);
+    expect(draft.document.rooms).toEqual(before);
+  });
+
+  it("撤销换款只还原款式与尺寸，保留之后的移动和其他家具的修改", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 3000, y: 3000 })!;
+    const sofa = draft.add("sofa", { x: 3000, y: 3000 }, { width: 2200, depth: 950, height: 800, presetId: "sofa-1" })!;
+    const chair = draft.add("chair", { x: 2000, y: 2000 })!;
+    draft.replace(sofa, { categoryId: "bed", presetId: "bed-1" });
+    draft.replace(sofa, { categoryId: "desk", presetId: "desk-1" });
+    draft.move(sofa, 3400, 3200);
+    draft.rotate(sofa, 90);
+    draft.move(chair, 2300, 1800);
+    draft.renameRoom(left, "书房", "study");
+
+    draft.undo();
+    expect(draft.document.furniture[sofa]).toMatchObject({ categoryId: "bed", x: 3400, y: 3200, rotation: 90 });
+    draft.undo();
+    expect(draft.document.furniture[sofa]).toMatchObject({
+      categoryId: "sofa", presetId: "sofa-1", width: 2200, depth: 950, height: 800, x: 3400, y: 3200, rotation: 90,
+    });
+    expect(draft.document.furniture[chair]).toMatchObject({ x: 2300, y: 1800 });
+    expect(draft.document.rooms[left].name).toBe("书房");
+    expect(draft.canUndo()).toBe(false);
+  });
+
+  it("删除换过款的家具后，不再保留它的撤销记录", () => {
+    const draft = open();
+    const sofa = draft.add("sofa", { x: 3000, y: 3000 })!;
+    draft.replace(sofa, { categoryId: "bed" });
+    draft.remove(sofa);
+    expect(draft.canUndo()).toBe(false);
+    expect(draft.undo()).toBe(false);
+  });
+
+  it("撤销墙饰换款：保留沿墙移动和离地高度；与落地家具互换时回到原位并清掉自动补入的家具", () => {
+    const draft = open();
+    const art = draft.add("wall-art", { x: 5800, y: 3000 })!;
+    const original = clone(draft.document.furniture[art]);
+    draft.replace(art, { categoryId: "wall-mirror" });
+    draft.move(art, 5800, 4000);
+    draft.setElevation(art, 1700);
+    draft.undo();
+    expect(draft.document.furniture[art]).toMatchObject({ categoryId: "wall-art", width: original.width, depth: original.depth, y: 4000, elevation: 1700 });
+    expect(draft.wallMountIssues().filter((issue) => issue.kind === "detached")).toEqual([]);
+
+    const ids = idsIn(draft, { x: 9000, y: 3000 }).filter((id) => draft.document.furniture[id].elevation === undefined);
+    for (const id of ids.slice(1)) draft.remove(id);
+    const before = clone(draft.document.furniture);
+    draft.replace(ids[0], { categoryId: "wall-lamp" });
+    draft.move(ids[0], 6200, 1000);
+    expect(Object.keys(draft.document.furniture).length).toBeGreaterThan(Object.keys(before).length);
+    draft.undo();
+    expect(draft.document.furniture).toEqual(before);
+  });
+
+  it("撤销改墙时移除为改动后的房间自动补入的家具，其他房间不受影响", () => {
+    const draft = open();
+    expect(draft.addWall({ x: 0, y: 2600 }, { x: 6000, y: 2600 })).toBeTruthy();
+    for (const id of floorIdsIn(draft, { x: 3000, y: 4500 })) draft.remove(id);
+    for (const id of floorIdsIn(draft, { x: 9000, y: 3000 })) draft.remove(id);
+    const right = floorIdsIn(draft, { x: 9000, y: 3000 });
+    expect(right.length).toBeGreaterThan(1);
+    draft.move(right[0], 8000, 3000);
+
+    draft.undo();
+    const beds = idsIn(draft, { x: 3000, y: 3000 }).filter((id) => draft.document.furniture[id].categoryId === "bed");
+    expect(beds).toHaveLength(1);
+    expect(floorIdsIn(draft, { x: 9000, y: 3000 }).sort()).toEqual(right.sort());
+    expectSettled(draft);
+  });
+
+  it("撤销后房间变空时当场补齐", () => {
+    const replaced = open();
+    const art = idsIn(replaced, { x: 3000, y: 3000 }).find((id) => replaced.document.furniture[id].categoryId === "wall-art")!;
+    replaced.replace(art, { categoryId: "chair" });
+    for (const id of floorIdsIn(replaced, { x: 3000, y: 3000 })) if (id !== art) replaced.remove(id);
+    replaced.undo();
+    expect(floorIdsIn(replaced, { x: 3000, y: 3000 }).length).toBeGreaterThan(0);
+    expectSettled(replaced);
+
+    const merged = open();
+    const moved = floorIdsIn(merged, { x: 9000, y: 3000 });
+    merged.removeWall(merged.wallAt({ x: 6000, y: 3000 })!);
+    moved.forEach((id, index) => merged.move(id, 2000 + index * 800, 3000));
+    merged.undo();
+    expect(floorIdsIn(merged, { x: 9000, y: 3000 }).length).toBeGreaterThan(0);
+    moved.forEach((id, index) => expect(merged.document.furniture[id]).toMatchObject({ x: 2000 + index * 800, y: 3000 }));
+    expectSettled(merged);
+  });
+
+  it("撤销墙饰换款时留在所在的墙上，缩放引起的位移不算移动", () => {
+    const corner = open();
+    const lamp = corner.add("wall-art", { x: 5800, y: 3000 })!;
+    corner.replace(lamp, { categoryId: "wall-lamp", width: 100, depth: 100, height: 200 });
+    corner.move(lamp, 150, 110);
+    const { rotation } = corner.document.furniture[lamp];
+    corner.undo();
+    expect(corner.document.furniture[lamp]).toMatchObject({ categoryId: "wall-art", rotation });
+
+    const draft = open();
+    const art = draft.add("wall-art", { x: 5800, y: 3000 })!;
+    const original = clone(draft.document.furniture[art]);
+    const widen = () => {
+      const { x, y, width } = draft.document.furniture[art];
+      draft.dragWallEdge(art, 1, width + 600, { x, y, width });
+    };
+    draft.replace(art, { categoryId: "wall-mirror" });
+    widen();
+    draft.undo();
+    expect(draft.document.furniture[art]).toEqual(original);
+
+    draft.replace(art, { categoryId: "wall-mirror" });
+    draft.move(art, 5800, 2000);
+    widen();
+    draft.undo();
+    expect(draft.document.furniture[art].width).toBe(original.width);
+    expect(draft.document.furniture[art].y).toBeCloseTo(2000, 3);
+  });
+
+  it("自动补齐房间时保留房间外的家具，其换款仍可撤销", () => {
+    const draft = open();
+    const sofa = draft.add("sofa", { x: 3000, y: 3000 })!;
+    draft.replace(sofa, { categoryId: "bed" });
+    draft.move(sofa, -3000, 3000);
+    for (const id of floorIdsIn(draft, { x: 9000, y: 3000 })) draft.remove(id);
+    expect(floorIdsIn(draft, { x: 9000, y: 3000 }).length).toBeGreaterThan(0);
+    expect(draft.document.furniture[sofa]).toMatchObject({ categoryId: "bed", x: -3000 });
+    draft.undo();
+    expect(draft.document.furniture[sofa]).toMatchObject({ categoryId: "sofa", x: -3000 });
+
+    const [last, ...rest] = floorIdsIn(draft, { x: 9000, y: 3000 });
+    for (const id of rest) draft.remove(id);
+    draft.replace(last, { categoryId: "wall-lamp" });
+    draft.undo();
+    expect(draft.document.furniture[sofa]).toBeDefined();
+
+    // 自动布置的家具移出后，补入的同类家具不能顶掉它
+    const auto = open();
+    const [first, ...others] = floorIdsIn(auto, { x: 9000, y: 3000 });
+    auto.move(first, -3000, 3000);
+    for (const id of others) auto.remove(id);
+    expect(auto.document.furniture[first]).toMatchObject({ x: -3000, y: 3000 });
+    expect(floorIdsIn(auto, { x: 9000, y: 3000 }).length).toBeGreaterThan(0);
   });
 });

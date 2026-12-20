@@ -74,6 +74,7 @@ export interface LayoutDraft {
   /** 拆除指定墙体并级联清理附着门窗洞口。 */
   removeWall(id: string): boolean;
   canUndo(): boolean;
+  /** 撤销最近一次改墙或换款；此后对家具和房间的其他修改保留。 */
   undo(): boolean;
   categories(): { id: string; label: string }[];
   /** 在指定房间内坐标添加一件家具，返回新建家具 ID；落点不在房间内或品类无效时返回 null。墙饰自动贴到附近墙面。 */
@@ -115,7 +116,7 @@ export interface LayoutDraft {
   remove(id: string): void;
   /** 修改指定房间的名称与用途（如卧室改为书房），同步更新底稿与当前画布。 */
   renameRoom(id: string, name: string, type: string): void;
-  /** 更换整间房的墙面材质，null 恢复默认；不计入撤销记录，撤销其他操作时也保留。 */
+  /** 更换整间房的墙面材质，null 恢复默认；不计入撤销记录。 */
   setRoomWall(id: string, materialId: string | null): void;
   /** 按家具目录尺码阶梯放大/缩小；无更多档位时保持不变。 */
   resize(id: string, step: 1 | -1): void;
@@ -191,9 +192,36 @@ export function createLayoutDraft(input: {
 }
 
 const MAX_HISTORY_STEPS = 30;
+const SAME_POSITION_MM = 0.01;
 const MIN_SCALE_SIDE = 200;
 const MAX_SCALE_SIDE = 8000;
 const MAX_ELEVATION_MM = 4000;
+
+/** 一次可撤销的操作，只记录它改动的部分。 */
+type HistoryStep =
+  | {
+      kind: "structure";
+      base: ReturnType<typeof withoutFurniture>;
+      preview: ReturnType<typeof withoutFurniture>;
+      structureDirty: boolean;
+      /** 操作完成时的房间，用来识别之后的修改。 */
+      roomsAfter: PlanDocument["rooms"];
+      /** 此后房间被清空时自动补入的家具。 */
+      filled: Record<string, Furniture>;
+    }
+  | {
+      kind: "replace";
+      id: string;
+      before: Furniture;
+      after: Furniture;
+      /** 这次换款清空房间时自动补入的家具。 */
+      filled: Record<string, Furniture>;
+      /** 换款后因缩放产生的位移，不算用户移动。 */
+      shift: Point;
+    };
+
+type StructureStep = Extract<HistoryStep, { kind: "structure" }>;
+type ReplaceStep = Extract<HistoryStep, { kind: "replace" }>;
 
 class Draft implements LayoutDraft {
   readonly importIssues: readonly string[];
@@ -205,11 +233,7 @@ class Draft implements LayoutDraft {
   private versionValue: number | null;
   private disposition: SeedDisposition;
   private structureDirty: boolean;
-  private readonly history: {
-    base: ReturnType<typeof withoutFurniture>;
-    preview: PlanDocument;
-    structureDirty: boolean;
-  }[] = [];
+  private history: HistoryStep[] = [];
   private nextUserIdSeq = 1;
   /** 每件家具的缩放下限；只降不升，薄件放大后仍可缩回原尺寸。 */
   private readonly scaleFloors = new Map<string, { width: number; depth: number }>();
@@ -283,7 +307,6 @@ class Draft implements LayoutDraft {
   addWall(a: Point, b: Point, options?: WallAddOptions): string | null {
     const result = addWallToDocument(this.preview, a, b, options);
     if (!result) return null;
-    this.pushHistory();
     this.applyStructure(result.document);
     return result.wallId;
   }
@@ -291,7 +314,6 @@ class Draft implements LayoutDraft {
   updateWall(id: string, patch: WallUpdatePatch): string | null {
     const result = updateWallInDocument(this.preview, id, patch);
     if (!result) return null;
-    this.pushHistory();
     this.applyStructure(result.document);
     return result.wallId;
   }
@@ -299,7 +321,6 @@ class Draft implements LayoutDraft {
   moveWall(id: string, offsetMm: number): string | null {
     const result = moveWallInDocument(this.preview, id, offsetMm);
     if (!result) return null;
-    this.pushHistory();
     this.applyStructure(result.document);
     return result.wallId;
   }
@@ -307,7 +328,6 @@ class Draft implements LayoutDraft {
   moveWallEndpoint(id: string, endpoint: "a" | "b", point: Point): string | null {
     const result = moveWallEndpointInDocument(this.preview, id, endpoint, point);
     if (!result) return null;
-    this.pushHistory();
     this.applyStructure(result.document);
     return result.wallId;
   }
@@ -315,7 +335,6 @@ class Draft implements LayoutDraft {
   removeWall(id: string): boolean {
     const result = removeWallFromDocument(this.preview, id);
     if (!result) return false;
-    this.pushHistory();
     this.applyStructure(result.document);
     return true;
   }
@@ -325,15 +344,10 @@ class Draft implements LayoutDraft {
   }
 
   undo(): boolean {
-    const snapshot = this.history.pop();
-    if (!snapshot) return false;
-    const current = this.preview.rooms;
-    this.base = snapshot.base;
-    this.preview = snapshot.preview;
-    for (const id of Object.keys(this.preview.rooms)) {
-      if (current[id]) this.applyRoomWall(id, current[id].wallMaterialId ?? null);
-    }
-    this.structureDirty = snapshot.structureDirty;
+    const step = this.history.pop();
+    if (!step) return false;
+    if (step.kind === "structure") this.undoStructure(step);
+    else this.undoReplace(step);
     this.regionCache = null;
     return true;
   }
@@ -481,7 +495,9 @@ class Draft implements LayoutDraft {
     ) {
       return false;
     }
-    this.pushHistory();
+    const known = new Set(Object.keys(this.preview.furniture));
+    const step: ReplaceStep = { kind: "replace", id, before: clone(item), after: item, filled: {}, shift: { x: 0, y: 0 } };
+    this.pushHistory(step);
     this.edit(id, (furniture) => {
       const wasWallMounted = isWallMounted(furniture);
       if (!isWallMounted({ categoryId })) delete furniture.elevation;
@@ -492,6 +508,9 @@ class Draft implements LayoutDraft {
       furniture.depth = depth;
       furniture.height = height;
     });
+    step.after = clone(this.preview.furniture[id]);
+    step.filled = clone(Object.fromEntries(Object.entries(this.preview.furniture).filter(([other]) => !known.has(other))));
+    step.shift = { x: 0, y: 0 };
     return true;
   }
 
@@ -537,6 +556,8 @@ class Draft implements LayoutDraft {
     if (!item) return;
     const roomId = this.roomAt(item);
     delete this.preview.furniture[id];
+    // 家具已删除，它的换款无从撤销。
+    this.history = this.history.filter((step) => step.kind !== "replace" || step.id !== id);
     if (!isWallMounted(item)) this.releaseIfEmpty(roomId);
   }
 
@@ -740,6 +761,7 @@ class Draft implements LayoutDraft {
     this.versionValue = version;
     this.preview = clone(preview);
     this.disposition = Object.keys(this.preview.furniture).length > 0 ? "applied" : "absent";
+    this.history = this.history.filter((step) => step.kind !== "replace" || step.id in this.preview.furniture);
   }
 
   /** 墙饰每次修改后重新贴墙：move 按新位置找墙；pinned 保持在原墙面并采用给定位置；resize 另按原中心复位。 */
@@ -747,6 +769,7 @@ class Draft implements LayoutDraft {
     const item = this.preview.furniture[id];
     if (!item) return;
     const before = this.roomAt(item);
+    const { x, y } = item;
     const wallMounted = isWallMounted(item);
     const face = wallMounted && mode !== "move" ? mountedFace(this.faces(), item) : null;
     apply(item);
@@ -760,7 +783,17 @@ class Draft implements LayoutDraft {
       this.mount(item, face);
       this.wallCenters.set(id, { origin, placed: { x: item.x, y: item.y } });
     }
+    const step = this.lastReplace(id);
+    if (step) step.shift = mode === "move" ? { x: 0, y: 0 } : { x: step.shift.x + item.x - x, y: step.shift.y + item.y - y };
     if (!wallMounted) this.releaseIfEmpty(before);
+  }
+
+  private lastReplace(id: string): ReplaceStep | undefined {
+    for (let i = this.history.length - 1; i >= 0; i -= 1) {
+      const step = this.history[i];
+      if (step.kind === "replace" && step.id === id) return step;
+    }
+    return undefined;
   }
 
   /** 贴到指定墙面，未指定时取附近最近的墙面；附近没有墙则保持原位。 */
@@ -772,9 +805,27 @@ class Draft implements LayoutDraft {
   /** 某间房间地面家具被清空时，用其余种子 + 自动布局把该间补回，避免留下空房；墙饰不算，且原样保留。 */
   private releaseIfEmpty(roomId: string | null): void {
     if (!roomId || this.furnitureIn(roomId).some(([, item]) => !isWallMounted(item))) return;
+    this.fillEmptyRooms();
+  }
+
+  /** 与保存时的补齐一致，但房间外的家具原样保留，由页面提示处理。 */
+  private fillEmptyRooms(): void {
     const seed = this.seed();
     const composed = composeWithSeedDisposition(this.base, Object.keys(seed.furniture).length > 0 ? seed : null);
-    this.preview = composed.document;
+    const current = this.preview.furniture;
+    const furniture = Object.fromEntries(Object.entries(current).filter(([, item]) => !this.roomAt(item)));
+    const filled: Record<string, Furniture> = {};
+    for (const [id, item] of Object.entries(composed.document.furniture)) {
+      // 补入的家具可能沿用房间外那件的编号，需另取。
+      let key = id;
+      while (key in furniture) key += "-new";
+      furniture[key] = item;
+      if (key !== id || !(id in current)) filled[key] = item;
+    }
+    for (const step of this.history) {
+      if (step.kind === "structure") Object.assign(step.filled, clone(filled));
+    }
+    this.preview = { ...composed.document, furniture };
     this.disposition = composed.seedDisposition;
   }
 
@@ -804,18 +855,22 @@ class Draft implements LayoutDraft {
     }
   }
 
-  private pushHistory(): void {
-    this.history.push({
-      base: clone(this.base),
-      preview: clone(this.preview),
-      structureDirty: this.structureDirty,
-    });
+  private pushHistory(step: HistoryStep): void {
+    this.history.push(step);
     if (this.history.length > MAX_HISTORY_STEPS) {
       this.history.shift();
     }
   }
 
   private applyStructure(nextDocument: PlanDocument): void {
+    this.pushHistory({
+      kind: "structure",
+      base: clone(this.base),
+      preview: withoutFurniture(this.preview),
+      structureDirty: this.structureDirty,
+      roomsAfter: clone(nextDocument.rooms),
+      filled: {},
+    });
     const preservedFurniture = clone(this.preview.furniture);
     const nextBase = withoutFurniture(nextDocument);
     const nextPreview = clone(nextDocument);
@@ -824,6 +879,67 @@ class Draft implements LayoutDraft {
     this.preview = nextPreview;
     this.structureDirty = true;
     this.regionCache = null;
+  }
+
+  /** 还原墙体与房间划分；家具不动，操作之后改过的房间属性保留。 */
+  private undoStructure(step: StructureStep): void {
+    const current = this.preview.rooms;
+    const outlines = new Map(this.rooms().map((room) => [room.id, outlineKey(room)]));
+    for (const { rooms } of [step.base, step.preview]) {
+      for (const [id, room] of Object.entries(rooms)) {
+        const now = current[id];
+        const after = step.roomsAfter[id];
+        if (!now || !after) continue;
+        const next = { ...room };
+        if (now.name !== after.name) next.name = now.name;
+        if (now.type !== after.type) next.type = now.type;
+        if ((now.wallMaterialId ?? null) !== (after.wallMaterialId ?? null)) {
+          if (now.wallMaterialId) next.wallMaterialId = now.wallMaterialId;
+          else delete next.wallMaterialId;
+        }
+        rooms[id] = next;
+      }
+    }
+    this.base = step.base;
+    this.preview = { ...step.preview, furniture: this.preview.furniture };
+    this.structureDirty = step.structureDirty;
+    // 为改动后的房间自动补入的家具不再适用；没有受影响的房间保持不动。
+    const changed = this.rooms().filter((room) => outlines.get(room.id) !== outlineKey(room)).map((room) => room.id);
+    this.removeFilled(step.filled, (item) => {
+      const roomId = this.roomAt(item);
+      return !roomId || changed.includes(roomId);
+    });
+    this.fillEmptyRooms();
+  }
+
+  private removeFilled(filled: Record<string, Furniture>, applies: (item: Furniture) => boolean = () => true): void {
+    for (const [id, item] of Object.entries(filled)) {
+      const kept = this.preview.furniture[id];
+      if (kept && sameFurniture(kept, item) && applies(kept)) delete this.preview.furniture[id];
+    }
+  }
+
+  /** 还原款式与尺寸；换款后移动、旋转过或改过离地高度的，保留现在的位置。 */
+  private undoReplace({ id, before, after, filled, shift }: ReplaceStep): void {
+    const now = this.preview.furniture[id];
+    if (!now) return;
+    const restored = clone(before);
+    // 落地家具与墙饰互换时，位置不能通用，回到原位。
+    if (isWallMounted(before) === isWallMounted(after)) {
+      const x = now.x - shift.x, y = now.y - shift.y;
+      if (Math.hypot(x - after.x, y - after.y) > SAME_POSITION_MM || now.rotation !== after.rotation) {
+        Object.assign(restored, { x, y, rotation: now.rotation, origin: "user" });
+        if (isWallMounted(restored)) this.mount(restored, mountedFace(this.faces(), now));
+        const earlier = this.lastReplace(id);
+        if (earlier) earlier.shift = { x: 0, y: 0 };
+      }
+      if (now.elevation !== after.elevation) {
+        Object.assign(restored, { elevation: now.elevation, origin: "user" });
+      }
+    }
+    this.preview.furniture[id] = restored;
+    this.removeFilled(filled);
+    this.fillEmptyRooms();
   }
 
   private rooms(): ReturnType<typeof regions> {
@@ -839,6 +955,16 @@ class Draft implements LayoutDraft {
     cache.faces ??= wallFaces(this.preview, rooms);
     return cache.faces;
   }
+}
+
+/** 房间轮廓的标识，与顶点的起点和顺序无关。 */
+function outlineKey(room: ReturnType<typeof regions>[number]): string {
+  return room.polygon.flat(2).map(([x, y]) => `${Math.round(x)},${Math.round(y)}`).sort().join(" ");
+}
+
+function sameFurniture(a: Furniture, b: Furniture): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Furniture>;
+  return [...keys].every((key) => (a[key] ?? null) === (b[key] ?? null));
 }
 
 /** 可单独保存的房间属性；未设置墙面时不带该字段。 */
