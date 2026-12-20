@@ -1,6 +1,6 @@
 import ElementPlus from "element-plus";
-import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OpsLayoutPage from "./OpsLayoutPage.vue";
 
 const {
@@ -82,6 +82,8 @@ const saved = {
   thumbnail_url: "https://img.example/thumb.jpg",
   updated_at: "2026-10-20T08:00:00Z",
 };
+
+enableAutoUnmount(afterEach);
 
 describe("OpsLayoutPage", () => {
   beforeEach(() => {
@@ -174,7 +176,7 @@ describe("OpsLayoutPage", () => {
     expect(wrapper.text()).toContain("阳光花园");
     expect(wrapper.find(".plan-thumb").attributes("src")).toBe("https://img.example/thumb.jpg");
 
-    await wrapper.findAll("button").find((button) => button.text() === "打开")!.trigger("click");
+    await wrapper.find(".plan-thumb-button").trigger("click");
     await flushPromises();
     expect(preparePlanSession).toHaveBeenCalled();
     expect(wrapper.find(".preview-toolbar").exists()).toBe(true);
@@ -188,5 +190,61 @@ describe("OpsLayoutPage", () => {
     await flushPromises();
     expect(deleteSavedLayout).toHaveBeenCalledWith("layout-1", 2);
     expect(listSavedLayouts).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes with the applied keyword when the page becomes visible again", async () => {
+    const wrapper = mount(OpsLayoutPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await wrapper.find(".filter-bar input").setValue("尚未查询");
+
+    listSavedLayouts.mockResolvedValue({ total: 1, start: 0, num: 20, items: [{ ...saved, furniture_count: 47 }] });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flushPromises();
+    expect(listSavedLayouts).toHaveBeenLastCalledWith({ keyword: undefined, start: 0, num: 20 });
+    expect(wrapper.text()).toContain("47");
+
+    listSavedLayouts.mockRejectedValue(new Error("offline"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flushPromises();
+    expect(wrapper.text()).toContain("47");
+
+    wrapper.unmount();
+    const calls = listSavedLayouts.mock.calls.length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(listSavedLayouts).toHaveBeenCalledTimes(calls);
+  });
+
+  it("merges overlapping refreshes and drops one that a later load has superseded", async () => {
+    const wrapper = mount(OpsLayoutPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    let resolveRefresh!: (value: unknown) => void;
+    listSavedLayouts.mockReturnValueOnce(new Promise((resolve) => { resolveRefresh = resolve; }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(listSavedLayouts).toHaveBeenCalledTimes(2);
+
+    listSavedLayouts.mockResolvedValue({ total: 0, start: 0, num: 20, items: [] });
+    await wrapper.findAll("button").find((button) => button.text() === "删除")!.trigger("click");
+    await flushPromises();
+    resolveRefresh({ total: 1, start: 0, num: 20, items: [saved] });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("阳光花园");
+  });
+
+  it("falls back to the last page with data after deleting the only row on the last page", async () => {
+    listSavedLayouts.mockResolvedValue({ total: 21, start: 0, num: 20, items: [saved] });
+    const wrapper = mount(OpsLayoutPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await wrapper.findAll(".el-pager .number")[1].trigger("click");
+    await flushPromises();
+    expect(listSavedLayouts).toHaveBeenLastCalledWith({ keyword: undefined, start: 20, num: 20 });
+
+    listSavedLayouts.mockImplementation(async ({ start }: { start: number }) => ({
+      total: 20, start, num: 20, items: start === 0 ? [saved] : [],
+    }));
+    await wrapper.findAll("button").find((button) => button.text() === "删除")!.trigger("click");
+    await flushPromises();
+    expect(listSavedLayouts).toHaveBeenLastCalledWith({ keyword: undefined, start: 0, num: 20 });
+    expect(wrapper.text()).toContain("阳光花园");
   });
 });

@@ -1,7 +1,6 @@
 <template>
   <section class="ops-page">
     <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon @close="errorMessage = ''" />
-    <el-alert v-if="notice" :title="notice" type="success" show-icon @close="notice = ''" />
 
     <div class="content-panel filter-panel">
       <div class="filter-bar">
@@ -11,48 +10,57 @@
           clearable
           style="width: 280px"
           size="small"
-          @keyup.enter="loadSaved(0)"
-          @clear="loadSaved(0)"
+          @keyup.enter="searchSaved"
+          @clear="searchSaved"
         />
-        <el-button type="primary" size="small" :loading="listing" @click="loadSaved(0)">查询</el-button>
+        <el-button type="primary" size="small" :loading="listing" @click="searchSaved">查询</el-button>
         <el-button type="primary" size="small" class="create-button" @click="openAddDialog">添加户型</el-button>
       </div>
     </div>
 
     <div class="content-panel">
       <el-table :data="savedRows" v-loading="listing" empty-text="暂无已保存的户型布局" class="data-table" style="width: 100%">
-        <el-table-column label="缩略图" width="96">
+        <el-table-column label="户型图" width="176">
           <template #default="{ row }">
-            <img v-if="row.thumbnail_url" class="plan-thumb" :src="row.thumbnail_url" alt="" />
-            <span v-else class="plan-thumb-empty">无图</span>
+            <button type="button" class="plan-thumb-button" :aria-label="`预览 ${row.name}`" @click="openPreview(row)">
+              <img v-if="row.thumbnail_url" class="plan-thumb" :src="row.thumbnail_url" alt="" loading="lazy" />
+              <span v-else class="plan-thumb-empty">无图</span>
+            </button>
           </template>
         </el-table-column>
-        <el-table-column label="小区" min-width="160">
-          <template #default="{ row }">{{ row.community_name || "—" }}</template>
-        </el-table-column>
-        <el-table-column label="户型" min-width="140" prop="name" />
-        <el-table-column label="城市" width="100" prop="city" />
-        <el-table-column label="面积" width="100">
-          <template #default="{ row }">{{ row.area_square_meters }} ㎡</template>
-        </el-table-column>
-        <el-table-column label="房间" min-width="120" prop="room_summary" />
-        <el-table-column label="家具数" width="88" prop="furniture_count" />
-        <el-table-column label="版本" width="72" prop="version" />
-        <el-table-column label="更新时间" width="170">
-          <template #default="{ row }">{{ formatTime(row.updated_at) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="168" fixed="right">
+        <el-table-column label="户型" min-width="180">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openPreview(row)">打开</el-button>
+            <div class="stack-cell">
+              <strong class="plan-name">{{ row.name }}</strong>
+              <span v-if="planLocation(row)">{{ planLocation(row) }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="面积 / 房间" width="152">
+          <template #default="{ row }">
+            <div class="stack-cell">
+              <span class="plan-area">{{ row.area_square_meters }} ㎡</span>
+              <span>{{ row.room_summary }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="家具数" width="104" prop="furniture_count" />
+        <el-table-column label="更新时间" width="174">
+          <template #default="{ row }"><span class="plan-time">{{ formatTime(row.updated_at) }}</span></template>
+        </el-table-column>
+        <el-table-column label="操作" width="132" fixed="right">
+          <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openEdit(toSearchResult(row))">编辑</el-button>
             <el-button link type="danger" size="small" @click="confirmDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="savedTotal > pageSize" class="table-footer">
+      <div v-if="savedTotal > 0" class="table-footer">
+        <span class="footer-total">共 {{ savedTotal }} 条</span>
         <el-pagination
+          v-if="savedTotal > pageSize"
           background
-          layout="total, prev, pager, next"
+          layout="prev, pager, next"
           size="small"
           :current-page="savedStart / pageSize + 1"
           :page-size="pageSize"
@@ -435,8 +443,8 @@
 
 <script setup lang="ts">
 import { Search } from "@element-plus/icons-vue";
-import { ElMessageBox } from "element-plus";
-import { computed, onMounted, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { components } from "../../../../packages/api-client/src/generated/schema";
 import type { LayoutDraft } from "@tonycc/plan-editor";
 import { getErrorMessage } from "../api/client";
@@ -474,10 +482,15 @@ type LibraryStage = "idle" | "communities" | "plans";
 
 const pageSize = 20;
 const listKeyword = ref("");
+/** 已提交查询的关键词；翻页和自动刷新沿用它，不带入尚未查询的输入。 */
+const appliedKeyword = ref("");
 const savedStart = ref(0);
 const savedTotal = ref(0);
 const savedRows = ref<OpsPlanLayoutListItem[]>([]);
 const listing = ref(false);
+/** 每次主动加载递增，用来丢弃更早发出的后台刷新结果。 */
+let loadVersion = 0;
+let refreshing = false;
 
 const addDialogVisible = ref(false);
 const cityPickerOpen = ref(true);
@@ -500,7 +513,6 @@ const roomFilter = ref<RoomFilterValue>(null);
 const areaFilter = ref<AreaFilterValue>(null);
 
 const errorMessage = ref("");
-const notice = ref("");
 
 const previewVisible = ref(false);
 const previewLoading = ref(false);
@@ -573,20 +585,37 @@ const filteredCityGroups = computed(() => {
 function formatTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("zh-CN", { hour12: false });
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function planLocation(row: OpsPlanLayoutListItem): string {
+  return [row.community_name, row.city].filter(Boolean).join(" · ");
+}
+
+function searchSaved() {
+  appliedKeyword.value = listKeyword.value.trim();
+  return loadSaved(0);
 }
 
 async function loadSaved(nextStart = 0) {
   errorMessage.value = "";
   listing.value = true;
+  loadVersion += 1;
   savedStart.value = nextStart;
   try {
     const page = await listSavedLayouts({
-      keyword: listKeyword.value.trim() || undefined,
+      keyword: appliedKeyword.value || undefined,
       start: nextStart,
       num: pageSize,
     });
-    savedRows.value = page.items ?? [];
+    const items = page.items ?? [];
+    // 末页最后一条被删除后，退回仍有数据的最后一页。
+    if (!items.length && page.total > 0 && nextStart > 0) {
+      await loadSaved(Math.min(nextStart - pageSize, Math.floor((page.total - 1) / pageSize) * pageSize));
+      return;
+    }
+    savedRows.value = items;
     savedTotal.value = page.total;
   } catch (error) {
     savedRows.value = [];
@@ -679,7 +708,6 @@ function onKeywordCleared() {
 
 async function searchCommunitiesByKeyword() {
   errorMessage.value = "";
-  notice.value = "";
   const keyword = addKeyword.value.trim();
   if (!selectedCityId.value) {
     errorMessage.value = "请先选择城市。";
@@ -763,7 +791,6 @@ function changeLibraryPage(page: number) {
 function openFromLibrary(plan: FloorPlanSearchResult) {
   addDialogVisible.value = false;
   openPlanWindow(`/supply/admin/plan-layouts/confirm?plan=${planQuery(plan)}`);
-  notice.value = "已在新窗口打开户型确认页。";
 }
 
 function planQuery(plan: FloorPlanSearchResult): string {
@@ -803,7 +830,6 @@ function editFromPreview() {
 function openEdit(plan: FloorPlanSearchResult) {
   errorMessage.value = "";
   openPlanWindow(`/supply/admin/plan-layouts/edit?plan=${planQuery(plan)}`);
-  notice.value = "已在新窗口打开户型布局编辑页。";
 }
 
 async function confirmDelete(row: OpsPlanLayoutListItem) {
@@ -818,7 +844,7 @@ async function confirmDelete(row: OpsPlanLayoutListItem) {
   }
   try {
     await deleteSavedLayout(row.layout_id, row.version);
-    notice.value = "已删除运营布局。";
+    ElMessage.success("已删除运营布局。");
     if (previewVisible.value && previewPlan.value?.plan_id === row.plan_id) {
       previewVisible.value = false;
     }
@@ -828,8 +854,38 @@ async function confirmDelete(row: OpsPlanLayoutListItem) {
   }
 }
 
+/** 编辑在新窗口完成，切回本页时同步最新结果；失败时保留现有列表。 */
+async function refreshOnReturn() {
+  if (document.visibilityState !== "visible" || listing.value || refreshing) return;
+  const version = loadVersion;
+  refreshing = true;
+  try {
+    const page = await listSavedLayouts({
+      keyword: appliedKeyword.value || undefined,
+      start: savedStart.value,
+      num: pageSize,
+    });
+    if (version !== loadVersion) return;
+    if (!page.items?.length && page.total > 0) {
+      await loadSaved(0);
+      return;
+    }
+    savedRows.value = page.items ?? [];
+    savedTotal.value = page.total;
+  } catch {
+    // 后台刷新失败不打断当前操作。
+  } finally {
+    refreshing = false;
+  }
+}
+
 onMounted(() => {
   void loadSaved(0);
+  document.addEventListener("visibilitychange", refreshOnReturn);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", refreshOnReturn);
 });
 </script>
 
@@ -845,18 +901,51 @@ onMounted(() => {
   margin-left: auto;
 }
 
+.data-table :deep(.el-table__cell) {
+  vertical-align: middle;
+}
+
+.plan-thumb-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 85px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-tag);
+  background: var(--color-bg-base);
+  cursor: pointer;
+}
+
+.plan-thumb-button:hover,
+.plan-thumb-button:focus-visible {
+  border-color: var(--color-primary);
+}
+
 .plan-thumb {
-  display: block;
-  width: 72px;
-  height: 54px;
-  object-fit: cover;
-  border-radius: 4px;
-  background: #f6f4ef;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .plan-thumb-empty {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
+}
+
+.plan-name {
+  color: var(--color-text-heading);
+  font-weight: var(--font-weight-title);
+}
+
+.plan-area {
+  color: var(--color-text-primary);
+}
+
+.plan-time {
+  white-space: nowrap;
 }
 
 .library-toolbar {
