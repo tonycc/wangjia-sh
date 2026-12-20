@@ -1,5 +1,6 @@
 import {
   WET_ROOM_TYPES,
+  contains,
   difference,
   isWallMounted,
   regions,
@@ -19,11 +20,26 @@ export const WINDOW_CURTAIN_ID_PREFIX = "window-curtain:";
 const FLOOR_LEVEL_TOLERANCE_MM = 10;
 // 饰面向房间内移出，避免与墙体表面闪烁；小于踢脚线的突出量。
 const WALL_FACE_OFFSET_MM = 3;
+// 墙面相接、共线的误差。
+const WALL_JOIN_M = 0.005;
 
 export interface Vec3 {
   x: number;
   y: number;
   z: number;
+}
+
+export interface VerticalPlane {
+  point: { x: number; z: number };
+  normal: { x: number; z: number };
+}
+
+/** 正在 3D 中放置的新家具，尺寸单位为毫米。 */
+export interface PlacingItem {
+  width: number;
+  depth: number;
+  height: number;
+  isWallMounted: boolean;
 }
 
 /** 平面多边形（单位 m，采用 (x, y) 平面坐标，渲染时 rotateX(-PI/2) 映射到 (x, 0, -y)）。 */
@@ -60,6 +76,18 @@ export interface WallFace3D {
   /** 各角的纹理坐标 (m)：水平按世界位置，竖直从房间地面起，拆开的墙面因此仍能对齐。 */
   uvs: [number, number][];
   normal: Vec3;
+  /** 所在房间的地面与顶面标高 (m) */
+  floor: number;
+  ceiling: number;
+}
+
+/** 同一房间内共线且相接的墙面；门窗上下拆开的部分也算在内。start / end 为沿墙方向的位置 (m)。 */
+export interface WallRun3D extends VerticalPlane {
+  start: number;
+  end: number;
+  floor: number;
+  ceiling: number;
+  faces: WallFace3D[];
 }
 
 export interface OpeningVisual3D {
@@ -93,7 +121,7 @@ export interface FurnitureNode3D {
   modelGlbUrl?: string;
   resolvedAsset3DId?: string;
   isOutside: boolean;
-  /** 挂在墙上的装饰：position.y 为离地高度，不画地面接触阴影。 */
+  /** 挂在墙上的装饰：position.y 为底边标高，不画地面接触阴影。 */
   isWallMounted?: boolean;
   /** 由窗户自动派生的默认窗帘节点（尚未持久化到 document.furniture，点击换款后自动落位） */
   isVirtualWindowCurtain?: boolean;
@@ -194,9 +222,116 @@ export function rayAtHeight(origin: Vec3, direction: Vec3, y: number): { x: numb
   return { x: origin.x + direction.x * distance, z: origin.z + direction.z * distance };
 }
 
-/** 能否在 3D 中拖动：墙饰和窗户自动生成的窗帘除外。 */
+/** 射线与竖直平面的交点；射线不朝向该平面时返回 null。 */
+export function rayOnVerticalPlane(origin: Vec3, direction: Vec3, plane: VerticalPlane): Vec3 | null {
+  const { point, normal } = plane;
+  const facing = direction.x * normal.x + direction.z * normal.z;
+  if (Math.abs(facing) < 1e-6) return null;
+  const distance = ((point.x - origin.x) * normal.x + (point.z - origin.z) * normal.z) / facing;
+  if (distance <= 0) return null;
+  return {
+    x: origin.x + direction.x * distance,
+    y: origin.y + direction.y * distance,
+    z: origin.z + direction.z * distance,
+  };
+}
+
+/** 朝向为 normal 的家具，其局部 +X 的世界方向。 */
+export function alongWall(normal: { x: number; z: number }): { x: number; z: number } {
+  return { x: -normal.z, z: normal.x };
+}
+
+/** 家具正面（局部 -Z）的世界方向。 */
+export function frontOf(rotationY: number): { x: number; z: number } {
+  return { x: -Math.sin(rotationY), z: -Math.cos(rotationY) };
+}
+
+function positionAlong(normal: { x: number; z: number }, point: { x: number; z: number }): number {
+  const axis = alongWall(normal);
+  return point.x * axis.x + point.z * axis.z;
+}
+
+function faceSpan({ corners: [left, right], normal }: WallFace3D): [number, number] {
+  const a = positionAlong(normal, left);
+  const b = positionAlong(normal, right);
+  return a < b ? [a, b] : [b, a];
+}
+
+/** 从 face 起，向两侧并入同一房间内共线且相接的墙面。 */
+export function wallRun(faces: readonly WallFace3D[], face: WallFace3D): WallRun3D {
+  const { corners: [point], normal, floor, ceiling } = face;
+  let rest = faces.filter((other) =>
+    other.roomId === face.roomId
+    && other.normal.x * normal.x + other.normal.z * normal.z > 0.9999
+    && Math.abs((other.corners[0].x - point.x) * normal.x + (other.corners[0].z - point.z) * normal.z) < WALL_JOIN_M);
+  const joined: WallFace3D[] = [];
+  let [start, end] = faceSpan(face);
+  for (;;) {
+    const touching = rest.filter((other) => {
+      const [from, to] = faceSpan(other);
+      return from <= end + WALL_JOIN_M && to >= start - WALL_JOIN_M;
+    });
+    if (touching.length === 0) break;
+    joined.push(...touching);
+    rest = rest.filter((other) => !touching.includes(other));
+    start = Math.min(start, ...touching.map((other) => faceSpan(other)[0]));
+    end = Math.max(end, ...touching.map((other) => faceSpan(other)[1]));
+  }
+  return { point, normal, start, end, floor, ceiling, faces: joined };
+}
+
+/** 墙饰当前所贴的墙面。 */
+export function wallRunBehind(faces: readonly WallFace3D[], item: FurnitureNode3D): WallRun3D | null {
+  const front = frontOf(item.rotationY);
+  const face = faces.find((candidate) => {
+    const { corners: [point], normal } = candidate;
+    const gap = (item.position.x - point.x) * normal.x + (item.position.z - point.z) * normal.z;
+    const [start, end] = faceSpan(candidate);
+    const along = positionAlong(normal, item.position);
+    return normal.x * front.x + normal.z * front.z > 0.9999
+      && Math.abs(gap - item.depth / 2) < 0.01
+      && along >= start && along <= end;
+  });
+  return face ? wallRun(faces, face) : null;
+}
+
+/** 把墙饰限制在墙面两端、地面、墙顶和房间顶面之内；center 为其中心，bottom 为底边标高 (m)。 */
+export function fitOnWall(
+  run: WallRun3D,
+  center: { x: number; z: number },
+  bottom: number,
+  size: { width: number; height: number },
+): Vec3 {
+  const axis = alongWall(run.normal);
+  const min = run.start + size.width / 2;
+  const max = run.end - size.width / 2;
+  const current = positionAlong(run.normal, center);
+  const along = min > max ? (run.start + run.end) / 2 : Math.min(max, Math.max(min, current));
+  const top = Math.min(run.ceiling, wallTopBetween(run, along - size.width / 2, along + size.width / 2));
+  return {
+    x: center.x + axis.x * (along - current),
+    y: Math.max(run.floor, Math.min(bottom, top - size.height)),
+    z: center.z + axis.z * (along - current),
+  };
+}
+
+/** 墙面 from 到 to 之间最矮处的墙顶；整面落空的门洞不计。 */
+function wallTopBetween(run: WallRun3D, from: number, to: number): number {
+  const spans = run.faces.map((face) => ({ span: faceSpan(face), top: face.corners[2].y }));
+  const cuts = [from, to, ...spans.flatMap(({ span }) => span).filter((x) => x > from && x < to)].sort((a, b) => a - b);
+  let lowest = Number.POSITIVE_INFINITY;
+  for (let i = 1; i < cuts.length; i += 1) {
+    if (cuts[i] - cuts[i - 1] < WALL_JOIN_M) continue;
+    const middle = (cuts[i] + cuts[i - 1]) / 2;
+    const tops = spans.filter(({ span }) => span[0] <= middle && span[1] >= middle).map(({ top }) => top);
+    if (tops.length > 0) lowest = Math.min(lowest, Math.max(...tops));
+  }
+  return lowest;
+}
+
+/** 能否在 3D 中拖动：窗户自动生成的窗帘还不是家具。 */
 export function isDraggable(item: FurnitureNode3D): boolean {
-  return !item.isWallMounted && !item.isVirtualWindowCurtain;
+  return !item.isVirtualWindowCurtain;
 }
 
 /**
@@ -319,7 +454,7 @@ function buildStructureSolids(
 
 function buildWallFaces(document: Document, planRegions: ReturnType<typeof regions>): WallFace3D[] {
   return wallFinishes(document, planRegions).map(({ roomId, materialId, start, end, inward, bottom, top }) => {
-    const floor = document.rooms[roomId]?.floorElevation ?? 0;
+    const { floorElevation: floor = 0, ceilingHeight = Number.POSITIVE_INFINITY } = document.rooms[roomId] ?? {};
     const corner = (point: { x: number; y: number }, z: number) =>
       planPointTo3D(point.x + inward.x * WALL_FACE_OFFSET_MM, point.y + inward.y * WALL_FACE_OFFSET_MM, z);
     const uv = (point: { x: number; y: number }, z: number): [number, number] =>
@@ -331,6 +466,8 @@ function buildWallFaces(document: Document, planRegions: ReturnType<typeof regio
       corners: [corner(end, bottom), corner(start, bottom), corner(start, top), corner(end, top)],
       uvs: [uv(end, bottom), uv(start, bottom), uv(start, top), uv(end, top)],
       normal: { x: inward.x, y: 0, z: -inward.y },
+      floor: floor * MM_TO_M,
+      ceiling: (floor + ceilingHeight) * MM_TO_M,
     };
   });
 }
@@ -341,9 +478,10 @@ export function pickWallFace(
   origin: Vec3,
   direction: Vec3,
   minDistance = 0,
-): { roomId: string; distance: number } | null {
-  let nearest: { roomId: string; distance: number } | null = null;
-  for (const { roomId, corners: [left, right, rightTop], normal } of faces) {
+): { face: WallFace3D; distance: number } | null {
+  let nearest: { face: WallFace3D; distance: number } | null = null;
+  for (const face of faces) {
+    const { corners: [left, right, rightTop], normal } = face;
     const facing = direction.x * normal.x + direction.z * normal.z;
     if (facing > -1e-9) continue;
     const distance = ((left.x - origin.x) * normal.x + (left.z - origin.z) * normal.z) / facing;
@@ -354,7 +492,7 @@ export function pickWallFace(
     const dz = right.z - left.z;
     const along = (origin.x + direction.x * distance - left.x) * dx + (origin.z + direction.z * distance - left.z) * dz;
     if (along < 0 || along > dx * dx + dz * dz) continue;
-    nearest = { roomId, distance };
+    nearest = { face, distance };
   }
   return nearest;
 }
@@ -610,7 +748,11 @@ export function buildPlanScene3DData(
     const resolvedAsset = explicitAsset ?? linkedAsset ?? defaultAsset;
 
     const wallMounted = isWallMounted(item);
-    const pos = planPointTo3D(item.x, item.y, item.elevation ?? 0);
+    // 墙面按实际标高绘制，墙饰随之加上地面标高；地面和落地家具都画在 0 高度。
+    const floor = wallMounted
+      ? planRegions.find((region) => contains(region.polygon, item))?.room.floorElevation ?? 0
+      : 0;
+    const pos = planPointTo3D(item.x, item.y, floor + (item.elevation ?? 0));
     const width = Math.max(50, item.width) * MM_TO_M;
     // 墙饰按实际厚度显示，放大会嵌入墙体。
     const depth = (wallMounted ? item.depth : Math.max(50, item.depth)) * MM_TO_M;

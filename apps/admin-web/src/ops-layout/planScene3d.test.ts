@@ -2,17 +2,23 @@ import { describe, expect, it } from "vitest";
 import type { Document } from "@tonycc/plan-editor";
 import {
   WINDOW_CURTAIN_ID_PREFIX,
+  alongWall,
   buildPlanScene3DData,
   expandPolygon,
+  fitOnWall,
+  frontOf,
   glbForwardAlignmentY,
   isDraggable,
   pickWallFace,
   planPointTo3D,
   planRotationTo3D,
   rayAtHeight,
+  rayOnVerticalPlane,
   resolvePickTarget,
   resolveRoomMaterial,
   scenePointToPlan,
+  wallRun,
+  wallRunBehind,
   type FurnitureNode3D,
   type PlanScene3DData,
   type PlanePolygon,
@@ -393,7 +399,7 @@ describe("planScene3d", () => {
     expect(wallFaces.every((face) => face.materialId === null)).toBe(true);
 
     const hit = pickWallFace(wallFaces, { x: 3, y: 1.5, z: -1.5 }, north);
-    expect(hit?.roomId).toBe("r1");
+    expect(hit?.face.roomId).toBe("r1");
     expect(hit?.distance).toBeCloseTo(1.397, 6);
     // 从外侧看穿过南墙，命中的仍是北墙朝向房间的一面。
     expect(pickWallFace(wallFaces, { x: 3, y: 1.5, z: 5 }, north)?.distance).toBeCloseTo(7.897, 6);
@@ -406,7 +412,7 @@ describe("planScene3d", () => {
     // 窗洞处没有墙面，窗台以下有。
     const south = { x: 0, y: 0, z: 1 };
     expect(pickWallFace(wallFaces, { x: 1, y: 1.5, z: -1.5 }, south)).toBeNull();
-    expect(pickWallFace(wallFaces, { x: 1, y: 0.5, z: -1.5 }, south)?.roomId).toBe("r1");
+    expect(pickWallFace(wallFaces, { x: 1, y: 0.5, z: -1.5 }, south)?.face.roomId).toBe("r1");
   });
 });
 
@@ -447,10 +453,85 @@ describe("dragging furniture", () => {
     expect(rayAtHeight(origin, { x: 0.6, y: 0.8, z: 0 }, 1)).toBeNull();
   });
 
-  it("excludes wall decor and curtains generated from windows", () => {
+  it("finds where a ray crosses a wall plane in front of it", () => {
+    const plane = { point: { x: 0, z: -3 }, normal: { x: 0, z: 1 } };
+    expect(rayOnVerticalPlane({ x: 1, y: 2, z: 1 }, { x: 0, y: -0.6, z: -0.8 }, plane)).toEqual({ x: 1, y: -1, z: -3 });
+    expect(rayOnVerticalPlane({ x: 1, y: 2, z: 1 }, { x: 1, y: 0, z: 0 }, plane)).toBeNull();
+    expect(rayOnVerticalPlane({ x: 1, y: 2, z: 1 }, { x: 0, y: 0, z: 1 }, plane)).toBeNull();
+  });
+
+  it("derives the front and local +X direction from the rotation", () => {
+    for (const degrees of [0, 90, 180, 270, 30]) {
+      const rotationY = planRotationTo3D(degrees);
+      const front = frontOf(rotationY);
+      // Three.js 绕 Y 轴旋转：(1, 0, 0) -> (cos, 0, -sin)
+      const along = alongWall(front);
+      expect(along.x).toBeCloseTo(Math.cos(rotationY), 6);
+      expect(along.z).toBeCloseTo(-Math.sin(rotationY), 6);
+    }
+  });
+
+  const runAt = (document: Document, origin: { x: number; z: number }, direction: { x: number; z: number }, y = 0.3) => {
+    const { wallFaces } = buildPlanScene3DData(document);
+    const hit = pickWallFace(wallFaces, { ...origin, y }, { ...direction, y: 0 });
+    return wallRun(wallFaces, hit!.face);
+  };
+  const size = { width: 0.9, height: 0.6 };
+
+  it("treats wall pieces around a window as one wall and stops at its ends", () => {
+    const document = sampleDocument();
+    delete document.walls.wv;
+    const run = runAt(document, { x: 1, z: -1.5 }, { x: 0, z: 1 });
+    expect(run.end - run.start).toBeCloseTo(3.84, 6);
+    // 指着窗台以下时，高度仍以整面墙的墙顶为限，窗户冲突由校验提示。
+    expect(fitOnWall(run, { x: 1, z: -0.12 }, 5, size)).toMatchObject({ x: 1, y: expect.closeTo(2.2, 6) });
+    expect(fitOnWall(run, { x: 9, z: -0.12 }, 1.234, size)).toMatchObject({ x: expect.closeTo(3.49, 2), y: 1.234 });
+    expect(fitOnWall(run, { x: -9, z: -0.12 }, -1, size)).toMatchObject({ x: expect.closeTo(0.55, 2), y: 0 });
+    expect(fitOnWall(run, { x: 9, z: -0.12 }, 1, { width: 6, height: 0.6 }).x).toBeCloseTo(2.02, 2);
+  });
+
+  it("does not continue onto a collinear wall of the next room", () => {
+    const document = sampleDocument();
+    const { wallFaces } = buildPlanScene3DData(document);
+    const [face] = wallFaces;
+    const next = { ...face, roomId: "next" };
+    expect(wallRun([face, next], face).faces).toEqual([face]);
+  });
+
+  it("limits the height by the ceiling and by the lowest wall behind the item", () => {
+    const low = sampleDocument();
+    delete low.walls.wv;
+    low.rooms.r1.ceilingHeight = 2600;
+    const run = runAt(low, { x: 1, z: -1.5 }, { x: 0, z: 1 });
+    expect(fitOnWall(run, { x: 3, z: -0.12 }, 2.5, size).y).toBeCloseTo(2, 6);
+
+    const [face] = run.faces.filter((f) => f.corners[2].y > 2.5);
+    const [left, right, rightTop, leftTop] = face.corners;
+    const short = { ...face, corners: [left, right, { ...rightTop, y: 1.2 }, { ...leftTop, y: 1.2 }] as typeof face.corners };
+    const center = { x: (left.x + right.x) / 2, z: left.z };
+    expect(fitOnWall(wallRun([short], short), center, 1.1, size).y).toBeCloseTo(0.6, 6);
+  });
+
+  it("places wall decor above a raised floor and finds its wall", () => {
+    const document = sampleDocument();
+    delete document.walls.wv;
+    document.rooms.r1.floorElevation = 300;
+    document.furniture.art = {
+      ...document.furniture.f1, categoryId: "wall-art", presetId: "wall-art-1",
+      x: 3000, y: 120, rotation: 0, width: 900, depth: 40, height: 600, elevation: 1200,
+    };
+    const { furniture, wallFaces } = buildPlanScene3DData(document);
+    const art = furniture.find(({ id }) => id === "art")!;
+    expect(art.position.y).toBeCloseTo(1.5, 6);
+    expect(furniture.find(({ id }) => id === "f1")!.position.y).toBe(0);
+    expect(wallRunBehind(wallFaces, art)).toMatchObject({ floor: 0.3, normal: { z: -1 } });
+    expect(wallRunBehind(wallFaces, { ...art, position: { ...art.position, z: -1 } })).toBeNull();
+  });
+
+  it("excludes curtains generated from windows", () => {
     const item = { id: "a" } as FurnitureNode3D;
     expect(isDraggable(item)).toBe(true);
-    expect(isDraggable({ ...item, isWallMounted: true })).toBe(false);
+    expect(isDraggable({ ...item, isWallMounted: true })).toBe(true);
     expect(isDraggable({ ...item, isVirtualWindowCurtain: true })).toBe(false);
   });
 });

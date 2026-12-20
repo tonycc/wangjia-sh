@@ -46,9 +46,7 @@
               <button
                 type="button"
                 class="mode-pill"
-                :class="{ active: editMode === 'furniture', disabled: viewDimension === '3d' }"
-                :disabled="viewDimension === '3d'"
-                :title="viewDimension === '3d' ? '请切回 2D 平面操作' : undefined"
+                :class="{ active: editMode === 'furniture' }"
                 data-mode="furniture"
                 @click="setEditMode('furniture')"
               >
@@ -88,22 +86,26 @@
 
         <div class="plan-stage">
           <div class="canvas-shell">
+            <div v-if="placingEntry" class="placing-banner" data-testid="placing-banner">
+              <span class="placing-banner-title">待放置：{{ placingEntry.label }}</span>
+              <span class="placing-banner-hint">{{ placingOnWall ? "点击墙面放置" : "点击房间内放置" }} · Esc 取消</span>
+              <button type="button" class="placing-banner-cancel" @click="cancelPlacing">取消</button>
+            </div>
             <PlanScene3D
               v-if="viewDimension === '3d' && scene3dData"
               :scene-data="scene3dData"
               :selected-id="selectedId"
               :selected-wall-room-id="selectedWallRoom?.id ?? null"
+              :placing="placing3D"
+              :is-in-room="isInRoom"
+              :wall-mount-at="wallMountAt"
               @select="onSelectFrom3D"
               @select-wall="onSelectWallFrom3D"
               @move="onMoveFrom3D"
+              @place="onPlaceFrom3D"
             />
             <template v-else>
-            <div v-if="placingEntry" class="placing-banner" data-testid="placing-banner">
-              <span class="placing-banner-title">待放置：{{ placingEntry.label }}</span>
-              <span class="placing-banner-hint">点击房间内放置 · Esc 取消</span>
-              <button type="button" class="placing-banner-cancel" @click="cancelPlacing">取消</button>
-            </div>
-            <div v-else-if="editMode === 'wall' && drawingWall" class="placing-banner" data-testid="draw-wall-banner">
+            <div v-if="editMode === 'wall' && drawingWall" class="placing-banner" data-testid="draw-wall-banner">
               <span class="placing-banner-title">{{ drawStartPoint ? "确定墙体终点" : "确定墙体起点" }}</span>
               <span class="placing-banner-hint">
                 {{ drawPreviewLength ? `长度 ${drawPreviewLength} mm · ` : "" }}Esc 结束绘制
@@ -801,10 +803,8 @@
                 type="button"
                 role="tab"
                 class="panel-tab"
-                :class="{ active: activeTab === 'add', disabled: viewDimension === '3d' }"
+                :class="{ active: activeTab === 'add' }"
                 :aria-selected="activeTab === 'add'"
-                :disabled="viewDimension === '3d'"
-                :title="viewDimension === '3d' ? '请切回 2D 平面添加家具' : undefined"
                 data-tab="add"
                 @click="activeTab = 'add'"
               >
@@ -1202,7 +1202,7 @@
                 <el-button size="small" type="danger" plain class="full-width-btn" :disabled="!canEditSelected" @click="removeSelected">删除</el-button>
 
                 <div class="selected-footer">
-                  <el-button size="small" class="full-width-btn" :disabled="viewDimension === '3d'" @click="activeTab = 'add'">+ 继续添加家具</el-button>
+                  <el-button size="small" class="full-width-btn" @click="activeTab = 'add'">+ 继续添加家具</el-button>
                 </div>
               </template>
               <template v-else-if="selectedWallRoom">
@@ -1229,7 +1229,7 @@
                 <p class="selected-label">
                   {{ viewDimension === "3d" ? "点选家具或墙面进行编辑" : "点选画布中的家具以调整尺寸或角度" }}
                 </p>
-                <el-button size="small" :disabled="viewDimension === '3d'" @click="activeTab = 'add'">+ 添加家具</el-button>
+                <el-button size="small" @click="activeTab = 'add'">+ 添加家具</el-button>
               </div>
             </div>
           </aside>
@@ -1310,6 +1310,7 @@ import {
   ASSET_PRESET_PREFIX,
   WINDOW_CURTAIN_ID_PREFIX,
   buildPlanScene3DData,
+  type PlacingItem,
 } from "./planScene3d";
 import { buildRoomNameOptions, resolveRoomTypeForName } from "./roomOptions";
 import type { StructureRoomFill } from "./structureCanvas";
@@ -1465,13 +1466,28 @@ const placingEntry = computed(() =>
   placingCategoryId.value ? catalogEntryMap.value.get(placingCategoryId.value) ?? null : null,
 );
 
+const placingOnWall = computed(() =>
+  Boolean(placingEntry.value && isWallMounted({ categoryId: placingEntry.value.semanticCategory })),
+);
+
+const placing3D = computed<PlacingItem | null>(() => {
+  const entry = placingEntry.value;
+  if (!entry) return null;
+  return {
+    width: entry.defaultWidth,
+    depth: entry.defaultDepth,
+    height: entry.defaultHeight,
+    isWallMounted: placingOnWall.value,
+  };
+});
+
 const ghostPose = computed(() => {
   revision.value;
   const current = draft.value;
   const point = ghostPoint.value;
   const entry = placingEntry.value;
   if (!current || !point || !entry) return null;
-  if (isWallMounted({ categoryId: entry.semanticCategory })) {
+  if (placingOnWall.value) {
     const mounted = current.wallMountAt(point, { width: entry.defaultWidth, depth: entry.defaultDepth });
     return mounted ? { ...mounted, valid: true } : { ...point, rotation: 0, valid: false };
   }
@@ -1699,11 +1715,25 @@ function onSelectFrom3D(id: string | null) {
   }
 }
 
-function onMoveFrom3D(id: string, point: { x: number; y: number }) {
+function onMoveFrom3D(id: string, point: { x: number; y: number }, elevation?: number) {
   if (!draft.value?.document.furniture[id]) return;
   if (selectedId.value !== id) onSelectFrom3D(id);
   draft.value.move(id, point.x, point.y);
+  if (elevation !== undefined) draft.value.setElevation(id, elevation);
   revision.value += 1;
+}
+
+function onPlaceFrom3D(point: { x: number; y: number } | null, elevation?: number) {
+  if (point) placeFurniture(point, elevation);
+  else errorMessage.value = placingOnWall.value ? "请点击墙面放置墙饰。" : "请点击房间内部区域放置家具。";
+}
+
+function isInRoom(point: { x: number; y: number }): boolean {
+  return Boolean(draft.value?.roomAt(point));
+}
+
+function wallMountAt(point: { x: number; y: number }, size: { width: number; depth: number }) {
+  return draft.value?.wallMountAt(point, size) ?? null;
 }
 
 function onSelectWallFrom3D(roomId: string) {
@@ -2400,12 +2430,17 @@ function onCanvasPointerDown(event: PointerEvent) {
   if (event.button !== 0) return;
   event.preventDefault();
   const point = worldPoint(event);
-  if (!point) return;
+  if (point) placeFurniture(point);
+}
+
+function placeFurniture(point: { x: number; y: number }, elevation?: number) {
+  if (!placingEntry.value || !draft.value) return;
   const createdId = draft.value.add(placingEntry.value.semanticCategory, point, {
     width: placingEntry.value.defaultWidth,
     depth: placingEntry.value.defaultDepth,
     height: placingEntry.value.defaultHeight,
     presetId: placingEntry.value.presetId,
+    elevation,
   });
   if (!createdId) {
     errorMessage.value = "请点击房间内部区域放置家具。";
@@ -2765,7 +2800,7 @@ function removeSelected() {
   draft.value.remove(selectedId.value);
   if (!draft.value.document.furniture[selectedId.value]) {
     selectedId.value = null;
-    if (viewDimension.value === "2d") activeTab.value = "add";
+    activeTab.value = "add";
   }
   revision.value += 1;
 }
