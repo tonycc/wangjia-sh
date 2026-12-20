@@ -1,7 +1,8 @@
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, event, func, select
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import models as db_models
@@ -144,6 +145,24 @@ def test_create_snapshots_archives_to_storage_only_for_new_versions(
 
     assert service.create_snapshots(plan).structure_snapshot.id != first.structure_snapshot.id
     assert written == paths * 2
+
+
+def test_create_snapshots_does_not_lock_floorplan_row_while_archiving(
+    db_session: Session,
+) -> None:
+    statements: list[str] = []
+
+    @event.listens_for(db_session, "do_orm_execute")
+    def record(state) -> None:
+        if state.is_select:
+            statements.append(str(state.statement.compile(dialect=postgresql.dialect())))
+
+    FloorPlanService(
+        db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session)
+    ).create_snapshots("kjl-sz-sunshine-a2")
+
+    assert any("kujiale_floorplans" in statement for statement in statements)
+    assert not any("FOR UPDATE" in statement for statement in statements)
 
 
 def test_create_snapshots_creates_new_version_when_structure_changes(
