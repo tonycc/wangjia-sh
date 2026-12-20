@@ -1,6 +1,7 @@
 import type { components } from "@tonycc/api-client";
 import { composeWithSeedDisposition, withoutFurniture, type SeedDisposition } from "./compose";
-import { box, contains } from "./internal/geometry";
+import { add, box, contains, distance, type MultiPolygon } from "./internal/geometry";
+import { freeCenters, nearestCenter, type Footprint } from "./internal/floor-place";
 import { importStructure } from "./internal/import";
 import { catalog } from "./internal/layout";
 import { isWallMounted } from "./internal/floor-items";
@@ -8,7 +9,7 @@ import { clone, type Furniture, type Point } from "./internal/model";
 import { wallMaterials } from "./internal/materials";
 import { presets } from "./internal/presets";
 import { regions } from "./internal/projection";
-import { normalize } from "./internal/topology";
+import { floorObstacles, normalize } from "./internal/topology";
 import {
   MIN_WALL_MOUNT_WIDTH_MM,
   adjacentOnFace,
@@ -46,6 +47,14 @@ const DUPLICATE_OFFSETS: readonly (readonly [number, number])[] = [
   [0, 0],
 ];
 
+const DUPLICATE_GAP_MM = 100;
+const MAX_FREE_CACHE = 200;
+const EDGE_NUDGES: readonly Point[] = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => ({ x, y })));
+// 窗帘常比窗洞所在的凹位或墙面略宽：可沿窗左右让位，离窗超过此距离时保留在原处。
+const CURTAIN_SHIFT_MM = 200;
+const isCurtain = (item: Pick<Furniture, "categoryId">): boolean => item.categoryId === "curtain";
+
+type FloorItem = Footprint & Pick<Furniture, "categoryId">;
 type PlanDocument = components["schemas"]["PlanDocument"];
 type PlanLayoutSeed = components["schemas"]["PlanLayoutSeed"];
 type StructureSnapshot = components["schemas"]["StructureSnapshot"];
@@ -77,7 +86,7 @@ export interface LayoutDraft {
   /** 撤销最近一次改墙或换款；此后对家具和房间的其他修改保留。 */
   undo(): boolean;
   categories(): { id: string; label: string }[];
-  /** 在指定房间内坐标添加一件家具，返回新建家具 ID；落点不在房间内或品类无效时返回 null。墙饰自动贴到附近墙面。 */
+  /** 在指定房间内坐标添加一件家具，返回新建家具 ID；碰到墙时移到最近的空处，落点不在房间内、房间放不下或品类无效时返回 null。墙饰自动贴到附近墙面。 */
   add(
     categoryId: string,
     point: Point,
@@ -93,7 +102,7 @@ export interface LayoutDraft {
   ): string | null;
   /** 复制一件已有家具到同房间（或有效房间）内安全偏移处，返回新建家具 ID。墙饰沿墙错开一个自身宽度。 */
   duplicate(id: string): string | null;
-  /** 原地更换家具款式/品类与尺寸，保留位置 (x, y)、朝向 rotation 与墙饰离地高度，支持撤销。 */
+  /** 原地更换家具款式/品类与尺寸，保留朝向 rotation 与墙饰离地高度，支持撤销；碰到墙时移开，房间放不下则不更换并返回 false。 */
   replace(
     id: string,
     target: {
@@ -104,9 +113,14 @@ export interface LayoutDraft {
       height?: number;
     },
   ): boolean;
+  /** 移动家具；落地家具碰到墙时停在墙边。 */
   move(id: string, x: number, y: number): void;
-  /** 墙饰朝向由所在墙决定，调用无效。 */
-  rotate(id: string, degrees: number): void;
+  /** 预览落地家具移到该点时的实际位置；没有地方放得下时返回 null。 */
+  moveTarget(id: string, point: Point): Point | null;
+  /** 预览落地家具添加到该点时的实际位置；点不在房间内或该房间放不下时返回 null。 */
+  placeAt(point: Point, item: Footprint & { categoryId: string }): Point | null;
+  /** 旋转家具，碰到墙时移开；房间放不下则不旋转并返回 false。墙饰朝向由所在墙决定，调用无效。 */
+  rotate(id: string, degrees: number): boolean;
   /** 设置墙饰离地高度（毫米）；缺省恢复类目默认值，非墙饰无效。 */
   setElevation(id: string, elevation?: number): void;
   /** 预览墙饰在该点的贴墙位置与朝向；附近没有实体墙时返回 null。 */
@@ -120,10 +134,10 @@ export interface LayoutDraft {
   setRoomWall(id: string, materialId: string | null): void;
   /** 按家具目录尺码阶梯放大/缩小；无更多档位时保持不变。 */
   resize(id: string, step: 1 | -1): void;
-  /** 设为指定宽深（毫米），用于目录尺码选择。 */
-  setSize(id: string, width: number, depth: number, height?: number): void;
-  /** 缩放至指定宽深（毫米）；proportional 等比夹紧，free 按双轴独立夹紧。墙饰只改宽度，厚度固定。 */
-  scaleTo(id: string, width: number, depth: number, mode?: "proportional" | "free"): void;
+  /** 设为指定宽深（毫米），用于目录尺码选择；碰到墙时移开，房间放不下则不改并返回 false。 */
+  setSize(id: string, width: number, depth: number, height?: number): boolean;
+  /** 缩放至指定宽深（毫米），碰到墙时同 setSize；proportional 等比夹紧，free 按双轴独立夹紧。墙饰只改宽度，厚度固定。 */
+  scaleTo(id: string, width: number, depth: number, mode?: "proportional" | "free"): boolean;
   /**
    * 拖动墙饰一端改宽度，另一端保持不动，且不超出墙面。
    * edge 为 1 表示局部 +X 端，-1 表示 -X 端；from 为拖动开始时的中心与宽度。
@@ -227,7 +241,7 @@ class Draft implements LayoutDraft {
   readonly importIssues: readonly string[];
   readonly structureSnapshotId: string;
   private preview: PlanDocument;
-  private regionCache: { document: PlanDocument; rooms: ReturnType<typeof regions>; faces?: WallFace[] } | null = null;
+  private regionCache: { document: PlanDocument; rooms: ReturnType<typeof regions>; faces?: WallFace[]; obstacles?: MultiPolygon[]; free?: Map<string, MultiPolygon> } | null = null;
   private base: ReturnType<typeof withoutFurniture>;
   private readonly initialRooms: Record<string, RoomOverride>;
   private versionValue: number | null;
@@ -237,8 +251,8 @@ class Draft implements LayoutDraft {
   private nextUserIdSeq = 1;
   /** 每件家具的缩放下限；只降不升，薄件放大后仍可缩回原尺寸。 */
   private readonly scaleFloors = new Map<string, { width: number; depth: number }>();
-  /** 墙饰变宽被墙端推开前的中心；placed 与当前位置一致时才有效，缩回后据此复位。 */
-  private readonly wallCenters = new Map<string, { origin: Point; placed: Point }>();
+  /** 变大或旋转后被墙推开前的中心；placed 与当前位置一致时才有效，缩回或转回后据此复位。 */
+  private readonly centers = new Map<string, { origin: Point; placed: Point }>();
 
   constructor(
     base: ReturnType<typeof withoutFurniture>,
@@ -408,6 +422,11 @@ class Draft implements LayoutDraft {
       this.mount(item, null);
       if (!this.roomAt(item)) return null;
     }
+    if (!wallMounted) {
+      const spot = this.placeAt(item, item);
+      if (!spot) return null;
+      Object.assign(item, spot);
+    }
     const id = this.allocateUserId(categoryId);
     this.preview.furniture[id] = item;
     return id;
@@ -429,23 +448,14 @@ class Draft implements LayoutDraft {
       return copyId;
     }
 
-    let candidate: Point | null = null;
-    for (const [dx, dy] of DUPLICATE_OFFSETS) {
-      const pt = { x: item.x + dx, y: item.y + dy };
-      if (this.roomAt(pt) === originRoomId) {
-        candidate = pt;
-        break;
-      }
-    }
-    if (!candidate) {
-      for (const [dx, dy] of DUPLICATE_OFFSETS) {
-        const pt = { x: item.x + dx, y: item.y + dy };
-        if (this.roomAt(pt)) {
-          candidate = pt;
-          break;
-        }
-      }
-    }
+    const spots = DUPLICATE_OFFSETS.flatMap(([dx, dy]) => {
+      const point = { x: item.x + dx, y: item.y + dy };
+      const spot = this.placeAt(point, item);
+      return spot ? [spot] : [];
+    });
+    const inRoom = spots.filter((spot) => this.roomAt(spot) === originRoomId);
+    // 靠墙时可能被推回原处，优先取能与原件错开的位置。
+    const candidate = inRoom.find((spot) => distance(spot, item) >= DUPLICATE_GAP_MM) ?? inRoom[0] ?? spots[0];
     if (!candidate) return null;
     return this.add(item.categoryId, candidate, {
       width: item.width,
@@ -497,8 +507,10 @@ class Draft implements LayoutDraft {
     }
     const known = new Set(Object.keys(this.preview.furniture));
     const step: ReplaceStep = { kind: "replace", id, before: clone(item), after: item, filled: {}, shift: { x: 0, y: 0 } };
+    const history = this.history;
+    this.history = [...history];
     this.pushHistory(step);
-    this.edit(id, (furniture) => {
+    const fits = this.edit(id, (furniture) => {
       const wasWallMounted = isWallMounted(furniture);
       if (!isWallMounted({ categoryId })) delete furniture.elevation;
       else if (!wasWallMounted) furniture.elevation = defaultElevation(categoryId);
@@ -508,6 +520,10 @@ class Draft implements LayoutDraft {
       furniture.depth = depth;
       furniture.height = height;
     });
+    if (!fits) {
+      this.history = history;
+      return false;
+    }
     step.after = clone(this.preview.furniture[id]);
     step.filled = clone(Object.fromEntries(Object.entries(this.preview.furniture).filter(([other]) => !known.has(other))));
     step.shift = { x: 0, y: 0 };
@@ -522,10 +538,20 @@ class Draft implements LayoutDraft {
     }, "move");
   }
 
-  rotate(id: string, degrees: number): void {
+  moveTarget(id: string, point: Point): Point | null {
+    const item = this.preview.furniture[id];
+    return item ? this.settleMove(point, item, this.roomAt(item)) : null;
+  }
+
+  placeAt(point: Point, item: FloorItem): Point | null {
+    const roomId = this.roomAt(point);
+    return roomId ? this.settleIn(roomId, point, item) : null;
+  }
+
+  rotate(id: string, degrees: number): boolean {
     const current = this.preview.furniture[id];
-    if (!Number.isFinite(degrees) || !current || isWallMounted(current)) return;
-    this.edit(id, (item) => {
+    if (!Number.isFinite(degrees) || !current || isWallMounted(current)) return true;
+    return this.edit(id, (item) => {
       item.rotation = ((item.rotation + degrees) % 360 + 360) % 360;
     });
   }
@@ -627,14 +653,14 @@ class Draft implements LayoutDraft {
     this.setSize(id, next.width, next.depth, next.height);
   }
 
-  setSize(id: string, width: number, depth: number, height?: number): void {
+  setSize(id: string, width: number, depth: number, height?: number): boolean {
     const item = this.preview.furniture[id];
-    if (!item || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return;
+    if (!item || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return true;
     const nextWidth = Math.round(width);
     const nextDepth = isWallMounted(item) ? item.depth : Math.round(depth);
     const nextHeight = height === undefined ? item.height : Math.round(height);
-    if (nextWidth === item.width && nextDepth === item.depth && nextHeight === item.height) return;
-    this.edit(id, (furniture) => {
+    if (nextWidth === item.width && nextDepth === item.depth && nextHeight === item.height) return true;
+    return this.edit(id, (furniture) => {
       furniture.width = nextWidth;
       furniture.depth = nextDepth;
       furniture.height = nextHeight;
@@ -646,9 +672,9 @@ class Draft implements LayoutDraft {
     width: number,
     depth: number,
     mode: "proportional" | "free" = "proportional",
-  ): void {
+  ): boolean {
     const item = this.preview.furniture[id];
-    if (!item || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return;
+    if (!item || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return true;
     let w = width;
     let d = depth;
     const min = this.minSize(id);
@@ -672,8 +698,8 @@ class Draft implements LayoutDraft {
     }
     w = Math.round(w);
     if (!isWallMounted(item)) d = Math.round(d);
-    if (w === item.width && d === item.depth) return;
-    this.edit(id, (furniture) => {
+    if (w === item.width && d === item.depth) return true;
+    return this.edit(id, (furniture) => {
       furniture.width = w;
       furniture.depth = d;
     });
@@ -764,28 +790,94 @@ class Draft implements LayoutDraft {
     this.history = this.history.filter((step) => step.kind !== "replace" || step.id in this.preview.furniture);
   }
 
-  /** 墙饰每次修改后重新贴墙：move 按新位置找墙；pinned 保持在原墙面并采用给定位置；resize 另按原中心复位。 */
-  private edit(id: string, apply: (item: Furniture) => void, mode: "resize" | "move" | "pinned" = "resize"): void {
+  /**
+   * 修改后墙饰重新贴墙，落地家具避开墙；房间放不下时还原并返回 false。
+   * move 按新位置找墙或房间；pinned 仅用于墙饰，保持在原墙面并采用给定位置；resize 另按原中心复位。
+   */
+  private edit(id: string, apply: (item: Furniture) => void, mode: "resize" | "move" | "pinned" = "resize"): boolean {
     const item = this.preview.furniture[id];
-    if (!item) return;
+    if (!item) return true;
     const before = this.roomAt(item);
+    const previous = clone(item);
     const { x, y } = item;
     const wallMounted = isWallMounted(item);
     const face = wallMounted && mode !== "move" ? mountedFace(this.faces(), item) : null;
     apply(item);
     item.origin = "user";
+    const known = this.centers.get(id);
+    const restorable = mode === "resize" && wallMounted === isWallMounted(item) && (!wallMounted || face !== null);
+    const origin = restorable && known?.placed.x === item.x && known.placed.y === item.y
+      ? known.origin
+      : { x: item.x, y: item.y };
     if (isWallMounted(item)) {
-      const known = this.wallCenters.get(id);
-      const origin = face && mode === "resize" && known?.placed.x === item.x && known.placed.y === item.y
-        ? known.origin
-        : { x: item.x, y: item.y };
       Object.assign(item, origin);
       this.mount(item, face);
-      this.wallCenters.set(id, { origin, placed: { x: item.x, y: item.y } });
+    } else if (mode === "move" || before) {
+      const spot = mode === "move" ? this.settleMove(origin, item, before) : this.settleIn(before!, origin, item);
+      const smaller = mode !== "move" && item.rotation === previous.rotation && item.width <= previous.width && item.depth <= previous.depth;
+      if (spot) Object.assign(item, spot);
+      else if (!smaller) {
+        this.preview.furniture[id] = previous;
+        return false;
+      }
     }
+    this.centers.set(id, { origin: mode === "move" && !isWallMounted(item) ? { x: item.x, y: item.y } : origin, placed: { x: item.x, y: item.y } });
     const step = this.lastReplace(id);
     if (step) step.shift = mode === "move" ? { x: 0, y: 0 } : { x: step.shift.x + item.x - x, y: step.shift.y + item.y - y };
     if (!wallMounted) this.releaseIfEmpty(before);
+    return true;
+  }
+
+  /** 在指定房间内添加或修改落地家具时，离 point 最近、不碰墙的位置；放不下时返回 null，窗帘则留在原处。 */
+  private settleIn(roomId: string, point: Point, item: FloorItem): Point | null {
+    const spot = this.nearestIn([roomId], point, item);
+    if (!isCurtain(item)) return spot;
+    const angle = item.rotation * Math.PI / 180;
+    const away = spot ? Math.abs((spot.y - point.y) * Math.cos(angle) - (spot.x - point.x) * Math.sin(angle)) : Infinity;
+    return away <= CURTAIN_SHIFT_MM ? spot : { x: point.x, y: point.y };
+  }
+
+  /**
+   * 落地家具移到 point 时的位置。point 在某间房内时移到那一间；那间放不下时留在原房间 home 内。
+   * point 在墙里或户外时取最近的房间。原房间也放不下的，只有 point 进入放得下的房间才移动，窗帘则在房内跟随。
+   */
+  private settleMove(point: Point, item: FloorItem, home: string | null): Point | null {
+    const target = this.roomAt(point);
+    const inTarget = target && this.nearestIn([target], point, item);
+    if (inTarget) return inTarget;
+    const inHome = home && this.nearestIn([home], point, item);
+    if (target) return inHome || (isCurtain(item) ? { x: point.x, y: point.y } : null);
+    return inHome || !home ? this.nearestIn(this.rooms().map((room) => room.id), point, item) : null;
+  }
+
+  private nearestIn(roomIds: string[], point: Point, size: Footprint): Point | null {
+    let best: Point | null = null;
+    for (const roomId of roomIds) {
+      const free = this.freeCenters(roomId, size);
+      const spot = nearestCenter(free, point);
+      if (!spot || (best && distance(best, point) <= distance(spot, point))) continue;
+      // 恰好落在房间边线上时向内让 1mm，避免判为房间外。
+      best = this.roomAt(spot) === roomId
+        ? spot
+        : EDGE_NUDGES.map((nudge) => add(spot, nudge)).find((p) => contains(free, p)) ?? spot;
+    }
+    return best;
+  }
+
+  private freeCenters(roomId: string, size: Footprint): MultiPolygon {
+    const room = this.rooms().find(({ id }) => id === roomId);
+    if (!room) return [];
+    const cache = this.regionCache!;
+    cache.obstacles ??= floorObstacles(this.preview);
+    cache.free ??= new Map();
+    const key = `${roomId}:${size.width}:${size.depth}:${size.rotation}`;
+    let free = cache.free.get(key);
+    if (!free) {
+      free = freeCenters(room, cache.obstacles, size);
+      if (cache.free.size >= MAX_FREE_CACHE) cache.free.clear();
+      cache.free.set(key, free);
+    }
+    return free;
   }
 
   private lastReplace(id: string): ReplaceStep | undefined {
@@ -930,6 +1022,7 @@ class Draft implements LayoutDraft {
       if (Math.hypot(x - after.x, y - after.y) > SAME_POSITION_MM || now.rotation !== after.rotation) {
         Object.assign(restored, { x, y, rotation: now.rotation, origin: "user" });
         if (isWallMounted(restored)) this.mount(restored, mountedFace(this.faces(), now));
+        else Object.assign(restored, this.placeAt(restored, restored));
         const earlier = this.lastReplace(id);
         if (earlier) earlier.shift = { x: 0, y: 0 };
       }

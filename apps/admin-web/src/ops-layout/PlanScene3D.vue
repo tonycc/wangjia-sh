@@ -76,7 +76,10 @@ const props = defineProps<{
   selectedId: string | null;
   selectedWallRoomId: string | null;
   placing: PlacingItem | null;
-  isInRoom: (point: PlanPoint) => boolean;
+  /** 落地家具移到该点、避开墙后的位置；没有地方放得下时为 null。 */
+  moveTarget: (id: string, point: PlanPoint) => PlanPoint | null;
+  /** 正在放置的落地家具放到该点、避开墙后的位置；放不下时为 null。 */
+  placeAt: (point: PlanPoint) => PlanPoint | null;
   /** 墙饰在该点的贴墙位置；附近没有墙时返回 null。 */
   wallMountAt: (point: PlanPoint, size: { width: number; depth: number }) => (PlanPoint & { rotation: number }) | null;
 }>();
@@ -1373,14 +1376,12 @@ function dragOnFloor(item: FurnitureNode3D, grab: Vec3): FurnitureDrag["placed"]
   if (!point) return null;
   // 视线接近水平时落点会极远，限制在户型范围内。
   const { minX, maxX, minZ, maxZ } = props.sceneData.bounds;
-  return {
-    position: {
-      x: Math.min(maxX, Math.max(minX, item.position.x + point.x - grab.x)),
-      y: item.position.y,
-      z: Math.min(maxZ, Math.max(minZ, item.position.z + point.z - grab.z)),
-    },
-    rotationY: item.rotationY,
-  };
+  const target = props.moveTarget(item.id, scenePointToPlan(
+    Math.min(maxX, Math.max(minX, item.position.x + point.x - grab.x)),
+    Math.min(maxZ, Math.max(minZ, item.position.z + point.z - grab.z)),
+  ));
+  if (!target) return null;
+  return { position: { ...planPointTo3D(target.x, target.y), y: item.position.y }, rotationY: item.rotationY };
 }
 
 /** 墙饰移到指针所指的墙上；没有指着墙时沿当前墙面继续移动。 */
@@ -1443,7 +1444,9 @@ function placementAt(event: PointerEvent): Placement | null {
   const distance = Math.hypot(hit.x - origin.x, origin.y, hit.z - origin.z);
   const blocked = aimedStructures().some((other) => !other.isFloor && !other.seeThrough && other.distance < distance - 1e-4);
   if (blocked) return null;
-  return { position: { ...hit, y: 0 }, rotationY: 0, valid: props.isInRoom(scenePointToPlan(hit.x, hit.z)) };
+  const point = scenePointToPlan(hit.x, hit.z);
+  const spot = props.placeAt(point);
+  return { position: planPointTo3D((spot ?? point).x, (spot ?? point).y), rotationY: 0, valid: spot !== null };
 }
 
 function removeGhost() {
@@ -1534,7 +1537,8 @@ function onPointerUp(event: PointerEvent) {
 
   if (props.placing) {
     const placement = placementAt(event);
-    const point = placement?.valid ? scenePointToPlan(placement.position.x, placement.position.z) : null;
+    // 落点无效时也交给页面，由它区分是在房间外还是放不下。
+    const point = placement && scenePointToPlan(placement.position.x, placement.position.z);
     emit("place", point, placement?.elevation);
     return;
   }
