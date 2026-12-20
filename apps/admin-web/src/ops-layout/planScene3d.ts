@@ -317,18 +317,19 @@ function buildWallFaces(document: Document, planRegions: ReturnType<typeof regio
   });
 }
 
-/** 射线从房间内一侧最先碰到的墙面；direction 为单位向量时 distance 为距离 (m)。 */
+/** 射线从房间内一侧最先碰到的墙面；忽略 minDistance 以内的墙面；direction 为单位向量时距离单位为 m。 */
 export function pickWallFace(
   faces: readonly WallFace3D[],
   origin: Vec3,
   direction: Vec3,
+  minDistance = 0,
 ): { roomId: string; distance: number } | null {
   let nearest: { roomId: string; distance: number } | null = null;
   for (const { roomId, corners: [left, right, rightTop], normal } of faces) {
     const facing = direction.x * normal.x + direction.z * normal.z;
     if (facing > -1e-9) continue;
     const distance = ((left.x - origin.x) * normal.x + (left.z - origin.z) * normal.z) / facing;
-    if (distance <= 0 || (nearest && distance >= nearest.distance)) continue;
+    if (distance <= minDistance || (nearest && distance >= nearest.distance)) continue;
     const y = origin.y + direction.y * distance;
     if (y < left.y || y > rightTop.y) continue;
     const dx = right.x - left.x;
@@ -338,6 +339,21 @@ export function pickWallFace(
     nearest = { roomId, distance };
   }
   return nearest;
+}
+
+/** 点选结果：被墙体等挡住的家具和墙面都选不中；隔着玻璃能选中家具，不能选中墙面。 */
+export function resolvePickTarget(
+  furnitureDistance: number | null,
+  wallDistance: number | null,
+  structureHits: readonly { distance: number; seeThrough: boolean }[],
+): "furniture" | "wall" | null {
+  // 与饰面重合的命中来自饰面网格本身。
+  const isBefore = (hit: { distance: number }, distance: number) => hit.distance < distance - 1e-4;
+  const furniture = furnitureDistance !== null
+    && !structureHits.some((hit) => !hit.seeThrough && isBefore(hit, furnitureDistance));
+  const wall = wallDistance !== null && !structureHits.some((hit) => isBefore(hit, wallDistance));
+  if (wall && !(furniture && furnitureDistance <= wallDistance)) return "wall";
+  return furniture ? "furniture" : null;
 }
 
 /** 门窗组件的位置与尺寸；洞口高度以墙底为基准。 */

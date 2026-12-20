@@ -8,6 +8,7 @@ import {
   pickWallFace,
   planPointTo3D,
   planRotationTo3D,
+  resolvePickTarget,
   resolveRoomMaterial,
   type PlanScene3DData,
   type PlanePolygon,
@@ -392,6 +393,9 @@ describe("planScene3d", () => {
     expect(hit?.distance).toBeCloseTo(1.397, 6);
     // 从外侧看穿过南墙，命中的仍是北墙朝向房间的一面。
     expect(pickWallFace(wallFaces, { x: 3, y: 1.5, z: 5 }, north)?.distance).toBeCloseTo(7.897, 6);
+    // 忽略近裁剪面以内的墙面。
+    expect(pickWallFace(wallFaces, { x: 3, y: 1.5, z: -2.7 }, north)?.distance).toBeCloseTo(0.197, 6);
+    expect(pickWallFace(wallFaces, { x: 3, y: 1.5, z: -2.7 }, north, 0.3)).toBeNull();
     // 高过墙顶、背对墙面时不命中。
     expect(pickWallFace(wallFaces, { x: 3, y: 3, z: -1.5 }, north)).toBeNull();
     expect(pickWallFace(wallFaces, { x: 3, y: 1.5, z: -5 }, north)).toBeNull();
@@ -399,5 +403,29 @@ describe("planScene3d", () => {
     const south = { x: 0, y: 0, z: 1 };
     expect(pickWallFace(wallFaces, { x: 1, y: 1.5, z: -1.5 }, south)).toBeNull();
     expect(pickWallFace(wallFaces, { x: 1, y: 0.5, z: -1.5 }, south)?.roomId).toBe("r1");
+  });
+});
+
+describe("resolvePickTarget", () => {
+  const solid = (distance: number) => ({ distance, seeThrough: false });
+  const glass = (distance: number) => ({ distance, seeThrough: true });
+
+  it("点墙顶时不选中墙后的家具", () => {
+    expect(resolvePickTarget(8, null, [solid(5)])).toBeNull();
+    expect(resolvePickTarget(8, 9, [solid(5)])).toBeNull();
+  });
+
+  it("家具和墙面按先后选中较近的一个", () => {
+    expect(resolvePickTarget(4, 5, [solid(5)])).toBe("furniture");
+    expect(resolvePickTarget(6, 5, [solid(5)])).toBe("wall");
+    expect(resolvePickTarget(null, 5, [solid(5)])).toBe("wall");
+    expect(resolvePickTarget(4, null, [solid(6)])).toBe("furniture");
+    expect(resolvePickTarget(null, null, [solid(6)])).toBeNull();
+  });
+
+  it("隔着玻璃能选中家具，不能选中墙面", () => {
+    expect(resolvePickTarget(4, 5, [glass(3), solid(5)])).toBe("furniture");
+    expect(resolvePickTarget(null, 5, [glass(3), solid(5)])).toBeNull();
+    expect(resolvePickTarget(6, 5, [glass(3), solid(5)])).toBeNull();
   });
 });

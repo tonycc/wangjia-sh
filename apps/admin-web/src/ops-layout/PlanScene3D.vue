@@ -39,6 +39,7 @@ import {
   expandPolygon,
   glbForwardAlignmentY,
   pickWallFace,
+  resolvePickTarget,
   type FurnitureNode3D,
   type OpeningVisual3D,
   type PlanePolygon,
@@ -1121,6 +1122,10 @@ function resolveFurnitureId(obj: THREE.Object3D | null): string | null {
   return null;
 }
 
+function isSeeThrough(obj: THREE.Object3D): boolean {
+  return obj instanceof THREE.Mesh && !Array.isArray(obj.material) && obj.material.transparent;
+}
+
 function onPointerDown(event: PointerEvent) {
   if (event.button !== 0) return;
   pointerDownPos = { x: event.clientX, y: event.clientY };
@@ -1141,19 +1146,22 @@ function onPointerUp(event: PointerEvent) {
   pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
   raycaster.setFromCamera(pointerNdc, camera);
+  // 近裁剪面以内的物体没有画出来，不参与点选。
+  const { direction } = raycaster.ray;
+  const forward = camera.getWorldDirection(new THREE.Vector3());
+  raycaster.near = camera.near / (direction.x * forward.x + direction.y * forward.y + direction.z * forward.z);
   const furnitureHit = raycaster.intersectObjects(furnitureGroup.children, true)[0];
-  const wall = pickWallFace(props.sceneData.wallFaces, raycaster.ray.origin, raycaster.ray.direction);
-  if (wall && !(furnitureHit && furnitureHit.distance <= wall.distance)) {
-    const structureHit = raycaster
-      .intersectObjects(structureGroup?.children ?? [], true)
-      // 与饰面重合的命中来自饰面网格本身。
-      .find((hit) => !hit.object.userData.ignorePick && hit.distance < wall.distance - 1e-4);
-    if (!structureHit) {
-      emit("selectWall", wall.roomId);
-      return;
-    }
+  const wall = pickWallFace(props.sceneData.wallFaces, raycaster.ray.origin, direction, raycaster.near);
+  const structureHits = raycaster
+    .intersectObjects(structureGroup?.children ?? [], true)
+    .filter((hit) => !hit.object.userData.ignorePick)
+    .map((hit) => ({ distance: hit.distance, seeThrough: isSeeThrough(hit.object) }));
+  const target = resolvePickTarget(furnitureHit?.distance ?? null, wall?.distance ?? null, structureHits);
+  if (target === "wall" && wall) {
+    emit("selectWall", wall.roomId);
+    return;
   }
-  emit("select", furnitureHit ? resolveFurnitureId(furnitureHit.object) : null);
+  emit("select", target === "furniture" && furnitureHit ? resolveFurnitureId(furnitureHit.object) : null);
 }
 
 function initRenderer() {
