@@ -27,6 +27,19 @@ export interface Vec3 {
 }
 
 /** 平面多边形（单位 m，采用 (x, y) 平面坐标，渲染时 rotateX(-PI/2) 映射到 (x, 0, -y)）。 */
+export interface VerticalPlane {
+  point: { x: number; z: number };
+  normal: { x: number; z: number };
+}
+
+/** 正在 3D 中放置的新家具，尺寸单位为毫米。 */
+export interface PlacingItem {
+  width: number;
+  depth: number;
+  height: number;
+  isWallMounted: boolean;
+}
+
 export interface PlanePolygon {
   outer: [number, number][];
   holes: [number, number][][];
@@ -194,9 +207,38 @@ export function rayAtHeight(origin: Vec3, direction: Vec3, y: number): { x: numb
   return { x: origin.x + direction.x * distance, z: origin.z + direction.z * distance };
 }
 
-/** 能否在 3D 中拖动：墙饰和窗户自动生成的窗帘除外。 */
+/** 射线与竖直平面的交点；射线不朝向该平面时返回 null。 */
+export function rayOnVerticalPlane(origin: Vec3, direction: Vec3, plane: VerticalPlane): Vec3 | null {
+  const { point, normal } = plane;
+  const facing = direction.x * normal.x + direction.z * normal.z;
+  if (Math.abs(facing) < 1e-6) return null;
+  const distance = ((point.x - origin.x) * normal.x + (point.z - origin.z) * normal.z) / facing;
+  if (distance <= 0) return null;
+  return {
+    x: origin.x + direction.x * distance,
+    y: origin.y + direction.y * distance,
+    z: origin.z + direction.z * distance,
+  };
+}
+
+/** 朝向为 normal 的家具，其局部 +X 的世界方向。 */
+export function alongWall(normal: { x: number; z: number }): { x: number; z: number } {
+  return { x: -normal.z, z: normal.x };
+}
+
+/** 家具正面（局部 -Z）的世界方向。 */
+export function frontOf(rotationY: number): { x: number; z: number } {
+  return { x: -Math.sin(rotationY), z: -Math.cos(rotationY) };
+}
+
+/** 墙饰底边离地高度 (m)：取整到 10mm，不低于地面，也不让顶边超过 ceiling。 */
+export function clampElevation(bottom: number, height: number, ceiling: number): number {
+  return Math.max(0, Math.min(Math.round(bottom * 100) / 100, ceiling - height));
+}
+
+/** 能否在 3D 中拖动：窗户自动生成的窗帘还不是家具。 */
 export function isDraggable(item: FurnitureNode3D): boolean {
-  return !item.isWallMounted && !item.isVirtualWindowCurtain;
+  return !item.isVirtualWindowCurtain;
 }
 
 /**
@@ -341,9 +383,10 @@ export function pickWallFace(
   origin: Vec3,
   direction: Vec3,
   minDistance = 0,
-): { roomId: string; distance: number } | null {
-  let nearest: { roomId: string; distance: number } | null = null;
-  for (const { roomId, corners: [left, right, rightTop], normal } of faces) {
+): { face: WallFace3D; distance: number } | null {
+  let nearest: { face: WallFace3D; distance: number } | null = null;
+  for (const face of faces) {
+    const { corners: [left, right, rightTop], normal } = face;
     const facing = direction.x * normal.x + direction.z * normal.z;
     if (facing > -1e-9) continue;
     const distance = ((left.x - origin.x) * normal.x + (left.z - origin.z) * normal.z) / facing;
@@ -354,7 +397,7 @@ export function pickWallFace(
     const dz = right.z - left.z;
     const along = (origin.x + direction.x * distance - left.x) * dx + (origin.z + direction.z * distance - left.z) * dz;
     if (along < 0 || along > dx * dx + dz * dz) continue;
-    nearest = { roomId, distance };
+    nearest = { face, distance };
   }
   return nearest;
 }

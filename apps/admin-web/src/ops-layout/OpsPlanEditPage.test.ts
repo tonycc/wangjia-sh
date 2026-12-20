@@ -1048,9 +1048,9 @@ describe("OpsPlanEditPage", () => {
     expect(wallModeBtn.exists()).toBe(true);
     expect((wallModeBtn.element as HTMLButtonElement).disabled).toBe(true);
     expect(furnitureModeBtn.exists()).toBe(true);
-    expect((furnitureModeBtn.element as HTMLButtonElement).disabled).toBe(true);
+    expect((furnitureModeBtn.element as HTMLButtonElement).disabled).toBe(false);
     expect(addTabBtn.exists()).toBe(true);
-    expect((addTabBtn.element as HTMLButtonElement).disabled).toBe(true);
+    expect((addTabBtn.element as HTMLButtonElement).disabled).toBe(false);
 
     const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
     const sceneData = scene3d.props("sceneData") as {
@@ -1152,15 +1152,74 @@ describe("OpsPlanEditPage", () => {
     await button("复制一件").trigger("click");
     expect(nodes()).toHaveLength(3);
 
-    // 删除后留在「已选家具」，3D 中不能添加家具
+    // 删除后回到「添加家具」
     await button("删除").trigger("click");
     expect(nodes()).toHaveLength(2);
     expect(scene3d.props("selectedId")).toBeNull();
-    expect(wrapper.find('[data-tab="selected"]').classes()).toContain("active");
+    expect(wrapper.find('[data-tab="add"]').classes()).toContain("active");
 
     await button("保存布局").trigger("click");
     await flushPromises();
     expect(JSON.stringify(saveLayout.mock.calls[0])).toContain('"x":2000,"y":4000,"rotation":90');
+
+    wrapper.unmount();
+  });
+
+  it("adds furniture and moves wall decor in the 3D view", async () => {
+    currentRouteQuery = { handoff: makeSessionKey(furnishedSeed()) };
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await wrapper.find('[data-view="3d"]').trigger("click");
+    await wrapper.find('[data-tab="add"]').trigger("click");
+
+    const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
+    const nodes = () => (scene3d.props("sceneData") as PlanScene3DData).furniture;
+
+    // 落地家具：点在房间外时提示并保持待放置
+    await wrapper.find('.catalog-card[data-category="nightstand"]').trigger("click");
+    expect(scene3d.props("placing")).toMatchObject({ isWallMounted: false });
+    scene3d.vm.$emit("place", null);
+    await flushPromises();
+    expect(wrapper.text()).toContain("请点击房间内部区域放置家具");
+    expect(wrapper.find('[data-testid="placing-banner"]').exists()).toBe(true);
+
+    scene3d.vm.$emit("place", { x: 1500, y: 1500 });
+    await flushPromises();
+    expect(scene3d.props("placing")).toBeNull();
+    expect(nodes()).toHaveLength(3);
+    const added = nodes().find((item) => item.id === scene3d.props("selectedId"))!;
+    expect(added).toMatchObject({ categoryId: "nightstand", position: { x: 1.5, y: 0, z: -1.5 } });
+
+    // 墙饰：贴到所点的墙并使用所点的高度
+    await wrapper.find('[data-tab="add"]').trigger("click");
+    await wrapper.find('.catalog-card[data-category="wall-art"]').trigger("click");
+    expect(scene3d.props("placing")).toMatchObject({ isWallMounted: true });
+    const wallMountAt = scene3d.props("wallMountAt") as (
+      point: { x: number; y: number },
+      size: { width: number; depth: number },
+    ) => { x: number; y: number; rotation: number } | null;
+    const size = scene3d.props("placing") as { width: number; depth: number };
+    expect(wallMountAt({ x: 3000, y: 3000 }, size)).toBeNull();
+    scene3d.vm.$emit("place", wallMountAt({ x: 3000, y: 5850 }, size), 1230);
+    await flushPromises();
+    const artId = scene3d.props("selectedId") as string;
+    const art = () => nodes().find((item) => item.id === artId)!;
+    expect(art()).toMatchObject({ isWallMounted: true, position: { x: 3, y: 1.23 } });
+
+    // 拖到另一面墙并改变高度
+    const target = wallMountAt({ x: 150, y: 2000 }, size)!;
+    scene3d.vm.$emit("move", artId, target, 1500);
+    await flushPromises();
+    expect(art().position).toEqual({ x: target.x / 1000, y: 1.5, z: -target.y / 1000 });
+    expect(art().rotationY).toBeCloseTo((target.rotation * Math.PI) / 180, 6);
+    expect(target.rotation).toBe(270);
+
+    // Esc 退出待放置
+    await wrapper.find('[data-tab="add"]').trigger("click");
+    await wrapper.find('.catalog-card[data-category="desk"]').trigger("click");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await flushPromises();
+    expect(scene3d.props("placing")).toBeNull();
 
     wrapper.unmount();
   });

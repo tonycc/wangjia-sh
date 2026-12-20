@@ -2,14 +2,18 @@ import { describe, expect, it } from "vitest";
 import type { Document } from "@tonycc/plan-editor";
 import {
   WINDOW_CURTAIN_ID_PREFIX,
+  alongWall,
   buildPlanScene3DData,
+  clampElevation,
   expandPolygon,
+  frontOf,
   glbForwardAlignmentY,
   isDraggable,
   pickWallFace,
   planPointTo3D,
   planRotationTo3D,
   rayAtHeight,
+  rayOnVerticalPlane,
   resolvePickTarget,
   resolveRoomMaterial,
   scenePointToPlan,
@@ -393,7 +397,7 @@ describe("planScene3d", () => {
     expect(wallFaces.every((face) => face.materialId === null)).toBe(true);
 
     const hit = pickWallFace(wallFaces, { x: 3, y: 1.5, z: -1.5 }, north);
-    expect(hit?.roomId).toBe("r1");
+    expect(hit?.face.roomId).toBe("r1");
     expect(hit?.distance).toBeCloseTo(1.397, 6);
     // 从外侧看穿过南墙，命中的仍是北墙朝向房间的一面。
     expect(pickWallFace(wallFaces, { x: 3, y: 1.5, z: 5 }, north)?.distance).toBeCloseTo(7.897, 6);
@@ -406,7 +410,7 @@ describe("planScene3d", () => {
     // 窗洞处没有墙面，窗台以下有。
     const south = { x: 0, y: 0, z: 1 };
     expect(pickWallFace(wallFaces, { x: 1, y: 1.5, z: -1.5 }, south)).toBeNull();
-    expect(pickWallFace(wallFaces, { x: 1, y: 0.5, z: -1.5 }, south)?.roomId).toBe("r1");
+    expect(pickWallFace(wallFaces, { x: 1, y: 0.5, z: -1.5 }, south)?.face.roomId).toBe("r1");
   });
 });
 
@@ -447,10 +451,35 @@ describe("dragging furniture", () => {
     expect(rayAtHeight(origin, { x: 0.6, y: 0.8, z: 0 }, 1)).toBeNull();
   });
 
-  it("excludes wall decor and curtains generated from windows", () => {
+  it("finds where a ray crosses a wall plane in front of it", () => {
+    const plane = { point: { x: 0, z: -3 }, normal: { x: 0, z: 1 } };
+    expect(rayOnVerticalPlane({ x: 1, y: 2, z: 1 }, { x: 0, y: -0.6, z: -0.8 }, plane)).toEqual({ x: 1, y: -1, z: -3 });
+    expect(rayOnVerticalPlane({ x: 1, y: 2, z: 1 }, { x: 1, y: 0, z: 0 }, plane)).toBeNull();
+    expect(rayOnVerticalPlane({ x: 1, y: 2, z: 1 }, { x: 0, y: 0, z: 1 }, plane)).toBeNull();
+  });
+
+  it("derives the front and local +X direction from the rotation", () => {
+    for (const degrees of [0, 90, 180, 270, 30]) {
+      const rotationY = planRotationTo3D(degrees);
+      const front = frontOf(rotationY);
+      // Three.js 绕 Y 轴旋转：(1, 0, 0) -> (cos, 0, -sin)
+      const along = alongWall(front);
+      expect(along.x).toBeCloseTo(Math.cos(rotationY), 6);
+      expect(along.z).toBeCloseTo(-Math.sin(rotationY), 6);
+    }
+  });
+
+  it("keeps wall decor between the floor and the wall top", () => {
+    expect(clampElevation(1.234, 0.6, 2.8)).toBe(1.23);
+    expect(clampElevation(-0.3, 0.6, 2.8)).toBe(0);
+    expect(clampElevation(2.7, 0.6, 2.8)).toBeCloseTo(2.2, 6);
+    expect(clampElevation(1, 3, 2.8)).toBe(0);
+  });
+
+  it("excludes curtains generated from windows", () => {
     const item = { id: "a" } as FurnitureNode3D;
     expect(isDraggable(item)).toBe(true);
-    expect(isDraggable({ ...item, isWallMounted: true })).toBe(false);
+    expect(isDraggable({ ...item, isWallMounted: true })).toBe(true);
     expect(isDraggable({ ...item, isVirtualWindowCurtain: true })).toBe(false);
   });
 });

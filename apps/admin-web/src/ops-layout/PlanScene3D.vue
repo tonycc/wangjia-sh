@@ -36,34 +36,56 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { wallMaterials, type WallMaterial } from "@tonycc/plan-editor";
 import {
+  MM_TO_M,
+  alongWall,
+  clampElevation,
   expandPolygon,
+  frontOf,
   glbForwardAlignmentY,
   isDraggable,
   pickWallFace,
+  planPointTo3D,
+  planRotationTo3D,
   rayAtHeight,
+  rayOnVerticalPlane,
   resolvePickTarget,
   scenePointToPlan,
   type FurnitureNode3D,
   type OpeningVisual3D,
+  type PlacingItem,
   type PlanePolygon,
   type PlanScene3DData,
+  type Vec3,
+  type VerticalPlane,
   type WallFace3D,
 } from "./planScene3d";
 import { createFloorTextureSet, createWallTexture, type FloorTextureSet } from "./planScene3dTextures";
 
 defineOptions({ name: "PlanScene3D" });
 
+/** 2D 户型坐标，单位为毫米。 */
+interface PlanPoint {
+  x: number;
+  y: number;
+}
+
 const props = defineProps<{
   sceneData: PlanScene3DData;
   selectedId: string | null;
   selectedWallRoomId: string | null;
+  placing: PlacingItem | null;
+  isInRoom: (point: PlanPoint) => boolean;
+  /** 墙饰在该点的贴墙位置；附近没有墙时返回 null。 */
+  wallMountAt: (point: PlanPoint, size: { width: number; depth: number }) => (PlanPoint & { rotation: number }) | null;
 }>();
 
 const emit = defineEmits<{
   select: [id: string | null];
   selectWall: [roomId: string];
-  /** 拖动家具松手后的落点，单位为 2D 户型毫米。 */
-  move: [id: string, point: { x: number; y: number }];
+  /** 拖动家具松手后的落点；墙饰另带离地高度（毫米）。 */
+  move: [id: string, point: PlanPoint, elevation?: number];
+  /** 点击放置新家具；点在不能放置的地方时 point 为 null。 */
+  place: [point: PlanPoint | null, elevation?: number];
 }>();
 
 const containerEl = ref<HTMLElement | null>(null);
@@ -119,13 +141,26 @@ interface FurnitureDrag {
   item: FurnitureNode3D;
   node: THREE.Object3D;
   pointerId: number;
-  /** 按下时命中的点；家具沿该点所在的水平面移动，始终跟住指针。 */
-  grab: { x: number; y: number; z: number };
-  /** 相对原位的位移。 */
-  offset: { x: number; z: number };
+  /** 按下时命中的点；落地家具沿该点所在的水平面移动，始终跟住指针。 */
+  grab: Vec3;
+  /** 仅墙饰：当前所沿的平面，以及按下处相对家具中心的沿墙距离和相对底边的高度。 */
+  wall: { plane: VerticalPlane; along: number; up: number } | null;
+  /** 当前落点；尚未移动时为 null。 */
+  placed: { position: Vec3; rotationY: number } | null;
   moved: boolean;
 }
 let drag: FurnitureDrag | null = null;
+
+/** 拖动墙饰时高度变化在此以内视为只沿墙平移。 */
+const ELEVATION_SNAP_M = 0.05;
+
+interface Placement {
+  point: PlanPoint;
+  rotation: number;
+  elevation?: number;
+  valid: boolean;
+}
+let ghost: THREE.Group | null = null;
 
 let builtStructureKey = "";
 const furnitureNodes = new Map<string, { node: THREE.Group; shapeKey: string }>();
@@ -409,6 +444,7 @@ function buildStructure() {
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.y = 0.002;
       mesh.receiveShadow = true;
+      mesh.userData.isFloor = true;
       structureGroup.add(mesh);
     }
   }
@@ -1091,7 +1127,7 @@ function syncFurniture() {
 function updateSelectionHighlight() {
   if (!selectionGroup) return;
   clearGroup(selectionGroup);
-  selectionGroup.position.set(drag?.offset.x ?? 0, 0, drag?.offset.z ?? 0);
+  alignSelection();
 
   const draggedId = drag?.moved ? drag.item.id : null;
   const wallFaces = draggedId
@@ -1168,7 +1204,7 @@ function isSeeThrough(obj: THREE.Object3D): boolean {
 }
 
 type PickResult =
-  | { kind: "furniture"; id: string; point: { x: number; y: number; z: number } }
+  | { kind: "furniture"; id: string; point: Vec3 }
   | { kind: "wall"; roomId: string };
 
 function aimRaycaster(event: PointerEvent): boolean {
@@ -1178,37 +1214,63 @@ function aimRaycaster(event: PointerEvent): boolean {
   pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
   pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(pointerNdc, camera);
+  // 近裁剪面以内的物体没有画出来，不参与点选。
+  const { direction } = raycaster.ray;
+  const forward = camera.getWorldDirection(new THREE.Vector3());
+  raycaster.near = camera.near / (direction.x * forward.x + direction.y * forward.y + direction.z * forward.z);
   return true;
 }
 
-function pick(event: PointerEvent): PickResult | null {
-  if (!camera || !furnitureGroup || !aimRaycaster(event)) return null;
-  // 近裁剪面以内的物体没有画出来，不参与点选。
+function aimedPoint(distance: number): Vec3 {
   const { origin, direction } = raycaster.ray;
-  const forward = camera.getWorldDirection(new THREE.Vector3());
-  raycaster.near = camera.near / (direction.x * forward.x + direction.y * forward.y + direction.z * forward.z);
+  return {
+    x: origin.x + direction.x * distance,
+    y: origin.y + direction.y * distance,
+    z: origin.z + direction.z * distance,
+  };
+}
+
+function aimedStructures() {
+  return raycaster
+    .intersectObjects(structureGroup?.children ?? [], true)
+    .filter((hit) => !hit.object.userData.ignorePick)
+    .map((hit) => ({
+      distance: hit.distance,
+      seeThrough: isSeeThrough(hit.object),
+      isFloor: Boolean(hit.object.userData.isFloor),
+    }));
+}
+
+function aimedWall() {
+  return pickWallFace(props.sceneData.wallFaces, raycaster.ray.origin, raycaster.ray.direction, raycaster.near);
+}
+
+function pick(event: PointerEvent): PickResult | null {
+  if (!furnitureGroup || !aimRaycaster(event)) return null;
   const furnitureHit = raycaster
     .intersectObjects(furnitureGroup.children, true)
     .find((hit) => !hit.object.userData.ignorePick);
-  const wall = pickWallFace(props.sceneData.wallFaces, origin, direction, raycaster.near);
-  const structureHits = raycaster
-    .intersectObjects(structureGroup?.children ?? [], true)
-    .filter((hit) => !hit.object.userData.ignorePick)
-    .map((hit) => ({ distance: hit.distance, seeThrough: isSeeThrough(hit.object) }));
-  const target = resolvePickTarget(furnitureHit?.distance ?? null, wall?.distance ?? null, structureHits);
-  if (target === "wall" && wall) return { kind: "wall", roomId: wall.roomId };
+  const wall = aimedWall();
+  const target = resolvePickTarget(furnitureHit?.distance ?? null, wall?.distance ?? null, aimedStructures());
+  if (target === "wall" && wall) return { kind: "wall", roomId: wall.face.roomId };
   const id = target === "furniture" && furnitureHit ? resolveFurnitureId(furnitureHit.object) : null;
   if (!id || !furnitureHit) return null;
-  const { distance } = furnitureHit;
+  return { kind: "furniture", id, point: aimedPoint(furnitureHit.distance) };
+}
+
+/** 指针所指、没有被挡住的墙面；depth 为墙饰厚度 (m)，返回墙饰中心所在的平面。 */
+function visibleWallPlane(depth: number): VerticalPlane | null {
+  const wall = aimedWall();
+  if (!wall || resolvePickTarget(null, wall.distance, aimedStructures()) !== "wall") return null;
+  const { corners: [corner], normal } = wall.face;
   return {
-    kind: "furniture",
-    id,
-    point: {
-      x: origin.x + direction.x * distance,
-      y: origin.y + direction.y * distance,
-      z: origin.z + direction.z * distance,
-    },
+    point: { x: corner.x + (normal.x * depth) / 2, z: corner.z + (normal.z * depth) / 2 },
+    normal,
   };
+}
+
+function wallTop(): number {
+  return Math.max(0, ...props.sceneData.wallFaces.map(({ corners }) => corners[2].y));
 }
 
 /** 在捕获阶段触发，先于 OrbitControls 决定这次按下是拖家具还是转视角。 */
@@ -1222,19 +1284,45 @@ function onPointerDown(event: PointerEvent) {
   if (event.button !== 0) return;
   pointerDownPos = { x: event.clientX, y: event.clientY };
   // 按住修饰键时由 OrbitControls 平移视角。
-  if (!event.isPrimary || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (props.placing || !event.isPrimary || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const target = pick(event);
   if (target?.kind !== "furniture" || !renderer || !controls) return;
   const item = props.sceneData.furniture.find(({ id }) => id === target.id);
   const node = furnitureNodes.get(target.id)?.node;
   if (!item || !node || !isDraggable(item)) return;
-  drag = { item, node, pointerId: event.pointerId, grab: target.point, offset: { x: 0, z: 0 }, moved: false };
+  drag = {
+    item,
+    node,
+    pointerId: event.pointerId,
+    grab: target.point,
+    wall: item.isWallMounted ? grabOnWall(item) : null,
+    placed: null,
+    moved: false,
+  };
   controls.enabled = false;
   renderer.domElement.setPointerCapture(event.pointerId);
   window.addEventListener("keydown", onDragKeyDown);
 }
 
+function grabOnWall(item: FurnitureNode3D): FurnitureDrag["wall"] {
+  const normal = frontOf(item.rotationY);
+  const plane = { point: item.position, normal };
+  const hit = rayOnVerticalPlane(raycaster.ray.origin, raycaster.ray.direction, plane);
+  if (!hit) return { plane, along: 0, up: item.height / 2 };
+  const axis = alongWall(normal);
+  return {
+    plane,
+    along: (hit.x - item.position.x) * axis.x + (hit.z - item.position.z) * axis.z,
+    up: hit.y - item.position.y,
+  };
+}
+
 function onPointerMove(event: PointerEvent) {
+  if (props.placing) {
+    // 按住时在转动视角。
+    updateGhost(event.buttons === 0 ? placementAt(event) : null);
+    return;
+  }
   if (!drag || !pointerDownPos || event.pointerId !== drag.pointerId) return;
   if (!drag.moved) {
     if (Math.hypot(event.clientX - pointerDownPos.x, event.clientY - pointerDownPos.y) <= DRAG_THRESHOLD_PX) return;
@@ -1242,22 +1330,124 @@ function onPointerMove(event: PointerEvent) {
     updateSelectionHighlight();
   }
   if (!aimRaycaster(event)) return;
-  const { item, grab } = drag;
+  const placed = drag.wall ? dragOnWall(drag.item, drag.wall) : dragOnFloor(drag.item, drag.grab);
+  if (!placed) return;
+  drag.placed = placed;
+  placeDragged();
+}
+
+function dragOnFloor(item: FurnitureNode3D, grab: Vec3): FurnitureDrag["placed"] {
   const point = rayAtHeight(raycaster.ray.origin, raycaster.ray.direction, grab.y);
-  if (!point) return;
+  if (!point) return null;
   // 视线接近水平时落点会极远，限制在户型范围内。
   const { minX, maxX, minZ, maxZ } = props.sceneData.bounds;
-  const x = Math.min(maxX, Math.max(minX, item.position.x + point.x - grab.x));
-  const z = Math.min(maxZ, Math.max(minZ, item.position.z + point.z - grab.z));
-  drag.offset = { x: x - item.position.x, z: z - item.position.z };
-  placeDragged();
+  return {
+    position: {
+      x: Math.min(maxX, Math.max(minX, item.position.x + point.x - grab.x)),
+      y: item.position.y,
+      z: Math.min(maxZ, Math.max(minZ, item.position.z + point.z - grab.z)),
+    },
+    rotationY: item.rotationY,
+  };
+}
+
+/** 墙饰移到指针所指的墙上；没有指着墙时沿当前墙面继续移动。 */
+function dragOnWall(item: FurnitureNode3D, wall: NonNullable<FurnitureDrag["wall"]>): FurnitureDrag["placed"] {
+  wall.plane = visibleWallPlane(item.depth) ?? wall.plane;
+  const hit = rayOnVerticalPlane(raycaster.ray.origin, raycaster.ray.direction, wall.plane);
+  if (!hit) return null;
+  const axis = alongWall(wall.plane.normal);
+  const pose = props.wallMountAt(
+    scenePointToPlan(hit.x - axis.x * wall.along, hit.z - axis.z * wall.along),
+    { width: item.width / MM_TO_M, depth: item.depth / MM_TO_M },
+  );
+  if (!pose) return null;
+  const bottom = hit.y - wall.up;
+  const y = Math.abs(bottom - item.position.y) < ELEVATION_SNAP_M
+    ? item.position.y
+    : clampElevation(bottom, item.height, wallTop());
+  return { position: { ...planPointTo3D(pose.x, pose.y), y }, rotationY: planRotationTo3D(pose.rotation) };
 }
 
 function placeDragged() {
   if (!drag) return;
-  const { item, node, offset } = drag;
-  node.position.set(item.position.x + offset.x, item.position.y, item.position.z + offset.z);
-  selectionGroup?.position.set(offset.x, 0, offset.z);
+  const { position, rotationY } = drag.placed ?? drag.item;
+  drag.node.position.set(position.x, position.y, position.z);
+  drag.node.rotation.y = rotationY;
+  alignSelection();
+}
+
+/** 选中框按家具原位绘制，拖动时整体跟随。 */
+function alignSelection() {
+  if (!selectionGroup) return;
+  if (!drag?.placed) {
+    selectionGroup.position.set(0, 0, 0);
+    selectionGroup.rotation.y = 0;
+    return;
+  }
+  const { item: { position: from, rotationY }, placed: { position: to, rotationY: nextRotation } } = drag;
+  const angle = nextRotation - rotationY;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  selectionGroup.rotation.y = angle;
+  selectionGroup.position.set(
+    to.x - (from.x * cos + from.z * sin),
+    to.y - from.y,
+    to.z - (from.z * cos - from.x * sin),
+  );
+}
+
+/** 新家具放在指针处的位置；指着被挡住的地方或没有指着墙面时返回 null。 */
+function placementAt(event: PointerEvent): Placement | null {
+  const item = props.placing;
+  if (!item || !aimRaycaster(event)) return null;
+  const { origin, direction } = raycaster.ray;
+  if (item.isWallMounted) {
+    const plane = visibleWallPlane(item.depth * MM_TO_M);
+    const hit = plane && rayOnVerticalPlane(origin, direction, plane);
+    const pose = hit && props.wallMountAt(scenePointToPlan(hit.x, hit.z), item);
+    if (!pose) return null;
+    const height = item.height * MM_TO_M;
+    const elevation = Math.round(clampElevation(hit.y - height / 2, height, wallTop()) / MM_TO_M);
+    return { point: { x: pose.x, y: pose.y }, rotation: pose.rotation, elevation, valid: true };
+  }
+  const hit = rayAtHeight(origin, direction, 0);
+  if (!hit) return null;
+  const distance = Math.hypot(hit.x - origin.x, origin.y, hit.z - origin.z);
+  const blocked = aimedStructures().some((other) => !other.isFloor && !other.seeThrough && other.distance < distance - 1e-4);
+  if (blocked) return null;
+  const point = scenePointToPlan(hit.x, hit.z);
+  return { point, rotation: 0, valid: props.isInRoom(point) };
+}
+
+function removeGhost() {
+  if (!ghost) return;
+  scene?.remove(ghost);
+  disposeObject3D(ghost);
+  ghost = null;
+}
+
+function updateGhost(placement: Placement | null) {
+  removeGhost();
+  if (!placement || !props.placing || !scene) return;
+  const width = props.placing.width * MM_TO_M;
+  const height = props.placing.height * MM_TO_M;
+  const depth = props.placing.depth * MM_TO_M;
+  const color = placement.valid ? 0x14b8a6 : 0xdc2626;
+  const box = new THREE.BoxGeometry(width, height, depth);
+  ghost = new THREE.Group();
+  ghost.add(
+    new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false })),
+    new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color })),
+  );
+  const { x, y, z } = planPointTo3D(placement.point.x, placement.point.y, placement.elevation);
+  ghost.position.set(x, y + height / 2, z);
+  ghost.rotation.y = planRotationTo3D(placement.rotation);
+  scene.add(ghost);
+}
+
+function onPointerLeave() {
+  updateGhost(null);
 }
 
 /** 场景更新后继续拖动；按下时输入框失焦提交数值也会触发更新。 */
@@ -1285,8 +1475,8 @@ function endDrag() {
 /** 放弃拖动，家具回到原位。 */
 function cancelDrag() {
   if (!drag) return;
-  const { item, node } = drag;
-  node.position.set(item.position.x, item.position.y, item.position.z);
+  drag.placed = null;
+  placeDragged();
   endDrag();
   updateSelectionHighlight();
 }
@@ -1298,10 +1488,15 @@ function onDragKeyDown(event: KeyboardEvent) {
 function onPointerUp(event: PointerEvent) {
   if (drag) {
     if (event.pointerId !== drag.pointerId) return;
-    const { item, node, moved } = drag;
-    if (moved) {
+    const { item, placed, moved } = drag;
+    if (moved && !placed) {
+      cancelDrag();
+      return;
+    }
+    if (placed) {
       endDrag();
-      emit("move", item.id, scenePointToPlan(node.position.x, node.position.z));
+      const { x, y, z } = placed.position;
+      emit("move", item.id, scenePointToPlan(x, z), item.isWallMounted ? Math.round(y / MM_TO_M) : undefined);
       return;
     }
   }
@@ -1309,6 +1504,12 @@ function onPointerUp(event: PointerEvent) {
   endDrag();
   if (event.button !== 0 || !downPos) return;
   if (Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) > DRAG_THRESHOLD_PX) return;
+
+  if (props.placing) {
+    const placement = placementAt(event);
+    emit("place", placement?.valid ? placement.point : null, placement?.elevation);
+    return;
+  }
 
   const target = pick(event);
   if (target?.kind === "wall") {
@@ -1420,6 +1621,7 @@ function initRenderer() {
 
   renderer.domElement.addEventListener("pointerdown", onPointerDown, { capture: true });
   renderer.domElement.addEventListener("pointermove", onPointerMove);
+  renderer.domElement.addEventListener("pointerleave", onPointerLeave);
   renderer.domElement.addEventListener("lostpointercapture", cancelDrag);
   renderer.domElement.addEventListener("pointerup", onPointerUp);
 
@@ -1477,12 +1679,15 @@ watch(
   },
 );
 
+watch(() => props.placing, removeGhost);
+
 onMounted(() => {
   initRenderer();
 });
 
 onBeforeUnmount(() => {
   cancelDrag();
+  removeGhost();
   if (animFrameId) {
     window.cancelAnimationFrame(animFrameId);
     animFrameId = 0;
@@ -1492,6 +1697,7 @@ onBeforeUnmount(() => {
   if (renderer?.domElement) {
     renderer.domElement.removeEventListener("pointerdown", onPointerDown, { capture: true });
     renderer.domElement.removeEventListener("pointermove", onPointerMove);
+    renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
     renderer.domElement.removeEventListener("lostpointercapture", cancelDrag);
     renderer.domElement.removeEventListener("pointerup", onPointerUp);
     renderer.domElement.remove();
