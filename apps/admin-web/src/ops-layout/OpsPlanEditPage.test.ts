@@ -1233,7 +1233,7 @@ describe("OpsPlanEditPage", () => {
     const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
     type Point = { x: number; y: number };
     const moveTarget = scene3d.props("moveTarget") as (id: string, point: Point) => Point | null;
-    const placeAt = scene3d.props("placeAt") as (point: Point, size: { width: number; depth: number; rotation: number }) => Point | null;
+    const placeAt = scene3d.props("placeAt") as (point: Point) => Point | null;
     const nodes = () => (scene3d.props("sceneData") as PlanScene3DData).furniture;
     const { id, width, depth } = nodes().find((item) => !item.isWallMounted)!;
 
@@ -1243,8 +1243,16 @@ describe("OpsPlanEditPage", () => {
     scene3d.vm.$emit("move", id, { x: -5000, y: 3000 });
     await flushPromises();
     expect(nodes().find((item) => item.id === id)!.position.x).toBeCloseTo(target.x / 1000, 6);
-    expect(placeAt({ x: -500, y: 3000 }, { width: 500, depth: 500, rotation: 0 })).toBeNull();
-    expect(placeAt({ x: 3000, y: 3000 }, { width: 90000, depth: 500, rotation: 0 })).toBeNull();
+
+    await wrapper.find('[data-tab="add"]').trigger("click");
+    await wrapper.find('.catalog-card[data-category="nightstand"]').trigger("click");
+    expect(placeAt({ x: -500, y: 3000 })).toBeNull();
+    const spot = placeAt({ x: 110, y: 3000 })!;
+    expect(spot.x).toBeGreaterThan(300);
+    scene3d.vm.$emit("place", { x: 110, y: 3000 });
+    await flushPromises();
+    const added = nodes().find((item) => item.id === scene3d.props("selectedId"))!;
+    expect(added.position.x).toBeCloseTo(spot.x / 1000, 6);
 
     wrapper.unmount();
   });

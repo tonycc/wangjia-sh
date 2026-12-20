@@ -78,8 +78,8 @@ const props = defineProps<{
   placing: PlacingItem | null;
   /** 落地家具移到该点、避开墙后的位置；没有地方放得下时为 null。 */
   moveTarget: (id: string, point: PlanPoint) => PlanPoint | null;
-  /** 新的落地家具放到该点、避开墙后的位置，尺寸单位为毫米；放不下时为 null。 */
-  placeAt: (point: PlanPoint, size: { width: number; depth: number; rotation: number }) => PlanPoint | null;
+  /** 正在放置的落地家具放到该点、避开墙后的位置；放不下时为 null。 */
+  placeAt: (point: PlanPoint) => PlanPoint | null;
   /** 墙饰在该点的贴墙位置；附近没有墙时返回 null。 */
   wallMountAt: (point: PlanPoint, size: { width: number; depth: number }) => (PlanPoint & { rotation: number }) | null;
 }>();
@@ -1445,7 +1445,7 @@ function placementAt(event: PointerEvent): Placement | null {
   const blocked = aimedStructures().some((other) => !other.isFloor && !other.seeThrough && other.distance < distance - 1e-4);
   if (blocked) return null;
   const point = scenePointToPlan(hit.x, hit.z);
-  const spot = props.placeAt(point, { width: item.width, depth: item.depth, rotation: 0 });
+  const spot = props.placeAt(point);
   return { position: planPointTo3D((spot ?? point).x, (spot ?? point).y), rotationY: 0, valid: spot !== null };
 }
 

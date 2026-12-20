@@ -1493,7 +1493,7 @@ const ghostPose = computed(() => {
     const mounted = current.wallMountAt(point, { width: entry.defaultWidth, depth: entry.defaultDepth });
     return mounted ? { ...mounted, valid: true } : { ...point, rotation: 0, valid: false };
   }
-  const spot = current.placeAt(point, { width: entry.defaultWidth, depth: entry.defaultDepth, rotation: 0 });
+  const spot = placeAt(point);
   return { ...(spot ?? point), rotation: 0, valid: Boolean(spot) };
 });
 
@@ -1743,8 +1743,16 @@ function moveTarget(id: string, point: { x: number; y: number }) {
   return draft.value?.moveTarget(id, point) ?? null;
 }
 
-function placeAt(point: { x: number; y: number }, size: { width: number; depth: number; rotation: number }) {
-  return draft.value?.placeAt(point, size) ?? null;
+/** 正在放置的落地家具放到该点时的实际位置。 */
+function placeAt(point: { x: number; y: number }) {
+  const entry = placingEntry.value;
+  if (!entry || !draft.value) return null;
+  return draft.value.placeAt(point, {
+    categoryId: entry.semanticCategory,
+    width: entry.defaultWidth,
+    depth: entry.defaultDepth,
+    rotation: 0,
+  });
 }
 
 function wallMountAt(point: { x: number; y: number }, size: { width: number; depth: number }) {

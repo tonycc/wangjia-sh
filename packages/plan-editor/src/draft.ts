@@ -50,9 +50,11 @@ const DUPLICATE_OFFSETS: readonly (readonly [number, number])[] = [
 const DUPLICATE_GAP_MM = 100;
 const MAX_FREE_CACHE = 200;
 const EDGE_NUDGES: readonly Point[] = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => ({ x, y })));
-// 窗帘常比窗洞所在的墙面略宽，放不下时保持原位。
+// 窗帘常比窗洞所在的凹位或墙面略宽：可沿窗左右让位，离窗超过此距离时保留在原处。
+const CURTAIN_SHIFT_MM = 200;
 const isCurtain = (item: Pick<Furniture, "categoryId">): boolean => item.categoryId === "curtain";
 
+type FloorItem = Footprint & Pick<Furniture, "categoryId">;
 type PlanDocument = components["schemas"]["PlanDocument"];
 type PlanLayoutSeed = components["schemas"]["PlanLayoutSeed"];
 type StructureSnapshot = components["schemas"]["StructureSnapshot"];
@@ -116,7 +118,7 @@ export interface LayoutDraft {
   /** 预览落地家具移到该点时的实际位置；没有地方放得下时返回 null。 */
   moveTarget(id: string, point: Point): Point | null;
   /** 预览落地家具添加到该点时的实际位置；点不在房间内或该房间放不下时返回 null。 */
-  placeAt(point: Point, size: Footprint): Point | null;
+  placeAt(point: Point, item: Footprint & { categoryId: string }): Point | null;
   /** 旋转家具，碰到墙时移开；房间放不下则不旋转并返回 false。墙饰朝向由所在墙决定，调用无效。 */
   rotate(id: string, degrees: number): boolean;
   /** 设置墙饰离地高度（毫米）；缺省恢复类目默认值，非墙饰无效。 */
@@ -422,7 +424,7 @@ class Draft implements LayoutDraft {
     }
     if (!wallMounted) {
       const spot = this.placeAt(item, item);
-      if (!spot && !isCurtain(item)) return null;
+      if (!spot) return null;
       Object.assign(item, spot);
     }
     const id = this.allocateUserId(categoryId);
@@ -448,7 +450,7 @@ class Draft implements LayoutDraft {
 
     const spots = DUPLICATE_OFFSETS.flatMap(([dx, dy]) => {
       const point = { x: item.x + dx, y: item.y + dy };
-      const spot = this.placeAt(point, item) ?? (isCurtain(item) && this.roomAt(point) ? point : null);
+      const spot = this.placeAt(point, item);
       return spot ? [spot] : [];
     });
     const inRoom = spots.filter((spot) => this.roomAt(spot) === originRoomId);
@@ -538,12 +540,12 @@ class Draft implements LayoutDraft {
 
   moveTarget(id: string, point: Point): Point | null {
     const item = this.preview.furniture[id];
-    return item ? this.settle(point, item) : null;
+    return item ? this.settleMove(point, item, this.roomAt(item)) : null;
   }
 
-  placeAt(point: Point, size: Footprint): Point | null {
+  placeAt(point: Point, item: FloorItem): Point | null {
     const roomId = this.roomAt(point);
-    return roomId ? this.settle(point, size, roomId) : null;
+    return roomId ? this.settleIn(roomId, point, item) : null;
   }
 
   rotate(id: string, degrees: number): boolean {
@@ -811,10 +813,10 @@ class Draft implements LayoutDraft {
       Object.assign(item, origin);
       this.mount(item, face);
     } else if (mode === "move" || before) {
-      const spot = this.settle(origin, item, mode === "move" ? null : before);
+      const spot = mode === "move" ? this.settleMove(origin, item, before) : this.settleIn(before!, origin, item);
       const smaller = mode !== "move" && item.rotation === previous.rotation && item.width <= previous.width && item.depth <= previous.depth;
       if (spot) Object.assign(item, spot);
-      else if (!smaller && !(isCurtain(item) && this.roomAt(item))) {
+      else if (!smaller) {
         this.preview.furniture[id] = previous;
         return false;
       }
@@ -826,15 +828,26 @@ class Draft implements LayoutDraft {
     return true;
   }
 
+  /** 在指定房间内添加或修改落地家具时，离 point 最近、不碰墙的位置；放不下时返回 null，窗帘则留在原处。 */
+  private settleIn(roomId: string, point: Point, item: FloorItem): Point | null {
+    const spot = this.nearestIn([roomId], point, item);
+    if (!isCurtain(item)) return spot;
+    const angle = item.rotation * Math.PI / 180;
+    const away = spot ? Math.abs((spot.y - point.y) * Math.cos(angle) - (spot.x - point.x) * Math.sin(angle)) : Infinity;
+    return away <= CURTAIN_SHIFT_MM ? spot : { x: point.x, y: point.y };
+  }
+
   /**
-   * 落地家具中心在 point 附近、不碰墙的最近位置。指定 roomId 时只在该房间内找；
-   * 未指定时取 point 所在的房间，point 在墙里、户外或该房间放不下时取最近的房间。
+   * 落地家具移到 point 时的位置。point 在某间房内时移到那一间；那间放不下时留在原房间 home 内。
+   * point 在墙里或户外时取最近的房间。原房间也放不下的，只有 point 进入放得下的房间才移动，窗帘则在房内跟随。
    */
-  private settle(point: Point, size: Footprint, roomId: string | null = null): Point | null {
-    const within = roomId ?? this.roomAt(point);
-    const inRoom = within && this.nearestIn([within], point, size);
-    if (inRoom || roomId) return inRoom || null;
-    return this.nearestIn(this.rooms().map((room) => room.id), point, size);
+  private settleMove(point: Point, item: FloorItem, home: string | null): Point | null {
+    const target = this.roomAt(point);
+    const inTarget = target && this.nearestIn([target], point, item);
+    if (inTarget) return inTarget;
+    const inHome = home && this.nearestIn([home], point, item);
+    if (target) return inHome || (isCurtain(item) ? { x: point.x, y: point.y } : null);
+    return inHome || !home ? this.nearestIn(this.rooms().map((room) => room.id), point, item) : null;
   }
 
   private nearestIn(roomIds: string[], point: Point, size: Footprint): Point | null {
