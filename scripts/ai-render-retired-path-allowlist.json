@@ -147,6 +147,13 @@
       "reason": "管理端 Vue 中的 box-shadow 或组件 shadow 属性属于界面样式。"
     },
     {
+      "path_pattern": "^apps/admin-web/src/env\\.d\\.ts$",
+      "terms": [
+        "shadow"
+      ],
+      "reason": "three.js 灯光的 shadow 属性类型声明，用于户型 3D 视角的日照阴影，不是已删除的影子渲染链。"
+    },
+    {
       "path_pattern": "^AGENTS\\.md$",
       "terms": [
         "liblib",

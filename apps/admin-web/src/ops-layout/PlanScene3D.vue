@@ -61,7 +61,12 @@ import {
   type WallFace3D,
   type WallRun3D,
 } from "./planScene3d";
-import { createProceduralFurniture3D } from "./planScene3dFurniture";
+import {
+  createProceduralFurniture3D,
+  mergeFurnitureMeshes,
+  needsWallClear,
+  shouldCastShadow,
+} from "./planScene3dFurniture";
 import { createFloorTextureSet, createWallTexture, type FloorTextureSet } from "./planScene3dTextures";
 
 defineOptions({ name: "PlanScene3D" });
@@ -130,6 +135,8 @@ let pmremGenerator: THREE.PMREMGenerator | null = null;
 let envRenderTarget: { texture: THREE.Texture; dispose(): void } | null = null;
 let floorTextures: FloorTextureSet | null = null;
 const wallTextures = new Map<string, THREE.Texture | null>();
+let keyLight: THREE.DirectionalLight | null = null;
+let keyLightTarget: THREE.Object3D | null = null;
 let structureGroup: THREE.Group | null = null;
 let furnitureGroup: THREE.Group | null = null;
 let selectionGroup: THREE.Group | null = null;
@@ -215,6 +222,38 @@ function applyTopView() {
 
 function resetCamera() {
   applyBirdView();
+}
+
+function applyOpeningShadows(root: THREE.Object3D) {
+  root.traverse((obj: THREE.Object3D) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    obj.castShadow = shouldCastShadow(obj);
+    obj.receiveShadow = true;
+  });
+}
+
+/** 根据当前户型包围盒动态贴合太阳光阴影相机，避免阴影截断或像素化。 */
+function updateSunShadowBounds() {
+  if (!keyLight || !keyLightTarget) return;
+  const { center, radius, maxY } = props.sceneData.bounds;
+  const span = Math.max(6, radius * 1.45 + maxY * 1.2);
+  const sunDist = Math.max(18, span * 2.2);
+  keyLightTarget.position.set(center.x, 0, center.z);
+  keyLightTarget.updateMatrixWorld();
+  // 上午约 10:30 建筑日照角度：斜向软影清晰勾勒墙体与窗洞采光
+  keyLight.position.set(
+    center.x + sunDist * 0.52,
+    sunDist * 0.88,
+    center.z + sunDist * 0.36,
+  );
+  const shadowCam = keyLight.shadow.camera;
+  shadowCam.left = -span;
+  shadowCam.right = span;
+  shadowCam.top = span;
+  shadowCam.bottom = -span;
+  shadowCam.near = Math.max(1, sunDist * 0.15);
+  shadowCam.far = sunDist * 2.8 + maxY * 2;
+  shadowCam.updateProjectionMatrix();
 }
 
 function createWindowAssembly(op: OpeningVisual3D): THREE.Group {
@@ -424,16 +463,16 @@ function buildStructure() {
   // 1. 房间地面（与参考图完全一致的四类空间铺装：卧室橡木地板 / 客餐厅暖米大砖 / 卫生间水泥灰砖 / 厨房阳台浅米方砖）
   for (const room of data.rooms) {
     let map: THREE.Texture | null = floorTextures?.default ?? null;
-    let roughness = 0.66;
+    let roughness = 0.46;
     if (room.material === "wood") {
       map = floorTextures?.wood ?? null;
-      roughness = 0.74;
+      roughness = 0.58;
     } else if (room.material === "wet_tile") {
       map = floorTextures?.wetTile ?? null;
-      roughness = 0.7;
+      roughness = 0.6;
     } else if (room.material === "kitchen_tile") {
       map = floorTextures?.kitchenTile ?? null;
-      roughness = 0.68;
+      roughness = 0.5;
     }
     const baseColor = map ? 0xffffff : room.color;
 
@@ -455,13 +494,13 @@ function buildStructure() {
     }
   }
 
-  // 2. 双色建筑剖面墙体与柱子：顶面沉稳建筑深灰，立面暖白墙漆 (#ebe7df)，墙脚带柔和阴角条
+  // 2. 双色建筑剖面墙体与柱子：高对比深炭灰墙顶，立面暖白墙漆 (#ebe7df)，墙脚带柔和阴角条
   for (const solid of data.solids) {
     const loadBearing = solid.structure === "load_bearing";
     const sideMat = new THREE.MeshStandardMaterial({ color: 0xebe7df, roughness: 0.9, metalness: 0.0 });
     const capMat = new THREE.MeshStandardMaterial({
-      color: loadBearing ? 0x6f747a : 0x7e8389,
-      roughness: 0.96,
+      color: loadBearing ? 0x2b2926 : 0x383531,
+      roughness: 0.94,
       metalness: 0.0,
       // 墙体在转角处相互重叠，固定由承重墙覆盖，避免两种顶面颜色闪烁。
       polygonOffset: loadBearing,
@@ -487,6 +526,7 @@ function buildStructure() {
           [skirtMat, skirtMat, skirtMat],
         );
         skirtMesh.position.y = 0.002;
+        skirtMesh.receiveShadow = true;
         // 点踢脚线等同于点它后面的墙面。
         skirtMesh.userData.ignorePick = true;
         structureGroup.add(skirtMesh);
@@ -498,46 +538,50 @@ function buildStructure() {
     const faces = data.wallFaces.filter((face) => face.materialId === material.id);
     if (faces.length === 0) continue;
     const map = wallTexture(material);
-    structureGroup.add(new THREE.Mesh(
+    const faceMesh = new THREE.Mesh(
       createWallGeometry(faces),
       new THREE.MeshStandardMaterial({ color: map ? 0xffffff : material.color, map, roughness: 0.9, metalness: 0.0 }),
-    ));
-  }
-
-  // 整栋户型底部柔和外投影（在纯白画布上呈现淡雅悬浮建筑影）
-  if (floorTextures?.contactGlow) {
-    const spanX = Math.max(4, data.bounds.maxX - data.bounds.minX) * 1.18;
-    const spanZ = Math.max(4, data.bounds.maxZ - data.bounds.minZ) * 1.18;
-    const houseGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(spanX, spanZ),
-      new THREE.MeshBasicMaterial({
-        map: floorTextures.contactGlow,
-        transparent: true,
-        opacity: 0.24,
-        depthWrite: false,
-      }),
     );
-    houseGlow.rotation.x = -Math.PI / 2;
-    houseGlow.position.set(data.bounds.center.x + 0.25, -0.002, data.bounds.center.z + 0.3);
-    structureGroup.add(houseGlow);
+    faceMesh.receiveShadow = true;
+    structureGroup.add(faceMesh);
   }
 
-  // 3. 精致门窗组件
+  // 室外透明承影地面：在暖灰画布上接收真实外墙与门窗日照投影
+  const groundSpan = Math.max(24, data.bounds.radius * 5.5);
+  const shadowCatcher = new THREE.Mesh(
+    new THREE.PlaneGeometry(groundSpan, groundSpan),
+    new THREE.ShadowMaterial({ opacity: 0.28, depthWrite: false }),
+  );
+  shadowCatcher.rotation.x = -Math.PI / 2;
+  shadowCatcher.position.set(data.bounds.center.x, -0.004, data.bounds.center.z);
+  shadowCatcher.receiveShadow = true;
+  shadowCatcher.userData.ignorePick = true;
+  structureGroup.add(shadowCatcher);
+
+  // 3. 精致门窗组件（窗框与门扇投射真实阴影，玻璃保持透光不投黑影）
   for (const op of data.openings) {
+    let assembly: THREE.Group | null = null;
     if (op.kind === "window") {
-      structureGroup.add(createWindowAssembly(op));
+      assembly = createWindowAssembly(op);
     } else if (op.kind === "swing_door") {
-      structureGroup.add(createSwingDoorAssembly(op));
+      assembly = createSwingDoorAssembly(op);
     } else if (op.kind === "sliding_door") {
-      structureGroup.add(createSlidingDoorAssembly(op));
+      assembly = createSlidingDoorAssembly(op);
+    }
+    if (assembly) {
+      applyOpeningShadows(assembly);
+      structureGroup.add(assembly);
     }
   }
+
+  updateSunShadowBounds();
 }
 
 function createProceduralFurniture(item: FurnitureNode3D): THREE.Group {
-  return createProceduralFurniture3D(item, {
-    rugWeave: floorTextures?.rugWeave ?? null,
-  });
+  return mergeFurnitureMeshes(createProceduralFurniture3D(item, {
+    envMap: envRenderTarget?.texture ?? null,
+    keepWallClear: needsWallClear(item, props.sceneData),
+  }));
 }
 
 function fitGlbToBounds(template: THREE.Group, item: FurnitureNode3D): THREE.Group {
@@ -558,7 +602,7 @@ function fitGlbToBounds(template: THREE.Group, item: FurnitureNode3D): THREE.Gro
   clone.traverse((child: THREE.Object3D) => {
     child.userData.furnitureId = item.id;
     if (child instanceof THREE.Mesh) {
-      child.castShadow = true;
+      child.castShadow = shouldCastShadow(child);
       child.receiveShadow = true;
     }
   });
@@ -570,7 +614,8 @@ function fitGlbToBounds(template: THREE.Group, item: FurnitureNode3D): THREE.Gro
 }
 
 function furnitureShapeKey(item: FurnitureNode3D): string {
-  return JSON.stringify({ ...item, position: null, rotationY: null });
+  const keepWallClear = needsWallClear(item, props.sceneData);
+  return JSON.stringify({ ...item, position: null, rotationY: null, keepWallClear });
 }
 
 /** 只重建外观有变化的家具，其余仅更新位置和朝向。 */
@@ -596,14 +641,14 @@ function syncFurniture() {
     const procedural = createProceduralFurniture(item);
     node.add(procedural);
 
-    // 家具底部柔和贴地接触投影（消除悬浮感，增强体积立体感；地毯与窗帘不需要底影）
+    // 家具底部轻度贴地接触影（配合真实方向光阴影与 GTAO，避免底边过黑）
     if (floorTextures?.contactGlow && !item.isWallMounted && item.categoryId !== "rug" && item.categoryId !== "curtain") {
       const contactPlane = new THREE.Mesh(
-        new THREE.PlaneGeometry(item.width * 1.16, item.depth * 1.16),
+        new THREE.PlaneGeometry(item.width * 1.12, item.depth * 1.12),
         new THREE.MeshBasicMaterial({
           map: floorTextures.contactGlow,
           transparent: true,
-          opacity: 0.48,
+          opacity: 0.18,
           depthWrite: false,
         }),
       );
@@ -1066,8 +1111,9 @@ function initRenderer() {
   }
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  // 关闭默认 512px/[-5,5]m 截断硬边斜影，采用柔和贴地 AO 投影与三点柔光呈现建筑渲染质感
-  renderer.shadowMap.enabled = false;
+  // 开启高分辨率柔和方向光阴影（阴影相机范围在 updateSunShadowBounds 中随户型动态贴合）
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -1079,15 +1125,15 @@ function initRenderer() {
   el.appendChild(renderer.domElement);
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xffffff);
+  scene.background = new THREE.Color(0xf4ead9);
 
-  // 柔和工作室环境反射，提升 GLB 家具木纹/布艺/金属质感同时不洗白墙面明暗
+  // 柔和工作室环境反射，提升 GLB 家具木纹/布艺/金属质感同时保留清晰日照明暗
   try {
     pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRenderTarget.texture;
-    (scene as unknown as { environmentIntensity?: number }).environmentIntensity = 0.32;
+    (scene as unknown as { environmentIntensity?: number }).environmentIntensity = 0.24;
     roomEnv.dispose();
   } catch {
     // 环境贴图初始化失败时优雅回退到基础灯光
@@ -1105,16 +1151,22 @@ function initRenderer() {
   controls.minDistance = 2.0;
   controls.maxDistance = 60;
 
-  // 明亮通透的建筑三点柔光：保持纯白画布，同时让垂直相邻墙面呈现自然明暗对比
-  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8d0c4, 0.72);
+  // 建筑日照三点布光：暖太阳主光投射清晰斜向软影，配合天光与冷补光保持暗部通透
+  const hemiLight = new THREE.HemisphereLight(0xfff9f0, 0xb9a890, 0.75);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xfff9ef, 0.92);
-  keyLight.position.set(12, 20, 14);
-  scene.add(keyLight);
+  keyLight = new THREE.DirectionalLight(0xfff0d8, 2.6);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 0.025;
+  keyLight.shadow.radius = 2.5;
+  keyLightTarget = new THREE.Object3D();
+  keyLight.target = keyLightTarget;
+  scene.add(keyLight, keyLightTarget);
 
-  const fillLight = new THREE.DirectionalLight(0xedf3fb, 0.34);
-  fillLight.position.set(-12, 11, -10);
+  const fillLight = new THREE.DirectionalLight(0xe4edf8, 0.25);
+  fillLight.position.set(-14, 12, -10);
   scene.add(fillLight);
 
   structureGroup = new THREE.Group();
@@ -1122,7 +1174,7 @@ function initRenderer() {
   selectionGroup = new THREE.Group();
   scene.add(structureGroup, furnitureGroup, selectionGroup);
 
-  // 接入屏幕空间 GTAO 环境光遮蔽管线：为墙角、踢脚线、门框与家具底部提供自然柔和的建筑级体积纵深
+  // 接入屏幕空间 GTAO 环境光遮蔽管线：与真实太阳投影互补，强化墙角与家具底边纵深
   try {
     composer = new EffectComposer(renderer);
     composer.setSize(width, height);
@@ -1130,7 +1182,7 @@ function initRenderer() {
 
     gtaoPass = new GTAOPass(scene, camera, width, height);
     gtaoPass.output = 0;
-    gtaoPass.blendIntensity = 0.58;
+    gtaoPass.blendIntensity = 0.5;
     gtaoPass.updateGtaoMaterial({
       radius: 0.45,
       distanceExponent: 1.5,
@@ -1257,6 +1309,9 @@ onBeforeUnmount(() => {
   composer = null;
   renderer?.dispose();
   renderer = null;
+  keyLight?.dispose();
+  keyLight = null;
+  keyLightTarget = null;
   scene = null;
   camera = null;
 });
@@ -1269,7 +1324,7 @@ onBeforeUnmount(() => {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: #ffffff;
+  background: #e6e2da;
 }
 
 .scene-3d-shell :deep(.scene-3d-canvas) {

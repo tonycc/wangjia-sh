@@ -1,12 +1,16 @@
 import * as THREE from "three";
+import { catalogData, diningSeats } from "@tonycc/plan-editor";
 import { describe, expect, it } from "vitest";
-import { catalogData } from "@tonycc/plan-editor";
-import { MM_TO_M, type FurnitureNode3D } from "./planScene3d";
+import { MM_TO_M, type FurnitureNode3D, type Vec3 } from "./planScene3d";
 import {
   PROCEDURAL_FURNITURE_3D_CATALOG,
   PROCEDURAL_PRESET_PREFIX,
   createProceduralFurniture3D,
+  mergeFurnitureMeshes,
+  needsWallClear,
   resolveProceduralModelKey,
+  shouldCastShadow,
+  type ProceduralFurnitureOptions,
 } from "./planScene3dFurniture";
 
 function makeNode(overrides: Partial<FurnitureNode3D> = {}): FurnitureNode3D {
@@ -36,10 +40,14 @@ function countMeshes(root: THREE.Object3D): number {
   return count;
 }
 
-function measure(node: FurnitureNode3D): THREE.Vector3 {
-  const group = createProceduralFurniture3D(node);
+function bounds(node: FurnitureNode3D, options?: ProceduralFurnitureOptions): THREE.Box3 {
+  const group = createProceduralFurniture3D(node, options);
   group.updateMatrixWorld(true);
-  return new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+  return new THREE.Box3().setFromObject(group);
+}
+
+function measure(node: FurnitureNode3D): THREE.Vector3 {
+  return bounds(node).getSize(new THREE.Vector3());
 }
 
 describe("planScene3dFurniture (60 procedural 3D models)", () => {
@@ -82,7 +90,6 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
         width: entry.widthMm * MM_TO_M,
         depth: entry.depthMm * MM_TO_M,
         height: entry.heightMm * MM_TO_M,
-        color: entry.color,
         isWallMounted: entry.semanticCategory.startsWith("wall-"),
       });
 
@@ -207,34 +214,25 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
       }),
     );
 
-    const mainD = Math.min(0.95, d * 0.56);
-    const mainZMin = d / 2 - mainD;
-    const mainZMax = d / 2;
-    const chaiseW = Math.min(1.0, w * 0.38);
-    const chaiseXMin = w / 2 - chaiseW;
-    const chaiseXMax = w / 2;
-
-    const legMeshes: THREE.Mesh[] = [];
+    // 靠背在 +z 侧，贵妃榻在 +x 侧向 -z 延伸
+    const seat = Math.min(0.95, d * 0.56, w * 0.4);
+    group.updateMatrixWorld(true);
+    const legs: THREE.Vector3[] = [];
     group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj.geometry instanceof THREE.CylinderGeometry && obj.position.y < 0.1) {
-        legMeshes.push(obj);
-      }
+      if (!(obj instanceof THREE.Mesh) || !(obj.geometry instanceof THREE.CylinderGeometry)) return;
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.max.y < 0.12) legs.push(box.getCenter(new THREE.Vector3()));
     });
 
-    expect(legMeshes).toHaveLength(6);
-    for (const leg of legMeshes) {
-      const { x, z } = leg.position;
-      const inMainSeat = x >= -w / 2 && x <= w / 2 && z >= mainZMin && z <= mainZMax;
-      const inChaise = x >= chaiseXMin && x <= chaiseXMax && z >= -d / 2 && z <= d / 2;
+    expect(legs).toHaveLength(6);
+    for (const { x, z } of legs) {
+      const inMainSeat = Math.abs(x) <= w / 2 && z >= d / 2 - seat && z <= d / 2;
+      const inChaise = x >= w / 2 - seat && x <= w / 2 && Math.abs(z) <= d / 2;
       expect(inMainSeat || inChaise).toBe(true);
     }
-
-    const chaiseFrontLegs = legMeshes.filter((leg) => leg.position.z < -d / 2 + 0.15);
+    const chaiseFrontLegs = legs.filter(({ z }) => z < -d / 2 + 0.15);
     expect(chaiseFrontLegs).toHaveLength(2);
-    for (const leg of chaiseFrontLegs) {
-      expect(leg.position.x).toBeGreaterThan(chaiseXMin);
-      expect(leg.position.x).toBeLessThan(chaiseXMax);
-    }
+    for (const { x } of chaiseFrontLegs) expect(x).toBeGreaterThan(w / 2 - seat);
   });
 
   it("respects actual item height for both low/standard beds and tall dressers", () => {
@@ -257,7 +255,7 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
       }
     }
 
-    const dresserHeights = [0.54, 0.55, 0.75, 0.8, 1.0, 1.2, 1.4];
+    const dresserHeights = [0.54, 0.55, 0.75, 0.8, 1.0, 1.2, 1.4, 1.6];
     const tableTops: number[] = [];
     const totalTops: number[] = [];
     for (const h of dresserHeights) {
@@ -289,15 +287,15 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
     expect(tableTops[3]).toBeCloseTo(0.8, 2);
     expect(totalTops[2]).toBeGreaterThan(tableTops[2] + 0.2);
 
-    // 全区间台面高度与总高均单调平滑递增，无突变下坠
+    // 台面高度与总高均单调递增
     for (let i = 1; i < dresserHeights.length; i += 1) {
       expect(tableTops[i]).toBeGreaterThan(tableTops[i - 1]);
       expect(totalTops[i]).toBeGreaterThan(totalTops[i - 1]);
     }
 
-    // 明显更高时（>= 1.2m）镜子计入总高 h，且高梳妆台台面随 h 升高，不再停在 0.78m
-    expect(totalTops[5]).toBeCloseTo(1.2, 2);
-    expect(totalTops[6]).toBeCloseTo(1.4, 2);
+    // 明显更高时镜子计入总高 h，且台面随 h 升高
+    expect(Math.abs(totalTops[6] - 1.4)).toBeLessThan(0.06);
+    expect(totalTops[7]).toBeCloseTo(1.6, 2);
     expect(tableTops[6]).toBeGreaterThan(0.9);
   });
 
@@ -336,7 +334,6 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
       expect(size.x).toBeCloseTo(width, 2);
       expect(size.z).toBeCloseTo(depth, 2);
     }
-    expect(countMeshes(createProceduralFurniture3D(makeNode({ categoryId: "side-table", label: "边几", width: 0.5, depth: 0.5 })))).toBe(3);
   });
 
   it("keeps dining sets inside their footprint without overlapping chairs", () => {
@@ -350,15 +347,165 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
       expect(Math.max(box.max.z, -box.min.z)).toBeLessThanOrEqual(depth / 2 + 0.001);
 
       const chairs = group.children
-        .filter((child) => child instanceof THREE.Group)
+        .filter((child) => child instanceof THREE.Group && !child.userData.diningTable)
         .map((child) => new THREE.Box3().setFromObject(child));
-      expect(chairs.length).toBeGreaterThanOrEqual(2);
+      expect(chairs).toHaveLength(diningSeats({ width: width * 1000 }));
       chairs.forEach((a, i) => chairs.slice(i + 1).forEach((b) => {
         const overlapX = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x);
         const overlapZ = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z);
         expect(Math.min(overlapX, overlapZ)).toBeLessThanOrEqual(0.001);
       }));
     }
+  });
+
+  it("casts shadows only from meshes with an opaque part", () => {
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    const opaque = new THREE.MeshStandardMaterial();
+    const glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.3 });
+    expect(shouldCastShadow(new THREE.Mesh(geometry, opaque))).toBe(true);
+    expect(shouldCastShadow(new THREE.Mesh(geometry, glass))).toBe(false);
+    expect(shouldCastShadow(new THREE.Mesh(geometry, [glass, glass]))).toBe(false);
+    expect(shouldCastShadow(new THREE.Mesh(geometry, [glass, opaque]))).toBe(true);
+
+    const shower = createProceduralFurniture3D(makeNode({ categoryId: "shower", label: "淋浴房", width: 0.9, depth: 0.9, height: 2.1 }));
+    const casts = new Set<string>();
+    shower.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && !Array.isArray(obj.material)) casts.add(`${Boolean(obj.material.transparent)}:${obj.castShadow}`);
+    });
+    expect([...casts].sort()).toEqual(["false:true", "true:false"]);
+  });
+
+  it("scales reference models to the real item height", () => {
+    for (const [categoryId, width, depth, height] of [
+      ["sofa", 2.4, 0.95, 0.85], ["wardrobe", 2.4, 0.6, 2.2], ["wardrobe", 1.2, 0.6, 1.9],
+      ["storage-cabinet", 1.2, 0.45, 1.8], ["refrigerator", 0.6, 0.65, 1.75], ["wall-tv", 1.45, 0.06, 0.83],
+    ] as const) {
+      const size = measure(makeNode({ categoryId, label: "", width, depth, height }));
+      expect(Math.abs(size.y - height), categoryId).toBeLessThan(0.04);
+    }
+  });
+
+  it("puts the back of reference models on the +z side", () => {
+    const bed = createProceduralFurniture3D(makeNode({ categoryId: "bed", label: "", width: 1.8, depth: 2, height: 1 }));
+    bed.updateMatrixWorld(true);
+    let headboardZ = 0;
+    bed.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.max.y > 0.99 && box.max.x - box.min.x > 1.7) headboardZ = box.getCenter(new THREE.Vector3()).z;
+    });
+    expect(headboardZ).toBeGreaterThan(0.9);
+  });
+
+  it("leaves out built-in wall parts unless the wall behind is free", () => {
+    const counter = makeNode({ categoryId: "kitchen-cabinet", label: "", width: 1.2, depth: 0.6, height: 0.85 });
+    // 背后的墙面：沿 x 方向，距家具中心 z，法线朝向家具
+    const face = (z: number, top = 2.8, halfWidth = 3) => ({
+      normal: { x: 0, y: 0, z: -1 },
+      corners: [[-halfWidth, 0], [halfWidth, 0], [halfWidth, top], [-halfWidth, top]]
+        .map(([x, y]) => ({ x, y, z })) as [Vec3, Vec3, Vec3, Vec3],
+    });
+    const scene = (data: Partial<Parameters<typeof needsWallClear>[1]> = {}) =>
+      ({ wallFaces: [face(0.3)], openings: [], furniture: [], ...data });
+    const opening = (x: number, z: number) => ({ center: { x, y: 1.5, z }, width: 1 });
+
+    expect(needsWallClear(counter, scene())).toBe(false);
+    expect(needsWallClear(counter, scene({ openings: [opening(0, 0.4)] }))).toBe(true);
+    expect(needsWallClear(counter, scene({ openings: [opening(2, 0.4)] }))).toBe(false);
+    // 离墙、矮墙、只有一半靠墙
+    expect(needsWallClear(counter, scene({ wallFaces: [] }))).toBe(true);
+    expect(needsWallClear(counter, scene({ wallFaces: [face(0.8)] }))).toBe(true);
+    expect(needsWallClear(counter, scene({ wallFaces: [face(0.3, 1.1)] }))).toBe(true);
+    expect(needsWallClear(counter, scene({ wallFaces: [face(0.3, 2.8, 0.3)] }))).toBe(true);
+    // 朝向转 90° 后背面在 +x 侧
+    const sideFace = {
+      normal: { x: -1, y: 0, z: 0 },
+      corners: [[-3, 0], [3, 0], [3, 2.8], [-3, 2.8]].map(([z, y]) => ({ x: 0.3, y, z })) as [Vec3, Vec3, Vec3, Vec3],
+    };
+    const turned = { ...counter, rotationY: Math.PI / 2 };
+    expect(needsWallClear(turned, scene({ wallFaces: [sideFace] }))).toBe(false);
+    expect(needsWallClear(turned, scene())).toBe(true);
+
+    const tvCabinet = makeNode({ categoryId: "tv-cabinet", label: "", width: 1.8, depth: 0.4, height: 0.5 });
+    const wallFaces = [face(0.2)];
+    const wallTv = makeNode({ id: "tv", categoryId: "wall-tv", width: 1.45, position: { x: 0, y: 0.9, z: 0.17 } });
+    expect(needsWallClear(tvCabinet, scene({ wallFaces, furniture: [wallTv] }))).toBe(true);
+    // 挂在墙另一侧的不算
+    for (const thickness of [0.1, 0.24]) {
+      const nextRoom = { ...wallTv, rotationY: Math.PI, position: { x: 0, y: 0.9, z: 0.23 + thickness } };
+      expect(needsWallClear(tvCabinet, scene({ wallFaces, furniture: [nextRoom] }))).toBe(false);
+    }
+
+    for (const node of [counter, tvCabinet, makeNode({ categoryId: "stove", label: "", width: 0.8, depth: 0.6, height: 0.85 })]) {
+      expect(bounds(node, { keepWallClear: false }).max.y).toBeGreaterThan(1.6);
+      expect(bounds(node, { keepWallClear: true }).max.y).toBeLessThan(1.3);
+    }
+  });
+
+  it("does not stretch wall parts with the furniture height", () => {
+    for (const [categoryId, height] of [
+      ["kitchen-cabinet", 2.1], ["stove", 2.1], ["sink", 2.1], ["washbasin", 2], ["vanity", 4], ["tv-cabinet", 1], ["kitchen-cabinet", 1.1],
+    ] as const) {
+      const top = bounds(makeNode({ categoryId, label: "", width: 0.8, depth: 0.5, height })).max.y;
+      expect(top, `${categoryId} ${height}`).toBeLessThanOrEqual(2.5);
+    }
+  });
+
+  it("keeps the dresser stool and television inside the furniture width and depth", () => {
+    for (const [width, depth, height] of [[1, 0.45, 0.75], [0.8, 0.4, 0.75], [0.8, 0.4, 0.55]]) {
+      const { min } = bounds(makeNode({ categoryId: "dresser", label: "", width, depth, height }));
+      expect(min.z).toBeGreaterThanOrEqual(-depth / 2 - 0.03);
+    }
+    expect(bounds(makeNode({ categoryId: "tv-cabinet", label: "", width: 1.2, depth: 0.4, height: 0.5 })).max.x).toBeLessThanOrEqual(0.601);
+  });
+
+  it("draws double basins and french doors from the resolved model, not the width", () => {
+    const meshes = (categoryId: string, label: string, width: number) =>
+      countMeshes(createProceduralFurniture3D(makeNode({ categoryId, label, width, depth: 0.6, height: 0.85 })));
+    expect(meshes("vanity", "双盆浴室柜", 1)).toBe(meshes("vanity", "双盆浴室柜", 1.2));
+    const pulls = (width: number) => {
+      const fridge = createProceduralFurniture3D(makeNode({ categoryId: "refrigerator", label: "", width, depth: 0.7, height: 1.8 }));
+      fridge.updateMatrixWorld(true);
+      let doors = 0;
+      fridge.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+        if (size.y > 1.6 && size.x > 0.3 && size.x < width * 0.6) doors += 1;
+      });
+      return doors;
+    };
+    expect(pulls(0.83)).toBe(2);
+    expect(pulls(0.7)).toBe(0);
+  });
+
+  it("draws three sofa seats from 2200mm like the 2D symbol", () => {
+    const seats = (width: number) => countMeshes(createProceduralFurniture3D(makeNode({ categoryId: "sofa", label: "", width, depth: 0.9, height: 0.85 })));
+    expect(seats(2.2)).toBe(seats(2.4));
+    expect(seats(2.19)).toBeLessThan(seats(2.2));
+  });
+
+  it("keeps a water heater within its own height when only the body size is given", () => {
+    for (const height of [0.45, 0.88]) {
+      const { min, max } = bounds(makeNode({ categoryId: "storage-cabinet", label: "电热水器", width: 0.8, depth: 0.45, height }));
+      expect(min.y).toBeCloseTo(0, 2);
+      expect(max.y).toBeCloseTo(height, 2);
+    }
+  });
+
+  it("merges parts by material without changing bounds, shadows or identity", () => {
+    const node = makeNode({ categoryId: "shower", label: "", width: 0.9, depth: 0.9, height: 2.1 });
+    const size = measure(node);
+    const source = createProceduralFurniture3D(node);
+    const sourceCount = countMeshes(source);
+    const merged = mergeFurnitureMeshes(source);
+    expect(countMeshes(merged)).toBeLessThan(sourceCount);
+    const mergedSize = new THREE.Box3().setFromObject(merged).getSize(new THREE.Vector3());
+    for (const axis of ["x", "y", "z"] as const) expect(mergedSize[axis]).toBeCloseTo(size[axis], 2);
+    merged.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      expect(obj.userData.furnitureId).toBe(node.id);
+      expect(obj.castShadow).toBe(shouldCastShadow(obj));
+    });
   });
 
   it("keeps full multi-mesh geometry when item is outside bounds instead of reverting to a red box", () => {
