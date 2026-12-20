@@ -214,23 +214,6 @@ describe("OpsLayoutPage", () => {
     expect(listSavedLayouts).toHaveBeenCalledTimes(calls);
   });
 
-  it("merges overlapping refreshes and drops one that a later load has superseded", async () => {
-    const wrapper = mount(OpsLayoutPage, { global: { plugins: [ElementPlus] } });
-    await flushPromises();
-    let resolveRefresh!: (value: unknown) => void;
-    listSavedLayouts.mockReturnValueOnce(new Promise((resolve) => { resolveRefresh = resolve; }));
-    document.dispatchEvent(new Event("visibilitychange"));
-    document.dispatchEvent(new Event("visibilitychange"));
-    expect(listSavedLayouts).toHaveBeenCalledTimes(2);
-
-    listSavedLayouts.mockResolvedValue({ total: 0, start: 0, num: 20, items: [] });
-    await wrapper.findAll("button").find((button) => button.text() === "删除")!.trigger("click");
-    await flushPromises();
-    resolveRefresh({ total: 1, start: 0, num: 20, items: [saved] });
-    await flushPromises();
-    expect(wrapper.text()).not.toContain("阳光花园");
-  });
-
   it("falls back to the last page with data after deleting the only row on the last page", async () => {
     listSavedLayouts.mockResolvedValue({ total: 21, start: 0, num: 20, items: [saved] });
     const wrapper = mount(OpsLayoutPage, { global: { plugins: [ElementPlus] } });
@@ -246,5 +229,122 @@ describe("OpsLayoutPage", () => {
     await flushPromises();
     expect(listSavedLayouts).toHaveBeenLastCalledWith({ keyword: undefined, start: 0, num: 20 });
     expect(wrapper.text()).toContain("阳光花园");
+  });
+
+  describe("overlapping loads", () => {
+    const pageOf = (total: number, ...names: string[]) => ({
+      total, start: 0, num: 20, items: names.map((name) => ({ ...saved, layout_id: name, name })),
+    });
+    const deferred = () => {
+      let resolve!: (value: unknown) => void;
+      const promise = new Promise((onResolve) => { resolve = onResolve; });
+      return { promise, resolve };
+    };
+    const returnToPage = () => document.dispatchEvent(new Event("visibilitychange"));
+    const mountList = async () => {
+      listSavedLayouts.mockResolvedValue(pageOf(41, "初始"));
+      const wrapper = mount(OpsLayoutPage, { global: { plugins: [ElementPlus] } });
+      await flushPromises();
+      const goTo = (page: number) =>
+        wrapper.findAll(".el-pager .number").find((item) => item.text() === String(page))!.trigger("click");
+      const remove = () =>
+        wrapper.findAll("button").find((button) => button.text() === "删除")!.trigger("click");
+      const activePage = () => wrapper.find(".el-pager .is-active").text();
+      return { wrapper, goTo, remove, activePage };
+    };
+
+    it("keeps the latest page when an earlier page responds last", async () => {
+      const { wrapper, goTo, activePage } = await mountList();
+      const second = deferred();
+      listSavedLayouts.mockReturnValueOnce(second.promise).mockResolvedValueOnce(pageOf(41, "第三页"));
+      await goTo(2);
+      await goTo(3);
+      await flushPromises();
+      second.resolve(pageOf(41, "第二页"));
+      await flushPromises();
+      expect(activePage()).toBe("3");
+      expect(wrapper.text()).toContain("第三页");
+    });
+
+    it("ignores the fallback of a reload the user has already left", async () => {
+      const { goTo, remove, activePage } = await mountList();
+      await goTo(3);
+      await flushPromises();
+      const reload = deferred();
+      listSavedLayouts.mockReturnValueOnce(reload.promise);
+      await remove();
+      await flushPromises();
+      listSavedLayouts.mockResolvedValue(pageOf(40, "第一页"));
+      await goTo(1);
+      await flushPromises();
+      const calls = listSavedLayouts.mock.calls.length;
+      reload.resolve(pageOf(40));
+      await flushPromises();
+      expect(activePage()).toBe("1");
+      expect(listSavedLayouts).toHaveBeenCalledTimes(calls);
+    });
+
+    it("moves to the last page with data when the current page was emptied elsewhere", async () => {
+      const { goTo, activePage } = await mountList();
+      await goTo(3);
+      await flushPromises();
+      listSavedLayouts.mockImplementation(async ({ start }: { start: number }) =>
+        start >= 40 ? pageOf(40) : pageOf(40, "剩余"));
+      returnToPage();
+      await flushPromises();
+      expect(activePage()).toBe("2");
+    });
+
+    it("keeps the list when the fallback of a background refresh fails", async () => {
+      const { wrapper, goTo, activePage } = await mountList();
+      await goTo(3);
+      await flushPromises();
+      listSavedLayouts.mockResolvedValueOnce(pageOf(40)).mockRejectedValue(new Error("offline"));
+      returnToPage();
+      await flushPromises();
+      expect(wrapper.text()).toContain("初始");
+      expect(wrapper.text()).not.toContain("offline");
+      expect(activePage()).toBe("3");
+    });
+
+    it("refreshes again when returning before the previous refresh finished", async () => {
+      const { wrapper } = await mountList();
+      const first = deferred();
+      listSavedLayouts.mockReturnValueOnce(first.promise);
+      returnToPage();
+      listSavedLayouts.mockResolvedValue(pageOf(1, "保存后"));
+      returnToPage();
+      await flushPromises();
+      first.resolve(pageOf(1, "保存前"));
+      await flushPromises();
+      expect(wrapper.text()).toContain("保存后");
+    });
+
+    it("drops a refresh superseded by a delete", async () => {
+      const { wrapper, remove } = await mountList();
+      const refresh = deferred();
+      listSavedLayouts.mockReturnValueOnce(refresh.promise);
+      returnToPage();
+      listSavedLayouts.mockResolvedValue(pageOf(0));
+      await remove();
+      await flushPromises();
+      refresh.resolve(pageOf(1, "已删除"));
+      await flushPromises();
+      expect(wrapper.findAll(".plan-thumb-button")).toHaveLength(0);
+    });
+
+    it("returning during a foreground load still ends loading and reports failure", async () => {
+      const { wrapper, goTo } = await mountList();
+      const slow = deferred();
+      listSavedLayouts.mockReturnValueOnce(slow.promise).mockRejectedValueOnce(new Error("offline"));
+      await goTo(2);
+      returnToPage();
+      await flushPromises();
+      slow.resolve(pageOf(41, "旧结果"));
+      await flushPromises();
+      expect(wrapper.text()).toContain("offline");
+      expect(wrapper.find(".filter-bar .is-loading").exists()).toBe(false);
+      expect(wrapper.text()).not.toContain("旧结果");
+    });
   });
 });

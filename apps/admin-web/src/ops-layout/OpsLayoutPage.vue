@@ -488,9 +488,8 @@ const savedStart = ref(0);
 const savedTotal = ref(0);
 const savedRows = ref<OpsPlanLayoutListItem[]>([]);
 const listing = ref(false);
-/** 每次主动加载递增，用来丢弃更早发出的后台刷新结果。 */
+/** 每次加载递增，只采用最新一次的结果。 */
 let loadVersion = 0;
-let refreshing = false;
 
 const addDialogVisible = ref(false);
 const cityPickerOpen = ref(true);
@@ -598,31 +597,35 @@ function searchSaved() {
   return loadSaved(0);
 }
 
-async function loadSaved(nextStart = 0) {
-  errorMessage.value = "";
-  listing.value = true;
-  loadVersion += 1;
-  savedStart.value = nextStart;
+/** 后台加载不显示加载状态，取到结果后才替换列表，失败时保留原样。 */
+async function loadSaved(nextStart = 0, background = false) {
+  const version = ++loadVersion;
+  let start = nextStart;
+  if (!background) {
+    errorMessage.value = "";
+    listing.value = true;
+    savedStart.value = start;
+  }
+  const fetchPage = () =>
+    listSavedLayouts({ keyword: appliedKeyword.value || undefined, start, num: pageSize });
   try {
-    const page = await listSavedLayouts({
-      keyword: appliedKeyword.value || undefined,
-      start: nextStart,
-      num: pageSize,
-    });
-    const items = page.items ?? [];
-    // 末页最后一条被删除后，退回仍有数据的最后一页。
-    if (!items.length && page.total > 0 && nextStart > 0) {
-      await loadSaved(Math.min(nextStart - pageSize, Math.floor((page.total - 1) / pageSize) * pageSize));
-      return;
+    let page = await fetchPage();
+    // 当前页已空时，退回仍有数据的最后一页。
+    while (version === loadVersion && !page.items?.length && page.total > 0 && start > 0) {
+      start = Math.min(start - pageSize, Math.floor((page.total - 1) / pageSize) * pageSize);
+      page = await fetchPage();
     }
-    savedRows.value = items;
+    if (version !== loadVersion) return;
+    savedStart.value = start;
+    savedRows.value = page.items ?? [];
     savedTotal.value = page.total;
   } catch (error) {
+    if (version !== loadVersion || background) return;
     savedRows.value = [];
     savedTotal.value = 0;
     errorMessage.value = getErrorMessage(error, "加载已保存布局失败");
   } finally {
-    listing.value = false;
+    if (version === loadVersion) listing.value = false;
   }
 }
 
@@ -854,29 +857,11 @@ async function confirmDelete(row: OpsPlanLayoutListItem) {
   }
 }
 
-/** 编辑在新窗口完成，切回本页时同步最新结果；失败时保留现有列表。 */
-async function refreshOnReturn() {
-  if (document.visibilityState !== "visible" || listing.value || refreshing) return;
-  const version = loadVersion;
-  refreshing = true;
-  try {
-    const page = await listSavedLayouts({
-      keyword: appliedKeyword.value || undefined,
-      start: savedStart.value,
-      num: pageSize,
-    });
-    if (version !== loadVersion) return;
-    if (!page.items?.length && page.total > 0) {
-      await loadSaved(0);
-      return;
-    }
-    savedRows.value = page.items ?? [];
-    savedTotal.value = page.total;
-  } catch {
-    // 后台刷新失败不打断当前操作。
-  } finally {
-    refreshing = false;
-  }
+/** 编辑在新窗口完成，切回本页时同步最新结果。 */
+function refreshOnReturn() {
+  if (document.visibilityState !== "visible") return;
+  // 正在进行的加载可能早于刚才的保存，重新发起；它原本是前台加载时仍按前台处理。
+  void loadSaved(savedStart.value, !listing.value);
 }
 
 onMounted(() => {
