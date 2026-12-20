@@ -93,8 +93,7 @@ function furnishedSeed(): PlanLayoutSeed {
   return { schemaVersion: 1, catalogVersion: "1", generatorVersion: "1", furniture: { left: desk(3000), right: desk(9000) } };
 }
 
-function makeSessionKey(seed: PlanLayoutSeed | null = null) {
-  const snapshot = twoBedroomSnapshot();
+function makeSessionKey(seed: PlanLayoutSeed | null = null, snapshot = twoBedroomSnapshot()) {
   const plan = {
     plan_id: "plan-1",
     city: "上海",
@@ -1075,13 +1074,13 @@ describe("OpsPlanEditPage", () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="replace-furniture-panel-3d"]').exists()).toBe(true);
 
-    // 2D 专属编辑按钮（如旋转 90°、删除）保持展示但置灰禁用
+    // 选中家具后可直接旋转、删除
     const rotateBtn = wrapper.findAll("button").find((btn) => btn.text() === "旋转 90°")!;
     const deleteBtn = wrapper.findAll("button").find((btn) => btn.text() === "删除")!;
     expect(rotateBtn.exists()).toBe(true);
-    expect((rotateBtn.element as HTMLButtonElement).disabled).toBe(true);
+    expect((rotateBtn.element as HTMLButtonElement).disabled).toBe(false);
     expect(deleteBtn.exists()).toBe(true);
-    expect((deleteBtn.element as HTMLButtonElement).disabled).toBe(true);
+    expect((deleteBtn.element as HTMLButtonElement).disabled).toBe(false);
 
     // 从 3D 家具库中点击更换为「现代真皮大床」
     const replaceBtn = wrapper.find('[data-replace-3d-asset="asset-bed-leather"]');
@@ -1130,6 +1129,66 @@ describe("OpsPlanEditPage", () => {
     wrapper.unmount();
   });
 
+  it("moves, rotates, duplicates and removes furniture in the 3D view and saves the result", async () => {
+    currentRouteQuery = { handoff: makeSessionKey(furnishedSeed()) };
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await wrapper.find('[data-view="3d"]').trigger("click");
+    await flushPromises();
+
+    const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
+    const nodes = () => (scene3d.props("sceneData") as PlanScene3DData).furniture;
+    const button = (text: string) => wrapper.findAll("button").find((btn) => btn.text() === text)!;
+
+    // 拖动未选中的家具：松手后移动并选中
+    scene3d.vm.$emit("move", "left", { x: 2000, y: 4000 });
+    await flushPromises();
+    expect(scene3d.props("selectedId")).toBe("left");
+    expect(nodes().find((item) => item.id === "left")!.position).toEqual({ x: 2, y: 0, z: -4 });
+
+    await button("旋转 90°").trigger("click");
+    expect(nodes().find((item) => item.id === "left")!.rotationY).toBeCloseTo(Math.PI / 2, 6);
+
+    await button("复制一件").trigger("click");
+    expect(nodes()).toHaveLength(3);
+
+    // 删除后留在「已选家具」，3D 中不能添加家具
+    await button("删除").trigger("click");
+    expect(nodes()).toHaveLength(2);
+    expect(scene3d.props("selectedId")).toBeNull();
+    expect(wrapper.find('[data-tab="selected"]').classes()).toContain("active");
+
+    await button("保存布局").trigger("click");
+    await flushPromises();
+    expect(JSON.stringify(saveLayout.mock.calls[0])).toContain('"x":2000,"y":4000,"rotation":90');
+
+    wrapper.unmount();
+  });
+
+  it("keeps editing disabled in 3D for curtains generated from windows", async () => {
+    const snapshot = twoBedroomSnapshot();
+    snapshot.openings = [
+      { id: "win", tp: "window", hostIds: ["outline0"], location: { p0: { x: 2250, y: 0 }, p1: { x: 3750, y: 0 } }, width: 1500 },
+    ];
+    currentRouteQuery = { handoff: makeSessionKey(furnishedSeed(), snapshot) };
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await wrapper.find('[data-view="3d"]').trigger("click");
+    await flushPromises();
+
+    const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
+    const curtain = (scene3d.props("sceneData") as PlanScene3DData).furniture.find((item) => item.isVirtualWindowCurtain)!;
+    expect(curtain).toBeTruthy();
+    scene3d.vm.$emit("select", curtain.id);
+    await flushPromises();
+    for (const text of ["放大 (+10%)", "旋转 90°", "复制一件", "删除"]) {
+      const button = wrapper.findAll("button").find((btn) => btn.text() === text)!;
+      expect((button.element as HTMLButtonElement).disabled).toBe(true);
+    }
+
+    wrapper.unmount();
+  });
+
   it("changes a room's wall material from the 3D view and keeps it after saving", async () => {
     sessionKey = makeSessionKey(furnishedSeed());
     currentRouteQuery = { handoff: sessionKey };
@@ -1137,7 +1196,7 @@ describe("OpsPlanEditPage", () => {
     await flushPromises();
     await wrapper.find('[data-view="3d"]').trigger("click");
     await flushPromises();
-    expect(wrapper.find(".selected-label").text()).toBe("点击家具或墙面进行更换");
+    expect(wrapper.find(".selected-label").text()).toBe("点选家具或墙面进行编辑");
 
     const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
     const materials = () => Object.fromEntries(

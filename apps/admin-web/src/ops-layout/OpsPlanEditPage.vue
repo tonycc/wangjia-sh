@@ -95,6 +95,7 @@
               :selected-wall-room-id="selectedWallRoom?.id ?? null"
               @select="onSelectFrom3D"
               @select-wall="onSelectWallFrom3D"
+              @move="onMoveFrom3D"
             />
             <template v-else>
             <div v-if="placingEntry" class="placing-banner" data-testid="placing-banner">
@@ -1014,7 +1015,7 @@
                   </div>
                 </div>
 
-                <div v-if="selectedIsWallMounted" class="free-size-controls" :class="{ 'is-disabled-block': viewDimension === '3d' }" data-testid="wall-size-controls">
+                <div v-if="selectedIsWallMounted" class="free-size-controls" :class="{ 'is-disabled-block': !canEditSelected }" data-testid="wall-size-controls">
                   <div class="free-size-row">
                     <span class="section-label">宽 W</span>
                     <el-input-number
@@ -1024,7 +1025,7 @@
                       :max="MAX_SIDE"
                       :step="50"
                       size="small"
-                      :disabled="viewDimension === '3d'"
+                      :disabled="!canEditSelected"
                       controls-position="right"
                       @update:model-value="onWallItemSizeInput($event, undefined)"
                     />
@@ -1038,7 +1039,7 @@
                       :max="4000"
                       :step="50"
                       size="small"
-                      :disabled="viewDimension === '3d'"
+                      :disabled="!canEditSelected"
                       controls-position="right"
                       @update:model-value="onWallItemSizeInput(undefined, $event)"
                     />
@@ -1052,7 +1053,7 @@
                       :max="4000"
                       :step="50"
                       size="small"
-                      :disabled="viewDimension === '3d'"
+                      :disabled="!canEditSelected"
                       controls-position="right"
                       @update:model-value="onElevationInput"
                     />
@@ -1060,14 +1061,14 @@
                   <el-button
                     size="small"
                     data-testid="reset-elevation-btn"
-                    :disabled="viewDimension === '3d' || selected.elevation === defaultElevation(selected.categoryId)"
+                    :disabled="!canEditSelected || selected.elevation === defaultElevation(selected.categoryId)"
                     @click="resetElevation"
                   >
                     恢复默认高度
                   </el-button>
                 </div>
 
-                <div v-else-if="selectedCanvasItem?.resizeMode === 'free'" class="free-size-controls" :class="{ 'is-disabled-block': viewDimension === '3d' }" data-testid="free-size-controls">
+                <div v-else-if="selectedCanvasItem?.resizeMode === 'free'" class="free-size-controls" :class="{ 'is-disabled-block': !canEditSelected }" data-testid="free-size-controls">
                   <div class="free-size-row">
                     <span class="section-label">宽 W</span>
                     <el-input-number
@@ -1077,7 +1078,7 @@
                       :max="8000"
                       :step="50"
                       size="small"
-                      :disabled="viewDimension === '3d'"
+                      :disabled="!canEditSelected"
                       controls-position="right"
                       @update:model-value="onFreeWidthInput"
                     />
@@ -1091,14 +1092,14 @@
                       :max="8000"
                       :step="50"
                       size="small"
-                      :disabled="viewDimension === '3d'"
+                      :disabled="!canEditSelected"
                       controls-position="right"
                       @update:model-value="onFreeDepthInput"
                     />
                   </div>
                 </div>
 
-                <div v-if="selectedSizeOptions.length > 1" class="size-presets" :class="{ 'is-disabled-block': viewDimension === '3d' }">
+                <div v-if="selectedSizeOptions.length > 1" class="size-presets" :class="{ 'is-disabled-block': !canEditSelected }">
                   <div class="section-label">标准尺码</div>
                   <div class="size-chip-grid">
                     <button
@@ -1107,7 +1108,7 @@
                       type="button"
                       class="size-chip"
                       :class="{ active: selected.width === opt.width && selected.depth === opt.depth }"
-                      :disabled="viewDimension === '3d'"
+                      :disabled="!canEditSelected"
                       @click="applyPresetSize(opt)"
                     >
                       {{ opt.width }}×{{ opt.depth }}
@@ -1115,7 +1116,7 @@
                   </div>
                 </div>
 
-                <div v-if="!selectedIsWallMounted" class="rotation-control" :class="{ 'is-disabled-block': viewDimension === '3d' }">
+                <div v-if="!selectedIsWallMounted" class="rotation-control" :class="{ 'is-disabled-block': !canEditSelected }">
                   <span class="section-label">旋转角度</span>
                   <div class="rotation-input-wrap">
                     <el-input-number
@@ -1125,7 +1126,7 @@
                       :max="359"
                       :step="1"
                       size="small"
-                      :disabled="viewDimension === '3d'"
+                      :disabled="!canEditSelected"
                       controls-position="right"
                       @update:model-value="onRotationInput"
                     />
@@ -1134,10 +1135,10 @@
                 </div>
 
                 <div class="action-grid">
-                  <el-button size="small" :disabled="viewDimension === '3d' || !canShrink" @click="scaleSelected(1 / 1.1)">缩小 (-10%)</el-button>
-                  <el-button size="small" :disabled="viewDimension === '3d' || !canGrow" @click="scaleSelected(1.1)">放大 (+10%)</el-button>
-                  <el-button v-if="!selectedIsWallMounted" size="small" :disabled="viewDimension === '3d'" @click="rotateSelected">旋转 90°</el-button>
-                  <el-button size="small" :disabled="viewDimension === '3d' || !selectedRoomName" @click="duplicateSelected">复制一件</el-button>
+                  <el-button size="small" :disabled="!canEditSelected || !canShrink" @click="scaleSelected(1 / 1.1)">缩小 (-10%)</el-button>
+                  <el-button size="small" :disabled="!canEditSelected || !canGrow" @click="scaleSelected(1.1)">放大 (+10%)</el-button>
+                  <el-button v-if="!selectedIsWallMounted" size="small" :disabled="!canEditSelected" @click="rotateSelected">旋转 90°</el-button>
+                  <el-button size="small" :disabled="!canEditSelected || !selectedRoomName" @click="duplicateSelected">复制一件</el-button>
                 </div>
 
                 <el-button
@@ -1198,7 +1199,7 @@
                   </div>
                 </div>
 
-                <el-button size="small" type="danger" plain class="full-width-btn" :disabled="viewDimension === '3d'" @click="removeSelected">删除</el-button>
+                <el-button size="small" type="danger" plain class="full-width-btn" :disabled="!canEditSelected" @click="removeSelected">删除</el-button>
 
                 <div class="selected-footer">
                   <el-button size="small" class="full-width-btn" :disabled="viewDimension === '3d'" @click="activeTab = 'add'">+ 继续添加家具</el-button>
@@ -1226,7 +1227,7 @@
               </template>
               <div v-else class="selected-empty">
                 <p class="selected-label">
-                  {{ viewDimension === "3d" ? "点击家具或墙面进行更换" : "点选画布中的家具以调整尺寸或角度" }}
+                  {{ viewDimension === "3d" ? "点选家具或墙面进行编辑" : "点选画布中的家具以调整尺寸或角度" }}
                 </p>
                 <el-button size="small" :disabled="viewDimension === '3d'" @click="activeTab = 'add'">+ 添加家具</el-button>
               </div>
@@ -1698,6 +1699,13 @@ function onSelectFrom3D(id: string | null) {
   }
 }
 
+function onMoveFrom3D(id: string, point: { x: number; y: number }) {
+  if (!draft.value?.document.furniture[id]) return;
+  if (selectedId.value !== id) onSelectFrom3D(id);
+  draft.value.move(id, point.x, point.y);
+  revision.value += 1;
+}
+
 function onSelectWallFrom3D(roomId: string) {
   selectedId.value = null;
   selectedWallRoomId.value = roomId;
@@ -1942,6 +1950,12 @@ const selected = computed(() => {
     };
   }
   return null;
+});
+
+/** 窗户自动生成的窗帘换款后才成为家具，此前不能编辑。 */
+const canEditSelected = computed(() => {
+  revision.value;
+  return Boolean(selectedId.value && draft.value?.document.furniture[selectedId.value]);
 });
 
 const selectedCanvasItem = computed(() => {
@@ -2751,7 +2765,7 @@ function removeSelected() {
   draft.value.remove(selectedId.value);
   if (!draft.value.document.furniture[selectedId.value]) {
     selectedId.value = null;
-    activeTab.value = "add";
+    if (viewDimension.value === "2d") activeTab.value = "add";
   }
   revision.value += 1;
 }

@@ -181,6 +181,24 @@ export function planPointTo3D(xMm: number, yMm: number, elevMm = 0): Vec3 {
   };
 }
 
+/** planPointTo3D 的逆变换，取整到毫米。 */
+export function scenePointToPlan(x: number, z: number): { x: number; y: number } {
+  return { x: Math.round(x / MM_TO_M), y: Math.round(-z / MM_TO_M) };
+}
+
+/** 射线与高度为 y 的水平面的交点；射线不朝向该平面时返回 null。 */
+export function rayAtHeight(origin: Vec3, direction: Vec3, y: number): { x: number; z: number } | null {
+  if (Math.abs(direction.y) < 1e-6) return null;
+  const distance = (y - origin.y) / direction.y;
+  if (distance <= 0) return null;
+  return { x: origin.x + direction.x * distance, z: origin.z + direction.z * distance };
+}
+
+/** 能否在 3D 中拖动：墙饰和窗户自动生成的窗帘除外。 */
+export function isDraggable(item: FurnitureNode3D): boolean {
+  return !item.isWallMounted && !item.isVirtualWindowCurtain;
+}
+
 /**
  * 将 2D 逆时针角度（度，Y 轴向上）映射到 Three.js 绕 Y 轴旋转弧度。
  */
