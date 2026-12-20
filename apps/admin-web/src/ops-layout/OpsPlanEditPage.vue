@@ -5,7 +5,8 @@
       <el-alert v-if="notice" :title="notice" type="success" show-icon @close="notice = ''" />
     </div>
 
-    <div class="plan-editor" v-loading="loading" element-loading-text="正在生成布局…">
+    <!-- 保存完成后草稿会换成提交时的版本，期间的修改会丢失，因此锁定编辑。 -->
+    <div class="plan-editor" v-loading="loading" element-loading-text="正在生成布局…" :inert="saving || undefined">
       <template v-if="draft && canvas">
         <div class="editor-toolbar">
           <div class="toolbar-heading" :title="dispositionText">
@@ -91,7 +92,9 @@
               v-if="viewDimension === '3d' && scene3dData"
               :scene-data="scene3dData"
               :selected-id="selectedId"
+              :selected-wall-room-id="selectedWallRoom?.id ?? null"
               @select="onSelectFrom3D"
+              @select-wall="onSelectWallFrom3D"
             />
             <template v-else>
             <div v-if="placingEntry" class="placing-banner" data-testid="placing-banner">
@@ -815,7 +818,7 @@
                 data-tab="selected"
                 @click="activeTab = 'selected'"
               >
-                已选家具
+                {{ selectedWallRoom ? "已选墙面" : "已选家具" }}
               </button>
             </div>
 
@@ -1201,9 +1204,29 @@
                   <el-button size="small" class="full-width-btn" :disabled="viewDimension === '3d'" @click="activeTab = 'add'">+ 继续添加家具</el-button>
                 </div>
               </template>
+              <template v-else-if="selectedWallRoom">
+                <div class="action-header">
+                  <p class="selected-name">{{ selectedWallRoom.name }}</p>
+                </div>
+                <div class="catalog-grid" data-testid="wall-material-panel">
+                  <button
+                    v-for="option in WALL_MATERIAL_OPTIONS"
+                    :key="option.id ?? 'default'"
+                    type="button"
+                    class="catalog-card"
+                    :class="{ active: selectedWallRoom.materialId === option.id }"
+                    :aria-pressed="selectedWallRoom.materialId === option.id"
+                    :data-wall-material="option.id ?? 'default'"
+                    @click="setSelectedWallMaterial(option.id)"
+                  >
+                    <span class="wall-material-swatch" :style="{ background: option.color }" />
+                    <span class="catalog-card-name">{{ option.label }}</span>
+                  </button>
+                </div>
+              </template>
               <div v-else class="selected-empty">
                 <p class="selected-label">
-                  {{ viewDimension === "3d" ? "在 3D 视角中点击任意家具即可从 3D 家具库更换款式" : "点选画布中的家具以调整尺寸或角度" }}
+                  {{ viewDimension === "3d" ? "点击家具或墙面进行更换" : "点选画布中的家具以调整尺寸或角度" }}
                 </p>
                 <el-button size="small" :disabled="viewDimension === '3d'" @click="activeTab = 'add'">+ 添加家具</el-button>
               </div>
@@ -1252,6 +1275,8 @@ import { ElMessageBox } from "element-plus";
 import {
   defaultElevation,
   isWallMounted,
+  wallMaterialOf,
+  wallMaterials,
   type LayoutDraft,
   type WallMountIssueKind,
   type WallSnapResult,
@@ -1294,6 +1319,11 @@ type EditMode = "furniture" | "wall";
 type ViewDimension = "2d" | "3d";
 type ReplaceScope = "same" | "all";
 
+const WALL_MATERIAL_OPTIONS: readonly { id: string | null; label: string; color: string }[] = [
+  { id: null, label: "默认", color: "#ebe7df" },
+  ...wallMaterials,
+];
+
 const WALL_TYPE_OPTIONS: readonly { value: WallStructure; label: string }[] = [
   { value: "partition", label: "隔断墙" },
   { value: "load_bearing", label: "承重墙" },
@@ -1316,6 +1346,7 @@ const replacePanelOpen = ref(false);
 const replaceScope = ref<ReplaceScope>("same");
 const replaceKeyword = ref("");
 const selectedId = ref<string | null>(null);
+const selectedWallRoomId = ref<string | null>(null);
 const selectedWallId = ref<string | null>(null);
 const drawingWall = ref(false);
 const drawStartPoint = ref<{ x: number; y: number } | null>(null);
@@ -1649,6 +1680,7 @@ function setViewDimension(next: ViewDimension) {
     activeTab.value = "selected";
   } else {
     replacePanelOpen.value = false;
+    selectedWallRoomId.value = null;
     if (selectedId.value?.startsWith(WINDOW_CURTAIN_ID_PREFIX)) {
       selectedId.value = null;
     }
@@ -1657,12 +1689,39 @@ function setViewDimension(next: ViewDimension) {
 
 function onSelectFrom3D(id: string | null) {
   selectedId.value = id;
+  selectedWallRoomId.value = null;
   replaceKeyword.value = "";
   replaceScope.value = "same";
   activeTab.value = "selected";
   if (id) {
     panelCollapsed.value = false;
   }
+}
+
+function onSelectWallFrom3D(roomId: string) {
+  selectedId.value = null;
+  selectedWallRoomId.value = roomId;
+  activeTab.value = "selected";
+  panelCollapsed.value = false;
+}
+
+// 墙面与家具不同时选中，保存校验等处也会选中家具。
+watch(selectedId, (id) => {
+  if (id) selectedWallRoomId.value = null;
+});
+
+const selectedWallRoom = computed(() => {
+  revision.value;
+  const id = selectedWallRoomId.value;
+  const room = id ? draft.value?.document.rooms[id] : undefined;
+  if (!id || !room) return null;
+  return { id, name: room.name.trim() || "未命名房间", materialId: wallMaterialOf(room)?.id ?? null };
+});
+
+function setSelectedWallMaterial(materialId: string | null) {
+  if (!draft.value || !selectedWallRoom.value) return;
+  draft.value.setRoomWall(selectedWallRoom.value.id, materialId);
+  revision.value += 1;
 }
 
 const scene3dData = computed(() => {
@@ -2045,7 +2104,8 @@ function onWindowKeyDown(event: KeyboardEvent) {
     return;
   }
   if (
-    editMode.value === "wall"
+    !saving.value
+    && editMode.value === "wall"
     && selectedWallId.value
     && (event.key === "Delete" || event.key === "Backspace")
   ) {
@@ -3432,6 +3492,13 @@ onBeforeUnmount(() => {
   width: 42px;
   height: 36px;
   flex-shrink: 0;
+}
+
+.wall-material-swatch {
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
 }
 
 .catalog-card-name {

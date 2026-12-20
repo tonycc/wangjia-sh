@@ -5,6 +5,7 @@ import type { components } from "../../../../packages/api-client/src/generated/s
 import { importStructure } from "@tonycc/plan-editor";
 import { clearPlanSession, putPlanSession } from "./handoff";
 import OpsPlanEditPage from "./OpsPlanEditPage.vue";
+import type { PlanScene3DData } from "./planScene3d";
 
 type StructureSnapshot = components["schemas"]["StructureSnapshot"];
 
@@ -1126,6 +1127,109 @@ describe("OpsPlanEditPage", () => {
     expect(wrapper.find(".selected-size").text()).not.toContain("2100 × 2200");
     expect(wrapper.find(".editor-alerts").exists()).toBe(false);
 
+    wrapper.unmount();
+  });
+
+  it("changes a room's wall material from the 3D view and keeps it after saving", async () => {
+    sessionKey = makeSessionKey(furnishedSeed());
+    currentRouteQuery = { handoff: sessionKey };
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await wrapper.find('[data-view="3d"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".selected-label").text()).toBe("点击家具或墙面进行更换");
+
+    const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
+    const materials = () => Object.fromEntries(
+      (scene3d.props("sceneData") as PlanScene3DData).wallFaces.map((face) => [face.roomId, face.materialId]),
+    );
+    const active = () => wrapper.findAll('[data-testid="wall-material-panel"] .active').map((el) => el.text());
+    const [left, right] = Object.keys(materials());
+    expect(materials()).toEqual({ [left]: null, [right]: null });
+
+    // 先选家具再选墙面，两者不同时选中
+    scene3d.vm.$emit("select", "left");
+    await flushPromises();
+    scene3d.vm.$emit("selectWall", left);
+    await flushPromises();
+    expect(scene3d.props("selectedId")).toBeNull();
+    expect(scene3d.props("selectedWallRoomId")).toBe(left);
+    expect(wrapper.find('[data-testid="replace-furniture-panel-3d"]').exists()).toBe(false);
+    expect(wrapper.find(".selected-name").text()).toBe("主卧");
+    expect(wrapper.find("[data-wall-material]").text()).toBe("默认");
+    expect(active()).toEqual(["默认"]);
+
+    await wrapper.find('[data-wall-material="wall-wood-1"]').trigger("click");
+    expect(active()).toEqual(["木饰面"]);
+    expect(materials()).toEqual({ [left]: "wall-wood-1", [right]: null });
+
+    // 点家具或切回 2D 时取消选中墙面
+    scene3d.vm.$emit("select", "right");
+    await flushPromises();
+    expect(scene3d.props("selectedWallRoomId")).toBeNull();
+    scene3d.vm.$emit("selectWall", left);
+    await flushPromises();
+    await wrapper.find('[data-view="2d"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="wall-material-panel"]').exists()).toBe(false);
+
+    // 走真实保存流程，再用写回的会话重新打开
+    const { saveLayout: realSave } = await vi.importActual<typeof import("./client")>("./client");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(
+      JSON.stringify({ version: 2 }), { status: 200, headers: { "content-type": "application/json" } },
+    ));
+    saveLayout.mockImplementation(realSave);
+    await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("布局已保存。");
+    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('"wallMaterialId":"wall-wood-1"');
+    fetchMock.mockRestore();
+    wrapper.unmount();
+
+    const reopened = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await reopened.find('[data-view="3d"]').trigger("click");
+    await flushPromises();
+    const reopenedScene = reopened.findComponent({ name: "PlanScene3D" });
+    const faces = (reopenedScene.props("sceneData") as PlanScene3DData).wallFaces;
+    expect(new Set(faces.filter((face) => face.roomId === left).map((face) => face.materialId))).toEqual(new Set(["wall-wood-1"]));
+    reopened.unmount();
+  });
+
+  it("locks editing until saving finishes or fails", async () => {
+    sessionKey = makeSessionKey(furnishedSeed());
+    currentRouteQuery = { handoff: sessionKey };
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await wrapper.find('[data-mode="wall"]').trigger("click");
+    attachIdentityCtm(wrapper);
+    const wallIds = () => wrapper.findAll("[data-wall-id]").map((el) => el.attributes("data-wall-id"));
+    const before = wallIds();
+    // 选中没有门窗的隔断墙
+    for (const id of before) {
+      dispatchPointer(wrapper.find(`[data-wall-id="${id}"]`).element, "pointerdown", 0, 0);
+      await flushPromises();
+      if (wrapper.find('[data-testid="selected-wall-panel"] .selected-name').text() !== "承重墙") break;
+    }
+    const pressDelete = async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" }));
+      await flushPromises();
+    };
+    const editor = wrapper.find(".plan-editor");
+    expect(editor.attributes("inert")).toBeUndefined();
+
+    let failSave!: (error: Error) => void;
+    saveLayout.mockImplementation(() => new Promise((_, reject) => { failSave = reject; }));
+    await wrapper.findAll("button").find((btn) => btn.text() === "保存布局")!.trigger("click");
+    expect(editor.attributes("inert")).toBeDefined();
+    await pressDelete();
+    expect(wallIds()).toEqual(before);
+
+    failSave(new Error("网络异常"));
+    await flushPromises();
+    expect(editor.attributes("inert")).toBeUndefined();
+    await pressDelete();
+    expect(wallIds().length).toBeLessThan(before.length);
     wrapper.unmount();
   });
 });

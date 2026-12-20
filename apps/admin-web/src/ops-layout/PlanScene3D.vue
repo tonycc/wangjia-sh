@@ -18,7 +18,7 @@
         </button>
       </div>
       <div class="scene-3d-hint">
-        左键旋转 · 右键平移 · 滚轮缩放 · 点击家具选中换款
+        左键旋转 · 右键平移 · 滚轮缩放 · 点击家具或墙面更换
       </div>
     </div>
   </div>
@@ -34,25 +34,30 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { wallMaterials, type WallMaterial } from "@tonycc/plan-editor";
 import {
   expandPolygon,
   glbForwardAlignmentY,
+  pickWallFace,
   type FurnitureNode3D,
   type OpeningVisual3D,
   type PlanePolygon,
   type PlanScene3DData,
+  type WallFace3D,
 } from "./planScene3d";
-import { createFloorTextureSet, type FloorTextureSet } from "./planScene3dTextures";
+import { createFloorTextureSet, createWallTexture, type FloorTextureSet } from "./planScene3dTextures";
 
 defineOptions({ name: "PlanScene3D" });
 
 const props = defineProps<{
   sceneData: PlanScene3DData;
   selectedId: string | null;
+  selectedWallRoomId: string | null;
 }>();
 
 const emit = defineEmits<{
   select: [id: string | null];
+  selectWall: [roomId: string];
 }>();
 
 const containerEl = ref<HTMLElement | null>(null);
@@ -90,6 +95,7 @@ let controls: OrbitControls | null = null;
 let pmremGenerator: THREE.PMREMGenerator | null = null;
 let envRenderTarget: { texture: THREE.Texture; dispose(): void } | null = null;
 let floorTextures: FloorTextureSet | null = null;
+const wallTextures = new Map<string, THREE.Texture | null>();
 let structureGroup: THREE.Group | null = null;
 let furnitureGroup: THREE.Group | null = null;
 let selectionGroup: THREE.Group | null = null;
@@ -322,6 +328,27 @@ function extrudePolygon(polygon: PlanePolygon, height: number): THREE.ExtrudeGeo
   return geometry;
 }
 
+function createWallGeometry(faces: WallFace3D[]): THREE.BufferGeometry {
+  const positions = faces.flatMap(({ corners }) => corners.flatMap(({ x, y, z }) => [x, y, z]));
+  const normals = faces.flatMap(({ normal: { x, y, z } }) => [x, y, z, x, y, z, x, y, z, x, y, z]);
+  const uvs = faces.flatMap((face) => face.uvs.flat());
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  geometry.setIndex(faces.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((corner) => i * 4 + corner)));
+  return geometry;
+}
+
+function wallTexture(material: WallMaterial): THREE.Texture | null {
+  let texture = wallTextures.get(material.id);
+  if (texture === undefined) {
+    texture = createWallTexture(material);
+    wallTextures.set(material.id, texture);
+  }
+  return texture;
+}
+
 function buildStructure() {
   if (!structureGroup) return;
   clearGroup(structureGroup);
@@ -393,9 +420,21 @@ function buildStructure() {
           [skirtMat, skirtMat, skirtMat],
         );
         skirtMesh.position.y = 0.002;
+        // 点踢脚线等同于点它后面的墙面。
+        skirtMesh.userData.ignorePick = true;
         structureGroup.add(skirtMesh);
       }
     }
+  }
+
+  for (const material of wallMaterials) {
+    const faces = data.wallFaces.filter((face) => face.materialId === material.id);
+    if (faces.length === 0) continue;
+    const map = wallTexture(material);
+    structureGroup.add(new THREE.Mesh(
+      createWallGeometry(faces),
+      new THREE.MeshStandardMaterial({ color: map ? 0xffffff : material.color, map, roughness: 0.9, metalness: 0.0 }),
+    ));
   }
 
   // 整栋户型底部柔和外投影（在纯白画布上呈现淡雅悬浮建筑影）
@@ -1013,6 +1052,24 @@ function buildFurniture() {
 function updateSelectionHighlight() {
   if (!selectionGroup) return;
   clearGroup(selectionGroup);
+
+  const wallFaces = props.sceneData.wallFaces.filter((face) => face.roomId === props.selectedWallRoomId);
+  if (wallFaces.length > 0) {
+    selectionGroup.add(new THREE.Mesh(
+      createWallGeometry(wallFaces),
+      new THREE.MeshBasicMaterial({
+        color: 0x14b8a6,
+        transparent: true,
+        opacity: 0.18,
+        depthWrite: false,
+        // 与饰面位置相同，略微提前以免闪烁。
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    ));
+  }
+
   if (!props.selectedId) return;
 
   const target = props.sceneData.furniture.find((item) => item.id === props.selectedId);
@@ -1084,9 +1141,19 @@ function onPointerUp(event: PointerEvent) {
   pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
   raycaster.setFromCamera(pointerNdc, camera);
-  const hits = raycaster.intersectObjects(furnitureGroup.children, true);
-  const hitId = hits.length > 0 ? resolveFurnitureId(hits[0].object) : null;
-  emit("select", hitId);
+  const furnitureHit = raycaster.intersectObjects(furnitureGroup.children, true)[0];
+  const wall = pickWallFace(props.sceneData.wallFaces, raycaster.ray.origin, raycaster.ray.direction);
+  if (wall && !(furnitureHit && furnitureHit.distance <= wall.distance)) {
+    const structureHit = raycaster
+      .intersectObjects(structureGroup?.children ?? [], true)
+      // 与饰面重合的命中来自饰面网格本身。
+      .find((hit) => !hit.object.userData.ignorePick && hit.distance < wall.distance - 1e-4);
+    if (!structureHit) {
+      emit("selectWall", wall.roomId);
+      return;
+    }
+  }
+  emit("select", furnitureHit ? resolveFurnitureId(furnitureHit.object) : null);
 }
 
 function initRenderer() {
@@ -1130,7 +1197,8 @@ function initRenderer() {
 
   floorTextures = createFloorTextureSet();
 
-  camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 150);
+  // 近裁剪面过小时，远处的饰面会与墙体闪烁。
+  camera = new THREE.PerspectiveCamera(32, width / height, 0.3, 150);
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -1238,7 +1306,7 @@ watch(
 );
 
 watch(
-  () => props.selectedId,
+  () => [props.selectedId, props.selectedWallRoomId],
   () => {
     updateSelectionHighlight();
   },
@@ -1268,6 +1336,8 @@ onBeforeUnmount(() => {
   clearGroup(selectionGroup);
   floorTextures?.dispose();
   floorTextures = null;
+  wallTextures.forEach((texture) => texture?.dispose());
+  wallTextures.clear();
   envRenderTarget?.dispose();
   envRenderTarget = null;
   pmremGenerator?.dispose();

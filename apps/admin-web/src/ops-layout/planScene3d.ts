@@ -4,6 +4,7 @@ import {
   isWallMounted,
   regions,
   structuralSurfaces,
+  wallFinishes,
   type Document,
 } from "@tonycc/plan-editor";
 import type {
@@ -16,6 +17,8 @@ export const ASSET_PRESET_PREFIX = "asset:";
 export const WINDOW_CURTAIN_ID_PREFIX = "window-curtain:";
 // 墙底低于地面时，门洞下方的墙体顶面与地面齐平，不应露出。
 const FLOOR_LEVEL_TOLERANCE_MM = 10;
+// 饰面向房间内移出，避免与墙体表面闪烁；小于踢脚线的突出量。
+const WALL_FACE_OFFSET_MM = 3;
 
 export interface Vec3 {
   x: number;
@@ -45,6 +48,18 @@ export interface StructureSolid3D {
   /** 底部与顶部标高 (m) */
   bottom: number;
   top: number;
+}
+
+/** 房间内一块竖直的矩形墙面，已扣除门窗并向房间内移出。 */
+export interface WallFace3D {
+  roomId: string;
+  /** 房间的墙面材质；null 表示默认墙面。 */
+  materialId: string | null;
+  /** 从房间内看依次为左下、右下、右上、左上。 */
+  corners: [Vec3, Vec3, Vec3, Vec3];
+  /** 各角的纹理坐标 (m)：水平按世界位置，竖直从房间地面起，拆开的墙面因此仍能对齐。 */
+  uvs: [number, number][];
+  normal: Vec3;
 }
 
 export interface OpeningVisual3D {
@@ -103,6 +118,7 @@ export interface Scene3DBounds {
 export interface PlanScene3DData {
   rooms: RoomFloor3D[];
   solids: StructureSolid3D[];
+  wallFaces: WallFace3D[];
   openings: OpeningVisual3D[];
   furniture: FurnitureNode3D[];
   bounds: Scene3DBounds;
@@ -281,6 +297,47 @@ function buildStructureSolids(
     mergeWallLayers(layers).forEach((piece, index) => add(`${wallId}:${index}`, structure, piece));
   }
   return solids;
+}
+
+function buildWallFaces(document: Document, planRegions: ReturnType<typeof regions>): WallFace3D[] {
+  return wallFinishes(document, planRegions).map(({ roomId, materialId, start, end, inward, bottom, top }) => {
+    const floor = document.rooms[roomId]?.floorElevation ?? 0;
+    const corner = (point: { x: number; y: number }, z: number) =>
+      planPointTo3D(point.x + inward.x * WALL_FACE_OFFSET_MM, point.y + inward.y * WALL_FACE_OFFSET_MM, z);
+    const uv = (point: { x: number; y: number }, z: number): [number, number] =>
+      [(point.x * inward.y - point.y * inward.x) * MM_TO_M, (z - floor) * MM_TO_M];
+    return {
+      roomId,
+      materialId,
+      // 沿 start 到 end 方向房间在左侧，从房间内看 end 在左边。
+      corners: [corner(end, bottom), corner(start, bottom), corner(start, top), corner(end, top)],
+      uvs: [uv(end, bottom), uv(start, bottom), uv(start, top), uv(end, top)],
+      normal: { x: inward.x, y: 0, z: -inward.y },
+    };
+  });
+}
+
+/** 射线从房间内一侧最先碰到的墙面；direction 为单位向量时 distance 为距离 (m)。 */
+export function pickWallFace(
+  faces: readonly WallFace3D[],
+  origin: Vec3,
+  direction: Vec3,
+): { roomId: string; distance: number } | null {
+  let nearest: { roomId: string; distance: number } | null = null;
+  for (const { roomId, corners: [left, right, rightTop], normal } of faces) {
+    const facing = direction.x * normal.x + direction.z * normal.z;
+    if (facing > -1e-9) continue;
+    const distance = ((left.x - origin.x) * normal.x + (left.z - origin.z) * normal.z) / facing;
+    if (distance <= 0 || (nearest && distance >= nearest.distance)) continue;
+    const y = origin.y + direction.y * distance;
+    if (y < left.y || y > rightTop.y) continue;
+    const dx = right.x - left.x;
+    const dz = right.z - left.z;
+    const along = (origin.x + direction.x * distance - left.x) * dx + (origin.z + direction.z * distance - left.z) * dz;
+    if (along < 0 || along > dx * dx + dz * dz) continue;
+    nearest = { roomId, distance };
+  }
+  return nearest;
 }
 
 /** 门窗组件的位置与尺寸；洞口高度以墙底为基准。 */
@@ -622,6 +679,7 @@ export function buildPlanScene3DData(
   return {
     rooms,
     solids,
+    wallFaces: buildWallFaces(document, planRegions),
     openings,
     furniture,
     bounds: {

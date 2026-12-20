@@ -74,7 +74,12 @@ declare module "three" {
     fromScene(scene: Scene, sigma?: number): { texture: Texture; dispose(): void };
     dispose(): void;
   }
+  export class BufferAttribute {
+    constructor(array: Float32Array, itemSize: number);
+  }
   export class BufferGeometry {
+    setAttribute(name: string, attribute: BufferAttribute): this;
+    setIndex(index: number[]): this;
     dispose(): void;
     clone(): this;
     setFromPoints(points: Vector3[]): this;
@@ -164,8 +169,9 @@ declare module "three" {
     constructor(size?: number, divisions?: number, color1?: number, color2?: number);
   }
   export class Raycaster {
+    ray: { origin: Vector3; direction: Vector3 };
     setFromCamera(coords: Vector2, camera: PerspectiveCamera): void;
-    intersectObjects(objects: Object3D[], recursive?: boolean): { object: Object3D }[];
+    intersectObjects(objects: Object3D[], recursive?: boolean): { object: Object3D; distance: number }[];
   }
   export class WebGLRenderer {
     domElement: HTMLCanvasElement;
