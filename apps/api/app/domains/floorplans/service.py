@@ -45,6 +45,16 @@ class StructureResolutionError(Exception):
 _SNAPSHOT_AREA_QUANTUM = Decimal("0.01")
 
 
+def lock_plan_structure(db: Session, plan_id: str) -> None:
+    """串行化同一户型的结构获取与写入，锁随事务释放。"""
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    key = int.from_bytes(hashlib.blake2b(
+        ("kujiale-snapshot:" + plan_id).encode(), digest_size=8,
+    ).digest(), "big", signed=True)
+    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+
+
 def _snapshot_area(value: float) -> Decimal:
     """与 floor_plan_snapshots NUMERIC(10,2) 保持同一精度，避免小数面积重复建版。"""
     return Decimal(str(value)).quantize(_SNAPSHOT_AREA_QUANTUM, rounding=ROUND_HALF_UP)
@@ -141,11 +151,7 @@ class FloorPlanService:
         plan_metadata: CreateSnapshotRequest | None = None,
     ) -> CreateSnapshotResponse:
         # 在任何供应商调用或缓存写入前锁定逻辑户型，首次创建也不依赖主行已存在。
-        if self.db_session.get_bind().dialect.name == "postgresql":
-            key = int.from_bytes(hashlib.blake2b(
-                ("kujiale-snapshot:" + plan_id).encode(), digest_size=8,
-            ).digest(), "big", signed=True)
-            self.db_session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+        lock_plan_structure(self.db_session, plan_id)
         floorplan = self._resolve_floorplan(plan_id, plan_metadata)
         mesh = self._resolve_structure(plan_id)
 
@@ -385,7 +391,7 @@ class FloorPlanService:
         cached = self.cache.get_structure(plan_id)
         if cached is not None and self._usable_structure(cached):
             return cached
-        # 旧空缓存与过期缓存均重拉；已有方案失败不自动另建方案或覆盖有效缓存。
+        # 本地结构缺失或无效时才重拉；已有方案失败不自动另建方案或覆盖有效缓存。
         design_id = self.cache.get_design_id(plan_id)
         try:
             if not design_id:
@@ -400,8 +406,7 @@ class FloorPlanService:
             mesh = self.adapter.get_structure_mesh(design_id)
             if not self._usable_structure(mesh):
                 raise ValueError("empty_or_invalid_structure")
-            self.cache.save_structure(plan_id, mesh)
-            return mesh
+            return self.cache.save_structure(plan_id, mesh)
         except Exception as error:
             log_event("floorplan.resolve_structure.failed", plan_id=plan_id,
                       error_type=type(error).__name__)

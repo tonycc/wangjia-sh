@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import FloorPlanSnapshot, KujialeCommunity, KujialeFloorplan, StructureSnapshot
+from app.domains.floorplans.room_contours import canonical_room_contours
 from app.domains.ops_plan_layouts.models import OpsPlanLayout
 from app.domains.ops_plan_layouts.schemas import (
     OpsPlanLayoutListItem,
@@ -44,8 +45,20 @@ class StructureHash:
 
     @classmethod
     def from_structure(cls, structure: object) -> Self:
+        """轮廓起点不同但几何相同的快照得到同一摘要。"""
+        source = structure_snapshot_source(structure)
+        source["roomInfoList"] = canonical_room_contours(source["roomInfoList"])
+        return cls._of(source)
+
+    @classmethod
+    def from_structure_as_stored(cls, structure: object) -> Self:
+        """按快照原始顺序计算，仅用于匹配统一起点之前保存的布局。"""
+        return cls._of(structure_snapshot_source(structure))
+
+    @classmethod
+    def _of(cls, source: dict) -> Self:
         instance = object.__new__(cls)
-        instance._digest = layout_structure_hash(structure_snapshot_source(structure))
+        instance._digest = layout_structure_hash(source)
         return instance
 
     @property
@@ -194,8 +207,8 @@ def delete_by_id(db: Session, layout_id: str, expected_version: int) -> None:
 
 
 def read_for_snapshot(db: Session, structure_snapshot_id: str) -> SeedHit | None:
-    plan_id, content_hash = _content_key(db, structure_snapshot_id)
-    row = _load_row(db, plan_id, content_hash)
+    plan_id, content_hash, stored_hash = _content_key(db, structure_snapshot_id)
+    row = _load_row(db, plan_id, content_hash, stored_hash)
     if row is None:
         return None
     try:
@@ -212,8 +225,8 @@ def write_for_snapshot(
     expected_version: int | None,
     actor_id: str,
 ) -> int | None:
-    plan_id, content_hash = _content_key(db, structure_snapshot_id)
-    row = _load_row(db, plan_id, content_hash)
+    plan_id, content_hash, stored_hash = _content_key(db, structure_snapshot_id)
+    row = _load_row(db, plan_id, content_hash, stored_hash)
     if not seed.furniture and not seed.rooms and seed.structure is None:
         return _delete_empty(db, row, expected_version)
     if row is None:
@@ -243,14 +256,33 @@ def write_for_snapshot(
     return next_version
 
 
-def _content_key(db: Session, structure_snapshot_id: str) -> tuple[str, StructureHash]:
+def _content_key(
+    db: Session, structure_snapshot_id: str
+) -> tuple[str, StructureHash, StructureHash]:
     structure = db.get(StructureSnapshot, structure_snapshot_id)
     if structure is None or structure.floor_plan_snapshot is None:
         raise PlanLayoutSnapshotNotFound
-    return structure.floor_plan_snapshot.source_plan_id, StructureHash.from_structure(structure)
+    return (
+        structure.floor_plan_snapshot.source_plan_id,
+        StructureHash.from_structure(structure),
+        StructureHash.from_structure_as_stored(structure),
+    )
 
 
-def _load_row(db: Session, plan_id: str, content_hash: StructureHash) -> OpsPlanLayout | None:
+def _load_row(
+    db: Session,
+    plan_id: str,
+    content_hash: StructureHash,
+    stored_hash: StructureHash,
+) -> OpsPlanLayout | None:
+    row = _find_row(db, plan_id, content_hash)
+    if row is None and stored_hash != content_hash:
+        # 尚未校正的布局仍按原哈希命中，避免上线与数据修复之间出现空档。
+        row = _find_row(db, plan_id, stored_hash)
+    return row
+
+
+def _find_row(db: Session, plan_id: str, content_hash: StructureHash) -> OpsPlanLayout | None:
     statement = select(OpsPlanLayout).where(
         OpsPlanLayout.kujiale_plan_id == plan_id,
         OpsPlanLayout.structure_content_hash == content_hash.digest,

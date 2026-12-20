@@ -397,25 +397,58 @@ def test_invalid_structure_is_not_cached_and_retry_recovers(db_session, bad):
     assert service.create_snapshots("kjl-sz-sunshine-a2").structure_snapshot.rooms
 
 
-def test_empty_old_cache_and_expired_cache_are_refreshed(db_session):
+def test_invalid_local_structure_is_refetched_but_old_one_is_kept(db_session):
     from datetime import UTC, datetime, timedelta
 
     from app.integrations.kujiale.schemas import KujialeStructureMesh
     adapter = MockKujialeAdapter()
-    service = FloorPlanService(db_session, adapter, KujialeCache(db_session))
     plan = "kjl-sz-sunshine-a2"
-    service.cache.save_structure(plan, KujialeStructureMesh(plan_id=plan))
-    service.create_snapshots(plan)
-    row = db_session.scalar(select(db_models.KujialeStructure))
-    row.updated_at = datetime.now(UTC) - timedelta(days=2)
-    db_session.flush()
-    assert service.cache.get_structure(plan) is None
     valid = adapter.get_structure_mesh(plan)
     calls = []
     adapter.get_structure_mesh = lambda design: calls.append(design) or valid
-    service.create_snapshots(plan)
+    service = FloorPlanService(db_session, adapter, KujialeCache(db_session))
+    service.cache.save_structure(plan, KujialeStructureMesh(plan_id=plan))
+    first = service.create_snapshots(plan)
     assert len(calls) == 1
-    assert service.cache.get_structure(plan) is not None
+
+    row = db_session.scalar(select(db_models.KujialeStructure))
+    row.updated_at = datetime.now(UTC) - timedelta(days=400)
+    db_session.commit()
+    second = service.create_snapshots(plan)
+    assert len(calls) == 1
+    assert second.structure_snapshot.id == first.structure_snapshot.id
+
+
+def test_contour_start_does_not_change_the_stored_structure(db_session):
+    adapter = MockKujialeAdapter()
+    plan = "kjl-sz-sunshine-a2"
+    valid = adapter.get_structure_mesh(plan)
+    service = FloorPlanService(db_session, adapter, KujialeCache(db_session))
+    snapshot_ids = set()
+    for offset in (0, 1, 2):
+        mesh = valid.model_copy(deep=True)
+        for room in mesh.roomInfoList:
+            curves = room["roomContour"]["curves"]
+            room["roomContour"]["curves"] = curves[offset:] + curves[:offset]
+        adapter.get_structure_mesh = lambda _, mesh=mesh: mesh
+        snapshot_ids.add(service.create_snapshots(plan).structure_snapshot.id)
+        # 清掉本地结构，迫使下一轮重新获取。
+        db_session.delete(db_session.scalar(select(db_models.KujialeStructure)))
+        db_session.commit()
+    assert len(snapshot_ids) == 1
+
+
+def test_canonical_contour_only_rotates_the_loop():
+    from app.domains.floorplans.room_contours import canonical_room_contours
+
+    mesh = MockKujialeAdapter().get_structure_mesh("kjl-sz-sunshine-a2")
+    before = mesh.model_dump()
+    result = canonical_room_contours(mesh.roomInfoList)
+    assert mesh.model_dump() == before
+    for source, room in zip(mesh.roomInfoList, result, strict=True):
+        curves = source["roomContour"]["curves"]
+        rotations = [curves[i:] + curves[:i] for i in range(len(curves))]
+        assert room["roomContour"]["curves"] in rotations
 
 
 def test_empty_metadata_cannot_create_degraded_snapshot(db_session):

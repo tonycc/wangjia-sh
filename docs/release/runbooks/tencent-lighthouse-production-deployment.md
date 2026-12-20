@@ -772,6 +772,55 @@ curl -fsS https://<PRODUCTION_DOMAIN>/readyz
 
 健康检查只能证明被覆盖的链路正常，功能性错误仍需结合认证 smoke、业务检查和日志判断。
 
+### 13.4 校正已保存的户型布局
+
+酷家乐返回的房间轮廓起点会变化，旧版本每 24 小时重新获取一次结构，已保存的布局会因此失配。新版本
+长期使用本地结构，并统一轮廓起点。首次发布该版本后需校正一次存量布局。
+
+1. 发布前统计同一户型的重复布局，只读：
+
+```sql
+BEGIN READ ONLY;
+SELECT kujiale_plan_id, count(*) AS layouts, max(updated_at) AS latest
+FROM ops_plan_layouts
+GROUP BY kujiale_plan_id
+HAVING count(*) > 1
+ORDER BY layouts DESC, kujiale_plan_id;
+COMMIT;
+```
+
+2. 执行 `./scripts/backup.sh` 并确认成功，再发布新版本。发布完成后尽快执行后续步骤，校正完成前暂停在管理端
+   保存户型布局：期间新保存的布局会成为“最近更新”的一份。
+3. 进入正在运行的新版本 API 容器，在 `/app` 目录执行以下命令。默认只读，保存输出：
+
+```bash
+uv run python scripts/repair_plan_layout_structures.py
+```
+
+4. 核对 `plans` 后写入，并保存输出：
+
+```bash
+uv run python scripts/repair_plan_layout_structures.py --apply
+```
+
+5. 再运行一次第 3 步，`repair_count` 应为 0。
+
+每个户型以最近更新的布局为准，用它保存时的快照校正本地结构。其余布局保留在列表中，由运营自行删除；
+从列表打开它们时，看到的是当前生效的布局。引用旧快照的小程序方案也会匹配到
+这份布局：用户改过家具的方案先弹窗询问，未改过的方案在下次打开时自动更新。
+
+`skipped` 的户型没有任何改动：
+
+- `snapshot_not_found`：找不到布局保存时的快照。
+- `snapshot_invalid`：快照缺少有效的房间或墙体。
+- `hash_in_use`：目标哈希已被同户型的另一份布局占用。
+- `layout_deleted`：执行期间布局已被删除。
+
+兼容与回退：不涉及表结构和接口变更。新版本未校正时仍按原哈希匹配，旧版本也能读取校正后的数据，但回滚到
+旧版本后会恢复每 24 小时重新获取，布局可能再次失配；重新发布新版本后再执行一次即可。如需撤销数据校正，
+用第 3 步输出中各布局的 `structure_hash` 还原 `ops_plan_layouts.structure_content_hash`，本地结构从第 2 步的
+备份还原 `kujiale_structures`。
+
 ## 14. 日常安全与监控
 
 ### 14.1 腾讯云告警
