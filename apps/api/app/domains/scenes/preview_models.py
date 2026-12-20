@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.logging import log_event
 from app.core.storage import Storage
 from app.domains.plan_furniture.service import (
+    is_explicit_preset,
     resolve_builtin_asset_bindings,
     resolve_custom_asset_bindings,
 )
@@ -21,7 +22,11 @@ from app.domains.rendering.schemas import (
     PlanFurnitureModelResponse,
 )
 from app.domains.scenes.document_layout import CATEGORY_MAPPINGS
-from app.domains.scenes.plan_assets import PreviewItem, select_preview_models
+from app.domains.scenes.plan_assets import (
+    PreviewItem,
+    resolve_mismatched_presets,
+    select_preview_models,
+)
 
 PREVIEW_URL_EXPIRES_SECONDS = 900
 
@@ -44,8 +49,13 @@ def preview_furniture_models(
         categories=(
             item.category_id
             for item in request.items
-            if not (item.preset_id or "").startswith("custom:")
+            if not is_explicit_preset(item.preset_id)
         ),
+    )
+    mismatched_presets = resolve_mismatched_presets(
+        db_session,
+        tenant_id=tenant_id,
+        furniture=((item.category_id, item.preset_id) for item in request.items),
     )
     items = [
         PreviewItem(
@@ -56,8 +66,10 @@ def preview_furniture_models(
             height_mm=item.height_mm,
             room_type_code=item.room_type,
             asset_id=(
-                custom_bindings.get(item.preset_id or "")
-                if (item.preset_id or "").startswith("custom:")
+                None
+                if (item.category_id, item.preset_id) in mismatched_presets
+                else custom_bindings.get(item.preset_id or "")
+                if is_explicit_preset(item.preset_id)
                 else builtin_bindings.get(item.category_id)
             ),
         )

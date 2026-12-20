@@ -1806,7 +1806,9 @@ const replace3DAssetCandidates = computed(() => {
   if (!current) return [];
   const keyword = replaceKeyword.value.trim().toLowerCase();
   return assets3dItems.value.filter((asset) => {
-    if (replaceScope.value === "same" && asset.layout_category !== current.categoryId) {
+    // 没有对应类别的资产换上后仍是原类别，效果图会按原类别描述，因此不提供更换
+    if (!asset.replace_category) return false;
+    if (replaceScope.value === "same" && asset.replace_category !== current.categoryId) {
       return false;
     }
     if (!keyword) return true;
@@ -1823,11 +1825,11 @@ function isCurrent3DAsset(asset: PlanFurniture3DAssetCatalogItem): boolean {
 }
 
 function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem) {
-  if (!draft.value || !selectedId.value || !selected.value) return;
+  if (!draft.value || !selectedId.value || !selected.value || !asset.replace_category) return;
   const virtualCurtain = selectedScene3DNode.value;
   if (virtualCurtain?.isVirtualWindowCurtain) {
     const createdId = draft.value.add(
-      asset.layout_category || "curtain",
+      asset.replace_category,
       {
         x: virtualCurtain.planXMm ?? Math.round(virtualCurtain.position.x * 1000),
         y: virtualCurtain.planYMm ?? Math.round(-virtualCurtain.position.z * 1000),
@@ -1851,7 +1853,7 @@ function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem) {
     return;
   }
   const changed = draft.value.replace(selectedId.value, {
-    categoryId: asset.layout_category || selected.value.categoryId,
+    categoryId: asset.replace_category,
     presetId: `${ASSET_PRESET_PREFIX}${asset.id}`,
     width: asset.width_mm,
     depth: asset.depth_mm,

@@ -116,6 +116,14 @@ CATEGORY_META_BY_DESIGN_ASSET_CATEGORY: dict[str, PlanFurnitureCategoryMeta] = {
     if item.design_asset_category is not None
 }
 
+# 没有同名编辑器类别、但外形用途相近的资产类别。灯具等其余类别没有可替代的编辑器类别。
+SIMILAR_LAYOUT_CATEGORIES: dict[str, str] = {
+    "armchair": "lounge-chair",
+    "dining_chair": "chair",
+    "stool": "chair",
+    "rug": "rug",
+}
+
 BUILTIN_CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = tuple(
     item for item in CATEGORY_META_LIST if item.code != SOFT_DECOR_CATEGORY
 )

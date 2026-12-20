@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from shapely.geometry import Point, Polygon
 
 from app.domains.plan_documents.schemas import PlanDocument, PlanFurniture
+from app.domains.plan_furniture.service import is_explicit_preset
 from app.domains.rendering.control_maps import RoomGeometry, SpatialModel
 from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 
@@ -154,6 +155,15 @@ def _item(
     )
 
 
+def same_furniture_name(category_id: str, other_category_id: str) -> bool:
+    """两个编辑器类别在控制图与 Prompt 中是否使用同一名称（例如椅子与休闲椅都是座椅）。"""
+    if category_id == other_category_id:
+        return True
+    mapping = CATEGORY_MAPPINGS.get(category_id)
+    other = CATEGORY_MAPPINGS.get(other_category_id)
+    return mapping is not None and other is not None and mapping.name == other.name
+
+
 def document_room_layout(
     document: PlanDocument,
     room: RoomGeometry,
@@ -162,8 +172,12 @@ def document_room_layout(
     layout_revision: int = 0,
     custom_asset_bindings: dict[str, str] | None = None,
     builtin_asset_bindings: dict[str, str] | None = None,
+    mismatched_presets: frozenset[tuple[str, str]] = frozenset(),
 ) -> FurnitureLayout:
-    """取中心落在结构房间内的全部家具，原样转成冻结布局。"""
+    """取中心落在结构房间内的全部家具，原样转成冻结布局。
+
+    mismatched_presets 为 (类别, presetId)，所指定的资产与家具类别不符，改为自动挑选。
+    """
     polygon = _polygon(room)
     min_x, min_y, _, _ = polygon.bounds
     items: list[FurnitureItem] = []
@@ -184,7 +198,9 @@ def document_room_layout(
             skipped.append(furniture.categoryId)
             skipped_reasons[furniture.categoryId] = "未登记的编辑器类别"
             continue
-        if furniture.presetId.startswith("custom:"):
+        if (furniture.categoryId, furniture.presetId) in mismatched_presets:
+            explicit_asset_id = None
+        elif is_explicit_preset(furniture.presetId):
             explicit_asset_id = custom_map.get(furniture.presetId)
         else:
             explicit_asset_id = builtin_map.get(furniture.categoryId)

@@ -530,10 +530,21 @@ def test_published_catalog_returns_linked_3d_model_glb_url(
     assert assets_3d[0]["id"] == "asset-3d-active"
     assert assets_3d[0]["code"] == "DA-SOFA01"
     assert assets_3d[0]["layout_category"] == "sofa"
+    assert assets_3d[0]["replace_category"] == "sofa"
     assert assets_3d[0]["width_mm"] == 2800
     assert assets_3d[0]["model_glb_url"].startswith(
         "https://storage.test/assets/derived/sofa-lod2.glb"
     )
+
+    # 相近类别可用于更换；灯具没有对应的编辑器类别
+    from app.domains.plan_furniture.service import resolve_replace_categories
+
+    with session_factory() as db:
+        assert resolve_replace_categories(
+            db,
+            tenant_id=DEFAULT_TENANT_ID,
+            asset_categories=["sofa", "dining_chair", "armchair", "floor_lamp", "unknown"],
+        ) == {"sofa": "sofa", "dining_chair": "chair", "armchair": "lounge-chair"}
 
     # resolve_custom_asset_bindings 同时支持 asset:<id> 显式绑定
     from app.domains.plan_furniture.service import resolve_custom_asset_bindings

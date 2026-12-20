@@ -6016,6 +6016,8 @@ export interface components {
             semantic_category: string;
             /** Layout Category */
             layout_category?: string | null;
+            /** Replace Category */
+            replace_category?: string | null;
             /** Space Group */
             space_group: string;
             /** Width Mm */

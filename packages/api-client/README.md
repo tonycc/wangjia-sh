@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.59.0 本地候选合同（3D 家具目录返回更换后的类别，未发布）
+
+`PlanFurniture3DAssetCatalogItem` 新增可选字段 `replace_category`：家具更换为该 3D 资产后所属的编辑器类别，`null` 表示没有对应类别，不能用于更换。出图与 `POST /api/v1/plan-furniture-models` 对 `asset:<id>` 指定的资产校验类别，与家具类别不符时改为自动挑选。纯新增可选响应字段，旧客户端不受影响。本版本尚未发布。
+
 ## 0.55.0 本地候选合同（内置 29 类 2D 家具同步入库，未发布）
 
 - `PlanFurnitureItemView` 与 `PlanFurnitureCatalogItem` 新增 `source_kind`（`builtin` / `custom`）；`PlanFurnitureItemView` 新增 `has_custom_image`。内置家具默认使用参数化矢量线稿，其 `image_url` / `image_object_path` / `image_content_hash` / `image_byte_size` / `image_width_px` / `image_height_px` 为可选可空字段，运营上传图片覆盖后填充，清空可恢复默认线稿。

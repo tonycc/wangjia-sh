@@ -22,6 +22,7 @@ from app.domains.ai_models.service import AiModelService
 from app.domains.outbox.service import OutboxService
 from app.domains.plan_documents.schemas import PlanPoint
 from app.domains.plan_furniture.service import (
+    is_explicit_preset,
     resolve_builtin_asset_bindings,
     resolve_custom_asset_bindings,
 )
@@ -47,6 +48,7 @@ from app.domains.scenes.document_freezing import (
     resolve_document_room,
 )
 from app.domains.scenes.document_layout import room_type_label
+from app.domains.scenes.plan_assets import resolve_mismatched_presets
 from app.domains.styles.seed import seed_default_style_templates
 
 # 可归因于提交内容的错误 → 422；其余冻结错误按服务端故障处理。
@@ -134,7 +136,7 @@ class PlanRenderJobService:
                 categories=(
                     item.categoryId
                     for item in document.furniture.values()
-                    if not item.presetId.startswith("custom:")
+                    if not is_explicit_preset(item.presetId)
                 ),
             )
             context = resolve_document_room(
@@ -143,6 +145,13 @@ class PlanRenderJobService:
                 request.room_id,
                 custom_asset_bindings=custom_bindings,
                 builtin_asset_bindings=builtin_bindings,
+                mismatched_presets=resolve_mismatched_presets(
+                    self.db_session,
+                    tenant_id=tenant_id,
+                    furniture=(
+                        (item.categoryId, item.presetId) for item in document.furniture.values()
+                    ),
+                ),
             )
             if request.camera is None:
                 camera_params = auto_camera_params(context)

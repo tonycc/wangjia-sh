@@ -21,6 +21,7 @@ from app.domains.design_assets.active_artifacts import (
     resolve_active_artifacts,
 )
 from app.domains.design_assets.models import DesignAsset
+from app.domains.design_assets.semantic_categories import resolve_category
 from app.domains.plan_furniture import constants as C
 from app.domains.plan_furniture.image_processor import (
     PlanFurnitureImageError,
@@ -68,6 +69,34 @@ def list_category_options() -> list[PlanFurnitureCategoryOption]:
         )
         for item in C.CATEGORY_META_LIST
     ]
+
+
+def is_explicit_preset(preset_id: str | None) -> bool:
+    """custom:<code> 与 asset:<id> 由用户指定资产，不参与品类绑定。
+
+    指定的资产不可用时按类别与尺寸自动挑选，与编辑器 3D 预览一致，不改用品类绑定。
+    """
+    return (preset_id or "").startswith((C.CUSTOM_PRESET_PREFIX, C.ASSET_PRESET_PREFIX))
+
+
+def resolve_replace_categories(
+    db: Session, *, tenant_id: str, asset_categories: Iterable[str]
+) -> dict[str, str]:
+    """资产类别 → 编辑器类别；租户自定义类别按其绑定的标准类别换算，没有对应类别的不返回。"""
+
+    def lookup(code: str) -> str | None:
+        meta = C.CATEGORY_META_BY_DESIGN_ASSET_CATEGORY.get(code)
+        return meta.code if meta else C.SIMILAR_LAYOUT_CATEGORIES.get(code)
+
+    result: dict[str, str] = {}
+    for code in sorted(set(asset_categories)):
+        target = lookup(code)
+        if target is None:
+            row = resolve_category(db, tenant_id, code, enabled_only=False)
+            target = lookup(row.layout_category or row.code) if row is not None else None
+        if target is not None:
+            result[code] = target
+    return result
 
 
 def resolve_custom_asset_bindings(
@@ -563,6 +592,11 @@ class PlanFurnitureService:
         )
         glb_priority = (PURPOSE_PREVIEW_LOD2, PURPOSE_PREVIEW_LOD1, PURPOSE_CANONICAL)
         thumb_priority = (PURPOSE_APPEARANCE_REF, PURPOSE_PLAN_2D)
+        replace_categories = resolve_replace_categories(
+            self.db,
+            tenant_id=tenant_id,
+            asset_categories=(asset.semantic_category for asset in assets),
+        )
         result: list[PlanFurniture3DAssetCatalogItem] = []
         for asset in assets:
             artifacts = resolve_active_artifacts(self.db, asset)
@@ -615,6 +649,7 @@ class PlanFurnitureService:
                     name=asset.name,
                     semantic_category=asset.semantic_category,
                     layout_category=meta.code if meta else None,
+                    replace_category=replace_categories.get(asset.semantic_category),
                     space_group=meta.space_group if meta else "其他",
                     width_mm=width_mm,
                     depth_mm=depth_mm,

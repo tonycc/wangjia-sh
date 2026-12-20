@@ -474,3 +474,137 @@ def test_plan_render_job_freezes_edited_walls_into_scene_spec(ctx: Context) -> N
         target_room = next(r for r in spec.structure.rooms if r.is_target)
         assert target_room.id == "r-study"
         assert all(p.x >= 4000 for p in target_room.polygon)
+
+
+def _seed_table(
+    db: Session,
+    asset_id: str,
+    size: tuple[float, float, float],
+    *,
+    tenant_id: str = "system_default",
+):
+    """seed 一张可同时用于出图（ai_control）与预览（preview_lod2）的茶几资产。"""
+    from app.domains.design_assets import constants as DA
+    from app.domains.design_assets.models import DesignAssetArtifact, DesignAssetDerivationJob
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    asset = seed_ready_asset(
+        db, tenant_id=tenant_id, asset_id=asset_id, code=asset_id,
+        semantic_category="coffee_table", width_mm=size[0], depth_mm=size[1],
+        height_mm=size[2], with_optional=True,
+    )
+    db.get(DesignAssetDerivationJob, f"job-{asset_id}").result_manifest_json = {
+        "toolchain": {"converter_version": "fbx-obj-derivation-v7"}
+    }
+    db.add(DesignAssetArtifact(
+        id=f"artifact-{asset_id}-ai_control", tenant_id=tenant_id, design_asset_id=asset_id,
+        design_asset_version_id=f"version-{asset_id}", derivation_job_id=f"job-{asset_id}",
+        purpose="ai_control", variant="default", format="glb",
+        object_path=f"assets/{asset_id}/ai_control.glb", mime_type="model/gltf-binary",
+        content_hash="d" * 64, byte_size=1000, profile_version="p", profile_hash="h",
+        quality_status=DA.QUALITY_STATUS_PASSED,
+    ))
+    return asset
+
+
+@pytest.mark.parametrize(
+    ("preset_id", "chosen_state", "expected"),
+    [
+        # 显式指定的 3D 资产优先于品类绑定与尺寸更贴合的资产
+        ("asset:table-chosen", "ok", "table-chosen"),
+        # 只绑定其他风格的资产，用户显式指定时仍使用
+        ("asset:table-chosen", "other_style", "table-chosen"),
+        # 显式指定失效：不看品类绑定，直接按类别与尺寸自动挑选（与 custom: 及编辑器 3D 预览一致）
+        ("asset:missing", "ok", "table-auto"),
+        ("asset:", "ok", "table-auto"),
+        ("asset:table-chosen", "deleted", "table-auto"),
+        ("asset:table-chosen", "retired", "table-auto"),
+        ("asset:table-chosen", "other_tenant", "table-auto"),
+        ("asset:table-chosen", "distorted", "table-auto"),
+        # 类别不符：控制图与 Prompt 会矛盾，改为自动挑选
+        ("asset:table-chosen", "category:floor_lamp", "table-auto"),
+        ("asset:table-chosen", "category:dining_chair", "table-auto"),
+        # 名称相同的相近类别、映射到同类的租户自定义类别仍按指定使用
+        ("asset:table-chosen", "category:side_table", "table-chosen"),
+        ("asset:table-chosen", "category:my_tea_table", "table-chosen"),
+        ("custom:PF-TABLE", "category:floor_lamp", "table-chosen"),
+        # custom: 与内置品类的既有行为不变
+        ("custom:PF-TABLE", "ok", "table-chosen"),
+        ("custom:PF-MISSING", "ok", "table-auto"),
+        ("coffee-table-1", "ok", "table-builtin"),
+    ],
+)
+def test_explicit_furniture_asset_is_used_by_render_and_preview(
+    ctx: Context, preset_id: str, chosen_state: str, expected: str
+) -> None:
+    from datetime import UTC, datetime
+
+    from app.domains.design_assets import constants as DA
+    from app.domains.design_assets.models import (
+        DesignAssetSemanticCategory,
+        DesignAssetStyleBinding,
+    )
+    from app.domains.plan_furniture.models import PlanFurnitureItem
+    from app.domains.rendering.router import get_design_model_storage
+    from app.domains.scenes.service import SceneSpecSnapshotService
+
+    with ctx.session_factory() as db:
+        _seed_table(db, "table-auto", (800, 500, 450))
+        _seed_table(db, "table-builtin", (900, 550, 450))
+        chosen = _seed_table(
+            db, "table-chosen",
+            (2000, 520, 450) if chosen_state == "distorted" else (850, 520, 450),
+            tenant_id="tenant-other" if chosen_state == "other_tenant" else "system_default",
+        )
+        if chosen_state == "deleted":
+            chosen.deleted_at = datetime.now(UTC)
+        elif chosen_state == "retired":
+            chosen.status = DA.ASSET_STATUS_RETIRED
+        elif chosen_state.startswith("category:"):
+            chosen.semantic_category = chosen_state.removeprefix("category:")
+            db.add(DesignAssetSemanticCategory(
+                id="cat-tea", tenant_id="system_default", code="my_tea_table", label="茶台",
+                layout_category="coffee_table", aliases_json=[], enabled=True, sort_order=1,
+            ))
+        elif chosen_state == "other_style":
+            db.add(DesignAssetStyleBinding(
+                id="bind-chosen", tenant_id="system_default", design_asset_id="table-chosen",
+                style_template_id="style-other", priority=0,
+            ))
+        for code, source_kind, asset_id in (
+            ("BUILTIN-TABLE", "builtin", "table-builtin"),
+            ("PF-TABLE", "custom", "table-chosen"),
+        ):
+            db.add(PlanFurnitureItem(
+                id=code, tenant_id="system_default", code=code, name="茶几",
+                semantic_category="coffee-table", space_group="客厅", source_kind=source_kind,
+                width_mm=800, depth_mm=500, height_mm=450, resize_mode="free",
+                design_asset_id=asset_id, status="active",
+            ))
+        db.commit()
+    app.dependency_overrides[get_design_model_storage] = lambda: _SigningStorage()
+    headers = _login(ctx.client)
+    document, _ = _document(ctx, headers)
+    document["furniture"]["f-table"]["presetId"] = preset_id
+
+    preview = ctx.client.post(
+        "/api/v1/plan-furniture-models",
+        json={"style_template_id": STYLE_ID, "items": [{
+            "key": "t", "category_id": "coffee-table", "preset_id": preset_id,
+            "width_mm": 800, "depth_mm": 500, "height_mm": 450, "room_type": "living",
+        }]},
+        headers=headers,
+    )
+    job = ctx.client.post("/api/v1/plan-render-jobs", json=_payload(document), headers=headers)
+
+    assert preview.status_code == 200, preview.text
+    assert job.status_code == 201, job.text
+    with ctx.session_factory() as db:
+        scene = db.get(db_models.RenderScene, job.json()["scenes"][0]["id"])
+        spec = SceneSpecSnapshotService(db).load_spec(
+            tenant_id="system_default", snapshot_id=scene.scene_spec_snapshot_id
+        )
+    (table,) = spec.design.furniture_instances
+    assert {
+        "render": table.asset_id, "preview": preview.json()["models"][0]["asset_id"]
+    } == {"render": expected, "preview": expected}

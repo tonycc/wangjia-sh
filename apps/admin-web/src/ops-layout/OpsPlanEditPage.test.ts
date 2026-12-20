@@ -1020,6 +1020,7 @@ describe("OpsPlanEditPage", () => {
           name: "原木双人床",
           semantic_category: "bed",
           layout_category: "bed",
+          replace_category: "bed",
           space_group: "卧室",
           width_mm: 1800,
           depth_mm: 2000,
@@ -1033,12 +1034,41 @@ describe("OpsPlanEditPage", () => {
           name: "现代真皮大床",
           semantic_category: "bed",
           layout_category: "bed",
+          replace_category: "bed",
           space_group: "卧室",
           width_mm: 2100,
           depth_mm: 2200,
           height_mm: 1080,
           model_glb_url: "https://storage.test/bed-leather.glb",
           thumbnail_url: "https://storage.test/bed-leather.png",
+        },
+        {
+          id: "asset-lamp",
+          code: "asset-lamp",
+          name: "落地灯",
+          semantic_category: "floor_lamp",
+          layout_category: null,
+          replace_category: null,
+          space_group: "其他",
+          width_mm: 500,
+          depth_mm: 500,
+          height_mm: 900,
+          model_glb_url: "https://storage.test/asset-lamp.glb",
+          thumbnail_url: null,
+        },
+        {
+          id: "asset-dining-chair",
+          code: "asset-dining-chair",
+          name: "餐椅",
+          semantic_category: "dining_chair",
+          layout_category: null,
+          replace_category: "chair",
+          space_group: "其他",
+          width_mm: 500,
+          depth_mm: 500,
+          height_mm: 900,
+          model_glb_url: "https://storage.test/asset-dining-chair.glb",
+          thumbnail_url: null,
         },
       ],
       url_expires_in_seconds: 900,
@@ -1093,6 +1123,17 @@ describe("OpsPlanEditPage", () => {
     expect((rotateBtn.element as HTMLButtonElement).disabled).toBe(false);
     expect(deleteBtn.exists()).toBe(true);
     expect((deleteBtn.element as HTMLButtonElement).disabled).toBe(false);
+
+    // 「全部」里不提供没有对应类别的款式；相近类别换上后归入对应类别
+    await wrapper.find('[data-testid="replace-scope-all"]').trigger("click");
+    expect(wrapper.find('[data-replace-3d-asset="asset-lamp"]').exists()).toBe(false);
+    await wrapper.find('[data-replace-3d-asset="asset-dining-chair"]').trigger("click");
+    await flushPromises();
+    const asChair = (scene3d.props("sceneData") as typeof sceneData).furniture.find((item) => item.id === bedBefore.id)!;
+    expect(asChair.categoryId).toBe("chair");
+    expect(asChair.resolvedAsset3DId).toBe("asset-dining-chair");
+    await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");
+    await flushPromises();
 
     // 从 3D 家具库中点击更换为「现代真皮大床」
     const replaceBtn = wrapper.find('[data-replace-3d-asset="asset-bed-leather"]');

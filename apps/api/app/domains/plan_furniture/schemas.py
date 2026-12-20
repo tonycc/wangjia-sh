@@ -148,6 +148,8 @@ class PlanFurniture3DAssetCatalogItem(BaseModel):
     name: str
     semantic_category: str
     layout_category: str | None = None
+    # 换成该资产后家具所属的编辑器类别；为空表示没有对应类别，不能用于更换。
+    replace_category: str | None = None
     space_group: str
     width_mm: int
     depth_mm: int
