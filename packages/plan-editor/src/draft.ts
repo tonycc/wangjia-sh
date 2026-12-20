@@ -5,6 +5,7 @@ import { freeCenters, nearestCenter, type Footprint } from "./internal/floor-pla
 import { importStructure } from "./internal/import";
 import { catalog } from "./internal/layout";
 import { isWallMounted } from "./internal/floor-items";
+import { furnitureStyle } from "./internal/styles";
 import { clone, type Furniture, type Point } from "./internal/model";
 import { wallMaterials } from "./internal/materials";
 import { presets } from "./internal/presets";
@@ -367,7 +368,9 @@ class Draft implements LayoutDraft {
   }
 
   categories(): { id: string; label: string }[] {
-    return Object.entries(catalog.categories).map(([id, category]) => ({ id, label: category.label }));
+    return Object.entries(catalog.categories)
+      .filter(([, category]) => !category.hidden)
+      .map(([id, category]) => ({ id, label: category.label }));
   }
 
   add(
@@ -386,7 +389,9 @@ class Draft implements LayoutDraft {
     if (!category || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
     const wallMounted = isWallMounted({ categoryId });
     if (!wallMounted && !this.roomAt(point)) return null;
-    const defaultSize = category.sizes[0];
+    // 选了目录款式时，未指定的尺寸取款式自身尺寸。
+    const style = options?.presetId ? furnitureStyle({ categoryId, presetId: options.presetId }) : undefined;
+    const defaultSize = style ? [style.width, style.depth, style.height] : category.sizes[0];
     if (!defaultSize) return null;
     const width =
       options?.width !== undefined && Number.isFinite(options.width) && options.width > 0
@@ -482,7 +487,10 @@ class Draft implements LayoutDraft {
     const categoryId = target.categoryId.trim();
     if (!categoryId) return false;
     const fallbackPreset = presets(categoryId)[0];
-    const fallbackSize = catalog.categories[categoryId]?.sizes[0];
+    const targetStyle = target.presetId ? furnitureStyle({ categoryId, presetId: target.presetId.trim() }) : undefined;
+    const fallbackSize = targetStyle
+      ? [targetStyle.width, targetStyle.depth, targetStyle.height]
+      : catalog.categories[categoryId]?.sizes[0];
     const width =
       target.width !== undefined && Number.isFinite(target.width) && target.width > 0
         ? Math.round(target.width)
@@ -611,7 +619,9 @@ class Draft implements LayoutDraft {
   sizeOptions(id: string): { width: number; depth: number; height: number }[] {
     const item = this.preview.furniture[id];
     if (!item) return [];
-    const sizes = catalog.categories[item.categoryId]?.sizes ?? [];
+    // 款式只有自己的尺寸：品类尺码属于其他造型（转角沙发不能换成直排沙发的尺码）。
+    const style = furnitureStyle(item);
+    const sizes = style ? [[style.width, style.depth, style.height]] : catalog.categories[item.categoryId]?.sizes ?? [];
     // 目录原始顺序多为「大→小」，这里按占地面积升序，保证缩小=-1、放大=+1。
     return sizes
       .map((size) => ({

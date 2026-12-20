@@ -608,3 +608,32 @@ def test_explicit_furniture_asset_is_used_by_render_and_preview(
     assert {
         "render": table.asset_id, "preview": preview.json()["models"][0]["asset_id"]
     } == {"render": expected, "preview": expected}
+
+
+def test_plan_render_job_accepts_new_catalog_categories(ctx: Context) -> None:
+    from app.domains.scenes.service import SceneSpecSnapshotService
+
+    headers = _login(ctx.client)
+    document, _ = _document(ctx, headers)
+    table = document["furniture"]["f-table"]
+    document["furniture"]["f-tub"] = {
+        **table, "categoryId": "bathtub", "presetId": "bathtub-1",
+        "width": 1600, "depth": 750, "height": 560,
+    }
+    document["furniture"]["f-sofa"] = {
+        **table, "categoryId": "sofa", "presetId": "style:sofa-corner",
+        "width": 2800, "depth": 1700, "height": 820,
+    }
+
+    job = ctx.client.post("/api/v1/plan-render-jobs", json=_payload(document), headers=headers)
+
+    assert job.status_code == 201, job.text
+    with ctx.session_factory() as db:
+        scene = db.get(db_models.RenderScene, job.json()["scenes"][0]["id"])
+        spec = SceneSpecSnapshotService(db).load_spec(
+            tenant_id="system_default", snapshot_id=scene.scene_spec_snapshot_id
+        )
+    # 浴缸不进入效果图；转角沙发按沙发品类进入
+    assert sorted(item.slot_id.rsplit(":", 1)[1] for item in spec.design.furniture_instances) == [
+        "f-sofa", "f-table",
+    ]

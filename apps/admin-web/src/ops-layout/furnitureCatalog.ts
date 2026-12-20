@@ -144,10 +144,11 @@ export function buildFurnitureCatalog(
   if (!useRemoteOnly) {
     const categories = catalogData.categories as Record<
       string,
-      { label: string; sizes: readonly (readonly number[])[]; symbol: string }
+      { label: string; sizes: readonly (readonly number[])[]; symbol: string; hidden?: boolean }
     >;
     for (const [id, category] of Object.entries(categories)) {
-      if (id === "soft-decor") continue;
+      // hidden 的品类暂不提供添加入口
+      if (id === "soft-decor" || category.hidden) continue;
       const firstSize = category.sizes[0];
       if (!firstSize || firstSize.length < 2) continue;
       const defaultWidth = firstSize[0];
