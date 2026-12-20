@@ -1,16 +1,16 @@
 import * as THREE from "three";
-import { diningSeats } from "@tonycc/plan-editor";
+import { catalogData, diningSeats } from "@tonycc/plan-editor";
 import { describe, expect, it } from "vitest";
-import { catalogData } from "@tonycc/plan-editor";
-import { MM_TO_M, type FurnitureNode3D } from "./planScene3d";
+import { MM_TO_M, type FurnitureNode3D, type Vec3 } from "./planScene3d";
 import {
   PROCEDURAL_FURNITURE_3D_CATALOG,
   PROCEDURAL_PRESET_PREFIX,
   createProceduralFurniture3D,
-  isWallBehindTaken,
   mergeFurnitureMeshes,
+  needsWallClear,
   resolveProceduralModelKey,
   shouldCastShadow,
+  type ProceduralFurnitureOptions,
 } from "./planScene3dFurniture";
 
 function makeNode(overrides: Partial<FurnitureNode3D> = {}): FurnitureNode3D {
@@ -40,10 +40,14 @@ function countMeshes(root: THREE.Object3D): number {
   return count;
 }
 
-function measure(node: FurnitureNode3D): THREE.Vector3 {
-  const group = createProceduralFurniture3D(node);
+function bounds(node: FurnitureNode3D, options?: ProceduralFurnitureOptions): THREE.Box3 {
+  const group = createProceduralFurniture3D(node, options);
   group.updateMatrixWorld(true);
-  return new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+  return new THREE.Box3().setFromObject(group);
+}
+
+function measure(node: FurnitureNode3D): THREE.Vector3 {
+  return bounds(node).getSize(new THREE.Vector3());
 }
 
 describe("planScene3dFurniture (60 procedural 3D models)", () => {
@@ -251,7 +255,7 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
       }
     }
 
-    const dresserHeights = [0.54, 0.55, 0.75, 0.8, 1.0, 1.2, 1.4];
+    const dresserHeights = [0.54, 0.55, 0.75, 0.8, 1.0, 1.2, 1.4, 1.6];
     const tableTops: number[] = [];
     const totalTops: number[] = [];
     for (const h of dresserHeights) {
@@ -283,14 +287,15 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
     expect(tableTops[3]).toBeCloseTo(0.8, 2);
     expect(totalTops[2]).toBeGreaterThan(tableTops[2] + 0.2);
 
-    // 台面高度单调递增
+    // 台面高度与总高均单调递增
     for (let i = 1; i < dresserHeights.length; i += 1) {
       expect(tableTops[i]).toBeGreaterThan(tableTops[i - 1]);
+      expect(totalTops[i]).toBeGreaterThan(totalTops[i - 1]);
     }
 
-    // 明显更高时（>= 1.2m）镜子计入总高 h，且高梳妆台台面随 h 升高，不再停在 0.78m
-    expect(totalTops[5]).toBeCloseTo(1.2, 2);
-    expect(totalTops[6]).toBeCloseTo(1.4, 2);
+    // 明显更高时镜子计入总高 h，且台面随 h 升高
+    expect(Math.abs(totalTops[6] - 1.4)).toBeLessThan(0.06);
+    expect(totalTops[7]).toBeCloseTo(1.6, 2);
     expect(tableTops[6]).toBeGreaterThan(0.9);
   });
 
@@ -392,27 +397,98 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
     expect(headboardZ).toBeGreaterThan(0.9);
   });
 
-  it("leaves out built-in wall parts when the wall behind is taken", () => {
+  it("leaves out built-in wall parts unless the wall behind is free", () => {
     const counter = makeNode({ categoryId: "kitchen-cabinet", label: "", width: 1.2, depth: 0.6, height: 0.85 });
-    const at = (x: number, z: number) => ({ center: { x, y: 1.5, z }, width: 1 });
-    expect(isWallBehindTaken(counter, [at(0, 0.4)], [])).toBe(true);
-    expect(isWallBehindTaken(counter, [at(2, 0.4)], [])).toBe(false);
-    expect(isWallBehindTaken(counter, [at(0, -0.4)], [])).toBe(false);
+    // 背后的墙面：沿 x 方向，距家具中心 z，法线朝向家具
+    const face = (z: number, top = 2.8, halfWidth = 3) => ({
+      normal: { x: 0, y: 0, z: -1 },
+      corners: [[-halfWidth, 0], [halfWidth, 0], [halfWidth, top], [-halfWidth, top]]
+        .map(([x, y]) => ({ x, y, z })) as [Vec3, Vec3, Vec3, Vec3],
+    });
+    const scene = (data: Partial<Parameters<typeof needsWallClear>[1]> = {}) =>
+      ({ wallFaces: [face(0.3)], openings: [], furniture: [], ...data });
+    const opening = (x: number, z: number) => ({ center: { x, y: 1.5, z }, width: 1 });
+
+    expect(needsWallClear(counter, scene())).toBe(false);
+    expect(needsWallClear(counter, scene({ openings: [opening(0, 0.4)] }))).toBe(true);
+    expect(needsWallClear(counter, scene({ openings: [opening(2, 0.4)] }))).toBe(false);
+    // 离墙、矮墙、只有一半靠墙
+    expect(needsWallClear(counter, scene({ wallFaces: [] }))).toBe(true);
+    expect(needsWallClear(counter, scene({ wallFaces: [face(0.8)] }))).toBe(true);
+    expect(needsWallClear(counter, scene({ wallFaces: [face(0.3, 1.1)] }))).toBe(true);
+    expect(needsWallClear(counter, scene({ wallFaces: [face(0.3, 2.8, 0.3)] }))).toBe(true);
     // 朝向转 90° 后背面在 +x 侧
-    expect(isWallBehindTaken({ ...counter, rotationY: Math.PI / 2 }, [at(0.4, 0)], [])).toBe(true);
+    const sideFace = {
+      normal: { x: -1, y: 0, z: 0 },
+      corners: [[-3, 0], [3, 0], [3, 2.8], [-3, 2.8]].map(([z, y]) => ({ x: 0.3, y, z })) as [Vec3, Vec3, Vec3, Vec3],
+    };
+    const turned = { ...counter, rotationY: Math.PI / 2 };
+    expect(needsWallClear(turned, scene({ wallFaces: [sideFace] }))).toBe(false);
+    expect(needsWallClear(turned, scene())).toBe(true);
 
     const tvCabinet = makeNode({ categoryId: "tv-cabinet", label: "", width: 1.8, depth: 0.4, height: 0.5 });
-    const wallTv = makeNode({ categoryId: "wall-tv", width: 1.45, position: { x: 0, y: 0.9, z: 0.17 } });
-    expect(isWallBehindTaken(tvCabinet, [], [wallTv])).toBe(true);
+    const wallFaces = [face(0.2)];
+    const wallTv = makeNode({ id: "tv", categoryId: "wall-tv", width: 1.45, position: { x: 0, y: 0.9, z: 0.17 } });
+    expect(needsWallClear(tvCabinet, scene({ wallFaces, furniture: [wallTv] }))).toBe(true);
+    // 挂在墙另一侧的不算
+    for (const thickness of [0.1, 0.24]) {
+      const nextRoom = { ...wallTv, rotationY: Math.PI, position: { x: 0, y: 0.9, z: 0.23 + thickness } };
+      expect(needsWallClear(tvCabinet, scene({ wallFaces, furniture: [nextRoom] }))).toBe(false);
+    }
 
-    const top = (node: FurnitureNode3D, keepWallClear: boolean) => {
-      const group = createProceduralFurniture3D(node, { keepWallClear });
-      group.updateMatrixWorld(true);
-      return new THREE.Box3().setFromObject(group).max.y;
-    };
     for (const node of [counter, tvCabinet, makeNode({ categoryId: "stove", label: "", width: 0.8, depth: 0.6, height: 0.85 })]) {
-      expect(top(node, false)).toBeGreaterThan(1.6);
-      expect(top(node, true)).toBeLessThan(1.3);
+      expect(bounds(node, { keepWallClear: false }).max.y).toBeGreaterThan(1.6);
+      expect(bounds(node, { keepWallClear: true }).max.y).toBeLessThan(1.3);
+    }
+  });
+
+  it("does not stretch wall parts with the furniture height", () => {
+    for (const [categoryId, height] of [
+      ["kitchen-cabinet", 2.1], ["stove", 2.1], ["sink", 2.1], ["washbasin", 2], ["vanity", 4], ["tv-cabinet", 1], ["kitchen-cabinet", 1.1],
+    ] as const) {
+      const top = bounds(makeNode({ categoryId, label: "", width: 0.8, depth: 0.5, height })).max.y;
+      expect(top, `${categoryId} ${height}`).toBeLessThanOrEqual(2.5);
+    }
+  });
+
+  it("keeps the dresser stool and television inside the furniture width and depth", () => {
+    for (const [width, depth, height] of [[1, 0.45, 0.75], [0.8, 0.4, 0.75], [0.8, 0.4, 0.55]]) {
+      const { min } = bounds(makeNode({ categoryId: "dresser", label: "", width, depth, height }));
+      expect(min.z).toBeGreaterThanOrEqual(-depth / 2 - 0.03);
+    }
+    expect(bounds(makeNode({ categoryId: "tv-cabinet", label: "", width: 1.2, depth: 0.4, height: 0.5 })).max.x).toBeLessThanOrEqual(0.601);
+  });
+
+  it("draws double basins and french doors from the resolved model, not the width", () => {
+    const meshes = (categoryId: string, label: string, width: number) =>
+      countMeshes(createProceduralFurniture3D(makeNode({ categoryId, label, width, depth: 0.6, height: 0.85 })));
+    expect(meshes("vanity", "双盆浴室柜", 1)).toBe(meshes("vanity", "双盆浴室柜", 1.2));
+    const pulls = (width: number) => {
+      const fridge = createProceduralFurniture3D(makeNode({ categoryId: "refrigerator", label: "", width, depth: 0.7, height: 1.8 }));
+      fridge.updateMatrixWorld(true);
+      let doors = 0;
+      fridge.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+        if (size.y > 1.6 && size.x > 0.3 && size.x < width * 0.6) doors += 1;
+      });
+      return doors;
+    };
+    expect(pulls(0.83)).toBe(2);
+    expect(pulls(0.7)).toBe(0);
+  });
+
+  it("draws three sofa seats from 2200mm like the 2D symbol", () => {
+    const seats = (width: number) => countMeshes(createProceduralFurniture3D(makeNode({ categoryId: "sofa", label: "", width, depth: 0.9, height: 0.85 })));
+    expect(seats(2.2)).toBe(seats(2.4));
+    expect(seats(2.19)).toBeLessThan(seats(2.2));
+  });
+
+  it("keeps a water heater within its own height when only the body size is given", () => {
+    for (const height of [0.45, 0.88]) {
+      const { min, max } = bounds(makeNode({ categoryId: "storage-cabinet", label: "电热水器", width: 0.8, depth: 0.45, height }));
+      expect(min.y).toBeCloseTo(0, 2);
+      expect(max.y).toBeCloseTo(height, 2);
     }
   });
 

@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { diningSeats } from "@tonycc/plan-editor";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { buildFloorplan3dModel, type Floorplan3dModelSpec, type Floorplan3dModelType } from "./floorplan3dModels";
-import type { FurnitureNode3D, OpeningVisual3D } from "./planScene3d";
+import { buildFloorplan3dModel, WALL_PARTS, type Floorplan3dModelSpec, type Floorplan3dModelType } from "./floorplan3dModels";
+import type { FurnitureNode3D, OpeningVisual3D, WallFace3D } from "./planScene3d";
 
 export type ProceduralFurnitureGroup =
   | "卧室"
@@ -261,11 +261,16 @@ const CATEGORY_LABEL_RULES: Readonly<Partial<Record<string, readonly [RegExp, Pr
 export interface ProceduralFurnitureOptions {
   /** 金属与光滑表面的环境反射。 */
   envMap?: THREE.Texture | null;
-  /** 见 {@link isWallBehindTaken}。 */
+  /** 见 {@link needsWallClear}。 */
   keepWallClear?: boolean;
 }
 
-/** 自带挂墙部件的家具：对应的独立挂墙家具已存在时，不再重复画。 */
+/** 家具背面离墙不超过这个距离时视为靠墙 (m)。 */
+const WALL_GAP_M = 0.2;
+/** 挂墙部件的中心高度 (m)，矮墙挂不住。 */
+const WALL_PART_Y_M = 1.5;
+
+/** 自带挂墙部件的家具；列出的独立挂墙家具已存在时，不再重复画。 */
 const WALL_PART_CATEGORIES: Readonly<Partial<Record<string, readonly string[]>>> = {
   "tv-cabinet": ["wall-tv", "wall-art"],
   washbasin: ["wall-mirror"],
@@ -275,23 +280,47 @@ const WALL_PART_CATEGORIES: Readonly<Partial<Record<string, readonly string[]>>>
   sink: ["wall-shelf"],
 };
 
-/** 家具背后是否有门窗或独立的挂墙家具；有则不画自带的吊柜、烟机、镜子和电视。 */
-export function isWallBehindTaken(
+/** 背后没有墙、有门窗，或本侧墙面已有对应的挂墙家具时，不画自带的吊柜、烟机、镜子和电视。 */
+export function needsWallClear(
   item: FurnitureNode3D,
-  openings: readonly Pick<OpeningVisual3D, "center" | "width">[],
-  furniture: readonly FurnitureNode3D[],
+  scene: {
+    wallFaces: readonly Pick<WallFace3D, "corners" | "normal">[];
+    openings: readonly Pick<OpeningVisual3D, "center" | "width">[];
+    furniture: readonly FurnitureNode3D[];
+  },
 ): boolean {
   const wallCategories = WALL_PART_CATEGORIES[item.categoryId];
   if (!wallCategories) return false;
-  const behind = (point: { x: number; z: number }, width: number) => {
+  const cos = Math.cos(item.rotationY);
+  const sin = Math.sin(item.rotationY);
+  // 家具局部坐标：x 沿面宽，z 为超出背面的距离
+  const local = (point: { x: number; z: number }) => {
     const dx = point.x - item.position.x;
     const dz = point.z - item.position.z;
-    const x = dx * Math.cos(item.rotationY) - dz * Math.sin(item.rotationY);
-    const z = dx * Math.sin(item.rotationY) + dz * Math.cos(item.rotationY);
-    return Math.abs(x) < (item.width + width) / 2 - 0.02 && Math.abs(z - item.depth / 2) < 0.4;
+    return { x: dx * cos - dz * sin, z: dx * sin + dz * cos - item.depth / 2 };
   };
-  return openings.some((opening) => behind(opening.center, opening.width))
-    || furniture.some((other) => wallCategories.includes(other.categoryId) && behind(other.position, other.width));
+  const behind = (point: { x: number; z: number }, width: number) => {
+    const { x, z } = local(point);
+    return Math.abs(x) < (item.width + width) / 2 - 0.02 && Math.abs(z) < 0.4;
+  };
+
+  const faces = scene.wallFaces.filter(({ corners, normal }) =>
+    normal.x * sin + normal.z * cos < -0.95
+    && Math.abs(local(corners[0]).z) < WALL_GAP_M
+    && Math.min(...corners.map(({ y }) => y)) <= WALL_PART_Y_M
+    && Math.max(...corners.map(({ y }) => y)) >= WALL_PART_Y_M);
+  const backed = [-0.4, 0, 0.4].every((ratio) => faces.some(({ corners }) => {
+    const xs = corners.map((corner) => local(corner).x);
+    return Math.min(...xs) <= ratio * item.width && Math.max(...xs) >= ratio * item.width;
+  }));
+  if (!backed) return true;
+
+  return scene.openings.some((opening) => behind(opening.center, opening.width))
+    || scene.furniture.some((other) =>
+      wallCategories.includes(other.categoryId)
+      // 朝向相反的挂在墙的另一侧
+      && Math.cos(other.rotationY - item.rotationY) > 0.5
+      && behind(other.position, other.width));
 }
 
 /**
@@ -420,18 +449,26 @@ function seedOf(item: FurnitureNode3D): number {
   return seed;
 }
 
-/** 参考模型背面朝 -z，项目家具背面朝 +z；以底面为基准按比例调整高度。 */
+/**
+ * 参考模型背面朝 -z，项目家具背面朝 +z；以底面为基准按比例调整高度。
+ * 挂墙部件保持原大小，只随台面高度 baseHeight 的变化平移。
+ */
 function addModel(
   parent: THREE.Group,
   type: Floorplan3dModelType,
   spec: Floorplan3dModelSpec,
   scaleY = 1,
-  offset: { y?: number; z?: number } = {},
+  { z = 0, baseHeight = 0 }: { z?: number; baseHeight?: number } = {},
 ): THREE.Group {
   const model = buildFloorplan3dModel(type, spec);
   model.rotation.y = MODEL_BACK_TO_PLUS_Z;
   model.scale.set(1, scaleY, 1);
-  model.position.set(0, (offset.y ?? 0) * scaleY, offset.z ?? 0);
+  model.position.z = z;
+  const wallParts = model.getObjectByName(WALL_PARTS);
+  if (wallParts) {
+    wallParts.scale.y = 1 / scaleY;
+    wallParts.position.y = (baseHeight * (scaleY - 1)) / scaleY;
+  }
   parent.add(model);
   return model;
 }
@@ -446,13 +483,17 @@ function fitModelHeight(model: THREE.Group, height: number) {
 }
 
 function buildDresser(group: THREE.Group, h: number, spec: Floorplan3dModelSpec) {
-  // 高度 <= 0.8m 时作为台面高度，镜子按参考模型加在上方；>= 1.2m 时镜子计入总高；中间线性过渡。
-  const fullRadius = Math.min(0.34, spec.width * 0.3);
+  // h 不超过 0.8m 时是台面高度，镜子按参考模型加在上方；达到 tall 后镜子计入总高。
+  // 中间平滑过渡：tall 略高于 0.8m 台面加镜子的总高，保证总高不随 h 增加而下降。
   const mirrorTop = 0.038;
-  const t = Math.min(1, Math.max(0, (h - 0.8) / 0.4));
-  const tableH = h <= 0.8 ? h : 0.8 + (Math.max(1.2, h) * 0.68 - 0.8) * t;
-  const tallRadius = Math.min(fullRadius, (Math.max(1.2, h) - Math.max(1.2, h) * 0.68 - mirrorTop) / 2);
-  addModel(group, "dresser", { ...spec, height: tableH, mirrorRadius: fullRadius + (tallRadius - fullRadius) * t });
+  const fullRadius = Math.min(0.34, spec.width * 0.3);
+  const lowTotal = 0.8 + mirrorTop + fullRadius * 2;
+  const tall = lowTotal + 0.02;
+  const t = Math.min(1, Math.max(0, (h - 0.8) / (tall - 0.8)));
+  const total = h >= tall ? h : lowTotal + 0.02 * t;
+  const tableH = h <= 0.8 ? h : 0.8 + (Math.max(tall, h) * 0.68 - 0.8) * t;
+  const mirrorRadius = h <= 0.8 ? fullRadius : Math.min(fullRadius, (total - tableH - mirrorTop) / 2);
+  addModel(group, "dresser", { ...spec, height: tableH, mirrorRadius });
 }
 
 function buildDiningSet(group: THREE.Group, w: number, h: number, d: number, spec: Floorplan3dModelSpec) {
@@ -468,10 +509,26 @@ function buildDiningSet(group: THREE.Group, w: number, h: number, d: number, spe
   }
 }
 
+const COUNTER_HEIGHT = 0.86;
+/** 超过参考高度这个倍数时，不再按比例拉高。 */
+const MAX_STRETCH = 1.4;
+
+/** 带挂墙部件的台面类家具：高度明显超过台面时视为含挂墙部件的总高，台面保持参考高度。 */
+function baseScale(height: number, referenceHeight: number): number {
+  const scale = height / referenceHeight;
+  return scale > MAX_STRETCH ? 1 : scale;
+}
+
 /** 灶具与水槽在参考项目中嵌在橱柜台面上；这里是独立家具，因此连同下方橱柜一起画。 */
 function buildCounterUnit(group: THREE.Group, type: "stove" | "ksink", h: number, spec: Floorplan3dModelSpec) {
-  const scaleY = h / 0.86;
-  addModel(group, "counter", { ...spec, color: catalogColor("kitchen-counter"), bare: true, hood: type === "stove" }, scaleY);
+  const scaleY = baseScale(h, COUNTER_HEIGHT);
+  addModel(
+    group,
+    "counter",
+    { ...spec, color: catalogColor("kitchen-counter"), bare: true, hood: type === "stove" },
+    scaleY,
+    { baseHeight: COUNTER_HEIGHT },
+  );
   const depth = Math.min(0.45, spec.depth - 0.06);
   const back = 0.06;
   const wallGap = spec.depth / 2 - depth / 2 - back < 0 ? 0 : back;
@@ -480,7 +537,7 @@ function buildCounterUnit(group: THREE.Group, type: "stove" | "ksink", h: number
     type,
     { ...spec, width: Math.min(spec.width - 0.04, type === "stove" ? 0.75 : 0.8), depth, wallGap },
     scaleY,
-    { z: spec.depth / 2 - depth / 2 - wallGap },
+    { z: spec.depth / 2 - depth / 2 - wallGap, baseHeight: COUNTER_HEIGHT },
   );
 }
 
@@ -500,6 +557,7 @@ function buildReferenceModel(
     seed: seedOf(item),
     envMap: options?.envMap,
     keepWallClear: options?.keepWallClear,
+    double: entry.key === "vanity-double" || entry.key === "fridge-french",
   };
   const referenceHeight = entry.heightMm / 1000;
   const scaleY = h / referenceHeight;
@@ -518,9 +576,17 @@ function buildReferenceModel(
       break;
     case "cabinet":
     case "shoecab":
+    case "counter":
       // 参考项目的矮柜只有约 1m 高，高柜改用同系列的通高柜门，避免拉长变形
-      if (scaleY > 1.4) addModel(group, "wardrobe", { ...spec, height: h });
-      else addModel(group, entry.model, spec, scaleY);
+      if (scaleY > MAX_STRETCH) addModel(group, "wardrobe", { ...spec, height: h });
+      else addModel(group, entry.model, spec, scaleY, { baseHeight: referenceHeight });
+      break;
+    case "vanity":
+      addModel(group, "vanity", spec, baseScale(h, referenceHeight), { baseHeight: referenceHeight });
+      break;
+    case "tvstand":
+      // 柜体高到挡住电视时不再画电视
+      addModel(group, "tvstand", { ...spec, keepWallClear: spec.keepWallClear || h > 1.2 }, scaleY, { baseHeight: referenceHeight });
       break;
     case "stove":
     case "ksink":
@@ -550,8 +616,9 @@ function buildReferenceModel(
       else fitModelHeight(addModel(group, "officechair", { ...spec, low: true }), h);
       break;
     case "waterheater":
-      // 参考模型按挂墙标高绘制；高度只是机身尺寸时保持原标高
-      addModel(group, "waterheater", spec, h >= 1.2 ? scaleY : 1);
+      // 参考模型按挂墙标高绘制；高度只是机身尺寸时落到家具自身范围内，与选中框一致
+      if (h >= 1.2) addModel(group, "waterheater", spec, scaleY);
+      else fitModelHeight(addModel(group, "waterheater", { ...spec, low: h < 0.6 }), h);
       break;
     case "rug":
       addModel(group, "rug", spec);

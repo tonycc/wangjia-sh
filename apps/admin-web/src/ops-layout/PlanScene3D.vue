@@ -63,8 +63,8 @@ import {
 } from "./planScene3d";
 import {
   createProceduralFurniture3D,
-  isWallBehindTaken,
   mergeFurnitureMeshes,
+  needsWallClear,
   shouldCastShadow,
 } from "./planScene3dFurniture";
 import { createFloorTextureSet, createWallTexture, type FloorTextureSet } from "./planScene3dTextures";
@@ -580,7 +580,7 @@ function buildStructure() {
 function createProceduralFurniture(item: FurnitureNode3D): THREE.Group {
   return mergeFurnitureMeshes(createProceduralFurniture3D(item, {
     envMap: envRenderTarget?.texture ?? null,
-    keepWallClear: isWallBehindTaken(item, props.sceneData.openings, props.sceneData.furniture),
+    keepWallClear: needsWallClear(item, props.sceneData),
   }));
 }
 
@@ -614,7 +614,7 @@ function fitGlbToBounds(template: THREE.Group, item: FurnitureNode3D): THREE.Gro
 }
 
 function furnitureShapeKey(item: FurnitureNode3D): string {
-  const keepWallClear = isWallBehindTaken(item, props.sceneData.openings, props.sceneData.furniture);
+  const keepWallClear = needsWallClear(item, props.sceneData);
   return JSON.stringify({ ...item, position: null, rotationY: null, keepWallClear });
 }
 
@@ -1113,7 +1113,7 @@ function initRenderer() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   // 开启高分辨率柔和方向光阴影（阴影相机范围在 updateSunShadowBounds 中随户型动态贴合）
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -1309,6 +1309,7 @@ onBeforeUnmount(() => {
   composer = null;
   renderer?.dispose();
   renderer = null;
+  keyLight?.dispose();
   keyLight = null;
   keyLightTarget = null;
   scene = null;

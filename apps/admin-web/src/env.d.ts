@@ -9,7 +9,7 @@ declare module "*.vue" {
 
 declare module "three" {
   export const DoubleSide: number;
-  export const PCFSoftShadowMap: number;
+  export const PCFShadowMap: number;
   export const SRGBColorSpace: string;
   export const ACESFilmicToneMapping: number;
   export const RepeatWrapping: number;
@@ -59,6 +59,8 @@ declare module "three" {
     getCenter(target: Vector3): Vector3;
   }
   export class Object3D {
+    name: string;
+    getObjectByName(name: string): Object3D | undefined;
     parent: Object3D | null;
     children: Object3D[];
     position: Vector3;
@@ -267,6 +269,7 @@ declare module "three" {
       };
     };
     constructor(color?: number, intensity?: number);
+    dispose(): void;
   }
   export class GridHelper extends Object3D {
     constructor(size?: number, divisions?: number, color1?: number, color2?: number);

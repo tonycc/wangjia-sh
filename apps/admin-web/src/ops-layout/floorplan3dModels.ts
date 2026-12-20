@@ -24,6 +24,7 @@
  * SOFTWARE.
  */
 import * as THREE from "three";
+import { sofaSeats } from "@tonycc/plan-editor";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 export type Floorplan3dModelType =
@@ -82,9 +83,11 @@ export interface Floorplan3dModelSpec {
   /** 可变高度的模型：柜体、书架、植物的总高，梳妆台的台面高。 */
   height?: number;
   mirrorRadius?: number;
-  /** 矮床不画床头，矮办公椅不画头枕。 */
+  /** 双盆浴室柜、对开门冰箱。 */
+  double?: boolean;
+  /** 矮床不画床头，矮办公椅不画头枕，矮热水器不画水管。 */
   low?: boolean;
-  /** 背后有门窗或已有挂墙家具时，不画吊柜、烟机、镜子和电视。 */
+  /** 背后没有墙、有门窗或已有挂墙家具时，不画吊柜、烟机、镜子和电视。 */
   keepWallClear?: boolean;
   /** 台面上另有灶具或水槽，不放摆件。 */
   bare?: boolean;
@@ -228,12 +231,16 @@ function tableLamp(g: THREE.Group, x: number, y: number, z: number, s = 1){
 }
 const plate = (g: THREE.Group, r: number, x: number, y: number, z: number) => g.add(lathe([[0, 0], [r*.6, 0], [r*.72, .008], [r, .02]], ceramic({side:THREE.DoubleSide}), x, y, z, 32));
 
+/** 挂墙部件（吊柜、烟机、镜子、电视）所在的子组：调整家具高度时只平移，不拉伸。 */
+export const WALL_PARTS = "wall-parts";
+
 /** 局部坐标：底面 y=0，背面朝 -z。 */
 export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorplan3dModelSpec): THREE.Group {
   materials = new Map();
   envMap = spec.envMap ?? null;
   const { width: w, depth: d, color: c } = spec;
-  const g = new THREE.Group(), bz = -d/2, R = rng(spec.seed);
+  const g = new THREE.Group(), wall = new THREE.Group(), bz = -d/2, R = rng(spec.seed);
+  wall.name = WALL_PARTS;
   switch (type){
     case 'bed': {
       const fr = woodM('#8d7258'), fab = fabric(c), fh = .3, mt = .22, top = fh + mt, n = Math.max(3, Math.round(w/.28)), sw = (w - .04)/n;
@@ -253,7 +260,7 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
       break;
     }
     case 'sofa': case 'armchair': {
-      const fab = fabric(c), dk = fabric(darker(c, .88)), a = Math.min(.18, w*.14), n = type === 'armchair' ? 1 : (w > 2.2 ? 3 : 2), cw = (w - 2*a)/n, bd = Math.min(.2, d*.24), lh = .12, sd = d - bd - .02;
+      const fab = fabric(c), dk = fabric(darker(c, .88)), a = Math.min(.18, w*.14), n = type === 'armchair' ? 1 : Math.max(2, sofaSeats(Math.round(w*1000))), cw = (w - 2*a)/n, bd = Math.min(.2, d*.24), lh = .12, sd = d - bd - .02;
       legs(g, w, d, lh, woodM('#3a3027'), .07, .018);
       g.add(rbox(w, .16, d, dk, 0, lh, 0, .03), rbox(w, .73, bd, dk, 0, lh, bz + bd/2, .06));
       SIDES.forEach(s => g.add(rbox(a, .5, d, dk, s*(w/2 - a/2), lh, 0, .07)));
@@ -328,9 +335,9 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
       g.add(mr, mg, box(.08, .03, .06, woodM(darker(c, .7)), 0, top, bz + .04));
       ([['#e7c9b5', .03, .09], ['#b9d0d8', .025, .12], ['#f0e3cf', .02, .07]] as [string, number, number][]).forEach(([cc, rr, hh], i) => g.add(cyl(rr, rr, hh, mat(cc, {roughness:.15, transparent:true, opacity:.8}), w*.25 + i*.06, top, .02)));
       g.add(rbox(.16, .06, .1, woodM('#6b543f'), -w*.28, top, .03, .01));
-      const sz = d/2 + .25;
-      CORNERS.forEach(([a, b]) => g.add(rod([a*.13, 0, sz + b*.13], [a*.12, .4, sz + b*.12], .01, wm, .014)));
-      g.add(rbox(.34, .08, .34, fabric('#e8ddd0'), 0, .4, sz, .035));
+      const ss = Math.min(.34, d - .04), sz = d/2 - ss/2, sy = Math.min(.4, top - .27);   // 凳子收在桌下，不超出占地
+      CORNERS.forEach(([a, b]) => g.add(rod([a*ss*.38, 0, sz + b*ss*.38], [a*ss*.35, sy, sz + b*ss*.35], .01, wm, .014)));
+      g.add(rbox(ss, .08, ss, fabric('#e8ddd0'), 0, sy, sz, .035));
       break;
     }
     case 'desk': {
@@ -406,7 +413,10 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
       legs(g, w, d, .1, blackMetal(), .08, .012);
       g.add(rbox(w, .4, d - .02, sm, 0, .1, -.01, .01));
       fronts(g, -w/2 + .005, .105, w - .01, .39, d/2 - .02, n, 1, sm, 'edge');
-      if (!spec.keepWallClear) g.add(rbox(1.45, .84, .025, mat('#18181a', {roughness:.4, metalness:.3}), 0, .95, bz + .03, .004), box(1.43, .81, .002, screenMat(), 0, .962, bz + .0435));
+      if (!spec.keepWallClear){
+        const tw = Math.min(1.45, w), th = tw*.58, ty = 1.37 - th/2;
+        wall.add(rbox(tw, th, .025, mat('#18181a', {roughness:.4, metalness:.3}), 0, ty, bz + .03, .004), box(tw - .02, th - .03, .002, screenMat(), 0, ty + .012, bz + .0435));
+      }
       g.add(rbox(.9, .06, .09, '#2a2a2c', 0, .5, -.02, .02), box(.86, .045, .002, fabric('#3a3a3c'), 0, .507, .026));
       vase(g, w/2 - .25, .5, 0, .06, .26, '#d8cfc2', R);
       g.add(box(.25, .035, .18, '#a9433b', -w/2 + .3, .5, 0), box(.22, .03, .16, '#e6dccd', -w/2 + .3, .535, 0));
@@ -455,10 +465,10 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
       g.add(box(w - .01, .1, d - .1, '#4a4641', 0, 0, -.05), box(w, .72, d - .04, cm, 0, .1, -.02));
       fronts(g, -w/2, .64, w, .18, fz, n, 1, cm, 'bar'); fronts(g, -w/2, .1, w, .54, fz, n, 1, cm, 'bar', .56);
       g.add(rbox(w + .01, .04, d, stone, 0, .82, 0, .004));
-      if (!spec.keepWallClear) g.add(box(w, .62, .01, mat('#efece6', {roughness:.3}), 0, .86, bz + .005));
+      if (!spec.keepWallClear) wall.add(box(w, .62, .01, mat('#efece6', {roughness:.3}), 0, .86, bz + .005));
       if (!spec.keepWallClear && !spec.hood){
-      g.add(box(w, .7, .33, cm, 0, 1.48, bz + .165)); fronts(g, -w/2, 1.48, w, .7, bz + .33, n, 1, cm, 'bar', 1.56);
-      g.add(box(w - .04, .01, .02, glowMat('#fff7e6', '#ffe9c4', .8), 0, 1.47, bz + .29));
+        wall.add(box(w, .7, .33, cm, 0, 1.48, bz + .165)); fronts(wall, -w/2, 1.48, w, .7, bz + .33, n, 1, cm, 'bar', 1.56);
+        wall.add(box(w - .04, .01, .02, glowMat('#fff7e6', '#ffe9c4', .8), 0, 1.47, bz + .29));
       }
       if (w >= .8 && !spec.bare){
         g.add(rbox(.36, .018, .25, woodM('#c9a27a'), -w/2 + .3, .86, .0, .005));
@@ -478,8 +488,8 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
       });
       if (spec.keepWallClear) break;
       const hz = bz - (spec.wallGap ?? 0);
-      g.add(rbox(w, .06, .5, sm, 0, 1.55, hz + .25, .01), box(.3, .72, .26, sm, 0, 1.61, hz + .13));
-      g.add(rot(box(w - .02, .3, .008, mat('#15181b', {roughness:.05, metalness:.5}), 0, 1.58, hz + .38), -.9), box(.16, .012, .003, mat('#101214', {emissive:'#6fd0ff', emissiveIntensity:.6}), 0, 1.575, hz + .502));
+      wall.add(rbox(w, .06, .5, sm, 0, 1.55, hz + .25, .01), box(.3, .72, .26, sm, 0, 1.61, hz + .13));
+      wall.add(rot(box(w - .02, .3, .008, mat('#15181b', {roughness:.05, metalness:.5}), 0, 1.58, hz + .38), -.9), box(.16, .012, .003, mat('#101214', {emissive:'#6fd0ff', emissiveIntensity:.6}), 0, 1.575, hz + .502));
       break;
     }
     case 'ksink': {
@@ -494,7 +504,7 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
     case 'fridge': {
       const fm = mat(c, {metalness:.45, roughness:.28}), h = 1.8, fz = d/2 - .05;
       g.add(box(w - .02, .06, d - .06, '#2a2c2e', 0, 0, -.03), rbox(w, h - .06, d - .05, fm, 0, .06, -.025, .02), box(w - .01, h - .07, .003, '#2a2c2e', 0, .065, fz + .0015));
-      if (w > .85){
+      if (spec.double){
         SIDES.forEach(s => { g.add(rbox(w/2 - .004, h - .08, .04, fm, s*w/4, .07, fz + .023, .012)); pull(g, .8, true, s*.035, 1.05, fz + .043); });
         g.add(box(.1, .14, .003, screenMat('#2a6f8f'), -w/4, 1.25, fz + .044));
       } else {
@@ -514,7 +524,7 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
       break;
     }
     case 'vanity': {
-      const vm = mat(c, {roughness:.5}), stone = mat('#fafafa', {roughness:.18}), nb = w >= 1.1 ? 2 : 1, cd = d - .04, cm = chrome();
+      const vm = mat(c, {roughness:.5}), stone = mat('#fafafa', {roughness:.18}), nb = spec.double ? 2 : 1, cd = d - .04, cm = chrome();
       g.add(rbox(w, .45, cd, vm, 0, .33, bz + cd/2, .008));
       fronts(g, -w/2 + .005, .335, w - .01, .44, d/2 - .04, nb, 2, vm, 'edge');
       g.add(rbox(w, .03, d, stone, 0, .78, 0, .006));
@@ -525,7 +535,7 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
         g.add(cyl(.02, .022, .02, cm, x, .81, bz + .06, 16), tube([[x, .83, bz + .06], [x, 1.03, bz + .06], [x, 1.07, bz + .11], [x, 1.03, bz + .15]], .01, cm), rot(box(.01, .01, .06, cm, x, 1.05, bz + .04), .4));
       }
       const mw = Math.min(w*.9, nb*.7);
-      if (!spec.keepWallClear) g.add(rbox(mw + .02, .82, .02, glowMat('#fff7e6', '#ffe9c4', .9), 0, 1.14, bz + .01, .01), box(mw, .8, .01, mirror(), 0, 1.15, bz + .025));
+      if (!spec.keepWallClear) wall.add(rbox(mw + .02, .82, .02, glowMat('#fff7e6', '#ffe9c4', .9), 0, 1.14, bz + .01, .01), box(mw, .8, .01, mirror(), 0, 1.15, bz + .025));
       g.add(cyl(.028, .028, .12, mat('#c8b8a6', {roughness:.3}), w/2 - .08, .81, bz + .1, 16), rbox(.18, .03, .12, fabric('#e9e2d6'), -w/2 + .12, .81, .05, .012));
       break;
     }
@@ -625,7 +635,7 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
       const tank = mesh(new THREE.CylinderGeometry(r, r, L, 40), tm); tank.rotation.z = Math.PI/2; tank.position.set(0, yc, zc); g.add(tank);
       SIDES.forEach(s => g.add(blob(.035, r*.99, r*.99, cp, s*L/2, yc, zc, 32), box(.05, r*1.1, .02, '#9a9ea3', s*L*.3, yc - r*.55, bz + .01)));
       g.add(rbox(.2, .09, .02, '#e7eaec', L*.18, yc - .05, zc + r*.93, .008), box(.07, .03, .002, screenMat('#2f8f7a'), L*.18 - .04, yc - .02, zc + r*.93 + .011));
-      ([[-L*.3, '#3b7bbf'], [-L*.18, '#c0463a']] as [number, string][]).forEach(([x, cc]) => g.add(rod([x, yc - r*.8, zc], [x, 1.3, zc], .012, metal()), cyl(.02, .02, .03, cc, x, 1.5, zc, 12)));
+      if (!spec.low) ([[-L*.3, '#3b7bbf'], [-L*.18, '#c0463a']] as [number, string][]).forEach(([x, cc]) => g.add(rod([x, yc - r*.8, zc], [x, 1.3, zc], .012, metal()), cyl(.02, .02, .03, cc, x, 1.5, zc, 12)));
       break;
     }
     case 'tv': {
@@ -722,5 +732,6 @@ export function buildFloorplan3dModel(type: Floorplan3dModelType, spec: Floorpla
       break;
     }
   }
+  if (wall.children.length) g.add(wall);
   return g;
 }
