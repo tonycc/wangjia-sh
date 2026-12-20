@@ -287,18 +287,9 @@ def normalize_opening_payload(item: dict[str, Any]) -> dict[str, Any] | None:
     return payload
 
 
-def canonical_openings(openings: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """把早期原样入库的门窗补成统一格式；已是统一格式的内容不变，无法识别的原样保留。"""
-    return [
-        (normalize_opening_payload(item) or item) if isinstance(item, dict) else item
-        for item in openings or []
-    ]
-
-
 __all__ = [
     "OPENING_KINDS",
     "KUJIALE_OPENING_PARSER_VERSION",
-    "canonical_openings",
     "normalize_opening_kind",
     "normalize_opening_payload",
     "opening_host_ids",

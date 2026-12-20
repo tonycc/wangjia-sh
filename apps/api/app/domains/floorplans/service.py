@@ -45,16 +45,6 @@ class StructureResolutionError(Exception):
 _SNAPSHOT_AREA_QUANTUM = Decimal("0.01")
 
 
-def lock_plan_structure(db: Session, plan_id: str) -> None:
-    """串行化同一户型的结构获取与写入，锁随事务释放。"""
-    if db.get_bind().dialect.name != "postgresql":
-        return
-    key = int.from_bytes(hashlib.blake2b(
-        ("kujiale-snapshot:" + plan_id).encode(), digest_size=8,
-    ).digest(), "big", signed=True)
-    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
-
-
 def _snapshot_area(value: float) -> Decimal:
     """与 floor_plan_snapshots NUMERIC(10,2) 保持同一精度，避免小数面积重复建版。"""
     return Decimal(str(value)).quantize(_SNAPSHOT_AREA_QUANTUM, rounding=ROUND_HALF_UP)
@@ -151,7 +141,11 @@ class FloorPlanService:
         plan_metadata: CreateSnapshotRequest | None = None,
     ) -> CreateSnapshotResponse:
         # 在任何供应商调用或缓存写入前锁定逻辑户型，首次创建也不依赖主行已存在。
-        lock_plan_structure(self.db_session, plan_id)
+        if self.db_session.get_bind().dialect.name == "postgresql":
+            key = int.from_bytes(hashlib.blake2b(
+                ("kujiale-snapshot:" + plan_id).encode(), digest_size=8,
+            ).digest(), "big", signed=True)
+            self.db_session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
         floorplan = self._resolve_floorplan(plan_id, plan_metadata)
         mesh = self._resolve_structure(plan_id)
 

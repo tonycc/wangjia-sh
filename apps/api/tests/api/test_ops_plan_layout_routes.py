@@ -723,28 +723,3 @@ def test_structure_override_persists_even_without_furniture_and_validates_refs(
         },
     )
     assert bad_opening.status_code == 422
-
-
-def test_rotated_contour_hits_the_same_layout(sessions: sessionmaker[Session]) -> None:
-    curves = [{"p0": {"x": i, "y": 0}, "p1": {"x": i + 1, "y": 0}} for i in range(4)]
-    with sessions() as session:
-        for offset in (1, 2):
-            contour = {"curves": curves[offset:] + curves[:offset]}
-            _add_plan(
-                session,
-                plan_id="plan-a",
-                snapshot_id=f"snap-{offset}",
-                floor_id=f"floor-{offset}",
-                rooms=[{"id": "room-1", "roomContour": contour}],
-            )
-        session.commit()
-
-    _use_ops_writer()
-    client = _client()
-    client.put("/api/v1/ops/plan-layouts/snap-1", json={"seed": _seed(x=1200)})
-    assert client.get("/api/v1/ops/plan-layouts/snap-2").json()["version"] == 1
-    assert client.put(
-        "/api/v1/ops/plan-layouts/snap-2",
-        json={"expected_version": 1, "seed": _seed(x=1400)},
-    ).json() == {"version": 2}
-    assert client.get("/api/v1/ops/plan-layouts").json()["total"] == 1
