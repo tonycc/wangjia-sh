@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from shapely.geometry import Point, Polygon
 
 from app.domains.plan_documents.schemas import PlanDocument, PlanFurniture
+from app.domains.plan_furniture.service import is_explicit_preset
 from app.domains.rendering.control_maps import RoomGeometry, SpatialModel
 from app.domains.rendering.layout_model import FurnitureItem, FurnitureLayout
 
@@ -184,7 +185,7 @@ def document_room_layout(
             skipped.append(furniture.categoryId)
             skipped_reasons[furniture.categoryId] = "未登记的编辑器类别"
             continue
-        if furniture.presetId.startswith("custom:"):
+        if is_explicit_preset(furniture.presetId):
             explicit_asset_id = custom_map.get(furniture.presetId)
         else:
             explicit_asset_id = builtin_map.get(furniture.categoryId)

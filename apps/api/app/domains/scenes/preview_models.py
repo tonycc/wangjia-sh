@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.logging import log_event
 from app.core.storage import Storage
 from app.domains.plan_furniture.service import (
+    is_explicit_preset,
     resolve_builtin_asset_bindings,
     resolve_custom_asset_bindings,
 )
@@ -44,7 +45,7 @@ def preview_furniture_models(
         categories=(
             item.category_id
             for item in request.items
-            if not (item.preset_id or "").startswith("custom:")
+            if not is_explicit_preset(item.preset_id)
         ),
     )
     items = [
@@ -57,7 +58,7 @@ def preview_furniture_models(
             room_type_code=item.room_type,
             asset_id=(
                 custom_bindings.get(item.preset_id or "")
-                if (item.preset_id or "").startswith("custom:")
+                if is_explicit_preset(item.preset_id)
                 else builtin_bindings.get(item.category_id)
             ),
         )

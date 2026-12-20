@@ -304,7 +304,7 @@ class PlanFurnitureModelItem(BaseModel):
     height_mm: float = Field(gt=0, le=10000, allow_inf_nan=False)
     # 编辑器房间类型（如 bedroom、living），用于优先声明适用该房型的资产。
     room_type: str | None = Field(default=None, max_length=32)
-    # 可选自定义 2D 家具 presetId（如 custom:PF-XXXXXXXX），命中时优先绑定其关联的 3D 资产。
+    # 可选家具 presetId：custom:<code> 优先绑定其关联的 3D 资产，asset:<id> 直接指定 3D 资产。
     preset_id: str | None = Field(default=None, max_length=128)
 
 

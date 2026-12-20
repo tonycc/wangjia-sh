@@ -70,6 +70,14 @@ def list_category_options() -> list[PlanFurnitureCategoryOption]:
     ]
 
 
+def is_explicit_preset(preset_id: str | None) -> bool:
+    """custom:<code> 与 asset:<id> 由用户指定资产，不参与品类绑定。
+
+    指定的资产不可用时按类别与尺寸自动挑选，与编辑器 3D 预览一致，不改用品类绑定。
+    """
+    return (preset_id or "").startswith((C.CUSTOM_PRESET_PREFIX, C.ASSET_PRESET_PREFIX))
+
+
 def resolve_custom_asset_bindings(
     db: Session,
     *,

@@ -222,7 +222,7 @@ def _resolve_explicit_asset(
     geometry_key: tuple[str, str],
     require_orientation_fix: bool = False,
 ) -> tuple[DesignAsset, SlotBinding] | None:
-    """按自定义 2D 家具显式关联的 design_asset_id 钉定 3D 资产；不满足时返回 None 回退。"""
+    """按显式指定或关联的 design_asset_id 钉定 3D 资产；不满足时返回 None 回退。"""
     asset = db_session.scalar(
         select(DesignAsset).where(
             DesignAsset.id == asset_id,

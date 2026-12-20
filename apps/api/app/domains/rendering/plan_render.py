@@ -22,6 +22,7 @@ from app.domains.ai_models.service import AiModelService
 from app.domains.outbox.service import OutboxService
 from app.domains.plan_documents.schemas import PlanPoint
 from app.domains.plan_furniture.service import (
+    is_explicit_preset,
     resolve_builtin_asset_bindings,
     resolve_custom_asset_bindings,
 )
@@ -134,7 +135,7 @@ class PlanRenderJobService:
                 categories=(
                     item.categoryId
                     for item in document.furniture.values()
-                    if not item.presetId.startswith("custom:")
+                    if not is_explicit_preset(item.presetId)
                 ),
             )
             context = resolve_document_room(
