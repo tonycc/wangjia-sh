@@ -786,6 +786,15 @@ FROM ops_plan_layouts
 GROUP BY kujiale_plan_id
 HAVING count(*) > 1
 ORDER BY layouts DESC, kujiale_plan_id;
+
+-- 门窗仍是早期格式的本地结构数量。新版本读取时自动统一，无需处理，仅供核对。
+SELECT count(*) AS legacy_structures
+FROM kujiale_structures AS s
+WHERE json_typeof(s.openings) = 'array'
+  AND EXISTS (
+    SELECT 1 FROM json_array_elements(s.openings) AS o
+    WHERE NOT (o::jsonb ? 'opening_kind')
+  );
 COMMIT;
 ```
 
@@ -805,19 +814,24 @@ uv run python scripts/repair_plan_layout_structures.py --apply
 
 5. 再运行一次第 3 步，`repair_count` 应为 0。
 
+写入时每个户型单独提交。中途失败时已完成的户型保持有效，重新执行第 4 步即可。
+
 每个户型以最近更新的布局为准，用它保存时的快照校正本地结构。其余布局保留在列表中，由运营自行删除；
 从列表打开它们时，看到的是当前生效的布局。引用旧快照的小程序方案也会匹配到
 这份布局：用户改过家具的方案先弹窗询问，未改过的方案在下次打开时自动更新。
+
+报告中 `superseded_layout_id` 是原先占用了目标哈希的旧布局：它的内容不变，只换成不匹配任何结构的哈希，
+为最近更新的布局让位。
 
 `skipped` 的户型没有任何改动：
 
 - `snapshot_not_found`：找不到布局保存时的快照。
 - `snapshot_invalid`：快照缺少有效的房间或墙体。
-- `hash_in_use`：目标哈希已被同户型的另一份布局占用。
 - `layout_deleted`：执行期间布局已被删除。
 
 兼容与回退：不涉及表结构和接口变更。新版本未校正时仍按原哈希匹配，旧版本也能读取校正后的数据，但回滚到
-旧版本后会恢复每 24 小时重新获取，布局可能再次失配；重新发布新版本后再执行一次即可。如需撤销数据校正，
+旧版本后会恢复每 24 小时重新获取，布局可能再次失配；重新发布新版本后再执行一次即可，回滚期间保存的布局
+会作为最近更新的一份生效。如需撤销数据校正，
 用第 3 步输出中各布局的 `structure_hash` 还原 `ops_plan_layouts.structure_content_hash`，本地结构从第 2 步的
 备份还原 `kujiale_structures`。
 

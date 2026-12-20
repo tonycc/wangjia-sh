@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import FloorPlanSnapshot, KujialeStructure, StructureSnapshot
+from app.domains.floorplans.openings import canonical_openings
+from app.domains.floorplans.room_contours import canonical_room_contours
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.ops_plan_layouts.models import OpsPlanLayout
 from app.domains.ops_plan_layouts.service import StructureHash, list_saved, read_for_snapshot
@@ -160,7 +162,7 @@ def test_unmigrated_layout_still_matches_its_own_snapshot(db) -> None:
     assert len(read_for_snapshot(db, raw[1].id).seed.furniture) == 3
 
 
-@pytest.mark.parametrize("case", ["snapshot_not_found", "snapshot_invalid", "hash_in_use"])
+@pytest.mark.parametrize("case", ["snapshot_not_found", "snapshot_invalid"])
 def test_uncertain_plan_is_skipped(db, case: str) -> None:
     mesh = _mesh(1)
     if case == "snapshot_invalid":
@@ -168,8 +170,6 @@ def test_uncertain_plan_is_skipped(db, case: str) -> None:
     source = _snapshot(db, "source", mesh, 1)
     content_hash = "0" * 16 if case == "snapshot_not_found" else _stored_hash(source)
     _layout(db, "layout", content_hash, 2, 2)
-    if case == "hash_in_use":
-        _layout(db, "older", StructureHash.from_structure(source).digest, 1, 1)
     before = _state(db)
 
     report = repair_plan_layout_structures(db, apply=True)
@@ -178,3 +178,79 @@ def test_uncertain_plan_is_skipped(db, case: str) -> None:
     assert report["plans"][0]["reason"] == case
     assert _state(db) == before
     assert db.scalar(select(func.count()).select_from(KujialeStructure)) == 0
+
+
+def _canonical_offset() -> int:
+    for offset in range(len(_mesh(0).roomInfoList[0]["roomContour"]["curves"])):
+        mesh = _mesh(offset)
+        if canonical_room_contours(mesh.roomInfoList) == mesh.roomInfoList:
+            return offset
+    raise AssertionError("示例户型没有统一起点")
+
+
+def test_newer_layout_wins_over_one_already_on_the_canonical_hash(db) -> None:
+    offset = _canonical_offset()
+    older = _snapshot(db, "older", _mesh(offset), 1)
+    newer = _snapshot(db, "newer", _mesh(offset + 1), 2)
+    _layout(db, "older", _stored_hash(older), 1, 2)
+    _layout(db, "newer", _stored_hash(newer), 2, 7)
+    before = _state(db)
+    assert len(read_for_snapshot(db, newer.id).seed.furniture) == 7
+
+    report = repair_plan_layout_structures(db, apply=True)
+    assert report["plans"][0]["superseded_layout_id"] == "older"
+    after = _state(db)
+    assert {key: row[1:] for key, row in after.items()} == {
+        key: row[1:] for key, row in before.items()
+    }
+    for snapshot_id in (older.id, newer.id):
+        assert len(read_for_snapshot(db, snapshot_id).seed.furniture) == 7
+    assert repair_plan_layout_structures(db, apply=True)["unchanged_count"] == 1
+    assert _state(db) == after
+
+
+def test_layout_saved_during_rollback_is_repaired_again(db) -> None:
+    offset = _canonical_offset()
+    first = _snapshot(db, "first", _mesh(offset + 1), 1)
+    _layout(db, "first", _stored_hash(first), 1, 3)
+    repair_plan_layout_structures(db, apply=True)
+
+    # 旧版本重新获取结构，并按原始顺序的哈希保存新布局。
+    rolled_back = _snapshot(db, "rolled-back", _mesh(offset + 2), 5)
+    _layout(db, "rolled-back", _stored_hash(rolled_back), 5, 7)
+
+    assert repair_plan_layout_structures(db, apply=True)["repair_count"] == 1
+    for snapshot_id in (first.id, rolled_back.id):
+        assert len(read_for_snapshot(db, snapshot_id).seed.furniture) == 7
+
+
+def test_legacy_openings_are_unified_and_keep_the_layout(db) -> None:
+    mesh = _mesh(1)
+    added = {"opening_kind", "opening_subtype", "raw_type", "host_ids", "plan_span",
+             "sill_mm", "head_mm"}
+    legacy = mesh.model_copy(deep=True)
+    legacy.holeInfoList = [
+        {key: value for key, value in item.items() if key not in added}
+        for item in mesh.holeInfoList
+    ]
+    expected = canonical_openings(legacy.holeInfoList)
+    assert expected != legacy.holeInfoList
+    source = _snapshot(db, "legacy", legacy, 1)
+    _layout(db, "layout", _stored_hash(source), 1, 2)
+    KujialeCache(db).save_structure(PLAN, mesh)
+    db.scalar(select(KujialeStructure)).openings = legacy.holeInfoList
+    db.commit()
+
+    assert KujialeCache(db).get_structure(PLAN).holeInfoList == expected
+    repair_plan_layout_structures(db, apply=True)
+    service = FloorPlanService(db, MockKujialeAdapter(), KujialeCache(db))
+    opened = service.create_snapshots(PLAN).structure_snapshot
+    assert opened.openings == expected
+    assert len(read_for_snapshot(db, opened.id).seed.furniture) == 2
+
+
+def test_canonical_openings_keep_unified_and_unknown_items() -> None:
+    unified = _mesh(0).holeInfoList
+    unknown = {"id": "x", "tp": "mystery"}
+    assert canonical_openings([*unified, unknown]) == [*unified, unknown]
+    assert canonical_openings(None) == []

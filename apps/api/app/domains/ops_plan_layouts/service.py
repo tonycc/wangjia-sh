@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import FloorPlanSnapshot, KujialeCommunity, KujialeFloorplan, StructureSnapshot
+from app.domains.floorplans.openings import canonical_openings
 from app.domains.floorplans.room_contours import canonical_room_contours
 from app.domains.ops_plan_layouts.models import OpsPlanLayout
 from app.domains.ops_plan_layouts.schemas import (
@@ -45,14 +46,15 @@ class StructureHash:
 
     @classmethod
     def from_structure(cls, structure: object) -> Self:
-        """轮廓起点不同但几何相同的快照得到同一摘要。"""
+        """轮廓起点或门窗格式不同、但几何相同的快照得到同一摘要。"""
         source = structure_snapshot_source(structure)
         source["roomInfoList"] = canonical_room_contours(source["roomInfoList"])
+        source["holeInfoList"] = canonical_openings(source["holeInfoList"])
         return cls._of(source)
 
     @classmethod
     def from_structure_as_stored(cls, structure: object) -> Self:
-        """按快照原始顺序计算，仅用于匹配统一起点之前保存的布局。"""
+        """按快照原始顺序计算，仅用于匹配统一格式之前保存的布局。"""
         return cls._of(structure_snapshot_source(structure))
 
     @classmethod
@@ -275,21 +277,19 @@ def _load_row(
     content_hash: StructureHash,
     stored_hash: StructureHash,
 ) -> OpsPlanLayout | None:
-    row = _find_row(db, plan_id, content_hash)
-    if row is None and stored_hash != content_hash:
-        # 尚未校正的布局仍按原哈希命中，避免上线与数据修复之间出现空档。
-        row = _find_row(db, plan_id, stored_hash)
-    return row
-
-
-def _find_row(db: Session, plan_id: str, content_hash: StructureHash) -> OpsPlanLayout | None:
-    statement = select(OpsPlanLayout).where(
-        OpsPlanLayout.kujiale_plan_id == plan_id,
-        OpsPlanLayout.structure_content_hash == content_hash.digest,
+    # 尚未校正的布局仍按原哈希命中。两种哈希必须在同一条语句里查：校正提交时，
+    # 等锁的请求会按改后的哈希重新判断；分两次查会漏掉正在校正的布局。
+    statement = (
+        select(OpsPlanLayout)
+        .where(
+            OpsPlanLayout.kujiale_plan_id == plan_id,
+            OpsPlanLayout.structure_content_hash.in_({content_hash.digest, stored_hash.digest}),
+        )
+        .order_by(OpsPlanLayout.updated_at.desc(), OpsPlanLayout.id.desc())
     )
     if db.get_bind().dialect.name == "postgresql":
         statement = statement.with_for_update()
-    return db.scalar(statement)
+    return db.scalars(statement).first()
 
 
 def _delete_empty(

@@ -10,6 +10,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.db import models as db_models
+from app.domains.floorplans.openings import canonical_openings
 from app.domains.floorplans.room_contours import canonical_room_contours
 from app.domains.floorplans.schemas import FloorPlanCommunitySearchResult
 from app.integrations.kujiale.schemas import (
@@ -194,7 +195,7 @@ class KujialeCache:
     # ------------------------------------------------------------------
 
     def get_structure(self, plan_id: str) -> KujialeStructureMesh | None:
-        """结构取回后长期使用本地数据，不按时间过期。"""
+        """结构取回后长期使用本地数据，不按时间过期；早期格式的门窗在读取时统一。"""
         row = self._db.scalars(
             select(db_models.KujialeStructure).where(
                 db_models.KujialeStructure.plan_id == plan_id
@@ -206,14 +207,17 @@ class KujialeCache:
             plan_id=plan_id,
             roomInfoList=row.rooms or [],
             wallProfile=row.walls or [],
-            holeInfoList=row.openings or [],
+            holeInfoList=canonical_openings(row.openings),
             elementMeshInfoList=row.elements or [],
         )
 
     def save_structure(self, plan_id: str, mesh: KujialeStructureMesh) -> KujialeStructureMesh:
-        """统一轮廓起点后入库，并返回实际入库的结构。"""
+        """统一轮廓起点和门窗格式后入库，并返回实际入库的结构。"""
         mesh = mesh.model_copy(
-            update={"roomInfoList": canonical_room_contours(mesh.roomInfoList)}
+            update={
+                "roomInfoList": canonical_room_contours(mesh.roomInfoList),
+                "holeInfoList": canonical_openings(mesh.holeInfoList),
+            }
         )
         existing = self._db.scalars(
             select(db_models.KujialeStructure).where(
