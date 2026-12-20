@@ -1146,8 +1146,12 @@ function onPointerUp(event: PointerEvent) {
   pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
   raycaster.setFromCamera(pointerNdc, camera);
+  // 近裁剪面以内的物体没有画出来，不参与点选。
+  const { direction } = raycaster.ray;
+  const forward = camera.getWorldDirection(new THREE.Vector3());
+  raycaster.near = camera.near / (direction.x * forward.x + direction.y * forward.y + direction.z * forward.z);
   const furnitureHit = raycaster.intersectObjects(furnitureGroup.children, true)[0];
-  const wall = pickWallFace(props.sceneData.wallFaces, raycaster.ray.origin, raycaster.ray.direction);
+  const wall = pickWallFace(props.sceneData.wallFaces, raycaster.ray.origin, direction, raycaster.near);
   const structureHits = raycaster
     .intersectObjects(structureGroup?.children ?? [], true)
     .filter((hit) => !hit.object.userData.ignorePick)

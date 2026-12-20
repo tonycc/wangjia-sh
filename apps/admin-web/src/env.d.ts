@@ -157,8 +157,10 @@ declare module "three" {
   }
   export class PerspectiveCamera extends Object3D {
     aspect: number;
+    near: number;
     constructor(fov?: number, aspect?: number, near?: number, far?: number);
     updateProjectionMatrix(): void;
+    getWorldDirection(target: Vector3): Vector3;
   }
   export class HemisphereLight extends Object3D {
     constructor(skyColor?: number, groundColor?: number, intensity?: number);
@@ -170,6 +172,7 @@ declare module "three" {
     constructor(size?: number, divisions?: number, color1?: number, color2?: number);
   }
   export class Raycaster {
+    near: number;
     ray: { origin: Vector3; direction: Vector3 };
     setFromCamera(coords: Vector2, camera: PerspectiveCamera): void;
     intersectObjects(objects: Object3D[], recursive?: boolean): { object: Object3D; distance: number }[];
