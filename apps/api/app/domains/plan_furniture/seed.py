@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from app.domains.identity.models import Tenant
@@ -27,38 +28,40 @@ def ensure_builtin_plan_furniture(db: Session, tenant_id: str) -> int:
             )
         ).all()
     )
-    created = 0
-    for meta in C.BUILTIN_CATEGORY_META_LIST:
-        if meta.code in existing_categories:
-            continue
-        db.add(
-            PlanFurnitureItem(
-                id=str(uuid4()),
-                tenant_id=tenant_id,
-                code=C.builtin_code_for_category(meta.code),
-                name=meta.label,
-                semantic_category=meta.code,
-                space_group=meta.space_group,
-                source_kind=C.SOURCE_KIND_BUILTIN,
-                width_mm=meta.default_width_mm,
-                depth_mm=meta.default_depth_mm,
-                height_mm=meta.default_height_mm,
-                resize_mode=C.RESIZE_MODE_PROPORTIONAL,
-                design_asset_id=None,
-                image_object_path=None,
-                image_content_hash=None,
-                image_byte_size=None,
-                image_width_px=None,
-                image_height_px=None,
-                status=C.STATUS_ACTIVE,
-                created_by=SEED_ACTOR,
-                updated_by=SEED_ACTOR,
-            )
+    rows = [
+        {
+            "id": str(uuid4()),
+            "tenant_id": tenant_id,
+            "code": C.builtin_code_for_category(meta.code),
+            "name": meta.label,
+            "semantic_category": meta.code,
+            "space_group": meta.space_group,
+            "source_kind": C.SOURCE_KIND_BUILTIN,
+            "width_mm": meta.default_width_mm,
+            "depth_mm": meta.default_depth_mm,
+            "height_mm": meta.default_height_mm,
+            "resize_mode": C.RESIZE_MODE_PROPORTIONAL,
+            "status": C.STATUS_ACTIVE,
+            "created_by": SEED_ACTOR,
+            "updated_by": SEED_ACTOR,
+        }
+        for meta in C.BUILTIN_CATEGORY_META_LIST
+        if meta.code not in existing_categories
+    ]
+    if not rows:
+        return 0
+    # 其他进程或请求可能同时补建，已存在的跳过。
+    insert = postgresql.insert if db.get_bind().dialect.name == "postgresql" else sqlite.insert
+    statement = (
+        insert(PlanFurnitureItem)
+        .values(rows)
+        .on_conflict_do_nothing(
+            index_elements=["tenant_id", "code"],
+            index_where=PlanFurnitureItem.deleted_at.is_(None),
         )
-        created += 1
-    if created:
-        db.flush()
-    return created
+        .returning(PlanFurnitureItem.id)
+    )
+    return len(db.scalars(statement).all())
 
 
 def seed_builtin_plan_furniture(db: Session) -> int:

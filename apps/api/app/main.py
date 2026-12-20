@@ -22,6 +22,7 @@ from app.core.storage_signing import verify_storage_signature
 from app.core.tenancy import MiniappTenantResolutionError, resolve_miniapp_tenant_context
 from app.db.schema_guard import require_current_structure_schema
 from app.db.session import SessionLocal
+from app.db.startup_lock import startup_seed_lock
 from app.domains.admin.router import router as admin_router
 from app.domains.ai_models.router import router as ai_models_router
 from app.domains.appconfig.router import router as app_config_router
@@ -60,13 +61,14 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         require_current_structure_schema(db)
-        seed_identity(db, environment=settings.environment)
-        resolve_miniapp_tenant_context(db, settings)
-        seed_default_material_catalog(db)
-        seed_default_style_templates(db)
-        seed_workflow_defaults(db)
-        seed_builtin_plan_furniture(db)
-        db.commit()
+        with startup_seed_lock(db.get_bind()):
+            seed_identity(db, environment=settings.environment)
+            resolve_miniapp_tenant_context(db, settings)
+            seed_default_material_catalog(db)
+            seed_default_style_templates(db)
+            seed_workflow_defaults(db)
+            seed_builtin_plan_furniture(db)
+            db.commit()
     finally:
         db.close()
     yield
