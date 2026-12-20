@@ -121,6 +121,8 @@ interface FurnitureDrag {
   pointerId: number;
   /** 按下时命中的点；家具沿该点所在的水平面移动，始终跟住指针。 */
   grab: { x: number; y: number; z: number };
+  /** 相对原位的位移。 */
+  offset: { x: number; z: number };
   moved: boolean;
 }
 let drag: FurnitureDrag | null = null;
@@ -1063,6 +1065,8 @@ function syncFurniture() {
       );
       contactPlane.rotation.x = -Math.PI / 2;
       contactPlane.position.set(0.03, 0.004, 0.04);
+      // 底影比家具大，会伸到墙的另一侧。
+      contactPlane.userData.ignorePick = true;
       node.add(contactPlane);
     }
 
@@ -1087,7 +1091,7 @@ function syncFurniture() {
 function updateSelectionHighlight() {
   if (!selectionGroup) return;
   clearGroup(selectionGroup);
-  selectionGroup.position.set(0, 0, 0);
+  selectionGroup.position.set(drag?.offset.x ?? 0, 0, drag?.offset.z ?? 0);
 
   const draggedId = drag?.moved ? drag.item.id : null;
   const wallFaces = draggedId
@@ -1183,7 +1187,9 @@ function pick(event: PointerEvent): PickResult | null {
   const { origin, direction } = raycaster.ray;
   const forward = camera.getWorldDirection(new THREE.Vector3());
   raycaster.near = camera.near / (direction.x * forward.x + direction.y * forward.y + direction.z * forward.z);
-  const furnitureHit = raycaster.intersectObjects(furnitureGroup.children, true)[0];
+  const furnitureHit = raycaster
+    .intersectObjects(furnitureGroup.children, true)
+    .find((hit) => !hit.object.userData.ignorePick);
   const wall = pickWallFace(props.sceneData.wallFaces, origin, direction, raycaster.near);
   const structureHits = raycaster
     .intersectObjects(structureGroup?.children ?? [], true)
@@ -1192,7 +1198,7 @@ function pick(event: PointerEvent): PickResult | null {
   const target = resolvePickTarget(furnitureHit?.distance ?? null, wall?.distance ?? null, structureHits);
   if (target === "wall" && wall) return { kind: "wall", roomId: wall.roomId };
   const id = target === "furniture" && furnitureHit ? resolveFurnitureId(furnitureHit.object) : null;
-  if (!id) return null;
+  if (!id || !furnitureHit) return null;
   const { distance } = furnitureHit;
   return {
     kind: "furniture",
@@ -1207,7 +1213,13 @@ function pick(event: PointerEvent): PickResult | null {
 
 /** 在捕获阶段触发，先于 OrbitControls 决定这次按下是拖家具还是转视角。 */
 function onPointerDown(event: PointerEvent) {
-  if (drag || event.button !== 0) return;
+  if (drag) {
+    // 第二指按下多半是要缩放：放弃拖动，且不让 OrbitControls 把它当成单指旋转。
+    cancelDrag();
+    event.stopImmediatePropagation();
+    return;
+  }
+  if (event.button !== 0) return;
   pointerDownPos = { x: event.clientX, y: event.clientY };
   // 按住修饰键时由 OrbitControls 平移视角。
   if (!event.isPrimary || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -1216,7 +1228,7 @@ function onPointerDown(event: PointerEvent) {
   const item = props.sceneData.furniture.find(({ id }) => id === target.id);
   const node = furnitureNodes.get(target.id)?.node;
   if (!item || !node || !isDraggable(item)) return;
-  drag = { item, node, pointerId: event.pointerId, grab: target.point, moved: false };
+  drag = { item, node, pointerId: event.pointerId, grab: target.point, offset: { x: 0, z: 0 }, moved: false };
   controls.enabled = false;
   renderer.domElement.setPointerCapture(event.pointerId);
   window.addEventListener("keydown", onDragKeyDown);
@@ -1230,15 +1242,37 @@ function onPointerMove(event: PointerEvent) {
     updateSelectionHighlight();
   }
   if (!aimRaycaster(event)) return;
-  const { item, node, grab } = drag;
+  const { item, grab } = drag;
   const point = rayAtHeight(raycaster.ray.origin, raycaster.ray.direction, grab.y);
   if (!point) return;
   // 视线接近水平时落点会极远，限制在户型范围内。
   const { minX, maxX, minZ, maxZ } = props.sceneData.bounds;
   const x = Math.min(maxX, Math.max(minX, item.position.x + point.x - grab.x));
   const z = Math.min(maxZ, Math.max(minZ, item.position.z + point.z - grab.z));
-  node.position.set(x, item.position.y, z);
-  selectionGroup?.position.set(x - item.position.x, 0, z - item.position.z);
+  drag.offset = { x: x - item.position.x, z: z - item.position.z };
+  placeDragged();
+}
+
+function placeDragged() {
+  if (!drag) return;
+  const { item, node, offset } = drag;
+  node.position.set(item.position.x + offset.x, item.position.y, item.position.z + offset.z);
+  selectionGroup?.position.set(offset.x, 0, offset.z);
+}
+
+/** 场景更新后继续拖动；按下时输入框失焦提交数值也会触发更新。 */
+function resumeDrag() {
+  if (!drag) return;
+  const { id } = drag.item;
+  const item = props.sceneData.furniture.find((candidate) => candidate.id === id);
+  const node = furnitureNodes.get(id)?.node;
+  if (!item || !node || !isDraggable(item)) {
+    cancelDrag();
+    return;
+  }
+  drag.item = item;
+  drag.node = node;
+  placeDragged();
 }
 
 function endDrag() {
@@ -1425,9 +1459,9 @@ watch(
   () => props.sceneData,
   () => {
     if (!scene) return;
-    cancelDrag();
     buildStructure();
     syncFurniture();
+    resumeDrag();
     updateSelectionHighlight();
     if (!hasInitializedCamera) {
       applyBirdView();
