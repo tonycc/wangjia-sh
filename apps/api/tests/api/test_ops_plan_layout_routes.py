@@ -289,6 +289,33 @@ def test_identical_write_keeps_the_same_version(sessions: sessionmaker[Session])
     assert client.get("/api/v1/ops/plan-layouts/snap-a").json()["version"] == 1
 
 
+def test_catalog_styles_and_new_categories_round_trip(sessions: sessionmaker[Session]) -> None:
+    with sessions() as session:
+        _add_plan(
+            session, plan_id="plan-a", snapshot_id="snap-a", floor_id="floor-a", rooms=ROOMS
+        )
+        session.commit()
+
+    _use_ops_writer()
+    client = _client()
+    seed = _seed()
+    sofa = seed["furniture"]["sofa-1"]
+    seed["furniture"] = {
+        "sofa-1": {**sofa, "presetId": "style:sofa-corner", "width": 2800, "depth": 1700},
+        "heater-1": {
+            **sofa, "categoryId": "water-heater", "presetId": "water-heater-1",
+            "width": 800, "depth": 450, "height": 880, "elevation": 1300,
+        },
+    }
+
+    assert client.put("/api/v1/ops/plan-layouts/snap-a", json={"seed": seed}).status_code == 200
+    saved = client.get("/api/v1/ops/plan-layouts/snap-a").json()["seed"]["furniture"]
+    assert saved["sofa-1"]["presetId"] == "style:sofa-corner"
+    assert saved["sofa-1"]["width"] == 2800
+    assert saved["heater-1"]["categoryId"] == "water-heater"
+    assert saved["heater-1"]["elevation"] == 1300
+
+
 def test_empty_furniture_deletes_the_seed(sessions: sessionmaker[Session]) -> None:
     with sessions() as session:
         _add_plan(

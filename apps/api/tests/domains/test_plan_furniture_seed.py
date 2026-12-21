@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from sqlalchemy import create_engine, event, func, select
@@ -31,3 +32,24 @@ def test_seed_skips_items_created_by_another_process(tmp_path: Path) -> None:
         assert other_created == [expected]
         assert db.scalar(select(func.count()).select_from(PlanFurnitureItem)) == expected
         assert ensure_builtin_plan_furniture(db, "tenant-b") == expected
+
+
+def test_builtin_sizes_match_plan_editor_catalog() -> None:
+    catalog = (
+        Path(__file__).resolve().parents[4] / "packages/plan-editor/src/internal/catalog.ts"
+    ).read_text(encoding="utf-8")
+    sizes = {
+        code: (int(w), int(d), int(h))
+        for code, w, d, h in re.findall(
+            r'"([\w-]+)": \{[^\n]*?"sizes": \[\[(\d+), (\d+), (\d+)\]', catalog
+        )
+    }
+    mismatched = {
+        meta.code: (meta.default_width_mm, meta.default_depth_mm, meta.default_height_mm)
+        for meta in C.BUILTIN_CATEGORY_META_LIST
+        if sizes.get(meta.code)
+        != (meta.default_width_mm, meta.default_depth_mm, meta.default_height_mm)
+    }
+    assert mismatched == {}
+    assert C.CATALOG_EXTRA_CATEGORIES <= C.NO_3D_CATEGORIES
+    assert C.CATALOG_EXTRA_CATEGORIES <= set(sizes)

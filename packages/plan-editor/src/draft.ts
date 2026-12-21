@@ -368,9 +368,7 @@ class Draft implements LayoutDraft {
   }
 
   categories(): { id: string; label: string }[] {
-    return Object.entries(catalog.categories)
-      .filter(([, category]) => !category.hidden)
-      .map(([id, category]) => ({ id, label: category.label }));
+    return Object.entries(catalog.categories).map(([id, category]) => ({ id, label: category.label }));
   }
 
   add(

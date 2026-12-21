@@ -16,7 +16,24 @@ SOURCE_KIND_BUILTIN = "builtin"
 SOURCE_KIND_CUSTOM = "custom"
 PLAN_FURNITURE_SOURCE_KINDS = frozenset({SOURCE_KIND_BUILTIN, SOURCE_KIND_CUSTOM})
 BUILTIN_CODE_PREFIX = "BUILTIN-"
-NO_3D_CATEGORIES = frozenset({SOFT_DECOR_CATEGORY, "rug"})
+# 目录新增品类：不进入控制图，暂不开放 3D 模型绑定（编辑器按款式显示程序化模型）。
+CATALOG_EXTRA_CATEGORIES = frozenset(
+    {
+        "floor-lamp",
+        "plant",
+        "floor-air-conditioner",
+        "air-purifier",
+        "piano",
+        "bay-cushion",
+        "kitchen-island",
+        "dishwasher",
+        "bathtub",
+        "water-heater",
+        "treadmill",
+        "wall-air-conditioner",
+    }
+)
+NO_3D_CATEGORIES = frozenset({SOFT_DECOR_CATEGORY, "rug"}) | CATALOG_EXTRA_CATEGORIES
 
 STATUS_DRAFT = "draft"
 STATUS_ACTIVE = "active"
@@ -100,6 +117,19 @@ CATEGORY_META_LIST: tuple[PlanFurnitureCategoryMeta, ...] = (
     PlanFurnitureCategoryMeta("wall-tv", "壁挂电视", "墙面装饰", 1450, 60, 830, "wall_tv"),
     PlanFurnitureCategoryMeta("wall-shelf", "壁挂置物架", "墙面装饰", 1000, 250, 40, "wall_shelf"),
     PlanFurnitureCategoryMeta("wall-lamp", "壁灯", "墙面装饰", 200, 150, 300, "wall_lamp"),
+    # 目录新增品类（尺寸与 plan-editor 目录一致；不进入 AI 控制图，不可绑定 3D 资产）
+    PlanFurnitureCategoryMeta("floor-lamp", "落地灯", "客厅", 450, 450, 1580, None),
+    PlanFurnitureCategoryMeta("plant", "绿植", "客厅", 500, 500, 1420, None),
+    PlanFurnitureCategoryMeta("floor-air-conditioner", "柜机空调", "客厅", 500, 380, 1800, None),
+    PlanFurnitureCategoryMeta("air-purifier", "空气净化器", "客厅", 400, 300, 720, None),
+    PlanFurnitureCategoryMeta("piano", "立式钢琴", "客厅", 1500, 600, 1280, None),
+    PlanFurnitureCategoryMeta("bay-cushion", "飘窗垫", "卧室", 1800, 520, 530, None),
+    PlanFurnitureCategoryMeta("kitchen-island", "岛台", "厨房", 1800, 900, 890, None),
+    PlanFurnitureCategoryMeta("dishwasher", "洗碗机", "厨房", 600, 600, 840, None),
+    PlanFurnitureCategoryMeta("bathtub", "浴缸", "卫浴", 1600, 750, 560, None),
+    PlanFurnitureCategoryMeta("water-heater", "电热水器", "卫浴", 800, 450, 880, None),
+    PlanFurnitureCategoryMeta("treadmill", "跑步机", "玄关阳台", 800, 1800, 1290, None),
+    PlanFurnitureCategoryMeta("wall-air-conditioner", "挂机空调", "墙面装饰", 900, 250, 330, None),
     # 软装（不进入 AI 控制图，不可绑定 3D 资产）
     PlanFurnitureCategoryMeta(
         SOFT_DECOR_CATEGORY, "软装 · 跳过控制图", "客厅", 600, 600, 1200, None

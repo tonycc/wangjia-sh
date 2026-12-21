@@ -2,6 +2,7 @@ import {
   WET_ROOM_TYPES,
   contains,
   difference,
+  furnitureStyle,
   isWallMounted,
   regions,
   structuralSurfaces,
@@ -733,16 +734,18 @@ export function buildPlanScene3DData(
     const explicitAsset = item.presetId.startsWith(ASSET_PRESET_PREFIX)
       ? assets3dById.get(item.presetId.slice(ASSET_PRESET_PREFIX.length))
       : undefined;
+    // 选了目录款式就按款式显示，不被品类绑定的模型或 3D 家具库的同品类模型替换。
+    const style = furnitureStyle(item);
     const matched2d =
       options?.customByPresetId?.get(item.presetId) ??
-      (!item.presetId.startsWith("custom:") && !item.presetId.startsWith(ASSET_PRESET_PREFIX)
+      (!style && !item.presetId.startsWith("custom:") && !item.presetId.startsWith(ASSET_PRESET_PREFIX)
         ? options?.builtinByCategory?.get(item.categoryId)
         : undefined);
     const linkedAsset = matched2d?.design_asset_id
       ? assets3dById.get(matched2d.design_asset_id)
       : undefined;
     const defaultAsset =
-      !explicitAsset && !linkedAsset && !matched2d?.model_glb_url
+      !style && !explicitAsset && !linkedAsset && !matched2d?.model_glb_url
         ? pickDefault3DAsset(item.categoryId, item.width, item.depth, item.height || 750)
         : undefined;
     const resolvedAsset = explicitAsset ?? linkedAsset ?? defaultAsset;
@@ -763,7 +766,7 @@ export function buildPlanScene3DData(
       id,
       categoryId: item.categoryId,
       presetId: item.presetId,
-      label: explicitAsset?.name || matched2d?.name || resolvedAsset?.name || item.categoryId,
+      label: explicitAsset?.name || matched2d?.name || style?.label || resolvedAsset?.name || item.categoryId,
       position: pos,
       rotationY: planRotationTo3D(item.rotation),
       width,

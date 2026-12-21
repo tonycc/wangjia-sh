@@ -167,16 +167,20 @@ describe("OpsPlanEditPage", () => {
     wrapper.unmount();
   });
 
-  it("renders all 35 furniture categories and supports group filtering and keyword search", async () => {
+  it("renders all 63 catalog entries and supports group filtering and keyword search", async () => {
     const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 
-    expect(wrapper.findAll(".catalog-card")).toHaveLength(35);
+    // 原有 35 个品类、新增 12 个品类与 16 个款式
+    expect(wrapper.findAll(".catalog-card")).toHaveLength(63);
 
     await wrapper.findAll(".group-pill").find((btn) => btn.text() === "书房")!.trigger("click");
     expect(wrapper.findAll(".catalog-card").map((el) => el.attributes("data-category"))).toEqual([
+      "style:office-chair",
       "desk",
+      "style:long-desk",
       "bookshelf",
+      "style:bookshelf-large",
     ]);
 
     await wrapper.findAll(".group-pill").find((btn) => btn.text() === "全部")!.trigger("click");
@@ -337,8 +341,10 @@ describe("OpsPlanEditPage", () => {
       "wall-art",
       "wall-mirror",
       "wall-tv",
+      "style:tv-55",
       "wall-shelf",
       "wall-lamp",
+      "wall-air-conditioner",
     ]);
 
     const svgEl = wrapper.find(".plan-canvas").element;
@@ -734,8 +740,8 @@ describe("OpsPlanEditPage", () => {
     await flushPromises();
     attachIdentityCtm(wrapper);
 
-    // 仅展示数据库返回的已发布内置项（去重且下线项不出现）
-    expect(wrapper.findAll(".catalog-card")).toHaveLength(1);
+    // 仅展示数据库返回的已发布内置项及其款式（去重且下线项不出现）
+    expect(wrapper.findAll(".catalog-card").map((el) => el.attributes("data-category"))).toEqual(["desk", "style:long-desk"]);
     const deskCard = wrapper.find('.catalog-card[data-category="desk"]');
     expect(deskCard.exists()).toBe(true);
     await deskCard.trigger("click");

@@ -530,7 +530,7 @@ class PlanFurnitureService:
             return None
         if semantic_category in C.NO_3D_CATEGORIES:
             raise PlanFurnitureError(
-                "PLAN_FURNITURE_SOFT_DECOR_NO_3D", "软装类别不进入控制图，不支持关联 3D 家具"
+                "PLAN_FURNITURE_SOFT_DECOR_NO_3D", "该类别不进入控制图，不支持关联 3D 家具"
             )
         asset = self.db.scalar(
             select(DesignAsset).where(

@@ -1,4 +1,4 @@
-// 未声明 mounting 的类目落地摆放；elevation 为壁挂类目的默认离地高度（毫米）；hidden 的类目暂不提供添加入口。
+// 未声明 mounting 的类目落地摆放；elevation 为壁挂类目的默认离地高度（毫米）。
 // 标准家具目录；二维符号按类别现算（view2d/furniture-shapes.ts），未发布的目录 v1。
 export default {
   version: "1",
@@ -39,19 +39,18 @@ export default {
     "wall-tv": {"label": "壁挂电视", "sizes": [[1450, 60, 830]], "symbol": "wall-tv", "mounting": "wall", "elevation": 900},
     "wall-shelf": {"label": "壁挂置物架", "sizes": [[1000, 250, 40]], "symbol": "wall-shelf", "mounting": "wall", "elevation": 1500},
     "wall-lamp": {"label": "壁灯", "sizes": [[200, 150, 300]], "symbol": "wall-lamp", "mounting": "wall", "elevation": 1600},
-    // 以下品类 hidden：添加入口暂不显示，已保存的家具照常绘制与校验。
-    "floor-lamp": {"label": "落地灯", "sizes": [[450, 450, 1580]], "symbol": "floor-lamp", "hidden": true},
-    "plant": {"label": "绿植", "sizes": [[500, 500, 1420]], "symbol": "plant", "hidden": true},
-    "floor-air-conditioner": {"label": "柜机空调", "sizes": [[500, 380, 1800]], "symbol": "floor-air-conditioner", "hidden": true},
-    "air-purifier": {"label": "空气净化器", "sizes": [[400, 300, 720]], "symbol": "air-purifier", "hidden": true},
-    "piano": {"label": "立式钢琴", "sizes": [[1500, 600, 1280]], "symbol": "piano", "hidden": true},
-    "bay-cushion": {"label": "飘窗垫", "sizes": [[1800, 520, 530]], "symbol": "bay-cushion", "hidden": true},
-    "kitchen-island": {"label": "岛台", "sizes": [[1800, 900, 890]], "symbol": "kitchen-island", "hidden": true},
-    "dishwasher": {"label": "洗碗机", "sizes": [[600, 600, 840]], "symbol": "dishwasher", "hidden": true},
-    "bathtub": {"label": "浴缸", "sizes": [[1600, 750, 560]], "symbol": "bathtub", "hidden": true},
-    "treadmill": {"label": "跑步机", "sizes": [[800, 1800, 1290]], "symbol": "treadmill", "hidden": true},
-    "water-heater": {"label": "电热水器", "sizes": [[800, 450, 880]], "symbol": "water-heater", "mounting": "wall", "elevation": 1300, "hidden": true},
-    "wall-air-conditioner": {"label": "挂机空调", "sizes": [[900, 250, 330]], "symbol": "wall-air-conditioner", "mounting": "wall", "elevation": 2100, "hidden": true}
+    "floor-lamp": {"label": "落地灯", "sizes": [[450, 450, 1580]], "symbol": "floor-lamp"},
+    "plant": {"label": "绿植", "sizes": [[500, 500, 1420]], "symbol": "plant"},
+    "floor-air-conditioner": {"label": "柜机空调", "sizes": [[500, 380, 1800]], "symbol": "floor-air-conditioner"},
+    "air-purifier": {"label": "空气净化器", "sizes": [[400, 300, 720]], "symbol": "air-purifier"},
+    "piano": {"label": "立式钢琴", "sizes": [[1500, 600, 1280]], "symbol": "piano"},
+    "bay-cushion": {"label": "飘窗垫", "sizes": [[1800, 520, 530]], "symbol": "bay-cushion"},
+    "kitchen-island": {"label": "岛台", "sizes": [[1800, 900, 890]], "symbol": "kitchen-island"},
+    "dishwasher": {"label": "洗碗机", "sizes": [[600, 600, 840]], "symbol": "dishwasher"},
+    "bathtub": {"label": "浴缸", "sizes": [[1600, 750, 560]], "symbol": "bathtub"},
+    "treadmill": {"label": "跑步机", "sizes": [[800, 1800, 1290]], "symbol": "treadmill"},
+    "water-heater": {"label": "电热水器", "sizes": [[800, 450, 880]], "symbol": "water-heater", "mounting": "wall", "elevation": 1300},
+    "wall-air-conditioner": {"label": "挂机空调", "sizes": [[900, 250, 330]], "symbol": "wall-air-conditioner", "mounting": "wall", "elevation": 2100}
   },
   // 款式：同一品类下的具体造型，presetId 写作 style:<key>。尺寸只属于款式，不进入品类 sizes（自动布局按 sizes 取候选）。
   styles: {
