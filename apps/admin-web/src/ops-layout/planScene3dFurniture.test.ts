@@ -98,6 +98,31 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
     expect(size.x).toBeLessThanOrEqual(.82);
   });
 
+  it("keeps floor-standing water heaters from older plans below the ceiling", () => {
+    const { min, max } = bounds(makeNode({ categoryId: "storage-cabinet", label: "电热水器", width: .8, depth: .45, height: 1.8 }));
+    expect(min.y).toBeGreaterThanOrEqual(0);
+    expect(max.y).toBeCloseTo(1.8, 1);
+  });
+
+  it("puts the bay cushion pillows at both ends of the long side", () => {
+    const [width, depth, height] = catalogData.categories["bay-cushion"].sizes[0].map((mm) => mm * MM_TO_M);
+    const group = createProceduralFurniture3D(makeNode({ categoryId: "bay-cushion", label: "", width, depth, height }));
+    group.updateMatrixWorld(true);
+    const pillows: THREE.Box3[] = [];
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.max.y > .8) pillows.push(box);
+    });
+    pillows.sort((a, b) => a.min.x - b.min.x);
+    expect(pillows).toHaveLength(2);
+    expect(pillows[0].max.x).toBeLessThan(-.6);
+    expect(pillows[1].min.x).toBeGreaterThan(.6);
+    const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+    expect(size.x).toBeCloseTo(width, 1);
+    expect(size.z).toBeCloseTo(depth, 1);
+  });
+
   it("reaches 59 of the 60 models from a style or from a category with its size", () => {
     // 「椅子」与「餐椅」造型相同，合并到餐椅
     const merged = new Set(["chair"]);
@@ -471,6 +496,16 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
       const nextRoom = { ...wallTv, rotationY: Math.PI, position: { x: 0, y: 0.9, z: 0.23 + thickness } };
       expect(needsWallClear(tvCabinet, scene({ wallFaces, furniture: [nextRoom] }))).toBe(false);
     }
+
+    // 热水器、挂机空调只在高度重叠时让吊柜、镜子让位
+    const vanity = makeNode({ categoryId: "vanity", label: "", width: 1, depth: 0.6, height: 0.8 });
+    const appliance = (categoryId: string, y: number, height: number) =>
+      scene({ furniture: [makeNode({ id: "wall", categoryId, width: 0.8, depth: 0.3, height, isWallMounted: true, position: { x: 0, y, z: 0.15 } })] });
+    expect(needsWallClear(counter, appliance("water-heater", 1.3, 0.88))).toBe(true);
+    expect(needsWallClear(vanity, appliance("water-heater", 1.3, 0.88))).toBe(true);
+    expect(needsWallClear(counter, appliance("wall-air-conditioner", 2.1, 0.33))).toBe(true);
+    expect(needsWallClear(vanity, appliance("wall-air-conditioner", 2.1, 0.33))).toBe(false);
+    expect(needsWallClear(counter, appliance("wall-air-conditioner", 2.3, 0.33))).toBe(false);
 
     for (const node of [counter, tvCabinet, makeNode({ categoryId: "stove", label: "", width: 0.8, depth: 0.6, height: 0.85 })]) {
       expect(bounds(node, { keepWallClear: false }).max.y).toBeGreaterThan(1.6);

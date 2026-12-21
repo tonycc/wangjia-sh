@@ -757,6 +757,41 @@ describe("OpsPlanEditPage", () => {
     wrapper.unmount();
   });
 
+  it("scales a catalog style proportionally even when its builtin category is set to free resize", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValueOnce({
+      items: [
+        {
+          id: "pf-builtin-desk", code: "BUILTIN-DESK", preset_id: "desk-1", name: "书桌",
+          semantic_category: "desk", space_group: "书房", source_kind: "builtin",
+          width_mm: 1400, depth_mm: 600, height_mm: 750, resize_mode: "free",
+          design_asset_id: null, linked_asset_code: null, linked_asset_name: null,
+          image_url: null, image_content_hash: null, image_width_px: null, image_height_px: null,
+        },
+      ],
+      url_expires_in_seconds: 900,
+    });
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    await wrapper.find('.catalog-card[data-category="style:long-desk"]').trigger("click");
+    const svgEl = wrapper.find(".plan-canvas").element;
+    dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
+    await flushPromises();
+    expect(wrapper.find(".selected-size").text()).toBe("1600 × 700 mm");
+    expect(wrapper.find('[data-testid="edge-scale-handle-e"]').exists()).toBe(false);
+
+    // 只横向拖角点：等比缩放，宽深一起变
+    dispatchPointer(wrapper.find('[data-testid="corner-scale-handle-se"]').element, "pointerdown", 3800, 3350, 0);
+    dispatchPointer(svgEl, "pointermove", 3600, 3350);
+    dispatchPointer(svgEl, "pointerup", 3600, 3350);
+    await flushPromises();
+    const [width, depth] = wrapper.find(".selected-size").text().match(/\d+/g)!.map(Number);
+    expect(width).toBeLessThan(1600);
+    expect(width / depth).toBeCloseTo(1600 / 700, 1);
+    wrapper.unmount();
+  });
+
   it("supports wall editing mode: draw wall, edit type/thickness, remove with confirm, undo, and save seed.structure", async () => {
     fetchPublishedPlanFurnitureCatalog.mockResolvedValue({ items: [], url_expires_in_seconds: 900 });
     const confirmSpy = vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);

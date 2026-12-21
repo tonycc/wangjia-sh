@@ -119,7 +119,7 @@ export const PROCEDURAL_FURNITURE_3D_CATALOG: readonly ProceduralFurnitureCatalo
   { key: "desk", name: "书桌", group: "卧室", semanticCategory: "desk", widthMm: 1200, depthMm: 600, heightMm: 745, model: "desk", color: "#e2cfb4" },
   { key: "chair", name: "椅子", group: "卧室", semanticCategory: "chair", widthMm: 450, depthMm: 480, heightMm: 860, model: "chair", color: "#cfc6b8" },
   { key: "bookshelf", name: "书架", group: "卧室", semanticCategory: "bookshelf", widthMm: 800, depthMm: 300, heightMm: 1800, model: "bookshelf", color: "#e2cfb4" },
-  { key: "bay-cushion", name: "飘窗垫", group: "卧室", semanticCategory: "bay-cushion", widthMm: 520, depthMm: 1800, heightMm: 530, model: "baycushion", color: "#e7dccd" },
+  { key: "bay-cushion", name: "飘窗垫", group: "卧室", semanticCategory: "bay-cushion", widthMm: 1800, depthMm: 520, heightMm: 530, model: "baycushion", color: "#e7dccd" },
 
   // 客厅 (14)
   { key: "sofa-3", name: "三人沙发", group: "客厅", semanticCategory: "sofa", widthMm: 2400, depthMm: 900, heightMm: 850, model: "sofa", color: "#b7c4b0" },
@@ -297,6 +297,18 @@ const WALL_PART_CATEGORIES: Readonly<Partial<Record<string, readonly string[]>>>
   sink: ["wall-shelf"],
 };
 
+/** 自带挂墙部件的离地范围 (m)，部件按固定标高绘制，不随家具高度变化。 */
+const WALL_PART_RANGE_M: Readonly<Partial<Record<string, readonly [number, number]>>> = {
+  "tv-cabinet": [0.88, 1.72],
+  washbasin: [1.18, 2],
+  vanity: [1.18, 2],
+  "kitchen-cabinet": [1.46, 2.17],
+  stove: [1.54, 2.32],
+  sink: [1.46, 2.17],
+};
+/** 不替代自带部件，只在高度重叠时让其让位的挂墙电器。 */
+const WALL_APPLIANCES: readonly string[] = ["water-heater", "wall-air-conditioner"];
+
 /** 背后没有墙、有门窗，或本侧墙面已有对应的挂墙家具时，不画自带的吊柜、烟机、镜子和电视。 */
 export function needsWallClear(
   item: FurnitureNode3D,
@@ -308,6 +320,11 @@ export function needsWallClear(
 ): boolean {
   const wallCategories = WALL_PART_CATEGORIES[item.categoryId];
   if (!wallCategories) return false;
+  const range = WALL_PART_RANGE_M[item.categoryId];
+  const conflicts = (other: FurnitureNode3D) =>
+    wallCategories.includes(other.categoryId)
+    || (WALL_APPLIANCES.includes(other.categoryId) && !!range
+      && other.position.y < range[1] && other.position.y + other.height > range[0]);
   const cos = Math.cos(item.rotationY);
   const sin = Math.sin(item.rotationY);
   // 家具局部坐标：x 沿面宽，z 为超出背面的距离
@@ -334,7 +351,7 @@ export function needsWallClear(
 
   return scene.openings.some((opening) => behind(opening.center, opening.width))
     || scene.furniture.some((other) =>
-      wallCategories.includes(other.categoryId)
+      conflicts(other)
       // 朝向相反的挂在墙的另一侧
       && Math.cos(other.rotationY - item.rotationY) > 0.5
       && behind(other.position, other.width));
@@ -578,6 +595,9 @@ function buildCounterUnit(group: THREE.Group, type: "stove" | "ksink", h: number
   );
 }
 
+/** 参考热水器从地面到机身顶部的高度 (m)，落地的旧家具按它缩放。 */
+const WATER_HEATER_FLOOR_HEIGHT = 2.18;
+
 function buildReferenceModel(
   group: THREE.Group,
   item: FurnitureNode3D,
@@ -655,8 +675,13 @@ function buildReferenceModel(
     case "waterheater":
       // 参考模型按挂墙标高绘制；挂墙或高度只是机身尺寸时落到家具自身范围内，与选中框一致
       if (item.isWallMounted) fitModelHeight(addModel(group, "waterheater", { ...spec, low: true }), h);
-      else if (h >= 1.2) addModel(group, "waterheater", spec, scaleY);
+      else if (h >= 1.2) addModel(group, "waterheater", spec, h / WATER_HEATER_FLOOR_HEIGHT);
       else fitModelHeight(addModel(group, "waterheater", { ...spec, low: h < 0.6 }), h);
+      break;
+    case "baycushion":
+      // 参考模型的长边沿深度方向；飘窗垫横放时转 90°，靠枕落在左右两端
+      if (w > d) addModel(group, "baycushion", { ...spec, width: d, depth: w }, scaleY).rotation.y += Math.PI / 2;
+      else addModel(group, "baycushion", spec, scaleY);
       break;
     case "rug":
       addModel(group, "rug", spec);
