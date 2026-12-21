@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { diningSeats } from "@tonycc/plan-editor";
+import { diningSeats, furnitureStyle } from "@tonycc/plan-editor";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildFloorplan3dModel, WALL_PARTS, type Floorplan3dModelSpec, type Floorplan3dModelType } from "./floorplan3dModels";
@@ -92,7 +92,6 @@ export type ProceduralModelKey =
 
 export interface ProceduralFurnitureCatalogItem {
   key: ProceduralModelKey;
-  presetId: string;
   name: string;
   group: ProceduralFurnitureGroup;
   semanticCategory: string;
@@ -104,88 +103,106 @@ export interface ProceduralFurnitureCatalogItem {
   color: string;
 }
 
-export const PROCEDURAL_PRESET_PREFIX = "fp3d:";
-
 /**
  * 完整收录 floorplan-3d 的 60 款程序化 3D 家具清单（6 大类：卧室 12、客厅 14、餐厨 11、卫浴 8、家电 9、书房·休闲 6）。
  */
 export const PROCEDURAL_FURNITURE_3D_CATALOG: readonly ProceduralFurnitureCatalogItem[] = [
   // 卧室 (12)
-  { key: "bed-180", presetId: "fp3d:bed-180", name: "双人床 1.8m", group: "卧室", semanticCategory: "bed", widthMm: 1800, depthMm: 2000, heightMm: 1080, model: "bed", color: "#c9d6df" },
-  { key: "bed-150", presetId: "fp3d:bed-150", name: "双人床 1.5m", group: "卧室", semanticCategory: "bed", widthMm: 1500, depthMm: 2000, heightMm: 1080, model: "bed", color: "#d8c7dc" },
-  { key: "bed-single", presetId: "fp3d:bed-single", name: "单人床", group: "卧室", semanticCategory: "bed", widthMm: 1200, depthMm: 2000, heightMm: 1080, model: "bed", color: "#e8d5b5" },
-  { key: "crib", presetId: "fp3d:crib", name: "婴儿床", group: "卧室", semanticCategory: "kids-bed", widthMm: 1250, depthMm: 700, heightMm: 1000, model: "crib", color: "#efe3d0" },
-  { key: "nightstand", presetId: "fp3d:nightstand", name: "床头柜", group: "卧室", semanticCategory: "nightstand", widthMm: 450, depthMm: 400, heightMm: 500, model: "nightstand", color: "#e8dccb" },
-  { key: "wardrobe", presetId: "fp3d:wardrobe", name: "衣柜", group: "卧室", semanticCategory: "wardrobe", widthMm: 2000, depthMm: 600, heightMm: 2200, model: "wardrobe", color: "#efe6d8" },
-  { key: "wardrobe-small", presetId: "fp3d:wardrobe-small", name: "小衣柜", group: "卧室", semanticCategory: "wardrobe", widthMm: 1200, depthMm: 550, heightMm: 2200, model: "wardrobe", color: "#efe6d8" },
-  { key: "dresser", presetId: "fp3d:dresser", name: "梳妆台", group: "卧室", semanticCategory: "dresser", widthMm: 1000, depthMm: 450, heightMm: 750, model: "dresser", color: "#efe6d8" },
-  { key: "desk", presetId: "fp3d:desk", name: "书桌", group: "卧室", semanticCategory: "desk", widthMm: 1200, depthMm: 600, heightMm: 745, model: "desk", color: "#e2cfb4" },
-  { key: "chair", presetId: "fp3d:chair", name: "椅子", group: "卧室", semanticCategory: "chair", widthMm: 450, depthMm: 480, heightMm: 860, model: "chair", color: "#cfc6b8" },
-  { key: "bookshelf", presetId: "fp3d:bookshelf", name: "书架", group: "卧室", semanticCategory: "bookshelf", widthMm: 800, depthMm: 300, heightMm: 1800, model: "bookshelf", color: "#e2cfb4" },
-  { key: "bay-cushion", presetId: "fp3d:bay-cushion", name: "飘窗垫", group: "卧室", semanticCategory: "soft-decor", widthMm: 520, depthMm: 1800, heightMm: 530, model: "baycushion", color: "#e7dccd" },
+  { key: "bed-180", name: "双人床 1.8m", group: "卧室", semanticCategory: "bed", widthMm: 1800, depthMm: 2000, heightMm: 1080, model: "bed", color: "#c9d6df" },
+  { key: "bed-150", name: "双人床 1.5m", group: "卧室", semanticCategory: "bed", widthMm: 1500, depthMm: 2000, heightMm: 1080, model: "bed", color: "#d8c7dc" },
+  { key: "bed-single", name: "单人床", group: "卧室", semanticCategory: "bed", widthMm: 1200, depthMm: 2000, heightMm: 1080, model: "bed", color: "#e8d5b5" },
+  { key: "crib", name: "婴儿床", group: "卧室", semanticCategory: "kids-bed", widthMm: 1250, depthMm: 700, heightMm: 1000, model: "crib", color: "#efe3d0" },
+  { key: "nightstand", name: "床头柜", group: "卧室", semanticCategory: "nightstand", widthMm: 450, depthMm: 400, heightMm: 500, model: "nightstand", color: "#e8dccb" },
+  { key: "wardrobe", name: "衣柜", group: "卧室", semanticCategory: "wardrobe", widthMm: 2000, depthMm: 600, heightMm: 2200, model: "wardrobe", color: "#efe6d8" },
+  { key: "wardrobe-small", name: "小衣柜", group: "卧室", semanticCategory: "wardrobe", widthMm: 1200, depthMm: 550, heightMm: 2200, model: "wardrobe", color: "#efe6d8" },
+  { key: "dresser", name: "梳妆台", group: "卧室", semanticCategory: "dresser", widthMm: 1000, depthMm: 450, heightMm: 750, model: "dresser", color: "#efe6d8" },
+  { key: "desk", name: "书桌", group: "卧室", semanticCategory: "desk", widthMm: 1200, depthMm: 600, heightMm: 745, model: "desk", color: "#e2cfb4" },
+  { key: "chair", name: "椅子", group: "卧室", semanticCategory: "chair", widthMm: 450, depthMm: 480, heightMm: 860, model: "chair", color: "#cfc6b8" },
+  { key: "bookshelf", name: "书架", group: "卧室", semanticCategory: "bookshelf", widthMm: 800, depthMm: 300, heightMm: 1800, model: "bookshelf", color: "#e2cfb4" },
+  { key: "bay-cushion", name: "飘窗垫", group: "卧室", semanticCategory: "bay-cushion", widthMm: 1800, depthMm: 520, heightMm: 530, model: "baycushion", color: "#e7dccd" },
 
   // 客厅 (14)
-  { key: "sofa-3", presetId: "fp3d:sofa-3", name: "三人沙发", group: "客厅", semanticCategory: "sofa", widthMm: 2400, depthMm: 900, heightMm: 850, model: "sofa", color: "#b7c4b0" },
-  { key: "sofa-2", presetId: "fp3d:sofa-2", name: "双人沙发", group: "客厅", semanticCategory: "sofa", widthMm: 1700, depthMm: 880, heightMm: 850, model: "sofa", color: "#c3cbd6" },
-  { key: "sofa-corner", presetId: "fp3d:sofa-corner", name: "转角沙发", group: "客厅", semanticCategory: "sofa", widthMm: 2800, depthMm: 1700, heightMm: 820, model: "cornersofa", color: "#b7c4b0" },
-  { key: "sofa-1", presetId: "fp3d:sofa-1", name: "单人沙发", group: "客厅", semanticCategory: "lounge-chair", widthMm: 850, depthMm: 850, heightMm: 850, model: "armchair", color: "#d6b99a" },
-  { key: "beanbag", presetId: "fp3d:beanbag", name: "懒人沙发", group: "客厅", semanticCategory: "lounge-chair", widthMm: 800, depthMm: 800, heightMm: 720, model: "beanbag", color: "#e0b98f" },
-  { key: "coffee-table", presetId: "fp3d:coffee-table", name: "茶几", group: "客厅", semanticCategory: "coffee-table", widthMm: 1300, depthMm: 650, heightMm: 400, model: "coffeetable", color: "#e8dccb" },
-  { key: "side-table", presetId: "fp3d:side-table", name: "边几", group: "客厅", semanticCategory: "side-table", widthMm: 500, depthMm: 500, heightMm: 545, model: "sidetable", color: "#d9c3a3" },
-  { key: "tv-cabinet", presetId: "fp3d:tv-cabinet", name: "电视柜", group: "客厅", semanticCategory: "tv-cabinet", widthMm: 2400, depthMm: 400, heightMm: 500, model: "tvstand", color: "#e2cfb4" },
-  { key: "rug", presetId: "fp3d:rug", name: "地毯", group: "客厅", semanticCategory: "rug", widthMm: 2400, depthMm: 1700, heightMm: 14, model: "rug", color: "#d9cbb8" },
-  { key: "shoe-cabinet", presetId: "fp3d:shoe-cabinet", name: "鞋柜", group: "客厅", semanticCategory: "shoe-cabinet", widthMm: 1000, depthMm: 350, heightMm: 1025, model: "shoecab", color: "#efe6d8" },
-  { key: "entry-cabinet", presetId: "fp3d:entry-cabinet", name: "玄关柜", group: "客厅", semanticCategory: "shoe-cabinet", widthMm: 1400, depthMm: 380, heightMm: 1025, model: "shoecab", color: "#e6dccc" },
-  { key: "floor-lamp", presetId: "fp3d:floor-lamp", name: "落地灯", group: "客厅", semanticCategory: "soft-decor", widthMm: 450, depthMm: 450, heightMm: 1580, model: "floorlamp", color: "#3d3a34" },
-  { key: "plant", presetId: "fp3d:plant", name: "绿植", group: "客厅", semanticCategory: "soft-decor", widthMm: 500, depthMm: 500, heightMm: 1420, model: "plant", color: "#a9c39b" },
-  { key: "plant-large", presetId: "fp3d:plant-large", name: "大绿植", group: "客厅", semanticCategory: "soft-decor", widthMm: 700, depthMm: 700, heightMm: 1580, model: "plant", color: "#9dbb8c" },
+  { key: "sofa-3", name: "三人沙发", group: "客厅", semanticCategory: "sofa", widthMm: 2400, depthMm: 900, heightMm: 850, model: "sofa", color: "#b7c4b0" },
+  { key: "sofa-2", name: "双人沙发", group: "客厅", semanticCategory: "sofa", widthMm: 1700, depthMm: 880, heightMm: 850, model: "sofa", color: "#c3cbd6" },
+  { key: "sofa-corner", name: "转角沙发", group: "客厅", semanticCategory: "sofa", widthMm: 2800, depthMm: 1700, heightMm: 820, model: "cornersofa", color: "#b7c4b0" },
+  { key: "sofa-1", name: "单人沙发", group: "客厅", semanticCategory: "lounge-chair", widthMm: 850, depthMm: 850, heightMm: 850, model: "armchair", color: "#d6b99a" },
+  { key: "beanbag", name: "懒人沙发", group: "客厅", semanticCategory: "lounge-chair", widthMm: 800, depthMm: 800, heightMm: 720, model: "beanbag", color: "#e0b98f" },
+  { key: "coffee-table", name: "茶几", group: "客厅", semanticCategory: "coffee-table", widthMm: 1300, depthMm: 650, heightMm: 400, model: "coffeetable", color: "#e8dccb" },
+  { key: "side-table", name: "边几", group: "客厅", semanticCategory: "side-table", widthMm: 500, depthMm: 500, heightMm: 545, model: "sidetable", color: "#d9c3a3" },
+  { key: "tv-cabinet", name: "电视柜", group: "客厅", semanticCategory: "tv-cabinet", widthMm: 2400, depthMm: 400, heightMm: 500, model: "tvstand", color: "#e2cfb4" },
+  { key: "rug", name: "地毯", group: "客厅", semanticCategory: "rug", widthMm: 2400, depthMm: 1700, heightMm: 14, model: "rug", color: "#d9cbb8" },
+  { key: "shoe-cabinet", name: "鞋柜", group: "客厅", semanticCategory: "shoe-cabinet", widthMm: 1000, depthMm: 350, heightMm: 1025, model: "shoecab", color: "#efe6d8" },
+  { key: "entry-cabinet", name: "玄关柜", group: "客厅", semanticCategory: "shoe-cabinet", widthMm: 1400, depthMm: 380, heightMm: 1025, model: "shoecab", color: "#e6dccc" },
+  { key: "floor-lamp", name: "落地灯", group: "客厅", semanticCategory: "floor-lamp", widthMm: 450, depthMm: 450, heightMm: 1580, model: "floorlamp", color: "#3d3a34" },
+  { key: "plant", name: "绿植", group: "客厅", semanticCategory: "plant", widthMm: 500, depthMm: 500, heightMm: 1420, model: "plant", color: "#a9c39b" },
+  { key: "plant-large", name: "大绿植", group: "客厅", semanticCategory: "plant", widthMm: 700, depthMm: 700, heightMm: 1580, model: "plant", color: "#9dbb8c" },
 
   // 餐厨 (11)
-  { key: "dining-table", presetId: "fp3d:dining-table", name: "餐桌", group: "餐厨", semanticCategory: "dining-table", widthMm: 1400, depthMm: 800, heightMm: 750, model: "table", color: "#e2cfb4" },
-  { key: "dining-table-6", presetId: "fp3d:dining-table-6", name: "六人餐桌", group: "餐厨", semanticCategory: "dining-table", widthMm: 1800, depthMm: 900, heightMm: 750, model: "table", color: "#d8c2a2" },
-  { key: "round-table", presetId: "fp3d:round-table", name: "圆桌", group: "餐厨", semanticCategory: "dining-table", widthMm: 1000, depthMm: 1000, heightMm: 750, model: "roundtable", color: "#e2cfb4" },
-  { key: "dining-chair", presetId: "fp3d:dining-chair", name: "餐椅", group: "餐厨", semanticCategory: "chair", widthMm: 450, depthMm: 480, heightMm: 860, model: "chair", color: "#cfc6b8" },
-  { key: "kitchen-island", presetId: "fp3d:kitchen-island", name: "岛台", group: "餐厨", semanticCategory: "kitchen-cabinet", widthMm: 1800, depthMm: 900, heightMm: 890, model: "island", color: "#e9e5de" },
-  { key: "bar-stool", presetId: "fp3d:bar-stool", name: "吧椅", group: "餐厨", semanticCategory: "chair", widthMm: 420, depthMm: 420, heightMm: 775, model: "barstool", color: "#6b5d4c" },
-  { key: "kitchen-counter", presetId: "fp3d:kitchen-counter", name: "橱柜台面", group: "餐厨", semanticCategory: "kitchen-cabinet", widthMm: 1600, depthMm: 600, heightMm: 860, model: "counter", color: "#e9e5de" },
-  { key: "gas-stove", presetId: "fp3d:gas-stove", name: "燃气灶", group: "餐厨", semanticCategory: "stove", widthMm: 750, depthMm: 450, heightMm: 860, model: "stove", color: "#dcdcdc" },
-  { key: "sink", presetId: "fp3d:sink", name: "水槽", group: "餐厨", semanticCategory: "sink", widthMm: 800, depthMm: 450, heightMm: 860, model: "ksink", color: "#e1e6ea" },
-  { key: "fridge", presetId: "fp3d:fridge", name: "冰箱", group: "餐厨", semanticCategory: "refrigerator", widthMm: 700, depthMm: 700, heightMm: 1800, model: "fridge", color: "#dfe4e8" },
-  { key: "sideboard", presetId: "fp3d:sideboard", name: "餐边柜", group: "餐厨", semanticCategory: "sideboard", widthMm: 1600, depthMm: 400, heightMm: 850, model: "cabinet", color: "#efe6d8" },
+  { key: "dining-table", name: "餐桌", group: "餐厨", semanticCategory: "dining-table", widthMm: 1400, depthMm: 800, heightMm: 750, model: "table", color: "#e2cfb4" },
+  { key: "dining-table-6", name: "六人餐桌", group: "餐厨", semanticCategory: "dining-table", widthMm: 1800, depthMm: 900, heightMm: 750, model: "table", color: "#d8c2a2" },
+  { key: "round-table", name: "圆桌", group: "餐厨", semanticCategory: "dining-table", widthMm: 1000, depthMm: 1000, heightMm: 750, model: "roundtable", color: "#e2cfb4" },
+  { key: "dining-chair", name: "餐椅", group: "餐厨", semanticCategory: "chair", widthMm: 450, depthMm: 480, heightMm: 860, model: "chair", color: "#cfc6b8" },
+  { key: "kitchen-island", name: "岛台", group: "餐厨", semanticCategory: "kitchen-island", widthMm: 1800, depthMm: 900, heightMm: 890, model: "island", color: "#e9e5de" },
+  { key: "bar-stool", name: "吧椅", group: "餐厨", semanticCategory: "chair", widthMm: 420, depthMm: 420, heightMm: 775, model: "barstool", color: "#6b5d4c" },
+  { key: "kitchen-counter", name: "橱柜台面", group: "餐厨", semanticCategory: "kitchen-cabinet", widthMm: 1600, depthMm: 600, heightMm: 860, model: "counter", color: "#e9e5de" },
+  { key: "gas-stove", name: "燃气灶", group: "餐厨", semanticCategory: "stove", widthMm: 750, depthMm: 450, heightMm: 860, model: "stove", color: "#dcdcdc" },
+  { key: "sink", name: "水槽", group: "餐厨", semanticCategory: "sink", widthMm: 800, depthMm: 450, heightMm: 860, model: "ksink", color: "#e1e6ea" },
+  { key: "fridge", name: "冰箱", group: "餐厨", semanticCategory: "refrigerator", widthMm: 700, depthMm: 700, heightMm: 1800, model: "fridge", color: "#dfe4e8" },
+  { key: "sideboard", name: "餐边柜", group: "餐厨", semanticCategory: "sideboard", widthMm: 1600, depthMm: 400, heightMm: 850, model: "cabinet", color: "#efe6d8" },
 
   // 卫浴 (8)
-  { key: "toilet", presetId: "fp3d:toilet", name: "马桶", group: "卫浴", semanticCategory: "toilet", widthMm: 400, depthMm: 700, heightMm: 790, model: "toilet", color: "#ffffff" },
-  { key: "vanity", presetId: "fp3d:vanity", name: "浴室柜", group: "卫浴", semanticCategory: "vanity", widthMm: 800, depthMm: 500, heightMm: 810, model: "vanity", color: "#eef1f3" },
-  { key: "vanity-double", presetId: "fp3d:vanity-double", name: "双盆浴室柜", group: "卫浴", semanticCategory: "vanity", widthMm: 1200, depthMm: 500, heightMm: 810, model: "vanity", color: "#eef1f3" },
-  { key: "shower", presetId: "fp3d:shower", name: "淋浴房", group: "卫浴", semanticCategory: "shower", widthMm: 900, depthMm: 900, heightMm: 2000, model: "shower", color: "#e4edf2" },
-  { key: "bathtub", presetId: "fp3d:bathtub", name: "浴缸", group: "卫浴", semanticCategory: "shower", widthMm: 1600, depthMm: 750, heightMm: 560, model: "bathtub", color: "#eef3f6" },
-  { key: "washer", presetId: "fp3d:washer", name: "洗衣机", group: "卫浴", semanticCategory: "washing-machine", widthMm: 600, depthMm: 600, heightMm: 850, model: "washer", color: "#e6ebee" },
-  { key: "water-heater", presetId: "fp3d:water-heater", name: "电热水器", group: "卫浴", semanticCategory: "storage-cabinet", widthMm: 800, depthMm: 450, heightMm: 2180, model: "waterheater", color: "#f4f4f2" },
-  { key: "storage-cabinet", presetId: "fp3d:storage-cabinet", name: "储物柜", group: "卫浴", semanticCategory: "storage-cabinet", widthMm: 1000, depthMm: 400, heightMm: 850, model: "cabinet", color: "#efe6d8" },
+  { key: "toilet", name: "马桶", group: "卫浴", semanticCategory: "toilet", widthMm: 400, depthMm: 700, heightMm: 790, model: "toilet", color: "#ffffff" },
+  { key: "vanity", name: "浴室柜", group: "卫浴", semanticCategory: "vanity", widthMm: 800, depthMm: 500, heightMm: 810, model: "vanity", color: "#eef1f3" },
+  { key: "vanity-double", name: "双盆浴室柜", group: "卫浴", semanticCategory: "vanity", widthMm: 1200, depthMm: 500, heightMm: 810, model: "vanity", color: "#eef1f3" },
+  { key: "shower", name: "淋浴房", group: "卫浴", semanticCategory: "shower", widthMm: 900, depthMm: 900, heightMm: 2000, model: "shower", color: "#e4edf2" },
+  { key: "bathtub", name: "浴缸", group: "卫浴", semanticCategory: "bathtub", widthMm: 1600, depthMm: 750, heightMm: 560, model: "bathtub", color: "#eef3f6" },
+  { key: "washer", name: "洗衣机", group: "卫浴", semanticCategory: "washing-machine", widthMm: 600, depthMm: 600, heightMm: 850, model: "washer", color: "#e6ebee" },
+  { key: "water-heater", name: "电热水器", group: "卫浴", semanticCategory: "water-heater", widthMm: 800, depthMm: 450, heightMm: 880, model: "waterheater", color: "#f4f4f2" },
+  { key: "storage-cabinet", name: "储物柜", group: "卫浴", semanticCategory: "storage-cabinet", widthMm: 1000, depthMm: 400, heightMm: 850, model: "cabinet", color: "#efe6d8" },
 
   // 家电 (9)
-  { key: "tv-65", presetId: "fp3d:tv-65", name: "65 寸电视", group: "家电", semanticCategory: "wall-tv", widthMm: 1450, depthMm: 80, heightMm: 816, model: "tv", color: "#1d1d1f" },
-  { key: "tv-55", presetId: "fp3d:tv-55", name: "55 寸电视", group: "家电", semanticCategory: "wall-tv", widthMm: 1230, depthMm: 80, heightMm: 692, model: "tv", color: "#1d1d1f" },
-  { key: "fridge-french", presetId: "fp3d:fridge-french", name: "对开门冰箱", group: "家电", semanticCategory: "refrigerator", widthMm: 910, depthMm: 700, heightMm: 1800, model: "fridge", color: "#c9ced3" },
-  { key: "floor-ac", presetId: "fp3d:floor-ac", name: "柜机空调", group: "家电", semanticCategory: "soft-decor", widthMm: 500, depthMm: 380, heightMm: 1800, model: "aircon", color: "#f6f7f8" },
-  { key: "wall-ac", presetId: "fp3d:wall-ac", name: "挂机空调", group: "家电", semanticCategory: "wall-shelf", widthMm: 900, depthMm: 250, heightMm: 330, model: "acwall", color: "#f6f7f8" },
-  { key: "dishwasher", presetId: "fp3d:dishwasher", name: "洗碗机", group: "家电", semanticCategory: "kitchen-cabinet", widthMm: 600, depthMm: 600, heightMm: 840, model: "dishwasher", color: "#c9ced3" },
-  { key: "oven-tower", presetId: "fp3d:oven-tower", name: "蒸烤箱高柜", group: "家电", semanticCategory: "storage-cabinet", widthMm: 600, depthMm: 600, heightMm: 2100, model: "ovencol", color: "#efe6d8" },
-  { key: "dryer", presetId: "fp3d:dryer", name: "烘干机", group: "家电", semanticCategory: "washing-machine", widthMm: 600, depthMm: 600, heightMm: 850, model: "dryer", color: "#e6ebee" },
-  { key: "air-purifier", presetId: "fp3d:air-purifier", name: "空气净化器", group: "家电", semanticCategory: "soft-decor", widthMm: 400, depthMm: 300, heightMm: 720, model: "purifier", color: "#f4f4f2" },
+  { key: "tv-65", name: "65 寸电视", group: "家电", semanticCategory: "wall-tv", widthMm: 1450, depthMm: 80, heightMm: 816, model: "tv", color: "#1d1d1f" },
+  { key: "tv-55", name: "55 寸电视", group: "家电", semanticCategory: "wall-tv", widthMm: 1230, depthMm: 80, heightMm: 692, model: "tv", color: "#1d1d1f" },
+  { key: "fridge-french", name: "对开门冰箱", group: "家电", semanticCategory: "refrigerator", widthMm: 910, depthMm: 700, heightMm: 1800, model: "fridge", color: "#c9ced3" },
+  { key: "floor-ac", name: "柜机空调", group: "家电", semanticCategory: "floor-air-conditioner", widthMm: 500, depthMm: 380, heightMm: 1800, model: "aircon", color: "#f6f7f8" },
+  { key: "wall-ac", name: "挂机空调", group: "家电", semanticCategory: "wall-air-conditioner", widthMm: 900, depthMm: 250, heightMm: 330, model: "acwall", color: "#f6f7f8" },
+  { key: "dishwasher", name: "洗碗机", group: "家电", semanticCategory: "dishwasher", widthMm: 600, depthMm: 600, heightMm: 840, model: "dishwasher", color: "#c9ced3" },
+  { key: "oven-tower", name: "蒸烤箱高柜", group: "家电", semanticCategory: "storage-cabinet", widthMm: 600, depthMm: 600, heightMm: 2100, model: "ovencol", color: "#efe6d8" },
+  { key: "dryer", name: "烘干机", group: "家电", semanticCategory: "washing-machine", widthMm: 600, depthMm: 600, heightMm: 850, model: "dryer", color: "#e6ebee" },
+  { key: "air-purifier", name: "空气净化器", group: "家电", semanticCategory: "air-purifier", widthMm: 400, depthMm: 300, heightMm: 720, model: "purifier", color: "#f4f4f2" },
 
   // 书房 · 休闲 (6)
-  { key: "long-desk", presetId: "fp3d:long-desk", name: "长书桌", group: "书房 · 休闲", semanticCategory: "desk", widthMm: 1600, depthMm: 700, heightMm: 745, model: "desk", color: "#d8c2a2" },
-  { key: "office-chair", presetId: "fp3d:office-chair", name: "办公椅", group: "书房 · 休闲", semanticCategory: "chair", widthMm: 620, depthMm: 620, heightMm: 1320, model: "officechair", color: "#4a4f55" },
-  { key: "bookshelf-large", presetId: "fp3d:bookshelf-large", name: "大书架", group: "书房 · 休闲", semanticCategory: "bookshelf", widthMm: 1600, depthMm: 350, heightMm: 1800, model: "bookshelf", color: "#e2cfb4" },
-  { key: "piano", presetId: "fp3d:piano", name: "立式钢琴", group: "书房 · 休闲", semanticCategory: "soft-decor", widthMm: 1500, depthMm: 600, heightMm: 1280, model: "piano", color: "#1f1d1b" },
-  { key: "treadmill", presetId: "fp3d:treadmill", name: "跑步机", group: "书房 · 休闲", semanticCategory: "soft-decor", widthMm: 800, depthMm: 1800, heightMm: 1290, model: "treadmill", color: "#3a3a3c" },
-  { key: "reading-chair", presetId: "fp3d:reading-chair", name: "阅读椅", group: "书房 · 休闲", semanticCategory: "lounge-chair", widthMm: 750, depthMm: 800, heightMm: 850, model: "armchair", color: "#c9a98a" },
+  { key: "long-desk", name: "长书桌", group: "书房 · 休闲", semanticCategory: "desk", widthMm: 1600, depthMm: 700, heightMm: 745, model: "desk", color: "#d8c2a2" },
+  { key: "office-chair", name: "办公椅", group: "书房 · 休闲", semanticCategory: "chair", widthMm: 620, depthMm: 620, heightMm: 1320, model: "officechair", color: "#4a4f55" },
+  { key: "bookshelf-large", name: "大书架", group: "书房 · 休闲", semanticCategory: "bookshelf", widthMm: 1600, depthMm: 350, heightMm: 1800, model: "bookshelf", color: "#e2cfb4" },
+  { key: "piano", name: "立式钢琴", group: "书房 · 休闲", semanticCategory: "piano", widthMm: 1500, depthMm: 600, heightMm: 1280, model: "piano", color: "#1f1d1b" },
+  { key: "treadmill", name: "跑步机", group: "书房 · 休闲", semanticCategory: "treadmill", widthMm: 800, depthMm: 1800, heightMm: 1290, model: "treadmill", color: "#3a3a3c" },
+  { key: "reading-chair", name: "阅读椅", group: "书房 · 休闲", semanticCategory: "lounge-chair", widthMm: 750, depthMm: 800, heightMm: 850, model: "armchair", color: "#c9a98a" },
 ];
 
 const CATALOG_BY_KEY = new Map<ProceduralModelKey, ProceduralFurnitureCatalogItem>(
   PROCEDURAL_FURNITURE_3D_CATALOG.map((entry) => [entry.key, entry]),
 );
+
+/** 目录款式（presetId `style:<key>`）对应的程序化模型。 */
+export const STYLE_MODEL_KEYS: Readonly<Record<string, ProceduralModelKey>> = {
+  "sofa-corner": "sofa-corner",
+  "sofa-single": "sofa-1",
+  beanbag: "beanbag",
+  "plant-large": "plant-large",
+  crib: "crib",
+  "dining-table-6": "dining-table-6",
+  "round-table": "round-table",
+  "bar-stool": "bar-stool",
+  "oven-tower": "oven-tower",
+  "vanity-double": "vanity-double",
+  "long-desk": "long-desk",
+  "office-chair": "office-chair",
+  "bookshelf-large": "bookshelf-large",
+  "entry-cabinet": "entry-cabinet",
+  dryer: "dryer",
+  "tv-55": "tv-55",
+};
 
 /**
  * 按品类隔离的名称细分规则：仅在允许的 categoryId 内按名称关键词选择子模型，绝不跨品类或跨挂墙/落地类型覆盖。
@@ -280,6 +297,18 @@ const WALL_PART_CATEGORIES: Readonly<Partial<Record<string, readonly string[]>>>
   sink: ["wall-shelf"],
 };
 
+/** 自带挂墙部件的离地范围 (m)，部件按固定标高绘制，不随家具高度变化。 */
+const WALL_PART_RANGE_M: Readonly<Partial<Record<string, readonly [number, number]>>> = {
+  "tv-cabinet": [0.88, 1.72],
+  washbasin: [1.18, 2],
+  vanity: [1.18, 2],
+  "kitchen-cabinet": [1.46, 2.17],
+  stove: [1.54, 2.32],
+  sink: [1.46, 2.17],
+};
+/** 不替代自带部件，只在高度重叠时让其让位的挂墙电器。 */
+const WALL_APPLIANCES: readonly string[] = ["water-heater", "wall-air-conditioner"];
+
 /** 背后没有墙、有门窗，或本侧墙面已有对应的挂墙家具时，不画自带的吊柜、烟机、镜子和电视。 */
 export function needsWallClear(
   item: FurnitureNode3D,
@@ -291,6 +320,11 @@ export function needsWallClear(
 ): boolean {
   const wallCategories = WALL_PART_CATEGORIES[item.categoryId];
   if (!wallCategories) return false;
+  const range = WALL_PART_RANGE_M[item.categoryId];
+  const conflicts = (other: FurnitureNode3D) =>
+    wallCategories.includes(other.categoryId)
+    || (WALL_APPLIANCES.includes(other.categoryId) && !!range
+      && other.position.y < range[1] && other.position.y + other.height > range[0]);
   const cos = Math.cos(item.rotationY);
   const sin = Math.sin(item.rotationY);
   // 家具局部坐标：x 沿面宽，z 为超出背面的距离
@@ -317,7 +351,7 @@ export function needsWallClear(
 
   return scene.openings.some((opening) => behind(opening.center, opening.width))
     || scene.furniture.some((other) =>
-      wallCategories.includes(other.categoryId)
+      conflicts(other)
       // 朝向相反的挂在墙的另一侧
       && Math.cos(other.rotationY - item.rotationY) > 0.5
       && behind(other.position, other.width));
@@ -325,16 +359,13 @@ export function needsWallClear(
 
 /**
  * 将 FurnitureNode3D 解析为对应的程序化 3D 模型键：
- * 1) 优先匹配显式 presetId（fp3d:*）；
- * 2) 按 categoryId 锁定所属品类，仅在该品类允许的规则内按名称关键词细分；
- * 3) 最后按品类与真实尺寸自适应。
+ * 1) 目录款式（style:*）按款式取模型；
+ * 2) 按 categoryId 锁定所属品类，仅在该品类允许的规则内按名称关键词细分（旧方案与自定义家具没有款式信息）；
+ * 3) 最后按品类与真实尺寸取默认款，尺寸只选同一造型的大小档，不改变种类。
  */
 export function resolveProceduralModelKey(item: FurnitureNode3D): ProceduralModelKey {
-  const preset = item.presetId?.trim() ?? "";
-  if (preset.startsWith(PROCEDURAL_PRESET_PREFIX)) {
-    const rawKey = preset.slice(PROCEDURAL_PRESET_PREFIX.length) as ProceduralModelKey;
-    if (CATALOG_BY_KEY.has(rawKey)) return rawKey;
-  }
+  const style = furnitureStyle({ categoryId: item.categoryId, presetId: item.presetId?.trim() ?? "" });
+  if (style && STYLE_MODEL_KEYS[style.key]) return STYLE_MODEL_KEYS[style.key];
 
   const cat = item.categoryId.toLowerCase();
   const label = item.label?.trim() ?? "";
@@ -368,11 +399,10 @@ export function resolveProceduralModelKey(item: FurnitureNode3D): ProceduralMode
     case "desk":
       return w >= 1.5 ? "long-desk" : "desk";
     case "chair":
-      return w >= 0.56 && d >= 0.56 ? "office-chair" : "dining-chair";
+      return "dining-chair";
     case "bookshelf":
       return w >= 1.25 ? "bookshelf-large" : "bookshelf";
     case "sofa":
-      if (w >= 2.4 && d >= 1.35) return "sofa-corner";
       if (w >= 2.05) return "sofa-3";
       if (w >= 1.3) return "sofa-2";
       return "sofa-1";
@@ -395,7 +425,7 @@ export function resolveProceduralModelKey(item: FurnitureNode3D): ProceduralMode
     case "dining-table":
       return w >= 1.65 ? "dining-table-6" : "dining-table";
     case "kitchen-cabinet":
-      return d >= 0.8 && w >= 1.4 ? "kitchen-island" : "kitchen-counter";
+      return "kitchen-counter";
     case "stove":
       return "gas-stove";
     case "sink":
@@ -410,7 +440,7 @@ export function resolveProceduralModelKey(item: FurnitureNode3D): ProceduralMode
     case "vanity":
       return w >= 1.1 ? "vanity-double" : "vanity";
     case "shower":
-      return Math.max(w, d) >= 1.35 && item.height <= 0.9 ? "bathtub" : "shower";
+      return "shower";
     case "washing-machine":
       return "washer";
     case "storage-cabinet":
@@ -427,6 +457,30 @@ export function resolveProceduralModelKey(item: FurnitureNode3D): ProceduralMode
       return "wall-shelf";
     case "wall-lamp":
       return "wall-lamp";
+    case "floor-lamp":
+      return "floor-lamp";
+    case "plant":
+      return "plant";
+    case "floor-air-conditioner":
+      return "floor-ac";
+    case "air-purifier":
+      return "air-purifier";
+    case "piano":
+      return "piano";
+    case "bay-cushion":
+      return "bay-cushion";
+    case "kitchen-island":
+      return "kitchen-island";
+    case "dishwasher":
+      return "dishwasher";
+    case "bathtub":
+      return "bathtub";
+    case "treadmill":
+      return "treadmill";
+    case "water-heater":
+      return "water-heater";
+    case "wall-air-conditioner":
+      return "wall-ac";
     case "soft-decor":
       if (item.isWallMounted) return "wall-shelf";
       // 名称没有说明具体物品时用中性造型，不按尺寸猜测
@@ -541,6 +595,9 @@ function buildCounterUnit(group: THREE.Group, type: "stove" | "ksink", h: number
   );
 }
 
+/** 参考热水器从地面到机身顶部的高度 (m)，落地的旧家具按它缩放。 */
+const WATER_HEATER_FLOOR_HEIGHT = 2.18;
+
 function buildReferenceModel(
   group: THREE.Group,
   item: FurnitureNode3D,
@@ -616,9 +673,15 @@ function buildReferenceModel(
       else fitModelHeight(addModel(group, "officechair", { ...spec, low: true }), h);
       break;
     case "waterheater":
-      // 参考模型按挂墙标高绘制；高度只是机身尺寸时落到家具自身范围内，与选中框一致
-      if (h >= 1.2) addModel(group, "waterheater", spec, scaleY);
+      // 参考模型按挂墙标高绘制；挂墙或高度只是机身尺寸时落到家具自身范围内，与选中框一致
+      if (item.isWallMounted) fitModelHeight(addModel(group, "waterheater", { ...spec, low: true }), h);
+      else if (h >= 1.2) addModel(group, "waterheater", spec, h / WATER_HEATER_FLOOR_HEIGHT);
       else fitModelHeight(addModel(group, "waterheater", { ...spec, low: h < 0.6 }), h);
+      break;
+    case "baycushion":
+      // 参考模型的长边沿深度方向；飘窗垫横放时转 90°，靠枕落在左右两端
+      if (w > d) addModel(group, "baycushion", { ...spec, width: d, depth: w }, scaleY).rotation.y += Math.PI / 2;
+      else addModel(group, "baycushion", spec, scaleY);
       break;
     case "rug":
       addModel(group, "rug", spec);

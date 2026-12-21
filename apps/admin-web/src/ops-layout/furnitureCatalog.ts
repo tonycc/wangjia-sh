@@ -1,8 +1,11 @@
 import {
   catalogData,
+  furnitureStyles,
   furnitureSvgNodes,
   isWallMounted,
   presets,
+  stylePresetId,
+  type FurnitureStyle,
   type FurnitureSvgNode,
 } from "@tonycc/plan-editor";
 import type {
@@ -34,12 +37,18 @@ const CATEGORY_GROUP_MAP: Record<string, FurnitureGroup> = {
   rug: "客厅",
   curtain: "客厅",
   "soft-decor": "客厅",
+  "floor-lamp": "客厅",
+  plant: "客厅",
+  "floor-air-conditioner": "客厅",
+  "air-purifier": "客厅",
+  piano: "客厅",
   // 卧室
   bed: "卧室",
   wardrobe: "卧室",
   nightstand: "卧室",
   dresser: "卧室",
   "kids-bed": "卧室",
+  "bay-cushion": "卧室",
   // 餐厅
   "dining-set": "餐厅",
   "dining-table": "餐厅",
@@ -53,22 +62,28 @@ const CATEGORY_GROUP_MAP: Record<string, FurnitureGroup> = {
   stove: "厨房",
   "kitchen-cabinet": "厨房",
   refrigerator: "厨房",
+  "kitchen-island": "厨房",
+  dishwasher: "厨房",
   // 卫浴
   toilet: "卫浴",
   washbasin: "卫浴",
   shower: "卫浴",
   vanity: "卫浴",
+  bathtub: "卫浴",
+  "water-heater": "卫浴",
   // 玄关阳台
   "washing-machine": "玄关阳台",
   "shoe-cabinet": "玄关阳台",
   "storage-cabinet": "玄关阳台",
   "coat-rack": "玄关阳台",
+  treadmill: "玄关阳台",
   // 墙面装饰
   "wall-art": "墙面装饰",
   "wall-mirror": "墙面装饰",
   "wall-tv": "墙面装饰",
   "wall-shelf": "墙面装饰",
   "wall-lamp": "墙面装饰",
+  "wall-air-conditioner": "墙面装饰",
 };
 
 const GROUP_ORDER = new Map<string, number>(
@@ -132,6 +147,42 @@ function remoteItemToEntry(item: PlanFurnitureCatalogItem): FurnitureCatalogEntr
   };
 }
 
+function styleToEntry(style: FurnitureStyle): FurnitureCatalogEntry {
+  const presetId = stylePresetId(style.key);
+  const symbol = furnitureSvgNodes({ categoryId: style.categoryId, width: style.width, depth: style.depth, presetId });
+  const pad = Math.round(Math.max(style.width, style.depth) * 0.14);
+  return {
+    id: presetId,
+    semanticCategory: style.categoryId,
+    label: style.label,
+    group: (FURNITURE_GROUPS as readonly string[]).includes(style.group)
+      ? (style.group as FurnitureGroup)
+      : CATEGORY_GROUP_MAP[style.categoryId] ?? "其他",
+    defaultWidth: style.width,
+    defaultDepth: style.depth,
+    defaultHeight: style.height,
+    presetId,
+    ink: symbol.ink,
+    shapes: symbol.nodes,
+    viewBox: `${-pad} ${-pad} ${style.width + pad * 2} ${style.depth + pad * 2}`,
+    resizeMode: isWallMounted({ categoryId: style.categoryId }) ? "free" : "proportional",
+    isCustom: false,
+  };
+}
+
+/** 款式紧跟所属品类的内置条目；品类不在目录中（如内置项已下线）时不列出它的款式。 */
+function withStyles(entries: FurnitureCatalogEntry[]): FurnitureCatalogEntry[] {
+  const result = [...entries];
+  for (const style of furnitureStyles) {
+    let at = -1;
+    result.forEach((entry, index) => {
+      if (!entry.isCustom && entry.semanticCategory === style.categoryId) at = index;
+    });
+    if (at >= 0) result.splice(at + 1, 0, styleToEntry(style));
+  }
+  return result;
+}
+
 export function buildFurnitureCatalog(
   publishedItems: readonly PlanFurnitureCatalogItem[] = [],
   options?: { useRemoteAsSource?: boolean },
@@ -144,11 +195,10 @@ export function buildFurnitureCatalog(
   if (!useRemoteOnly) {
     const categories = catalogData.categories as Record<
       string,
-      { label: string; sizes: readonly (readonly number[])[]; symbol: string; hidden?: boolean }
+      { label: string; sizes: readonly (readonly number[])[]; symbol: string }
     >;
     for (const [id, category] of Object.entries(categories)) {
-      // hidden 的品类暂不提供添加入口
-      if (id === "soft-decor" || category.hidden) continue;
+      if (id === "soft-decor") continue;
       const firstSize = category.sizes[0];
       if (!firstSize || firstSize.length < 2) continue;
       const defaultWidth = firstSize[0];
@@ -174,13 +224,13 @@ export function buildFurnitureCatalog(
         ink: symbol.ink,
         shapes: symbol.nodes,
         viewBox: `${-pad} ${-pad} ${defaultWidth + pad * 2} ${defaultDepth + pad * 2}`,
-        resizeMode: "proportional",
+        resizeMode: isWallMounted({ categoryId: id }) ? "free" : "proportional",
         isCustom: false,
       });
     }
   }
 
-  return entries.sort((a, b) => {
+  return withStyles(entries).sort((a, b) => {
     const ga = GROUP_ORDER.get(a.group) ?? 99;
     const gb = GROUP_ORDER.get(b.group) ?? 99;
     if (ga !== gb) return ga - gb;

@@ -167,16 +167,20 @@ describe("OpsPlanEditPage", () => {
     wrapper.unmount();
   });
 
-  it("renders all 35 furniture categories and supports group filtering and keyword search", async () => {
+  it("renders all 63 catalog entries and supports group filtering and keyword search", async () => {
     const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 
-    expect(wrapper.findAll(".catalog-card")).toHaveLength(35);
+    // 原有 35 个品类、新增 12 个品类与 16 个款式
+    expect(wrapper.findAll(".catalog-card")).toHaveLength(63);
 
     await wrapper.findAll(".group-pill").find((btn) => btn.text() === "书房")!.trigger("click");
     expect(wrapper.findAll(".catalog-card").map((el) => el.attributes("data-category"))).toEqual([
+      "style:office-chair",
       "desk",
+      "style:long-desk",
       "bookshelf",
+      "style:bookshelf-large",
     ]);
 
     await wrapper.findAll(".group-pill").find((btn) => btn.text() === "全部")!.trigger("click");
@@ -337,8 +341,10 @@ describe("OpsPlanEditPage", () => {
       "wall-art",
       "wall-mirror",
       "wall-tv",
+      "style:tv-55",
       "wall-shelf",
       "wall-lamp",
+      "wall-air-conditioner",
     ]);
 
     const svgEl = wrapper.find(".plan-canvas").element;
@@ -734,8 +740,8 @@ describe("OpsPlanEditPage", () => {
     await flushPromises();
     attachIdentityCtm(wrapper);
 
-    // 仅展示数据库返回的已发布内置项（去重且下线项不出现）
-    expect(wrapper.findAll(".catalog-card")).toHaveLength(1);
+    // 仅展示数据库返回的已发布内置项及其款式（去重且下线项不出现）
+    expect(wrapper.findAll(".catalog-card").map((el) => el.attributes("data-category"))).toEqual(["desk", "style:long-desk"]);
     const deskCard = wrapper.find('.catalog-card[data-category="desk"]');
     expect(deskCard.exists()).toBe(true);
     await deskCard.trigger("click");
@@ -748,6 +754,41 @@ describe("OpsPlanEditPage", () => {
     // 内置项设为自由拉伸时同样显示边手柄
     expect(wrapper.find('[data-testid="edge-scale-handle-e"]').exists()).toBe(true);
 
+    wrapper.unmount();
+  });
+
+  it("scales a catalog style proportionally even when its builtin category is set to free resize", async () => {
+    fetchPublishedPlanFurnitureCatalog.mockResolvedValueOnce({
+      items: [
+        {
+          id: "pf-builtin-desk", code: "BUILTIN-DESK", preset_id: "desk-1", name: "书桌",
+          semantic_category: "desk", space_group: "书房", source_kind: "builtin",
+          width_mm: 1400, depth_mm: 600, height_mm: 750, resize_mode: "free",
+          design_asset_id: null, linked_asset_code: null, linked_asset_name: null,
+          image_url: null, image_content_hash: null, image_width_px: null, image_height_px: null,
+        },
+      ],
+      url_expires_in_seconds: 900,
+    });
+    const wrapper = mount(OpsPlanEditPage, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    await wrapper.find('.catalog-card[data-category="style:long-desk"]').trigger("click");
+    const svgEl = wrapper.find(".plan-canvas").element;
+    dispatchPointer(svgEl, "pointerdown", 3000, 3000, 0);
+    await flushPromises();
+    expect(wrapper.find(".selected-size").text()).toBe("1600 × 700 mm");
+    expect(wrapper.find('[data-testid="edge-scale-handle-e"]').exists()).toBe(false);
+
+    // 只横向拖角点：等比缩放，宽深一起变
+    dispatchPointer(wrapper.find('[data-testid="corner-scale-handle-se"]').element, "pointerdown", 3800, 3350, 0);
+    dispatchPointer(svgEl, "pointermove", 3600, 3350);
+    dispatchPointer(svgEl, "pointerup", 3600, 3350);
+    await flushPromises();
+    const [width, depth] = wrapper.find(".selected-size").text().match(/\d+/g)!.map(Number);
+    expect(width).toBeLessThan(1600);
+    expect(width / depth).toBeCloseTo(1600 / 700, 1);
     wrapper.unmount();
   });
 

@@ -2542,12 +2542,8 @@ function startScale(event: PointerEvent, id: string, handle: ScaleHandleKey = "s
   activeTab.value = "selected";
   const startDist = Math.hypot(point.x - item.x, point.y - item.y);
   if (startDist < 1) return;
-  const matchedCatalog =
-    customCatalogByPresetId.value.get(item.presetId) ??
-    (!item.presetId.startsWith("custom:")
-      ? builtinCatalogByCategory.value.get(item.categoryId)
-      : undefined);
-  const freeMode = isWallMounted(item) || matchedCatalog?.resize_mode === "free";
+  // 与画布手柄使用同一拉伸方式
+  const freeMode = canvas.value?.furniture.find((entry) => entry.id === id)?.resizeMode === "free";
   drag = {
     kind: "scale",
     id,

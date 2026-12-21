@@ -280,11 +280,11 @@ def test_admin_crud_lifecycle_tenant_isolation_and_miniapp_catalog(
     assert created["preset_id"].startswith("custom:PF-")
     assert created["linked_asset"]["code"] == "DA-SOFA01"
 
-    # 草稿不出现在小程序目录中（小程序目录默认包含已发布的 35 类内置家具）
+    # 草稿不出现在小程序目录中（小程序目录默认包含已发布的 47 类内置家具）
     miniapp_before = client.get("/api/v1/plan-furniture-catalog")
     assert miniapp_before.status_code == 200
     before_items = miniapp_before.json()["items"]
-    assert len(before_items) == 35
+    assert len(before_items) == 47
     assert all(item["source_kind"] == "builtin" for item in before_items)
     assert all(item["preset_id"] != created["preset_id"] for item in before_items)
 
@@ -296,7 +296,7 @@ def test_admin_crud_lifecycle_tenant_isolation_and_miniapp_catalog(
     miniapp_active = client.get("/api/v1/plan-furniture-catalog")
     assert miniapp_active.status_code == 200
     miniapp_items = miniapp_active.json()["items"]
-    assert len(miniapp_items) == 36
+    assert len(miniapp_items) == 48
     custom_in_miniapp = [i for i in miniapp_items if i["source_kind"] == "custom"]
     assert len(custom_in_miniapp) == 1
     assert custom_in_miniapp[0]["preset_id"] == created["preset_id"]
@@ -357,9 +357,9 @@ def test_builtin_plan_furniture_sync_edit_override_restore_and_protections(
 ) -> None:
     client, _session_factory, _storage, _subject_box = api_env
 
-    # 首次查询自动幂等同步 35 类内置家具（含地毯、窗帘与墙饰）
+    # 首次查询自动幂等同步 47 类内置家具（含地毯、窗帘、墙饰与目录新增品类）
     items = client.get("/api/v1/admin/plan-furniture", params={"source_kind": "builtin"}).json()
-    assert len(items) == 35
+    assert len(items) == 47
     sofa = next(i for i in items if i["semantic_category"] == "sofa")
     assert sofa["code"] == "BUILTIN-SOFA"
     assert sofa["preset_id"] == "sofa-1"
@@ -367,14 +367,16 @@ def test_builtin_plan_furniture_sync_edit_override_restore_and_protections(
     assert sofa["image_url"] is None
     assert any(i["semantic_category"] == "rug" for i in items)
     wall_items = {i["semantic_category"]: i for i in items if i["space_group"] == "墙面装饰"}
-    assert set(wall_items) == {"wall-art", "wall-mirror", "wall-tv", "wall-shelf", "wall-lamp"}
+    assert set(wall_items) == {
+        "wall-art", "wall-mirror", "wall-tv", "wall-shelf", "wall-lamp", "wall-air-conditioner",
+    }
     assert wall_items["wall-mirror"]["depth_mm"] == 30
 
     # 内置家具禁止删除（即使先下线也返回 409）
     assert client.post(f"/api/v1/admin/plan-furniture/{sofa['id']}/retire").status_code == 200
     assert client.delete(f"/api/v1/admin/plan-furniture/{sofa['id']}").status_code == 409
-    # 下线后小程序目录只剩 34 条
-    assert len(client.get("/api/v1/plan-furniture-catalog").json()["items"]) == 34
+    # 下线后小程序目录只剩 46 条
+    assert len(client.get("/api/v1/plan-furniture-catalog").json()["items"]) == 46
     # 重新发布
     assert client.post(f"/api/v1/admin/plan-furniture/{sofa['id']}/publish").status_code == 200
 

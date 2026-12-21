@@ -55,14 +55,14 @@ function expectInside(categoryId: string, presetId: string, width: number, depth
 const scaled = ([width, depth]: number[]) => [[width, depth], [width * .6, depth * .6], [width * 1.6, depth * 1.6], [width * 1.5, depth * .7], [width * .7, depth * 1.5]];
 
 describe("furniture styles", () => {
-  it("adds 16 styles and 12 hidden categories", () => {
+  it("adds 16 styles and 12 categories", () => {
     expect(furnitureStyles).toHaveLength(16);
     for (const style of furnitureStyles) {
       expect(catalog.categories[style.categoryId], style.key).toBeDefined();
       expect(Math.min(style.width, style.depth, style.height), style.key).toBeGreaterThan(0);
     }
-    expect(Object.entries(catalog.categories).filter(([, c]) => c.hidden).map(([id]) => id).sort()).toEqual([...NEW_CATEGORIES].sort());
-    expect(draft().categories().map((c) => c.id)).not.toContain("bathtub");
+    expect(Object.keys(catalog.categories)).toHaveLength(36 + NEW_CATEGORIES.length);
+    expect(draft().categories().map((c) => c.id)).toEqual(expect.arrayContaining(NEW_CATEGORIES));
     // 自动布局模板不使用新增品类
     expect(Object.values(catalog.templates).flat().filter((id) => NEW_CATEGORIES.includes(id))).toEqual([]);
   });

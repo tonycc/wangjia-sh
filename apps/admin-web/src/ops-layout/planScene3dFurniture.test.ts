@@ -1,10 +1,10 @@
 import * as THREE from "three";
-import { catalogData, diningSeats } from "@tonycc/plan-editor";
+import { catalogData, diningSeats, furnitureStyles, isWallMounted, stylePresetId } from "@tonycc/plan-editor";
 import { describe, expect, it } from "vitest";
 import { MM_TO_M, type FurnitureNode3D, type Vec3 } from "./planScene3d";
 import {
   PROCEDURAL_FURNITURE_3D_CATALOG,
-  PROCEDURAL_PRESET_PREFIX,
+  STYLE_MODEL_KEYS,
   createProceduralFurniture3D,
   mergeFurnitureMeshes,
   needsWallClear,
@@ -55,12 +55,10 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
     expect(PROCEDURAL_FURNITURE_3D_CATALOG).toHaveLength(60);
 
     const keys = new Set(PROCEDURAL_FURNITURE_3D_CATALOG.map((item) => item.key));
-    const presetIds = new Set(PROCEDURAL_FURNITURE_3D_CATALOG.map((item) => item.presetId));
     expect(keys.size).toBe(60);
-    expect(presetIds.size).toBe(60);
 
     for (const item of PROCEDURAL_FURNITURE_3D_CATALOG) {
-      expect(item.presetId.startsWith(PROCEDURAL_PRESET_PREFIX)).toBe(true);
+      expect(catalogData.categories, item.key).toHaveProperty([item.semanticCategory]);
       expect(item.widthMm).toBeGreaterThan(0);
       expect(item.depthMm).toBeGreaterThan(0);
       expect(item.heightMm).toBeGreaterThan(0);
@@ -80,20 +78,83 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
     });
   });
 
+  it("maps every catalog style to a model of its own category", () => {
+    expect(Object.keys(STYLE_MODEL_KEYS).sort()).toEqual(furnitureStyles.map((style) => style.key).sort());
+    for (const style of furnitureStyles) {
+      const model = PROCEDURAL_FURNITURE_3D_CATALOG.find((entry) => entry.key === STYLE_MODEL_KEYS[style.key]);
+      expect(model?.semanticCategory, style.key).toBe(style.categoryId);
+      // 款式优先于名称和尺寸：名称写成默认款、尺寸改小也不变
+      const node = makeNode({ categoryId: style.categoryId, presetId: stylePresetId(style.key), label: catalogData.categories[style.categoryId as keyof typeof catalogData.categories].label, width: .5, depth: .5 });
+      expect(resolveProceduralModelKey(node), style.key).toBe(STYLE_MODEL_KEYS[style.key]);
+    }
+    // 款式不属于该品类时按品类处理
+    expect(resolveProceduralModelKey(makeNode({ categoryId: "chair", presetId: stylePresetId("sofa-corner"), label: "", width: .45, depth: .5 }))).toBe("dining-chair");
+  });
+
+  it("draws the wall-mounted water heater within its own height", () => {
+    const size = measure(makeNode({ categoryId: "water-heater", label: "电热水器", width: .8, depth: .45, height: .88, isWallMounted: true }));
+    expect(size.y).toBeCloseTo(.88, 2);
+    // 两端封头略出 10 mm，属参考模型造型
+    expect(size.x).toBeLessThanOrEqual(.82);
+  });
+
+  it("keeps floor-standing water heaters from older plans below the ceiling", () => {
+    const { min, max } = bounds(makeNode({ categoryId: "storage-cabinet", label: "电热水器", width: .8, depth: .45, height: 1.8 }));
+    expect(min.y).toBeGreaterThanOrEqual(0);
+    expect(max.y).toBeCloseTo(1.8, 1);
+  });
+
+  it("puts the bay cushion pillows at both ends of the long side", () => {
+    const [width, depth, height] = catalogData.categories["bay-cushion"].sizes[0].map((mm) => mm * MM_TO_M);
+    const group = createProceduralFurniture3D(makeNode({ categoryId: "bay-cushion", label: "", width, depth, height }));
+    group.updateMatrixWorld(true);
+    const pillows: THREE.Box3[] = [];
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.max.y > .8) pillows.push(box);
+    });
+    pillows.sort((a, b) => a.min.x - b.min.x);
+    expect(pillows).toHaveLength(2);
+    expect(pillows[0].max.x).toBeLessThan(-.6);
+    expect(pillows[1].min.x).toBeGreaterThan(.6);
+    const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+    expect(size.x).toBeCloseTo(width, 1);
+    expect(size.z).toBeCloseTo(depth, 1);
+  });
+
+  it("reaches 59 of the 60 models from a style or from a category with its size", () => {
+    // 「椅子」与「餐椅」造型相同，合并到餐椅
+    const merged = new Set(["chair"]);
+    const styleOf = new Map(Object.entries(STYLE_MODEL_KEYS).map(([style, key]) => [key, style]));
+    for (const entry of PROCEDURAL_FURNITURE_3D_CATALOG) {
+      if (merged.has(entry.key)) continue;
+      const style = styleOf.get(entry.key);
+      const node = makeNode({
+        categoryId: entry.semanticCategory,
+        presetId: style ? stylePresetId(style) : `${entry.semanticCategory}-1`,
+        label: "",
+        width: entry.widthMm * MM_TO_M,
+        depth: entry.depthMm * MM_TO_M,
+        height: entry.heightMm * MM_TO_M,
+        isWallMounted: isWallMounted({ categoryId: entry.semanticCategory }),
+      });
+      expect(resolveProceduralModelKey(node), entry.key).toBe(entry.key);
+    }
+  });
+
   it("builds a multi-mesh 3D group with finite bounds for every one of the 60 models", () => {
     for (const entry of PROCEDURAL_FURNITURE_3D_CATALOG) {
       const node = makeNode({
         id: `test-${entry.key}`,
         categoryId: entry.semanticCategory,
-        presetId: entry.presetId,
+        presetId: "",
         label: entry.name,
         width: entry.widthMm * MM_TO_M,
         depth: entry.depthMm * MM_TO_M,
         height: entry.heightMm * MM_TO_M,
-        isWallMounted: entry.semanticCategory.startsWith("wall-"),
+        isWallMounted: isWallMounted({ categoryId: entry.semanticCategory }),
       });
-
-      expect(resolveProceduralModelKey(node)).toBe(entry.key);
 
       const group = createProceduralFurniture3D(node);
       expect(group).toBeInstanceOf(THREE.Group);
@@ -131,7 +192,7 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
         width: widthMm * MM_TO_M,
         depth: depthMm * MM_TO_M,
         height: heightMm * MM_TO_M,
-        isWallMounted: categoryId.startsWith("wall-"),
+        isWallMounted: isWallMounted({ categoryId }),
       });
 
       const group = createProceduralFurniture3D(node);
@@ -206,7 +267,7 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
     const group = createProceduralFurniture3D(
       makeNode({
         categoryId: "sofa",
-        presetId: "fp3d:sofa-corner",
+        presetId: "style:sofa-corner",
         label: "转角沙发",
         width: w,
         depth: d,
@@ -435,6 +496,16 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
       const nextRoom = { ...wallTv, rotationY: Math.PI, position: { x: 0, y: 0.9, z: 0.23 + thickness } };
       expect(needsWallClear(tvCabinet, scene({ wallFaces, furniture: [nextRoom] }))).toBe(false);
     }
+
+    // 热水器、挂机空调只在高度重叠时让吊柜、镜子让位
+    const vanity = makeNode({ categoryId: "vanity", label: "", width: 1, depth: 0.6, height: 0.8 });
+    const appliance = (categoryId: string, y: number, height: number) =>
+      scene({ furniture: [makeNode({ id: "wall", categoryId, width: 0.8, depth: 0.3, height, isWallMounted: true, position: { x: 0, y, z: 0.15 } })] });
+    expect(needsWallClear(counter, appliance("water-heater", 1.3, 0.88))).toBe(true);
+    expect(needsWallClear(vanity, appliance("water-heater", 1.3, 0.88))).toBe(true);
+    expect(needsWallClear(counter, appliance("wall-air-conditioner", 2.1, 0.33))).toBe(true);
+    expect(needsWallClear(vanity, appliance("wall-air-conditioner", 2.1, 0.33))).toBe(false);
+    expect(needsWallClear(counter, appliance("wall-air-conditioner", 2.3, 0.33))).toBe(false);
 
     for (const node of [counter, tvCabinet, makeNode({ categoryId: "stove", label: "", width: 0.8, depth: 0.6, height: 0.85 })]) {
       expect(bounds(node, { keepWallClear: false }).max.y).toBeGreaterThan(1.6);
