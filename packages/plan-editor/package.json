@@ -1,6 +1,6 @@
 {
   "name": "@tonycc/plan-editor",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "户型导入与自动家具布局。管理端运营种子与小程序共用同一套 post-normalize 坐标与 2D 符号。",
   "license": "UNLICENSED",
@@ -15,6 +15,19 @@
       "import": "./dist/esm/index.js",
       "require": "./dist/cjs/index.js",
       "default": "./dist/esm/index.js"
+    },
+    "./furniture3d": {
+      "types": "./dist/esm/furniture3d/index.d.ts",
+      "import": "./dist/esm/furniture3d/index.js",
+      "require": "./dist/cjs/furniture3d/index.js",
+      "default": "./dist/esm/furniture3d/index.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "furniture3d": [
+        "./dist/esm/furniture3d/index.d.ts"
+      ]
     }
   },
   "files": [
