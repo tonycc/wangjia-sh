@@ -216,6 +216,22 @@ def test_wall_decor_is_skipped_by_render_layout() -> None:
     assert sorted(context.layout.skipped) == sorted(codes)
 
 
+def test_new_catalog_categories_are_skipped_with_their_own_reason() -> None:
+    _, context = _context({
+        "tub": _furniture("bathtub", 2500, 3900, 180, (1600, 750, 560)),
+        "heater": {
+            **_furniture("water-heater", 1500, 3900, 180, (800, 450, 880)),
+            "elevation": 1300,
+        },
+    })
+    assert context.layout.items == []
+    assert sorted(context.layout.skipped) == ["bathtub", "water-heater"]
+    assert context.layout.skipped_reasons == {
+        "bathtub": "该品类暂不进入效果图",
+        "water-heater": "该品类暂不进入效果图",
+    }
+
+
 def test_furniture_elevation_is_optional_and_bounded() -> None:
     piece = _furniture("wall-art", 2500, 3900, 180, (900, 40, 600))
     assert _document({"f": piece}).furniture["f"].elevation is None

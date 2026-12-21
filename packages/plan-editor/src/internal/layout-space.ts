@@ -46,12 +46,14 @@ export function entrances(d: Document, r: Region): Point[] {
   }
   return points;
 }
+const NO_USAGE_CATEGORIES = new Set(["plant", "floor-lamp", "air-purifier", "floor-air-conditioner", "bay-cushion", "kitchen-island"]);
 export function usage(f: Furniture, singleBedSide: 1 | -1 = 1): MultiPolygon[] {
   if (isOpenShower(f)) return [footprint(f)];
   // 900 方形柜是目录中的独占转角模块，开启面朝局部右前方。
   if(f.categoryId==="kitchen-cabinet"&&f.width===900&&f.depth===900){const p=local(f,700,700);return [box(p.x,p.y,500,500,f.rotation)];}
-  // 茶几、边几从沙发上取用，地毯贴地，墙饰不占地面，均不单独预留使用区。
-  if (f.categoryId === "coffee-table" || f.categoryId === "side-table" || clearsFloor(f)) return [];
+  // 茶几、边几从沙发上取用，地毯贴地，墙饰不占地面，均不单独预留使用区；
+  // 绿植、落地灯等摆件与飘窗垫、岛台也不要求正面留出使用空间。
+  if (f.categoryId === "coffee-table" || f.categoryId === "side-table" || NO_USAGE_CATEGORIES.has(f.categoryId) || clearsFloor(f)) return [];
   if (["bed", "kids-bed"].includes(f.categoryId)) return (f.width <= 1000 ? [singleBedSide] : [-1, 1]).map(side => {
     const p = local(f, side * (f.width / 2 + 300), 250);
     return box(p.x, p.y, 600, f.depth - 500, f.rotation);

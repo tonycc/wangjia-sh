@@ -1,4 +1,4 @@
-// 未声明 mounting 的类目落地摆放；elevation 为壁挂类目的默认离地高度（毫米）。
+// 未声明 mounting 的类目落地摆放；elevation 为壁挂类目的默认离地高度（毫米）；hidden 的类目暂不提供添加入口。
 // 标准家具目录；二维符号按类别现算（view2d/furniture-shapes.ts），未发布的目录 v1。
 export default {
   version: "1",
@@ -38,7 +38,39 @@ export default {
     "wall-mirror": {"label": "挂镜", "sizes": [[600, 30, 900]], "symbol": "wall-mirror", "mounting": "wall", "elevation": 1100},
     "wall-tv": {"label": "壁挂电视", "sizes": [[1450, 60, 830]], "symbol": "wall-tv", "mounting": "wall", "elevation": 900},
     "wall-shelf": {"label": "壁挂置物架", "sizes": [[1000, 250, 40]], "symbol": "wall-shelf", "mounting": "wall", "elevation": 1500},
-    "wall-lamp": {"label": "壁灯", "sizes": [[200, 150, 300]], "symbol": "wall-lamp", "mounting": "wall", "elevation": 1600}
+    "wall-lamp": {"label": "壁灯", "sizes": [[200, 150, 300]], "symbol": "wall-lamp", "mounting": "wall", "elevation": 1600},
+    // 以下品类 hidden：添加入口暂不显示，已保存的家具照常绘制与校验。
+    "floor-lamp": {"label": "落地灯", "sizes": [[450, 450, 1580]], "symbol": "floor-lamp", "hidden": true},
+    "plant": {"label": "绿植", "sizes": [[500, 500, 1420]], "symbol": "plant", "hidden": true},
+    "floor-air-conditioner": {"label": "柜机空调", "sizes": [[500, 380, 1800]], "symbol": "floor-air-conditioner", "hidden": true},
+    "air-purifier": {"label": "空气净化器", "sizes": [[400, 300, 720]], "symbol": "air-purifier", "hidden": true},
+    "piano": {"label": "立式钢琴", "sizes": [[1500, 600, 1280]], "symbol": "piano", "hidden": true},
+    "bay-cushion": {"label": "飘窗垫", "sizes": [[1800, 520, 530]], "symbol": "bay-cushion", "hidden": true},
+    "kitchen-island": {"label": "岛台", "sizes": [[1800, 900, 890]], "symbol": "kitchen-island", "hidden": true},
+    "dishwasher": {"label": "洗碗机", "sizes": [[600, 600, 840]], "symbol": "dishwasher", "hidden": true},
+    "bathtub": {"label": "浴缸", "sizes": [[1600, 750, 560]], "symbol": "bathtub", "hidden": true},
+    "treadmill": {"label": "跑步机", "sizes": [[800, 1800, 1290]], "symbol": "treadmill", "hidden": true},
+    "water-heater": {"label": "电热水器", "sizes": [[800, 450, 880]], "symbol": "water-heater", "mounting": "wall", "elevation": 1300, "hidden": true},
+    "wall-air-conditioner": {"label": "挂机空调", "sizes": [[900, 250, 330]], "symbol": "wall-air-conditioner", "mounting": "wall", "elevation": 2100, "hidden": true}
+  },
+  // 款式：同一品类下的具体造型，presetId 写作 style:<key>。尺寸只属于款式，不进入品类 sizes（自动布局按 sizes 取候选）。
+  styles: {
+    "sofa-corner": {"categoryId": "sofa", "label": "转角沙发", "group": "客厅", "size": [2800, 1700, 820]},
+    "sofa-single": {"categoryId": "lounge-chair", "label": "单人沙发", "group": "客厅", "size": [850, 850, 850]},
+    "beanbag": {"categoryId": "lounge-chair", "label": "懒人沙发", "group": "客厅", "size": [800, 800, 720]},
+    "plant-large": {"categoryId": "plant", "label": "大绿植", "group": "客厅", "size": [700, 700, 1580]},
+    "crib": {"categoryId": "kids-bed", "label": "婴儿床", "group": "卧室", "size": [1250, 700, 1000]},
+    "dining-table-6": {"categoryId": "dining-table", "label": "六人餐桌", "group": "餐厅", "size": [1800, 900, 750]},
+    "round-table": {"categoryId": "dining-table", "label": "圆桌", "group": "餐厅", "size": [1000, 1000, 750]},
+    "bar-stool": {"categoryId": "chair", "label": "吧椅", "group": "餐厅", "size": [420, 420, 775]},
+    "oven-tower": {"categoryId": "storage-cabinet", "label": "蒸烤箱高柜", "group": "厨房", "size": [600, 600, 2100]},
+    "vanity-double": {"categoryId": "vanity", "label": "双盆浴室柜", "group": "卫浴", "size": [1200, 500, 810]},
+    "long-desk": {"categoryId": "desk", "label": "长书桌", "group": "书房", "size": [1600, 700, 745]},
+    "office-chair": {"categoryId": "chair", "label": "办公椅", "group": "书房", "size": [620, 620, 1320]},
+    "bookshelf-large": {"categoryId": "bookshelf", "label": "大书架", "group": "书房", "size": [1600, 350, 1800]},
+    "entry-cabinet": {"categoryId": "shoe-cabinet", "label": "玄关柜", "group": "玄关阳台", "size": [1400, 380, 1025]},
+    "dryer": {"categoryId": "washing-machine", "label": "烘干机", "group": "玄关阳台", "size": [600, 600, 850]},
+    "tv-55": {"categoryId": "wall-tv", "label": "55 寸电视", "group": "墙面装饰", "size": [1230, 80, 692]}
   },
   templates: {"hallway": [], "bedroom": ["bed", "wardrobe"], "living": ["sofa", "coffee-table", "tv-cabinet"], "living_dining": ["sofa", "coffee-table", "tv-cabinet", "dining-set"], "dining": ["dining-set"], "kitchen": ["sink", "stove", "kitchen-cabinet"], "bathroom": ["toilet", "washbasin", "shower"], "study": ["desk"], "balcony": ["washing-machine"]}
 };

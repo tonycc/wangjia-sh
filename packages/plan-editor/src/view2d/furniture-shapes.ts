@@ -1,6 +1,7 @@
 import { diningSeats } from "../internal/dining";
 import { isOpenShower } from "../internal/shower";
 import type { Furniture } from "../internal/model";
+import { furnitureStyle } from "../internal/styles";
 // 家具二维符号按真实尺寸（毫米）现算：细节件取固定毫米尺寸，圆形保持正圆，不随家具长宽比拉伸。
 // 局部坐标 x∈[0,width]、y∈[0,depth]，y=0 为靠墙背侧；家具本体贴满占地，贴墙后无视觉空隙。
 // frame 为不填充的主轮廓（淋浴围挡等需透出底色的外框）。
@@ -213,16 +214,151 @@ function wallLamp(w: number, d: number): Shape[] {
   return [poly(range(13).map((i): [number, number] => { const a = Math.PI * i / 12; return [w / 2 - Math.cos(a) * w / 2, Math.sin(a) * d]; }), true, "outline")];
 }
 
+// ---- 新增品类 ----
+// 圆形物件居中取内切圆，不随占地拉成椭圆。
+const center = (w: number, d: number) => ({ cx: w / 2, cy: d / 2, r: Math.min(w, d) / 2 });
+function floorLamp(w: number, d: number): Shape[] {
+  const { cx, cy, r } = center(w, d);
+  return [circle(cx, cy, r, "outline"), circle(cx, cy, r * .55), circle(cx, cy, Math.min(30, r * .15), "detail-fill")];
+}
+// 绿植：花盆加放射状叶片，叶尖不超出占地。
+function plant(w: number, d: number): Shape[] {
+  const { cx, cy, r } = center(w, d), leaves = 7;
+  return [circle(cx, cy, r * .42, "outline"), ...range(leaves).map(i => {
+    const a = Math.PI * 2 * i / leaves - Math.PI / 2, side = .42;
+    const at = (radius: number, angle: number): [number, number] => [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius];
+    return poly([at(r * .12, a), at(r * .62, a - side), at(r * .96, a), at(r * .62, a + side)], true);
+  })];
+}
+// 柜机空调：机身正面（远离墙一侧）画出风口格栅。
+function floorAirConditioner(w: number, d: number): Shape[] {
+  const inset = Math.min(60, w * .12);
+  return [rect(0, 0, w, d, 40), ...[.55, .68, .81].map(t => line(inset, d * t, w - inset, d * t))];
+}
+function airPurifier(w: number, d: number): Shape[] {
+  const r = Math.min(w, d) * .32;
+  return [rect(0, 0, w, d, Math.min(w, d) * .3), circle(w / 2, d / 2, r), circle(w / 2, d / 2, r * .45)];
+}
+// 立式钢琴：琴身靠墙，前方为琴键。
+function piano(w: number, d: number): Shape[] {
+  const body = d * .58, keysD = Math.min(160, (d - body) * .8), inset = Math.min(80, w * .06), keysW = w - 2 * inset;
+  const keys = Math.max(8, Math.round(keysW / 60));
+  return [rect(0, 0, w, body, 20), rect(inset, body, keysW, keysD, 10, "detail-fill"),
+    ...range(keys - 1).map(i => line(inset + keysW * (i + 1) / keys, body, inset + keysW * (i + 1) / keys, body + keysD))];
+}
+// 飘窗垫：坐垫靠窗一侧摆两个靠枕。
+function bayCushion(w: number, d: number): Shape[] {
+  const pillowW = Math.min(450, w * .3), pillowD = Math.min(160, d * .35), m = Math.min(60, w * .05, d * .1);
+  return [rect(0, 0, w, d, 40), rect(m, m, pillowW, pillowD, 50, "detail-fill"), rect(w - m - pillowW, m, pillowW, pillowD, 50, "detail-fill")];
+}
+// 岛台：柜体在后，前方台面挑檐供吧椅。
+function kitchenIsland(w: number, d: number): Shape[] {
+  const body = d * .68;
+  return [rect(0, 0, w, d, 20), line(0, body, w, body), ...dividers(w, 600, 0, body)];
+}
+function dishwasher(w: number, d: number): Shape[] {
+  const front = d - Math.min(50, d * .1), m = Math.min(70, w * .12);
+  return [rect(0, 0, w, d, 10), line(0, front, w, front), rect(m, m, w - 2 * m, front - 2 * m, 10),
+    line(w / 2, m, w / 2, front - m), line(m, front / 2, w - m, front / 2)];
+}
+// 浴缸：缸体内壁圆角，龙头在一端，排水口在另一端。
+function bathtub(w: number, d: number): Shape[] {
+  const rim = Math.min(90, w * .07, d * .14), inner = Math.min(w - 2 * rim, d - 2 * rim);
+  return [rect(0, 0, w, d, 40), rect(rim, rim, w - 2 * rim, d - 2 * rim, inner * .4, "wet"),
+    rect(Math.max(5, rim * .2), d / 2 - Math.min(40, d * .06), Math.min(50, rim * .7), Math.min(80, d * .12), 10, "detail-fill"),
+    circle(w - rim - Math.min(80, w * .06), d / 2, Math.min(25, d * .04))];
+}
+function treadmill(w: number, d: number): Shape[] {
+  const consoleD = Math.min(220, d * .12), rail = Math.min(60, w * .08), belt = Math.min(140, w * .18), rails = consoleD + Math.min(500, d * .28);
+  return [rect(0, 0, w, d, 30), rect(0, 0, w, consoleD, 20, "detail-fill"),
+    line(rail, consoleD, rail, rails), line(w - rail, consoleD, w - rail, rails),
+    rect(belt, consoleD + 40, w - 2 * belt, d - consoleD - 80, 20)];
+}
+// 电热水器：横置圆柱，俯视为两端带封头线的长条。
+function waterHeater(w: number, d: number): Shape[] {
+  const cap = Math.min(70, w * .1);
+  return [rect(0, 0, w, d, Math.min(d, w) * .45), line(cap, 0, cap, d), line(w - cap, 0, w - cap, d)];
+}
+function wallAirConditioner(w: number, d: number): Shape[] {
+  const inset = Math.min(40, w * .05);
+  return [rect(0, 0, w, d, Math.min(30, d * .2)), line(inset, d * .7, w - inset, d * .7), line(inset, d * .85, w - inset, d * .85)];
+}
+
+// ---- 款式 ----
+// 转角沙发：直排部分靠墙，贵妃位在右侧伸出。
+function cornerSofa(w: number, d: number): Shape[] {
+  const back = Math.min(220, d * .14, w * .1), arm = Math.min(200, w * .08), front = Math.min(40, d * .03);
+  const rowD = Math.min(950, d * .58), chaiseW = Math.min(950, w * .38), seats = Math.max(1, Math.min(3, Math.round((w - chaiseW - arm) / 700)));
+  const seatW = (w - chaiseW - arm) / seats;
+  return [
+    poly([[0, 0], [w, 0], [w, d], [w - chaiseW, d], [w - chaiseW, rowD], [0, rowD]], true, "outline"),
+    ...range(seats).map(i => rect(arm + i * seatW, back, seatW, rowD - back - front, 30, "detail-fill")),
+    rect(w - chaiseW, back, chaiseW - back, d - back - front, 30, "detail-fill"),
+    rect(0, 0, w, back, 30, "detail-fill"),
+    rect(w - back, 0, back, d, 30, "detail-fill"),
+    rect(0, 0, arm, rowD, 30, "detail-fill"),
+  ];
+}
+// 懒人沙发：不规则圆形，中间压出坐窝。
+function beanbag(w: number, d: number): Shape[] {
+  const cx = w / 2, cy = d / 2, rx = w / 2 / 1.08, ry = d / 2 / 1.08;
+  const outline = range(24).map((i): [number, number] => {
+    const a = Math.PI * 2 * i / 24, k = 1 + .06 * Math.sin(3 * a) + .02 * Math.cos(5 * a);
+    return [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k];
+  });
+  return [poly(outline, true, "outline"), ellipse(cx, cy + ry * .12, rx * .5, ry * .45, "detail")];
+}
+// 婴儿床：四面围栏，栏杆按 100 mm 间距。
+function crib(w: number, d: number): Shape[] {
+  const rail = Math.min(50, w * .05, d * .08), slats = range(Math.max(0, Math.floor((w - 2 * rail) / 100) - 1)).map(i => rail + 100 * (i + 1));
+  return [rect(0, 0, w, d, 20), rect(rail, rail, w - 2 * rail, d - 2 * rail, 10, "detail-fill"),
+    ...slats.flatMap(x => [line(x, 0, x, rail), line(x, d - rail, x, d)])];
+}
+function roundTable(w: number, d: number): Shape[] {
+  const rim = Math.min(50, w * .06, d * .06);
+  return [ellipse(w / 2, d / 2, w / 2, d / 2), ellipse(w / 2, d / 2, w / 2 - rim, d / 2 - rim, "detail")];
+}
+function barStool(w: number, d: number): Shape[] {
+  const { cx, cy, r } = center(w, d);
+  return [circle(cx, cy, r, "outline"), circle(cx, cy, r * .72), circle(cx, cy, r * .2, "detail-fill")];
+}
+function doubleVanity(w: number, d: number): Shape[] {
+  const bw = Math.min(450, w * .34), top = 60, bottom = d * .66, front = d - Math.min(60, d * .12), cy = (top + bottom) / 2;
+  return [rect(0, 0, w, d, 20), ...[w / 4, w * 3 / 4].flatMap(x => [rect(x - bw / 2, top, bw, bottom - top, 60, "wet"), circle(x, cy, 20)]),
+    line(0, front, w, front), line(w / 2, front, w / 2, d)];
+}
+// 办公椅：五星脚轮在下，座面与靠背在上。
+function officeChair(w: number, d: number): Shape[] {
+  const { cx, cy, r } = center(w, d), wheel = Math.min(30, r * .1), reach = r - wheel;
+  const legs = range(5).flatMap(i => {
+    const a = Math.PI * 2 * i / 5 + Math.PI / 2, x = cx + Math.cos(a) * reach, y = cy + Math.sin(a) * reach;
+    return [line(cx, cy, x, y), circle(x, y, wheel)];
+  });
+  const seat = r * 1.2, back = Math.min(90, d * .15);
+  return [...legs, rect(cx - seat / 2, cy - seat / 2 + back * .3, seat, seat * .85, 80), rect(cx - seat * .45, cy - seat / 2 - back * .2, seat * .9, back, 40, "detail-fill")];
+}
+
+const styleBuilders: Record<string, (width: number, depth: number) => Shape[]> = {
+  "sofa-corner": cornerSofa, beanbag, crib, "round-table": roundTable, "bar-stool": barStool, "vanity-double": doubleVanity, "office-chair": officeChair,
+};
+/** 有专用图例的款式；其余款式沿用所属品类的图例。 */
+export const styleShapeKeys = Object.keys(styleBuilders);
+
 const builders: Record<string, (width: number, depth: number) => Shape[]> = {
   bed, "kids-bed": kidsBed, sofa, "lounge-chair": loungeChair, chair, "dining-set": diningSet,
   "dining-table": (w, d) => tableTop(w, d), "coffee-table": (w, d) => tableTop(w, d, 60, 60), desk, dresser, nightstand, "side-table": sideTable,
   wardrobe, "tv-cabinet": tvCabinet, sideboard: cabinet(500), "shoe-cabinet": cabinet(400), "storage-cabinet": storageCabinet, bookshelf, "coat-rack": coatRack, refrigerator,
   "kitchen-cabinet": kitchenCabinet, stove, sink, toilet, washbasin, vanity, shower, "washing-machine": washingMachine, rug, curtain,
   "wall-art": wallArt, "wall-mirror": wallMirror, "wall-tv": wallTv, "wall-shelf": wallShelf, "wall-lamp": wallLamp,
+  "floor-lamp": floorLamp, plant, "floor-air-conditioner": floorAirConditioner, "air-purifier": airPurifier, piano, "bay-cushion": bayCushion,
+  "kitchen-island": kitchenIsland, dishwasher, bathtub, treadmill, "water-heater": waterHeater, "wall-air-conditioner": wallAirConditioner,
 };
 export const shapeCategories = Object.keys(builders);
 // 未知类别只画占地外框，保证新类别上线前仍可见、可点选。
 export function furnitureShapes(f: Furniture): Shape[] {
   if (isOpenShower(f)) return openShower(f.width, f.depth);
+  const style = furnitureStyle(f);
+  const styled = style && styleBuilders[style.key];
+  if (styled) return styled(f.width, f.depth);
   return builders[f.categoryId]?.(f.width, f.depth) ?? [rect(0, 0, f.width, f.depth)];
 }

@@ -73,6 +73,23 @@ SKIPPED_CATEGORIES = frozenset(
         "wall-lamp",
     }
 )
+# 目录新增品类暂不进入效果图：没有对应的控制图类别，摆了也不保证出现在图中。
+UNRENDERED_CATEGORIES = frozenset(
+    {
+        "floor-lamp",
+        "plant",
+        "floor-air-conditioner",
+        "air-purifier",
+        "piano",
+        "bay-cushion",
+        "kitchen-island",
+        "dishwasher",
+        "bathtub",
+        "treadmill",
+        "water-heater",
+        "wall-air-conditioner",
+    }
+)
 
 # 编辑器房型 → 渲染场景房型名（与 semantic_expectation 别名表一致）。
 ROOM_TYPE_LABELS: dict[str, str] = {
@@ -192,6 +209,10 @@ def document_room_layout(
         if furniture.categoryId in SKIPPED_CATEGORIES:
             skipped.append(furniture.categoryId)
             skipped_reasons[furniture.categoryId] = "软装与墙饰不进入控制图"
+            continue
+        if furniture.categoryId in UNRENDERED_CATEGORIES:
+            skipped.append(furniture.categoryId)
+            skipped_reasons[furniture.categoryId] = "该品类暂不进入效果图"
             continue
         mapping = CATEGORY_MAPPINGS.get(furniture.categoryId)
         if mapping is None:

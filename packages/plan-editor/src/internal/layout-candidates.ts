@@ -6,7 +6,7 @@ import { kitchenWallDocument } from "./kitchen-wall-runs";
 import { diningSeats } from "./dining";
 import { add, sub, mul, unit, normal, distance, contains, dot, lerp, box, bounds, intersection, area, difference, type MultiPolygon, outsideArea } from "./geometry";
 import { entrances, local, mainRegions, doorZones, type MainRegion } from "./layout-space";
-export const catalog = data as { version: string; categories: Record<string, { label: string; sizes: number[][]; symbol: string; mounting?: "wall"; elevation?: number }>; templates: Record<string, string[]> };
+export const catalog = data as { version: string; categories: Record<string, { label: string; sizes: number[][]; symbol: string; mounting?: "wall"; elevation?: number; hidden?: boolean }>; styles: Record<string, { categoryId: string; label: string; group: string; size: number[] }>; templates: Record<string, string[]> };
 export function reducedFurniture(f:Furniture):boolean {
   // 橱柜宽度是拼接模数，600 mm 模块与转角柜不是整组规格减配。
   if(f.origin!=="auto"||f.categoryId==="kitchen-cabinet")return false;

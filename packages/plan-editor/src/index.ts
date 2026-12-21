@@ -28,6 +28,7 @@ export {
 } from "./internal/wall-mount";
 export { wallFinishes, type WallFinish } from "./internal/wall-finish";
 export * from "./internal/presets";
+export * from "./internal/styles";
 export * from "./internal/materials";
 export * from "./internal/catalog";
 export * from "./internal/circulation";
