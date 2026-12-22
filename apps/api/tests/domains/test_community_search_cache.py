@@ -2,7 +2,7 @@
 
 import pytest
 from redis.exceptions import RedisError
-from sqlalchemy import create_engine, delete
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import models as db_models
@@ -87,6 +87,18 @@ def test_repeated_search_reuses_complete_result_in_upstream_order(
     assert service.search_communities(HANGZHOU, "阳光") == first
     assert [c.community_id for c in first] == ["c3", "c1", "c2"]
     assert adapter.calls == [(HANGZHOU, "阳光")]
+
+
+def test_communities_are_written_in_id_order(
+    service: FloorPlanService, db_session: Session
+) -> None:
+    """写入顺序固定，并发搜索重叠的关键词时才不会互相死锁。"""
+    service.search_communities(HANGZHOU, "阳光")
+
+    written = db_session.scalars(
+        select(db_models.KujialeCommunity.community_id).order_by(db_models.KujialeCommunity.id)
+    ).all()
+    assert written == ["c1", "c2", "c3"]
 
 
 def test_same_keyword_in_another_city_queries_upstream(

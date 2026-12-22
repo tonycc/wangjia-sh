@@ -53,7 +53,7 @@ class FakeCommunitySearchRedis:
 
 @pytest.fixture(autouse=True)
 def community_search_redis(monkeypatch: pytest.MonkeyPatch) -> FakeCommunitySearchRedis:
-    """每个用例独立：不读写开发机的 Redis，也不在并行用例之间共享搜索结果。"""
+    """搜小区缓存改用内存替身：不读写开发机的 Redis，也不在用例之间共享搜索结果。"""
     fake = FakeCommunitySearchRedis()
     monkeypatch.setattr("app.integrations.kujiale.cache._redis_client", fake)
     return fake
