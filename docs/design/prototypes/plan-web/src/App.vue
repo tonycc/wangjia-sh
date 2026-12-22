@@ -21,8 +21,8 @@
         <button class="btn" @click="dialog.resolve(null)">取消</button>
       </div>
     </Modal>
-    <Modal v-if="relogin" title="登录已过期，请重新登录" @close="relogin.done(false)">
-      <LoginForm purpose="resume" submit-label="登录并继续" @done="relogin.done(true)" />
+    <Modal v-if="relogin" :title="relogin.title" @close="relogin.done(false)">
+      <LoginForm submit-label="登录并继续" @done="relogin.done(true)" />
     </Modal>
     <Transition name="toast">
       <div v-if="toast" class="toast" :class="toast.tone" role="status">

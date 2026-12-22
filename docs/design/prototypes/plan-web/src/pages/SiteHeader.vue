@@ -20,8 +20,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { go, route, showToast, signedIn } from "../app";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { go, relogin, route, showToast, signedIn } from "../app";
 import { listPlans, logout, maskedPhone } from "../server";
 import Icon from "../ui/Icon.vue";
 import Modal from "../ui/Modal.vue";
@@ -29,7 +29,8 @@ import Brand from "./Brand.vue";
 import LoginForm from "./LoginForm.vue";
 
 const LINKS = [["/plans", "我的方案"], ["/find", "找户型"]] as const;
-const phone = maskedPhone();
+// 重新登录时可能换了手机号。
+const phone = computed(() => (void relogin.value, maskedPhone()));
 const open = ref(false);
 const closing = ref(false);
 const planCount = ref(0);

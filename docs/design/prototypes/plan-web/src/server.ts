@@ -112,6 +112,8 @@ interface Store {
   plans: SavedPlan[];
   recent: string[];
   scenario: Scenario;
+  /** 用其他手机号登录过的账号。 */
+  others?: Record<string, Pick<Store, "plans" | "recent">>;
 }
 
 const KEY = "plan-web-prototype-1";
@@ -139,7 +141,6 @@ function update(change: (store: Store) => void) {
 export const getScenario = () => read().scenario;
 export const setScenario = (scenario: Scenario) => update((store) => { store.scenario = scenario; });
 export const isSignedIn = () => read().signedIn;
-export const accountPhone = () => read().phone ?? "";
 export const maskedPhone = () => read().phone?.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2") ?? "";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -215,7 +216,7 @@ function samplePlans(now: number): SavedPlan[] {
 let failedCodes = 0;
 export const DEMO_CODE = "123456";
 
-export async function sendCode(phone: string, purpose: "login" | "close" | "resume") {
+export async function sendCode(phone: string, purpose: "login" | "close") {
   await wait(400);
   if (purpose === "close" && phone !== read().phone) throw new ApiError(400, "和登录的手机号不一致");
   failedCodes = 0;
@@ -229,7 +230,17 @@ function checkCode(code: string) {
 export async function login(phone: string, code: string) {
   await wait(500);
   checkCode(code);
-  update((store) => { store.phone = phone; store.signedIn = true; });
+  update((store) => {
+    // 每个手机号是一个账号，方案各存各的。
+    if (store.phone !== phone) {
+      const { [phone]: mine, ...others } = store.others ?? {};
+      if (store.phone) others[store.phone] = { plans: store.plans, recent: store.recent };
+      if (mine || store.phone) Object.assign(store, mine ?? { plans: [], recent: [] });
+      store.others = others;
+    }
+    store.phone = phone;
+    store.signedIn = true;
+  });
 }
 export async function logout() {
   update((store) => { store.signedIn = false; });
@@ -294,6 +305,7 @@ export async function savePlan(id: string, document: PlanDocument, expectedVersi
     for (const room of Object.values(current.document.rooms)) if (room.type === "living_dining") room.wallMaterialId = "wall-wood-1";
     write(store);
   }
+  if (!current && expectedVersion !== null) throw new ApiError(404, "这份方案不存在或已删除");
   if ((current?.version ?? null) !== expectedVersion) throw new ApiError(409, "这份方案在别处保存过");
   if (!current && store.plans.length >= 50) throw new ApiError(400, "最多保存 50 份方案，请先删除不用的");
   const next: SavedPlan = {

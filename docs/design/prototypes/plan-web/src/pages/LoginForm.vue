@@ -1,8 +1,7 @@
 <template>
   <form class="login-form" @submit.prevent="submit">
     <div class="field">
-      <input v-if="purpose === 'resume'" id="login-phone" :value="maskedPhone()" readonly aria-label="手机号" />
-      <input v-else id="login-phone" v-model="phone" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="手机号" aria-label="手机号" />
+      <input id="login-phone" v-model="phone" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="手机号" aria-label="手机号" />
     </div>
     <div class="field">
       <input id="login-code" v-model="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="验证码" aria-label="验证码" />
@@ -25,14 +24,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from "vue";
 import { errorText } from "../app";
-import { accountPhone, closeAccount, login, maskedPhone, sendCode } from "../server";
+import { closeAccount, login, sendCode } from "../server";
 import Modal from "../ui/Modal.vue";
 import HumanCheck from "./HumanCheck.vue";
 
-const props = withDefaults(defineProps<{ /** resume：登录过期后用同一手机号继续，不再重复勾选协议。 */ purpose?: "login" | "close" | "resume"; submitLabel?: string }>(), { purpose: "login", submitLabel: "登录" });
+const props = withDefaults(defineProps<{ purpose?: "login" | "close"; submitLabel?: string }>(), { purpose: "login", submitLabel: "登录" });
 const emit = defineEmits<{ done: [] }>();
 
-const phone = ref(props.purpose === "resume" ? accountPhone() : "");
+const phone = ref("");
 const code = ref("");
 const agreed = ref(false);
 const error = ref("");

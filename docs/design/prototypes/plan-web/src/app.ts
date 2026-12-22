@@ -81,13 +81,13 @@ export function ask<T extends string>(title: string, text: string | undefined, c
 }
 
 /** 会话过期时在当前页弹出登录框，登录后重试一次；取消则返回 null，没有未保存内容的页面应转到登录页。 */
-export const relogin = shallowRef<{ done: (ok: boolean) => void } | null>(null);
-export async function withSession<T>(run: () => Promise<T>): Promise<T | null> {
+export const relogin = shallowRef<{ title: string; done: (ok: boolean) => void } | null>(null);
+export async function withSession<T>(run: () => Promise<T>, title = "登录已过期，请重新登录"): Promise<T | null> {
   try {
     return await run();
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
-    const ok = await new Promise<boolean>((resolve) => { relogin.value = { done: resolve }; });
+    const ok = await new Promise<boolean>((resolve) => { relogin.value = { title, done: resolve }; });
     relogin.value = null;
     return ok ? run() : null;
   }

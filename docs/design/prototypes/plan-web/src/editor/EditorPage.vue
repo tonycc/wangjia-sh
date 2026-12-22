@@ -118,7 +118,7 @@ import { WINDOW_CURTAIN_ID_PREFIX, buildPlanScene3DData, type PlacingItem } from
 import { ask, errorText, go, screen, setGuard, showToast, signedIn, withSession } from "../app";
 import { layoutPlan, openDraft, type PlanDocument, type PlanDraft } from "../draft";
 import { newId } from "../id";
-import { ApiError, floorPlan, getPlan, importPlan, savePlan, shellOf, snapshotOf } from "../server";
+import { ApiError, floorPlan, getPlan, importPlan, logout, savePlan, shellOf, snapshotOf } from "../server";
 import Icon, { type IconName } from "../ui/Icon.vue";
 import PlanFigure from "../ui/PlanFigure.vue";
 import Canvas2D from "./Canvas2D.vue";
@@ -445,12 +445,13 @@ const saving = ref(false);
 const dirty = computed(() => (void revision.value, Boolean(draft.value) && JSON.stringify(draft.value!.document) !== savedText.value));
 const unsaved = computed(() => dirty.value || version.value === null);
 
-async function save(): Promise<boolean> {
+async function save(title?: string): Promise<boolean> {
   if (saving.value || !draft.value) return false;
   saving.value = true;
   const document = clone(draft.value.document);
+  let missing = false;
   try {
-    const next = await withSession(() => savePlan(savedId, document, version.value));
+    const next = await withSession(() => savePlan(savedId, document, version.value), title);
     if (next === null) return false;
     version.value = next;
     savedText.value = JSON.stringify(document);
@@ -458,14 +459,30 @@ async function save(): Promise<boolean> {
     showToast(issueIds.value.size ? `已保存，${issueIds.value.size} 件家具需要调整` : "已保存", "info", issueIds.value.size ? { label: "查看", run: nextIssue } : undefined);
     return true;
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 409) {
+    missing = error instanceof ApiError && error.status === 404;
+    if (!missing && !(error instanceof ApiError && error.status === 409)) {
       showToast(errorText(error), "error", { label: "重试", run: () => void save() });
       return false;
     }
   } finally {
     saving.value = false;
   }
-  return resolveConflict();
+  return missing ? resolveMissing() : resolveConflict();
+}
+/** 换了手机号登录，或方案已在别处删除。 */
+async function resolveMissing(): Promise<boolean> {
+  const choice = await ask("当前账号中没有这份方案", undefined, [
+    { value: "copy", label: "另存为新方案", tone: "primary" },
+    { value: "switch", label: "换回原来的手机号" },
+  ]);
+  if (choice === "copy") {
+    savedId = newId();
+    version.value = null;
+    return save();
+  }
+  if (choice !== "switch") return false;
+  await logout();
+  return save("用原来的手机号登录");
 }
 async function resolveConflict(): Promise<boolean> {
   const choice = await ask("这份方案在别处保存过", undefined, [
