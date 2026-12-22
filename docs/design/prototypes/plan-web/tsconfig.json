@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "@tonycc/plan-editor": ["../../../../packages/plan-editor/src/index.ts"],
+      "@tonycc/plan-editor/furniture3d": ["../../../../packages/plan-editor/src/furniture3d/index.ts"],
+      "@ops-layout/*": ["../../../../apps/admin-web/src/ops-layout/*"]
+    }
+  },
+  "include": ["src", "../../../../apps/admin-web/src/**/*.d.ts"]
+}
