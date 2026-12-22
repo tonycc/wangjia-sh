@@ -295,12 +295,17 @@ class FloorPlanService:
     def search_communities(
         self, area_id: int, keyword: str
     ) -> list[FloorPlanCommunitySearchResult]:
-        cached = self.cache.get_communities(area_id, keyword)
+        # 管理端可随时切换 mock/real，按适配器区分，避免互相命中。
+        source = type(self.adapter).__name__
+        cached = self.cache.get_communities(source=source, area_id=area_id, keyword=keyword)
         if cached:
             return cached
         results = self.adapter.search_communities(area_id=area_id, keyword=keyword)
         if results:
             self.cache.save_communities(results)
+            self.cache.save_community_search(
+                results, source=source, area_id=area_id, keyword=keyword
+            )
         return results
 
     def _resolve_floorplan(
