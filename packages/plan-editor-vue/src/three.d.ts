@@ -18,6 +18,9 @@ declare module "three" {
     constructor(x?: number, y?: number, z?: number);
     set(x: number, y: number, z: number): this;
     clone(): Vector3;
+    copy(v: Vector3): this;
+    addScaledVector(v: Vector3, scalar: number): this;
+    project(camera: PerspectiveCamera): this;
     add(v: Vector3): this;
     sub(v: Vector3): this;
     subVectors(a: Vector3, b: Vector3): this;
@@ -233,6 +236,8 @@ declare module "three" {
     constructor(color?: number, intensity?: number);
   }
   export class PerspectiveCamera extends Object3D {
+    fov: number;
+    lookAt(x: number, y: number, z: number): void;
     aspect: number;
     near: number;
     constructor(fov?: number, aspect?: number, near?: number, far?: number);

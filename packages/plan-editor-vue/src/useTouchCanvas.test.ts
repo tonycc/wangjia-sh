@@ -9,7 +9,7 @@ function setup(action: TouchAction = "pan") {
   const viewport = useCanvasViewport(ref("0 0 1000 1000"));
   const onDown = vi.fn(() => action);
   const onTap = vi.fn();
-  const onRelease = vi.fn();
+  const onRelease = vi.fn((_event: PointerEvent, moved: boolean) => moved);
   const onPinch = vi.fn();
   const touch = useTouchCanvas({ svg: ref(svg), viewport, onDown, onTap, onRelease, onPinch });
   const send = (type: "down" | "move" | "up", id: number, x: number, y: number, pointerType = "touch") => {
@@ -55,6 +55,22 @@ describe("useTouchCanvas", () => {
     expect(onRelease).toHaveBeenLastCalledWith(expect.anything(), true);
     expect(onTap).not.toHaveBeenCalled();
     expect(box().x).toBe(0);
+  });
+
+  it("holds back jitter on an owned finger and treats it as a tap", () => {
+    const { send, onTap } = setup("own");
+    send("down", 1, 100, 100);
+    const jitter = vi.spyOn(MouseEvent.prototype, "stopPropagation");
+    send("move", 1, 105, 100);
+    expect(jitter).toHaveBeenCalledTimes(1);
+    send("up", 1, 105, 100);
+    expect(onTap).toHaveBeenCalledTimes(1);
+    jitter.mockClear();
+    send("down", 1, 100, 100);
+    jitter.mockClear();
+    send("move", 1, 120, 100);
+    expect(jitter).not.toHaveBeenCalled();
+    jitter.mockRestore();
   });
 
   it("zooms with two fingers and ignores the one that stays down", () => {

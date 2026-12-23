@@ -50,6 +50,7 @@ import {
   planRotationTo3D,
   rayAtHeight,
   rayOnVerticalPlane,
+  fitDistance,
   resolvePickTarget,
   scenePointToPlan,
   wallRun,
@@ -214,28 +215,31 @@ function clearGroup(group: THREE.Group | null) {
   }
 }
 
-/** 镜头按上下视角取景，竖屏时左右会被切掉，须相应拉远。 */
-function portraitScale(): number {
-  return camera ? Math.max(1, 1.1 / camera.aspect) : 1;
+/** 从 offset 方向看向户型中心；镜头按上下视角取景，竖屏时左右会被切掉，须拉远到能看到整套。 */
+function lookFrom(offset: { x: number; y: number; z: number }, distance: number, targetY: number) {
+  if (!camera || !controls) return;
+  const { bounds } = props.sceneData;
+  const target = new THREE.Vector3(bounds.center.x, targetY, bounds.center.z);
+  const position = new THREE.Vector3(bounds.center.x + offset.x * distance, offset.y * distance, bounds.center.z + offset.z * distance);
+  if (camera.aspect < 1.1) {
+    const direction = position.clone().sub(target);
+    const base = direction.length();
+    direction.normalize();
+    position.copy(target).addScaledVector(direction, Math.max(base, fitDistance(bounds, target, direction, camera.fov, camera.aspect)));
+  }
+  camera.position.copy(position);
+  controls.target.copy(target);
+  controls.update();
 }
 
+// 32° 低畸变建筑鸟瞰镜头：高角度俯视，兼顾平面清晰度与立体层次
 function applyBirdView() {
-  if (!camera || !controls) return;
-  const { center, radius } = props.sceneData.bounds;
-  // 32° 低畸变建筑鸟瞰镜头：高角度俯视，兼顾平面清晰度与立体层次
-  const dist = Math.max(7.2, radius * 2.55) * portraitScale();
-  camera.position.set(center.x + dist * 0.24, dist * 0.92, center.z + dist * 0.56);
-  controls.target.set(center.x, 0.25, center.z);
-  controls.update();
+  lookFrom({ x: 0.24, y: 0.92, z: 0.56 }, Math.max(7.2, props.sceneData.bounds.radius * 2.55), 0.25);
 }
 
 function applyTopView() {
-  if (!camera || !controls) return;
-  const { center, radius } = props.sceneData.bounds;
-  const dist = Math.max(7.8, radius * 2.75) * portraitScale();
-  camera.position.set(center.x, dist, center.z + 0.02);
-  controls.target.set(center.x, 0, center.z);
-  controls.update();
+  const distance = Math.max(7.8, props.sceneData.bounds.radius * 2.75);
+  lookFrom({ x: 0, y: 1, z: 0.02 / distance }, distance, 0);
 }
 
 function resetCamera() {

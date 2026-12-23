@@ -24,7 +24,11 @@ describe("api", () => {
 
   it("leaves empty filters out of the query", async () => {
     reply(200, { items: [], total: 0 });
+    const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, "size");
+    if (size) Object.defineProperty(URLSearchParams.prototype, "size", { get: () => undefined, configurable: true });
     await api.searchFloorPlans({ area_id: 1, keyword: "阳光", spec_type: null });
+    if (size) Object.defineProperty(URLSearchParams.prototype, "size", size);
+    // 较旧的浏览器没有 URLSearchParams.size，不能依赖它。
     const [url] = vi.mocked(fetch).mock.calls[0] as unknown as [string];
     expect(new URL(url, "http://x").searchParams.toString()).toBe(new URLSearchParams({ area_id: "1", keyword: "阳光" }).toString());
   });

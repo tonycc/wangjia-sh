@@ -30,9 +30,11 @@ async function request<T>(method: string, path: string, options: { query?: Recor
   for (const [key, value] of Object.entries(options.query ?? {})) {
     if (value !== undefined && value !== null && value !== "") query.set(key, String(value));
   }
+  // 较旧的浏览器没有 URLSearchParams.size。
+  const search = query.toString();
   let response: Response;
   try {
-    response = await fetch(`${BASE}${path}${query.size ? `?${query}` : ""}`, {
+    response = await fetch(`${BASE}${path}${search && `?${search}`}`, {
       method,
       headers: options.body === undefined ? undefined : { "content-type": "application/json" },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),

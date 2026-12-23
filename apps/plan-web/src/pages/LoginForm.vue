@@ -38,7 +38,6 @@ const busy = ref(false);
 const sending = ref(false);
 const doc = ref<LegalKind | null>(null);
 const left = ref(0);
-let sentTo = "";
 let timer = 0;
 
 function ready(): boolean {
@@ -55,9 +54,7 @@ async function requestCode() {
   try {
     const captcha = await passCaptcha();
     if (!captcha) return;
-    const target = phone.value;
-    const sent = await api.sendCode(target, props.purpose === "close" ? "delete_account" : "login", captcha);
-    sentTo = target;
+    const sent = await api.sendCode(phone.value, props.purpose === "close" ? "delete_account" : "login", captcha);
     left.value = sent.resend_after_seconds;
     clearInterval(timer);
     timer = window.setInterval(() => { if ((left.value -= 1) <= 0) clearInterval(timer); }, 1000);
@@ -70,10 +67,6 @@ async function requestCode() {
 }
 async function submit() {
   if (!ready()) return;
-  if (sentTo !== phone.value) {
-    error.value = "请先获取验证码";
-    return;
-  }
   if (!/^\d{6}$/.test(code.value)) {
     error.value = "请输入 6 位验证码";
     return;

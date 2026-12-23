@@ -147,6 +147,38 @@ export interface Scene3DBounds {
   radius: number;
 }
 
+/**
+ * 从 direction 方向看向 target 时，让户型外框全部进入画面所需的镜头距离。
+ * direction 为单位向量，由 target 指向镜头；fov 为上下视角（度）。
+ */
+export function fitDistance(
+  bounds: Pick<Scene3DBounds, "minX" | "maxX" | "minZ" | "maxZ" | "maxY">,
+  target: Vec3,
+  direction: Vec3,
+  fov: number,
+  aspect: number,
+): number {
+  // 四周留一点空，外墙厚度也算在内。
+  const tanY = Math.tan((fov * Math.PI) / 360) * 0.92;
+  const tanX = tanY * aspect;
+  const flat = Math.hypot(direction.x, direction.z);
+  const right = { x: direction.z / flat, z: -direction.x / flat };
+  const up = { x: -direction.y * (direction.x / flat), y: flat, z: -direction.y * (direction.z / flat) };
+  let distance = 0;
+  for (const x of [bounds.minX, bounds.maxX]) {
+    for (const y of [0, bounds.maxY]) {
+      for (const z of [bounds.minZ, bounds.maxZ]) {
+        const p = { x: x - target.x, y: y - target.y, z: z - target.z };
+        const across = Math.abs(p.x * right.x + p.z * right.z) / tanX;
+        const along = Math.abs(p.x * up.x + p.y * up.y + p.z * up.z) / tanY;
+        const toward = p.x * direction.x + p.y * direction.y + p.z * direction.z;
+        distance = Math.max(distance, toward + across, toward + along);
+      }
+    }
+  }
+  return distance;
+}
+
 export interface PlanScene3DData {
   rooms: RoomFloor3D[];
   solids: StructureSolid3D[];

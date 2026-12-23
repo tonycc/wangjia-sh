@@ -1,4 +1,5 @@
-import { createRouter, createWebHistory } from "vue-router";
+import { ref } from "vue";
+import { createRouter, createWebHistory, type Router } from "vue-router";
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -13,3 +14,12 @@ export const router = createRouter({
     { path: "/:rest(.*)*", redirect: "/" },
   ],
 });
+
+/** 页面脚本没有加载出来的地址；断网或刚发布过新版本时出现。 */
+export const failedPath = ref("");
+
+export function watchFailures(router: Router) {
+  router.onError((_error, to) => { failedPath.value = to.fullPath; });
+  router.afterEach((_to, _from, failure) => { if (!failure) failedPath.value = ""; });
+}
+watchFailures(router);

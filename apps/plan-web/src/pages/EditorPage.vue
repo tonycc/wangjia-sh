@@ -71,11 +71,13 @@ function start(next: LayoutDraft, nextVersion: number | null) {
 }
 const reopen = (document: PlanDocument) => openLayoutDraft({ document, keepEmptyRooms: true });
 
-async function loadCatalog() {
+/** 没有目录时仍可用内置家具编辑。返回是否因会话过期而没有取到。 */
+async function loadCatalog(): Promise<boolean> {
   try {
     catalog.value = await api.furnitureCatalog();
-  } catch {
-    // 没有目录时仍可用内置家具编辑。
+    return false;
+  } catch (error) {
+    return error instanceof ApiError && error.status === 401;
   }
 }
 
@@ -100,14 +102,16 @@ async function load() {
   const current = ++loading;
   failure.value = "";
   draft.value = null;
-  const catalogReady = loadCatalog();
+  const firstCatalog = loadCatalog();
+  // 会话过期时，读取户型或方案会要求重新登录，之后再取一次目录。
+  const catalogReady = async () => { if (await firstCatalog) await loadCatalog(); };
   try {
     if (props.floorPlanId) {
       const next = await openFloorPlan(props.floorPlanId);
       if (current !== loading) return;
       if (!next) return signedOut();
       savedId = newId();
-      await catalogReady;
+      await catalogReady();
       if (current === loading) start(next, null);
     } else {
       const id = props.id!;
@@ -115,7 +119,7 @@ async function load() {
       if (current !== loading) return;
       if (!plan) return signedOut();
       savedId = id;
-      await catalogReady;
+      await catalogReady();
       if (current === loading) start(reopen(plan.document), plan.version);
     }
   } catch (error) {
@@ -134,8 +138,15 @@ const dirty = computed(() => (void changes.value, void revision.value, Boolean(d
 const unsaved = computed(() => dirty.value || version.value === null);
 const saving = ref(false);
 
-async function save(title?: string): Promise<boolean> {
-  if (saving.value || !draft.value) return false;
+/** 进行中的保存，包括其间的重新登录和冲突处理。 */
+let active: Promise<boolean> | null = null;
+function save(): Promise<boolean> {
+  active ??= submit().finally(() => { active = null; });
+  return active;
+}
+
+async function submit(title?: string): Promise<boolean> {
+  if (!draft.value) return false;
   saving.value = true;
   const document = clone(draft.value.document);
   let conflict: "missing" | "newer" | null = null;
@@ -172,7 +183,7 @@ function saveAsNew(suffix = ""): Promise<boolean> {
     draft.value!.rename(`${draft.value!.document.name.slice(0, 128 - suffix.length)}${suffix}`);
     revision.value += 1;
   }
-  return save();
+  return submit();
 }
 
 /** 换了手机号登录，或方案已在别处删除。 */
@@ -185,7 +196,7 @@ async function resolveMissing(): Promise<boolean> {
   if (choice !== "switch") return false;
   // 只清除会话，不离开编辑页；保存时会要求重新登录。
   await api.logout().catch(() => undefined);
-  return save("用原来的手机号登录");
+  return submit("用原来的手机号登录");
 }
 
 async function resolveNewer(): Promise<boolean> {
@@ -206,11 +217,18 @@ async function resolveNewer(): Promise<boolean> {
 }
 
 /* ---------- 离开 ---------- */
-/** 正在更换地址，或已在离开途中保存；此时的跳转不再询问。 */
+/** 正在更换地址、在离开途中保存，或已经离开；此时保存完不再换地址。 */
 let leaving = false;
 
 async function confirmLeave(): Promise<boolean> {
-  if (leaving || !dirty.value || status.value !== "in") return true;
+  if (leaving) return true;
+  if (active) {
+    // 等进行中的保存结束，再看还有没有未保存的修改。
+    leaving = true;
+    await active;
+    leaving = false;
+  }
+  if (!dirty.value || status.value !== "in") return true;
   const choice = await ask("修改还没有保存", undefined, [
     { value: "save", label: "保存并离开", tone: "primary" },
     { value: "drop", label: "不保存" },
@@ -243,6 +261,7 @@ onMounted(() => {
   void load();
 });
 onBeforeUnmount(() => {
+  leaving = true;
   loading += 1;
   window.removeEventListener("beforeunload", onUnload);
   window.removeEventListener("keydown", onKey);

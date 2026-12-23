@@ -6,7 +6,7 @@ const TAP_SLOP_PX = 8;
 
 /**
  * 手指按下后由谁处理：pass 交给图形自己的事件（如缩放手柄），
- * own 由使用方接管后续移动，pan 移动画面、没移动则算点按。
+ * own 由使用方接管后续移动、没移动则算点按，pan 移动画面、没移动则算点按。
  */
 export type TouchAction = "pass" | "own" | "pan";
 
@@ -15,8 +15,8 @@ interface TouchCanvasOptions {
   viewport: ReturnType<typeof useCanvasViewport>;
   onDown: (event: PointerEvent) => TouchAction;
   onTap: (event: PointerEvent, target: Element) => void;
-  /** own 的手指松开；moved 表示移动过。 */
-  onRelease: (event: PointerEvent, moved: boolean) => void;
+  /** own 的手指松开；moved 表示移动过。返回 true 表示已处理，不再当作点按。 */
+  onRelease: (event: PointerEvent, moved: boolean) => boolean;
   /** 第二根手指按下，放弃进行中的单指操作。 */
   onPinch: () => void;
 }
@@ -77,6 +77,8 @@ export function useTouchCanvas({ svg, viewport, onDown, onTap, onRelease, onPinc
       event.stopPropagation();
       viewport.movePan(event);
     }
+    // 轻点时手指会抖动，超过阈值才交给使用方移动。
+    if (action === "own" && !moved) event.stopPropagation();
   }
 
   function up(event: PointerEvent) {
@@ -89,10 +91,12 @@ export function useTouchCanvas({ svg, viewport, onDown, onTap, onRelease, onPinc
     }
     const finished = action;
     action = null;
-    if (finished === "own") onRelease(event, moved);
-    if (finished !== "pan") return;
-    event.stopPropagation();
-    viewport.endPan();
+    if (finished === "own") {
+      if (onRelease(event, moved)) return;
+    } else if (finished === "pan") {
+      event.stopPropagation();
+      viewport.endPan();
+    } else return;
     if (!moved && event.type === "pointerup" && target) onTap(event, target);
   }
 

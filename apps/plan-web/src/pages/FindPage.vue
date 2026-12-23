@@ -109,9 +109,14 @@ function pickCity(next: City) {
   city.value = { id: next.id, name: next.name };
   rememberCity(city.value);
   cityOpen.value = false;
-  community.value = null;
-  keyword.value = "";
   results.value = [];
+  // 换城市时清掉原小区；先输入小区再选城市的，接着搜。
+  if (community.value) keyword.value = "";
+  community.value = null;
+  if (typed.value.length >= 2) {
+    listOpen.value = true;
+    void search();
+  }
   document.getElementById("community")?.focus();
 }
 
@@ -131,14 +136,17 @@ function onInput() {
   error.value = "";
   request += 1;
   clearTimeout(timer);
-  if (typed.value.length < 2) results.value = [];
-  else timer = window.setTimeout(search, 350);
+  // 旧结果不能留着，否则马上按回车会进入上一个小区。
+  results.value = [];
+  searching.value = typed.value.length >= 2;
+  if (searching.value) timer = window.setTimeout(search, 350);
 }
 async function search() {
   const current = ++request;
   const area = city.value;
   if (!area) {
-    // 先选城市，再接着搜已输入的小区。
+    // 先选城市，选好后接着搜已输入的小区。
+    searching.value = false;
     listOpen.value = false;
     cityOpen.value = true;
     if (!areas.value) void loadAreas();

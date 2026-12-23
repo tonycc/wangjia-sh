@@ -3,10 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import App from "./App.vue";
 import { ApiError, api } from "./api/client";
+import { failedPath, watchFailures } from "./router";
 import { signedOut, status } from "./session";
 
 // 3D 加载失败时，首页和登录照常可用。
 vi.mock("./home/HomeScene.vue", () => { throw new Error("3D 不可用"); });
+
+let broken = false;
 
 async function open(path: string) {
   // 与浏览器一致：地址先在，路由在挂载时才开始解析。
@@ -16,9 +19,13 @@ async function open(path: string) {
     history,
     routes: [
       { path: "/", component: { render: () => null } },
-      ...["/plans", "/find", "/plans/:id"].map((path) => ({ path, component: async () => ({ template: "<p class='inner'>内页</p>" }) })),
+      ...["/plans", "/find", "/plans/:id"].map((path) => ({ path, component: async () => {
+        if (broken) throw new TypeError("Failed to fetch dynamically imported module");
+        return { template: "<p class='inner'>内页</p>" };
+      } })),
     ],
   });
+  watchFailures(router);
   const wrapper = mount(App, { global: { plugins: [router] } });
   await flushPromises();
   return { router, wrapper };
@@ -40,6 +47,8 @@ function backend(total: number) {
   vi.spyOn(api, "listPlans").mockResolvedValue({ items: [], total } as unknown as Awaited<ReturnType<typeof api.listPlans>>);
 }
 afterEach(() => {
+  broken = false;
+  failedPath.value = "";
   signedOut();
   vi.restoreAllMocks();
 });
@@ -69,6 +78,31 @@ describe("App", () => {
     const { router, wrapper } = await open("/plans/abc");
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/plans/abc");
+    wrapper.unmount();
+  });
+
+  it("logs in and offers to reload when the next page cannot be loaded", async () => {
+    backend(0);
+    const { wrapper } = await open("/");
+    await wrapper.findAll("button").find((button) => button.text() === "登录")!.trigger("click");
+    broken = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await login(wrapper);
+    expect(status.value).toBe("in");
+    expect(wrapper.text()).toContain("页面加载失败 重新加载");
+    wrapper.unmount();
+  });
+
+  it("accepts a code received before the login box was closed", async () => {
+    backend(0);
+    const { wrapper } = await open("/");
+    await wrapper.findAll("button").find((button) => button.text() === "登录")!.trigger("click");
+    await wrapper.find("#login-phone").setValue("13800138000");
+    await wrapper.find("#login-agree").setValue(true);
+    await wrapper.find("#login-code").setValue("123456");
+    await wrapper.find("#login-code").element.closest("form")!.dispatchEvent(new Event("submit"));
+    await flushPromises();
+    expect(api.login).toHaveBeenCalledWith("13800138000", "123456");
     wrapper.unmount();
   });
 });

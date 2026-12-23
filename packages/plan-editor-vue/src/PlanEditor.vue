@@ -241,7 +241,7 @@
                   <circle
                     :cx="selectedWallCanvas.ax"
                     :cy="selectedWallCanvas.ay"
-                    r="95"
+                    :r="wallEndpointRadius"
                     class="wall-endpoint"
                     data-testid="wall-endpoint-a"
                     @pointerdown="onWallEndpointPointerDown($event, selectedWallCanvas.id, 'a')"
@@ -249,7 +249,7 @@
                   <circle
                     :cx="selectedWallCanvas.bx"
                     :cy="selectedWallCanvas.by"
-                    r="95"
+                    :r="wallEndpointRadius"
                     class="wall-endpoint"
                     data-testid="wall-endpoint-b"
                     @pointerdown="onWallEndpointPointerDown($event, selectedWallCanvas.id, 'b')"
@@ -1365,6 +1365,7 @@ import type {
   PlanFurnitureCatalogResponse,
 } from "./types";
 import { useCanvasViewport } from "./useCanvasViewport";
+import { swallowClick } from "./swallowClick";
 import { useTouchCanvas, type TouchAction } from "./useTouchCanvas";
 import { useModelUrls } from "./useModelUrls";
 
@@ -1640,11 +1641,30 @@ const touch = useTouchCanvas({
   onRelease: onTouchRelease,
   onPinch: () => {
     finishDrag();
+    undoTouchDrag();
     if (!drawFromTap) drawStartPoint.value = null;
     wallCursorSnap.value = null;
   },
 });
 const { isTouch } = touch;
+/** 手指按下时选中的家具，双指缩放时用来还原。 */
+let touchedItem: { id: string; before: string } | null = null;
+const itemState = (id: string) => JSON.stringify(draft.value.document.furniture[id]);
+
+function undoTouchDrag() {
+  if (touchedItem && itemState(touchedItem.id) !== touchedItem.before) {
+    draft.value.undo();
+    revision.value += 1;
+  }
+  touchedItem = null;
+}
+
+/** 点按画布后展开侧栏；手机上抽屉会出现在手指下面。 */
+function expandPanel() {
+  if (phone.value && isTouch.value && panelCollapsed.value) swallowClick();
+  panelCollapsed.value = false;
+}
+
 /** 手指按下时墙体起点已由上一次点按确定。 */
 let drawFromTap = false;
 
@@ -1657,6 +1677,9 @@ const handlesFit = computed(() => {
   const side = isWallMounted(item) ? item.width : Math.min(item.width, item.depth);
   return side / mmPerPixel.value >= 72;
 });
+
+/** 触屏上端点按屏幕大小显示，缩小画面时仍能看清。 */
+const wallEndpointRadius = computed(() => Math.max(95, isTouch.value ? 9 * mmPerPixel.value : 0));
 
 const drawBannerHint = computed(() => {
   const length = drawPreviewLength.value ? `长度 ${drawPreviewLength.value} mm` : "";
@@ -1672,6 +1695,28 @@ function distanceTo(item: { x: number; y: number; width: number; depth: number; 
   return Math.hypot(Math.max(0, alongX), Math.max(0, alongY));
 }
 
+function distanceToSegment(point: { x: number; y: number }, line: { ax: number; ay: number; bx: number; by: number }) {
+  const dx = line.bx - line.ax;
+  const dy = line.by - line.ay;
+  const t = Math.min(1, Math.max(0, ((point.x - line.ax) * dx + (point.y - line.ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(point.x - line.ax - t * dx, point.y - line.ay - t * dy);
+}
+
+/** 按住已选中的墙体；画面缩小后墙只有几个像素宽，手指落在附近也算。 */
+function pressSelectedWall(event: PointerEvent, point: { x: number; y: number }): boolean {
+  const wall = selectedWallCanvas.value;
+  if (!wall) return false;
+  const reach = 20 * mmPerPixel.value;
+  // 短墙中间留出一段，用来移动整面墙。
+  const endReach = Math.min(reach, Math.hypot(wall.bx - wall.ax, wall.by - wall.ay) / 3);
+  const toA = Math.hypot(point.x - wall.ax, point.y - wall.ay);
+  const toB = Math.hypot(point.x - wall.bx, point.y - wall.by);
+  if (Math.min(toA, toB) <= endReach) onWallEndpointPointerDown(event, wall.id, toA <= toB ? "a" : "b");
+  else if (distanceToSegment(point, wall) <= reach) onWallPointerDown(event, wall.id);
+  else return false;
+  return true;
+}
+
 /** 只有手柄和已选中的家具、墙体可以拖动，其余一律移动画面。 */
 function onTouchDown(event: PointerEvent): TouchAction {
   if (drawingWall.value) {
@@ -1679,33 +1724,47 @@ function onTouchDown(event: PointerEvent): TouchAction {
     if (!drawFromTap) onCanvasPointerDown(event);
     return "own";
   }
+  touchedItem = null;
   if (placingEntry.value || panMode.value) return "pan";
   const target = event.target as Element;
-  if (target.closest(".scale-handle, .rotate-handle, .wall-endpoint, .wall-fill.selected")) return "pass";
-  const point = worldPoint(event);
   const id = selectedId.value;
-  const item = id && editMode.value === "furniture" ? draft.value.document.furniture[id] : null;
-  // 小件家具很难点准，手指落在附近也算。
-  if (id && item && point && distanceTo(item, point) <= 20 * mmPerPixel.value) {
+  if (id && draft.value.document.furniture[id]) touchedItem = { id, before: itemState(id) };
+  if (target.closest(".scale-handle, .rotate-handle")) return "pass";
+  const point = worldPoint(event);
+  if (editMode.value === "wall") return point && pressSelectedWall(event, point) ? "own" : "pan";
+  const item = id ? draft.value.document.furniture[id] : null;
+  // 小件家具很难点准，手指落在附近也算；但正按着叠放的更小一件时不算。
+  if (id && item && point && distanceTo(item, point) <= 20 * mmPerPixel.value && !smallerItemAt(point, item)) {
     startMove(event, id);
     return "own";
   }
   return "pan";
 }
 
-function onTouchRelease(event: PointerEvent, moved: boolean) {
-  if (!drawingWall.value || (!drawFromTap && !moved)) return;
+function smallerItemAt(point: { x: number; y: number }, than: { width: number; depth: number }) {
+  return (canvas.value?.furniture ?? []).some((item) => item.width * item.depth < than.width * than.depth && distanceTo(item, point) === 0);
+}
+
+function onTouchRelease(event: PointerEvent, moved: boolean): boolean {
+  if (!drawingWall.value) {
+    if (moved) return true;
+    // 没有移动，改按点按处理，可以选中旁边或叠放的另一件。
+    finishDrag();
+    return false;
+  }
+  if (!drawFromTap && !moved) return true;
   if (event.type === "pointerup") onCanvasPointerDown(event);
   // 墙太短等原因没有画成时，从头再画。
   drawStartPoint.value = null;
   wallCursorSnap.value = null;
+  return true;
 }
 
 function onTouchTap(event: PointerEvent, target: Element) {
   if (panMode.value) return;
   if (placingEntry.value) {
     onCanvasPointerDown(event);
-    if (!placingEntry.value) panelCollapsed.value = false;
+    if (!placingEntry.value) expandPanel();
     return;
   }
   const roomId = target.closest("[data-room-id]")?.getAttribute("data-room-id");
@@ -1719,7 +1778,7 @@ function onTouchTap(event: PointerEvent, target: Element) {
   highlightedRoomId.value = null;
   if (editMode.value === "wall") {
     selectedWallId.value = target.closest("[data-wall-id]")?.getAttribute("data-wall-id") ?? draft.value.wallAt(point, reach);
-    if (selectedWallId.value) panelCollapsed.value = false;
+    if (selectedWallId.value) expandPanel();
     else highlightedRoomId.value = draft.value.roomAt(point);
     return;
   }
@@ -1729,7 +1788,7 @@ function onTouchTap(event: PointerEvent, target: Element) {
     .sort((a, b) => a.distance - b.distance || a.area - b.area)[0];
   selectedId.value = near?.id ?? null;
   activeTab.value = near ? "selected" : "add";
-  if (near) panelCollapsed.value = false;
+  if (near) expandPanel();
   else highlightedRoomId.value = draft.value.roomAt(point);
 }
 
@@ -1981,9 +2040,7 @@ function onSelectFrom3D(id: string | null) {
   replaceKeyword.value = "";
   replaceScope.value = "same";
   activeTab.value = "selected";
-  if (id) {
-    panelCollapsed.value = false;
-  }
+  if (id) expandPanel();
 }
 
 function onMoveFrom3D(id: string, point: { x: number; y: number }, elevation?: number) {
@@ -2008,7 +2065,7 @@ function applyEdit(fits: boolean) {
 function onPlaceFrom3D(point: { x: number; y: number } | null, elevation?: number) {
   if (point) {
     placeFurniture(point, elevation);
-    if (!placingEntry.value) panelCollapsed.value = false;
+    if (!placingEntry.value) expandPanel();
   }
   else errorMessage.value = placingOnWall.value ? "请点击墙面放置墙饰。" : "请点击房间内部区域放置家具。";
 }

@@ -105,7 +105,7 @@ const CHAPTERS = [
   { key: "save", char: "存", title: "多存几版，手机电脑接着改" },
 ];
 /** 窄屏上只在逗号后换行。 */
-const clauses = (text: string) => text.split(/(?<=，)/);
+const clauses = (text: string) => text.match(/[^，]+，?/g) ?? [];
 const LIGHT = ["look", "end"];
 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -187,7 +187,11 @@ async function onDone(user: User | null) {
   if (!target && ["/", "/plans"].includes(route.path)) {
     target = await api.listPlans().then(({ total }) => (total ? "/plans" : "/find"), () => "/plans");
   }
-  if (target) await router.replace(target);
+  try {
+    if (target) await router.replace(target);
+  } catch {
+    // 登录已经成功，页面没加载出来由 App 提示重新加载。
+  }
   signedIn(user);
 }
 </script>

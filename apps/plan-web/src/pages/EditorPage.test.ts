@@ -5,7 +5,7 @@ import { PlanEditor } from "@tonycc/plan-editor-vue";
 import { ApiError, api, type ImportedFloorPlan, type PlanDocument, type UserPlan } from "../api/client";
 import { dialog, toast } from "../feedback";
 import { SPECS, toSnapshot } from "../home/samplePlans";
-import { signedIn } from "../session";
+import { relogin, signedIn } from "../session";
 import EditorPage from "./EditorPage.vue";
 
 const imported = {
@@ -162,6 +162,38 @@ describe("EditorPage", () => {
     const page = await open("/plans/gone");
     expect(page.wrapper.text()).toContain("方案不存在");
     expect(page.wrapper.findAll("button").map((button) => button.text())).toEqual(["返回"]);
+    page.wrapper.unmount();
+  });
+
+  it("does not come back to the editor when the first save finishes after leaving", async () => {
+    const page = await open("/new/fp");
+    let finish = () => {};
+    const real = vi.mocked(api.savePlan).getMockImplementation()!;
+    vi.mocked(api.savePlan).mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => { finish = resolve; });
+      return real(...args);
+    });
+    await page.rename("改过");
+    await page.save();
+    void page.router.push("/plans");
+    await flushPromises();
+    expect(dialog.value).toBeNull();
+    finish();
+    await flushPromises();
+    expect(page.router.currentRoute.value.path).toBe("/plans");
+    expect(names()).toEqual(["改过"]);
+    page.wrapper.unmount();
+  });
+
+  it("fetches the furniture catalog again after logging in", async () => {
+    const expired = new ApiError(401, "SESSION_EXPIRED", "");
+    const catalog = { items: [], assets_3d: [], url_expires_in_seconds: 600 };
+    vi.mocked(api.furnitureCatalog).mockRejectedValueOnce(expired).mockResolvedValueOnce(catalog);
+    vi.mocked(api.importFloorPlan).mockRejectedValueOnce(expired);
+    const page = await open("/new/fp");
+    relogin.value!.done(true);
+    await flushPromises();
+    expect(page.editor().props("catalog")).toEqual(catalog);
     page.wrapper.unmount();
   });
 });

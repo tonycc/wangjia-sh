@@ -2,6 +2,7 @@
   <main class="site">
     <HomePage v-if="status === 'out'" />
     <p v-else-if="startupError" class="failed">{{ startupError }} <button class="link" @click="checkSession">重试</button></p>
+    <p v-else-if="status === 'in' && failedPath" class="failed">页面加载失败 <button class="link" @click="reload">重新加载</button></p>
     <template v-else-if="status === 'in'">
       <SiteHeader v-if="!route.meta.bare" />
       <RouterView />
@@ -34,11 +35,15 @@ import { dialog, toast } from "./feedback";
 import HomePage from "./pages/HomePage.vue";
 import LoginForm from "./pages/LoginForm.vue";
 import SiteHeader from "./pages/SiteHeader.vue";
+import { failedPath } from "./router";
 import { checkSession, relogin, signedIn, startupError, status } from "./session";
 import Modal from "./ui/Modal.vue";
 
 const route = useRoute();
 const router = useRouter();
+
+/** 重新请求整个页面，才能取到新版本的脚本。 */
+const reload = () => location.assign(failedPath.value);
 
 function onRelogin(next: User | null) {
   if (next) signedIn(next);
@@ -47,7 +52,7 @@ function onRelogin(next: User | null) {
 // 首次解析地址前 route.path 也是「/」，要等路由就绪再判断，否则刷新内页会被带走。
 void router.isReady().then(() => {
   watch([status, () => route.path], ([current, path]) => {
-    if (current === "in" && path === "/") void router.replace("/plans");
+    if (current === "in" && path === "/") router.replace("/plans").catch(() => undefined);
   }, { immediate: true });
 });
 onMounted(checkSession);
