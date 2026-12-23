@@ -1,11 +1,11 @@
 <template>
-  <div ref="containerEl" class="scene-3d-shell" data-testid="plan-scene-3d">
-    <div v-if="webglError" class="scene-3d-fallback" role="alert">
+  <div ref="containerEl" class="scene-3d-shell" :class="{ showcase }" data-testid="plan-scene-3d">
+    <div v-if="webglError && !showcase" class="scene-3d-fallback" role="alert">
       <strong>无法初始化 3D 视图</strong>
       <span>{{ webglError }}</span>
     </div>
 
-    <div v-else class="scene-3d-hud">
+    <div v-else-if="!showcase" class="scene-3d-hud">
       <div class="scene-3d-camera-bar" role="group" aria-label="3D 视角切换">
         <button type="button" class="camera-btn" data-testid="camera-bird" @click="applyBirdView">
           鸟瞰
@@ -50,6 +50,7 @@ import {
   planRotationTo3D,
   rayAtHeight,
   rayOnVerticalPlane,
+  fitDistance,
   resolvePickTarget,
   scenePointToPlan,
   wallRun,
@@ -92,6 +93,8 @@ const props = defineProps<{
   wallMountAt: (point: PlanPoint, size: { width: number; depth: number }) => (PlanPoint & { rotation: number }) | null;
   /** 返回模型当前可用的下载地址；带上刚才下载失败的地址时会换一个新的。不传则直接用场景数据里的地址。 */
   modelUrl?: (key: string, failedUrl?: string) => Promise<string | undefined>;
+  /** 只作展示：画布透明，用户不能操作，镜头和重画时机由使用方在 ready 之后控制。 */
+  showcase?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -101,7 +104,16 @@ const emit = defineEmits<{
   move: [id: string, point: PlanPoint, elevation?: number];
   /** 点击放置新家具；点在不能放置的地方时 point 为 null。 */
   place: [point: PlanPoint | null, elevation?: number];
+  /** 仅展示模式：场景已搭好并摆好鸟瞰镜头。 */
+  ready: [view: SceneView];
 }>();
+
+export interface SceneView {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  renderer: THREE.WebGLRenderer;
+}
 
 const containerEl = ref<HTMLElement | null>(null);
 const webglError = ref("");
@@ -203,23 +215,31 @@ function clearGroup(group: THREE.Group | null) {
   }
 }
 
-function applyBirdView() {
+/** 从 offset 方向看向户型中心；镜头按上下视角取景，竖屏时左右会被切掉，须拉远到能看到整套。 */
+function lookFrom(offset: { x: number; y: number; z: number }, distance: number, targetY: number) {
   if (!camera || !controls) return;
-  const { center, radius } = props.sceneData.bounds;
-  // 32° 低畸变建筑鸟瞰镜头：高角度俯视，兼顾平面清晰度与立体层次
-  const dist = Math.max(7.2, radius * 2.55);
-  camera.position.set(center.x + dist * 0.24, dist * 0.92, center.z + dist * 0.56);
-  controls.target.set(center.x, 0.25, center.z);
+  const { bounds } = props.sceneData;
+  const target = new THREE.Vector3(bounds.center.x, targetY, bounds.center.z);
+  const position = new THREE.Vector3(bounds.center.x + offset.x * distance, offset.y * distance, bounds.center.z + offset.z * distance);
+  if (camera.aspect < 1.1) {
+    const direction = position.clone().sub(target);
+    const base = direction.length();
+    direction.normalize();
+    position.copy(target).addScaledVector(direction, Math.max(base, fitDistance(bounds, target, direction, camera.fov, camera.aspect)));
+  }
+  camera.position.copy(position);
+  controls.target.copy(target);
   controls.update();
 }
 
+// 32° 低畸变建筑鸟瞰镜头：高角度俯视，兼顾平面清晰度与立体层次
+function applyBirdView() {
+  lookFrom({ x: 0.24, y: 0.92, z: 0.56 }, Math.max(7.2, props.sceneData.bounds.radius * 2.55), 0.25);
+}
+
 function applyTopView() {
-  if (!camera || !controls) return;
-  const { center, radius } = props.sceneData.bounds;
-  const dist = Math.max(7.8, radius * 2.75);
-  camera.position.set(center.x, dist, center.z + 0.02);
-  controls.target.set(center.x, 0, center.z);
-  controls.update();
+  const distance = Math.max(7.8, props.sceneData.bounds.radius * 2.75);
+  lookFrom({ x: 0, y: 1, z: 0.02 / distance }, distance, 0);
 }
 
 function resetCamera() {
@@ -873,6 +893,8 @@ function onPointerDown(event: PointerEvent) {
   if (props.placing || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const target = pick(event);
   if (target?.kind !== "furniture" || !renderer || !controls) return;
+  // 触屏上先点选才能拖动，否则画面上到处是家具，很难转动视角。
+  if (event.pointerType === "touch" && target.id !== props.selectedId) return;
   const item = props.sceneData.furniture.find(({ id }) => id === target.id);
   const node = furnitureNodes.get(target.id)?.node;
   if (!item || !node || !isDraggable(item)) return;
@@ -1108,13 +1130,15 @@ function initRenderer() {
   readColors(el);
 
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: Boolean(props.showcase) });
   } catch {
     webglError.value = "当前浏览器环境不支持 WebGL，无法渲染 3D 视图。";
     return;
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // 手机显卡较弱：降低像素比，并关闭下面的环境光遮蔽。展示模式由页面频繁重画，同样从简。
+  const light = props.showcase || window.innerWidth < 768;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, light ? 1.5 : 2));
   // 开启高分辨率柔和方向光阴影（阴影相机范围在 updateSunShadowBounds 中随户型动态贴合）
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1129,7 +1153,7 @@ function initRenderer() {
   el.appendChild(renderer.domElement);
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xf4ead9);
+  scene.background = props.showcase ? null : new THREE.Color(0xf4ead9);
 
   // 柔和工作室环境反射，提升 GLB 家具木纹/布艺/金属质感同时保留清晰日照明暗
   try {
@@ -1179,7 +1203,7 @@ function initRenderer() {
   scene.add(structureGroup, furnitureGroup, selectionGroup);
 
   // 接入屏幕空间 GTAO 环境光遮蔽管线：与真实太阳投影互补，强化墙角与家具底边纵深
-  try {
+  if (!light) try {
     composer = new EffectComposer(renderer);
     composer.setSize(width, height);
     composer.addPass(new RenderPass(scene, camera));
@@ -1210,11 +1234,15 @@ function initRenderer() {
     composer = null;
   }
 
-  renderer.domElement.addEventListener("pointerdown", onPointerDown, { capture: true });
-  renderer.domElement.addEventListener("pointermove", onPointerMove);
-  renderer.domElement.addEventListener("pointerleave", onPointerLeave);
-  renderer.domElement.addEventListener("lostpointercapture", cancelDrag);
-  renderer.domElement.addEventListener("pointerup", onPointerUp);
+  if (props.showcase) {
+    controls.enabled = false;
+  } else {
+    renderer.domElement.addEventListener("pointerdown", onPointerDown, { capture: true });
+    renderer.domElement.addEventListener("pointermove", onPointerMove);
+    renderer.domElement.addEventListener("pointerleave", onPointerLeave);
+    renderer.domElement.addEventListener("lostpointercapture", cancelDrag);
+    renderer.domElement.addEventListener("pointerup", onPointerUp);
+  }
 
   if (typeof ResizeObserver !== "undefined") {
     resizeObserver = new ResizeObserver(() => {
@@ -1235,6 +1263,11 @@ function initRenderer() {
   updateSelectionHighlight();
   applyBirdView();
   hasInitializedCamera = true;
+
+  if (props.showcase) {
+    emit("ready", { scene, camera, controls, renderer });
+    return;
+  }
 
   const animate = () => {
     animFrameId = window.requestAnimationFrame(animate);
@@ -1331,6 +1364,10 @@ onBeforeUnmount(() => {
   background: #e6e2da;
 }
 
+.scene-3d-shell.showcase {
+  background: none;
+}
+
 .scene-3d-shell :deep(.scene-3d-canvas) {
   display: block;
   width: 100%;
@@ -1400,6 +1437,16 @@ onBeforeUnmount(() => {
 .camera-btn:hover {
   background: var(--color-bg-hover);
   color: var(--color-primary);
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .camera-btn {
+    min-height: 34px;
+  }
+
+  .scene-3d-shell .scene-3d-hint {
+    display: none;
+  }
 }
 
 .scene-3d-hint {

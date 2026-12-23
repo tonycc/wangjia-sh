@@ -9,7 +9,8 @@
     <div class="plan-editor" :inert="saving || undefined">
       <template v-if="canvas">
         <div class="editor-toolbar">
-          <div class="toolbar-heading" :title="hint">
+          <slot name="leading" />
+          <div v-if="!phone" class="toolbar-heading" :title="hint">
             <div class="title-row">
               <h2 v-if="title !== undefined" class="editor-title">{{ title }}</h2>
               <input
@@ -30,6 +31,7 @@
               <span v-if="wallIssueIds.size > 0" class="status-badge status-badge-danger" data-testid="wall-issue-badge">
                 {{ wallIssueIds.size }} 件墙饰待调整
               </span>
+              <slot name="status" />
             </div>
           </div>
           <div class="toolbar-actions">
@@ -41,7 +43,7 @@
                 data-view="2d"
                 @click="setViewDimension('2d')"
               >
-                2D 平面
+                {{ phone ? "2D" : "2D 平面" }}
               </button>
               <button
                 type="button"
@@ -50,10 +52,10 @@
                 data-view="3d"
                 @click="setViewDimension('3d')"
               >
-                3D 视角
+                {{ phone ? "3D" : "3D 视角" }}
               </button>
             </div>
-            <div class="mode-switch" role="group" aria-label="编辑模式">
+            <div v-if="!phone" class="mode-switch" role="group" aria-label="编辑模式">
               <button
                 type="button"
                 class="mode-pill"
@@ -80,13 +82,14 @@
               <el-button size="small" data-testid="redo-btn" :disabled="!canRedo" @click="travel('redo')">重做</el-button>
             </div>
             <el-button
+              v-if="!phone"
               size="small"
               data-testid="toggle-panel-btn"
               @click="togglePanel"
             >
               {{ panelCollapsed ? "展开面板" : "收起面板" }}
             </el-button>
-            <el-button type="primary" size="small" :loading="saving" @click="requestSave">保存布局</el-button>
+            <el-button type="primary" size="small" :loading="saving" @click="requestSave">{{ saveText }}</el-button>
           </div>
         </div>
 
@@ -104,7 +107,7 @@
           <div class="canvas-shell" @pointerdown.capture="releaseInputFocus">
             <div v-if="placingEntry" class="placing-banner" data-testid="placing-banner">
               <span class="placing-banner-title">待放置：{{ placingEntry.label }}</span>
-              <span class="placing-banner-hint">{{ placingOnWall ? "点击墙面放置" : "点击房间内放置" }} · Esc 取消</span>
+              <span class="placing-banner-hint">{{ placingOnWall ? "点击墙面放置" : "点击房间内放置" }}{{ isTouch ? "" : " · Esc 取消" }}</span>
               <button type="button" class="placing-banner-cancel" @click="cancelPlacing">取消</button>
             </div>
             <PlanScene3D
@@ -124,9 +127,9 @@
             />
             <template v-else>
             <div v-if="editMode === 'wall' && drawingWall" class="placing-banner" data-testid="draw-wall-banner">
-              <span class="placing-banner-title">{{ drawStartPoint ? "确定墙体终点" : "确定墙体起点" }}</span>
+              <span class="placing-banner-title">{{ isTouch ? "按住拖动，画出一面墙" : drawStartPoint ? "确定墙体终点" : "确定墙体起点" }}</span>
               <span class="placing-banner-hint">
-                {{ drawPreviewLength ? `长度 ${drawPreviewLength} mm · ` : "" }}Esc 结束绘制
+                {{ drawBannerHint }}
               </span>
               <button type="button" class="placing-banner-cancel" @click="cancelDrawingWall">取消</button>
             </div>
@@ -141,6 +144,10 @@
               }"
               :viewBox="viewport.viewBox.value"
               @wheel.prevent="onCanvasWheel"
+              @pointerdown.capture="touch.down"
+              @pointermove.capture="touch.move"
+              @pointerup.capture="touch.up"
+              @pointercancel.capture="touch.up"
               @pointerdown="onCanvasPointerDown"
               @pointermove="onCanvasPointerMove"
               @pointerup="endDrag"
@@ -234,7 +241,7 @@
                   <circle
                     :cx="selectedWallCanvas.ax"
                     :cy="selectedWallCanvas.ay"
-                    r="95"
+                    :r="wallEndpointRadius"
                     class="wall-endpoint"
                     data-testid="wall-endpoint-a"
                     @pointerdown="onWallEndpointPointerDown($event, selectedWallCanvas.id, 'a')"
@@ -242,7 +249,7 @@
                   <circle
                     :cx="selectedWallCanvas.bx"
                     :cy="selectedWallCanvas.by"
-                    r="95"
+                    :r="wallEndpointRadius"
                     class="wall-endpoint"
                     data-testid="wall-endpoint-b"
                     @pointerdown="onWallEndpointPointerDown($event, selectedWallCanvas.id, 'b')"
@@ -362,6 +369,7 @@
                     dimmed: editMode === 'wall',
                   }"
                   :transform="`translate(${item.x} ${item.y}) rotate(${item.rotation})`"
+                  :data-furniture-id="item.id"
                   @pointerdown="onFurniturePointerDown($event, item.id)"
                 >
                   <rect
@@ -472,7 +480,7 @@
                 </g>
 
                 <g
-                  v-if="selectedCanvasItem && !placingEntry"
+                  v-if="selectedCanvasItem && !placingEntry && handlesFit"
                   class="scale-handles"
                   :transform="`translate(${selectedCanvasItem.x} ${selectedCanvasItem.y}) rotate(${selectedCanvasItem.rotation})`"
                 >
@@ -682,6 +690,34 @@
             </template>
           </div>
 
+          <div v-if="phone" class="drawer-head">
+            <div class="mode-switch" role="group" aria-label="编辑模式">
+              <button
+                type="button"
+                class="mode-pill"
+                :class="{ active: editMode === 'furniture' }"
+                data-mode="furniture"
+                @click="setEditMode('furniture')"
+              >
+                摆家具
+              </button>
+              <button
+                type="button"
+                class="mode-pill"
+                :class="{ active: editMode === 'wall', disabled: viewDimension === '3d' }"
+                :disabled="viewDimension === '3d'"
+                :title="viewDimension === '3d' ? '请切回 2D 平面操作' : undefined"
+                data-mode="wall"
+                @click="setEditMode('wall')"
+              >
+                编辑墙体
+              </button>
+            </div>
+            <el-button text size="small" data-testid="toggle-panel-btn" @click="togglePanel">
+              {{ panelCollapsed ? "展开" : "收起" }}
+            </el-button>
+          </div>
+
           <aside v-if="viewDimension === '2d' && editMode === 'wall' && !panelCollapsed" class="plan-actions" data-testid="wall-editor-panel">
             <div class="panel-body wall-panel">
               <div class="wall-tool-section">
@@ -810,7 +846,7 @@
               </div>
 
               <div v-else class="selected-empty">
-                <p class="selected-label">点击画布上的墙体可修改属性或拆除，双击空间可修改名称。</p>
+                <p class="selected-label">{{ isTouch ? "点按墙体可修改属性或拆除，点按房间名可修改名称。" : "点击画布上的墙体可修改属性或拆除，双击空间可修改名称。" }}</p>
               </div>
             </div>
           </aside>
@@ -1329,11 +1365,13 @@ import type {
   PlanFurnitureCatalogResponse,
 } from "./types";
 import { useCanvasViewport } from "./useCanvasViewport";
+import { swallowClick } from "./swallowClick";
+import { useTouchCanvas, type TouchAction } from "./useTouchCanvas";
 import { useModelUrls } from "./useModelUrls";
 
 defineOptions({ name: "PlanEditor" });
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   draft: LayoutDraft;
   /** 固定标题；不传则显示方案名，并可修改。 */
   title?: string;
@@ -1347,6 +1385,14 @@ const props = defineProps<{
   message?: { type: "success" | "error"; text: string };
   /** 有家具在房间外或墙饰冲突时阻止保存；不传则只提示，仍触发 save。 */
   blockInvalidSave?: boolean;
+  saveText?: string;
+}>(), { saveText: "保存布局" });
+
+defineSlots<{
+  /** 工具栏最左侧，如返回按钮。 */
+  leading?: () => unknown;
+  /** 标题之后，如保存状态；手机上不显示。 */
+  status?: () => unknown;
 }>();
 
 const emit = defineEmits<{
@@ -1581,6 +1627,170 @@ const canvas = computed(() => {
 
 const baseViewBox = computed(() => canvas.value?.viewBox ?? null);
 const viewport = useCanvasViewport(baseViewBox);
+
+/** 窄屏：工具栏精简，侧栏改为画布下方的抽屉。 */
+const phoneQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 767px)") : null;
+const phone = ref(phoneQuery?.matches ?? false);
+const syncPhone = () => { phone.value = phoneQuery?.matches ?? false; };
+
+const touch = useTouchCanvas({
+  svg: canvasSvg,
+  viewport,
+  onDown: onTouchDown,
+  onTap: onTouchTap,
+  onRelease: onTouchRelease,
+  onPinch: () => {
+    finishDrag();
+    undoTouchDrag();
+    if (!drawFromTap) drawStartPoint.value = null;
+    wallCursorSnap.value = null;
+  },
+});
+const { isTouch } = touch;
+/** 手指按下时选中的家具，双指缩放时用来还原。 */
+let touchedItem: { id: string; before: string } | null = null;
+const itemState = (id: string) => JSON.stringify(draft.value.document.furniture[id]);
+
+function undoTouchDrag() {
+  if (touchedItem && itemState(touchedItem.id) !== touchedItem.before) {
+    draft.value.undo();
+    revision.value += 1;
+  }
+  touchedItem = null;
+}
+
+/** 点按画布后展开侧栏；手机上抽屉会出现在手指下面。 */
+function expandPanel() {
+  if (phone.value && isTouch.value && panelCollapsed.value) swallowClick();
+  panelCollapsed.value = false;
+}
+
+/** 手指按下时墙体起点已由上一次点按确定。 */
+let drawFromTap = false;
+
+const mmPerPixel = computed(() => viewport.worldPerPixel(canvasSize.value));
+
+/** 触屏上家具显示得太小时，手柄会盖住家具，拖动变成缩放。 */
+const handlesFit = computed(() => {
+  const item = selectedCanvasItem.value;
+  if (!item || !isTouch.value) return true;
+  const side = isWallMounted(item) ? item.width : Math.min(item.width, item.depth);
+  return side / mmPerPixel.value >= 72;
+});
+
+/** 触屏上端点按屏幕大小显示，缩小画面时仍能看清。 */
+const wallEndpointRadius = computed(() => Math.max(95, isTouch.value ? 9 * mmPerPixel.value : 0));
+
+const drawBannerHint = computed(() => {
+  const length = drawPreviewLength.value ? `长度 ${drawPreviewLength.value} mm` : "";
+  return isTouch.value ? length : `${length}${length ? " · " : ""}Esc 结束绘制`;
+});
+
+function distanceTo(item: { x: number; y: number; width: number; depth: number; rotation: number }, point: { x: number; y: number }) {
+  const angle = (item.rotation * Math.PI) / 180;
+  const dx = point.x - item.x;
+  const dy = point.y - item.y;
+  const alongX = Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle)) - item.width / 2;
+  const alongY = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle)) - item.depth / 2;
+  return Math.hypot(Math.max(0, alongX), Math.max(0, alongY));
+}
+
+function distanceToSegment(point: { x: number; y: number }, line: { ax: number; ay: number; bx: number; by: number }) {
+  const dx = line.bx - line.ax;
+  const dy = line.by - line.ay;
+  const t = Math.min(1, Math.max(0, ((point.x - line.ax) * dx + (point.y - line.ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(point.x - line.ax - t * dx, point.y - line.ay - t * dy);
+}
+
+/** 按住已选中的墙体；画面缩小后墙只有几个像素宽，手指落在附近也算。 */
+function pressSelectedWall(event: PointerEvent, point: { x: number; y: number }): boolean {
+  const wall = selectedWallCanvas.value;
+  if (!wall) return false;
+  const reach = 20 * mmPerPixel.value;
+  // 短墙中间留出一段，用来移动整面墙。
+  const endReach = Math.min(reach, Math.hypot(wall.bx - wall.ax, wall.by - wall.ay) / 3);
+  const toA = Math.hypot(point.x - wall.ax, point.y - wall.ay);
+  const toB = Math.hypot(point.x - wall.bx, point.y - wall.by);
+  if (Math.min(toA, toB) <= endReach) onWallEndpointPointerDown(event, wall.id, toA <= toB ? "a" : "b");
+  else if (distanceToSegment(point, wall) <= reach) onWallPointerDown(event, wall.id);
+  else return false;
+  return true;
+}
+
+/** 只有手柄和已选中的家具、墙体可以拖动，其余一律移动画面。 */
+function onTouchDown(event: PointerEvent): TouchAction {
+  if (drawingWall.value) {
+    drawFromTap = Boolean(drawStartPoint.value);
+    if (!drawFromTap) onCanvasPointerDown(event);
+    return "own";
+  }
+  touchedItem = null;
+  if (placingEntry.value || panMode.value) return "pan";
+  const target = event.target as Element;
+  const id = selectedId.value;
+  if (id && draft.value.document.furniture[id]) touchedItem = { id, before: itemState(id) };
+  if (target.closest(".scale-handle, .rotate-handle")) return "pass";
+  const point = worldPoint(event);
+  if (editMode.value === "wall") return point && pressSelectedWall(event, point) ? "own" : "pan";
+  const item = id ? draft.value.document.furniture[id] : null;
+  // 小件家具很难点准，手指落在附近也算；但正按着叠放的更小一件时不算。
+  if (id && item && point && distanceTo(item, point) <= 20 * mmPerPixel.value && !smallerItemAt(point, item)) {
+    startMove(event, id);
+    return "own";
+  }
+  return "pan";
+}
+
+function smallerItemAt(point: { x: number; y: number }, than: { width: number; depth: number }) {
+  return (canvas.value?.furniture ?? []).some((item) => item.width * item.depth < than.width * than.depth && distanceTo(item, point) === 0);
+}
+
+function onTouchRelease(event: PointerEvent, moved: boolean): boolean {
+  if (!drawingWall.value) {
+    if (moved) return true;
+    // 没有移动，改按点按处理，可以选中旁边或叠放的另一件。
+    finishDrag();
+    return false;
+  }
+  if (!drawFromTap && !moved) return true;
+  if (event.type === "pointerup") onCanvasPointerDown(event);
+  // 墙太短等原因没有画成时，从头再画。
+  drawStartPoint.value = null;
+  wallCursorSnap.value = null;
+  return true;
+}
+
+function onTouchTap(event: PointerEvent, target: Element) {
+  if (panMode.value) return;
+  if (placingEntry.value) {
+    onCanvasPointerDown(event);
+    if (!placingEntry.value) expandPanel();
+    return;
+  }
+  const roomId = target.closest("[data-room-id]")?.getAttribute("data-room-id");
+  if (roomId) {
+    openRoomEditor(roomId);
+    return;
+  }
+  const point = worldPoint(event);
+  if (!point) return;
+  const reach = 14 * mmPerPixel.value;
+  highlightedRoomId.value = null;
+  if (editMode.value === "wall") {
+    selectedWallId.value = target.closest("[data-wall-id]")?.getAttribute("data-wall-id") ?? draft.value.wallAt(point, reach);
+    if (selectedWallId.value) expandPanel();
+    else highlightedRoomId.value = draft.value.roomAt(point);
+    return;
+  }
+  const near = (canvas.value?.furniture ?? [])
+    .map((item) => ({ id: item.id, distance: distanceTo(item, point), area: item.width * item.depth }))
+    .filter(({ distance }) => distance <= reach)
+    .sort((a, b) => a.distance - b.distance || a.area - b.area)[0];
+  selectedId.value = near?.id ?? null;
+  activeTab.value = near ? "selected" : "add";
+  if (near) expandPanel();
+  else highlightedRoomId.value = draft.value.roomAt(point);
+}
 
 let canvasObserver: ResizeObserver | null = null;
 watch(canvasSvg, (svg) => {
@@ -1830,9 +2040,7 @@ function onSelectFrom3D(id: string | null) {
   replaceKeyword.value = "";
   replaceScope.value = "same";
   activeTab.value = "selected";
-  if (id) {
-    panelCollapsed.value = false;
-  }
+  if (id) expandPanel();
 }
 
 function onMoveFrom3D(id: string, point: { x: number; y: number }, elevation?: number) {
@@ -1855,7 +2063,10 @@ function applyEdit(fits: boolean) {
 }
 
 function onPlaceFrom3D(point: { x: number; y: number } | null, elevation?: number) {
-  if (point) placeFurniture(point, elevation);
+  if (point) {
+    placeFurniture(point, elevation);
+    if (!placingEntry.value) expandPanel();
+  }
   else errorMessage.value = placingOnWall.value ? "请点击墙面放置墙饰。" : "请点击房间内部区域放置家具。";
 }
 
@@ -2146,7 +2357,7 @@ const selectedIsWallMounted = computed(() => Boolean(selected.value && isWallMou
 
 /** 墙饰只有几十毫米厚，点击区域按屏幕 12px 折算成图纸尺寸。 */
 const MIN_TOUCH_PX = 12;
-const minTouchMm = computed(() => MIN_TOUCH_PX * viewport.worldPerPixel(canvasSize.value));
+const minTouchMm = computed(() => (isTouch.value ? 26 : MIN_TOUCH_PX) * mmPerPixel.value);
 
 const highlightedRoom = computed(() => {
   if (!highlightedRoomId.value || !canvas.value) return null;
@@ -2239,6 +2450,8 @@ function togglePlacing(categoryId: string) {
   }
   placingCategoryId.value = categoryId;
   ghostPoint.value = null;
+  // 手机上抽屉会挡住画布，放好后再展开。
+  if (phone.value) panelCollapsed.value = true;
 }
 
 function cancelPlacing() {
@@ -2370,7 +2583,7 @@ function scaleHandles(item: {
 }) {
   if (isWallMounted(item)) {
     // 墙饰厚度固定，只保留左右两端的宽度手柄。
-    const side = Math.min(120, Math.max(minTouchMm.value, 60));
+    const side = isTouch.value ? minTouchMm.value : Math.min(120, Math.max(minTouchMm.value, 60));
     return ([["w", -1], ["e", 1]] as const).map(([key, direction]) => ({
       key: key as ScaleHandleKey,
       x: (direction * item.width) / 2 - side / 2,
@@ -2380,7 +2593,7 @@ function scaleHandles(item: {
       edge: true,
     }));
   }
-  const size = Math.max(90, Math.min(160, Math.min(item.width, item.depth) * 0.12));
+  const size = Math.max(isTouch.value ? minTouchMm.value : 0, 90, Math.min(160, Math.min(item.width, item.depth) * 0.12));
   const hx = item.width / 2;
   const hy = item.depth / 2;
   const half = size / 2;
@@ -2411,7 +2624,7 @@ function scaleHandles(item: {
 }
 
 function rotateHandle(item: { width: number; depth: number }) {
-  return rotateHandleGeometry(item);
+  return rotateHandleGeometry(item, isTouch.value ? minTouchMm.value / 2 : 0);
 }
 
 function onWallPointerDown(event: PointerEvent, wallId: string) {
@@ -2901,6 +3114,7 @@ function removeSelected() {
 }
 
 onMounted(() => {
+  phoneQuery?.addEventListener("change", syncPhone);
   window.addEventListener("keydown", onWindowKeyDown);
   window.addEventListener("keyup", onWindowKeyUp);
 });
@@ -2909,6 +3123,7 @@ onBeforeUnmount(() => {
   if (drag || numberInputActive.value) draft.value.endChange();
   window.removeEventListener("mouseup", releaseNumberButton);
   canvasObserver?.disconnect();
+  phoneQuery?.removeEventListener("change", syncPhone);
   window.removeEventListener("keydown", onWindowKeyDown);
   window.removeEventListener("keyup", onWindowKeyUp);
 });
@@ -3169,7 +3384,7 @@ onBeforeUnmount(() => {
 }
 
 .room-highlight {
-  fill: rgba(37, 99, 235, 0.14);
+  fill: color-mix(in srgb, var(--color-primary) 14%, transparent);
   stroke: var(--color-primary);
   stroke-width: 56;
   stroke-dasharray: 120 80;
@@ -3530,8 +3745,8 @@ onBeforeUnmount(() => {
 }
 
 .placement-ghost-box.valid {
-  fill: rgba(37, 99, 235, 0.14);
-  stroke: #2563eb;
+  fill: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  stroke: var(--color-primary);
 }
 
 .placement-ghost-box.invalid {
@@ -3736,7 +3951,7 @@ onBeforeUnmount(() => {
 }
 
 .mini-tag-primary {
-  border-color: #bfdbfe;
+  border-color: color-mix(in srgb, var(--color-primary) 30%, #fff);
   background: var(--color-primary-light);
   color: var(--color-primary);
 }
@@ -4004,6 +4219,84 @@ onBeforeUnmount(() => {
     max-height: 360px;
     border-left: 0;
     border-top: 1px solid var(--color-border);
+  }
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg-base);
+}
+
+@media (max-width: 767px) {
+  .editor-toolbar {
+    padding: 6px 10px;
+  }
+
+  .toolbar-actions {
+    flex: 1;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .toolbar-actions > .mode-switch {
+    margin-right: auto;
+  }
+
+  .canvas-shell {
+    min-height: 0;
+  }
+
+  .plan-actions {
+    height: 38dvh;
+    max-height: none;
+  }
+
+  .panel-body {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+
+  .catalog-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  .group-pills {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .group-pill {
+    flex-shrink: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .mode-pill,
+  .group-pill,
+  .scope-pill,
+  .size-chip,
+  .zoom-btn,
+  .panel-tab,
+  .placing-banner-cancel {
+    min-height: 36px;
+  }
+
+  .plan-actions :deep(.el-button),
+  .toolbar-actions :deep(.el-button) {
+    min-height: 34px;
+  }
+
+  /* 小于 16px 时 iOS 会在聚焦时放大整个页面。 */
+  .plan-editor-root :deep(input) {
+    font-size: 16px;
   }
 }
 </style>

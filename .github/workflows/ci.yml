@@ -75,6 +75,7 @@ jobs:
               - 'scripts/verify.mjs'
             admin:
               - 'apps/admin-web/**'
+              - 'apps/plan-web/**'
               - 'packages/api-client/**'
               - 'packages/plan-editor/**'
               - 'packages/plan-editor-vue/**'
@@ -191,7 +192,7 @@ jobs:
           node-version: "20"
           cache: npm
       - run: npm ci
-      - name: Verify plan-editor and admin, including production build
+      - name: Verify plan-editor, admin and plan-web, including production builds
         run: npm run verify -- admin
 
   verify-contracts:

@@ -3333,6 +3333,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan-web/auth/captcha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Captcha Config
+         * @description 登录框加载人机验证时使用，无需登录。
+         */
+        get: operations["get_captcha_config_api_v1_plan_web_auth_captcha_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plan-web/auth/sms-codes": {
         parameters: {
             query?: never;
@@ -4523,6 +4543,11 @@ export interface components {
             preview_asset_id?: string | null;
             /** Preview Content Hash */
             preview_content_hash?: string | null;
+        };
+        /** CaptchaConfig */
+        CaptchaConfig: {
+            /** App Id */
+            app_id: number | null;
         };
         /** CategoryCreate */
         CategoryCreate: {
@@ -18377,6 +18402,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_captcha_config_api_v1_plan_web_auth_captcha_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptchaConfig"];
                 };
             };
         };

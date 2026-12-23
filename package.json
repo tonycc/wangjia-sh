@@ -5,6 +5,7 @@
   "packageManager": "npm@10.0.0",
   "workspaces": [
     "apps/admin-web",
+    "apps/plan-web",
     "packages/*"
   ],
   "scripts": {
@@ -14,6 +15,7 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "verify": "node scripts/verify.mjs",
     "dev:admin": "npm --workspace apps/admin-web run dev",
+    "dev:plan-web": "npm --workspace apps/plan-web run dev",
     "start:local": "scripts/start-local.sh",
     "start:local:full": "scripts/start-local.sh --full",
     "typecheck:admin": "npm --workspace apps/admin-web run typecheck",

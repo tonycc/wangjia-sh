@@ -140,11 +140,11 @@
       "reason": "本地 Compose 与启动脚本只构建和启动隔离的离线 model-derivation Worker，不恢复在线 Blender 效果图链。"
     },
     {
-      "path_pattern": "^(apps/admin-web|packages/plan-editor-vue)/src/.*\\.vue$",
+      "path_pattern": "^((apps/admin-web|apps/plan-web|packages/plan-editor-vue)/src/.*\\.vue|apps/plan-web/src/style\\.css)$",
       "terms": [
         "shadow"
       ],
-      "reason": "管理端与户型编辑器组件 Vue 中的 box-shadow 或组件 shadow 属性属于界面样式。"
+      "reason": "管理端、户型网站与户型编辑器组件的 Vue 与样式文件中的 box-shadow 或组件 shadow 属性属于界面样式。"
     },
     {
       "path_pattern": "^packages/plan-editor-vue/src/three\\.d\\.ts$",

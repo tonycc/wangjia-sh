@@ -7,6 +7,10 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.62.0 本地候选合同（C 端网站人机验证配置，未发布）
+
+新增 `GET /api/v1/plan-web/auth/captcha`，返回人机验证的公开 `app_id`，本地环境为空。纯新增接口。
+
 ## 0.61.0 本地候选合同（C 端网站户型与方案，未发布）
 
 - 新增 `/api/v1/plan-web/floorplans/*`、`layout-seeds/{structure_snapshot_id}` 与 `furniture-catalog`：搜索、导入户型，读取运营布局和家具目录。导入不接收户型摘要，响应不含 `raw_snapshot_url`

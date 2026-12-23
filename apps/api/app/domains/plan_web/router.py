@@ -32,6 +32,7 @@ from app.domains.plan_web.errors import (
     session_expired,
 )
 from app.domains.plan_web.schemas import (
+    CaptchaConfig,
     PhoneCodeRequest,
     PlanWebUser,
     SmsCodePurpose,
@@ -106,6 +107,13 @@ def _revoke(session_id: str, expires_at: int) -> None:
         revoke_token(session_id, ttl)
     except RedisError:
         logger.warning("plan_web.logout.revoke_failed")
+
+
+@router.get("/auth/captcha", response_model=CaptchaConfig)
+def get_captcha_config(settings: SettingsDep) -> CaptchaConfig:
+    """登录框加载人机验证时使用，无需登录。"""
+    local = settings.environment == "local"
+    return CaptchaConfig(app_id=None if local else settings.plan_web_captcha_app_id)
 
 
 @router.post("/auth/sms-codes", response_model=SmsCodeSent)

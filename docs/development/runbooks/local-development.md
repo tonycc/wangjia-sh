@@ -83,6 +83,8 @@ npm run start:local
 `http://minio:9000`。MinIO 通过服务端全局 CORS 配置允许本地管理端直传；社区版不使用
 Bucket 级 `PutBucketCors`。管理端开发服务器需在另一个终端执行 `npm run dev:admin`。
 
+C 端网站用 `npm run dev:plan-web` 启动（http://localhost:5180/），后端需设置 `AI_INTERIOR_PLAN_WEB_ENABLED=true`。本地不发短信，验证码在后端日志中；接口不在 8001 端口时用 `VITE_API_PROXY_TARGET` 指定。
+
 生产环境使用腾讯云 COS，不运行 MinIO。
 
 Compose Redis 默认映射到宿主机 `16379`，API 和通用 Worker 使用

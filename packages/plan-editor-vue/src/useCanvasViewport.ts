@@ -25,13 +25,24 @@ function clampZoom(value: number): number {
   return Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, Math.round(value * 1000) / 1000));
 }
 
+interface ClientPoint {
+  x: number;
+  y: number;
+}
+
+interface PinchSession {
+  distance: number;
+  zoom: number;
+  /** 两指中点对应的图纸位置，缩放过程中始终在两指中间。 */
+  focus: ClientPoint;
+}
+
 interface PanSession {
   startClientX: number;
   startClientY: number;
   startPanX: number;
   startPanY: number;
-  worldPerPxX: number;
-  worldPerPxY: number;
+  worldPerPx: number;
   thresholdPx: number;
   activated: boolean;
 }
@@ -43,6 +54,7 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
   const panY = ref(0);
   const isPanning = ref(false);
   let panSession: PanSession | null = null;
+  let pinchSession: PinchSession | null = null;
 
   const parsedBase = computed(() => parseViewBox(baseViewBox.value));
 
@@ -140,17 +152,15 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
   ) {
     const thresholdPx = Math.max(0, options?.thresholdPx ?? 0);
     const rect = svgEl?.getBoundingClientRect();
-    const box = activeBox.value;
-    const worldPerPxX = rect && rect.width > 0 ? box.width / rect.width : 1;
-    const worldPerPxY = rect && rect.height > 0 ? box.height / rect.height : 1;
+    // 画布按比例居中显示，两个方向的比例相同；手机上画布很窄，分别计算会让拖动跟不上手指。
+    const scale = rect && rect.width > 0 && rect.height > 0 ? worldPerPixel(rect) : 1;
     const immediate = thresholdPx <= 0;
     panSession = {
       startClientX: event.clientX,
       startClientY: event.clientY,
       startPanX: panX.value,
       startPanY: panY.value,
-      worldPerPxX,
-      worldPerPxY,
+      worldPerPx: scale,
       thresholdPx,
       activated: immediate,
     };
@@ -174,8 +184,8 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
       panSession.activated = true;
       isPanning.value = true;
     }
-    panX.value = panSession.startPanX - dx * panSession.worldPerPxX;
-    panY.value = panSession.startPanY - dy * panSession.worldPerPxY;
+    panX.value = panSession.startPanX - dx * panSession.worldPerPx;
+    panY.value = panSession.startPanY - dy * panSession.worldPerPx;
     return true;
   }
 
@@ -184,6 +194,36 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
     panSession = null;
     isPanning.value = false;
     return didPan;
+  }
+
+  function beginPinch(a: ClientPoint, b: ClientPoint, svgEl: SVGSVGElement) {
+    endPan();
+    const rect = svgEl.getBoundingClientRect();
+    const box = activeBox.value;
+    const scale = worldPerPixel(rect);
+    pinchSession = {
+      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      zoom: zoom.value,
+      focus: {
+        x: box.x + box.width / 2 + ((a.x + b.x) / 2 - rect.left - rect.width / 2) * scale,
+        y: box.y + box.height / 2 + ((a.y + b.y) / 2 - rect.top - rect.height / 2) * scale,
+      },
+    };
+  }
+
+  function movePinch(a: ClientPoint, b: ClientPoint, svgEl: SVGSVGElement) {
+    if (!pinchSession) return;
+    const { distance, focus } = pinchSession;
+    zoom.value = clampZoom(pinchSession.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / distance));
+    const rect = svgEl.getBoundingClientRect();
+    const base = parsedBase.value;
+    const scale = worldPerPixel(rect);
+    panX.value = focus.x - ((a.x + b.x) / 2 - rect.left - rect.width / 2) * scale - (base.x + base.width / 2);
+    panY.value = focus.y - ((a.y + b.y) / 2 - rect.top - rect.height / 2) * scale - (base.y + base.height / 2);
+  }
+
+  function endPinch() {
+    pinchSession = null;
   }
 
   /** 当前缩放下屏幕 1px 对应的图纸毫米数；画布按比例居中显示，取较大的一边。 */
@@ -214,6 +254,9 @@ export function useCanvasViewport(baseViewBox: Readonly<Ref<string | null | unde
     hasPanSession,
     movePan,
     endPan,
+    beginPinch,
+    movePinch,
+    endPinch,
     worldPerPixel,
   };
 }

@@ -1464,4 +1464,126 @@ describe("PlanEditor", () => {
     now.mockRestore();
     wrapper.unmount();
   });
+
+  it("on touch, moves the picture until the furniture has been tapped", async () => {
+    const { wrapper, draft } = mountEditor({ seed: furnishedSeed() });
+    attachIdentityCtm(wrapper);
+    const svg = wrapper.find(".plan-canvas").element as SVGSVGElement;
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 12000, 6000);
+    const desk = () => wrapper.find('[data-furniture-id="left"]').element;
+    const touch = async (type: string, x: number, y: number) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+      Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: "touch" } });
+      desk().dispatchEvent(event);
+      await flushPromises();
+    };
+    const swipe = async (to: number) => {
+      await touch("pointerdown", 3000, 3000);
+      await touch("pointermove", to, 3000);
+      await touch("pointerup", to, 3000);
+    };
+    const viewBox = () => wrapper.find(".plan-canvas").attributes("viewBox");
+    const before = viewBox();
+
+    await swipe(3300);
+    expect(draft.document.furniture["left"].x).toBe(3000);
+    expect(viewBox()).not.toBe(before);
+
+    const panned = viewBox();
+    await swipe(3000);
+    expect(wrapper.find('[data-testid="undo-btn"]').attributes("disabled")).toBeDefined();
+    await swipe(3300);
+    expect(draft.document.furniture["left"].x).toBeGreaterThan(3000);
+    expect(viewBox()).toBe(panned);
+    wrapper.unmount();
+  });
+
+  /** 画布 1 像素对应 1 毫米的触屏环境。 */
+  function touchEditor(seed = furnishedSeed()) {
+    const { wrapper, draft } = mountEditor({ seed });
+    attachIdentityCtm(wrapper);
+    const svg = wrapper.find(".plan-canvas").element as SVGSVGElement;
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 12000, 6000);
+    const send = async (type: string, x: number, y: number, id = 1) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+      Object.defineProperties(event, { pointerId: { value: id }, pointerType: { value: "touch" } });
+      svg.dispatchEvent(event);
+      await flushPromises();
+    };
+    const tap = async (x: number, y: number) => {
+      await send("pointerdown", x, y);
+      await send("pointerup", x, y);
+    };
+    const selected = () => wrapper.find("[data-furniture-id].selected, .plan-furniture.selected, .selected[data-furniture-id]");
+    const undoable = () => wrapper.find('[data-testid="undo-btn"]').attributes("disabled") === undefined;
+    return { wrapper, draft, send, tap, selected, undoable };
+  }
+
+  it("on touch, ignores jitter and restores the furniture when a second finger lands", async () => {
+    const { wrapper, draft, send, tap, undoable } = touchEditor();
+    const x = () => draft.document.furniture["left"].x;
+    await tap(3000, 3000);
+    await send("pointerdown", 3000, 3000);
+    await send("pointermove", 3005, 3003);
+    await send("pointerup", 3005, 3003);
+    expect([x(), undoable()]).toEqual([3000, false]);
+
+    await send("pointerdown", 3000, 3000);
+    await send("pointermove", 3300, 3000);
+    expect(x()).toBeGreaterThan(3000);
+    await send("pointerdown", 3600, 3000, 2);
+    expect([x(), undoable()]).toEqual([3000, false]);
+    await send("pointerup", 3600, 3000, 2);
+    await send("pointerup", 3300, 3000);
+    wrapper.unmount();
+  });
+
+  it("on touch, can select a smaller item lying on the selected one", async () => {
+    const { wrapper, draft, send, tap } = touchEditor();
+    const plant = draft.add("plant", { x: 1500, y: 1500 }, { width: 300, depth: 300 })!;
+    draft.replace("left", { categoryId: "rug", presetId: "rug-1", width: 3000, depth: 2000, height: 20 });
+    draft.move("left", 3000, 3000);
+    draft.move(plant, 3000, 3000);
+    await wrapper.setProps({ revision: 1 });
+    const at = { ...draft.document.furniture[plant] };
+    const rug = { ...draft.document.furniture["left"] };
+    expect(Math.abs(at.x - rug.x) < 1500 && Math.abs(at.y - rug.y) < 1000).toBe(true);
+    await tap(rug.x - 1300, rug.y - 800);
+    await send("pointerdown", at.x, at.y);
+    await send("pointermove", at.x + 200, at.y);
+    await send("pointerup", at.x + 200, at.y);
+    expect(draft.document.furniture["left"].x).toBe(rug.x);
+    await tap(at.x, at.y);
+    await send("pointerdown", at.x, at.y);
+    await send("pointermove", at.x + 200, at.y);
+    await send("pointerup", at.x + 200, at.y);
+    expect(draft.document.furniture["left"].x).toBe(rug.x);
+    expect(draft.document.furniture[plant].x).not.toBe(at.x);
+    wrapper.unmount();
+  });
+
+  it("on touch, drags a selected wall from beside it", async () => {
+    const { wrapper, send, tap } = touchEditor();
+    await wrapper.find('[data-mode="wall"]').trigger("click");
+    await tap(6000, 3000);
+    await send("pointerdown", 6115, 3000);
+    await send("pointermove", 6415, 3000);
+    expect(wrapper.find('[data-testid="wall-drag-preview"]').exists()).toBe(true);
+    await send("pointercancel", 6415, 3000);
+    wrapper.unmount();
+  });
+
+  it("uses a drawer below the canvas on narrow screens", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+    const { wrapper } = mountEditor({ seed: furnishedSeed(), props: { saveText: "保存" } });
+    expect(wrapper.find(".toolbar-heading").exists()).toBe(false);
+    expect(wrapper.find(".editor-toolbar").text().replace(/\s+/g, "")).toBe("2D3D撤销重做保存");
+    const open = () => wrapper.find('[data-testid="toggle-panel-btn"]').text();
+    expect(open()).toBe("收起");
+    // 选好家具后让出画布，放好后再展开。
+    await wrapper.find(".catalog-card").trigger("click");
+    expect(open()).toBe("展开");
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
 });

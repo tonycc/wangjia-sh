@@ -10,8 +10,8 @@
     </header>
 
     <div class="story">
-      <div class="pin" data-showcase aria-hidden="true" @framed="story.attach($event.detail)">
-        <PlanScene3D :scene-data="story.list[stage]" :selected-id="null" :selected-wall-room-id="null" :placing="null" :move-target="() => null" :place-at="() => null" :wall-mount-at="() => null" />
+      <div class="pin" aria-hidden="true">
+        <PlanScene3D showcase :scene-data="story.list[stage]" :selected-id="null" :selected-wall-room-id="null" :placing="null" :move-target="() => null" :place-at="() => null" :wall-mount-at="() => null" @ready="story.attach" />
       </div>
 
       <section id="act-hero" class="hero on">

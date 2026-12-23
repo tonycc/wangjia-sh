@@ -1,6 +1,6 @@
 # AI 装修渲染平台
 
-本仓库包含 FastAPI 后端（`apps/api`）、Vue 3 管理端（`apps/admin-web`）、OpenAPI 契约包（`packages/api-client`）、共享契约校验（`packages/shared-contracts`）、户型布局内核（`packages/plan-editor`）与户型编辑器组件（`packages/plan-editor-vue`）。微信小程序源码位于独立仓库 `tonycc/wangjia-sh-app`。
+本仓库包含 FastAPI 后端（`apps/api`）、Vue 3 管理端（`apps/admin-web`）、C 端户型编辑网站（`apps/plan-web`）、OpenAPI 契约包（`packages/api-client`）、共享契约校验（`packages/shared-contracts`）、户型布局内核（`packages/plan-editor`）与户型编辑器组件（`packages/plan-editor-vue`）。微信小程序源码位于独立仓库 `tonycc/wangjia-sh-app`。
 
 ## 入口
 - [开发约束](AGENTS.md)

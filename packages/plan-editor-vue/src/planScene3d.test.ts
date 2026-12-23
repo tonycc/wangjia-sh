@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { Document } from "@tonycc/plan-editor";
 import {
@@ -6,6 +7,7 @@ import {
   buildPlanScene3DData,
   catalogModelUrl,
   expandPolygon,
+  fitDistance,
   fitOnWall,
   frontOf,
   glbForwardAlignmentY,
@@ -540,5 +542,24 @@ describe("dragging furniture", () => {
     expect(isDraggable(item)).toBe(true);
     expect(isDraggable({ ...item, isWallMounted: true })).toBe(true);
     expect(isDraggable({ ...item, isVirtualWindowCurtain: true })).toBe(false);
+  });
+});
+
+describe("fitDistance", () => {
+  const bounds = { minX: -6, maxX: 6, minZ: -3, maxZ: 5, maxY: 2.8 };
+  const target = { x: 0, y: 0.25, z: 1 };
+
+  it.each([[0.5], [0.67], [0.93]])("keeps every corner inside a %s portrait view, without going needlessly far", (aspect) => {
+    const direction = new THREE.Vector3(0.24, 0.9, 0.56).normalize();
+    const distance = fitDistance(bounds, target, direction, 32, aspect);
+    const camera = new THREE.PerspectiveCamera(32, aspect, 0.1, 200);
+    camera.position.set(target.x, target.y, target.z).addScaledVector(direction, distance);
+    camera.lookAt(target.x, target.y, target.z);
+    camera.updateMatrixWorld();
+    const reach = [bounds.minX, bounds.maxX].flatMap((x) => [0, bounds.maxY].flatMap((y) => [bounds.minZ, bounds.maxZ].map((z) => {
+      const p = new THREE.Vector3(x, y, z).project(camera);
+      return Math.max(Math.abs(p.x), Math.abs(p.y));
+    })));
+    expect(Math.max(...reach)).toBeCloseTo(0.92, 5);
   });
 });

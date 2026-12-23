@@ -6,6 +6,8 @@ WORKDIR /app
 # 必须在仓库根目录按 workspaces 安装。
 COPY package.json package-lock.json ./
 COPY apps/admin-web/package.json ./apps/admin-web/
+# 其他工作区只需要清单，让 npm ci 与 package-lock.json 一致。
+COPY apps/plan-web/package.json ./apps/plan-web/
 COPY packages/shared-contracts/package.json ./packages/shared-contracts/
 # plan-editor 的 prepare/ensure-dist 需要源码与 api-client 类型，安装前一并拷入。
 COPY packages/api-client ./packages/api-client

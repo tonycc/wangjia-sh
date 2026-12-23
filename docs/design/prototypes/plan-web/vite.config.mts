@@ -14,46 +14,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "../../../..");
 const outFile = resolve(here, "../2026-12-22-consumer-plan-web.html");
 
-/** 直接使用共用包里的 3D 组件，只调整镜头距离和触屏拖动，并在手机和首页上关闭环境光遮蔽。找不到原文时报错，避免悄悄失效。 */
-function tuneScene(): Plugin {
-  const phone = "window.innerWidth < 768";
-  const edits: [string, string, number][] = [
-    ["Math.min(window.devicePixelRatio || 1, 2)", `Math.min(window.devicePixelRatio || 1, ${phone} || el.closest("[data-showcase]") ? 1.5 : 2)`, 1],
-    // 竖屏上拉远镜头，让整套户型都在画面里。
-    ["radius * 2.55", "radius * 2.7 * Math.max(1, 1.08 / camera.aspect)", 1],
-    ["radius * 2.75", "radius * 2.75 * Math.max(1, 1.08 / camera.aspect)", 1],
-    // 触屏上先点选才能拖动，否则手指落在家具上就无法转动视角。
-    [
-      'if (target?.kind !== "furniture" || !renderer || !controls) return;',
-      'if (target?.kind !== "furniture" || !renderer || !controls || (event.pointerType === "touch" && target.id !== props.selectedId)) return;',
-      1,
-    ],
-    // 首页的画布透明，房子叠在页面的色块和大字上。
-    ["alpha: false", 'alpha: Boolean(el.closest("[data-showcase]"))', 1],
-    // 摆好镜头后通知页面，首页据此接管镜头；编辑器不监听，不受影响。
-    [
-      "controls.target.set(center.x, 0.25, center.z);\n  controls.update();",
-      'controls.target.set(center.x, 0.25, center.z);\n  controls.update();\n  containerEl.value?.dispatchEvent(new CustomEvent("framed", { bubbles: true, detail: { camera, controls, scene, renderer } }));',
-      1,
-    ],
-    // 首页自己决定什么时候重画，画面不变时不占用显卡。
-    ["  animate();\n}", '  if (!el.closest("[data-showcase]")) animate();\n}', 1],
-    ["composer = new EffectComposer(renderer);", `if (${phone} || el.closest("[data-showcase]")) throw new Error("skip"); composer = new EffectComposer(renderer);`, 1],
-  ];
-  return {
-    name: "tune-scene",
-    enforce: "pre",
-    transform(code, id) {
-      if (!id.endsWith("/PlanScene3D.vue")) return null;
-      return edits.reduce((text, [from, to, count]) => {
-        const parts = text.split(from);
-        if (parts.length !== count + 1) throw new Error(`PlanScene3D.vue 已变化，请更新原型的替换规则：${from}`);
-        return parts.join(to);
-      }, code);
-    },
-  };
-}
-
 function singleFile(): Plugin {
   return {
     name: "single-file",
@@ -80,7 +40,7 @@ function singleFile(): Plugin {
 
 export default defineConfig({
   root: here,
-  plugins: [tuneScene(), vue(), singleFile()],
+  plugins: [vue(), singleFile()],
   resolve: {
     alias: [
       { find: "@tonycc/plan-editor/furniture3d", replacement: resolve(repo, "packages/plan-editor/src/furniture3d/index.ts") },

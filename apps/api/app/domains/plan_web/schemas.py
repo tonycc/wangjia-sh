@@ -25,6 +25,11 @@ class SmsCodeRequest(BaseModel):
     captcha_randstr: str = Field(min_length=1, max_length=128)
 
 
+class CaptchaConfig(BaseModel):
+    # 腾讯云验证码的公开 AppId；为空表示本地环境，不做人机验证。
+    app_id: int | None
+
+
 class SmsCodeSent(BaseModel):
     resend_after_seconds: int
     expires_in_seconds: int

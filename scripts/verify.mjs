@@ -62,6 +62,9 @@ const GROUPS = {
     step("npm --workspace apps/admin-web run validate:ui"),
     step("npm --workspace apps/admin-web run test"),
     step("npm --workspace apps/admin-web run build"),
+    step("npm --workspace apps/plan-web run typecheck"),
+    step("npm --workspace apps/plan-web run test"),
+    step("npm --workspace apps/plan-web run build"),
   ],
   // CI 的 verify-api 直接分片运行 pytest，不经过本分组。
   api: [
