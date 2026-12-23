@@ -447,9 +447,9 @@ shard 任一失败都会阻止发布。API 与 Admin Web 生产镜像由独立 j
 
 ### 9.4 现有生产库跨越 STYLE-COVER contract 门禁
 
-生产 `migration-expand` 当前固定推进到 `261223_plan_web_accounts`，并在应用切换前验证
+生产 `migration-expand` 当前固定推进到 `261224_user_plans`，并在应用切换前验证
 47 个全局语义类别，以及手机号、供应商分类、组织、客服工单、角色权限覆盖、产品有效期/审核批次、
-算量策略与审批流、网站登录手机号等当前应用依赖的表。
+算量策略与审批流、网站登录手机号、用户方案等当前应用依赖的表。
 对已经存在的生产库，runner 会先检查
 `style_templates.cover_reference_asset_id` 已由独立 contract migration 删除；如果旧列仍在，
 部署会在应用切换前安全失败，并保留当前 `.release.env` 和运行中的应用。
@@ -726,6 +726,11 @@ cd /opt/wangjia-sh
 
 回滚只恢复 API、Admin、通用 Worker、Beat 和 Model Derivation Worker 镜像，不执行 Alembic downgrade，也不修改 PostgreSQL、Redis 卷或 COS 对象。若旧代码不兼容新 schema，停止自动重试，发布兼容修复镜像或在新卷执行受控恢复。
 
+**户型编辑网站开放注册后**（`AI_INTERIOR_PLAN_WEB_ENABLED=true` 且已有用户注册），不得回滚到不含迁移
+`261224_user_plans` 的版本：旧版本合并账号时会连带删除用户方案，更早的版本还会因没有 `openid` 的用户
+导致管理端用户列表报错。此时应发布修复镜像；需要止损时把 `AI_INTERIOR_PLAN_WEB_ENABLED` 改为 `false`
+并重启网站后端，用户方案保留在数据库中。
+
 ### 13.2 主存储从 MinIO 切换到 COS
 
 仅适用于仍运行 `wangjia-prod-minio-1` 的旧环境，按顺序执行：
@@ -784,13 +789,19 @@ curl -fsS https://<PRODUCTION_DOMAIN>/readyz
 - 外部 HTTPS 探测 `/healthz` 或 `/readyz` 连续 3 次失败。
 - TLS 证书剩余有效期不足 20 天。
 - `wangjia-backup.service` 失败，或 7 小时内没有成功备份。
-
 - 网站开放后，API 日志出现 `plan_web.sms.site_daily_limit_near`（验证码发送量达到全站每日上限的 80%）或
   `plan_web.sms.site_daily_limit_reached`（已达上限，新用户无法登录，已登录的用户不受影响）。
+- `plan_web.import.site_daily_limit_reached`：当天新建的酷家乐方案达到全站上限，用户打不开从未导入过的户型，
+  打开过的不受影响。
+- `plan_web.login.ip_failure_limit_reached`：某个 IP 一小时内登录失败 300 次，该 IP 暂停登录到下一个整点。
 
 短信额度告警的处理：先在腾讯云短信控制台确认发送量是否异常。确认是正常增长后，调高网站后端的
 `AI_INTERIOR_PLAN_WEB_SMS_DAILY_LIMIT`（默认 2000）并重启该进程，当天已发送的数量会继续累计；
 若是恶意请求，应先调整验证码的拦截策略，不要调高上限。
+
+导入上限告警的处理：核对酷家乐剩余配额，配额足够再调高 `AI_INTERIOR_PLAN_WEB_IMPORT_SITE_DAILY_LIMIT`
+（默认 500）并重启。登录失败告警多为批量尝试验证码：日志中带有 IP，确认是攻击后在 nginx 或安全组封禁；
+若是公司或运营商共用出口，等到下一个整点自动恢复。
 
 ### 14.2 每月检查
 

@@ -13,6 +13,7 @@ from app.core.token_blocklist import is_token_revoked
 from app.db.models import User
 from app.db.session import get_db_session
 from app.domains.identity.jwt_utils import decode_access_token
+from app.domains.plan_web.errors import session_expired
 from app.integrations.tencent_cloud.client import (
     TencentCaptchaVerifier,
     TencentCloudClient,
@@ -120,13 +121,6 @@ def get_optional_session(
     ):
         return None
     return PlanWebSession(user=user, session_id=session_id, expires_at=int(claims["exp"]))
-
-
-def session_expired() -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail={"code": "SESSION_EXPIRED", "message": "登录已过期，请重新登录"},
-    )
 
 
 def require_plan_web_session(

@@ -730,6 +730,8 @@ class KujialeFloorplan(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     plan_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     community_id: Mapped[str | None] = mapped_column(String(64))
+    # 搜索结果自带的小区名；小区不在 kujiale_communities 中时只能由此得知。
+    community_name: Mapped[str | None] = mapped_column(String(128))
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     area_square_meters: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     room_summary: Mapped[str] = mapped_column(String(64), nullable=False, default="")
@@ -818,6 +820,7 @@ from app.domains.ops_plan_layouts.models import OpsPlanLayout  # noqa: E402, F40
 # Outbox model
 from app.domains.outbox.models import OutboxEvent  # noqa: E402, F401
 from app.domains.plan_furniture.models import PlanFurnitureItem  # noqa: E402, F401
+from app.domains.plan_web.models import UserPlan  # noqa: E402, F401
 from app.domains.projects.models import Project, ProjectProduct  # noqa: E402, F401
 from app.domains.quantity.models import (  # noqa: E402, F401
     QuantityComponent,

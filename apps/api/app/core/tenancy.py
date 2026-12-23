@@ -19,8 +19,16 @@ class TenantContext:
     tenant_name: str
 
 
-class MiniappTenantResolutionError(RuntimeError):
+class TenantResolutionError(RuntimeError):
+    """配置的 C 端目标租户不存在或已停用。"""
+
+
+class MiniappTenantResolutionError(TenantResolutionError):
     """Configured miniapp target tenant does not exist or is inactive."""
+
+
+class PlanWebTenantResolutionError(TenantResolutionError):
+    """户型编辑网站配置的目标租户不存在或已停用。"""
 
 
 def get_default_tenant_context() -> TenantContext:
@@ -35,7 +43,28 @@ def resolve_miniapp_tenant_context(
     settings: Settings | None = None,
 ) -> TenantContext:
     active_settings = settings or get_settings()
-    configured = (active_settings.miniapp_tenant_id or "").strip() or DEFAULT_TENANT_ID
+    return _resolve_tenant(
+        db_session, active_settings.miniapp_tenant_id, "小程序", MiniappTenantResolutionError
+    )
+
+
+def resolve_plan_web_tenant_context(db_session: Session, settings: Settings) -> TenantContext:
+    """未单独配置时与小程序共用租户。"""
+    return _resolve_tenant(
+        db_session,
+        settings.plan_web_tenant_id or settings.miniapp_tenant_id,
+        "户型编辑网站",
+        PlanWebTenantResolutionError,
+    )
+
+
+def _resolve_tenant(
+    db_session: Session | None,
+    configured: str | None,
+    label: str,
+    error_type: type[TenantResolutionError],
+) -> TenantContext:
+    configured = (configured or "").strip() or DEFAULT_TENANT_ID
 
     from app.domains.identity.models import Tenant
 
@@ -54,13 +83,13 @@ def resolve_miniapp_tenant_context(
         if tenant is None:
             return get_default_tenant_context()
         if tenant.status != "active":
-            raise MiniappTenantResolutionError(
-                f"小程序目标租户已停用: {configured} (status={tenant.status})"
+            raise error_type(
+                f"{label}目标租户已停用: {configured} (status={tenant.status})"
             )
         return TenantContext(tenant_id=tenant.id, tenant_name=tenant.name)
 
     if db_session is None or not hasattr(db_session, "scalar"):
-        raise MiniappTenantResolutionError(f"无法校验小程序目标租户: {configured}")
+        raise error_type(f"无法校验{label}目标租户: {configured}")
 
     tenant = db_session.scalar(
         select(Tenant).where(
@@ -76,10 +105,10 @@ def resolve_miniapp_tenant_context(
             )
         )
     if tenant is None:
-        raise MiniappTenantResolutionError(f"未找到小程序目标租户: {configured}")
+        raise error_type(f"未找到{label}目标租户: {configured}")
     if tenant.status != "active":
-        raise MiniappTenantResolutionError(
-            f"小程序目标租户已停用: {configured} (id={tenant.id}, status={tenant.status})"
+        raise error_type(
+            f"{label}目标租户已停用: {configured} (id={tenant.id}, status={tenant.status})"
         )
     return TenantContext(tenant_id=tenant.id, tenant_name=tenant.name)
 

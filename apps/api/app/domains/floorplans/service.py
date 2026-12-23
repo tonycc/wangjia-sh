@@ -235,13 +235,8 @@ class FloorPlanService:
             not floorplan_row.raw_snapshot_url or not structure_row.raw_snapshot_url
         ):
             return None
-        expected_area = _snapshot_area(floorplan.area_square_meters)
         if (
-            floorplan_row.city != floorplan.city
-            or floorplan_row.community_name != floorplan.community_name
-            or floorplan_row.name != floorplan.name
-            or floorplan_row.area_square_meters != expected_area
-            or floorplan_row.room_summary != floorplan.room_summary
+            not self.describes_snapshot(floorplan, floorplan_row)
             or structure_row.rooms != mesh.roomInfoList
             or structure_row.walls != mesh.wallProfile
             or structure_row.openings != mesh.holeInfoList
@@ -295,33 +290,80 @@ class FloorPlanService:
     def search_communities(
         self, area_id: int, keyword: str
     ) -> list[FloorPlanCommunitySearchResult]:
-        # 管理端可随时切换 mock/real，按适配器区分，避免互相命中。
-        source = type(self.adapter).__name__
-        cached = self.cache.get_communities(source=source, area_id=area_id, keyword=keyword)
+        cached = self.cached_communities(area_id=area_id, keyword=keyword)
         if cached:
             return cached
         results = self.adapter.search_communities(area_id=area_id, keyword=keyword)
         if results:
             self.cache.save_communities(results)
             self.cache.save_community_search(
-                results, source=source, area_id=area_id, keyword=keyword
+                results, source=self._community_source, area_id=area_id, keyword=keyword
             )
         return results
+
+    def cached_communities(
+        self, *, area_id: int, keyword: str
+    ) -> list[FloorPlanCommunitySearchResult] | None:
+        return self.cache.get_communities(
+            source=self._community_source, area_id=area_id, keyword=keyword
+        )
+
+    @property
+    def _community_source(self) -> str:
+        # 管理端可随时切换 mock/real，按适配器区分，避免互相命中。
+        return type(self.adapter).__name__
+
+    def searched_floorplan(self, plan_id: str) -> KujialeFloorPlanDetail | None:
+        """搜索时存下的完整户型摘要。"""
+        cached = self.cache.get_floorplan_by_plan_id(plan_id)
+        return cached if cached is not None and self._is_complete(cached) else None
+
+    @staticmethod
+    def describes_snapshot(
+        floorplan: KujialeFloorPlanDetail, row: db_models.FloorPlanSnapshot
+    ) -> bool:
+        """快照的摘要与搜索结果是否一致。"""
+        return (
+            row.city == floorplan.city
+            and row.community_name == floorplan.community_name
+            and row.name == floorplan.name
+            and row.area_square_meters == _snapshot_area(floorplan.area_square_meters)
+            and row.room_summary == floorplan.room_summary
+        )
+
+    def has_local_structure(self, plan_id: str) -> bool:
+        """本地已有有效结构时，建快照不再请求酷家乐。"""
+        cached = self.cache.get_structure(plan_id)
+        return cached is not None and self._usable_structure(cached)
+
+    def is_usable_snapshot(self, row: db_models.StructureSnapshot) -> bool:
+        return self._usable_structure(
+            KujialeStructureMesh(
+                plan_id="",
+                roomInfoList=row.rooms or [],
+                wallProfile=row.walls or [],
+                holeInfoList=row.openings or [],
+                elementMeshInfoList=row.element_mesh_summary or [],
+            )
+        )
+
+    @staticmethod
+    def _is_complete(floorplan: KujialeFloorPlanDetail) -> bool:
+        # create_design/save_design_id 可能先写入只有 plan_id 的占位缓存行；名称、城市、
+        # 面积等不完整时不得拿来固化快照，否则第二次进入会生成退化元数据的新版本。
+        return bool(
+            floorplan.name.strip()
+            and floorplan.city.strip()
+            and math.isfinite(floorplan.area_square_meters)
+            and floorplan.area_square_meters > 0
+        )
 
     def _resolve_floorplan(
         self, plan_id: str, plan_metadata: CreateSnapshotRequest | None
     ) -> KujialeFloorPlanDetail:
         # #12(OPT3-5):先查本地缓存(已存搜索结果),命中免重复打 Kujiale API
         cached = self.cache.get_floorplan_by_plan_id(plan_id)
-        # create_design/save_design_id 可能先写入只有 plan_id 的占位缓存行；名称、城市、
-        # 面积等不完整时不得拿来固化快照，否则第二次进入会生成退化元数据的新版本。
-        if (
-            cached is not None
-            and cached.name.strip()
-            and cached.city.strip()
-            and math.isfinite(cached.area_square_meters)
-            and cached.area_square_meters > 0
-        ):
+        if cached is not None and self._is_complete(cached):
             return cached
         try:
             detail = self.adapter.get_floorplan(plan_id)

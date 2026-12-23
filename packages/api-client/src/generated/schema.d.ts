@@ -3414,6 +3414,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan-web/floorplans/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Areas */
+        get: operations["list_areas_api_v1_plan_web_floorplans_areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/floorplans/communities/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Communities */
+        get: operations["search_communities_api_v1_plan_web_floorplans_communities_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/floorplans/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Floorplans */
+        get: operations["search_floorplans_api_v1_plan_web_floorplans_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/floorplans/{plan_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Floorplan
+         * @description 打开户型；只使用搜索时存下的信息，不接收客户端提交的小区名和面积。
+         */
+        post: operations["import_floorplan_api_v1_plan_web_floorplans__plan_id__snapshots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/layout-seeds/{structure_snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Layout Seed
+         * @description 运营布局；没有时返回 404，由网页自动布置。
+         */
+        get: operations["get_layout_seed_api_v1_plan_web_layout_seeds__structure_snapshot_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/furniture-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Furniture Catalog */
+        get: operations["get_furniture_catalog_api_v1_plan_web_furniture_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plans
+         * @description 我的方案，按最近保存排序；含正文，供网页绘制缩略图。
+         */
+        get: operations["list_plans_api_v1_plan_web_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan */
+        get: operations["get_plan_api_v1_plan_web_plans__plan_id__get"];
+        /**
+         * Save Plan
+         * @description 新建或保存；内容与当前版本相同时直接返回当前版本。
+         */
+        put: operations["save_plan_api_v1_plan_web_plans__plan_id__put"];
+        post?: never;
+        /**
+         * Delete Plan
+         * @description 删除后不可恢复。
+         */
+        delete: operations["delete_plan_api_v1_plan_web_plans__plan_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows/definitions": {
         parameters: {
             query?: never;
@@ -6642,6 +6795,54 @@ export interface components {
              */
             structure: "load_bearing" | "partition" | "unknown" | "virtual";
         };
+        /**
+         * PlanWebFloorPlan
+         * @description 户型摘要；不含原始数据的存储地址。
+         */
+        PlanWebFloorPlan: {
+            /** Source Plan Id */
+            source_plan_id: string;
+            /** City */
+            city: string;
+            /** Community Name */
+            community_name: string;
+            /** Name */
+            name: string;
+            /** Area Square Meters */
+            area_square_meters: number;
+            /** Room Summary */
+            room_summary: string;
+        };
+        /** PlanWebImportedFloorPlan */
+        PlanWebImportedFloorPlan: {
+            floor_plan: components["schemas"]["PlanWebFloorPlan"];
+            structure_snapshot: components["schemas"]["PlanWebStructureSnapshot"];
+        };
+        /** PlanWebStructureSnapshot */
+        PlanWebStructureSnapshot: {
+            /** Id */
+            id: string;
+            /** Floor Plan Snapshot Id */
+            floor_plan_snapshot_id: string;
+            /** Rooms */
+            rooms: {
+                [key: string]: unknown;
+            }[];
+            /** Walls */
+            walls: {
+                [key: string]: unknown;
+            }[];
+            /** Openings */
+            openings: {
+                [key: string]: unknown;
+            }[];
+            /** Element Mesh Summary */
+            element_mesh_summary: {
+                [key: string]: unknown;
+            }[];
+            /** Room Ceilings */
+            room_ceilings?: components["schemas"]["RoomCeiling"][] | null;
+        };
         /** PlanWebUser */
         PlanWebUser: {
             /** Id */
@@ -8115,6 +8316,12 @@ export interface components {
              */
             rule_version: "room-ceiling-v1";
         };
+        /** SaveUserPlanRequest */
+        SaveUserPlanRequest: {
+            /** Expected Version */
+            expected_version?: number | null;
+            document: components["schemas"]["PlanDocument"];
+        };
         /** SearchBrandInfo */
         SearchBrandInfo: {
             /** Id */
@@ -9166,6 +9373,48 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+        };
+        /** UserPlanPage */
+        UserPlanPage: {
+            /** Items */
+            items: components["schemas"]["UserPlanView"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** UserPlanSaved */
+        UserPlanSaved: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** UserPlanView */
+        UserPlanView: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            floor_plan: components["schemas"]["PlanWebFloorPlan"];
+            document: components["schemas"]["PlanDocument"];
         };
         /** UserSearchRequest */
         UserSearchRequest: {
@@ -18266,6 +18515,321 @@ export interface operations {
                 "application/json": components["schemas"]["PhoneCodeRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_areas_api_v1_plan_web_floorplans_areas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanAreaCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_communities_api_v1_plan_web_floorplans_communities_search_get: {
+        parameters: {
+            query: {
+                area_id: number;
+                keyword: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanCommunitySearchResult"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_floorplans_api_v1_plan_web_floorplans_search_get: {
+        parameters: {
+            query: {
+                area_id: number;
+                keyword?: string | null;
+                community_id?: string | null;
+                spec_type?: number | null;
+                area_type?: number | null;
+                start?: number;
+                num?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanSearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_floorplan_api_v1_plan_web_floorplans__plan_id__snapshots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanWebImportedFloorPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_layout_seed_api_v1_plan_web_layout_seeds__structure_snapshot_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                structure_snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanLayoutSeed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_furniture_catalog_api_v1_plan_web_furniture_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanFurnitureCatalogResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plans_api_v1_plan_web_plans_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPlanPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_api_v1_plan_web_plans__plan_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPlanView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_plan_api_v1_plan_web_plans__plan_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveUserPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPlanSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_plan_api_v1_plan_web_plans__plan_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

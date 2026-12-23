@@ -119,6 +119,13 @@ class Settings(BaseSettings):
     wechat_session_token_expire_minutes: int = 7 * 24 * 60
     # C 端户型编辑网站；关闭时 /api/v1/plan-web 整组接口返回 404。
     plan_web_enabled: bool = False
+    # 决定家具目录和酷家乐账号，可填 tenants.id 或 tenants.code；不填则与小程序共用。
+    plan_web_tenant_id: str | None = None
+    # 搜小区、搜户型与导入新户型的限制；拿到酷家乐实际配额后再调整。
+    plan_web_search_user_minute_limit: int = Field(default=30, ge=1)
+    plan_web_search_site_minute_limit: int = Field(default=600, ge=1)
+    plan_web_import_user_daily_limit: int = Field(default=10, ge=1)
+    plan_web_import_site_daily_limit: int = Field(default=500, ge=1)
     plan_web_session_expire_days: int = Field(default=30, ge=1, le=90)
     # 全站每天发送的验证码上限，达到后只影响新登录。
     plan_web_sms_daily_limit: int = Field(default=2000, ge=1)

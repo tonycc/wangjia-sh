@@ -7,6 +7,13 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.61.0 本地候选合同（C 端网站户型与方案，未发布）
+
+- 新增 `/api/v1/plan-web/floorplans/*`、`layout-seeds/{structure_snapshot_id}` 与 `furniture-catalog`：搜索、导入户型，读取运营布局和家具目录。导入不接收户型摘要，响应不含 `raw_snapshot_url`
+- 新增 `/api/v1/plan-web/plans` 与 `/plans/{plan_id}`：保存、打开和删除用户方案。保存时带 `expected_version`，不一致返回 `409 PLAN_VERSION_CONFLICT`；内容相同的重试返回当前版本
+- 错误正文均为 `{ code, message }`，`message` 可直接展示；`429` 和名额已满的 `503` 带 `Retry-After`
+- 纯新增接口，小程序和管理端不受影响
+
 ## 0.60.0 本地候选合同（C 端网站账号与登录，未发布）
 
 - 新增 `/api/v1/plan-web/auth/*` 与 `/api/v1/plan-web/me`：手机号验证码登录、退出和注销。会话只写入 `HttpOnly` Cookie，响应中不返回 token；`PLAN_WEB_ENABLED` 关闭时整组返回 `404`
