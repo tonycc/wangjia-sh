@@ -114,7 +114,10 @@ describe("落地家具避开墙", () => {
     expect(draft.setSize(id, 5900, 900)).toBe(false);
     expect(draft.replace(id, { categoryId: "sofa", presetId: "x", width: 7000, depth: 900 })).toBe(false);
     expect(JSON.stringify(item(draft, id))).toBe(before);
+    // 只有最初的添加可以撤销
+    expect(draft.undo()).toBe(true);
     expect(draft.canUndo()).toBe(false);
+    draft.redo();
     expect(draft.add("sofa", { x: 3000, y: 3000 }, { width: 6000, depth: 900 })).toBeNull();
     expect(draft.setSize(id, 2000, 900)).toBe(true);
   });
