@@ -64,11 +64,15 @@ export function computeDragRotation(params: DragRotationParams): number {
   return normalizeAngle(raw);
 }
 
-export function rotateHandleGeometry(item: { width: number; depth: number }): RotateHandleGeometry {
+/** minRadius 用于触屏：图纸缩得很小时仍能按住。 */
+export function rotateHandleGeometry(
+  item: { width: number; depth: number },
+  minRadius = 0,
+): RotateHandleGeometry {
   const minSide = Math.min(item.width, item.depth);
   const stemStartY = item.depth / 2;
-  const stemLen = Math.max(280, Math.min(400, minSide * 0.34));
-  const r = Math.max(105, Math.min(140, minSide * 0.12));
+  const r = Math.max(minRadius, 105, Math.min(140, minSide * 0.12));
+  const stemLen = Math.max(280, r * 2.2, Math.min(400, minSide * 0.34));
   return {
     stemStartY,
     cy: stemStartY + stemLen,

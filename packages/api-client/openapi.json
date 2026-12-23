@@ -15618,6 +15618,28 @@
         }
       }
     },
+    "/api/v1/plan-web/auth/captcha": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Get Captcha Config",
+        "description": "登录框加载人机验证时使用，无需登录。",
+        "operationId": "get_captcha_config_api_v1_plan_web_auth_captcha_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptchaConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plan-web/auth/sms-codes": {
       "post": {
         "tags": [
@@ -19594,6 +19616,26 @@
           "layout_revision"
         ],
         "title": "CameraViewportContractV2"
+      },
+      "CaptchaConfig": {
+        "properties": {
+          "app_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "app_id"
+        ],
+        "title": "CaptchaConfig"
       },
       "CategoryCreate": {
         "properties": {

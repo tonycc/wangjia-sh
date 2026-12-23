@@ -315,6 +315,15 @@ def test_token_scopes_are_not_interchangeable(env) -> None:
         assert client.get(path, headers=headers).status_code == 401, path
 
 
+def test_captcha_app_id_is_public_and_empty_locally(env) -> None:
+    client = env.client()
+    assert client.get("/api/v1/plan-web/auth/captcha").json() == {"app_id": None}
+    env.settings = env.settings.model_copy(
+        update={"environment": "production", "plan_web_captcha_app_id": 1234}
+    )
+    assert client.get("/api/v1/plan-web/auth/captcha").json() == {"app_id": 1234}
+
+
 def test_whole_group_is_404_when_disabled(env) -> None:
     client = login(env)
     env.settings = env.settings.model_copy(update={"plan_web_enabled": False})

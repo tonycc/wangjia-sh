@@ -1,0 +1,30 @@
+{
+  "name": "@ai-interior/plan-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --host 0.0.0.0",
+    "test": "node ../admin-web/scripts/run-vitest.mjs",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@tonycc/api-client": "*",
+    "@tonycc/plan-editor": "*",
+    "@tonycc/plan-editor-vue": "*",
+    "element-plus": "^2.8.4",
+    "three": "^0.183.0",
+    "vue": "^3.5.10",
+    "vue-router": "^4.4.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.4",
+    "@vue/test-utils": "^2.4.6",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8",
+    "vitest": "^4.1.9",
+    "vue-tsc": "^2.2.12"
+  }
+}

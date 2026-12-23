@@ -6,3 +6,4 @@ export * from "./roomOptions";
 export * from "./structureCanvas";
 export * from "./types";
 export * from "./useCanvasViewport";
+export * from "./furnitureCatalog";

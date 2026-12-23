@@ -1464,4 +1464,51 @@ describe("PlanEditor", () => {
     now.mockRestore();
     wrapper.unmount();
   });
+
+  it("on touch, moves the picture until the furniture has been tapped", async () => {
+    const { wrapper, draft } = mountEditor({ seed: furnishedSeed() });
+    attachIdentityCtm(wrapper);
+    const svg = wrapper.find(".plan-canvas").element as SVGSVGElement;
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 12000, 6000);
+    const desk = () => wrapper.find('[data-furniture-id="left"]').element;
+    const touch = async (type: string, x: number, y: number) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+      Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: "touch" } });
+      desk().dispatchEvent(event);
+      await flushPromises();
+    };
+    const swipe = async (to: number) => {
+      await touch("pointerdown", 3000, 3000);
+      await touch("pointermove", to, 3000);
+      await touch("pointerup", to, 3000);
+    };
+    const viewBox = () => wrapper.find(".plan-canvas").attributes("viewBox");
+    const before = viewBox();
+
+    await swipe(3300);
+    expect(draft.document.furniture["left"].x).toBe(3000);
+    expect(viewBox()).not.toBe(before);
+
+    const panned = viewBox();
+    await swipe(3000);
+    expect(wrapper.find('[data-testid="undo-btn"]').attributes("disabled")).toBeDefined();
+    await swipe(3300);
+    expect(draft.document.furniture["left"].x).toBeGreaterThan(3000);
+    expect(viewBox()).toBe(panned);
+    wrapper.unmount();
+  });
+
+  it("uses a drawer below the canvas on narrow screens", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+    const { wrapper } = mountEditor({ seed: furnishedSeed(), props: { saveText: "保存" } });
+    expect(wrapper.find(".toolbar-heading").exists()).toBe(false);
+    expect(wrapper.find(".editor-toolbar").text().replace(/\s+/g, "")).toBe("2D3D撤销重做保存");
+    const open = () => wrapper.find('[data-testid="toggle-panel-btn"]').text();
+    expect(open()).toBe("收起");
+    // 选好家具后让出画布，放好后再展开。
+    await wrapper.find(".catalog-card").trigger("click");
+    expect(open()).toBe("展开");
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
 });

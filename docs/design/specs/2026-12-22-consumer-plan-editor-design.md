@@ -66,10 +66,15 @@ defineProps<{
   catalog: PlanFurnitureCatalogResponse;
   revision?: number; // 在组件外改动 draft 后加 1，画布随之刷新
   saving?: boolean;
+  saveText?: string; // 保存按钮的文字，默认「保存布局」
   message?: { type: "success" | "error"; text: string }; // 保存结果等外部提示
   blockInvalidSave?: boolean; // 有家具在房间外或墙饰冲突时，是否阻止保存
 }>();
 defineEmits<{ save: []; change: []; refreshCatalog: [] }>();
+defineSlots<{
+  leading?: () => unknown; // 工具栏最左侧，网站放返回按钮
+  status?: () => unknown; // 标题之后，网站显示是否已保存；手机上不显示
+}>();
 ```
 
 - 管理端传 `blockInvalidSave`，行为与现在一致；网站不传，只提示并选中有问题的家具，仍会触发 `save`
@@ -79,7 +84,7 @@ defineEmits<{ save: []; change: []; refreshCatalog: [] }>();
 - 样式只引用现有的 CSS 变量，由使用方提供取值，网站可以换成自己的品牌色
 - 3D 中选中框、墙面高亮和放置预览的颜色现在写死在 `PlanScene3D.vue` 里，也改为读取 CSS 变量，默认值为现在的颜色，管理端外观不变
 - 3D 视角改为切换时才加载，2D 编辑不再下载 three
-- `PlanScene3D` 增加展示模式，供首页使用：画布透明，用户不能操作，镜头和重画时机由页面控制
+- `PlanScene3D` 增加展示模式（`showcase`），供首页使用：画布透明，用户不能操作；场景就绪时触发 `ready`，镜头和重画时机由页面控制。首页从单独的入口 `@tonycc/plan-editor-vue/showcase` 引用，不带入编辑界面
 - 家具目录中的图片和模型地址 15 分钟后失效，失效后 3D 会静默换成通用模型。每次下载模型前若已过期，先触发 `refreshCatalog`；下载失败时刷新目录并重试一次，仍失败才用通用模型。模型缓存改用资产 ID 作键，避免地址刷新后重复下载
 
 ## 5. 编辑内核
@@ -125,6 +130,7 @@ openLayoutDraft(input: { document: PlanDocument; keepEmptyRooms?: boolean }): La
 
 | 方法 | 接口 | 用途 |
 |---|---|---|
+| `GET` | `/api/v1/plan-web/auth/captcha` | 人机验证的公开 AppId，本地环境为空，网页据此跳过验证 |
 | `POST` | `/api/v1/plan-web/auth/sms-codes` | 通过人机验证后发送验证码 |
 | `POST` | `/api/v1/plan-web/auth/login` | 验证码登录，首次登录自动注册 |
 | `POST` | `/api/v1/plan-web/auth/logout` | 退出登录 |
@@ -381,7 +387,7 @@ flowchart LR
 - **PR 2**：第 5 节全部内容，`plan-editor` 升到 0.10.0。小程序锁定了版本，升级前不受影响，升级时需回归撤销行为
 - **PR 3**：第 6 节全部内容和用户表迁移，提升 `api-client` 版本
 - **PR 4**：第 7 节全部内容和方案表迁移，账号合并时一并转移方案，提升 `api-client` 版本
-- **PR 5**：`apps/plan-web`（含首页）、共用组件的手机适配与展示模式、部署配置
+- **PR 5**：分两次交付。先做 `apps/plan-web`（含首页）、共用组件的手机适配与展示模式；再做第 9 节的部署配置
 - **上线前还须合入**：小区搜索漏结果的修复，见 7.1
 - **门窗编辑**：涉及洞口与墙体的几何约束、2D 拖动和 3D 显示，是最大的一块，单独立项
 

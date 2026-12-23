@@ -9,7 +9,7 @@ const defaultAllowlist = resolve(defaultRoot, "scripts/ai-render-retired-path-al
 
 const TERM_DEFINITIONS = [
   { id: "retired_layout_import", pattern: "(?:from|import)\\s+app\\.domains\\.(?:scene_compiler|scenes\\.(?:builder|builder_v2|freezing)|rendering\\.(?:furniture_layout|cp_sat_layout|placement_rules|binding_preparation)|floorplans\\.wall_editing)\\b", flags: "", sourcePattern: "^apps/api/(?:app/|scripts/)" },
-  { id: "retired_floorplan_editor", pattern: "(?:structure-snapshots/[^\\s\"\\x27`]+/(?:layout|wall-edits|wall-edit-capabilities|render-bindings/prepare)|preview-artifact|pkg-design/(?:floorplan-confirm|layout-confirm|render-space)/|lib/(?:floorplan|gltf|render-space)/)", flags: "", sourcePattern: "^(?:miniprogram/|apps/admin-web/src/|packages/plan-editor-vue/src/|packages/api-client/(?:src/|openapi\\.json))" },
+  { id: "retired_floorplan_editor", pattern: "(?:structure-snapshots/[^\\s\"\\x27`]+/(?:layout|wall-edits|wall-edit-capabilities|render-bindings/prepare)|preview-artifact|pkg-design/(?:floorplan-confirm|layout-confirm|render-space)/|lib/(?:floorplan|gltf|render-space)/)", flags: "", sourcePattern: "^(?:miniprogram/|apps/admin-web/src/|apps/plan-web/src/|packages/plan-editor-vue/src/|packages/api-client/(?:src/|openapi\\.json))" },
   { id: "liblib", pattern: "\\bliblib(?:ai|_ultra)?\\b", flags: "i" },
   { id: "legacy_refiner_config", pattern: "\\brender_refiner_model_name\\b", flags: "i" },
   { id: "legacy_refiner_method", pattern: "\\b_maybe_refine\\b", flags: "i" },
