@@ -38,12 +38,24 @@ class TimestampMixin:
 
 class User(TimestampMixin, Base):
     __tablename__ = "users"
-    __table_args__ = (UniqueConstraint("openid", name="uq_users_openid"),)
+    __table_args__ = (
+        UniqueConstraint("openid", name="uq_users_openid"),
+        UniqueConstraint("login_phone_hash", name="uq_users_login_phone_hash"),
+        Index("ix_users_phone_hash", "phone_hash"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    openid: Mapped[str] = mapped_column(String(128), nullable=False)
+    # 小程序身份；从 C 端网站注册的用户没有。
+    openid: Mapped[str | None] = mapped_column(String(128))
+    # 小程序绑定的手机号，可能与网站的登录手机号不同，也可能被多个微信号绑定。
     phone: Mapped[str | None] = mapped_column(String(32))
     phone_hash: Mapped[str | None] = mapped_column(String(64))
+    # 网站的登录标识；为空表示没有网站账号。
+    login_phone_hash: Mapped[str | None] = mapped_column(String(64))
+    # 写入网站会话，注销时加 1，使已签发的会话全部失效。
+    plan_web_session_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
 
     quota_entries: Mapped[list["DailyQuotaLedger"]] = relationship(back_populates="user")
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="user")

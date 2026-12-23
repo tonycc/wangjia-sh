@@ -447,9 +447,9 @@ shard 任一失败都会阻止发布。API 与 Admin Web 生产镜像由独立 j
 
 ### 9.4 现有生产库跨越 STYLE-COVER contract 门禁
 
-生产 `migration-expand` 当前固定推进到 `261219_wall_decor_categories`，并在应用切换前验证
+生产 `migration-expand` 当前固定推进到 `261223_plan_web_accounts`，并在应用切换前验证
 47 个全局语义类别，以及手机号、供应商分类、组织、客服工单、角色权限覆盖、产品有效期/审核批次、
-算量策略与审批流等当前应用依赖的表。
+算量策略与审批流、网站登录手机号等当前应用依赖的表。
 对已经存在的生产库，runner 会先检查
 `style_templates.cover_reference_asset_id` 已由独立 contract migration 删除；如果旧列仍在，
 部署会在应用切换前安全失败，并保留当前 `.release.env` 和运行中的应用。
@@ -784,6 +784,13 @@ curl -fsS https://<PRODUCTION_DOMAIN>/readyz
 - 外部 HTTPS 探测 `/healthz` 或 `/readyz` 连续 3 次失败。
 - TLS 证书剩余有效期不足 20 天。
 - `wangjia-backup.service` 失败，或 7 小时内没有成功备份。
+
+- 网站开放后，API 日志出现 `plan_web.sms.site_daily_limit_near`（验证码发送量达到全站每日上限的 80%）或
+  `plan_web.sms.site_daily_limit_reached`（已达上限，新用户无法登录，已登录的用户不受影响）。
+
+短信额度告警的处理：先在腾讯云短信控制台确认发送量是否异常。确认是正常增长后，调高网站后端的
+`AI_INTERIOR_PLAN_WEB_SMS_DAILY_LIMIT`（默认 2000）并重启该进程，当天已发送的数量会继续累计；
+若是恶意请求，应先调整验证码的拦截策略，不要调高上限。
 
 ### 14.2 每月检查
 

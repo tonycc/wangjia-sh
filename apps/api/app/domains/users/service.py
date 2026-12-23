@@ -1,10 +1,13 @@
+import re
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
+from app.core.logging import log_event
 from app.core.privacy import hash_phone, mask_phone
 from app.core.runtime_config import get_effective_config
 from app.core.security import create_session_token
@@ -14,7 +17,13 @@ from app.domains.leads.schemas import ConsultLead
 from app.domains.quotas.schemas import QuotaSummary
 from app.domains.rendering.schemas import RenderJobListItem, RenderJobStatus, RenderSceneStatus
 from app.domains.styles.schemas import StyleTemplate
-from app.domains.users.schemas import AuthSession, CurrentUser, UserDetail
+from app.domains.users.schemas import (
+    AuthSession,
+    CurrentUser,
+    UserDetail,
+    UserListItem,
+    UserPage,
+)
 
 
 class UserNotFoundError(Exception):
@@ -34,12 +43,102 @@ class UserService:
         )
 
     def bind_wechat_phone(self, user_id: str, phone: str) -> CurrentUser:
-        user = self.get_user(user_id)
-        user.phone = phone
-        user.phone_hash = hash_phone(phone, get_settings().phone_hash_secret)
-        self.db_session.commit()
+        try:
+            user = self._bind_phone(user_id, phone)
+        except IntegrityError:
+            # 同一手机号正在网站登录或被其他微信号绑定，重新判断是否需要合并。
+            self.db_session.rollback()
+            user = self._bind_phone(user_id, phone)
         self.db_session.refresh(user)
         return self._to_current_user(user)
+
+    def _bind_phone(self, user_id: str, phone: str) -> db_models.User:
+        phone_hash = hash_phone(phone, get_settings().phone_hash_secret)
+        # 先锁网站账号，再锁当前用户；并发绑定同一手机号时依次执行。
+        website_user = self.db_session.scalar(
+            select(db_models.User)
+            .where(db_models.User.login_phone_hash == phone_hash)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        user = self.db_session.scalar(
+            select(db_models.User)
+            .where(db_models.User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if user is None:
+            raise UserNotFoundError(user_id)
+        user.phone = phone
+        user.phone_hash = phone_hash
+        if (
+            website_user is not None
+            and website_user.id != user.id
+            and website_user.openid is None
+            and user.login_phone_hash is None
+        ):
+            self._merge_website_user(website_user, user)
+        self.db_session.commit()
+        return user
+
+    def _merge_website_user(self, website_user: db_models.User, user: db_models.User) -> None:
+        """先在网站注册、后在小程序绑定同一手机号时，把网站账号并入当前微信用户。"""
+        phone_hash = website_user.login_phone_hash
+        # login_phone_hash 唯一，须先清空再写入。
+        website_user.login_phone_hash = None
+        self.db_session.flush()
+        user.login_phone_hash = phone_hash
+        self.db_session.delete(website_user)
+        self.db_session.flush()
+        log_event("user.website_account.merged", user_id=user.id, merged_user_id=website_user.id)
+
+    def search_users(self, *, keyword: str, page: int, page_size: int) -> UserPage:
+        statement = select(db_models.User)
+        keyword = keyword.strip()
+        if keyword:
+            statement = statement.where(
+                or_(
+                    db_models.User.id.icontains(keyword, autoescape=True),
+                    db_models.User.openid.icontains(keyword, autoescape=True),
+                    *self._phone_filters(keyword),
+                )
+            )
+        total = self.db_session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        users = self.db_session.scalars(
+            statement.order_by(desc(db_models.User.created_at), db_models.User.id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all()
+        return UserPage(
+            items=[
+                UserListItem(
+                    id=user.id,
+                    openid=user.openid,
+                    phone=self._masked_phone(user),
+                    created_at=user.created_at,
+                    updated_at=user.updated_at,
+                )
+                for user in users
+            ],
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
+    @staticmethod
+    def _phone_filters(keyword: str) -> list:
+        """只能按完整号码或页面上可见的前 3 位、后 4 位搜索，避免逐位试出打码部分。"""
+        column = db_models.User.phone
+        if masked := re.fullmatch(r"(\d{3})\*{4}(\d{4})", keyword):
+            return [column.like(f"{masked[1]}____{masked[2]}")]
+        if re.fullmatch(r"\d{11}", keyword):
+            return [column == keyword]
+        if re.fullmatch(r"\d{1,4}", keyword):
+            filters = [column.like(f"%{keyword}")]
+            if len(keyword) <= 3:
+                filters.append(column.like(f"{keyword}%"))
+            return filters
+        return []
 
     def list_users(self) -> list[CurrentUser]:
         users = self.db_session.scalars(
@@ -72,7 +171,9 @@ class UserService:
             .limit(5)
         ).all()
         return UserDetail(
-            **self._to_current_user(user).model_dump(),
+            id=user.id,
+            openid=user.openid,
+            phone=self._masked_phone(user),
             phone_bound=self._is_phone_bound(user),
             quota=quota,
             recent_render_jobs=[self._to_render_job_list_item(job) for job in jobs],
@@ -98,8 +199,12 @@ class UserService:
         return user
 
     def _to_current_user(self, user: db_models.User) -> CurrentUser:
-        phone = mask_phone(user.phone) if user.phone is not None else None
-        return CurrentUser(id=user.id, openid=user.openid, phone=phone)
+        # 旧版用户列表要求 openid 是字符串，网站用户返回空字符串。
+        return CurrentUser(id=user.id, openid=user.openid or "", phone=self._masked_phone(user))
+
+    @staticmethod
+    def _masked_phone(user: db_models.User) -> str | None:
+        return mask_phone(user.phone) if user.phone is not None else None
 
     def _is_phone_bound(self, user: db_models.User) -> bool:
         return user.phone_hash is not None or user.phone is not None

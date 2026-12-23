@@ -12,7 +12,7 @@
             <span class="code-text">{{ user.id }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="openid 摘要">
-            <span class="sensitive-text">{{ summarizeOpenid(user.openid) }}</span>
+            <span class="sensitive-text">{{ user.openid ? summarizeOpenid(user.openid) : "网站用户" }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="手机号脱敏">
             <span class="sensitive-text">{{ user.phone ? maskPhone(user.phone) : "未绑定" }}</span>

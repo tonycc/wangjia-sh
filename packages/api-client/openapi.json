@@ -12128,6 +12128,7 @@
         ],
         "summary": "List Users",
         "operationId": "list_users_api_v1_admin_users_get",
+        "deprecated": true,
         "parameters": [
           {
             "name": "Authorization",
@@ -12157,6 +12158,89 @@
                     "$ref": "#/components/schemas/CurrentUser"
                   },
                   "title": "Response List Users Api V1 Admin Users Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/search": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Search Users",
+        "operationId": "search_users_api_v1_admin_users_search_get",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "default": "",
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPage"
                 }
               }
             }
@@ -15544,6 +15628,179 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/auth/sms-codes": {
+      "post": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Send Sms Code",
+        "description": "通过人机验证后发送验证码；不透露手机号是否注册过。",
+        "operationId": "send_sms_code_api_v1_plan_web_auth_sms_codes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsCodeSent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/auth/login": {
+      "post": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Login",
+        "description": "验证码登录，首次登录自动注册。",
+        "operationId": "login_api_v1_plan_web_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanWebUser"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/auth/logout": {
+      "post": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Logout",
+        "description": "会话已失效时同样清除 Cookie 并返回成功。",
+        "operationId": "logout_api_v1_plan_web_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/me": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Get Me",
+        "operationId": "get_me_api_v1_plan_web_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanWebUser"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Delete Me",
+        "description": "注销网站账号；没有微信身份的用户一并删除。",
+        "operationId": "delete_me_api_v1_plan_web_me_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -24004,6 +24261,32 @@
         ],
         "title": "PermissionListResponse"
       },
+      "PhoneCodeRequest": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "pattern": "^1[3-9][0-9]{9}$",
+            "title": "Phone",
+            "examples": [
+              "13800138000"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code",
+            "examples": [
+              "123456"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone",
+          "code"
+        ],
+        "title": "PhoneCodeRequest"
+      },
       "PlanDocument": {
         "properties": {
           "schemaVersion": {
@@ -25993,6 +26276,30 @@
           "structure"
         ],
         "title": "PlanWall"
+      },
+      "PlanWebUser": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "PlanWebUser"
       },
       "ProductBatchCategoryResponse": {
         "properties": {
@@ -31156,6 +31463,67 @@
         "type": "object",
         "title": "SkuUpdate"
       },
+      "SmsCodePurpose": {
+        "type": "string",
+        "enum": [
+          "login",
+          "delete_account"
+        ],
+        "title": "SmsCodePurpose"
+      },
+      "SmsCodeRequest": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "pattern": "^1[3-9][0-9]{9}$",
+            "title": "Phone",
+            "examples": [
+              "13800138000"
+            ]
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/SmsCodePurpose",
+            "default": "login"
+          },
+          "captcha_ticket": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Captcha Ticket"
+          },
+          "captcha_randstr": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Captcha Randstr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone",
+          "captcha_ticket",
+          "captcha_randstr"
+        ],
+        "title": "SmsCodeRequest"
+      },
+      "SmsCodeSent": {
+        "properties": {
+          "resend_after_seconds": {
+            "type": "integer",
+            "title": "Resend After Seconds"
+          },
+          "expires_in_seconds": {
+            "type": "integer",
+            "title": "Expires In Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resend_after_seconds",
+          "expires_in_seconds"
+        ],
+        "title": "SmsCodeSent"
+      },
       "StructureSnapshot": {
         "properties": {
           "id": {
@@ -33982,7 +34350,14 @@
             "title": "Id"
           },
           "openid": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Openid"
           },
           "phone": {
@@ -34021,11 +34396,57 @@
         "type": "object",
         "required": [
           "id",
-          "openid",
           "phone_bound",
           "quota"
         ],
         "title": "UserDetail"
+      },
+      "UserListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "openid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openid"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "UserListItem"
       },
       "UserMembershipInfo": {
         "properties": {
@@ -34061,6 +34482,37 @@
           "status"
         ],
         "title": "UserMembershipInfo"
+      },
+      "UserPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "UserPage"
       },
       "ValidationError": {
         "properties": {

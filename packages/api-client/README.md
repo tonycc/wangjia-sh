@@ -7,6 +7,13 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 
 不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
 
+## 0.60.0 本地候选合同（C 端网站账号与登录，未发布）
+
+- 新增 `/api/v1/plan-web/auth/*` 与 `/api/v1/plan-web/me`：手机号验证码登录、退出和注销。会话只写入 `HttpOnly` Cookie，响应中不返回 token；`PLAN_WEB_ENABLED` 关闭时整组返回 `404`
+- 新增 `GET /api/v1/admin/users/search`，服务端分页和搜索；`GET /api/v1/admin/users` 标记为弃用，保留一个版本
+- **破坏性**：`GET /api/v1/admin/users/{user_id}` 的 `openid` 可空，网站注册的用户没有微信身份。只有管理端使用
+- 小程序接口不变
+
 ## 0.59.0 本地候选合同（3D 家具目录返回更换后的类别，未发布）
 
 `PlanFurniture3DAssetCatalogItem` 新增可选字段 `replace_category`：家具更换为该 3D 资产后所属的编辑器类别，`null` 表示没有对应类别，不能用于更换。出图与 `POST /api/v1/plan-furniture-models` 对 `asset:<id>` 指定的资产校验类别，与家具类别不符时改为自动挑选。纯新增可选响应字段，旧客户端不受影响。本版本尚未发布。

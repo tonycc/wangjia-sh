@@ -15,6 +15,29 @@ WECHAT_CLIENT_TYPE = "wechat_miniapp"
 WECHAT_SUBJECT_SCOPE = "consumer"
 
 
+# C 端户型编辑网站的会话，只存在 Cookie 中，与上面的小程序会话互不通用。
+PLAN_WEB_CLIENT_ID = "plan-web"
+PLAN_WEB_CLIENT_TYPE = "plan_web"
+PLAN_WEB_SUBJECT_SCOPE = "plan_web"
+
+
+def create_plan_web_session_token(user_id: str, session_version: int, settings: Settings) -> str:
+    return encode_access_token(
+        subject_id=user_id,
+        tenant_id=None,
+        membership_id=None,
+        session_id=str(uuid4()),
+        client_id=PLAN_WEB_CLIENT_ID,
+        client_type=PLAN_WEB_CLIENT_TYPE,
+        subject_scope=PLAN_WEB_SUBJECT_SCOPE,
+        roles=[],
+        permissions=[],
+        permission_version=session_version,
+        expires_minutes=settings.plan_web_session_expire_days * 24 * 60,
+        settings=settings,
+    )
+
+
 def create_session_token(user_id: str, settings: Settings | None = None) -> str:
     if settings is None:
         settings = get_settings()
