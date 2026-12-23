@@ -1,14 +1,24 @@
-"""Local DB cache for Kujiale API responses."""
+"""Local DB cache for Kujiale API responses.
+
+小区搜索另用 Redis 记录「哪个城市的哪个关键词完整查询过、返回了哪些小区」；小区内容仍以
+kujiale_communities 表为准。Redis 不可用时按未缓存处理，直接请求酷家乐。
+"""
 
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
 from datetime import UTC, datetime
 
+from redis import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db import models as db_models
 from app.domains.floorplans.room_contours import canonical_room_contours
 from app.domains.floorplans.schemas import FloorPlanCommunitySearchResult
@@ -17,6 +27,29 @@ from app.integrations.kujiale.schemas import (
     KujialeFloorPlanDetail,
     KujialeStructureMesh,
 )
+
+logger = logging.getLogger(__name__)
+_COMMUNITY_SEARCH_PREFIX = "kujiale:community-search:"
+# 有效期内酷家乐新增的小区搜不到，因此不宜过长。
+COMMUNITY_SEARCH_TTL_SECONDS = 24 * 60 * 60
+_redis_client: Redis | None = None
+
+
+def _get_redis() -> Redis:
+    global _redis_client
+    if _redis_client is None:
+        _redis_client = Redis.from_url(
+            get_settings().redis_url,
+            socket_connect_timeout=1,
+            socket_timeout=1,
+        )
+    return _redis_client
+
+
+def _community_search_key(source: str, area_id: int, keyword: str) -> str:
+    # 关键词由用户输入且长度不限，取摘要以固定键长。
+    digest = hashlib.sha256(keyword.encode()).hexdigest()
+    return f"{_COMMUNITY_SEARCH_PREFIX}{source}:{area_id}:{digest}"
 
 
 class KujialeCache:
@@ -28,14 +61,30 @@ class KujialeCache:
     # ------------------------------------------------------------------
 
     def get_communities(
-        self, city_id: int, keyword: str
+        self, *, source: str, area_id: int, keyword: str
     ) -> list[FloorPlanCommunitySearchResult] | None:
-        rows = self._db.scalars(
-            select(db_models.KujialeCommunity)
-            .where(db_models.KujialeCommunity.city_id == city_id)
-            .where(db_models.KujialeCommunity.name.contains(keyword))
-        ).all()
-        if not rows:
+        """返回同一来源、城市、关键词上次完整查询的结果；没有查过或已过期时返回 None。
+
+        不能按名称在表里模糊匹配：表中只有别的关键词带回来的部分小区，无法判断是否齐全。
+        """
+        try:
+            stored = _get_redis().get(_community_search_key(source, area_id, keyword))
+        except RedisError:
+            logger.warning("community search cache read failed, querying Kujiale")
+            return None
+        if stored is None:
+            return None
+        community_ids: list[str] = json.loads(stored)
+        rows_by_id = {
+            row.community_id: row
+            for row in self._db.scalars(
+                select(db_models.KujialeCommunity).where(
+                    db_models.KujialeCommunity.community_id.in_(community_ids)
+                )
+            )
+        }
+        # 表中缺行（写入未提交、数据被清理）时结果不再完整。
+        if len(rows_by_id) != len(community_ids):
             return None
         return [
             FloorPlanCommunitySearchResult(
@@ -48,8 +97,30 @@ class KujialeCache:
                 region_id=r.region_id,
                 region_name=r.region_name,
             )
-            for r in rows
+            for r in (rows_by_id[community_id] for community_id in community_ids)
         ]
+
+    def save_community_search(
+        self,
+        communities: list[FloorPlanCommunitySearchResult],
+        *,
+        source: str,
+        area_id: int,
+        keyword: str,
+    ) -> None:
+        """记录一次成功的完整查询；小区内容须已由 save_communities 写入。"""
+        community_ids = [c.community_id for c in communities]
+        # 上游可能缺 id；空的或重复的 id 在表中共用一行，无法还原原结果，不缓存。
+        if not all(community_ids) or len(set(community_ids)) != len(community_ids):
+            return
+        try:
+            _get_redis().set(
+                _community_search_key(source, area_id, keyword),
+                json.dumps(community_ids),
+                ex=COMMUNITY_SEARCH_TTL_SECONDS,
+            )
+        except RedisError:
+            logger.warning("community search cache write failed")
 
     def get_community_by_id(
         self, community_id: str
@@ -76,7 +147,8 @@ class KujialeCache:
         self, communities: list[FloorPlanCommunitySearchResult]
     ) -> None:
         insert = pg_insert if self._db.get_bind().dialect.name == "postgresql" else sqlite_insert
-        for c in communities:
+        # 不同关键词的结果会重叠，按固定顺序写入，避免并发搜索互相死锁。
+        for c in sorted(communities, key=lambda item: item.community_id):
             values = c.model_dump()
             statement = insert(db_models.KujialeCommunity).values(**values)
             self._db.execute(statement.on_conflict_do_update(

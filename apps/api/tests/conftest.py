@@ -37,6 +37,28 @@ class FakeBoto3Module:
         return FakeBoto3Client()
 
 
+class FakeCommunitySearchRedis:
+    def __init__(self) -> None:
+        self.store: dict[str, bytes] = {}
+        self.ttls: dict[str, int | None] = {}
+
+    def get(self, key: str) -> bytes | None:
+        return self.store.get(key)
+
+    def set(self, key: str, value: str, ex: int | None = None) -> bool:
+        self.store[key] = value.encode()
+        self.ttls[key] = ex
+        return True
+
+
+@pytest.fixture(autouse=True)
+def community_search_redis(monkeypatch: pytest.MonkeyPatch) -> FakeCommunitySearchRedis:
+    """搜小区缓存改用内存替身：不读写开发机的 Redis，也不在用例之间共享搜索结果。"""
+    fake = FakeCommunitySearchRedis()
+    monkeypatch.setattr("app.integrations.kujiale.cache._redis_client", fake)
+    return fake
+
+
 @pytest.fixture(autouse=True)
 def isolate_test_settings(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setitem(sys.modules, "boto3", FakeBoto3Module())
