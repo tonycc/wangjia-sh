@@ -11,7 +11,7 @@
     "paths": {
       "@tonycc/plan-editor": ["../../../../packages/plan-editor/src/index.ts"],
       "@tonycc/plan-editor/furniture3d": ["../../../../packages/plan-editor/src/furniture3d/index.ts"],
-      "@ops-layout/*": ["../../../../apps/admin-web/src/ops-layout/*"]
+      "@plan-editor-vue/*": ["../../../../packages/plan-editor-vue/src/*"]
     }
   },
   "include": ["src", "../../../../apps/admin-web/src/**/*.d.ts"]

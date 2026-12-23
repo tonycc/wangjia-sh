@@ -10,6 +10,7 @@ COPY packages/shared-contracts/package.json ./packages/shared-contracts/
 # plan-editor 的 prepare/ensure-dist 需要源码与 api-client 类型，安装前一并拷入。
 COPY packages/api-client ./packages/api-client
 COPY packages/plan-editor ./packages/plan-editor
+COPY packages/plan-editor-vue ./packages/plan-editor-vue
 
 RUN npm ci
 

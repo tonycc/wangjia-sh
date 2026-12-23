@@ -4,6 +4,7 @@ import {
   WINDOW_CURTAIN_ID_PREFIX,
   alongWall,
   buildPlanScene3DData,
+  catalogModelUrl,
   expandPolygon,
   fitOnWall,
   frontOf,
@@ -241,6 +242,10 @@ describe("planScene3d", () => {
     expect(sofa.depth).toBeCloseTo(0.95, 5);
     expect(sofa.height).toBeCloseTo(0.82, 5);
     expect(sofa.modelGlbUrl).toBe("https://storage.test/sofa-lod2.glb");
+    // 关联的资产不在 3D 家具库里，仍以资产 ID 作键，并能查到最新地址
+    expect(sofa.modelKey).toBe("asset-1");
+    expect(catalogModelUrl({ items: [...customMap.values()], url_expires_in_seconds: 900 }, "asset-1")).toBe(sofa.modelGlbUrl);
+    expect(autoCurtain.modelKey).toBeUndefined();
     expect(sofa.isOutside).toBe(true);
   });
 
@@ -280,6 +285,8 @@ describe("planScene3d", () => {
     const defaultData = buildPlanScene3DData(doc, { assets3d });
     expect(defaultData.furniture[0].resolvedAsset3DId).toBe("asset-sofa-match");
     expect(defaultData.furniture[0].modelGlbUrl).toBe("https://storage.test/sofa-match.glb");
+    expect(defaultData.furniture[0].modelKey).toBe("asset-sofa-match");
+    expect(catalogModelUrl({ assets_3d: assets3d, url_expires_in_seconds: 900 }, "asset-sofa-match")).toBe("https://storage.test/sofa-match.glb");
 
     // 更换为 asset:asset-sofa-small 后精确使用对应 3D 资产
     doc.furniture.f1.presetId = "asset:asset-sofa-small";

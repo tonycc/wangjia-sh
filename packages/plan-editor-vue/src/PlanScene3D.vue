@@ -25,6 +25,7 @@
 </template>
 
 <script setup lang="ts">
+/// <reference path="./three.d.ts" />
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -35,6 +36,7 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { wallMaterials, type WallMaterial } from "@tonycc/plan-editor";
+import { createModelLoader } from "./modelLoader";
 import {
   MM_TO_M,
   alongWall,
@@ -88,6 +90,8 @@ const props = defineProps<{
   placeAt: (point: PlanPoint) => PlanPoint | null;
   /** 墙饰在该点的贴墙位置；附近没有墙时返回 null。 */
   wallMountAt: (point: PlanPoint, size: { width: number; depth: number }) => (PlanPoint & { rotation: number }) | null;
+  /** 返回模型当前可用的下载地址；带上刚才下载失败的地址时会换一个新的。不传则直接用场景数据里的地址。 */
+  modelUrl?: (key: string, failedUrl?: string) => Promise<string | undefined>;
 }>();
 
 const emit = defineEmits<{
@@ -103,26 +107,24 @@ const containerEl = ref<HTMLElement | null>(null);
 const webglError = ref("");
 
 const gltfLoader = new GLTFLoader();
-const glbCache = new Map<string, Promise<THREE.Group>>();
+const loadModel = createModelLoader(
+  (url) => new Promise<THREE.Group>((resolve, reject) => {
+    gltfLoader.load(url, (gltf: { scene: THREE.Group }) => resolve(gltf.scene), undefined, reject);
+  }),
+  (key, failedUrl) => props.modelUrl?.(key, failedUrl) ?? Promise.resolve(undefined),
+);
 
-function loadGlbTemplate(url: string): Promise<THREE.Group> {
-  const existing = glbCache.get(url);
-  if (existing) return existing;
-  const promise = new Promise<THREE.Group>((resolve, reject) => {
-    gltfLoader.load(
-      url,
-      (gltf: { scene: THREE.Group }) => {
-        resolve(gltf.scene);
-      },
-      undefined,
-      (err: unknown) => {
-        glbCache.delete(url);
-        reject(err);
-      },
-    );
-  });
-  glbCache.set(url, promise);
-  return promise;
+/** 选中和放置时的颜色，由使用方通过 CSS 变量改成自己的品牌色。 */
+let colors = { highlight: "", outline: "", invalid: "" };
+
+function readColors(el: HTMLElement) {
+  const style = getComputedStyle(el);
+  const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+  colors = {
+    highlight: read("--plan-scene-highlight", "#14b8a6"),
+    outline: read("--plan-scene-outline", "#0f766e"),
+    invalid: read("--plan-scene-invalid", "#dc2626"),
+  };
 }
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -615,7 +617,8 @@ function fitGlbToBounds(template: THREE.Group, item: FurnitureNode3D): THREE.Gro
 
 function furnitureShapeKey(item: FurnitureNode3D): string {
   const keepWallClear = needsWallClear(item, props.sceneData);
-  return JSON.stringify({ ...item, position: null, rotationY: null, keepWallClear });
+  // 下载地址会随目录刷新而变，不算外观变化。
+  return JSON.stringify({ ...item, position: null, rotationY: null, modelGlbUrl: null, keepWallClear });
 }
 
 /** 只重建外观有变化的家具，其余仅更新位置和朝向。 */
@@ -662,7 +665,7 @@ function syncFurniture() {
     furnitureGroup.add(node);
 
     if (item.modelGlbUrl) {
-      loadGlbTemplate(item.modelGlbUrl)
+      loadModel(item.modelKey ?? item.modelGlbUrl, item.modelGlbUrl)
         .then((template) => {
           if (furnitureNodes.get(item.id)?.node !== node) return;
           const fitted = fitGlbToBounds(template, item);
@@ -690,7 +693,7 @@ function updateSelectionHighlight() {
     selectionGroup.add(new THREE.Mesh(
       createWallGeometry(wallFaces),
       new THREE.MeshBasicMaterial({
-        color: 0x14b8a6,
+        color: colors.highlight,
         transparent: true,
         opacity: 0.18,
         depthWrite: false,
@@ -714,7 +717,7 @@ function updateSelectionHighlight() {
   );
   const wire = new THREE.LineSegments(
     new THREE.EdgesGeometry(boxGeom),
-    new THREE.LineBasicMaterial({ color: 0x0f766e, transparent: true, opacity: 0.85 }),
+    new THREE.LineBasicMaterial({ color: colors.outline, transparent: true, opacity: 0.85 }),
   );
   wire.position.set(
     target.position.x,
@@ -729,7 +732,7 @@ function updateSelectionHighlight() {
   // 底部柔和选中光环
   const ringGeom = new THREE.PlaneGeometry(target.width + 0.14, target.depth + 0.14);
   const ringMat = new THREE.MeshBasicMaterial({
-    color: 0x14b8a6,
+    color: colors.highlight,
     transparent: true,
     opacity: 0.18,
     side: THREE.DoubleSide,
@@ -1010,7 +1013,7 @@ function updateGhost(placement: Placement | null) {
   const width = props.placing.width * MM_TO_M;
   const height = props.placing.height * MM_TO_M;
   const depth = props.placing.depth * MM_TO_M;
-  const color = placement.valid ? 0x14b8a6 : 0xdc2626;
+  const color = placement.valid ? colors.highlight : colors.invalid;
   const box = new THREE.BoxGeometry(width, height, depth);
   ghost = new THREE.Group();
   ghost.add(
@@ -1102,6 +1105,7 @@ function onPointerUp(event: PointerEvent) {
 function initRenderer() {
   const el = containerEl.value;
   if (!el) return;
+  readColors(el);
 
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });

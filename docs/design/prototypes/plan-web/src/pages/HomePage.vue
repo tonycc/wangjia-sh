@@ -77,8 +77,8 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import PlanScene3D from "@ops-layout/PlanScene3D.vue";
-import { buildFurnitureCatalog } from "@ops-layout/furnitureCatalog";
+import PlanScene3D from "@plan-editor-vue/PlanScene3D.vue";
+import { buildFurnitureCatalog } from "@plan-editor-vue/furnitureCatalog";
 import { wallMaterials } from "@tonycc/plan-editor";
 import { go, screen, signedIn } from "../app";
 import { listPlans } from "../server";

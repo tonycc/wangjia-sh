@@ -100,7 +100,7 @@ class PlanFurniture(PlanValue):
 ### 5.1 目录与图例
 
 - [furniture-shapes.ts](../../../packages/plan-editor/src/view2d/furniture-shapes.ts)：装饰画为窄条加内框线，挂镜为窄条加斜向短线，电视为深色窄条，置物架为窄条加等分短线，壁灯为小半圆
-- [furnitureCatalog.ts](../../../apps/admin-web/src/ops-layout/furnitureCatalog.ts)：分组新增「墙面装饰」
+- [furnitureCatalog.ts](../../../packages/plan-editor-vue/src/furnitureCatalog.ts)：分组新增「墙面装饰」
 - 墙饰在画布上只有几个像素厚，需增加透明点击区域：屏幕上的厚度不小于 12px，不改变实际尺寸和图形
 
 ### 5.2 贴墙吸附
@@ -129,7 +129,7 @@ flowchart LR
 
 - 画布拖拽只改宽度，**厚度固定**
 - 属性面板可改宽度、高度和离地高度
-- 宽度下限为 100mm，不使用现有 200mm 下限；[方案编辑页](../../../apps/admin-web/src/ops-layout/OpsPlanEditPage.vue) 的输入和按钮限制同步调整
+- 宽度下限为 100mm，不使用现有 200mm 下限；[方案编辑页](../../../packages/plan-editor-vue/src/PlanEditor.vue) 的输入和按钮限制同步调整
 
 ### 5.4 冲突校验
 
@@ -167,8 +167,8 @@ flowchart LR
 
 | 位置 | 改动 |
 |---|---|
-| [planScene3d.ts](../../../apps/admin-web/src/ops-layout/planScene3d.ts) | `position.y` 使用 `elevation`；墙饰按实际厚度显示，不套用现有 50mm 最小厚度；场景边界计入悬挂高度 |
-| [PlanScene3D.vue](../../../apps/admin-web/src/ops-layout/PlanScene3D.vue) | 墙饰不画地面接触阴影；选中框沿用 `position.y` |
+| [planScene3d.ts](../../../packages/plan-editor-vue/src/planScene3d.ts) | `position.y` 使用 `elevation`；墙饰按实际厚度显示，不套用现有 50mm 最小厚度；场景边界计入悬挂高度 |
+| [PlanScene3D.vue](../../../packages/plan-editor-vue/src/PlanScene3D.vue) | 墙饰不画地面接触阴影；选中框沿用 `position.y` |
 | 兜底简模 | 装饰画、挂镜、电视、置物架、壁灯各一款 |
 | 换款 | 复用 `replace3DAssetCandidates`，保留 `elevation` |
 

@@ -62,6 +62,7 @@ flowchart LR
 defineProps<{
   draft: LayoutDraft;
   title?: string; // 固定标题；不传则显示方案名，并可修改
+  hint?: string; // 鼠标停在标题上时的说明，管理端用来说明布局来源
   catalog: PlanFurnitureCatalogResponse;
   revision?: number; // 在组件外改动 draft 后加 1，画布随之刷新
   saving?: boolean;

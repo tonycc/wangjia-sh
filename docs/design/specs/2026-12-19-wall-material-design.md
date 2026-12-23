@@ -112,9 +112,9 @@ flowchart LR
 
 | 位置 | 改动 |
 |---|---|
-| [planScene3d.ts](../../../apps/admin-web/src/ops-layout/planScene3d.ts) | 场景数据增加饰面 |
-| [planScene3dTextures.ts](../../../apps/admin-web/src/ops-layout/planScene3dTextures.ts) | 增加壁纸、瓷砖和木饰面纹理 |
-| [PlanScene3D.vue](../../../apps/admin-web/src/ops-layout/PlanScene3D.vue) | 绘制饰面；踢脚线保持不变 |
+| [planScene3d.ts](../../../packages/plan-editor-vue/src/planScene3d.ts) | 场景数据增加饰面 |
+| [planScene3dTextures.ts](../../../packages/plan-editor-vue/src/planScene3dTextures.ts) | 增加壁纸、瓷砖和木饰面纹理 |
+| [PlanScene3D.vue](../../../packages/plan-editor-vue/src/PlanScene3D.vue) | 绘制饰面；踢脚线保持不变 |
 
 管理端 3D 的结构与共享包不一致，需先单独修正（PR 0），否则饰面会悬空、超出墙体或与门窗错位：
 

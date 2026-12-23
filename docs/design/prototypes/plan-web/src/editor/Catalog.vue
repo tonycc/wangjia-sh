@@ -10,7 +10,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { FURNITURE_GROUPS, filterFurnitureCatalog, type FurnitureCatalogEntry, type FurnitureGroup } from "@ops-layout/furnitureCatalog";
+import { FURNITURE_GROUPS, filterFurnitureCatalog, type FurnitureCatalogEntry, type FurnitureGroup } from "@plan-editor-vue/furnitureCatalog";
 import Icon from "../ui/Icon.vue";
 import EntryGrid from "./EntryGrid.vue";
 

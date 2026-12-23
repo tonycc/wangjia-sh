@@ -11,7 +11,7 @@ import {
 import type {
   PlanFurnitureCatalogItem,
   PlanFurnitureResizeMode,
-} from "../api/planFurniture";
+} from "./types";
 
 export const FURNITURE_GROUPS = [
   "全部",

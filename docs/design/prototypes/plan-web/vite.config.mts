@@ -14,12 +14,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "../../../..");
 const outFile = resolve(here, "../2026-12-22-consumer-plan-web.html");
 
-/** 直接使用管理端的 3D 组件，只调整选中颜色、镜头距离和触屏拖动，并在手机和首页上关闭环境光遮蔽。找不到原文时报错，避免悄悄失效。 */
+/** 直接使用共用包里的 3D 组件，只调整镜头距离和触屏拖动，并在手机和首页上关闭环境光遮蔽。找不到原文时报错，避免悄悄失效。 */
 function tuneScene(): Plugin {
   const phone = "window.innerWidth < 768";
   const edits: [string, string, number][] = [
-    ["0x14b8a6", "0xd06e44", 3],
-    ["0x0f766e", "0xb5532b", 1],
     ["Math.min(window.devicePixelRatio || 1, 2)", `Math.min(window.devicePixelRatio || 1, ${phone} || el.closest("[data-showcase]") ? 1.5 : 2)`, 1],
     // 竖屏上拉远镜头，让整套户型都在画面里。
     ["radius * 2.55", "radius * 2.7 * Math.max(1, 1.08 / camera.aspect)", 1],
@@ -87,7 +85,7 @@ export default defineConfig({
     alias: [
       { find: "@tonycc/plan-editor/furniture3d", replacement: resolve(repo, "packages/plan-editor/src/furniture3d/index.ts") },
       { find: "@tonycc/plan-editor", replacement: resolve(repo, "packages/plan-editor/src/index.ts") },
-      { find: "@ops-layout", replacement: resolve(repo, "apps/admin-web/src/ops-layout") },
+      { find: "@plan-editor-vue", replacement: resolve(repo, "packages/plan-editor-vue/src") },
     ],
   },
   server: { port: Number(process.env.PORT) || 5190, fs: { allow: [repo] } },

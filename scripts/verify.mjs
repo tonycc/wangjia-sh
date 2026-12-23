@@ -53,8 +53,10 @@ const GROUPS = {
   admin: [
     step("npm --workspace packages/plan-editor run typecheck"),
     step("npm --workspace packages/plan-editor run test"),
-    // 管理端引用 plan-editor 的构建产物，先重建，避免用旧产物得出错误结论。
+    // 编辑器组件和管理端引用 plan-editor 的构建产物，先重建，避免用旧产物得出错误结论。
     step("npm --workspace packages/plan-editor run build"),
+    step("npm --workspace packages/plan-editor-vue run typecheck"),
+    step("npm --workspace packages/plan-editor-vue run test"),
     step("npm run typecheck:admin"),
     step("npm run lint:admin"),
     step("npm --workspace apps/admin-web run validate:ui"),
