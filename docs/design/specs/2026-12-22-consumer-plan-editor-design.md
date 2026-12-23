@@ -112,6 +112,7 @@ openLayoutDraft(input: { document: PlanDocument; keepEmptyRooms?: boolean }): La
 - 一次拖动算一步：拖动开始时调用 `beginChange()`，结束时调用 `endChange()`
 - 新增 `rename()` 修改方案名，同样可以撤销
 - 最多保留 50 步
+- 编辑器工具栏始终显示撤销和重做，并支持快捷键：`Ctrl`/`⌘`+`Z` 撤销，加 `Shift` 重做，Windows 上也可用 `Ctrl`+`Y`
 - `acknowledge()` 改变了画布内容时清空撤销历史，否则保留
 
 这会改变 #112 刚确定的行为。当时只能撤销改墙和换款，所以特意让撤销保留之后的其他修改；所有修改都能撤销后，之后的修改会先被还原，这套处理不再需要，一并删除。

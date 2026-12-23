@@ -7,7 +7,7 @@ export {
   type SeedDisposition,
   type UnfurnishedPlan,
 } from "./compose";
-export { createLayoutDraft, type LayoutDraft } from "./draft";
+export { createLayoutDraft, openLayoutDraft, type LayoutDraft } from "./draft";
 export * from "./internal/import";
 export * from "./internal/layout";
 export * from "./internal/model";

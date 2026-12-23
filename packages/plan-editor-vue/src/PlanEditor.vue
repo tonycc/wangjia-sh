@@ -11,7 +11,16 @@
         <div class="editor-toolbar">
           <div class="toolbar-heading" :title="hint">
             <div class="title-row">
-              <h2 class="editor-title">{{ displayTitle }}</h2>
+              <h2 v-if="title !== undefined" class="editor-title">{{ title }}</h2>
+              <input
+                v-else
+                class="editor-title editor-title-input"
+                aria-label="方案名"
+                maxlength="128"
+                :value="planName"
+                @change="renamePlan"
+                @keydown.enter="!$event.isComposing && ($event.target as HTMLInputElement).blur()"
+              />
               <span class="status-badge">{{ furnitureCount }} 件家具</span>
               <span v-if="outsideFurnitureIds.length > 0" class="status-badge status-badge-danger">
                 {{ outsideFurnitureIds.length }} 件在房间外
@@ -64,15 +73,10 @@
                 编辑墙体
               </button>
             </div>
-            <el-button
-              v-if="editMode === 'wall' || canUndoWall"
-              size="small"
-              data-testid="undo-wall-btn"
-              :disabled="!canUndoWall"
-              @click="undoWallEdit"
-            >
-              撤销
-            </el-button>
+            <div>
+              <el-button size="small" data-testid="undo-btn" :disabled="!canUndo" @click="travel('undo')">撤销</el-button>
+              <el-button size="small" data-testid="redo-btn" :disabled="!canRedo" @click="travel('redo')">重做</el-button>
+            </div>
             <el-button
               size="small"
               data-testid="toggle-panel-btn"
@@ -1319,7 +1323,7 @@ defineOptions({ name: "PlanEditor" });
 
 const props = defineProps<{
   draft: LayoutDraft;
-  /** 固定标题；不传则显示方案名。 */
+  /** 固定标题；不传则显示方案名，并可修改。 */
   title?: string;
   /** 鼠标停在标题上时的说明。 */
   hint?: string;
@@ -1392,10 +1396,19 @@ const wallDragPreview = ref<{
   label: string;
 } | null>(null);
 
-const displayTitle = computed(() => {
+const planName = computed(() => {
   revision.value;
-  return props.title ?? draft.value.document.name;
+  return draft.value.document.name;
 });
+
+function renamePlan(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const before = planName.value;
+  draft.value.rename(input.value);
+  if (draft.value.document.name !== before) markChanged();
+  // 名称未变时画布不会重绘，手动去掉多余的空白。
+  input.value = draft.value.document.name;
+}
 
 /** 画布内容变了：刷新画布并通知使用方。 */
 function markChanged() {
@@ -1588,9 +1601,14 @@ const selectedWallOpeningCount = computed(() => {
   return draft.value.wallOpenings(selectedWallId.value).length;
 });
 
-const canUndoWall = computed(() => {
+const canUndo = computed(() => {
   revision.value;
-  return Boolean(draft.value.canUndo());
+  return draft.value.canUndo();
+});
+
+const canRedo = computed(() => {
+  revision.value;
+  return draft.value.canRedo();
 });
 
 const drawPreviewLength = computed(() => {
@@ -1717,8 +1735,8 @@ async function removeSelectedWall() {
   }
 }
 
-function undoWallEdit() {
-  if (!draft.value.undo()) return;
+function travel(direction: "undo" | "redo") {
+  if (!draft.value[direction]()) return;
   if (selectedWallId.value && !draft.value.document.walls[selectedWallId.value]) {
     selectedWallId.value = null;
   }
@@ -1765,8 +1783,10 @@ function onSelectFrom3D(id: string | null) {
 function onMoveFrom3D(id: string, point: { x: number; y: number }, elevation?: number) {
   if (!draft.value.document.furniture[id]) return;
   if (selectedId.value !== id) onSelectFrom3D(id);
+  draft.value.beginChange();
   draft.value.move(id, point.x, point.y);
   if (elevation !== undefined) draft.value.setElevation(id, elevation);
+  draft.value.endChange();
   markChanged();
 }
 
@@ -2188,6 +2208,14 @@ function onWindowKeyDown(event: KeyboardEvent) {
     return;
   }
   if (isTyping) return;
+  const redoKey = event.key.toLowerCase() === "y" && event.ctrlKey;
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && (redoKey || event.key.toLowerCase() === "z")) {
+    const inDialog = event.target instanceof Element && event.target.closest(".el-overlay");
+    if (props.saving || drag || inDialog) return;
+    event.preventDefault();
+    travel(redoKey || event.shiftKey ? "redo" : "undo");
+    return;
+  }
   if (event.code === "Space") {
     event.preventDefault();
     spacePressed.value = true;
@@ -2499,6 +2527,7 @@ function startMove(event: PointerEvent, id: string) {
   highlightedRoomId.value = null;
   selectedId.value = id;
   activeTab.value = "selected";
+  draft.value.beginChange();
   drag = { kind: "move", id, dx: point.x - item.x, dy: point.y - item.y };
   isDragging.value = true;
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
@@ -2515,6 +2544,7 @@ function startScale(event: PointerEvent, id: string, handle: ScaleHandleKey = "s
   if (startDist < 1) return;
   // 与画布手柄使用同一拉伸方式
   const freeMode = canvas.value?.furniture.find((entry) => entry.id === id)?.resizeMode === "free";
+  draft.value.beginChange();
   drag = {
     kind: "scale",
     id,
@@ -2537,6 +2567,7 @@ function startRotate(event: PointerEvent, id: string) {
   highlightedRoomId.value = null;
   selectedId.value = id;
   activeTab.value = "selected";
+  draft.value.beginChange();
   drag = {
     kind: "rotate",
     id,
@@ -2717,6 +2748,11 @@ function endDrag() {
   }
   const finished = drag;
   drag = null;
+  if (finished) {
+    // 一次拖动算一步；此时才写入历史，刷新撤销按钮。
+    draft.value.endChange();
+    revision.value += 1;
+  }
   isDragging.value = false;
   isRotating.value = false;
   rotatingBadge.value = null;
@@ -2808,6 +2844,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (drag) draft.value.endChange();
   canvasObserver?.disconnect();
   window.removeEventListener("keydown", onWindowKeyDown);
   window.removeEventListener("keyup", onWindowKeyUp);
@@ -2869,6 +2906,25 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.editor-title-input {
+  width: 240px;
+  min-width: 80px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  font-family: inherit;
+}
+
+.editor-title-input:hover {
+  border-color: var(--color-border);
+}
+
+.editor-title-input:focus {
+  border-color: var(--color-primary);
+  outline: none;
 }
 
 .toolbar-heading {

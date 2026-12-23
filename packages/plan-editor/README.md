@@ -9,6 +9,16 @@
 
 不发布 npm registry。3D 场景（相机、光照、墙体、网格合并）、微信平台适配与页面壳不在本包内。
 
+## 编辑草稿
+
+- `createLayoutDraft`：从结构快照和运营布局创建，首次打开时自动布置家具
+- `openLayoutDraft`：原样打开一份完整方案，保存时直接取 `draft.document`，不调用 `commitPreview()` 和 `acknowledge()`
+- 两者都可传 `keepEmptyRooms: true`，房间清空后不再自动补家具
+
+所有修改都可以用 `undo()`、`redo()` 逐步还原和恢复，最多 50 步。拖动等连续修改须用 `beginChange()` 和 `endChange()` 包起来，否则每次移动各算一步。
+
+从 0.9 升级：撤销不再保留之后的其他修改，而是先还原最近一步；拖动处需补上 `beginChange()` 和 `endChange()`。
+
 ## 3D 家具模型
 
 3D 家具由单独入口 `@tonycc/plan-editor/furniture3d` 提供，主入口不引用它。本包不依赖 three，由使用方传入引擎：

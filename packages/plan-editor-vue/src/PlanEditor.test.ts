@@ -729,7 +729,7 @@ describe("PlanEditor", () => {
     expect(wrapper.findAll(".room-floor")).toHaveLength(2);
 
     // 点击撤销恢复被删的新墙（回到 3 个房间）
-    await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
     await flushPromises();
     expect(wrapper.findAll(".room-floor")).toHaveLength(3);
 
@@ -812,7 +812,7 @@ describe("PlanEditor", () => {
     expect(confirmSpy).toHaveBeenCalledTimes(1);
 
     // 4. 撤销能恢复回 x=7000
-    await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
     await flushPromises();
     const restoredPath = wrapper.find(".wall-fill.selected");
     expect(restoredPath.attributes("d")).toContain("7100");
@@ -1011,7 +1011,7 @@ describe("PlanEditor", () => {
     const asChair = (scene3d.props("sceneData") as typeof sceneData).furniture.find((item) => item.id === bedBefore.id)!;
     expect(asChair.categoryId).toBe("chair");
     expect(asChair.resolvedAsset3DId).toBe("asset-dining-chair");
-    await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
     await flushPromises();
 
     // 从 3D 家具库中点击更换为「现代真皮大床」
@@ -1054,7 +1054,7 @@ describe("PlanEditor", () => {
 
     // 点击撤销恢复原款式，换款提示一并消失
     expect(wrapper.find(".editor-alerts").text()).toContain("已更换为");
-    await wrapper.find('[data-testid="undo-wall-btn"]').trigger("click");
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
     await flushPromises();
     expect(wrapper.find(".selected-size").text()).not.toContain("2100 × 2200");
     expect(wrapper.find(".editor-alerts").exists()).toBe(false);
@@ -1263,11 +1263,92 @@ describe("PlanEditor", () => {
     wrapper.unmount();
   });
 
-  it("falls back to the plan name when no title is given", async () => {
-    const { wrapper } = mountEditor();
-    expect(wrapper.find(".editor-title").text()).toBe("两室一厅");
+  it("shows a fixed title, or lets the plan name be edited when no title is given", async () => {
+    const { wrapper, draft } = mountEditor();
+    const input = wrapper.find<HTMLInputElement>("input.editor-title");
+    expect(input.element.value).toBe("两室一厅");
+    await input.setValue("  我的家 ");
+    await input.trigger("change");
+    expect(draft.document.name).toBe("我的家");
+    expect(input.element.value).toBe("我的家");
+    expect(wrapper.emitted("change")).toHaveLength(1);
+
+    // 清空时恢复原名
+    input.element.value = " ";
+    await input.trigger("change");
+    expect(input.element.value).toBe("我的家");
+    expect(wrapper.emitted("change")).toHaveLength(1);
+
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
+    expect(input.element.value).toBe("两室一厅");
+
     await wrapper.setProps({ title: "阳光花园 两室一厅" });
-    expect(wrapper.find(".editor-title").text()).toBe("阳光花园 两室一厅");
+    expect(wrapper.find("h2.editor-title").text()).toBe("阳光花园 两室一厅");
+    expect(wrapper.find("input.editor-title").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("undoes and redoes a whole drag as one step, by button and by keyboard", async () => {
+    const { wrapper, draft } = mountEditor({ seed: furnishedSeed() });
+    attachIdentityCtm(wrapper);
+    const disabled = (id: string) => (wrapper.find(`[data-testid="${id}"]`).element as HTMLButtonElement).disabled;
+    const press = async (init: KeyboardEventInit, target: EventTarget = window) => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+      await flushPromises();
+    };
+    const svg = wrapper.find(".plan-canvas").element;
+    const desk = () => draft.document.furniture["left"].x;
+    expect([disabled("undo-btn"), disabled("redo-btn")]).toEqual([true, true]);
+
+    // 只点选不算修改
+    dispatchPointer(wrapper.findAll(".plan-furniture")[0].element, "pointerdown", 3000, 3000);
+    dispatchPointer(svg, "pointerup", 3000, 3000);
+    await flushPromises();
+    expect(disabled("undo-btn")).toBe(true);
+
+    dispatchPointer(wrapper.findAll(".plan-furniture")[0].element, "pointerdown", 3000, 3000);
+    for (const x of [2900, 2700, 2400]) dispatchPointer(svg, "pointermove", x, 3000);
+    // 拖动途中不响应快捷键
+    await press({ key: "z", ctrlKey: true });
+    expect(desk()).toBe(2400);
+    dispatchPointer(svg, "pointerup", 2400, 3000);
+    await flushPromises();
+    expect([disabled("undo-btn"), disabled("redo-btn")]).toEqual([false, true]);
+
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
+    expect(desk()).toBe(3000);
+    expect([disabled("undo-btn"), disabled("redo-btn")]).toEqual([true, false]);
+    await wrapper.find('[data-testid="redo-btn"]').trigger("click");
+    expect(desk()).toBe(2400);
+
+    await press({ key: "z", metaKey: true });
+    expect(desk()).toBe(3000);
+    await press({ key: "Z", metaKey: true, shiftKey: true });
+    expect(desk()).toBe(2400);
+    await press({ key: "z", ctrlKey: true });
+    await press({ key: "y", ctrlKey: true });
+    expect(desk()).toBe(2400);
+
+    // 输入框内由浏览器处理；保存期间不响应
+    await press({ key: "z", ctrlKey: true }, wrapper.find("input").element);
+    await wrapper.setProps({ saving: true });
+    await press({ key: "z", ctrlKey: true });
+    expect(desk()).toBe(2400);
+    wrapper.unmount();
+  });
+
+  it("records a 3D wall decor move, including its height, as one step", async () => {
+    const { wrapper, draft } = mountEditor({ seed: furnishedSeed() });
+    const art = draft.add("wall-art", { x: 5800, y: 3000 })!;
+    const before = JSON.stringify(draft.document);
+    await wrapper.find('[data-view="3d"]').trigger("click");
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    wrapper.findComponent({ name: "PlanScene3D" }).vm.$emit("move", art, { x: 5800, y: 2000 }, 1700);
+    await flushPromises();
+    expect(draft.document.furniture[art]).toMatchObject({ elevation: 1700 });
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
+    expect(JSON.stringify(draft.document)).toBe(before);
     wrapper.unmount();
   });
 
