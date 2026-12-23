@@ -42,6 +42,7 @@ from app.domains.ops_plan_layouts.router import router as ops_plan_layouts_route
 from app.domains.plan_furniture.admin_router import router as plan_furniture_admin_router
 from app.domains.plan_furniture.router import router as plan_furniture_router
 from app.domains.plan_furniture.seed import seed_builtin_plan_furniture
+from app.domains.plan_web.router import router as plan_web_router
 from app.domains.projects.router import router as projects_router
 from app.domains.quantity.router import router as quantity_router
 from app.domains.quotas.router import router as quotas_router
@@ -206,6 +207,7 @@ def create_app() -> FastAPI:
     app.include_router(design_assets_router)
     app.include_router(plan_furniture_admin_router)
     app.include_router(plan_furniture_router)
+    app.include_router(plan_web_router)
     app.include_router(workflow_router)
     register_material_workflow_handler()
 

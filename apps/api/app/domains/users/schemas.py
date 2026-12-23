@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 from app.domains.leads.schemas import ConsultLead
@@ -25,7 +27,32 @@ class CurrentUser(BaseModel):
     phone: str | None = None
 
 
-class UserDetail(CurrentUser):
+class UserListItem(BaseModel):
+    id: str
+    # 从 C 端网站注册的用户没有 openid。
+    openid: str | None = None
+    phone: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class UserSearchRequest(BaseModel):
+    keyword: str = Field(default="", max_length=128)
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=20, ge=1, le=100)
+
+
+class UserPage(BaseModel):
+    items: list[UserListItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class UserDetail(BaseModel):
+    id: str
+    openid: str | None = None
+    phone: str | None = None
     phone_bound: bool
     quota: QuotaSummary
     recent_render_jobs: list[RenderJobListItem] = Field(default_factory=list)

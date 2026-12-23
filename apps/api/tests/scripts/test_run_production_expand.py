@@ -221,6 +221,12 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
                 "workflow_instance_id VARCHAR(36))"
             )
         )
+        assert schema_errors(connection) == ["missing table users"]
+        users = "id VARCHAR(36), login_phone_hash VARCHAR(64), plan_web_session_version INTEGER"
+        connection.execute(text(f"CREATE TABLE users ({users}, openid VARCHAR(128) NOT NULL)"))
+        assert schema_errors(connection) == ["users.openid must be nullable"]
+        connection.execute(text("DROP TABLE users"))
+        connection.execute(text(f"CREATE TABLE users ({users}, openid VARCHAR(128))"))
         assert schema_errors(connection) == []
     engine.dispose()
 

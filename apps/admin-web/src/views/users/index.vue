@@ -9,7 +9,7 @@
     </div>
 
     <div class="content-panel">
-      <el-table :data="pagedUsers" v-loading="loading" empty-text="暂无用户数据" class="data-table" style="width: 100%">
+      <el-table :data="users" v-loading="loading" empty-text="暂无用户数据" class="data-table" style="width: 100%">
         <el-table-column label="用户 ID" width="150">
           <template #default="{ row }">
             <span class="code-text" :title="row.id">{{ (row.id || '').slice(0, 8) }}...{{ (row.id || '').slice(-4) }}</span>
@@ -17,9 +17,10 @@
         </el-table-column>
         <el-table-column label="OpenID" min-width="170">
           <template #default="{ row }">
-            <span class="code-text copy-target" :title="'点击复制: ' + row.openid" @click="copyText(row.openid)">
+            <span v-if="row.openid" class="code-text copy-target" :title="'点击复制: ' + row.openid" @click="copyText(row.openid)">
               {{ summarizeOpenid(row.openid) }}
             </span>
+            <span v-else>网站用户</span>
           </template>
         </el-table-column>
         <el-table-column label="手机号" width="140">
@@ -58,11 +59,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { getErrorMessage, listAdminUsers, type AdminUser } from "../../api/client";
-import { useLocalPagination } from "../../composables/useLocalPagination";
+import { getErrorMessage, searchAdminUsers, type AdminUser } from "../../api/client";
 
 const router = useRouter();
 const users = ref<AdminUser[]>([]);
@@ -70,22 +70,11 @@ const keyword = ref("");
 const loading = ref(false);
 const errorMessage = ref("");
 
-const filteredUsers = computed(() => {
-  const val = keyword.value.trim().toLowerCase();
-  if (!val) return users.value;
-  return users.value.filter((u: AdminUser) =>
-    [u.id, u.openid, u.phone ?? ""].some((f) => f.toLowerCase().includes(val)),
-  );
-});
-const {
-  currentPage,
-  pageSize,
-  total,
-  pagedItems: pagedUsers,
-} = useLocalPagination(filteredUsers, [keyword]);
+const currentPage = ref(1);
+const pageSize = ref(20);
+const total = ref(0);
 
 function summarizeOpenid(openid: string): string {
-  if (!openid) return "—";
   return openid.length > 14 ? `${openid.slice(0, 8)}...${openid.slice(-4)}` : openid;
 }
 
@@ -125,16 +114,47 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
+let loadVersion = 0;
+
 async function loadUsers(): Promise<void> {
+  const version = ++loadVersion;
   loading.value = true;
   errorMessage.value = "";
-  try { users.value = await listAdminUsers(); } catch (error) {
+  try {
+    const page = await searchAdminUsers({
+      keyword: keyword.value.trim(),
+      page: currentPage.value,
+      page_size: pageSize.value,
+    });
+    if (version !== loadVersion) return;
+    users.value = page.items;
+    total.value = page.total;
+  } catch (error) {
+    if (version !== loadVersion) return;
     users.value = [];
+    total.value = 0;
     errorMessage.value = getErrorMessage(error, "用户列表加载失败");
-  } finally { loading.value = false; }
+  } finally {
+    if (version === loadVersion) loading.value = false;
+  }
 }
 
+/** 条件变化后回到第一页；已在第一页时直接重新加载。 */
+function reloadFromFirstPage() {
+  if (currentPage.value === 1) void loadUsers();
+  else currentPage.value = 1;
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+watch(keyword, () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(reloadFromFirstPage, 300);
+});
+watch(pageSize, reloadFromFirstPage);
+watch(currentPage, () => { void loadUsers(); });
+
 onMounted(() => { void loadUsers(); });
+onBeforeUnmount(() => clearTimeout(searchTimer));
 </script>
 
 <style scoped>

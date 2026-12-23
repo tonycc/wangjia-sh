@@ -33,6 +33,10 @@
 通用审批流与物料审核批次（``261202_workflow_approval_m0``，含存量产品回填为 ``approved``
 与审核权限补授）以及供应商独立审批流与节点指定审批人（``261205_workflow_scoped_flows``），
 均为非破坏性扩展迁移。
+
+2026-12-23 起目标推进到 ``261223_plan_web_accounts``。``users.openid`` 改为可空，并增加
+``login_phone_hash`` 与 ``plan_web_session_version``，供 C 端网站用手机号登录。旧版应用可在
+新结构上运行；开放网站注册后会出现没有 ``openid`` 的用户，后端不能再回退到本次之前的版本。
 """
 
 from __future__ import annotations
@@ -56,7 +60,7 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "261219_wall_decor_categories"
+TARGET_REVISION = "261223_plan_web_accounts"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
 DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
 PLAN_RENDER_COLUMNS = {
@@ -65,6 +69,7 @@ PLAN_RENDER_COLUMNS = {
 }
 # 261012 之后、当前应用启动所依赖的表和列。缺任意一项时不得切换应用。
 CURRENT_APP_SCHEMA = {
+    "users": ("login_phone_hash", "plan_web_session_version"),
     "identity_users": ("phone",),
     "materials_products": (
         "primary_image_key",
@@ -206,6 +211,10 @@ def schema_errors(connection: Connection) -> list[str]:
             continue
         present = {column["name"] for column in inspector.get_columns(table)}
         errors.extend(f"missing {table} column {name}" for name in required if name not in present)
+    if "users" in table_names:
+        openid = next(c for c in inspector.get_columns("users") if c["name"] == "openid")
+        if not openid["nullable"]:
+            errors.append("users.openid must be nullable")
     return errors
 
 

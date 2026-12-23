@@ -7,7 +7,8 @@ from app.core.config import get_settings
 
 
 def create_database_engine():
-    return create_engine(get_settings().database_url, pool_pre_ping=True)
+    # 报错文本默认带 SQL 参数，其中可能有手机号，会随异常堆栈写入日志。
+    return create_engine(get_settings().database_url, pool_pre_ping=True, hide_parameters=True)
 
 
 engine = create_database_engine()

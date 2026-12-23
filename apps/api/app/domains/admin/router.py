@@ -74,7 +74,7 @@ from app.domains.styles.service import (
     StyleTemplateService,
 )
 from app.domains.styles.style_kit import StyleKitError
-from app.domains.users.schemas import CurrentUser, UserDetail
+from app.domains.users.schemas import CurrentUser, UserDetail, UserPage, UserSearchRequest
 from app.domains.users.service import UserNotFoundError, UserService
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.factory import LazyKujialeAdapter, build_kujiale_adapter
@@ -234,13 +234,27 @@ def get_admin_render_job(
 # Users
 # ---------------------------------------------------------------------------
 
-@router.get("/api/v1/admin/users", response_model=list[CurrentUser])
+# 已由 /users/search 取代；保留一个版本，供已打开的旧页面使用。
+@router.get("/api/v1/admin/users", response_model=list[CurrentUser], deprecated=True)
 def list_users(
     svc: Annotated[UserService, Depends(_get_user_service)],
     _subject: Annotated[CurrentSubject, Depends(_ADMIN_USER_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
 ) -> list[CurrentUser]:
     return svc.list_users()
+
+
+# 关键字可能是完整手机号，放在正文里才不会写进访问日志。
+@router.post("/api/v1/admin/users/search", response_model=UserPage)
+def search_users(
+    payload: UserSearchRequest,
+    svc: Annotated[UserService, Depends(_get_user_service)],
+    _subject: Annotated[CurrentSubject, Depends(_ADMIN_USER_READ)],
+    _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
+) -> UserPage:
+    return svc.search_users(
+        keyword=payload.keyword, page=payload.page, page_size=payload.page_size
+    )
 
 
 @router.get("/api/v1/admin/users/{user_id}", response_model=UserDetail)

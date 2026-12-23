@@ -2641,10 +2641,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Users */
+        /**
+         * List Users
+         * @deprecated
+         */
         get: operations["list_users_api_v1_admin_users_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search Users */
+        post: operations["search_users_api_v1_admin_users_search_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3308,6 +3328,87 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/auth/sms-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Sms Code
+         * @description 通过人机验证后发送验证码；不透露手机号是否注册过。
+         */
+        post: operations["send_sms_code_api_v1_plan_web_auth_sms_codes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Login
+         * @description 验证码登录，首次登录自动注册。
+         */
+        post: operations["login_api_v1_plan_web_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logout
+         * @description 会话已失效时同样清除 Cookie 并返回成功。
+         */
+        post: operations["logout_api_v1_plan_web_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Me */
+        get: operations["get_me_api_v1_plan_web_me_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Me
+         * @description 注销网站账号；没有微信身份的用户一并删除。
+         */
+        delete: operations["delete_me_api_v1_plan_web_me_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5933,6 +6034,19 @@ export interface components {
             /** Permissions */
             permissions: components["schemas"]["PermissionInfo"][];
         };
+        /** PhoneCodeRequest */
+        PhoneCodeRequest: {
+            /**
+             * Phone
+             * @example 13800138000
+             */
+            phone: string;
+            /**
+             * Code
+             * @example 123456
+             */
+            code: string;
+        };
         /** PlanDocument */
         PlanDocument: {
             /**
@@ -6527,6 +6641,13 @@ export interface components {
              * @enum {string}
              */
             structure: "load_bearing" | "partition" | "unknown" | "virtual";
+        };
+        /** PlanWebUser */
+        PlanWebUser: {
+            /** Id */
+            id: string;
+            /** Phone */
+            phone?: string | null;
         };
         /** ProductBatchCategoryResponse */
         ProductBatchCategoryResponse: {
@@ -8133,6 +8254,32 @@ export interface components {
             /** Status */
             status?: ("active" | "discontinued") | null;
         };
+        /**
+         * SmsCodePurpose
+         * @enum {string}
+         */
+        SmsCodePurpose: "login" | "delete_account";
+        /** SmsCodeRequest */
+        SmsCodeRequest: {
+            /**
+             * Phone
+             * @example 13800138000
+             */
+            phone: string;
+            /** @default login */
+            purpose: components["schemas"]["SmsCodePurpose"];
+            /** Captcha Ticket */
+            captcha_ticket: string;
+            /** Captcha Randstr */
+            captcha_randstr: string;
+        };
+        /** SmsCodeSent */
+        SmsCodeSent: {
+            /** Resend After Seconds */
+            resend_after_seconds: number;
+            /** Expires In Seconds */
+            expires_in_seconds: number;
+        };
         /** StructureSnapshot */
         StructureSnapshot: {
             /** Id */
@@ -8966,7 +9113,7 @@ export interface components {
             /** Id */
             id: string;
             /** Openid */
-            openid: string;
+            openid?: string | null;
             /** Phone */
             phone?: string | null;
             /** Phone Bound */
@@ -8976,6 +9123,25 @@ export interface components {
             recent_render_jobs?: components["schemas"]["RenderJobListItem"][];
             /** Recent Leads */
             recent_leads?: components["schemas"]["ConsultLead"][];
+        };
+        /** UserListItem */
+        UserListItem: {
+            /** Id */
+            id: string;
+            /** Openid */
+            openid?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** UserMembershipInfo */
         UserMembershipInfo: {
@@ -8989,6 +9155,35 @@ export interface components {
             status: string;
             /** Roles */
             roles?: string[];
+        };
+        /** UserPage */
+        UserPage: {
+            /** Items */
+            items: components["schemas"]["UserListItem"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** UserSearchRequest */
+        UserSearchRequest: {
+            /**
+             * Keyword
+             * @default
+             */
+            keyword: string;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 20
+             */
+            page_size: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -16054,6 +16249,41 @@ export interface operations {
             };
         };
     };
+    search_users_api_v1_admin_users_search_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_user_detail_api_v1_admin_users__user_id__get: {
         parameters: {
             query?: never;
@@ -17890,6 +18120,159 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlanFurnitureCatalogResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_sms_code_api_v1_plan_web_auth_sms_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmsCodeSent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_api_v1_plan_web_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanWebUser"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_v1_plan_web_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_me_api_v1_plan_web_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanWebUser"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_me_api_v1_plan_web_me_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

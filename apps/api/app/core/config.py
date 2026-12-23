@@ -9,6 +9,16 @@ _INSECURE_DEFAULTS = {
     "phone_hash_secret": "local-phone-hash-secret",
 }
 
+_PLAN_WEB_REQUIRED = (
+    "plan_web_tencent_secret_id",
+    "plan_web_tencent_secret_key",
+    "plan_web_sms_sdk_app_id",
+    "plan_web_sms_sign_name",
+    "plan_web_sms_template_id",
+    "plan_web_captcha_app_id",
+    "plan_web_captcha_app_secret_key",
+)
+
 
 class Settings(BaseSettings):
     environment: Literal["local", "production"] = "local"
@@ -107,6 +117,20 @@ class Settings(BaseSettings):
     jwt_refresh_token_expire_days: int = 30
     # C 端小程序会话 token 有效期,与小程序端本地 7 天会话 TTL 对齐
     wechat_session_token_expire_minutes: int = 7 * 24 * 60
+    # C 端户型编辑网站；关闭时 /api/v1/plan-web 整组接口返回 404。
+    plan_web_enabled: bool = False
+    plan_web_session_expire_days: int = Field(default=30, ge=1, le=90)
+    # 全站每天发送的验证码上限，达到后只影响新登录。
+    plan_web_sms_daily_limit: int = Field(default=2000, ge=1)
+    plan_web_tencent_secret_id: str | None = None
+    plan_web_tencent_secret_key: str | None = None
+    plan_web_sms_region: str = "ap-guangzhou"
+    plan_web_sms_sdk_app_id: str | None = None
+    plan_web_sms_sign_name: str | None = None
+    # 模板正文只能有一个变量：验证码。
+    plan_web_sms_template_id: str | None = None
+    plan_web_captcha_app_id: int | None = None
+    plan_web_captcha_app_secret_key: str | None = None
     storage_url_expire_seconds: int = 24 * 3600
     cors_allowed_origins: str = "http://localhost:5173,http://localhost:5174"
     # Design-model derivation runs in a dedicated CPU-only worker image/queue.
@@ -164,6 +188,12 @@ class Settings(BaseSettings):
                 "Production design-model storage configuration is incomplete: "
                 f"{', '.join(missing)}"
             )
+        if self.plan_web_enabled:
+            missing = [name for name in _PLAN_WEB_REQUIRED if not getattr(self, name)]
+            if missing:
+                raise ValueError(
+                    f"Production plan-web configuration is incomplete: {', '.join(missing)}"
+                )
         bad = [k for k, v in _INSECURE_DEFAULTS.items() if getattr(self, k) == v]
         if bad:
             raise ValueError(

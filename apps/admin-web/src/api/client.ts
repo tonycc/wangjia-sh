@@ -834,7 +834,7 @@ export interface ConsultLeadFollowUp {
   status: string; note: string | null; created_at: string;
 }
 export interface UserDetail {
-  id: string; openid: string; phone?: string | null; phone_bound: boolean;
+  id: string; openid?: string | null; phone?: string | null; phone_bound: boolean;
   quota: { daily_limit: number; used: number; remaining: number; };
   recent_render_jobs?: RenderJobListItem[]; recent_leads?: ConsultLead[];
 }
@@ -856,7 +856,8 @@ export type AiModelPreset = components["schemas"]["AiModelPreset"];
 export type AiModelResponse = components["schemas"]["AiModelResponse"];
 export type AiModelTestResult = components["schemas"]["AiModelTestResult"];
 export type AiModelUpdate = components["schemas"]["AiModelUpdate"];
-export type AdminUser = components["schemas"]["CurrentUser"];
+export type AdminUser = components["schemas"]["UserListItem"];
+export type AdminUserPage = components["schemas"]["UserPage"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export interface UpdateAdminFeatureFlagsConfigRequest {
   consult_lead_enabled?: boolean;
@@ -990,7 +991,9 @@ export function setAdminAiModelDefault(id: string): Promise<AiModelResponse> {
 }
 
 // Admin Users
-export function listAdminUsers(): Promise<AdminUser[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/users" }); }
+export function searchAdminUsers(body: components["schemas"]["UserSearchRequest"]): Promise<AdminUserPage> {
+  return apiRequest({ method: "POST", path: "/api/v1/admin/users/search", body });
+}
 export function getAdminUser(userId: string): Promise<UserDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/users/${encodeURIComponent(userId)}` }); }
 
 // Admin Render Jobs
