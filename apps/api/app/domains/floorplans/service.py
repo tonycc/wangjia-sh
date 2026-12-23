@@ -235,13 +235,8 @@ class FloorPlanService:
             not floorplan_row.raw_snapshot_url or not structure_row.raw_snapshot_url
         ):
             return None
-        expected_area = _snapshot_area(floorplan.area_square_meters)
         if (
-            floorplan_row.city != floorplan.city
-            or floorplan_row.community_name != floorplan.community_name
-            or floorplan_row.name != floorplan.name
-            or floorplan_row.area_square_meters != expected_area
-            or floorplan_row.room_summary != floorplan.room_summary
+            not self.describes_snapshot(floorplan, floorplan_row)
             or structure_row.rooms != mesh.roomInfoList
             or structure_row.walls != mesh.wallProfile
             or structure_row.openings != mesh.holeInfoList
@@ -318,10 +313,23 @@ class FloorPlanService:
         # 管理端可随时切换 mock/real，按适配器区分，避免互相命中。
         return type(self.adapter).__name__
 
-    def has_searched_floorplan(self, plan_id: str) -> bool:
-        """本地是否有搜索时存下的完整户型摘要。"""
+    def searched_floorplan(self, plan_id: str) -> KujialeFloorPlanDetail | None:
+        """搜索时存下的完整户型摘要。"""
         cached = self.cache.get_floorplan_by_plan_id(plan_id)
-        return cached is not None and self._is_complete(cached)
+        return cached if cached is not None and self._is_complete(cached) else None
+
+    @staticmethod
+    def describes_snapshot(
+        floorplan: KujialeFloorPlanDetail, row: db_models.FloorPlanSnapshot
+    ) -> bool:
+        """快照的摘要与搜索结果是否一致。"""
+        return (
+            row.city == floorplan.city
+            and row.community_name == floorplan.community_name
+            and row.name == floorplan.name
+            and row.area_square_meters == _snapshot_area(floorplan.area_square_meters)
+            and row.room_summary == floorplan.room_summary
+        )
 
     def has_local_structure(self, plan_id: str) -> bool:
         """本地已有有效结构时，建快照不再请求酷家乐。"""

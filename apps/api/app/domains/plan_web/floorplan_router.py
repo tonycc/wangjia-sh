@@ -4,6 +4,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from pydantic import StringConstraints
 from redis.exceptions import RedisError
 from sqlalchemy.orm import Session
 
@@ -38,7 +39,7 @@ from app.domains.plan_web.dependencies import (
     require_plan_web_enabled,
     require_plan_web_session,
 )
-from app.domains.plan_web.errors import api_error, service_unavailable
+from app.domains.plan_web.errors import PlanWebRoute, api_error, service_unavailable
 from app.domains.plan_web.floorplans import (
     FloorPlanNotSearchedError,
     PlanWebFloorPlanService,
@@ -55,6 +56,7 @@ router = APIRouter(
     prefix="/api/v1/plan-web",
     tags=["plan-web"],
     dependencies=[Depends(require_plan_web_enabled)],
+    route_class=PlanWebRoute,
 )
 
 DbDep = Annotated[Session, Depends(get_db_session)]
@@ -151,9 +153,11 @@ def list_areas(service: ServiceDep) -> FloorPlanAreaCatalog:
 def search_communities(
     service: ServiceDep,
     area_id: Annotated[int, Query(gt=0)],
-    keyword: Annotated[str, Query(min_length=2, max_length=64)],
+    keyword: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=64), Query()
+    ],
 ) -> list[FloorPlanCommunitySearchResult]:
-    return _search(lambda: service.search_communities(area_id=area_id, keyword=keyword.strip()))
+    return _search(lambda: service.search_communities(area_id=area_id, keyword=keyword))
 
 
 @router.get("/floorplans/search", response_model=FloorPlanSearchResponse)

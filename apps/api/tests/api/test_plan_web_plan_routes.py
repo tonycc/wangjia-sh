@@ -153,8 +153,12 @@ def test_invalid_documents_are_rejected(env) -> None:
     huge["structuralElements"] = {
         str(index): {"kind": "pillar", "polygon": [{"x": 1, "y": 1}] * 500} for index in range(40)
     }
-    for doc in (broken_wall, huge, document(extra=1), document(name="")):
-        assert save(client, plan_id, doc).status_code == 422
+    invalid = (broken_wall, huge, document(extra=1), document(name=""), document(name="a\x00b"))
+    for doc in invalid:
+        response = save(client, plan_id, doc)
+        assert code(response) == (422, "INVALID_REQUEST")
+        # 不把提交的内容带回
+        assert len(response.content) < 300
     assert client.put(path("not-a-uuid"), json={"document": document()}).status_code == 422
     assert client.get("/api/v1/plan-web/plans").json()["total"] == 0
 

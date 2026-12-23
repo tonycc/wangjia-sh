@@ -117,13 +117,16 @@ class S3Storage:
         kwargs: dict[str, Any] = {"ACL": "public-read"} if public_read else {}
         if metadata:
             kwargs["Metadata"] = metadata
-        self.client.put_object(
-            Body=data,
-            Bucket=self.bucket,
-            ContentType=content_type,
-            Key=normalized_path,
-            **kwargs,
-        )
+        try:
+            self.client.put_object(
+                Body=data,
+                Bucket=self.bucket,
+                ContentType=content_type,
+                Key=normalized_path,
+                **kwargs,
+            )
+        except (BotoCoreError, ClientError) as error:
+            raise StorageBackendError(normalized_path) from error
         return StorageObject(
             path=normalized_path,
             url=self._object_url(normalized_path),

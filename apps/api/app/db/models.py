@@ -730,6 +730,8 @@ class KujialeFloorplan(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     plan_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     community_id: Mapped[str | None] = mapped_column(String(64))
+    # 搜索结果自带的小区名；小区不在 kujiale_communities 中时只能由此得知。
+    community_name: Mapped[str | None] = mapped_column(String(128))
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     area_square_meters: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     room_summary: Mapped[str] = mapped_column(String(64), nullable=False, default="")

@@ -221,9 +221,16 @@ def test_schema_verifier_requires_asset_room_type_column() -> None:
                 "workflow_instance_id VARCHAR(36))"
             )
         )
-        assert schema_errors(connection) == ["missing table users", "missing table user_plans"]
+        assert schema_errors(connection) == [
+            "missing table users",
+            "missing table user_plans",
+            "missing table kujiale_floorplans",
+        ]
         connection.execute(
             text("CREATE TABLE user_plans (id VARCHAR(36), document JSON, version INTEGER)")
+        )
+        connection.execute(
+            text("CREATE TABLE kujiale_floorplans (id INTEGER, community_name VARCHAR(128))")
         )
         users = "id VARCHAR(36), login_phone_hash VARCHAR(64), plan_web_session_version INTEGER"
         connection.execute(text(f"CREATE TABLE users ({users}, openid VARCHAR(128) NOT NULL)"))

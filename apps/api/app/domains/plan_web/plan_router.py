@@ -10,7 +10,7 @@ from app.domains.plan_web.dependencies import (
     require_plan_web_enabled,
     require_plan_web_session,
 )
-from app.domains.plan_web.errors import api_error, session_expired
+from app.domains.plan_web.errors import PlanWebRoute, api_error, session_expired
 from app.domains.plan_web.plans import (
     MAX_PLANS_PER_USER,
     UserPlanAccountGone,
@@ -31,6 +31,7 @@ router = APIRouter(
     prefix="/api/v1/plan-web/plans",
     tags=["plan-web"],
     dependencies=[Depends(require_plan_web_enabled)],
+    route_class=PlanWebRoute,
 )
 
 

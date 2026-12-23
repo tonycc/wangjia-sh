@@ -25,7 +25,12 @@ from app.domains.plan_web.dependencies import (
     require_plan_web_enabled,
     require_plan_web_session,
 )
-from app.domains.plan_web.errors import api_error, service_unavailable, session_expired
+from app.domains.plan_web.errors import (
+    PlanWebRoute,
+    api_error,
+    service_unavailable,
+    session_expired,
+)
 from app.domains.plan_web.schemas import (
     PhoneCodeRequest,
     PlanWebUser,
@@ -48,6 +53,7 @@ router = APIRouter(
     prefix="/api/v1/plan-web",
     tags=["plan-web"],
     dependencies=[Depends(require_plan_web_enabled)],
+    route_class=PlanWebRoute,
 )
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]

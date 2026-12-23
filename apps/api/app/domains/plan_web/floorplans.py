@@ -3,9 +3,10 @@
 import hashlib
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from threading import BoundedSemaphore
+from typing import Any
 
 from pydantic import BaseModel
 from redis import Redis
@@ -14,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import Settings
+from app.core.storage import StorageBackendError
 from app.db.models import FloorPlanSnapshot, StructureSnapshot
 from app.domains.floorplans.schemas import (
     FloorPlanAreaCatalog,
@@ -21,8 +23,13 @@ from app.domains.floorplans.schemas import (
     FloorPlanSearchResponse,
 )
 from app.domains.floorplans.schemas import StructureSnapshot as StructureSnapshotView
-from app.domains.floorplans.service import FloorPlanService, StructureResolutionError
+from app.domains.floorplans.service import (
+    FloorPlanSearchValidationError,
+    FloorPlanService,
+    StructureResolutionError,
+)
 from app.domains.plan_web.counters import (
+    Counter,
     LimitExceededError,
     give_back,
     per_day,
@@ -31,7 +38,9 @@ from app.domains.plan_web.counters import (
 )
 from app.domains.plan_web.plans import to_floor_plan
 from app.domains.plan_web.schemas import PlanWebImportedFloorPlan, PlanWebStructureSnapshot
+from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
+from app.integrations.kujiale.schemas import KujialeFloorPlanDetail
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +58,28 @@ class ProviderBusyError(Exception):
 
 class FloorPlanNotSearchedError(LookupError):
     """本地没有搜索时存下的户型信息。"""
+
+
+class _DesignQuotaAdapter:
+    """只在真正新建酷家乐方案时计数；等锁后读到他人结果、重取结构和重试都不计。"""
+
+    def __init__(
+        self, adapter: KujialeAdapter, reserve: Callable[[], None], release: Callable[[], None]
+    ) -> None:
+        self._adapter = adapter
+        self._reserve = reserve
+        self._release = release
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._adapter, name)
+
+    def create_design(self, plan_id: str) -> str:
+        self._reserve()
+        try:
+            return self._adapter.create_design(plan_id)
+        except Exception:
+            self._release()
+            raise
 
 
 @contextmanager
@@ -108,6 +139,8 @@ class PlanWebFloorPlanService:
         return results
 
     def search_floorplans(self, **params) -> FloorPlanSearchResponse:
+        if not params.get("keyword") and not params.get("community_id"):
+            raise FloorPlanSearchValidationError
         self._count_user_search()
         key = self._cache_key("floorplans", params)
         cached = self._read_cache(key, FloorPlanSearchResponse)
@@ -123,49 +156,83 @@ class PlanWebFloorPlanService:
         return result
 
     def import_floorplan(self, plan_id: str) -> PlanWebImportedFloorPlan:
-        imported = self._find_imported(plan_id)
-        if imported is not None:
-            return imported
-        if not self.floorplans.has_searched_floorplan(plan_id):
-            raise FloorPlanNotSearchedError(plan_id)
-        with provider_slot():
-            if self.floorplans.has_local_structure(plan_id):
-                self.floorplans.create_snapshots(plan_id)
-            else:
-                self._import_from_provider(plan_id)
-        imported = self._find_imported(plan_id)
-        if imported is None:
+        """已导入过的户型直接读最近一次的快照，不等锁、不占名额也不计数。"""
+        row = self._latest_snapshot(plan_id)
+        searched = self.floorplans.searched_floorplan(plan_id)
+        if row is None or not self.floorplans.is_usable_snapshot(row):
+            if searched is None:
+                raise FloorPlanNotSearchedError(plan_id)
+            self._create_snapshots(plan_id)
+        elif self._is_outdated(row, searched):
+            imported = self._to_imported(row)
+            try:
+                self._create_snapshots(plan_id)
+            except (ProviderBusyError, StorageBackendError, StructureResolutionError):
+                # 只是更正摘要，失败时仍可打开。
+                self.db_session.rollback()
+                return imported
+        else:
+            return self._to_imported(row)
+        row = self._latest_snapshot(plan_id)
+        if row is None:
             raise StructureResolutionError("无法获取有效户型结构，请稍后重试")
-        return imported
+        return self._to_imported(row)
 
-    def _import_from_provider(self, plan_id: str) -> None:
-        user_limit = self.settings.plan_web_import_user_daily_limit
-        site_limit = self.settings.plan_web_import_site_daily_limit
-        counters = [
-            per_day("user", f"import:user:{self.user_id}", user_limit),
-            per_day("site", "import:site", site_limit),
+    def _is_outdated(
+        self, row: StructureSnapshot, searched: KujialeFloorPlanDetail | None
+    ) -> bool:
+        """小程序导入时可能采用用户提交的摘要；以搜索结果为准，用本地结构重建即可更正。"""
+        return (
+            searched is not None
+            and bool(searched.community_name.strip())
+            and not self.floorplans.describes_snapshot(searched, row.floor_plan_snapshot)
+            and self.floorplans.has_local_structure(row.floor_plan_snapshot.source_plan_id)
+        )
+
+    def _create_snapshots(self, plan_id: str) -> None:
+        service = FloorPlanService(
+            db_session=self.db_session,
+            adapter=_DesignQuotaAdapter(
+                self.floorplans.adapter, self._reserve_design, self._release_design
+            ),
+            cache=self.cache,
+            storage=self.floorplans.storage,
+        )
+        with provider_slot():
+            try:
+                service.create_snapshots(plan_id)
+            except StructureResolutionError as error:
+                # 限流发生在新建酷家乐方案之前，户型服务会把它一并包装。
+                if isinstance(error.__cause__, LimitExceededError | RedisError):
+                    raise error.__cause__ from None
+                raise
+
+    def _design_counters(self) -> list[Counter]:
+        settings = self.settings
+        return [
+            per_day(
+                "user", f"import:user:{self.user_id}", settings.plan_web_import_user_daily_limit
+            ),
+            per_day("site", "import:site", settings.plan_web_import_site_daily_limit),
         ]
+
+    def _reserve_design(self) -> None:
         try:
-            take(self.redis, counters)
+            take(self.redis, self._design_counters())
         except LimitExceededError as error:
             if error.scope == "site":
-                logger.warning("plan_web.import.site_daily_limit_reached limit=%s", site_limit)
-            raise
-        try:
-            self.floorplans.create_snapshots(plan_id)
-        except StructureResolutionError:
-            self.db_session.rollback()
-            # 没有在酷家乐建成方案就不计数；建成后重试仍会请求酷家乐，照常计数。
-            if self.cache.get_design_id(plan_id) is None:
-                try:
-                    give_back(self.redis, counters)
-                except RedisError:
-                    pass
+                limit = self.settings.plan_web_import_site_daily_limit
+                logger.warning("plan_web.import.site_daily_limit_reached limit=%s", limit)
             raise
 
-    def _find_imported(self, plan_id: str) -> PlanWebImportedFloorPlan | None:
-        """已导入过的户型直接读最近一次的快照，不等锁、不占名额也不计数。"""
-        row = self.db_session.scalar(
+    def _release_design(self) -> None:
+        try:
+            give_back(self.redis, self._design_counters())
+        except RedisError:
+            logger.warning("plan_web.import.release_failed")
+
+    def _latest_snapshot(self, plan_id: str) -> StructureSnapshot | None:
+        return self.db_session.scalar(
             select(StructureSnapshot)
             .join(StructureSnapshot.floor_plan_snapshot)
             .where(FloorPlanSnapshot.source_plan_id == plan_id)
@@ -173,8 +240,9 @@ class PlanWebFloorPlanService:
             .order_by(StructureSnapshot.created_at.desc(), StructureSnapshot.id.desc())
             .limit(1)
         )
-        if row is None or not self.floorplans.is_usable_snapshot(row):
-            return None
+
+    @staticmethod
+    def _to_imported(row: StructureSnapshot) -> PlanWebImportedFloorPlan:
         structure = StructureSnapshotView(
             id=row.id,
             floor_plan_snapshot_id=row.floor_plan_snapshot_id,

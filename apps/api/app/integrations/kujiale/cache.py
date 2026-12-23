@@ -177,7 +177,7 @@ class KujialeCache:
             KujialeFloorPlan(
                 plan_id=r.plan_id,
                 city=r.city or "",
-                community_name=r.community.name if r.community else "",
+                community_name=self._community_name(r),
                 name=r.name,
                 area_square_meters=float(r.area_square_meters),
                 room_summary=r.room_summary,
@@ -200,7 +200,7 @@ class KujialeCache:
         return KujialeFloorPlanDetail(
             plan_id=row.plan_id,
             city=row.city or "",
-            community_name=row.community.name if row.community else "",
+            community_name=self._community_name(row),
             name=row.name,
             area_square_meters=float(row.area_square_meters),
             room_summary=row.room_summary,
@@ -208,6 +208,10 @@ class KujialeCache:
             community_id=row.community_id,
             province=row.province,
         )
+
+    @staticmethod
+    def _community_name(row: db_models.KujialeFloorplan) -> str:
+        return row.community_name or (row.community.name if row.community else "")
 
     def _known_community_id(self, community_id: str | None) -> str | None:
         if not community_id:
@@ -225,12 +229,15 @@ class KujialeCache:
         for fp in sorted(floorplans, key=lambda item: item.plan_id):
             safe_community_id = self._known_community_id(fp.community_id)
             values = {"plan_id": fp.plan_id, "community_id": safe_community_id,
+                      "community_name": fp.community_name or None,
                       "name": fp.name, "area_square_meters": fp.area_square_meters,
                       "room_summary": fp.room_summary, "thumbnail_url": fp.thumbnail_url,
                       "province": fp.province, "city": fp.city}
             update = {k: v for k, v in values.items() if k != "plan_id"}
             if not safe_community_id:
                 update.pop("community_id")
+            if not fp.community_name:
+                update.pop("community_name")
             statement = insert(db_models.KujialeFloorplan).values(**values)
             self._db.execute(statement.on_conflict_do_update(
                 index_elements=["plan_id"], set_={**update, "updated_at": datetime.now(UTC)},

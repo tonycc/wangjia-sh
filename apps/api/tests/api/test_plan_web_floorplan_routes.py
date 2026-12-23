@@ -4,21 +4,30 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from botocore.exceptions import ClientError
+from sqlalchemy import delete, func, select
 
 from app.core.runtime_config import invalidate_cache
 from app.core.tenancy import PlanWebTenantResolutionError, resolve_plan_web_tenant_context
-from app.db.models import AdminConfig, StructureSnapshot
+from app.db.models import AdminConfig, KujialeCommunity, StructureSnapshot
+from app.domains.floorplans.schemas import CreateSnapshotRequest
+from app.domains.floorplans.service import FloorPlanService
 from app.domains.identity.models import Tenant
 from app.domains.ops_plan_layouts.schemas import PlanLayoutSeed
 from app.domains.ops_plan_layouts.service import write_for_snapshot
 from app.domains.plan_web import counters, floorplan_router, floorplans
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from tests.helpers.plan_web import OTHER_PHONE, BrokenRedis, login
 
 BASE = "/api/v1/plan-web"
 PLAN = "kjl-sz-sunshine-a2"
 OTHER_PLAN = "kjl-sz-sunshine-b1"
+
+
+class NoSummaryAdapter(MockKujialeAdapter):
+    def get_floorplan(self, plan_id):
+        raise KeyError(plan_id)
 
 
 class Adapter(MockKujialeAdapter):
@@ -210,6 +219,82 @@ def test_import_limits_count_only_created_designs(env, caplog) -> None:
     limits(env, import_site_daily_limit=1)
     assert code(open_plan(login(env, OTHER_PHONE), OTHER_PLAN)) == (429, "IMPORT_LIMITED")
     assert "import.site_daily_limit_reached" in caplog.text
+
+
+def test_import_counts_once_per_created_design(env, monkeypatch) -> None:
+    client = login(env)
+    search(client)
+    # 建成酷家乐方案后对象存储故障：提示稍后重试
+    client_type = type(floorplan_router.build_storage(env.settings).client)
+    original = client_type.put_object
+
+    def fail(self, **kwargs):
+        raise ClientError({"Error": {"Code": "SlowDown"}}, "PutObject")
+
+    monkeypatch.setattr(client_type, "put_object", fail)
+    for _ in range(3):
+        assert code(open_plan(client)) == (503, "SERVICE_UNAVAILABLE")
+    monkeypatch.setattr(client_type, "put_object", original)
+    assert open_plan(client).status_code == 200
+    [key] = [key for key in env.redis._values if "import:site" in key]
+    # 内存库没有独立事务，失败时连同方案编号一起回滚，每次都算新建
+    assert int(env.redis.get(key)) == env.adapter.calls.count("design")
+
+
+def test_community_name_from_search_is_kept(env) -> None:
+    client = login(env)
+    with env.db() as db:
+        db.execute(delete(KujialeCommunity))
+        db.commit()
+    [found] = [item for item in search(client).json()["items"] if item["plan_id"] == PLAN]
+    assert found["community_name"]
+    opened = open_plan(client).json()["floor_plan"]
+    assert opened["community_name"] == found["community_name"]
+
+
+def test_snapshot_with_forged_summary_is_corrected(env, monkeypatch) -> None:
+    client = login(env)
+    # 小程序用户在平台搜到之前提交了假摘要
+    with env.db() as db:
+        FloorPlanService(db, NoSummaryAdapter(), KujialeCache(db)).create_snapshots(
+            PLAN,
+            CreateSnapshotRequest(
+                city="假城市", community_name="假小区", name="假户型", area_square_meters=1
+            ),
+        )
+    assert open_plan(client).json()["floor_plan"]["community_name"] == "假小区"
+    [found] = [item for item in search(client).json()["items"] if item["plan_id"] == PLAN]
+
+    # 名额已满时先给出现有快照，不影响打开
+    monkeypatch.setattr(floorplans, "_provider_slots", floorplans.BoundedSemaphore(1))
+    with floorplans.provider_slot():
+        assert open_plan(client).json()["floor_plan"]["community_name"] == "假小区"
+    env.adapter.calls.clear()
+    corrected = open_plan(client).json()
+    for field in ("city", "community_name", "name", "area_square_meters", "room_summary"):
+        assert corrected["floor_plan"][field] == found[field]
+    # 用本地结构重建，不再请求酷家乐；之后保持稳定
+    assert open_plan(client).json() == corrected
+    assert env.adapter.calls == []
+
+
+def test_invalid_requests_use_the_common_error_body(env) -> None:
+    client = login(env)
+    monopolized = [floorplans.provider_slot() for _ in range(floorplans.PROVIDER_SLOTS)]
+    for slot in monopolized:
+        slot.__enter__()
+    # 参数不合格时不占名额，因此名额已满也先提示参数问题
+    assert code(client.get(f"{BASE}/floorplans/search", params={"area_id": 1})) == (
+        422, "SEARCH_INVALID",
+    )
+    for slot in monopolized:
+        slot.__exit__(None, None, None)
+    for path, params in (
+        ("/floorplans/communities/search", {"area_id": 1, "keyword": "  "}),
+        ("/floorplans/search", {"keyword": "阳光"}),
+    ):
+        assert code(client.get(BASE + path, params=params)) == (422, "INVALID_REQUEST")
+    assert env.adapter.calls == []
 
 
 def test_provider_slots_reject_immediately_and_recover(env) -> None:

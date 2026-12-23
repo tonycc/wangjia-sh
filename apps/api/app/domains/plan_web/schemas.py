@@ -1,8 +1,9 @@
+import unicodedata
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.domains.floorplans.room_surfaces import RoomCeiling
 from app.domains.plan_documents.schemas import PlanDocument
@@ -70,6 +71,14 @@ class SaveUserPlanRequest(BaseModel):
     # 上次打开或保存时的版本；新建时为空。
     expected_version: int | None = Field(default=None, ge=1)
     document: PlanDocument
+
+    @field_validator("document")
+    @classmethod
+    def _printable_name(cls, document: PlanDocument) -> PlanDocument:
+        # 名称另存为文本列，Postgres 不接受空字符。
+        if any(unicodedata.category(char) == "Cc" for char in document.name):
+            raise ValueError("方案名不能包含控制字符")
+        return document
 
 
 class UserPlanSaved(BaseModel):

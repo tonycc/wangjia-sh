@@ -38,7 +38,8 @@
 ``login_phone_hash`` 与 ``plan_web_session_version``，供 C 端网站用手机号登录。旧版应用可在
 新结构上运行；开放网站注册后会出现没有 ``openid`` 的用户，后端不能再回退到本次之前的版本。
 
-2026-12-24 起目标推进到 ``261224_user_plans``，新建用户方案表 ``user_plans``。开放网站注册后，
+2026-12-24 起目标推进到 ``261224_user_plans``，新建用户方案表 ``user_plans``，并给
+``kujiale_floorplans`` 增加可空的 ``community_name``。开放网站注册后，
 后端不能再回退到本次之前的版本：旧版本合并账号时不会转移方案，会连带删除。
 """
 
@@ -74,6 +75,7 @@ PLAN_RENDER_COLUMNS = {
 CURRENT_APP_SCHEMA = {
     "users": ("login_phone_hash", "plan_web_session_version"),
     "user_plans": ("document", "version"),
+    "kujiale_floorplans": ("community_name",),
     "identity_users": ("phone",),
     "materials_products": (
         "primary_image_key",
