@@ -17,8 +17,10 @@
                 class="editor-title editor-title-input"
                 aria-label="方案名"
                 maxlength="128"
-                :value="planName"
+                :value="typedName ?? planName"
+                @input="typedName = ($event.target as HTMLInputElement).value"
                 @change="renamePlan"
+                @blur="typedName = null"
                 @keydown.enter="!$event.isComposing && ($event.target as HTMLInputElement).blur()"
               />
               <span class="status-badge">{{ furnitureCount }} 件家具</span>
@@ -88,8 +90,18 @@
           </div>
         </div>
 
-        <div class="plan-stage">
-          <div class="canvas-shell">
+        <div
+          class="plan-stage"
+          @input.capture="beginNumberInput"
+          @keydown.up.capture="beginNumberInput"
+          @keydown.down.capture="beginNumberInput"
+          @keyup.up="endNumberInput"
+          @keyup.down="endNumberInput"
+          @change="endNumberInput"
+          @focusout="endNumberInput"
+          @mousedown.capture="holdNumberButton"
+        >
+          <div class="canvas-shell" @pointerdown.capture="releaseInputFocus">
             <div v-if="placingEntry" class="placing-banner" data-testid="placing-banner">
               <span class="placing-banner-title">待放置：{{ placingEntry.label }}</span>
               <span class="placing-banner-hint">{{ placingOnWall ? "点击墙面放置" : "点击房间内放置" }} · Esc 取消</span>
@@ -1401,13 +1413,14 @@ const planName = computed(() => {
   return draft.value.document.name;
 });
 
+/** 正在输入、尚未提交的方案名；画布重绘时不能用旧名覆盖它。 */
+const typedName = ref<string | null>(null);
+
 function renamePlan(event: Event) {
-  const input = event.target as HTMLInputElement;
   const before = planName.value;
-  draft.value.rename(input.value);
+  draft.value.rename((event.target as HTMLInputElement).value);
   if (draft.value.document.name !== before) markChanged();
-  // 名称未变时画布不会重绘，手动去掉多余的空白。
-  input.value = draft.value.document.name;
+  typedName.value = null;
 }
 
 /** 画布内容变了：刷新画布并通知使用方。 */
@@ -1601,9 +1614,12 @@ const selectedWallOpeningCount = computed(() => {
   return draft.value.wallOpenings(selectedWallId.value).length;
 });
 
+/** 数值框里有尚未记入历史的修改；此时也可以撤销，点按钮会先让输入框失焦。 */
+const numberInputActive = ref(false);
+
 const canUndo = computed(() => {
   revision.value;
-  return draft.value.canUndo();
+  return draft.value.canUndo() || numberInputActive.value;
 });
 
 const canRedo = computed(() => {
@@ -1648,6 +1664,7 @@ function togglePanMode() {
 
 function setEditMode(mode: EditMode) {
   if (editMode.value === mode) return;
+  finishDrag();
   editMode.value = mode;
   panMode.value = false;
   errorMessage.value = "";
@@ -1735,7 +1752,43 @@ async function removeSelectedWall() {
   }
 }
 
+/** 画布会阻止默认的焦点切换；输入框不失焦的话，撤销快捷键会作用在输入框上。 */
+function releaseInputFocus() {
+  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+}
+
+let numberButtonHeld = false;
+
+/** 在数值框里连续输入、按住方向键或加减按钮时，画布实时更新，但合并为一步。 */
+function beginNumberInput(event: Event) {
+  if (!(event.target as Element).closest(".el-input-number")) return;
+  numberInputActive.value = true;
+  draft.value.beginChange();
+}
+
+function endNumberInput() {
+  if (!numberInputActive.value || numberButtonHeld) return;
+  numberInputActive.value = false;
+  draft.value.endChange();
+  revision.value += 1;
+}
+
+function holdNumberButton(event: MouseEvent) {
+  const target = event.target as Element;
+  if (event.button !== 0 || !target.closest(".el-input-number__increase, .el-input-number__decrease")) return;
+  beginNumberInput(event);
+  numberButtonHeld = true;
+  window.addEventListener("mouseup", releaseNumberButton, { once: true });
+}
+
+function releaseNumberButton() {
+  numberButtonHeld = false;
+  endNumberInput();
+}
+
 function travel(direction: "undo" | "redo") {
+  // 拖动或按住加减按钮途中撤销，会把后续的连续修改拆成很多步。
+  if (drag || numberButtonHeld) return;
   if (!draft.value[direction]()) return;
   if (selectedWallId.value && !draft.value.document.walls[selectedWallId.value]) {
     selectedWallId.value = null;
@@ -1750,6 +1803,8 @@ function travel(direction: "undo" | "redo") {
 
 function setViewDimension(next: ViewDimension) {
   if (viewDimension.value === next) return;
+  // 画布随后卸载，收不到松手事件。
+  finishDrag();
   viewDimension.value = next;
   if (next === "3d") {
     refreshIfExpired();
@@ -2211,7 +2266,7 @@ function onWindowKeyDown(event: KeyboardEvent) {
   const redoKey = event.key.toLowerCase() === "y" && event.ctrlKey;
   if ((event.metaKey || event.ctrlKey) && !event.altKey && (redoKey || event.key.toLowerCase() === "z")) {
     const inDialog = event.target instanceof Element && event.target.closest(".el-overlay");
-    if (props.saving || drag || inDialog) return;
+    if (props.saving || inDialog) return;
     event.preventDefault();
     travel(redoKey || event.shiftKey ? "redo" : "undo");
     return;
@@ -2266,6 +2321,7 @@ function onCanvasContextMenu(event: MouseEvent) {
 }
 
 function requestSave() {
+  finishDrag();
   errorMessage.value = "";
   notice.value = "";
   if (!revealInvalidFurniture() || !props.blockInvalidSave) emit("save");
@@ -2742,21 +2798,27 @@ async function commitWallDrag(activeDrag: WallMoveDrag | WallEndpointDrag) {
   markChanged();
 }
 
-function endDrag() {
+/** 结束进行中的拖动并记为一步；墙体拖动只是预览，由 endDrag 决定是否应用。 */
+function finishDrag() {
   if (viewport.hasPanSession()) {
     viewport.endPan();
   }
   const finished = drag;
   drag = null;
-  if (finished) {
-    // 一次拖动算一步；此时才写入历史，刷新撤销按钮。
-    draft.value.endChange();
-    revision.value += 1;
-  }
   isDragging.value = false;
   isRotating.value = false;
   rotatingBadge.value = null;
   wallDragPreview.value = null;
+  if (finished) {
+    draft.value.endChange();
+    // 此时才写入历史，刷新撤销按钮。
+    revision.value += 1;
+  }
+  return finished;
+}
+
+function endDrag() {
+  const finished = finishDrag();
   if (
     finished
     && (finished.kind === "wall-move" || finished.kind === "wall-endpoint")
@@ -2844,7 +2906,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  if (drag) draft.value.endChange();
+  if (drag || numberInputActive.value) draft.value.endChange();
+  window.removeEventListener("mouseup", releaseNumberButton);
   canvasObserver?.disconnect();
   window.removeEventListener("keydown", onWindowKeyDown);
   window.removeEventListener("keyup", onWindowKeyUp);
