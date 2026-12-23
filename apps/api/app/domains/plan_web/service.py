@@ -1,13 +1,13 @@
 from uuid import uuid4
 
 from sqlalchemy import desc, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.privacy import hash_phone, mask_phone
 from app.db.models import User
 from app.domains.plan_web.schemas import PlanWebUser
+from app.domains.users.phone_lock import lock_phone
 
 
 class PlanWebAccountService:
@@ -21,23 +21,15 @@ class PlanWebAccountService:
         return hash_phone(phone, self.settings.phone_hash_secret)
 
     def login(self, phone: str) -> User:
-        for _ in range(2):
-            try:
-                user = self._find_or_create(phone)
-                self.db_session.commit()
-                return user
-            except IntegrityError:
-                # 同一手机号同时登录或正在小程序中绑定，唯一约束挡下后重新查找即可。
-                self.db_session.rollback()
-        user = self._find_or_create(phone)
+        phone_hash = self.phone_hash(phone)
+        lock_phone(self.db_session, phone_hash)
+        user = self.db_session.scalar(
+            select(User).where(User.login_phone_hash == phone_hash)
+        ) or self._claim_or_create(phone, phone_hash)
         self.db_session.commit()
         return user
 
-    def _find_or_create(self, phone: str) -> User:
-        phone_hash = self.phone_hash(phone)
-        user = self.db_session.scalar(select(User).where(User.login_phone_hash == phone_hash))
-        if user is not None:
-            return user
+    def _claim_or_create(self, phone: str, phone_hash: str) -> User:
         # 多个微信号可能绑定过同一手机号，取最近更新的一个。
         user = self.db_session.scalar(
             select(User)
@@ -53,15 +45,16 @@ class PlanWebAccountService:
         self.db_session.flush()
         return user
 
-    def delete_account(self, user_id: str) -> None:
+    def delete_account(self, user_id: str) -> bool:
+        """账号刚被并入小程序账号或已注销时返回 False，此时没有注销任何账号。"""
         user = self.db_session.scalar(
             select(User)
             .where(User.id == user_id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        if user is None:
-            return
+        if user is None or user.login_phone_hash is None:
+            return False
         if user.openid is None:
             self.db_session.delete(user)
         else:
@@ -69,6 +62,7 @@ class PlanWebAccountService:
             user.login_phone_hash = None
             user.plan_web_session_version += 1
         self.db_session.commit()
+        return True
 
     @staticmethod
     def to_public(user: User) -> PlanWebUser:

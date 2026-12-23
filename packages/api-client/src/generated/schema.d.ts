@@ -2661,10 +2661,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search Users */
-        get: operations["search_users_api_v1_admin_users_search_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Search Users */
+        post: operations["search_users_api_v1_admin_users_search_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9165,6 +9165,24 @@ export interface components {
             /** Page */
             page: number;
             /** Page Size */
+            page_size: number;
+        };
+        /** UserSearchRequest */
+        UserSearchRequest: {
+            /**
+             * Keyword
+             * @default
+             */
+            keyword: string;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 20
+             */
             page_size: number;
         };
         /** ValidationError */
@@ -16231,20 +16249,20 @@ export interface operations {
             };
         };
     };
-    search_users_api_v1_admin_users_search_get: {
+    search_users_api_v1_admin_users_search_post: {
         parameters: {
-            query?: {
-                keyword?: string;
-                page?: number;
-                page_size?: number;
-            };
+            query?: never;
             header?: {
                 Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserSearchRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

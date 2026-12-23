@@ -19,6 +19,7 @@ from app.db.models import User
 from app.db.session import get_db_session
 from app.domains.identity.jwt_utils import decode_access_token, encode_access_token
 from app.domains.plan_web import dependencies, sms_codes
+from app.domains.plan_web.service import PlanWebAccountService
 from app.domains.users.service import UserService
 from app.integrations.tencent_cloud.client import TencentCloudError
 from app.main import app
@@ -341,6 +342,41 @@ def test_delete_keeps_miniapp_user_and_old_sessions_stay_invalid(env) -> None:
     assert me(other_device).status_code == 401
 
 
+def test_delete_reports_expired_session_when_merged_halfway(env, monkeypatch) -> None:
+    client = login(env)
+    add_user(env, "mini", openid="o1")
+    send(env, client, purpose="delete_account")
+    original = PlanWebAccountService.delete_account
+
+    def merge_first(self, user_id: str) -> bool:
+        with env.db() as db:
+            UserService(db).bind_wechat_phone("mini", PHONE)
+        return original(self, user_id)
+
+    monkeypatch.setattr(PlanWebAccountService, "delete_account", merge_first)
+    response = request_deletion(env, client)
+    assert (response.status_code, response.json()["detail"]["code"]) == (401, "SESSION_EXPIRED")
+    assert users(env)["mini"].login_phone_hash == digest(PHONE)
+
+
+def test_login_failures_are_limited_per_ip(env) -> None:
+    client, attacker, owner = env.client(), {"X-Real-IP": "6.6.6.6"}, {"X-Real-IP": "8.8.8.8"}
+
+    def attempt(phone: str, code: str, headers: dict):
+        return client.post(
+            "/api/v1/plan-web/auth/login", json={"phone": phone, "code": code}, headers=headers
+        )
+
+    for index in range(50):
+        assert attempt(f"137{index:08d}", "000000", attacker).status_code == 400
+    assert send(env, client).status_code == 200
+    blocked = attempt(PHONE, env.sms.codes[PHONE], attacker)
+    assert (blocked.status_code, blocked.json()["detail"]["code"]) == (429, "LOGIN_LIMITED")
+    assert 0 < int(blocked.headers["Retry-After"]) <= 3600
+    # 被挡下的请求不消耗机主的验证码，其他 IP 不受影响
+    assert attempt(PHONE, env.sms.codes[PHONE], owner).status_code == 200
+
+
 def test_token_scopes_are_not_interchangeable(env) -> None:
     add_user(env, "mini", openid="o1", phone=PHONE, login_phone_hash=digest(PHONE))
     website = create_plan_web_session_token("mini", 0, env.settings)
@@ -364,7 +400,7 @@ def test_token_scopes_are_not_interchangeable(env) -> None:
     headers = {"Authorization": f"Bearer {website}"}
     client = env.client()
     assert client.get("/api/v1/plan-web/me", headers=headers).status_code == 401
-    for path in ("/api/v1/quotas/me/today", "/api/v1/identity/me", "/api/v1/admin/users/search"):
+    for path in ("/api/v1/quotas/me/today", "/api/v1/identity/me", "/api/v1/admin/users/mini"):
         assert client.get(path, headers=headers).status_code == 401, path
 
 

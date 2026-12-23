@@ -12176,47 +12176,13 @@
       }
     },
     "/api/v1/admin/users/search": {
-      "get": {
+      "post": {
         "tags": [
           "admin"
         ],
         "summary": "Search Users",
-        "operationId": "search_users_api_v1_admin_users_search_get",
+        "operationId": "search_users_api_v1_admin_users_search_post",
         "parameters": [
-          {
-            "name": "keyword",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 128,
-              "default": "",
-              "title": "Keyword"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1,
-              "title": "Page"
-            }
-          },
-          {
-            "name": "page_size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 20,
-              "title": "Page Size"
-            }
-          },
           {
             "name": "Authorization",
             "in": "header",
@@ -12234,6 +12200,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSearchRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -34513,6 +34489,31 @@
           "page_size"
         ],
         "title": "UserPage"
+      },
+      "UserSearchRequest": {
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Keyword",
+            "default": ""
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page",
+            "default": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "default": 20
+          }
+        },
+        "type": "object",
+        "title": "UserSearchRequest"
       },
       "ValidationError": {
         "properties": {

@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import desc, func, or_, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
@@ -17,6 +16,7 @@ from app.domains.leads.schemas import ConsultLead
 from app.domains.quotas.schemas import QuotaSummary
 from app.domains.rendering.schemas import RenderJobListItem, RenderJobStatus, RenderSceneStatus
 from app.domains.styles.schemas import StyleTemplate
+from app.domains.users.phone_lock import lock_phone
 from app.domains.users.schemas import (
     AuthSession,
     CurrentUser,
@@ -43,43 +43,39 @@ class UserService:
         )
 
     def bind_wechat_phone(self, user_id: str, phone: str) -> CurrentUser:
-        try:
-            user = self._bind_phone(user_id, phone)
-        except IntegrityError:
-            # 同一手机号正在网站登录或被其他微信号绑定，重新判断是否需要合并。
-            self.db_session.rollback()
-            user = self._bind_phone(user_id, phone)
-        self.db_session.refresh(user)
-        return self._to_current_user(user)
-
-    def _bind_phone(self, user_id: str, phone: str) -> db_models.User:
         phone_hash = hash_phone(phone, get_settings().phone_hash_secret)
-        # 先锁网站账号，再锁当前用户；并发绑定同一手机号时依次执行。
-        website_user = self.db_session.scalar(
-            select(db_models.User)
-            .where(db_models.User.login_phone_hash == phone_hash)
-            .with_for_update()
-            .execution_options(populate_existing=True)
+        lock_phone(self.db_session, phone_hash)
+        website_user_id = self.db_session.scalar(
+            select(db_models.User.id).where(db_models.User.login_phone_hash == phone_hash)
         )
-        user = self.db_session.scalar(
-            select(db_models.User)
-            .where(db_models.User.id == user_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
+        # 按 ID 顺序加锁，两人互相绑定对方的登录手机号时不会死锁。
+        users = {
+            user.id: user
+            for user in self.db_session.scalars(
+                select(db_models.User)
+                .where(db_models.User.id.in_({user_id, website_user_id} - {None}))
+                .order_by(db_models.User.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        }
+        user = users.get(user_id)
         if user is None:
             raise UserNotFoundError(user_id)
+        website_user = users.get(website_user_id) if website_user_id else None
         user.phone = phone
         user.phone_hash = phone_hash
         if (
             website_user is not None
             and website_user.id != user.id
             and website_user.openid is None
+            and website_user.login_phone_hash == phone_hash
             and user.login_phone_hash is None
         ):
             self._merge_website_user(website_user, user)
         self.db_session.commit()
-        return user
+        self.db_session.refresh(user)
+        return self._to_current_user(user)
 
     def _merge_website_user(self, website_user: db_models.User, user: db_models.User) -> None:
         """先在网站注册、后在小程序绑定同一手机号时，把网站账号并入当前微信用户。"""

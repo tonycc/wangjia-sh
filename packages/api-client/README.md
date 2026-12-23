@@ -10,7 +10,7 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 ## 0.60.0 本地候选合同（C 端网站账号与登录，未发布）
 
 - 新增 `/api/v1/plan-web/auth/*` 与 `/api/v1/plan-web/me`：手机号验证码登录、退出和注销。会话只写入 `HttpOnly` Cookie，响应中不返回 token；`PLAN_WEB_ENABLED` 关闭时整组返回 `404`
-- 新增 `GET /api/v1/admin/users/search`，服务端分页和搜索；`GET /api/v1/admin/users` 标记为弃用，保留一个版本
+- 新增 `POST /api/v1/admin/users/search`，服务端分页和搜索，关键字放在正文中；`GET /api/v1/admin/users` 标记为弃用，保留一个版本
 - **破坏性**：`GET /api/v1/admin/users/{user_id}` 的 `openid` 可空，网站注册的用户没有微信身份。只有管理端使用
 - 小程序接口不变
 

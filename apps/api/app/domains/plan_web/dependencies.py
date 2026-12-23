@@ -122,12 +122,16 @@ def get_optional_session(
     return PlanWebSession(user=user, session_id=session_id, expires_at=int(claims["exp"]))
 
 
+def session_expired() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"code": "SESSION_EXPIRED", "message": "登录已过期，请重新登录"},
+    )
+
+
 def require_plan_web_session(
     session: Annotated[PlanWebSession | None, Depends(get_optional_session)],
 ) -> PlanWebSession:
     if session is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "SESSION_EXPIRED", "message": "登录已过期，请重新登录"},
-        )
+        raise session_expired()
     return session

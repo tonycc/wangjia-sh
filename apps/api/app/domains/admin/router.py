@@ -74,7 +74,7 @@ from app.domains.styles.service import (
     StyleTemplateService,
 )
 from app.domains.styles.style_kit import StyleKitError
-from app.domains.users.schemas import CurrentUser, UserDetail, UserPage
+from app.domains.users.schemas import CurrentUser, UserDetail, UserPage, UserSearchRequest
 from app.domains.users.service import UserNotFoundError, UserService
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.factory import LazyKujialeAdapter, build_kujiale_adapter
@@ -244,16 +244,17 @@ def list_users(
     return svc.list_users()
 
 
-@router.get("/api/v1/admin/users/search", response_model=UserPage)
+# 关键字可能是完整手机号，放在正文里才不会写进访问日志。
+@router.post("/api/v1/admin/users/search", response_model=UserPage)
 def search_users(
+    payload: UserSearchRequest,
     svc: Annotated[UserService, Depends(_get_user_service)],
     _subject: Annotated[CurrentSubject, Depends(_ADMIN_USER_READ)],
     _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
-    keyword: Annotated[str, Query(max_length=128)] = "",
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> UserPage:
-    return svc.search_users(keyword=keyword, page=page, page_size=page_size)
+    return svc.search_users(
+        keyword=payload.keyword, page=payload.page, page_size=payload.page_size
+    )
 
 
 @router.get("/api/v1/admin/users/{user_id}", response_model=UserDetail)

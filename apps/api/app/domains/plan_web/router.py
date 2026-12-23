@@ -23,6 +23,7 @@ from app.domains.plan_web.dependencies import (
     read_session_claims,
     require_plan_web_enabled,
     require_plan_web_session,
+    session_expired,
 )
 from app.domains.plan_web.schemas import (
     PhoneCodeRequest,
@@ -88,17 +89,10 @@ def _ensure_own_phone(session: PlanWebSession, account: PlanWebAccountService, p
         )
 
 
-def _consume_code(
-    store: SmsCodeStore, payload: PhoneCodeRequest, purpose: SmsCodePurpose
-) -> None:
-    try:
-        valid = store.consume(phone=payload.phone, purpose=purpose, code=payload.code)
-    except RedisError as error:
-        raise _unavailable() from error
-    if not valid:
-        raise _error(
-            status.HTTP_400_BAD_REQUEST, "SMS_CODE_INVALID", "验证码错误或已失效，请重新获取"
-        )
+def _invalid_code() -> HTTPException:
+    return _error(
+        status.HTTP_400_BAD_REQUEST, "SMS_CODE_INVALID", "验证码错误或已失效，请重新获取"
+    )
 
 
 def _clear_cookie(response: Response, settings: Settings) -> None:
@@ -187,9 +181,27 @@ def login(
     settings: SettingsDep,
     account: AccountDep,
     store: CodeStoreDep,
+    ip: Annotated[str, Depends(get_client_ip)],
 ) -> PlanWebUser:
     """验证码登录，首次登录自动注册。"""
-    _consume_code(store, payload, SmsCodePurpose.LOGIN)
+    try:
+        store.check_login_failures(ip)
+        valid = store.consume(
+            phone=payload.phone, purpose=SmsCodePurpose.LOGIN, code=payload.code
+        )
+        if not valid:
+            store.record_login_failure(ip)
+    except SmsLimitError as error:
+        raise _error(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "LOGIN_LIMITED",
+            "尝试次数过多，请稍后再试",
+            {"Retry-After": str(error.retry_after_seconds)},
+        ) from error
+    except RedisError as error:
+        raise _unavailable() from error
+    if not valid:
+        raise _invalid_code()
     user = account.login(payload.phone)
     response.set_cookie(
         SESSION_COOKIE,
@@ -233,9 +245,18 @@ def delete_me(
 ) -> None:
     """注销网站账号；没有微信身份的用户一并删除。"""
     _ensure_own_phone(session, account, payload.phone)
-    _consume_code(store, payload, SmsCodePurpose.DELETE_ACCOUNT)
+    try:
+        valid = store.consume(
+            phone=payload.phone, purpose=SmsCodePurpose.DELETE_ACCOUNT, code=payload.code
+        )
+    except RedisError as error:
+        raise _unavailable() from error
+    if not valid:
+        raise _invalid_code()
     user_id = session.user.id
-    account.delete_account(user_id)
+    if not account.delete_account(user_id):
+        # 途中被并入小程序账号，网站账号仍然存在，须重新登录后再注销。
+        raise session_expired()
     _revoke(session.session_id, session.expires_at)
     _clear_cookie(response, settings)
     log_event("plan_web.account.deleted", user_id=user_id)

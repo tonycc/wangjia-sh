@@ -20,6 +20,8 @@ RESEND_SECONDS = 60
 MAX_ATTEMPTS = 5
 PHONE_DAILY_LIMIT = 10
 IP_HOURLY_LIMIT = 100
+# 手机用户常共用运营商 IP，不能设得太低。
+LOGIN_FAILURE_HOURLY_LIMIT = 50
 _ALERT_RATIO = 0.8
 _PREFIX = "plan-web:sms"
 _CHINA = timezone(timedelta(hours=8))
@@ -82,6 +84,23 @@ class SmsCodeStore:
                 logger.warning(
                     "plan_web.sms.site_daily_limit_near count=%s limit=%s", count, limit
                 )
+
+    def check_login_failures(self, ip: str) -> None:
+        """同一 IP 登录失败过多时抛出 SmsLimitError，避免反复输错来作废他人的验证码。"""
+        key, until_next_hour = self._login_failure_key(ip)
+        if int(self._redis.get(key) or 0) >= LOGIN_FAILURE_HOURLY_LIMIT:
+            raise SmsLimitError("login", until_next_hour)
+
+    def record_login_failure(self, ip: str) -> None:
+        key, until_next_hour = self._login_failure_key(ip)
+        self._redis.set(key, 0, nx=True, ex=until_next_hour + 60)
+        self._redis.incr(key)
+
+    @staticmethod
+    def _login_failure_key(ip: str) -> tuple[str, int]:
+        now = datetime.now(_CHINA)
+        key = f"{_PREFIX}:login-failure:{ip}:{now.strftime('%Y%m%d%H')}"
+        return key, 3600 - now.minute * 60 - now.second
 
     def allow_resend(self, phone: str) -> None:
         """短信没有发出时，不必再等 60 秒；每日额度照常计入，避免服务商故障时反复调用。"""

@@ -991,10 +991,8 @@ export function setAdminAiModelDefault(id: string): Promise<AiModelResponse> {
 }
 
 // Admin Users
-export function searchAdminUsers(query: { keyword?: string; page: number; page_size: number }): Promise<AdminUserPage> {
-  return apiRequest({ method: "GET", path: "/api/v1/admin/users/search", query: {
-    keyword: query.keyword || undefined, page: String(query.page), page_size: String(query.page_size),
-  } });
+export function searchAdminUsers(body: components["schemas"]["UserSearchRequest"]): Promise<AdminUserPage> {
+  return apiRequest({ method: "POST", path: "/api/v1/admin/users/search", body });
 }
 export function getAdminUser(userId: string): Promise<UserDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/users/${encodeURIComponent(userId)}` }); }
 
