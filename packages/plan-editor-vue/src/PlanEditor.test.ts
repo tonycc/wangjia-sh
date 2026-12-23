@@ -120,6 +120,13 @@ function dispatchPointer(el: Element, type: string, clientX: number, clientY: nu
   el.dispatchEvent(event);
 }
 
+/** 只输入、不提交；setValue 会同时触发 change。 */
+async function typeInto(el: HTMLInputElement, text: string) {
+  el.value = text;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  await flushPromises();
+}
+
 describe("PlanEditor", () => {
   it("renders all 63 catalog entries and supports group filtering and keyword search", async () => {
     const { wrapper } = mountEditor()
@@ -1267,14 +1274,17 @@ describe("PlanEditor", () => {
     const { wrapper, draft } = mountEditor();
     const input = wrapper.find<HTMLInputElement>("input.editor-title");
     expect(input.element.value).toBe("两室一厅");
-    await input.setValue("  我的家 ");
+    await typeInto(input.element, "  我的家 ");
+    // 输入期间画布重绘，不能写回旧名
+    await wrapper.setProps({ revision: 1 });
+    expect(input.element.value).toBe("  我的家 ");
     await input.trigger("change");
     expect(draft.document.name).toBe("我的家");
     expect(input.element.value).toBe("我的家");
     expect(wrapper.emitted("change")).toHaveLength(1);
 
     // 清空时恢复原名
-    input.element.value = " ";
+    await input.setValue(" ");
     await input.trigger("change");
     expect(input.element.value).toBe("我的家");
     expect(wrapper.emitted("change")).toHaveLength(1);
@@ -1334,6 +1344,93 @@ describe("PlanEditor", () => {
     await wrapper.setProps({ saving: true });
     await press({ key: "z", ctrlKey: true });
     expect(desk()).toBe(2400);
+    wrapper.unmount();
+  });
+
+  it("merges typing, holding and arrow keys in a number input into one step each", async () => {
+    const { wrapper, draft } = mountEditor({ seed: furnishedSeed() });
+    document.body.appendChild(wrapper.element);
+    attachIdentityCtm(wrapper);
+    const svg = wrapper.find(".plan-canvas").element;
+    const canvasDown = () => dispatchPointer(wrapper.findAll(".plan-furniture")[0].element, "pointerdown", 3000, 3000);
+    canvasDown();
+    dispatchPointer(svg, "pointerup", 3000, 3000);
+    await flushPromises();
+    const input = () => wrapper.find<HTMLInputElement>('[data-testid="rotation-input"] input');
+    const rotation = () => draft.document.furniture["left"].rotation;
+    const undo = () => wrapper.find('[data-testid="undo-btn"]').trigger("click");
+
+    // 逐字输入：画布实时更新，点画布后失焦并记为一步
+    input().element.focus();
+    for (const text of ["1", "13", "135"]) {
+      await typeInto(input().element, text);
+      expect(rotation()).toBe(Number(text));
+    }
+    expect((wrapper.find('[data-testid="undo-btn"]').element as HTMLButtonElement).disabled).toBe(false);
+    canvasDown();
+    dispatchPointer(svg, "pointerup", 3000, 3000);
+    await flushPromises();
+    expect(document.activeElement).not.toBe(input().element);
+    await undo();
+    expect(rotation()).toBe(0);
+    expect(draft.canUndo()).toBe(false);
+
+    // 按住加号，途中不响应撤销
+    const plus = wrapper.find('[data-testid="rotation-input"] .el-input-number__increase');
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    await plus.trigger("mousedown", { button: 0 });
+    await vi.advanceTimersByTimeAsync(1500);
+    const held = rotation();
+    expect(held).toBeGreaterThan(3);
+    await undo();
+    expect(rotation()).toBe(held);
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    vi.useRealTimers();
+    await flushPromises();
+    await undo();
+    expect(rotation()).toBe(0);
+    expect(draft.canUndo()).toBe(false);
+
+    for (let i = 0; i < 4; i += 1) await input().trigger("keydown", { key: "ArrowUp", code: "ArrowUp" });
+    await input().trigger("keyup", { key: "ArrowUp", code: "ArrowUp" });
+    expect(rotation()).toBeGreaterThan(0);
+    await undo();
+    expect(rotation()).toBe(0);
+    expect(draft.canUndo()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("keeps a drag as one step when undo is pressed or the view is switched halfway", async () => {
+    const { wrapper, draft } = mountEditor({ seed: furnishedSeed() });
+    attachIdentityCtm(wrapper);
+    const svg = () => wrapper.find(".plan-canvas").element;
+    const down = () => dispatchPointer(wrapper.findAll(".plan-furniture")[0].element, "pointerdown", 3000, 3000);
+    const x = () => draft.document.furniture["left"].x;
+    draft.rename("新名字");
+    await wrapper.setProps({ revision: 1 });
+
+    down();
+    dispatchPointer(svg(), "pointermove", 2800, 3000);
+    await flushPromises();
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
+    expect(x()).toBe(2800);
+    for (const to of [2700, 2600, 2500]) dispatchPointer(svg(), "pointermove", to, 3000);
+    dispatchPointer(svg(), "pointerup", 2500, 3000);
+    await flushPromises();
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
+    expect([x(), draft.document.name]).toEqual([3000, "新名字"]);
+
+    down();
+    dispatchPointer(svg(), "pointermove", 2800, 3000);
+    await wrapper.find('[data-view="3d"]').trigger("click");
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    draft.rename("另一个名字");
+    await wrapper.setProps({ revision: 2 });
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
+    expect([x(), draft.document.name]).toEqual([2800, "新名字"]);
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
+    expect(x()).toBe(3000);
     wrapper.unmount();
   });
 
