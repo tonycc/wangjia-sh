@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@tonycc/plan-editor": "*",
+    "@tonycc/plan-editor-vue": "*",
     "@element-plus/icons-vue": "^2.3.2",
     "@google/model-viewer": "^4.3.1",
     "echarts": "^5.5.1",

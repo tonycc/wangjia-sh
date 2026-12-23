@@ -213,6 +213,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, toRaw } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import {
+  buildRoomNameOptions,
+  resolveRoomTypeForName,
+  structureCanvas,
+  useCanvasViewport,
+  type StructureRoomFill,
+} from "@tonycc/plan-editor-vue";
 import { getErrorMessage } from "../api/client";
 import { preparePlanSession } from "./client";
 import {
@@ -222,9 +229,6 @@ import {
   writePlanSession,
   type PlanSessionPayload,
 } from "./handoff";
-import { structureCanvas, type StructureRoomFill } from "./structureCanvas";
-import { buildRoomNameOptions, resolveRoomTypeForName } from "./roomOptions";
-import { useCanvasViewport } from "./useCanvasViewport";
 
 const route = useRoute();
 const router = useRouter();

@@ -3,8 +3,8 @@
  * 只控制画面，用户不能操作。每一幕先「进场」（画面滚进来），再「停留」（内容不动，房子变化）。
  */
 import * as THREE from "three";
-import { buildPlanScene3DData, type PlanScene3DData } from "@ops-layout/planScene3d";
-import { mergeFurnitureMeshes } from "@ops-layout/planScene3dFurniture";
+import { buildPlanScene3DData, type PlanScene3DData } from "@plan-editor-vue/planScene3d";
+import { mergeFurnitureMeshes } from "@plan-editor-vue/planScene3dFurniture";
 import { openDraft, type PlanDraft } from "../draft";
 import { sampleHome, snapshotOf } from "../server";
 

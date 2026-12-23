@@ -1,3 +1,4 @@
+/// <reference path="./three.d.ts" />
 import * as THREE from "three";
 import {
   createFurniture3DBuilder,

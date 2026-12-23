@@ -1,6 +1,6 @@
 import { furnitureStyles } from "@tonycc/plan-editor";
 import { describe, expect, it } from "vitest";
-import type { PlanFurnitureCatalogItem } from "../api/planFurniture";
+import type { PlanFurnitureCatalogItem } from "./types";
 import { buildFurnitureCatalog, filterFurnitureCatalog } from "./furnitureCatalog";
 
 const NEW_CATEGORIES = [

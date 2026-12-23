@@ -109,10 +109,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { isWallMounted, type WallSnapResult } from "@tonycc/plan-editor";
-import type { FurnitureCatalogEntry } from "@ops-layout/furnitureCatalog";
-import { computeDragRotation, normalizeAngle } from "@ops-layout/furnitureRotation";
-import { planCanvas } from "@ops-layout/planCanvas";
-import { structureCanvas } from "@ops-layout/structureCanvas";
+import type { FurnitureCatalogEntry } from "@plan-editor-vue/furnitureCatalog";
+import { computeDragRotation, normalizeAngle } from "@plan-editor-vue/furnitureRotation";
+import { planCanvas } from "@plan-editor-vue/planCanvas";
+import { structureCanvas } from "@plan-editor-vue/structureCanvas";
 import type { PlanDraft } from "../draft";
 import { floorFill } from "../ui/floor";
 import FloorPatterns from "../ui/FloorPatterns.vue";

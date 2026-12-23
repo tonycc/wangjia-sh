@@ -72,9 +72,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { wallMaterialOf, wallMaterials, type WallUpdatePatch } from "@tonycc/plan-editor";
-import type { FurnitureCatalogEntry } from "@ops-layout/furnitureCatalog";
-import { normalizeAngle } from "@ops-layout/furnitureRotation";
-import { ROOM_NAME_OPTIONS } from "@ops-layout/roomOptions";
+import type { FurnitureCatalogEntry } from "@plan-editor-vue/furnitureCatalog";
+import { normalizeAngle } from "@plan-editor-vue/furnitureRotation";
+import { ROOM_NAME_OPTIONS } from "@plan-editor-vue/roomOptions";
 import type { PlanDraft } from "../draft";
 import Icon from "../ui/Icon.vue";
 import EntryGrid from "./EntryGrid.vue";

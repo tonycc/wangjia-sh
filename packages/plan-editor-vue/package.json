@@ -1,0 +1,35 @@
+{
+  "name": "@tonycc/plan-editor-vue",
+  "version": "0.1.0",
+  "private": true,
+  "description": "户型编辑器 Vue 组件，由仓库内的前端应用以源码方式引用，不对外发布。",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@tonycc/api-client": "*",
+    "@tonycc/plan-editor": "*"
+  },
+  "peerDependencies": {
+    "element-plus": "^2.8.4",
+    "three": "^0.183.0",
+    "vue": "^3.5.10"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.4",
+    "@vue/test-utils": "^2.4.6",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8",
+    "vitest": "^4.1.9",
+    "vue-tsc": "^2.2.12"
+  }
+}

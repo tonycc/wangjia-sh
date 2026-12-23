@@ -112,9 +112,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { clone, defaultElevation, isWallMounted, type WallMountIssueKind } from "@tonycc/plan-editor";
-import PlanScene3D from "@ops-layout/PlanScene3D.vue";
-import { buildFurnitureCatalog, type FurnitureCatalogEntry } from "@ops-layout/furnitureCatalog";
-import { WINDOW_CURTAIN_ID_PREFIX, buildPlanScene3DData, type PlacingItem } from "@ops-layout/planScene3d";
+import PlanScene3D from "@plan-editor-vue/PlanScene3D.vue";
+import { buildFurnitureCatalog, type FurnitureCatalogEntry } from "@plan-editor-vue/furnitureCatalog";
+import { WINDOW_CURTAIN_ID_PREFIX, buildPlanScene3DData, type PlacingItem } from "@plan-editor-vue/planScene3d";
 import { ask, errorText, go, screen, setGuard, showToast, signedIn, withSession } from "../app";
 import { layoutPlan, openDraft, type PlanDocument, type PlanDraft } from "../draft";
 import { newId } from "../id";

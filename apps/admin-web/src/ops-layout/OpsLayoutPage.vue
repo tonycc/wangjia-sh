@@ -449,6 +449,20 @@ import type { components } from "../../../../packages/api-client/src/generated/s
 import type { LayoutDraft } from "@tonycc/plan-editor";
 import { getErrorMessage } from "../api/client";
 import {
+  AREA_FILTERS,
+  LETTERS,
+  ROOM_FILTERS,
+  cityInitial,
+  matchesPopular,
+  planCanvas,
+  stripCitySuffix,
+  type AreaFilterValue,
+  type CatalogCity,
+  type PlanCanvasModel,
+  type RoomFilterValue,
+  type StructureRoomFill,
+} from "@tonycc/plan-editor-vue";
+import {
   createDraftFromSession,
   deleteSavedLayout,
   listFloorPlanAreas,
@@ -460,22 +474,7 @@ import {
   type FloorPlanCommunitySearchResult,
   type OpsPlanLayoutListItem,
 } from "./client";
-import {
-  LETTERS,
-  cityInitial,
-  matchesPopular,
-  stripCitySuffix,
-  type CatalogCity,
-} from "./cityCatalog";
 import { openPlanWindow } from "./handoff";
-import {
-  AREA_FILTERS,
-  ROOM_FILTERS,
-  type AreaFilterValue,
-  type RoomFilterValue,
-} from "./libraryFilters";
-import { planCanvas, type PlanCanvasModel } from "./planCanvas";
-import type { StructureRoomFill } from "./structureCanvas";
 
 type FloorPlanSearchResult = components["schemas"]["FloorPlanSearchResult"];
 type LibraryStage = "idle" | "communities" | "plans";

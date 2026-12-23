@@ -1,4 +1,6 @@
 :root {
+  --plan-scene-highlight: #d06e44;
+  --plan-scene-outline: #b5532b;
   --ink: #2c2620;
   --text: #534c40;
   --muted: #857a6c;

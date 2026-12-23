@@ -20,7 +20,7 @@
 | | 数量 | 来源 |
 |---|---|---|
 | 可添加的内置家具 | 35 个品类 | [constants.py](../../../apps/api/app/domains/plan_furniture/constants.py) 写入数据库，[catalog.ts](../../../packages/plan-editor/src/internal/catalog.ts) 提供尺码与图例 |
-| 3D 参考模型 | 60 款 | [planScene3dFurniture.ts](../../../apps/admin-web/src/ops-layout/planScene3dFurniture.ts) |
+| 3D 参考模型 | 60 款 | [planScene3dFurniture.ts](../../../packages/plan-editor-vue/src/planScene3dFurniture.ts) |
 
 按内置名称和标准尺码只会出现 31 款，其余 29 款在目录中选不到。3D 款式由名称关键词和尺寸推断，因此改名或缩放可能让家具换一种造型。
 

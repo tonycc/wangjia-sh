@@ -21,7 +21,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { planCanvas } from "@ops-layout/planCanvas";
+import { planCanvas } from "@plan-editor-vue/planCanvas";
 import type { PlanDocument } from "../draft";
 import FloorPatterns from "./FloorPatterns.vue";
 import { floorFill } from "./floor";

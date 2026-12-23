@@ -12,7 +12,8 @@ import {
 import type {
   PlanFurniture3DAssetCatalogItem,
   PlanFurnitureCatalogItem,
-} from "../api/planFurniture";
+  PlanFurnitureCatalogResponse,
+} from "./types";
 
 export const MM_TO_M = 0.001;
 export const ASSET_PRESET_PREFIX = "asset:";
@@ -120,6 +121,8 @@ export interface FurnitureNode3D {
   height: number;
   color: number;
   modelGlbUrl?: string;
+  /** 模型的缓存键；下载地址会失效并更换，键不变。 */
+  modelKey?: string;
   resolvedAsset3DId?: string;
   isOutside: boolean;
   /** 挂在墙上的装饰：position.y 为底边标高，不画地面接触阴影。 */
@@ -643,6 +646,28 @@ function resolveWindowCurtain(
   };
 }
 
+/** 2D 家具关联的模型没有出现在 3D 家具库时，仍以资产 ID 作键。 */
+function itemModelKey(item: PlanFurnitureCatalogItem): string {
+  return item.design_asset_id ?? item.id;
+}
+
+function modelKeyOf(
+  asset: PlanFurniture3DAssetCatalogItem | undefined,
+  item: PlanFurnitureCatalogItem | undefined,
+): string | undefined {
+  if (asset?.model_glb_url) return asset.id;
+  return item?.model_glb_url ? itemModelKey(item) : undefined;
+}
+
+/** 目录中该模型当前的下载地址。 */
+export function catalogModelUrl(catalog: PlanFurnitureCatalogResponse, key: string): string | undefined {
+  return (
+    catalog.assets_3d?.find((asset) => asset.id === key)?.model_glb_url
+    || catalog.items?.find((item) => item.model_glb_url && itemModelKey(item) === key)?.model_glb_url
+    || undefined
+  );
+}
+
 export function buildPlanScene3DData(
   document: Document,
   options?: BuildPlanScene3DOptions,
@@ -774,6 +799,7 @@ export function buildPlanScene3DData(
       height,
       color: CATEGORY_COLORS[item.categoryId] ?? 0xb8b1a6,
       modelGlbUrl: resolvedAsset?.model_glb_url || matched2d?.model_glb_url || undefined,
+      modelKey: modelKeyOf(resolvedAsset, matched2d),
       resolvedAsset3DId: resolvedAsset?.id,
       isOutside: Boolean(options?.outsideFurnitureIds?.has(id)),
       isWallMounted: wallMounted,
@@ -832,6 +858,7 @@ export function buildPlanScene3DData(
       height: curtainHeightM,
       color: CATEGORY_COLORS.curtain ?? 0xcfc3b2,
       modelGlbUrl: resolvedGlbUrl,
+      modelKey: modelKeyOf(defaultCurtainAsset, builtinCurtain),
       resolvedAsset3DId,
       isOutside: false,
       isVirtualWindowCurtain: true,

@@ -9,7 +9,7 @@
 </template>
 
 <script setup lang="ts">
-import type { FurnitureCatalogEntry } from "@ops-layout/furnitureCatalog";
+import type { FurnitureCatalogEntry } from "@plan-editor-vue/furnitureCatalog";
 import Shapes from "../ui/Shapes.vue";
 defineProps<{ entries: FurnitureCatalogEntry[]; active: string | null }>();
 defineEmits<{ pick: [entry: FurnitureCatalogEntry] }>();

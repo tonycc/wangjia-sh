@@ -1,10 +1,10 @@
 import { furnitureStyle, furnitureSvgNodes, isRug, isWallMounted, type FurnitureSvgNode } from "@tonycc/plan-editor";
-import type { components } from "../../../../packages/api-client/src/generated/schema";
+import type { components } from "@tonycc/api-client";
 import type {
   PlanFurniture3DAssetCatalogItem,
   PlanFurnitureCatalogItem,
   PlanFurnitureResizeMode,
-} from "../api/planFurniture";
+} from "./types";
 import {
   structureCanvas,
   type StructureCanvasModel,
