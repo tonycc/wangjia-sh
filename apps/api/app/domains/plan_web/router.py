@@ -11,6 +11,7 @@ from app.core.logging import log_event
 from app.core.security import create_plan_web_session_token
 from app.core.token_blocklist import revoke_token
 from app.db.session import get_db_session
+from app.domains.plan_web.counters import LimitExceededError
 from app.domains.plan_web.dependencies import (
     SESSION_COOKIE,
     CaptchaVerifier,
@@ -23,8 +24,8 @@ from app.domains.plan_web.dependencies import (
     read_session_claims,
     require_plan_web_enabled,
     require_plan_web_session,
-    session_expired,
 )
+from app.domains.plan_web.errors import api_error, service_unavailable, session_expired
 from app.domains.plan_web.schemas import (
     PhoneCodeRequest,
     PlanWebUser,
@@ -37,7 +38,6 @@ from app.domains.plan_web.sms_codes import (
     CODE_TTL_SECONDS,
     RESEND_SECONDS,
     SmsCodeStore,
-    SmsLimitError,
 )
 from app.integrations.tencent_cloud.client import TencentCloudError
 
@@ -68,29 +68,15 @@ AccountDep = Annotated[PlanWebAccountService, Depends(get_account_service)]
 CodeStoreDep = Annotated[SmsCodeStore, Depends(get_sms_code_store)]
 
 
-def _error(
-    status_code: int, code: str, message: str, headers: dict[str, str] | None = None
-) -> HTTPException:
-    return HTTPException(
-        status_code=status_code, detail={"code": code, "message": message}, headers=headers
-    )
-
-
-def _unavailable() -> HTTPException:
-    return _error(
-        status.HTTP_503_SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", "服务暂不可用，请稍后重试"
-    )
-
-
 def _ensure_own_phone(session: PlanWebSession, account: PlanWebAccountService, phone: str) -> None:
     if session.user.login_phone_hash != account.phone_hash(phone):
-        raise _error(
+        raise api_error(
             status.HTTP_400_BAD_REQUEST, "PHONE_MISMATCH", "请输入当前账号的登录手机号"
         )
 
 
 def _invalid_code() -> HTTPException:
-    return _error(
+    return api_error(
         status.HTTP_400_BAD_REQUEST, "SMS_CODE_INVALID", "验证码错误或已失效，请重新获取"
     )
 
@@ -138,27 +124,27 @@ def send_sms_code(
         )
     except TencentCloudError as error:
         logger.warning("plan_web.captcha.failed code=%s", error.code)
-        raise _unavailable() from error
+        raise service_unavailable() from error
     if not passed:
-        raise _error(status.HTTP_400_BAD_REQUEST, "CAPTCHA_FAILED", "人机验证未通过，请重试")
+        raise api_error(status.HTTP_400_BAD_REQUEST, "CAPTCHA_FAILED", "人机验证未通过，请重试")
 
     try:
         store.reserve(phone=payload.phone, ip=ip)
         code = store.issue(phone=payload.phone, purpose=payload.purpose)
-    except SmsLimitError as error:
+    except LimitExceededError as error:
         message = (
             f"请 {error.retry_after_seconds} 秒后再获取验证码"
             if error.scope == "cooldown"
             else "获取验证码过于频繁，请稍后再试"
         )
-        raise _error(
+        raise api_error(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "SMS_LIMITED",
             message,
             {"Retry-After": str(error.retry_after_seconds)},
         ) from error
     except RedisError as error:
-        raise _unavailable() from error
+        raise service_unavailable() from error
 
     try:
         sender.send_code(payload.phone, code)
@@ -168,7 +154,7 @@ def send_sms_code(
             store.allow_resend(payload.phone)
         except RedisError:
             pass
-        raise _error(
+        raise api_error(
             status.HTTP_503_SERVICE_UNAVAILABLE, "SMS_SEND_FAILED", "短信发送失败，请稍后重试"
         ) from error
     return SmsCodeSent(resend_after_seconds=RESEND_SECONDS, expires_in_seconds=CODE_TTL_SECONDS)
@@ -185,21 +171,21 @@ def login(
 ) -> PlanWebUser:
     """验证码登录，首次登录自动注册。"""
     try:
-        store.check_login_failures(ip)
+        store.check_login_failures(phone=payload.phone, ip=ip)
         valid = store.consume(
             phone=payload.phone, purpose=SmsCodePurpose.LOGIN, code=payload.code
         )
         if not valid:
-            store.record_login_failure(ip)
-    except SmsLimitError as error:
-        raise _error(
+            store.record_login_failure(phone=payload.phone, ip=ip)
+    except LimitExceededError as error:
+        raise api_error(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "LOGIN_LIMITED",
             "尝试次数过多，请稍后再试",
             {"Retry-After": str(error.retry_after_seconds)},
         ) from error
     except RedisError as error:
-        raise _unavailable() from error
+        raise service_unavailable() from error
     if not valid:
         raise _invalid_code()
     user = account.login(payload.phone)
@@ -250,7 +236,7 @@ def delete_me(
             phone=payload.phone, purpose=SmsCodePurpose.DELETE_ACCOUNT, code=payload.code
         )
     except RedisError as error:
-        raise _unavailable() from error
+        raise service_unavailable() from error
     if not valid:
         raise _invalid_code()
     user_id = session.user.id

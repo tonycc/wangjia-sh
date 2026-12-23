@@ -2,7 +2,7 @@ import re
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import desc, func, or_, select
+from sqlalchemy import desc, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
@@ -13,6 +13,7 @@ from app.core.security import create_session_token
 from app.db import models as db_models
 from app.domains.floorplans.schemas import FloorPlanSnapshot
 from app.domains.leads.schemas import ConsultLead
+from app.domains.plan_web.models import UserPlan
 from app.domains.quotas.schemas import QuotaSummary
 from app.domains.rendering.schemas import RenderJobListItem, RenderJobStatus, RenderSceneStatus
 from app.domains.styles.schemas import StyleTemplate
@@ -84,6 +85,13 @@ class UserService:
         website_user.login_phone_hash = None
         self.db_session.flush()
         user.login_phone_hash = phone_hash
+        # 方案随网站账号级联删除，须先转走；合并后允许超过每人的份数上限。
+        self.db_session.execute(
+            update(UserPlan)
+            .where(UserPlan.user_id == website_user.id)
+            .values(user_id=user.id)
+            .execution_options(synchronize_session=False)
+        )
         self.db_session.delete(website_user)
         self.db_session.flush()
         log_event("user.website_account.merged", user_id=user.id, merged_user_id=website_user.id)

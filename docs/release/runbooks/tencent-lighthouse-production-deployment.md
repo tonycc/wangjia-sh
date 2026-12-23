@@ -447,9 +447,9 @@ shard 任一失败都会阻止发布。API 与 Admin Web 生产镜像由独立 j
 
 ### 9.4 现有生产库跨越 STYLE-COVER contract 门禁
 
-生产 `migration-expand` 当前固定推进到 `261223_plan_web_accounts`，并在应用切换前验证
+生产 `migration-expand` 当前固定推进到 `261224_user_plans`，并在应用切换前验证
 47 个全局语义类别，以及手机号、供应商分类、组织、客服工单、角色权限覆盖、产品有效期/审核批次、
-算量策略与审批流、网站登录手机号等当前应用依赖的表。
+算量策略与审批流、网站登录手机号、用户方案等当前应用依赖的表。
 对已经存在的生产库，runner 会先检查
 `style_templates.cover_reference_asset_id` 已由独立 contract migration 删除；如果旧列仍在，
 部署会在应用切换前安全失败，并保留当前 `.release.env` 和运行中的应用。

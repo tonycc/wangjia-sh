@@ -4,8 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from app.core.config import Settings
+from app.domains.plan_web.counters import LimitExceededError
 from app.domains.plan_web.schemas import SmsCodePurpose
-from app.domains.plan_web.sms_codes import SmsCodeStore, SmsLimitError
+from app.domains.plan_web.sms_codes import SmsCodeStore
 from tests.helpers.fake_redis import FakeRedis
 
 PHONE = "13800138000"
@@ -87,7 +88,7 @@ def test_concurrent_use_succeeds_once(redis: FakeRedis) -> None:
 def test_phone_cooldown_and_daily_limit(redis: FakeRedis, monkeypatch) -> None:
     store = make_store(redis)
     store.reserve(phone=PHONE, ip="1.1.1.1")
-    with pytest.raises(SmsLimitError) as error:
+    with pytest.raises(LimitExceededError) as error:
         store.reserve(phone=PHONE, ip="1.1.1.1")
     assert error.value.scope == "cooldown"
     assert 0 < error.value.retry_after_seconds <= 60
@@ -96,7 +97,7 @@ def test_phone_cooldown_and_daily_limit(redis: FakeRedis, monkeypatch) -> None:
         store.allow_resend(PHONE)
         store.reserve(phone=PHONE, ip="1.1.1.1")
     store.allow_resend(PHONE)
-    with pytest.raises(SmsLimitError) as error:
+    with pytest.raises(LimitExceededError) as error:
         store.reserve(phone=PHONE, ip="1.1.1.1")
     assert error.value.scope == "phone"
     store.reserve(phone="13900139000", ip="1.1.1.1")
@@ -107,7 +108,7 @@ def test_ip_limit_does_not_use_up_other_quotas(redis: FakeRedis) -> None:
     for index in range(100):
         store.reserve(phone=f"137{index:08d}", ip="1.1.1.1")
     for _ in range(12):
-        with pytest.raises(SmsLimitError) as error:
+        with pytest.raises(LimitExceededError) as error:
             store.reserve(phone=PHONE, ip="1.1.1.1")
         assert error.value.scope == "ip"
     # 被挡下的请求不占用手机号的冷却、每日额度，也不占全站额度
@@ -121,7 +122,7 @@ def test_site_limit_warns_at_80_percent_and_blocks(redis: FakeRedis, caplog) -> 
             store.reserve(phone=f"137{index:08d}", ip="1.1.1.1")
             assert ("site_daily_limit_near" in caplog.text) is (index >= 7)
         assert caplog.text.count("site_daily_limit_near") == 1
-        with pytest.raises(SmsLimitError) as error:
+        with pytest.raises(LimitExceededError) as error:
             store.reserve(phone=PHONE, ip="1.1.1.1")
     assert error.value.scope == "site"
     assert "site_daily_limit_reached" in caplog.text

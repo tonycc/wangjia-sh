@@ -195,7 +195,8 @@ def delete_by_id(db: Session, layout_id: str, expected_version: int) -> None:
 
 def read_for_snapshot(db: Session, structure_snapshot_id: str) -> SeedHit | None:
     plan_id, content_hash = _content_key(db, structure_snapshot_id)
-    row = _load_row(db, plan_id, content_hash)
+    # 读取不加锁：否则打开同一户型的人互相排队，也会挡住运营保存。
+    row = _load_row(db, plan_id, content_hash, for_update=False)
     if row is None:
         return None
     try:
@@ -250,12 +251,14 @@ def _content_key(db: Session, structure_snapshot_id: str) -> tuple[str, Structur
     return structure.floor_plan_snapshot.source_plan_id, StructureHash.from_structure(structure)
 
 
-def _load_row(db: Session, plan_id: str, content_hash: StructureHash) -> OpsPlanLayout | None:
+def _load_row(
+    db: Session, plan_id: str, content_hash: StructureHash, *, for_update: bool = True
+) -> OpsPlanLayout | None:
     statement = select(OpsPlanLayout).where(
         OpsPlanLayout.kujiale_plan_id == plan_id,
         OpsPlanLayout.structure_content_hash == content_hash.digest,
     )
-    if db.get_bind().dialect.name == "postgresql":
+    if for_update and db.get_bind().dialect.name == "postgresql":
         statement = statement.with_for_update()
     return db.scalar(statement)
 

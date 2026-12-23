@@ -15791,6 +15791,523 @@
         }
       }
     },
+    "/api/v1/plan-web/floorplans/areas": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "List Areas",
+        "operationId": "list_areas_api_v1_plan_web_floorplans_areas_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorPlanAreaCatalog"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/floorplans/communities/search": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Search Communities",
+        "operationId": "search_communities_api_v1_plan_web_floorplans_communities_search_get",
+        "parameters": [
+          {
+            "name": "area_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Area Id"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 64,
+              "title": "Keyword"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FloorPlanCommunitySearchResult"
+                  },
+                  "title": "Response Search Communities Api V1 Plan Web Floorplans Communities Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/floorplans/search": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Search Floorplans",
+        "operationId": "search_floorplans_api_v1_plan_web_floorplans_search_get",
+        "parameters": [
+          {
+            "name": "area_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Area Id"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Community Id"
+            }
+          },
+          {
+            "name": "spec_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Spec Type"
+            }
+          },
+          {
+            "name": "area_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Area Type"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Start"
+            }
+          },
+          {
+            "name": "num",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Num"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorPlanSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/floorplans/{plan_id}/snapshots": {
+      "post": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Import Floorplan",
+        "description": "打开户型；只使用搜索时存下的信息，不接收客户端提交的小区名和面积。",
+        "operationId": "import_floorplan_api_v1_plan_web_floorplans__plan_id__snapshots_post",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanWebImportedFloorPlan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/layout-seeds/{structure_snapshot_id}": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Get Layout Seed",
+        "description": "运营布局；没有时返回 404，由网页自动布置。",
+        "operationId": "get_layout_seed_api_v1_plan_web_layout_seeds__structure_snapshot_id__get",
+        "parameters": [
+          {
+            "name": "structure_snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Structure Snapshot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanLayoutSeed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/furniture-catalog": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Get Furniture Catalog",
+        "operationId": "get_furniture_catalog_api_v1_plan_web_furniture_catalog_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFurnitureCatalogResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/plans": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "List Plans",
+        "description": "我的方案，按最近保存排序；含正文，供网页绘制缩略图。",
+        "operationId": "list_plans_api_v1_plan_web_plans_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPlanPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/plans/{plan_id}": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Get Plan",
+        "operationId": "get_plan_api_v1_plan_web_plans__plan_id__get",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPlanView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Save Plan",
+        "description": "新建或保存；内容与当前版本相同时直接返回当前版本。",
+        "operationId": "save_plan_api_v1_plan_web_plans__plan_id__put",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveUserPlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPlanSaved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Delete Plan",
+        "description": "删除后不可恢复。",
+        "operationId": "delete_plan_api_v1_plan_web_plans__plan_id__delete",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workflows/definitions": {
       "get": {
         "tags": [
@@ -26253,6 +26770,129 @@
         ],
         "title": "PlanWall"
       },
+      "PlanWebFloorPlan": {
+        "properties": {
+          "source_plan_id": {
+            "type": "string",
+            "title": "Source Plan Id"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "community_name": {
+            "type": "string",
+            "title": "Community Name"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "area_square_meters": {
+            "type": "number",
+            "title": "Area Square Meters"
+          },
+          "room_summary": {
+            "type": "string",
+            "title": "Room Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_plan_id",
+          "city",
+          "community_name",
+          "name",
+          "area_square_meters",
+          "room_summary"
+        ],
+        "title": "PlanWebFloorPlan",
+        "description": "户型摘要；不含原始数据的存储地址。"
+      },
+      "PlanWebImportedFloorPlan": {
+        "properties": {
+          "floor_plan": {
+            "$ref": "#/components/schemas/PlanWebFloorPlan"
+          },
+          "structure_snapshot": {
+            "$ref": "#/components/schemas/PlanWebStructureSnapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "floor_plan",
+          "structure_snapshot"
+        ],
+        "title": "PlanWebImportedFloorPlan"
+      },
+      "PlanWebStructureSnapshot": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "floor_plan_snapshot_id": {
+            "type": "string",
+            "title": "Floor Plan Snapshot Id"
+          },
+          "rooms": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rooms"
+          },
+          "walls": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Walls"
+          },
+          "openings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Openings"
+          },
+          "element_mesh_summary": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Element Mesh Summary"
+          },
+          "room_ceilings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RoomCeiling"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Ceilings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "floor_plan_snapshot_id",
+          "rooms",
+          "walls",
+          "openings",
+          "element_mesh_summary"
+        ],
+        "title": "PlanWebStructureSnapshot"
+      },
       "PlanWebUser": {
         "properties": {
           "id": {
@@ -31009,6 +31649,30 @@
         ],
         "title": "RoomCeiling"
       },
+      "SaveUserPlanRequest": {
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "document": {
+            "$ref": "#/components/schemas/PlanDocument"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "title": "SaveUserPlanRequest"
+      },
       "SearchBrandInfo": {
         "properties": {
           "id": {
@@ -34489,6 +35153,99 @@
           "page_size"
         ],
         "title": "UserPage"
+      },
+      "UserPlanPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserPlanView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "UserPlanPage"
+      },
+      "UserPlanSaved": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "updated_at"
+        ],
+        "title": "UserPlanSaved"
+      },
+      "UserPlanView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "floor_plan": {
+            "$ref": "#/components/schemas/PlanWebFloorPlan"
+          },
+          "document": {
+            "$ref": "#/components/schemas/PlanDocument"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "updated_at",
+          "created_at",
+          "floor_plan",
+          "document"
+        ],
+        "title": "UserPlanView"
       },
       "UserSearchRequest": {
         "properties": {

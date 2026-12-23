@@ -221,7 +221,8 @@ class KujialeCache:
 
     def save_floorplans(self, floorplans: list[KujialeFloorPlan]) -> None:
         insert = pg_insert if self._db.get_bind().dialect.name == "postgresql" else sqlite_insert
-        for fp in floorplans:
+        # 与小区一样按固定顺序写入，避免并发搜索互相死锁。
+        for fp in sorted(floorplans, key=lambda item: item.plan_id):
             safe_community_id = self._known_community_id(fp.community_id)
             values = {"plan_id": fp.plan_id, "community_id": safe_community_id,
                       "name": fp.name, "area_square_meters": fp.area_square_meters,

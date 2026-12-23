@@ -19,7 +19,11 @@ from app.core.storage import (
     normalize_storage_path,
 )
 from app.core.storage_signing import verify_storage_signature
-from app.core.tenancy import MiniappTenantResolutionError, resolve_miniapp_tenant_context
+from app.core.tenancy import (
+    TenantResolutionError,
+    resolve_miniapp_tenant_context,
+    resolve_plan_web_tenant_context,
+)
 from app.db.schema_guard import require_current_structure_schema
 from app.db.session import SessionLocal
 from app.db.startup_lock import startup_seed_lock
@@ -42,6 +46,8 @@ from app.domains.ops_plan_layouts.router import router as ops_plan_layouts_route
 from app.domains.plan_furniture.admin_router import router as plan_furniture_admin_router
 from app.domains.plan_furniture.router import router as plan_furniture_router
 from app.domains.plan_furniture.seed import seed_builtin_plan_furniture
+from app.domains.plan_web.floorplan_router import router as plan_web_floorplan_router
+from app.domains.plan_web.plan_router import router as plan_web_plan_router
 from app.domains.plan_web.router import router as plan_web_router
 from app.domains.projects.router import router as projects_router
 from app.domains.quantity.router import router as quantity_router
@@ -65,6 +71,8 @@ async def lifespan(app: FastAPI):
         with startup_seed_lock(db.get_bind()):
             seed_identity(db, environment=settings.environment)
             resolve_miniapp_tenant_context(db, settings)
+            if settings.plan_web_enabled:
+                resolve_plan_web_tenant_context(db, settings)
             seed_default_material_catalog(db)
             seed_default_style_templates(db)
             seed_workflow_defaults(db)
@@ -79,12 +87,12 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title="AI Interior Rendering API", version="0.1.0", lifespan=lifespan)
 
-    @app.exception_handler(MiniappTenantResolutionError)
-    async def miniapp_tenant_resolution_exception_handler(
+    @app.exception_handler(TenantResolutionError)
+    async def tenant_resolution_exception_handler(
         _request: Request,
-        exc: MiniappTenantResolutionError,
+        exc: TenantResolutionError,
     ) -> JSONResponse:
-        log_event("miniapp.tenant.resolution_failed", reason=str(exc))
+        log_event("tenant.resolution_failed", reason=str(exc))
         return JSONResponse(status_code=503, content={"detail": "服务暂不可用"})
 
     app.add_middleware(
@@ -208,6 +216,8 @@ def create_app() -> FastAPI:
     app.include_router(plan_furniture_admin_router)
     app.include_router(plan_furniture_router)
     app.include_router(plan_web_router)
+    app.include_router(plan_web_floorplan_router)
+    app.include_router(plan_web_plan_router)
     app.include_router(workflow_router)
     register_material_workflow_handler()
 

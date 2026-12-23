@@ -37,6 +37,9 @@
 2026-12-23 起目标推进到 ``261223_plan_web_accounts``。``users.openid`` 改为可空，并增加
 ``login_phone_hash`` 与 ``plan_web_session_version``，供 C 端网站用手机号登录。旧版应用可在
 新结构上运行；开放网站注册后会出现没有 ``openid`` 的用户，后端不能再回退到本次之前的版本。
+
+2026-12-24 起目标推进到 ``261224_user_plans``，新建用户方案表 ``user_plans``。开放网站注册后，
+后端不能再回退到本次之前的版本：旧版本合并账号时不会转移方案，会连带删除。
 """
 
 from __future__ import annotations
@@ -60,7 +63,7 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "261223_plan_web_accounts"
+TARGET_REVISION = "261224_user_plans"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
 DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
 PLAN_RENDER_COLUMNS = {
@@ -70,6 +73,7 @@ PLAN_RENDER_COLUMNS = {
 # 261012 之后、当前应用启动所依赖的表和列。缺任意一项时不得切换应用。
 CURRENT_APP_SCHEMA = {
     "users": ("login_phone_hash", "plan_web_session_version"),
+    "user_plans": ("document", "version"),
     "identity_users": ("phone",),
     "materials_products": (
         "primary_image_key",

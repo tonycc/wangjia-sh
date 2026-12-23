@@ -818,6 +818,7 @@ from app.domains.ops_plan_layouts.models import OpsPlanLayout  # noqa: E402, F40
 # Outbox model
 from app.domains.outbox.models import OutboxEvent  # noqa: E402, F401
 from app.domains.plan_furniture.models import PlanFurnitureItem  # noqa: E402, F401
+from app.domains.plan_web.models import UserPlan  # noqa: E402, F401
 from app.domains.projects.models import Project, ProjectProduct  # noqa: E402, F401
 from app.domains.quantity.models import (  # noqa: E402, F401
     QuantityComponent,

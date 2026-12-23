@@ -1,11 +1,12 @@
 from uuid import uuid4
 
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.privacy import hash_phone, mask_phone
 from app.db.models import User
+from app.domains.plan_web.models import UserPlan
 from app.domains.plan_web.schemas import PlanWebUser
 from app.domains.users.phone_lock import lock_phone
 
@@ -55,6 +56,7 @@ class PlanWebAccountService:
         )
         if user is None or user.login_phone_hash is None:
             return False
+        self.db_session.execute(delete(UserPlan).where(UserPlan.user_id == user.id))
         if user.openid is None:
             self.db_session.delete(user)
         else:
