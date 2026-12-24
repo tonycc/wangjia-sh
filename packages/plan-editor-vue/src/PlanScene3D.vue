@@ -215,18 +215,16 @@ function clearGroup(group: THREE.Group | null) {
   }
 }
 
-/** 从 offset 方向看向户型中心；镜头按上下视角取景，竖屏时左右会被切掉，须拉远到能看到整套。 */
+/** 从 offset 方向看向户型中心，距离不足以看到整套时拉远。 */
 function lookFrom(offset: { x: number; y: number; z: number }, distance: number, targetY: number) {
   if (!camera || !controls) return;
   const { bounds } = props.sceneData;
   const target = new THREE.Vector3(bounds.center.x, targetY, bounds.center.z);
   const position = new THREE.Vector3(bounds.center.x + offset.x * distance, offset.y * distance, bounds.center.z + offset.z * distance);
-  if (camera.aspect < 1.1) {
-    const direction = position.clone().sub(target);
-    const base = direction.length();
-    direction.normalize();
-    position.copy(target).addScaledVector(direction, Math.max(base, fitDistance(bounds, target, direction, camera.fov, camera.aspect)));
-  }
+  const direction = position.clone().sub(target);
+  const base = direction.length();
+  direction.normalize();
+  position.copy(target).addScaledVector(direction, Math.max(base, fitDistance(bounds, target, direction, camera.fov, camera.aspect)));
   camera.position.copy(position);
   controls.target.copy(target);
   controls.update();

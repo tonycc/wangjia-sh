@@ -5,8 +5,8 @@
       <nav>
         <button v-for="act in CHAPTERS" :key="act.key" :class="{ on: act.key === chapter }" :aria-label="act.title" @click="jump(act.key)">{{ act.char }}</button>
       </nav>
-      <button class="enter" @click="login = ''">登录</button>
       <button class="go" :class="{ hide: chapter === 'hero' || chapter === 'end' }" @click="login = '/find'">找我家户型</button>
+      <button class="enter" @click="login = ''">登录</button>
     </header>
 
     <div class="story">
@@ -208,8 +208,8 @@ nav button { width: 38px; height: 38px; border-radius: 50%; font-size: 16px; fon
 nav button:hover { background: rgba(255, 255, 255, 0.35); }
 nav button.on { background: var(--ink); color: #fff; }
 .light nav button.on { background: #fff; color: var(--ink); }
-.enter { height: 40px; margin-left: auto; padding: 0 16px; font-size: 15px; font-weight: 600; }
-.go { height: 40px; padding: 0 20px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 600; transition: opacity 0.25s, visibility 0.25s; }
+.enter { height: 40px; padding: 0 16px; font-size: 15px; font-weight: 600; }
+.go { height: 40px; margin-left: auto; padding: 0 20px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 600; transition: opacity 0.25s, visibility 0.25s; }
 .light .go { background: #fff; color: var(--ink); }
 .go.hide { visibility: hidden; opacity: 0; }
 
@@ -288,7 +288,6 @@ footer { position: absolute; bottom: 18px; left: var(--side); display: flex; gap
   nav { display: none; }
   .enter { padding: 0 10px; }
   .go { height: 38px; padding: 0 16px; }
-  .go.hide { display: none; }
   .say { top: calc(var(--top) + var(--g) + 16px); }
   h2 { font-size: clamp(21px, 5.6vw, 38px); }
   .find .say { right: var(--side); }

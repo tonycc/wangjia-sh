@@ -549,7 +549,7 @@ describe("fitDistance", () => {
   const bounds = { minX: -6, maxX: 6, minZ: -3, maxZ: 5, maxY: 2.8 };
   const target = { x: 0, y: 0.25, z: 1 };
 
-  it.each([[0.5], [0.67], [0.93]])("keeps every corner inside a %s portrait view, without going needlessly far", (aspect) => {
+  it.each([[0.5], [0.93], [1.3], [1.8]])("keeps every corner inside a view with aspect %s, without going needlessly far", (aspect) => {
     const direction = new THREE.Vector3(0.24, 0.9, 0.56).normalize();
     const distance = fitDistance(bounds, target, direction, 32, aspect);
     const camera = new THREE.PerspectiveCamera(32, aspect, 0.1, 200);
