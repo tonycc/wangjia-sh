@@ -4030,7 +4030,8 @@ onBeforeUnmount(() => {
 }
 
 .action-grid :deep(.el-button),
-.full-width-btn {
+/* 两个类名才能稳定盖过组件库给相邻按钮加的左边距。 */
+.el-button.full-width-btn {
   display: flex;
   width: 100%;
   margin-left: 0;
