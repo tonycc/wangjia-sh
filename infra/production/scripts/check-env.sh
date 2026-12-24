@@ -63,7 +63,31 @@ required=(
   COS_BACKUP_SECRET_KEY BACKUP_SOURCE_ID
 )
 
+plan_web_enabled=$(get_value "$ENV_FILE" PLAN_WEB_ENABLED || true)
+if [[ "$plan_web_enabled" == "true" ]]; then
+  required+=(
+    PLAN_WEB_BASE_URL PLAN_WEB_TENCENT_SECRET_ID PLAN_WEB_TENCENT_SECRET_KEY
+    PLAN_WEB_SMS_SDK_APP_ID PLAN_WEB_SMS_SIGN_NAME PLAN_WEB_SMS_TEMPLATE_ID
+    PLAN_WEB_CAPTCHA_APP_ID PLAN_WEB_CAPTCHA_APP_SECRET_KEY
+  )
+fi
+
 failed=0
+if [[ -n "$plan_web_enabled" && "$plan_web_enabled" != "true" && "$plan_web_enabled" != "false" ]]; then
+  echo "ERROR: PLAN_WEB_ENABLED must be true or false" >&2
+  failed=1
+fi
+if [[ "$plan_web_enabled" == "true" ]]; then
+  # 末尾带斜杠或路径会让图片地址失效。
+  if [[ ! "$(get_value "$ENV_FILE" PLAN_WEB_BASE_URL || true)" =~ ^https://[^/]+$ ]]; then
+    echo "ERROR: PLAN_WEB_BASE_URL must be an https origin without a trailing slash" >&2
+    failed=1
+  fi
+  if [[ ! "$(get_value "$ENV_FILE" PLAN_WEB_CAPTCHA_APP_ID || true)" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: PLAN_WEB_CAPTCHA_APP_ID must be a number" >&2
+    failed=1
+  fi
+fi
 for key in "${required[@]}"; do
   value=$(get_value "$ENV_FILE" "$key" || true)
   lower_value=$(printf '%s' "$value" | tr '[:upper:]' '[:lower:]')

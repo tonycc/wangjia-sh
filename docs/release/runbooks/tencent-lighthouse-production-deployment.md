@@ -322,6 +322,7 @@ nano /opt/wangjia-sh/.release.env
 ```dotenv
 API_IMAGE=ghcr.io/<GITHUB_OWNER>/wangjia-sh-api:<FULL_GIT_SHA>
 ADMIN_WEB_IMAGE=ghcr.io/<GITHUB_OWNER>/wangjia-sh-admin-web:<FULL_GIT_SHA>
+PLAN_WEB_IMAGE=ghcr.io/<GITHUB_OWNER>/wangjia-sh-plan-web:<FULL_GIT_SHA>
 MODEL_DERIVATION_IMAGE=ghcr.io/<GITHUB_OWNER>/wangjia-sh-model-derivation:<FULL_GIT_SHA>
 MODEL_DERIVATION_ENABLED=true
 ```
@@ -675,8 +676,10 @@ docker compose --project-name wangjia-prod \
 docker compose --project-name wangjia-restore-drill \
   --file docker-compose.yml \
   --env-file .env.production \
-  --env-file .release.env down --volumes
+  --env-file .release.env --profile plan-web down --volumes
 ```
+
+`--profile plan-web` 不能省略，否则网站开启时，恢复项目的网站容器会继续运行。
 
 随后在腾讯云控制台清空并删除演练专用 Bucket，并清除 shell 中的 `RESTORE_OBJECT_STORAGE_COS_*` 变量。不要删除 COS 中用于演练的备份。以后每月执行一次完整恢复演练。
 
@@ -699,8 +702,9 @@ docker compose --project-name wangjia-restore-drill \
 3. 服务器拉取同一 Git SHA 的 API/Admin/Model Derivation 镜像，并先验证候选 Blender 运行时可在当前 x86_64 宿主机启动。
 4. migration 成功后切换 API、Admin、通用 Worker、Beat 和 Model Derivation Worker。
 5. smoke 成功后提交 `.release.env`；失败则保持或恢复上一应用版本。
+6. 最后切换户型编辑网站（`PLAN_WEB_ENABLED=true` 时）。这一步失败时发布任务会报错，但管理端和小程序已经是新版本，不会回滚。**此时不要重跑发布**，否则上一版本的记录会被当前版本覆盖，之后无法回滚；按日志修正后只执行 `./scripts/switch-plan-web.sh`。
 
-优先在 GitHub Actions 页面重跑失败 job。确需手工发布时，以交互方式读取 smoke 密码：
+除第 6 步失败外，优先在 GitHub Actions 页面重跑失败 job。确需手工发布时，以交互方式读取 smoke 密码：
 
 ```bash
 cd /opt/wangjia-sh
@@ -715,6 +719,68 @@ unset SMOKE_USERNAME SMOKE_PASSWORD SMOKE_CLIENT_ID SMOKE_TENANT_ID
 
 不要把 smoke 密码直接写入 shell history。
 
+### 12.1 开通户型编辑网站
+
+网站默认关闭，发布时只构建镜像、不启动。以下用 `<PLAN_DOMAIN>` 表示网站域名，建议使用主域名的子域名，如 `plan.example.com`；改用全新域名需先完成备案。
+
+开通前确认：
+
+- 服务器内存：网站接口进程约占 500 MB。执行 `free -h`，可用内存不足 1.5 GB 时先升配。
+- 该租户的酷家乐模式为 `real`，授权范围允许 C 端用户使用，且配额足够。
+- 短信签名和正文模板已审核通过，模板只有验证码一个变量；人机验证已创建验证。
+- 用户协议和隐私政策的正文已定稿。
+
+**执行位置：腾讯云控制台**
+
+1. 添加 `<PLAN_DOMAIN>` 的 A 记录，指向 `<SERVER_IP>`。
+2. 模型 Bucket 的 CORS 新增一条规则：Origin 为 `https://<PLAN_DOMAIN>`，只允许 `GET` 和 `HEAD`。缺少时 3D 家具无法显示。
+3. 在 CAM 创建网站专用密钥，只授予发送短信和核验验证码的权限。
+
+**执行位置：服务器部署用户**
+
+编辑 `/opt/wangjia-sh/.env.production`，参照 `.env.production.example` 加入全部 `PLAN_WEB_*`：
+
+- `PLAN_WEB_ENABLED=true`。
+- `PLAN_WEB_BASE_URL=https://<PLAN_DOMAIN>`，末尾不带斜杠。
+- `PLAN_WEB_TENANT_ID` 留空时与小程序共用租户。
+
+然后校验并启动。当前版本尚未包含网站镜像时，先正常发布一次，发布会自动启动网站：
+
+```bash
+cd /opt/wangjia-sh
+./scripts/check-env.sh .env.production .env.production.example
+./scripts/switch-plan-web.sh
+```
+
+**执行位置：服务器 root**
+
+```bash
+install -o root -g root -m 0644 /opt/wangjia-sh/nginx/plan-web.conf \
+  /etc/nginx/conf.d/zz-plan-web.conf
+sed -i 's/server_name plan.example.com;/server_name <PLAN_DOMAIN>;/' \
+  /etc/nginx/conf.d/zz-plan-web.conf
+nginx -t
+systemctl reload nginx
+certbot --nginx -d <PLAN_DOMAIN> --redirect --agree-tos -m <OPS_EMAIL>
+certbot renew --dry-run
+```
+
+文件名不要改：nginx 用最先加载的站点处理未匹配的域名和 IP 访问，网站的配置必须排在 `wangjia.conf` 之后。证书由 certbot 写入该文件，之后仓库中的 nginx 改动不会自动生效，需手工合并。
+
+**执行位置：本地电脑**
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://<PLAN_DOMAIN>/
+curl -s -o /dev/null -w '%{http_code}\n' https://<PLAN_DOMAIN>/api/v1/plan-web/me
+curl -s -o /dev/null -w '%{http_code}\n' https://<PLAN_DOMAIN>/api/v1/admin/dashboard/summary
+curl -s -o /dev/null -w '%{http_code}\n' https://<PRODUCTION_DOMAIN>/api/v1/plan-web/me
+curl -s -o /dev/null -w '%{http_code}\n' https://<PRODUCTION_DOMAIN>/healthz
+```
+
+成功标准：依次返回 `200`、`401`、`404`、`404`、`200`；再用手机完成一次登录、找户型、摆家具、看 3D 和保存。
+
+停用网站时把 `PLAN_WEB_ENABLED` 改为 `false`，再执行 `./scripts/switch-plan-web.sh`。用户方案保留在数据库中。修改其他 `PLAN_WEB_*` 后也执行同一脚本生效。
+
 ## 13. 回滚与排障
 
 ### 13.1 回滚上一应用版本
@@ -726,10 +792,12 @@ cd /opt/wangjia-sh
 
 回滚只恢复 API、Admin、通用 Worker、Beat 和 Model Derivation Worker 镜像，不执行 Alembic downgrade，也不修改 PostgreSQL、Redis 卷或 COS 对象。若旧代码不兼容新 schema，停止自动重试，发布兼容修复镜像或在新卷执行受控恢复。
 
-**户型编辑网站开放注册后**（`AI_INTERIOR_PLAN_WEB_ENABLED=true` 且已有用户注册），不得回滚到不含迁移
+`PLAN_WEB_ENABLED=true` 时会一并回滚网站；上一版本还没有网站镜像时，网站会被停用。
+
+**户型编辑网站开放注册后**（`PLAN_WEB_ENABLED=true` 且已有用户注册），不得回滚到不含迁移
 `261224_user_plans` 的版本：旧版本合并账号时会连带删除用户方案，更早的版本还会因没有 `openid` 的用户
-导致管理端用户列表报错。此时应发布修复镜像；需要止损时把 `AI_INTERIOR_PLAN_WEB_ENABLED` 改为 `false`
-并重启网站后端，用户方案保留在数据库中。
+导致管理端用户列表报错。此时应发布修复镜像；需要止损时按 12.1 停用网站，
+用户方案保留在数据库中。
 
 ### 13.2 主存储从 MinIO 切换到 COS
 
@@ -787,20 +855,21 @@ curl -fsS https://<PRODUCTION_DOMAIN>/readyz
 - 内存使用率连续 5 分钟达到 85%。
 - `model-derivation-worker` 重启、OOM 或连续派生失败；转换时同时观察 API、PostgreSQL 和 Redis 是否仍健康。
 - 外部 HTTPS 探测 `/healthz` 或 `/readyz` 连续 3 次失败。
+- 网站开放后，外部 HTTPS 探测 `https://<PLAN_DOMAIN>/api/v1/plan-web/auth/captcha` 连续 3 次失败。
 - TLS 证书剩余有效期不足 20 天。
 - `wangjia-backup.service` 失败，或 7 小时内没有成功备份。
-- 网站开放后，API 日志出现 `plan_web.sms.site_daily_limit_near`（验证码发送量达到全站每日上限的 80%）或
+- 网站开放后，`plan-web-api` 日志出现 `plan_web.sms.site_daily_limit_near`（验证码发送量达到全站每日上限的 80%）或
   `plan_web.sms.site_daily_limit_reached`（已达上限，新用户无法登录，已登录的用户不受影响）。
 - `plan_web.import.site_daily_limit_reached`：当天新建的酷家乐方案达到全站上限，用户打不开从未导入过的户型，
   打开过的不受影响。
 - `plan_web.login.ip_failure_limit_reached`：某个 IP 一小时内登录失败 300 次，该 IP 暂停登录到下一个整点。
 
-短信额度告警的处理：先在腾讯云短信控制台确认发送量是否异常。确认是正常增长后，调高网站后端的
-`AI_INTERIOR_PLAN_WEB_SMS_DAILY_LIMIT`（默认 2000）并重启该进程，当天已发送的数量会继续累计；
+短信额度告警的处理：先在腾讯云短信控制台确认发送量是否异常。确认是正常增长后，调高 `.env.production` 的
+`PLAN_WEB_SMS_DAILY_LIMIT`（默认 2000）并执行 `./scripts/switch-plan-web.sh`，当天已发送的数量会继续累计；
 若是恶意请求，应先调整验证码的拦截策略，不要调高上限。
 
-导入上限告警的处理：核对酷家乐剩余配额，配额足够再调高 `AI_INTERIOR_PLAN_WEB_IMPORT_SITE_DAILY_LIMIT`
-（默认 500）并重启。登录失败告警多为批量尝试验证码：日志中带有 IP，确认是攻击后在 nginx 或安全组封禁；
+导入上限告警的处理：核对酷家乐剩余配额，配额足够再调高 `PLAN_WEB_IMPORT_SITE_DAILY_LIMIT`
+（默认 500）并执行 `./scripts/switch-plan-web.sh`。登录失败告警多为批量尝试验证码：日志中带有 IP，确认是攻击后在 nginx 或安全组封禁；
 若是公司或运营商共用出口，等到下一个整点自动恢复。
 
 ### 14.2 每月检查

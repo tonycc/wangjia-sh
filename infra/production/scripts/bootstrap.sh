@@ -75,5 +75,6 @@ SMOKE_USERNAME=$(get_env_value ADMIN_LOCAL_USERNAME || printf 'admin') \
 SMOKE_PASSWORD=$(get_env_value ADMIN_LOCAL_PASSWORD) \
 SMOKE_CLIENT_ID=platform-admin-web \
   "$SCRIPT_DIR/smoke-test.sh"
+COMPOSE_PROJECT_NAME=wangjia-prod DEPLOY_DIR="$DEPLOY_DIR" "$SCRIPT_DIR/switch-plan-web.sh"
 
 echo "Production bootstrap completed."

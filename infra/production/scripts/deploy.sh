@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 生产部署主脚本：部署 API、admin-web、Celery worker/beat，及可选模型派生 Worker。
+# 生产部署主脚本：部署 API、admin-web、Celery worker/beat、模型派生 Worker，及可选的户型编辑网站。
 # 详细使用步骤、前置条件与回滚策略见 runbook：
 #   docs/release/runbooks/tencent-lighthouse-production-deployment.md
 set -Eeuo pipefail
@@ -132,6 +132,7 @@ umask 077
 printf '%s\n' \
   "API_IMAGE=$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-api:$GIT_SHA" \
   "ADMIN_WEB_IMAGE=$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-admin-web:$GIT_SHA" \
+  "PLAN_WEB_IMAGE=$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-plan-web:$GIT_SHA" \
   "MODEL_DERIVATION_IMAGE=$MODEL_IMAGE" \
   "MODEL_DERIVATION_ENABLED=true" \
   > "$CANDIDATE"
@@ -164,7 +165,11 @@ echo "Model derivation image: $MODEL_IMAGE"
 if [[ -n "$MINIAPP_TENANT_ID_OVERRIDE" ]]; then
   echo "Miniapp target tenant override: $MINIAPP_TENANT_ID_OVERRIDE"
 fi
-for service in api admin-web model-derivation-worker; do
+pull_services=(api admin-web model-derivation-worker)
+if [[ "$(get_env_value PLAN_WEB_ENABLED || true)" == "true" ]]; then
+  pull_services+=(plan-web)
+fi
+for service in "${pull_services[@]}"; do
   echo "Pulling $service"
   "${compose[@]}" pull --policy missing "$service"
 done
@@ -194,3 +199,9 @@ SMOKE_ADMIN_BASE_URL=${SMOKE_ADMIN_BASE_URL:-"http://127.0.0.1:$ADMIN_HOST_PORT"
 mv "$CANDIDATE" "$CURRENT"
 trap - ERR
 echo "Deployment completed for $GIT_SHA."
+if ! DEPLOY_DIR="$DEPLOY_DIR" COMPOSE_PROJECT_NAME="$COMPOSE_PROJECT_NAME" \
+  "$SCRIPT_DIR/switch-plan-web.sh"; then
+  # 平台已提交新版本，重跑发布会用它覆盖 .release.previous.env，之后无法回滚。
+  echo "ERROR: do not rerun this deployment; fix plan-web and run ./scripts/switch-plan-web.sh" >&2
+  exit 1
+fi

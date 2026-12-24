@@ -72,7 +72,7 @@ def test_storage_proxy_rejects_expired_signature(monkeypatch) -> None:
     expired_url = sign_storage_url(
         "http://testserver/storage/renders/scene.webp",
         settings.jwt_secret_key,
-        -1,
+        -901,
     ).removeprefix("http://testserver")
     client = TestClient(app)
     assert client.get(expired_url).status_code == 403

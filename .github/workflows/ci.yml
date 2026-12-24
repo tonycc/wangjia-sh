@@ -56,6 +56,7 @@ jobs:
               - 'apps/api/pyproject.toml'
               - 'apps/api/uv.lock'
               - 'apps/admin-web/**'
+              - 'apps/plan-web/**'
               - 'packages/api-client/**'
               - 'packages/plan-editor/**'
               - 'packages/plan-editor-vue/**'
@@ -68,6 +69,7 @@ jobs:
               - '.dockerignore'
             api:
               - 'apps/api/**'
+              - 'infra/production/**'
               - 'infra/model-derivation/**'
               - '.github/workflows/ci.yml'
               - '.github/workflows/deploy.yml'
