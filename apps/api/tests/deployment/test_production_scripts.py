@@ -170,7 +170,7 @@ def test_release_scripts_define_atomic_switch_and_safe_deployment_user() -> None
     assert ".env.production" in deploy_source
     assert ".release.env" in deploy_source
     assert "run --rm migration" in deploy_source
-    assert 'for service in api admin-web model-derivation-worker' in deploy_source
+    assert 'pull_services=(api admin-web model-derivation-worker)' in deploy_source
     assert '"${compose[@]}" pull --policy missing "$service"' in deploy_source
     assert "--quiet" not in deploy_source
     assert "--entrypoint /opt/blender/blender" in deploy_source
@@ -326,6 +326,7 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
     assert current.read_text(encoding="utf-8") == (
         "API_IMAGE=127.0.0.1:15000/acme/wangjia-sh-api:2222222\n"
         "ADMIN_WEB_IMAGE=127.0.0.1:15000/acme/wangjia-sh-admin-web:2222222\n"
+        "PLAN_WEB_IMAGE=127.0.0.1:15000/acme/wangjia-sh-plan-web:2222222\n"
         "MODEL_DERIVATION_IMAGE=127.0.0.1:15000/acme/wangjia-sh-model-derivation:2222222\n"
         "MODEL_DERIVATION_ENABLED=true\n"
     )
@@ -349,6 +350,9 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
     assert "127.0.0.1:15000/acme/wangjia-sh-api:2222222 /opt/object_storage.py" in docker_commands
     assert "primary-cos-secret-key-value" not in docker_commands
     assert "minio" not in docker_commands
+    # 网站默认关闭：不拉镜像、不启动，之前启动过的会停掉。
+    assert "pull --policy missing plan-web" not in docker_commands
+    assert "rm --stop --force plan-web-api plan-web" in docker_commands
 
 
 def test_deploy_reuses_previous_model_image_when_requested(tmp_path: Path) -> None:
@@ -405,6 +409,7 @@ def test_deploy_reuses_previous_model_image_when_requested(tmp_path: Path) -> No
     assert current.read_text(encoding="utf-8") == (
         "API_IMAGE=ghcr.io/acme/wangjia-sh-api:2222222\n"
         "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:2222222\n"
+        "PLAN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-plan-web:2222222\n"
         "MODEL_DERIVATION_IMAGE=ghcr.io/acme/wangjia-sh-model-derivation:aaaaaaa\n"
         "MODEL_DERIVATION_ENABLED=true\n"
     )
@@ -882,3 +887,131 @@ def test_minio_migration_copies_without_overwriting(tmp_path: Path) -> None:
     assert "--network wangjia-prod_default" in command
     assert "mirror LEGACY_MINIO OBJECT_STORAGE_COS --skip-existing --verify" in command
     assert "minio-secret-value" not in command
+
+
+_PLAN_WEB_ENV = """\
+PLAN_WEB_ENABLED=true
+PLAN_WEB_BASE_URL=https://plan.wangjia.test
+PLAN_WEB_TENCENT_SECRET_ID=plan-web-secret-id
+PLAN_WEB_TENCENT_SECRET_KEY=plan-web-secret-key
+PLAN_WEB_SMS_SDK_APP_ID=1400000000
+PLAN_WEB_SMS_SIGN_NAME=煜空间
+PLAN_WEB_SMS_TEMPLATE_ID=100001
+PLAN_WEB_CAPTCHA_APP_ID=190000000
+PLAN_WEB_CAPTCHA_APP_SECRET_KEY=captcha-secret-value
+"""
+
+
+def test_check_env_accepts_enabled_plan_web(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env.production"
+    env_file.write_text(_valid_env() + _PLAN_WEB_ENV, encoding="utf-8")
+    result = _run_check(env_file)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("line", "replacement", "key"),
+    [
+        ("PLAN_WEB_ENABLED=true", "PLAN_WEB_ENABLED=yes", "PLAN_WEB_ENABLED"),
+        ("https://plan.wangjia.test", "https://plan.wangjia.test/", "PLAN_WEB_BASE_URL"),
+        ("https://plan.wangjia.test", "http://plan.wangjia.test", "PLAN_WEB_BASE_URL"),
+        ("=1400000000", "=CHANGE_ME_SMS_SDK_APP_ID", "PLAN_WEB_SMS_SDK_APP_ID"),
+        ("=190000000", "=not-a-number", "PLAN_WEB_CAPTCHA_APP_ID"),
+        ("=captcha-secret-value", "=", "PLAN_WEB_CAPTCHA_APP_SECRET_KEY"),
+    ],
+)
+def test_check_env_rejects_invalid_plan_web(
+    tmp_path: Path, line: str, replacement: str, key: str
+) -> None:
+    env_file = tmp_path / ".env.production"
+    env_file.write_text(
+        _valid_env() + _PLAN_WEB_ENV.replace(line, replacement), encoding="utf-8"
+    )
+    result = _run_check(env_file)
+    assert result.returncode != 0
+    assert key in result.stderr
+
+
+def _run_with_plan_web(
+    tmp_path: Path, script: str, *args: str, previous_has_site: bool = True, status: str = "401"
+) -> tuple[subprocess.CompletedProcess[str], Path, str]:
+    deploy_dir = tmp_path / "deployment"
+    deploy_dir.mkdir()
+    (deploy_dir / ".env.production").write_text(_valid_env() + _PLAN_WEB_ENV, encoding="utf-8")
+    (deploy_dir / ".env.production.example").write_text(
+        TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (deploy_dir / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    release = (
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
+        "MODEL_DERIVATION_IMAGE=ghcr.io/acme/wangjia-sh-model-derivation:1111111\n"
+        "MODEL_DERIVATION_ENABLED=true\n"
+    )
+    if previous_has_site:
+        release += "PLAN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-plan-web:1111111\n"
+    (deploy_dir / ".release.env").write_text(release, encoding="utf-8")
+    (deploy_dir / ".release.previous.env").write_text(release, encoding="utf-8")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    _write_model_host_tools(fake_bin)
+    docker_log = tmp_path / "docker.log"
+    for name, body in {
+        "docker": f'printf "%s\\n" "$*" >> "{docker_log}"\n'
+        f'case "$*" in *" exec -T plan-web-api curl "*) printf {status} ;; esac\n',
+        "curl": "exit 0\n",
+        "jq": "if [ \"$1\" = \"-n\" ]; then echo '{}'; else echo smoke-token; fi\n",
+    }.items():
+        tool = fake_bin / name
+        tool.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+        tool.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / script), *args],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={
+            "DEPLOY_DIR": str(deploy_dir),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "MODEL_DERIVATION_DOCKER_ROOT": "/tmp",
+            "SMOKE_USERNAME": "smoke-user",
+            "SMOKE_PASSWORD": "smoke-password",
+            "SMOKE_CLIENT_ID": "platform-admin-web",
+        },
+    )
+    return result, deploy_dir, docker_log.read_text(encoding="utf-8")
+
+
+def test_deploy_starts_enabled_plan_web_after_platform_release(tmp_path: Path) -> None:
+    result, _deploy_dir, commands = _run_with_plan_web(tmp_path, "deploy.sh", "acme", "2222222")
+
+    assert result.returncode == 0, result.stderr
+    assert commands.index("pull --policy missing plan-web") < commands.index("migration-expand")
+    platform = commands.index("api admin-web celery-worker celery-beat model-derivation-worker")
+    assert platform < commands.index("--wait-timeout 300 plan-web-api plan-web")
+
+
+def test_plan_web_failure_keeps_the_platform_release(tmp_path: Path) -> None:
+    result, deploy_dir, commands = _run_with_plan_web(
+        tmp_path, "deploy.sh", "acme", "2222222", status="404"
+    )
+
+    assert result.returncode != 0
+    assert "platform release is not affected" in result.stderr
+    assert "rolling back" not in result.stderr
+    assert "wangjia-sh-api:2222222" in (deploy_dir / ".release.env").read_text(encoding="utf-8")
+    assert commands.count("up -d --no-deps --wait --wait-timeout 600") == 1
+
+
+@pytest.mark.parametrize("previous_has_site", [True, False])
+def test_rollback_restores_or_stops_plan_web(tmp_path: Path, previous_has_site: bool) -> None:
+    result, _deploy_dir, commands = _run_with_plan_web(
+        tmp_path, "rollback.sh", previous_has_site=previous_has_site
+    )
+
+    assert result.returncode == 0, result.stderr
+    started = "--wait-timeout 300 plan-web-api plan-web" in commands
+    stopped = "rm --stop --force plan-web-api plan-web" in commands
+    assert (started, stopped) == (previous_has_site, not previous_has_site)

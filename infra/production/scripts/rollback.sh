@@ -81,3 +81,5 @@ cp "$ROLLBACK_INPUT" "$ROLLBACK_TMP"
 chmod 600 "$ROLLBACK_TMP"
 mv "$ROLLBACK_TMP" "$CURRENT"
 echo "Application images rolled back; database schema and data volumes were not changed."
+DEPLOY_DIR="$DEPLOY_DIR" COMPOSE_PROJECT_NAME="$COMPOSE_PROJECT_NAME" \
+  "$SCRIPT_DIR/switch-plan-web.sh"

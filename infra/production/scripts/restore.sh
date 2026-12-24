@@ -110,6 +110,8 @@ test -s "$dump_file"
 
 export API_HOST_PORT=${RESTORE_API_HOST_PORT:-18000}
 export ADMIN_HOST_PORT=${RESTORE_ADMIN_HOST_PORT:-18080}
+export PLAN_WEB_API_HOST_PORT=${RESTORE_PLAN_WEB_API_HOST_PORT:-18010}
+export PLAN_WEB_HOST_PORT=${RESTORE_PLAN_WEB_HOST_PORT:-18081}
 compose=(docker compose --project-name "$PROJECT" --file "$COMPOSE_FILE" \
   --env-file "$ENV_FILE" --env-file "$RELEASE_FILE")
 "${compose[@]}" up -d --wait postgres redis
@@ -127,5 +129,6 @@ compose=(docker compose --project-name "$PROJECT" --file "$COMPOSE_FILE" \
 SMOKE_BASE_URL="http://127.0.0.1:$API_HOST_PORT" \
 SMOKE_ADMIN_BASE_URL="http://127.0.0.1:$ADMIN_HOST_PORT" \
   "$SCRIPT_DIR/smoke-test.sh"
+COMPOSE_PROJECT_NAME="$PROJECT" "$SCRIPT_DIR/switch-plan-web.sh"
 
 echo "Restore project $PROJECT passed smoke verification."

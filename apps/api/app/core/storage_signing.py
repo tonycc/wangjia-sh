@@ -3,9 +3,13 @@ import hmac
 import time
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
+# 到期时间向上取整到 15 分钟：同一时段内地址不变，浏览器和 nginx 才能命中缓存。
+_EXPIRY_STEP_SECONDS = 900
+
 
 def sign_storage_url(url: str, secret_key: str, expire_seconds: int) -> str:
-    exp = int(time.time()) + expire_seconds
+    earliest = int(time.time()) + expire_seconds
+    exp = -(-earliest // _EXPIRY_STEP_SECONDS) * _EXPIRY_STEP_SECONDS
     parts = urlsplit(url)
     qs = parse_qs(parts.query)
     qs["exp"] = [str(exp)]

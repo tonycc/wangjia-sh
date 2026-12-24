@@ -20,8 +20,8 @@ def test_production_compose_requires_immutable_images_and_migration_gate() -> No
     # 应用部署链路 depends_on 只能依赖 expand 服务
     assert "migration-expand:" in source
     assert "minio" not in source.lower()
-    # api / celery-worker / celery-beat / model-derivation-worker 均等待 expand 迁移完成
-    assert source.count("condition: service_completed_successfully") == 4
+    # api、plan-web-api、celery-*、model-derivation-worker 均等待 expand 迁移完成
+    assert source.count("condition: service_completed_successfully") == 5
     for field in ("BUCKET", "ENDPOINT", "REGION", "SECRET_ID", "SECRET_KEY"):
         assert f"${{OBJECT_STORAGE_COS_{field}:?}}" in source
     assert "AI_INTERIOR_OBJECT_STORAGE_ADDRESSING_STYLE" in source
@@ -214,3 +214,35 @@ def test_nginx_proxies_admin_api_readiness_and_cached_storage() -> None:
     assert "proxy_cache storage_cache" in source
     assert "location /readyz" in source
     assert "127.0.0.1:9000" not in source
+
+
+def test_plan_web_runs_separately_and_is_enabled_only_on_its_own_api() -> None:
+    import yaml
+
+    services = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
+    site_api = services["plan-web-api"]
+    assert site_api["image"] == services["api"]["image"]
+    for name in ("plan-web-api", "plan-web"):
+        assert services[name]["profiles"] == ["plan-web"]
+        assert all(port.startswith("127.0.0.1:") for port in services[name]["ports"])
+    # 旧的 release 文件没有网站镜像，其他命令解析 Compose 时不能报错。
+    assert services["plan-web"]["image"].startswith("${PLAN_WEB_IMAGE:-")
+
+    enabled = "AI_INTERIOR_PLAN_WEB_ENABLED"
+    assert [name for name, item in services.items() if enabled in item.get("environment", {})] == [
+        "plan-web-api"
+    ]
+    environment = site_api["environment"]
+    assert environment["AI_INTERIOR_PUBLIC_API_BASE_URL"] == "${PLAN_WEB_BASE_URL:-}"
+    assert not any("ADMIN_LOCAL" in key for key in environment)
+
+
+def test_plan_web_nginx_exposes_only_site_api_and_images() -> None:
+    source = (ROOT / "infra/production/nginx/plan-web.conf").read_text(encoding="utf-8")
+    assert "server_name plan.example.com;" in source
+    assert "location /api/ {\n    return 404;" in source
+    assert "location /api/v1/plan-web/ {" in source
+    assert "location /storage/ {" in source
+    assert "proxy_set_header X-Real-IP $remote_addr;" in source
+    assert "client_max_body_size 2m;" in source
+    assert "127.0.0.1:8000" not in source

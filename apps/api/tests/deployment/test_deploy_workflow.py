@@ -38,6 +38,9 @@ CI_VERIFY_COMMANDS = {
         "npm --workspace apps/admin-web run validate:ui",
         "npm --workspace apps/admin-web run test",
         "npm --workspace apps/admin-web run build",
+        "npm --workspace apps/plan-web run typecheck",
+        "npm --workspace apps/plan-web run test",
+        "npm --workspace apps/plan-web run build",
     },
 }
 
@@ -81,6 +84,11 @@ def test_ci_workflow_runs_on_pr_and_main_without_deploying_production() -> None:
     assert "production:\n              - 'apps/api/**'" not in source
     assert "- 'apps/api/app/**'" in source
     assert "- 'apps/api/scripts/**'" in source
+    production_paths = source.split("            production:\n", 1)[1]
+    production_paths = production_paths.split("            api:\n", 1)[0]
+    assert "- 'apps/plan-web/**'" in production_paths
+    api_paths = source.split("            api:\n", 1)[1].split("            admin:\n", 1)[0]
+    assert "- 'infra/production/**'" in api_paths
     assert "inputs.rebuild_model" in source
     model_paths = source.split("            model:\n", 1)[1].split(
         "\n      - name: Run repository policy checks", 1
@@ -133,13 +141,19 @@ def test_deploy_workflow_is_manual_main_guarded_and_deploys_sha_images() -> None
     assert "run_full_ci:" in trigger_section
     assert "needs.guard-main.outputs.run_verify == 'true'" in source
     verify_ok_expr = "(needs.verify.result == 'success' || needs.verify.result == 'skipped')"
-    assert source.count(verify_ok_expr) == 6
+    assert source.count(verify_ok_expr) == 7
     assert "needs.build.result == 'success'" in source
     assert "needs.package.result == 'success'" in source
     assert "MODEL_DERIVATION_REUSE" in source
     assert "MINIAPP_TENANT_ID: ${{ vars.MINIAPP_TENANT_ID }}" in source
     assert "model_reuse" in source
-    for job in ("build-api:", "build-admin:", "build-blender-runtime:", "build-model:"):
+    for job in (
+        "build-api:",
+        "build-admin:",
+        "build-plan-web:",
+        "build-blender-runtime:",
+        "build-model:",
+    ):
         assert job in source
     assert "target: runtime" in source
     assert "inputs.rebuild_model" in source
