@@ -1000,6 +1000,7 @@ def test_plan_web_failure_keeps_the_platform_release(tmp_path: Path) -> None:
 
     assert result.returncode != 0
     assert "platform release is not affected" in result.stderr
+    assert "do not rerun this deployment" in result.stderr
     assert "rolling back" not in result.stderr
     assert "wangjia-sh-api:2222222" in (deploy_dir / ".release.env").read_text(encoding="utf-8")
     assert commands.count("up -d --no-deps --wait --wait-timeout 600") == 1

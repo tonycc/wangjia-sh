@@ -199,5 +199,9 @@ SMOKE_ADMIN_BASE_URL=${SMOKE_ADMIN_BASE_URL:-"http://127.0.0.1:$ADMIN_HOST_PORT"
 mv "$CANDIDATE" "$CURRENT"
 trap - ERR
 echo "Deployment completed for $GIT_SHA."
-DEPLOY_DIR="$DEPLOY_DIR" COMPOSE_PROJECT_NAME="$COMPOSE_PROJECT_NAME" \
-  "$SCRIPT_DIR/switch-plan-web.sh"
+if ! DEPLOY_DIR="$DEPLOY_DIR" COMPOSE_PROJECT_NAME="$COMPOSE_PROJECT_NAME" \
+  "$SCRIPT_DIR/switch-plan-web.sh"; then
+  # 平台已提交新版本，重跑发布会用它覆盖 .release.previous.env，之后无法回滚。
+  echo "ERROR: do not rerun this deployment; fix plan-web and run ./scripts/switch-plan-web.sh" >&2
+  exit 1
+fi

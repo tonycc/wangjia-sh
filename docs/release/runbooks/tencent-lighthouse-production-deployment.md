@@ -676,8 +676,10 @@ docker compose --project-name wangjia-prod \
 docker compose --project-name wangjia-restore-drill \
   --file docker-compose.yml \
   --env-file .env.production \
-  --env-file .release.env down --volumes
+  --env-file .release.env --profile plan-web down --volumes
 ```
+
+`--profile plan-web` 不能省略，否则网站开启时，恢复项目的网站容器会继续运行。
 
 随后在腾讯云控制台清空并删除演练专用 Bucket，并清除 shell 中的 `RESTORE_OBJECT_STORAGE_COS_*` 变量。不要删除 COS 中用于演练的备份。以后每月执行一次完整恢复演练。
 
@@ -700,9 +702,9 @@ docker compose --project-name wangjia-restore-drill \
 3. 服务器拉取同一 Git SHA 的 API/Admin/Model Derivation 镜像，并先验证候选 Blender 运行时可在当前 x86_64 宿主机启动。
 4. migration 成功后切换 API、Admin、通用 Worker、Beat 和 Model Derivation Worker。
 5. smoke 成功后提交 `.release.env`；失败则保持或恢复上一应用版本。
-6. 最后切换户型编辑网站（`PLAN_WEB_ENABLED=true` 时）。这一步失败时发布任务会报错，但管理端和小程序已经是新版本，不会回滚；按日志修正后执行 `./scripts/switch-plan-web.sh`。
+6. 最后切换户型编辑网站（`PLAN_WEB_ENABLED=true` 时）。这一步失败时发布任务会报错，但管理端和小程序已经是新版本，不会回滚。**此时不要重跑发布**，否则上一版本的记录会被当前版本覆盖，之后无法回滚；按日志修正后只执行 `./scripts/switch-plan-web.sh`。
 
-优先在 GitHub Actions 页面重跑失败 job。确需手工发布时，以交互方式读取 smoke 密码：
+除第 6 步失败外，优先在 GitHub Actions 页面重跑失败 job。确需手工发布时，以交互方式读取 smoke 密码：
 
 ```bash
 cd /opt/wangjia-sh
