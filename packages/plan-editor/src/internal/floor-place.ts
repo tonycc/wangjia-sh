@@ -1,4 +1,4 @@
-import { add, area, bounds, box, contains, cross, difference, distance, lerp, millimeterPrecision, polygon, projection, signedArea, sub, type MultiPolygon } from "./geometry";
+import { add, area, bounds, box, contains, cross, difference, distance, intersection, lerp, millimeterPrecision, polygon, projection, signedArea, sub, union, type MultiPolygon } from "./geometry";
 import type { Furniture, Point } from "./model";
 import type { Region } from "./projection";
 
@@ -73,4 +73,34 @@ export function nearestCenter(free: MultiPolygon, point: Point): Point | null {
     if (d < score) { best = p; score = d; }
   }
   return best && { x: millimeterPrecision(best.x), y: millimeterPrecision(best.y) };
+}
+
+/** 改尺寸时宽（x）、深（y）方向各自不动的一侧：1 为局部正方向，-1 为负方向，0 为两侧同时伸缩。 */
+export interface FixedSides { x: -1 | 0 | 1; y: -1 | 0 | 1 }
+
+// 离墙不超过 20mm 视为靠墙。
+const AGAINST_WALL_MM = 20;
+
+const localToWorld = (x: number, y: number, rotation: number): Point => {
+  const angle = rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+  return { x: x * cos - y * sin, y: x * sin + y * cos };
+};
+
+/** 家具靠墙的一侧；至少半边贴着墙或柱子才算，两侧都靠墙时为 0。 */
+export function wallSides(obstacles: MultiPolygon[], item: Footprint & Point): FixedSides {
+  const against = (x: number, y: number): boolean => {
+    const reach = localToWorld(x * (item.width / 2 + AGAINST_WALL_MM), y * (item.depth / 2 + AGAINST_WALL_MM), item.rotation);
+    const probe = box(item.x + reach.x, item.y + reach.y, x ? 1 : item.width, y ? 1 : item.depth, item.rotation);
+    // 墙体之间可能重叠，先合并再量。
+    const [first, ...rest] = obstacles.map(o => intersection(probe, o)).filter(part => part.length);
+    return first !== undefined && area(union(first, ...rest)) >= area(probe) / 2;
+  };
+  const side = (negative: boolean, positive: boolean) => negative === positive ? 0 : positive ? 1 : -1;
+  return { x: side(against(-1, 0), against(1, 0)), y: side(against(0, -1), against(0, 1)) };
+}
+
+/** 由 base 改为 size 的宽深后的中心，base.sides 指定的一侧不动。 */
+export function resizedCenter(base: Footprint & Point & { sides: FixedSides }, size: { width: number; depth: number }): Point {
+  const shift = localToWorld(base.sides.x * (base.width - size.width) / 2, base.sides.y * (base.depth - size.depth) / 2, base.rotation);
+  return { x: millimeterPrecision(base.x + shift.x), y: millimeterPrecision(base.y + shift.y) };
 }
