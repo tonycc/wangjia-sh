@@ -43,6 +43,7 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import { api, type UserPlan } from "../api/client";
+import { prefetchCatalog, preloadEditor } from "../editor/preload";
 import { ask, showToast, timeText } from "../feedback";
 import { newId } from "../id";
 import { errorText, signedOut, withSession } from "../session";
@@ -73,6 +74,10 @@ async function load() {
     page = 1;
     plans.value = found.items;
     total.value = found.total;
+    if (found.items.length) {
+      preloadEditor();
+      prefetchCatalog();
+    }
   } catch (reason) {
     error.value = errorText(reason);
   }

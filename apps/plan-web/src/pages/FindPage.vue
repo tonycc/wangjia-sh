@@ -65,8 +65,8 @@
       <div class="preview"><PlanThumb class="figure" :src="opened.thumbnail_url" :alt="opened.name" /></div>
       <p class="spec">{{ specOf(opened) }}</p>
       <div class="actions">
-        <button v-if="mine" class="btn" @click="router.push(`/plans/${mine.id}`)">继续编辑「{{ mine.document.name }}」</button>
-        <button class="btn primary" @click="router.push({ path: `/new/${encodeURIComponent(opened.plan_id)}` })">开始布置</button>
+        <button v-if="mine" class="btn" :disabled="opening" @click="router.push(`/plans/${mine.id}`)">继续编辑「{{ mine.document.name }}」</button>
+        <button class="btn primary" :disabled="opening" @click="startArrange(opened)">{{ opening ? "正在进入…" : "开始布置" }}</button>
       </div>
     </Modal>
   </div>
@@ -77,6 +77,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 import { AREA_FILTERS, ROOM_FILTERS, type AreaFilterValue, type RoomFilterValue } from "@tonycc/plan-editor-vue";
 import { api, type Areas, type Community, type FloorPlan, type UserPlan } from "../api/client";
+import { prefetchCatalog, preloadEditor, setOpeningPreview } from "../editor/preload";
 import { sampleShell } from "../home/sampleHome";
 import { planName } from "../planName";
 import { lastCity, recentCommunities, rememberCity, rememberCommunity, type City } from "../recent";
@@ -246,13 +247,31 @@ async function loadPlans() {
 }
 
 const opened = shallowRef<FloorPlan | null>(null);
+const opening = ref(false);
 /** 最近保存过的同户型方案。 */
 const mine = shallowRef<UserPlan | null>(null);
 async function openPlan(plan: FloorPlan) {
   opened.value = plan;
   mine.value = null;
+  preloadEditor();
+  prefetchCatalog();
   const saved = await api.listPlans().catch(() => null);
   if (opened.value === plan) mine.value = saved?.items.find((item) => item.floor_plan.source_plan_id === plan.plan_id) ?? null;
+}
+async function startArrange(plan: FloorPlan) {
+  if (opening.value) return;
+  opening.value = true;
+  setOpeningPreview({
+    floorPlanId: plan.plan_id,
+    name: planName(plan),
+    spec: specOf(plan),
+    thumbnailUrl: plan.thumbnail_url ?? "",
+  });
+  try {
+    await router.push({ path: `/new/${encodeURIComponent(plan.plan_id)}` });
+  } finally {
+    opening.value = false;
+  }
 }
 
 const hide = () => {

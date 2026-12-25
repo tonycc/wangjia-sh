@@ -2,7 +2,8 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { PlanEditor } from "@tonycc/plan-editor-vue";
-import { ApiError, api, type ImportedFloorPlan, type PlanDocument, type UserPlan } from "../api/client";
+import { ApiError, api, type FurnitureCatalog, type ImportedFloorPlan, type PlanDocument, type UserPlan } from "../api/client";
+import { clearCatalogCache, setOpeningPreview } from "../editor/preload";
 import { dialog, toast } from "../feedback";
 import { SPECS, toSnapshot } from "../home/samplePlans";
 import { relogin, signedIn } from "../session";
@@ -55,6 +56,8 @@ const names = () => [...stored.values()].map(({ document }) => document.name);
 beforeEach(() => {
   stored = new Map();
   toast.value = null;
+  clearCatalogCache();
+  setOpeningPreview(null);
   signedIn({ id: "u", phone: "138****8000" });
   vi.spyOn(api, "furnitureCatalog").mockRejectedValue(new ApiError(503, "BUSY", "忙"));
   vi.spyOn(api, "importFloorPlan").mockResolvedValue(imported);
@@ -194,6 +197,35 @@ describe("EditorPage", () => {
     relogin.value!.done(true);
     await flushPromises();
     expect(page.editor().props("catalog")).toEqual(catalog);
+    page.wrapper.unmount();
+  });
+
+  it("renders the editor without waiting for the furniture catalog, then updates it when ready", async () => {
+    let resolveCatalog!: (value: FurnitureCatalog) => void;
+    const catalog: FurnitureCatalog = { items: [], assets_3d: [], url_expires_in_seconds: 600 };
+    vi.mocked(api.furnitureCatalog).mockImplementationOnce(() => new Promise((resolve) => { resolveCatalog = resolve; }));
+
+    const page = await open("/new/fp");
+    expect(page.editor().exists()).toBe(true);
+    resolveCatalog(catalog);
+    await flushPromises();
+    expect(page.editor().props("catalog")).toEqual(catalog);
+    page.wrapper.unmount();
+  });
+
+  it("shows the editor skeleton and floor plan preview while importing", async () => {
+    let resolveImport!: (value: ImportedFloorPlan) => void;
+    vi.mocked(api.importFloorPlan).mockImplementationOnce(() => new Promise((resolve) => { resolveImport = resolve; }));
+    setOpeningPreview({ floorPlanId: "fp", name: "阳光花园 A2 户型", spec: "3室2厅 · 89㎡", thumbnailUrl: "https://example.com/fp.png" });
+
+    const page = await open("/new/fp");
+    expect(page.wrapper.find(".editor-skeleton").exists()).toBe(true);
+    expect(page.wrapper.text()).toContain("阳光花园 A2 户型");
+    expect(page.wrapper.text()).toContain("正在获取户型结构");
+
+    resolveImport(imported);
+    await flushPromises();
+    expect(page.editor().exists()).toBe(true);
     page.wrapper.unmount();
   });
 });

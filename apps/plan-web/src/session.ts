@@ -1,5 +1,6 @@
 import { ref, shallowRef } from "vue";
 import { ApiError, api, type User } from "./api/client";
+import { clearCatalogCache } from "./editor/preload";
 
 const HINT_KEY = "plan-web:signed-in";
 
@@ -34,6 +35,7 @@ export function signedOut() {
   user.value = null;
   status.value = "out";
   writeHint(false);
+  clearCatalogCache();
 }
 
 export async function checkSession() {
