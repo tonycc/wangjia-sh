@@ -224,6 +224,8 @@
             </el-form-item>
           </el-form>
         </div>
+
+        <SmsConfig v-if="activeNav === 'sms'" />
       </div>
     </div>
   </section>
@@ -248,6 +250,7 @@ import {
 } from "../../api/client";
 import AiModelConfig from "./AiModelConfig.vue";
 import SemanticCategoryConfig from "./SemanticCategoryConfig.vue";
+import SmsConfig from "./SmsConfig.vue";
 import { useIdentityStore } from "../../stores/identity";
 
 // 字段来源标签：在 customized_fields 中 → 已自定义，否则 → 默认
@@ -280,6 +283,7 @@ const navItems = computed(() => {
     { key: "feature-flags", label: "运营开关" },
     { key: "kujiale", label: "酷家乐接入" },
     { key: "wechat", label: "微信接入" },
+    { key: "sms", label: "短信配置" },
   ];
   return items;
 });

@@ -18,6 +18,7 @@ from app.domains.admin.schemas import (
     AdminKujialeConfig,
     AdminQuotaConfig,
     AdminRenderingConfig,
+    AdminSmsConfig,
     AdminWechatConfig,
     DashboardSummary,
     ProviderConnectionTestResult,
@@ -26,6 +27,7 @@ from app.domains.admin.schemas import (
     UpdateAdminKujialeConfigRequest,
     UpdateAdminQuotaConfigRequest,
     UpdateAdminRenderingConfigRequest,
+    UpdateAdminSmsConfigRequest,
     UpdateAdminWechatConfigRequest,
 )
 from app.domains.floorplans.service import FloorPlanService
@@ -983,6 +985,124 @@ def update_wechat_config(
         invalidate_cache(subject.tenant_id)
     stored = _get_stored_config(db, subject.tenant_id, "wechat")
     return _build_wechat_response(stored, settings)
+
+
+# ---------------------------------------------------------------------------
+# Config - SMS (Plan Web 短信与人机验证)
+# ---------------------------------------------------------------------------
+
+def _build_sms_response(stored: dict | None, settings: Settings) -> AdminSmsConfig:
+    secret_id = (
+        _decrypt_stored(stored, "plan_web_tencent_secret_id")
+        or settings.plan_web_tencent_secret_id
+    )
+    secret_key = (
+        _decrypt_stored(stored, "plan_web_tencent_secret_key")
+        or settings.plan_web_tencent_secret_key
+    )
+    captcha_secret = (
+        _decrypt_stored(stored, "plan_web_captcha_app_secret_key")
+        or settings.plan_web_captcha_app_secret_key
+    )
+    return AdminSmsConfig(
+        plan_web_enabled=(
+            bool(stored.get("plan_web_enabled", settings.plan_web_enabled))
+            if stored else settings.plan_web_enabled
+        ),
+        plan_web_sms_daily_limit=(
+            int(stored.get("plan_web_sms_daily_limit", settings.plan_web_sms_daily_limit))
+            if stored else settings.plan_web_sms_daily_limit
+        ),
+        plan_web_sms_region=(
+            stored.get("plan_web_sms_region", settings.plan_web_sms_region)
+            if stored else settings.plan_web_sms_region
+        ),
+        plan_web_sms_sdk_app_id=(
+            stored.get("plan_web_sms_sdk_app_id", settings.plan_web_sms_sdk_app_id)
+            if stored else settings.plan_web_sms_sdk_app_id
+        ),
+        plan_web_sms_sign_name=(
+            stored.get("plan_web_sms_sign_name", settings.plan_web_sms_sign_name)
+            if stored else settings.plan_web_sms_sign_name
+        ),
+        plan_web_sms_template_id=(
+            stored.get("plan_web_sms_template_id", settings.plan_web_sms_template_id)
+            if stored else settings.plan_web_sms_template_id
+        ),
+        plan_web_captcha_app_id=(
+            stored.get("plan_web_captcha_app_id", settings.plan_web_captcha_app_id)
+            if stored else settings.plan_web_captcha_app_id
+        ),
+        tencent_secret_id_configured=bool(secret_id),
+        tencent_secret_id_masked=_mask_secret(secret_id),
+        tencent_secret_key_configured=bool(secret_key),
+        tencent_secret_key_masked=_mask_secret(secret_key),
+        captcha_app_secret_key_configured=bool(captcha_secret),
+        captcha_app_secret_key_masked=_mask_secret(captcha_secret),
+        customized_fields=list(stored.keys()) if stored else [],
+    )
+
+
+@router.get("/api/v1/admin/config/sms", response_model=AdminSmsConfig)
+def get_sms_config(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(_CONFIG_READ)],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
+) -> AdminSmsConfig:
+    stored = _get_stored_config(db, subject.tenant_id, "sms")
+    return _build_sms_response(stored, settings)
+
+
+@router.patch("/api/v1/admin/config/sms", response_model=AdminSmsConfig)
+def update_sms_config(
+    body: UpdateAdminSmsConfigRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
+) -> AdminSmsConfig:
+    patch: dict = {}
+    if body.plan_web_enabled is not None:
+        patch["plan_web_enabled"] = body.plan_web_enabled
+    if body.plan_web_sms_daily_limit is not None:
+        patch["plan_web_sms_daily_limit"] = body.plan_web_sms_daily_limit
+    if body.plan_web_sms_region is not None:
+        patch["plan_web_sms_region"] = body.plan_web_sms_region.strip() or "ap-guangzhou"
+    if body.plan_web_sms_sdk_app_id is not None:
+        patch["plan_web_sms_sdk_app_id"] = body.plan_web_sms_sdk_app_id.strip() or None
+    if body.plan_web_sms_sign_name is not None:
+        patch["plan_web_sms_sign_name"] = body.plan_web_sms_sign_name.strip() or None
+    if body.plan_web_sms_template_id is not None:
+        patch["plan_web_sms_template_id"] = body.plan_web_sms_template_id.strip() or None
+    if body.plan_web_captcha_app_id is not None:
+        patch["plan_web_captcha_app_id"] = body.plan_web_captcha_app_id or None
+    if (
+        body.plan_web_tencent_secret_id is not None
+        and body.plan_web_tencent_secret_id.strip() != ""
+    ):
+        patch["plan_web_tencent_secret_id"] = secret_crypto.encrypt(
+            body.plan_web_tencent_secret_id.strip()
+        )
+    if (
+        body.plan_web_tencent_secret_key is not None
+        and body.plan_web_tencent_secret_key.strip() != ""
+    ):
+        patch["plan_web_tencent_secret_key"] = secret_crypto.encrypt(
+            body.plan_web_tencent_secret_key.strip()
+        )
+    if (
+        body.plan_web_captcha_app_secret_key is not None
+        and body.plan_web_captcha_app_secret_key.strip() != ""
+    ):
+        patch["plan_web_captcha_app_secret_key"] = secret_crypto.encrypt(
+            body.plan_web_captcha_app_secret_key.strip()
+        )
+    if patch:
+        _upsert_config(db, subject.tenant_id, "sms", patch, subject.identity_user_id)
+        invalidate_cache(subject.tenant_id)
+    stored = _get_stored_config(db, subject.tenant_id, "sms")
+    return _build_sms_response(stored, settings)
 
 
 # ---------------------------------------------------------------------------

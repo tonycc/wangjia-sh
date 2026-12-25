@@ -24,6 +24,7 @@ import {
   EditPen,
   Stamp,
   Operation,
+  Message,
 } from "@element-plus/icons-vue";
 import SupportWidget from "../components/support/SupportWidget.vue";
 import { useNavigationStore } from "../stores/navigation";
@@ -32,7 +33,7 @@ import { useWorkflowStore } from "../stores/workflow";
 const icons = {
   DataAnalysis, Picture, Document, User, Brush, Setting,
   Folder, PriceTag, Grid,
-  Key, UserFilled, Link, Refresh, OfficeBuilding, Management, Share, ChatDotRound, EditPen,
+  Key, UserFilled, Link, Refresh, OfficeBuilding, Management, Share, ChatDotRound, EditPen, Message,
   Stamp, Operation,
 };
 for (const v of Object.values(icons)) markRaw(v);
@@ -144,6 +145,7 @@ const menuGroups = ref<MenuGroup[]>([
     collapsed: false,
     items: [
       { key: "item:/supply/admin/config", path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write", module: ["render", "ops"] },
+      { key: "item:/supply/admin/config/sms", path: "/supply/admin/config/sms", label: "短信配置", icon: Message, permission: "admin:config:write", module: ["render", "ops"] },
       { key: "item:/supply/settings/profile", path: "/supply/settings/profile", label: "基础信息", icon: Management, permission: "tenant:profile:manage" },
       { key: "item:/supply/settings/navigation", path: "/supply/settings/navigation", label: "菜单管理", icon: EditPen, permission: "tenant:navigation:manage" },
       { key: "item:/supply/settings/organization", path: "/supply/settings/organization", label: "组织架构", icon: Share, permission: "tenant:organization:manage" },

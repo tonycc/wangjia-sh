@@ -819,6 +819,22 @@ export interface AdminWechatConfig {
   app_secret_masked: string;
   customized_fields: string[];
 }
+export interface AdminSmsConfig {
+  plan_web_enabled: boolean;
+  plan_web_sms_daily_limit: number;
+  plan_web_sms_region: string;
+  plan_web_sms_sdk_app_id: string | null;
+  plan_web_sms_sign_name: string | null;
+  plan_web_sms_template_id: string | null;
+  plan_web_captcha_app_id: number | null;
+  tencent_secret_id_configured: boolean;
+  tencent_secret_id_masked: string;
+  tencent_secret_key_configured: boolean;
+  tencent_secret_key_masked: string;
+  captcha_app_secret_key_configured: boolean;
+  captcha_app_secret_key_masked: string;
+  customized_fields: string[];
+}
 export interface ProviderConnectionTestResult { provider: string; success: boolean; message: string; }
 export interface ConsultLead {
   id: string; render_job_id: string | null; plan_snapshot_id: string | null;
@@ -866,6 +882,18 @@ export interface UpdateAdminFeatureFlagsConfigRequest {
 }
 export interface UpdateAdminKujialeConfigRequest { kujiale_mode?: string; app_key?: string; app_secret?: string; }
 export interface UpdateAdminWechatConfigRequest { wechat_app_id?: string; wechat_app_secret?: string; wechat_subscribe_template_render_done?: string; }
+export interface UpdateAdminSmsConfigRequest {
+  plan_web_enabled?: boolean;
+  plan_web_sms_daily_limit?: number;
+  plan_web_sms_region?: string;
+  plan_web_tencent_secret_id?: string;
+  plan_web_tencent_secret_key?: string;
+  plan_web_sms_sdk_app_id?: string;
+  plan_web_sms_sign_name?: string;
+  plan_web_sms_template_id?: string;
+  plan_web_captcha_app_id?: number;
+  plan_web_captcha_app_secret_key?: string;
+}
 export interface UpdateAdminQuotaConfigRequest { daily_free_quota?: number; }
 export interface UpdateAdminRenderingConfigRequest {
   render_job_expire_after_minutes?: number;
@@ -946,6 +974,8 @@ export function updateAdminKujialeConfig(body: UpdateAdminKujialeConfigRequest):
 export function testAdminKujialeConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/kujiale/test" }); }
 export function getAdminWechatConfig(): Promise<AdminWechatConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/wechat" }); }
 export function updateAdminWechatConfig(body: UpdateAdminWechatConfigRequest): Promise<AdminWechatConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/wechat" }); }
+export function getAdminSmsConfig(): Promise<AdminSmsConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/sms" }); }
+export function updateAdminSmsConfig(body: UpdateAdminSmsConfigRequest): Promise<AdminSmsConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/sms" }); }
 export function resetAdminConfigFields(group: string, fields: string[]): Promise<{ ok: boolean }> { return apiRequest({ body: { fields }, method: "POST", path: `/api/v1/admin/config/${group}/reset` }); }
 
 // Admin AI Models

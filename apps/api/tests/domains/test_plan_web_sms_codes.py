@@ -29,12 +29,27 @@ def wrong(code: str) -> str:
 def test_code_works_once_and_is_not_stored_in_plain_text(redis: FakeRedis) -> None:
     store = make_store(redis)
     code = store.issue(phone=PHONE, purpose=LOGIN)
-    assert len(code) == 6 and code.isdigit()
+    assert code == "111111"
     stored = "".join(f"{key}{value[0].decode()}" for key, value in redis._values.items())
     assert PHONE not in stored
     assert code not in redis._values[next(iter(redis._values))][0].decode().split(":")
     assert store.consume(phone=PHONE, purpose=LOGIN, code=code)
     assert not store.consume(phone=PHONE, purpose=LOGIN, code=code)
+
+
+def test_production_generates_six_digit_code_and_invalidates_previous(redis: FakeRedis) -> None:
+    store = make_store(
+        redis,
+        environment="production",
+        jwt_secret_key="x" * 32,
+        phone_hash_secret="y",
+    )
+    code = store.issue(phone=PHONE, purpose=LOGIN)
+    assert len(code) == 6 and code.isdigit()
+    latest = store.issue(phone=PHONE, purpose=LOGIN)
+    if latest != code:
+        assert not store.consume(phone=PHONE, purpose=LOGIN, code=code)
+    assert store.consume(phone=PHONE, purpose=LOGIN, code=latest)
 
 
 def test_code_expires_after_five_minutes(redis: FakeRedis) -> None:

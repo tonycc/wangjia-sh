@@ -9,16 +9,6 @@ _INSECURE_DEFAULTS = {
     "phone_hash_secret": "local-phone-hash-secret",
 }
 
-_PLAN_WEB_REQUIRED = (
-    "plan_web_tencent_secret_id",
-    "plan_web_tencent_secret_key",
-    "plan_web_sms_sdk_app_id",
-    "plan_web_sms_sign_name",
-    "plan_web_sms_template_id",
-    "plan_web_captcha_app_id",
-    "plan_web_captcha_app_secret_key",
-)
-
 
 class Settings(BaseSettings):
     environment: Literal["local", "production"] = "local"
@@ -195,12 +185,6 @@ class Settings(BaseSettings):
                 "Production design-model storage configuration is incomplete: "
                 f"{', '.join(missing)}"
             )
-        if self.plan_web_enabled:
-            missing = [name for name in _PLAN_WEB_REQUIRED if not getattr(self, name)]
-            if missing:
-                raise ValueError(
-                    f"Production plan-web configuration is incomplete: {', '.join(missing)}"
-                )
         bad = [k for k, v in _INSECURE_DEFAULTS.items() if getattr(self, k) == v]
         if bad:
             raise ValueError(

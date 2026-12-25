@@ -137,6 +137,14 @@ class TencentSmsSender:
         self._template_id = template_id
 
     def send_code(self, phone: str, code: str) -> None:
+        if not (
+            self._client._secret_id
+            and self._client._secret_key
+            and self._sdk_app_id
+            and self._sign_name
+            and self._template_id
+        ):
+            raise TencentCloudError("ConfigIncomplete")
         result = self._client.call(
             service="sms",
             version="2021-01-11",
@@ -166,6 +174,13 @@ class TencentCaptchaVerifier:
 
     def verify(self, *, ticket: str, randstr: str, user_ip: str) -> bool:
         """前端网络异常时自动生成的 trerror 票据不算通过，否则可被伪造绕过。"""
+        if not (
+            self._client._secret_id
+            and self._client._secret_key
+            and self._app_id
+            and self._app_secret_key
+        ):
+            raise TencentCloudError("ConfigIncomplete")
         result = self._client.call(
             service="captcha",
             version="2019-07-22",

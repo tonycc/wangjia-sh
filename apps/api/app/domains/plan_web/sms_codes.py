@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 CODE_TTL_SECONDS = 5 * 60
 RESEND_SECONDS = 60
 MAX_ATTEMPTS = 5
+LOCAL_DEFAULT_CODE = "111111"
 PHONE_DAILY_LIMIT = 10
 IP_HOURLY_LIMIT = 100
 # 同一 IP 对同一手机号，以及同一 IP 合计。
@@ -95,8 +96,12 @@ class SmsCodeStore:
         self._redis.delete(self._cooldown_key(self._phone_hash(phone)))
 
     def issue(self, *, phone: str, purpose: SmsCodePurpose) -> str:
-        """生成新验证码，同一手机号同一用途的旧验证码随即失效。"""
-        code = f"{secrets.randbelow(1_000_000):06d}"
+        """生成新验证码，同一手机号同一用途的旧验证码随即失效；本地环境固定为 111111。"""
+        code = (
+            LOCAL_DEFAULT_CODE
+            if self._settings.environment == "local"
+            else f"{secrets.randbelow(1_000_000):06d}"
+        )
         key = self._code_key(phone, purpose)
         # 每条验证码带随机盐，错误次数按验证码分别计算。
         salt = secrets.token_hex(8)
