@@ -56,6 +56,18 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("wechat_app_secret", secret=True),
         ManagedField("wechat_subscribe_template_render_done"),
     ],
+    "sms": [
+        ManagedField("plan_web_enabled"),
+        ManagedField("plan_web_sms_daily_limit"),
+        ManagedField("plan_web_sms_region"),
+        ManagedField("plan_web_tencent_secret_id", secret=True),
+        ManagedField("plan_web_tencent_secret_key", secret=True),
+        ManagedField("plan_web_sms_sdk_app_id"),
+        ManagedField("plan_web_sms_sign_name"),
+        ManagedField("plan_web_sms_template_id"),
+        ManagedField("plan_web_captcha_app_id"),
+        ManagedField("plan_web_captcha_app_secret_key", secret=True),
+    ],
 }
 
 _TTL_SECONDS = 30.0
@@ -86,25 +98,30 @@ def _load_overrides(db, tenant_id: str) -> dict:
     return overrides
 
 
-def get_effective_config(db, tenant_id: str | None = None) -> Settings:
-    base = get_settings()
+def get_effective_config(
+    db, tenant_id: str | None = None, base_settings: Settings | None = None
+) -> Settings:
+    base = base_settings if base_settings is not None else get_settings()
     resolved_tenant_id = (
         tenant_id
         if tenant_id is not None
         else resolve_miniapp_tenant_context(db, base).tenant_id
     )
+    use_cache = base_settings is None
     now = time.monotonic()
-    with _lock:
-        cached = _cache.get(resolved_tenant_id)
-        if cached and now - cached[0] < _TTL_SECONDS:
-            return cached[1]
+    if use_cache:
+        with _lock:
+            cached = _cache.get(resolved_tenant_id)
+            if cached and now - cached[0] < _TTL_SECONDS:
+                return cached[1]
     try:
         overrides = _load_overrides(db, resolved_tenant_id)
     except Exception:
         return base  # DB 不可用 → 回退 env（不缓存，下次重试）
     effective = base.model_copy(update=overrides) if overrides else base
-    with _lock:
-        _cache[resolved_tenant_id] = (now, effective)
+    if use_cache:
+        with _lock:
+            _cache[resolved_tenant_id] = (now, effective)
     return effective
 
 

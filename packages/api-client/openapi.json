@@ -13586,6 +13586,112 @@
         }
       }
     },
+    "/api/v1/admin/config/sms": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Sms Config",
+        "operationId": "get_sms_config_api_v1_admin_config_sms_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSmsConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Sms Config",
+        "operationId": "update_sms_config_api_v1_admin_config_sms_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminSmsConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSmsConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/config/{group}/reset": {
       "post": {
         "tags": [
@@ -17735,6 +17841,115 @@
           "customized_fields"
         ],
         "title": "AdminRenderingConfig"
+      },
+      "AdminSmsConfig": {
+        "properties": {
+          "plan_web_enabled": {
+            "type": "boolean",
+            "title": "Plan Web Enabled"
+          },
+          "plan_web_sms_daily_limit": {
+            "type": "integer",
+            "title": "Plan Web Sms Daily Limit"
+          },
+          "plan_web_sms_region": {
+            "type": "string",
+            "title": "Plan Web Sms Region"
+          },
+          "plan_web_sms_sdk_app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Sms Sdk App Id"
+          },
+          "plan_web_sms_sign_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Sms Sign Name"
+          },
+          "plan_web_sms_template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Sms Template Id"
+          },
+          "plan_web_captcha_app_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Captcha App Id"
+          },
+          "tencent_secret_id_configured": {
+            "type": "boolean",
+            "title": "Tencent Secret Id Configured"
+          },
+          "tencent_secret_id_masked": {
+            "type": "string",
+            "title": "Tencent Secret Id Masked"
+          },
+          "tencent_secret_key_configured": {
+            "type": "boolean",
+            "title": "Tencent Secret Key Configured"
+          },
+          "tencent_secret_key_masked": {
+            "type": "string",
+            "title": "Tencent Secret Key Masked"
+          },
+          "captcha_app_secret_key_configured": {
+            "type": "boolean",
+            "title": "Captcha App Secret Key Configured"
+          },
+          "captcha_app_secret_key_masked": {
+            "type": "string",
+            "title": "Captcha App Secret Key Masked"
+          },
+          "customized_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Customized Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_web_enabled",
+          "plan_web_sms_daily_limit",
+          "plan_web_sms_region",
+          "plan_web_sms_sdk_app_id",
+          "plan_web_sms_sign_name",
+          "plan_web_sms_template_id",
+          "plan_web_captcha_app_id",
+          "tencent_secret_id_configured",
+          "tencent_secret_id_masked",
+          "tencent_secret_key_configured",
+          "tencent_secret_key_masked",
+          "captcha_app_secret_key_configured",
+          "captcha_app_secret_key_masked",
+          "customized_fields"
+        ],
+        "title": "AdminSmsConfig"
       },
       "AdminWechatConfig": {
         "properties": {
@@ -34430,6 +34645,124 @@
         },
         "type": "object",
         "title": "UpdateAdminRenderingConfigRequest"
+      },
+      "UpdateAdminSmsConfigRequest": {
+        "properties": {
+          "plan_web_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Enabled"
+          },
+          "plan_web_sms_daily_limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Sms Daily Limit"
+          },
+          "plan_web_sms_region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Sms Region"
+          },
+          "plan_web_tencent_secret_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Tencent Secret Id"
+          },
+          "plan_web_tencent_secret_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Tencent Secret Key"
+          },
+          "plan_web_sms_sdk_app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Sms Sdk App Id"
+          },
+          "plan_web_sms_sign_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Sms Sign Name"
+          },
+          "plan_web_sms_template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Sms Template Id"
+          },
+          "plan_web_captcha_app_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Captcha App Id"
+          },
+          "plan_web_captcha_app_secret_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Web Captcha App Secret Key"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminSmsConfigRequest"
       },
       "UpdateAdminWechatConfigRequest": {
         "properties": {

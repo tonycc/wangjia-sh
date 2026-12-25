@@ -6,7 +6,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from redis.exceptions import RedisError
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.core.logging import log_event
 from app.core.security import create_plan_web_session_token
 from app.core.token_blocklist import revoke_token
@@ -20,6 +20,7 @@ from app.domains.plan_web.dependencies import (
     get_captcha_verifier,
     get_client_ip,
     get_optional_session,
+    get_plan_web_settings,
     get_sms_sender,
     read_session_claims,
     require_plan_web_enabled,
@@ -57,7 +58,7 @@ router = APIRouter(
     route_class=PlanWebRoute,
 )
 
-SettingsDep = Annotated[Settings, Depends(get_settings)]
+SettingsDep = Annotated[Settings, Depends(get_plan_web_settings)]
 SessionDep = Annotated[PlanWebSession, Depends(require_plan_web_session)]
 
 

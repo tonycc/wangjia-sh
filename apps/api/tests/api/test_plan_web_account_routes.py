@@ -211,6 +211,9 @@ def test_delete_requires_own_phone_and_its_own_code(env) -> None:
     # 登录验证码不能用于注销，注销验证码不能用于登录
     assert send(env, client).status_code == 200
     assert request_deletion(env, client).json()["detail"]["code"] == "SMS_CODE_INVALID"
+    assert env.client().post(
+        "/api/v1/plan-web/auth/login", json={"phone": PHONE, "code": env.sms.codes[PHONE]}
+    ).status_code == 200
     assert send(env, client, purpose="delete_account").status_code == 200
     response = env.client().post(
         "/api/v1/plan-web/auth/login", json={"phone": PHONE, "code": env.sms.codes[PHONE]}
@@ -344,18 +347,51 @@ def test_local_environment_logs_code_and_production_does_not(caplog) -> None:
     assert "123456" in caplog.text
 
 
-def test_production_requires_complete_configuration() -> None:
+def test_production_rejects_incomplete_sms_or_captcha_at_runtime() -> None:
     base = {
-        "environment": "production", "jwt_secret_key": "x" * 32, "phone_hash_secret": "y",
+        "environment": "production",
+        "jwt_secret_key": "x" * 32,
+        "phone_hash_secret": "y",
         "plan_web_enabled": True,
     }
-    with pytest.raises(ValueError, match="plan_web_sms_template_id"):
-        Settings(**base)
-    Settings(
-        **base, plan_web_tencent_secret_id="a", plan_web_tencent_secret_key="b",
-        plan_web_sms_sdk_app_id="1", plan_web_sms_sign_name="s", plan_web_sms_template_id="2",
-        plan_web_captcha_app_id=3, plan_web_captcha_app_secret_key="k",
+    # 短信和人机验证支持在管理端页面配置，启动阶段不要求必须写在环境变量中。
+    settings = Settings(**base)
+    with pytest.raises(TencentCloudError, match="ConfigIncomplete"):
+        dependencies.get_sms_sender(settings).send_code(PHONE, "123456")
+    with pytest.raises(TencentCloudError, match="ConfigIncomplete"):
+        dependencies.get_captcha_verifier(settings).verify(
+            ticket="t", randstr="r", user_ip="1.1.1.1"
+        )
+
+
+def test_plan_web_reads_runtime_sms_config_from_db(env) -> None:
+    from app.core.tenancy import DEFAULT_TENANT_ID
+    from app.db.models import AdminConfig
+
+    env.settings = env.settings.model_copy(
+        update={"environment": "production", "plan_web_enabled": False}
     )
+    client = env.client()
+    assert client.get("/api/v1/plan-web/auth/captcha").status_code == 404
+
+    with env.db() as db:
+        db.add(
+            AdminConfig(
+                id="sms-cfg-1",
+                tenant_id=DEFAULT_TENANT_ID,
+                key="sms",
+                value_json={
+                    "plan_web_enabled": True,
+                    "plan_web_captcha_app_id": 2099999999,
+                },
+                updated_by_identity_user_id="admin-user",
+            )
+        )
+        db.commit()
+
+    response = client.get("/api/v1/plan-web/auth/captcha")
+    assert response.status_code == 200
+    assert response.json() == {"app_id": 2099999999}
 
 
 def test_admin_search_and_legacy_list(env) -> None:

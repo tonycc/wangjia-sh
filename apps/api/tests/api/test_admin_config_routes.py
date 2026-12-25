@@ -405,3 +405,73 @@ def test_feature_flags_config_requires_config_write_permission(
         app.dependency_overrides[require_subject] = _make_admin_subject
 
     assert response.status_code == 403
+
+
+def test_sms_config_get_patch_mask_and_reset(
+    ctx: AdminConfigRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from cryptography.fernet import Fernet
+
+    from app.core.config import _clear_settings_cache
+    from app.core.runtime_config import invalidate_cache
+
+    monkeypatch.setenv("AI_INTERIOR_CONFIG_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    _clear_settings_cache()
+    invalidate_cache()
+    try:
+        initial = ctx.client.get("/api/v1/admin/config/sms")
+        assert initial.status_code == 200
+        assert initial.json()["plan_web_sms_region"] == "ap-guangzhou"
+        assert initial.json()["tencent_secret_id_configured"] is False
+
+        patched = ctx.client.patch(
+            "/api/v1/admin/config/sms",
+            json={
+                "plan_web_enabled": True,
+                "plan_web_sms_daily_limit": 5000,
+                "plan_web_sms_region": "ap-nanjing",
+                "plan_web_sms_sdk_app_id": "1400123456",
+                "plan_web_sms_sign_name": "测试签名",
+                "plan_web_sms_template_id": "998877",
+                "plan_web_captcha_app_id": 2001234567,
+                "plan_web_tencent_secret_id": "AKID_TEST_SECRET_ID_1234",
+                "plan_web_tencent_secret_key": "TENCENT_SECRET_KEY_5678",
+                "plan_web_captcha_app_secret_key": "CAPTCHA_SECRET_KEY_9012",
+            },
+        )
+        assert patched.status_code == 200
+        body = patched.json()
+        assert body["plan_web_enabled"] is True
+        assert body["plan_web_sms_daily_limit"] == 5000
+        assert body["plan_web_sms_region"] == "ap-nanjing"
+        assert body["plan_web_sms_sdk_app_id"] == "1400123456"
+        assert body["plan_web_sms_sign_name"] == "测试签名"
+        assert body["plan_web_sms_template_id"] == "998877"
+        assert body["plan_web_captcha_app_id"] == 2001234567
+        assert body["tencent_secret_id_configured"] is True
+        assert body["tencent_secret_key_configured"] is True
+        assert body["captcha_app_secret_key_configured"] is True
+        assert "AKID_TEST_SECRET_ID_1234" not in patched.text
+        assert "TENCENT_SECRET_KEY_5678" not in patched.text
+        assert "CAPTCHA_SECRET_KEY_9012" not in patched.text
+
+        with ctx.session_factory() as session:
+            effective = get_effective_config(session, DEFAULT_TENANT_ID)
+        assert effective.plan_web_enabled is True
+        assert effective.plan_web_sms_daily_limit == 5000
+        assert effective.plan_web_tencent_secret_id == "AKID_TEST_SECRET_ID_1234"
+        assert effective.plan_web_tencent_secret_key == "TENCENT_SECRET_KEY_5678"
+        assert effective.plan_web_captcha_app_secret_key == "CAPTCHA_SECRET_KEY_9012"
+
+        reset_resp = ctx.client.post(
+            "/api/v1/admin/config/sms/reset",
+            json={"fields": ["plan_web_tencent_secret_key"]},
+        )
+        assert reset_resp.status_code == 200
+        after_reset = ctx.client.get("/api/v1/admin/config/sms").json()
+        assert after_reset["tencent_secret_key_configured"] is False
+        assert after_reset["tencent_secret_id_configured"] is True
+    finally:
+        _clear_settings_cache()
+        invalidate_cache()

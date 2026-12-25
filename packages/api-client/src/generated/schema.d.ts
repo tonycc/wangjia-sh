@@ -2918,6 +2918,24 @@ export interface paths {
         patch: operations["update_wechat_config_api_v1_admin_config_wechat_patch"];
         trace?: never;
     };
+    "/api/v1/admin/config/sms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sms Config */
+        get: operations["get_sms_config_api_v1_admin_config_sms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Sms Config */
+        patch: operations["update_sms_config_api_v1_admin_config_sms_patch"];
+        trace?: never;
+    };
     "/api/v1/admin/config/{group}/reset": {
         parameters: {
             query?: never;
@@ -3915,6 +3933,37 @@ export interface components {
             render_repair_model_name: string;
             /** Render Backup Model Name */
             render_backup_model_name: string;
+            /** Customized Fields */
+            customized_fields: string[];
+        };
+        /** AdminSmsConfig */
+        AdminSmsConfig: {
+            /** Plan Web Enabled */
+            plan_web_enabled: boolean;
+            /** Plan Web Sms Daily Limit */
+            plan_web_sms_daily_limit: number;
+            /** Plan Web Sms Region */
+            plan_web_sms_region: string;
+            /** Plan Web Sms Sdk App Id */
+            plan_web_sms_sdk_app_id: string | null;
+            /** Plan Web Sms Sign Name */
+            plan_web_sms_sign_name: string | null;
+            /** Plan Web Sms Template Id */
+            plan_web_sms_template_id: string | null;
+            /** Plan Web Captcha App Id */
+            plan_web_captcha_app_id: number | null;
+            /** Tencent Secret Id Configured */
+            tencent_secret_id_configured: boolean;
+            /** Tencent Secret Id Masked */
+            tencent_secret_id_masked: string;
+            /** Tencent Secret Key Configured */
+            tencent_secret_key_configured: boolean;
+            /** Tencent Secret Key Masked */
+            tencent_secret_key_masked: string;
+            /** Captcha App Secret Key Configured */
+            captcha_app_secret_key_configured: boolean;
+            /** Captcha App Secret Key Masked */
+            captcha_app_secret_key_masked: string;
             /** Customized Fields */
             customized_fields: string[];
         };
@@ -9199,6 +9248,29 @@ export interface components {
             render_repair_model_name?: string | null;
             /** Render Backup Model Name */
             render_backup_model_name?: string | null;
+        };
+        /** UpdateAdminSmsConfigRequest */
+        UpdateAdminSmsConfigRequest: {
+            /** Plan Web Enabled */
+            plan_web_enabled?: boolean | null;
+            /** Plan Web Sms Daily Limit */
+            plan_web_sms_daily_limit?: number | null;
+            /** Plan Web Sms Region */
+            plan_web_sms_region?: string | null;
+            /** Plan Web Tencent Secret Id */
+            plan_web_tencent_secret_id?: string | null;
+            /** Plan Web Tencent Secret Key */
+            plan_web_tencent_secret_key?: string | null;
+            /** Plan Web Sms Sdk App Id */
+            plan_web_sms_sdk_app_id?: string | null;
+            /** Plan Web Sms Sign Name */
+            plan_web_sms_sign_name?: string | null;
+            /** Plan Web Sms Template Id */
+            plan_web_sms_template_id?: string | null;
+            /** Plan Web Captcha App Id */
+            plan_web_captcha_app_id?: number | null;
+            /** Plan Web Captcha App Secret Key */
+            plan_web_captcha_app_secret_key?: string | null;
         };
         /** UpdateAdminWechatConfigRequest */
         UpdateAdminWechatConfigRequest: {
@@ -17318,6 +17390,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminWechatConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sms_config_api_v1_admin_config_sms_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSmsConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_sms_config_api_v1_admin_config_sms_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminSmsConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSmsConfig"];
                 };
             };
             /** @description Validation Error */

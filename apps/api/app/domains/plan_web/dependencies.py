@@ -8,7 +8,9 @@ from fastapi import Cookie, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.runtime_config import get_effective_config
 from app.core.security import PLAN_WEB_SUBJECT_SCOPE
+from app.core.tenancy import resolve_plan_web_tenant_context
 from app.core.token_blocklist import is_token_revoked
 from app.db.models import User
 from app.db.session import get_db_session
@@ -51,7 +53,17 @@ class PlanWebSession:
     expires_at: int
 
 
-def require_plan_web_enabled(settings: Annotated[Settings, Depends(get_settings)]) -> None:
+def get_plan_web_settings(
+    db_session: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Settings:
+    tenant_id = resolve_plan_web_tenant_context(db_session, settings).tenant_id
+    return get_effective_config(db_session, tenant_id, base_settings=settings)
+
+
+def require_plan_web_enabled(
+    settings: Annotated[Settings, Depends(get_plan_web_settings)],
+) -> None:
     if not settings.plan_web_enabled:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
@@ -63,7 +75,9 @@ def _tencent_client(settings: Settings) -> TencentCloudClient:
     )
 
 
-def get_sms_sender(settings: Annotated[Settings, Depends(get_settings)]) -> SmsSender:
+def get_sms_sender(
+    settings: Annotated[Settings, Depends(get_plan_web_settings)],
+) -> SmsSender:
     if settings.environment == "local":
         return LocalSmsSender()
     return TencentSmsSender(
@@ -75,7 +89,9 @@ def get_sms_sender(settings: Annotated[Settings, Depends(get_settings)]) -> SmsS
     )
 
 
-def get_captcha_verifier(settings: Annotated[Settings, Depends(get_settings)]) -> CaptchaVerifier:
+def get_captcha_verifier(
+    settings: Annotated[Settings, Depends(get_plan_web_settings)],
+) -> CaptchaVerifier:
     if settings.environment == "local":
         return LocalCaptchaVerifier()
     return TencentCaptchaVerifier(

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.domains.leads.schemas import ConsultLead
 from app.domains.rendering.schemas import RenderJob
@@ -120,6 +120,36 @@ class UpdateAdminWechatConfigRequest(BaseModel):
     wechat_app_id: str | None = None
     wechat_app_secret: str | None = None
     wechat_subscribe_template_render_done: str | None = None
+
+
+class AdminSmsConfig(BaseModel):
+    plan_web_enabled: bool
+    plan_web_sms_daily_limit: int
+    plan_web_sms_region: str
+    plan_web_sms_sdk_app_id: str | None
+    plan_web_sms_sign_name: str | None
+    plan_web_sms_template_id: str | None
+    plan_web_captcha_app_id: int | None
+    tencent_secret_id_configured: bool
+    tencent_secret_id_masked: str
+    tencent_secret_key_configured: bool
+    tencent_secret_key_masked: str
+    captcha_app_secret_key_configured: bool
+    captcha_app_secret_key_masked: str
+    customized_fields: list[str]
+
+
+class UpdateAdminSmsConfigRequest(BaseModel):
+    plan_web_enabled: bool | None = None
+    plan_web_sms_daily_limit: int | None = Field(default=None, ge=1)
+    plan_web_sms_region: str | None = None
+    plan_web_tencent_secret_id: str | None = None
+    plan_web_tencent_secret_key: str | None = None
+    plan_web_sms_sdk_app_id: str | None = None
+    plan_web_sms_sign_name: str | None = None
+    plan_web_sms_template_id: str | None = None
+    plan_web_captcha_app_id: int | None = Field(default=None, ge=0)
+    plan_web_captcha_app_secret_key: str | None = None
 
 
 class ProviderConnectionTestResult(BaseModel):
