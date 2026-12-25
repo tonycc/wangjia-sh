@@ -55,3 +55,50 @@ it("keeps a community typed before the city was chosen, and searches it", async 
   expect(wrapper.find(".option").text()).toContain("阳光花园");
   wrapper.unmount();
 });
+
+it("filters floor plans by both room type and area, and resets both when switching community", async () => {
+  localStorage.setItem("plan-web:city", JSON.stringify(city));
+  const { wrapper, input } = await open();
+  await input.setValue("阳光");
+  await wait();
+  await wrapper.find(".option").trigger("click");
+  await flushPromises();
+
+  expect(api.searchFloorPlans).toHaveBeenLastCalledWith(expect.objectContaining({
+    community_id: "阳光花园",
+    spec_type: null,
+    area_type: null,
+  }));
+
+  const chips = wrapper.findAll(".filter-panel .chip");
+  const room3 = chips.find((chip) => chip.text() === "3室");
+  const area100 = chips.find((chip) => chip.text() === "100-120m²");
+  expect(room3).toBeTruthy();
+  expect(area100).toBeTruthy();
+
+  await room3!.trigger("click");
+  await flushPromises();
+  expect(api.searchFloorPlans).toHaveBeenLastCalledWith(expect.objectContaining({
+    spec_type: 3,
+    area_type: null,
+  }));
+
+  await area100!.trigger("click");
+  await flushPromises();
+  expect(api.searchFloorPlans).toHaveBeenLastCalledWith(expect.objectContaining({
+    spec_type: 3,
+    area_type: 4,
+  }));
+
+  // 切换小区时重置房型与面积筛选。
+  await input.setValue("万科");
+  await wait();
+  await wrapper.find(".option").trigger("click");
+  await flushPromises();
+  expect(api.searchFloorPlans).toHaveBeenLastCalledWith(expect.objectContaining({
+    community_id: "万科花园",
+    spec_type: null,
+    area_type: null,
+  }));
+  wrapper.unmount();
+});
