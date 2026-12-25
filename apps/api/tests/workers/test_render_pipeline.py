@@ -28,7 +28,7 @@ from app.integrations.ai_render.base import (
 from app.integrations.ai_render.factory import RendererConfigError
 from app.integrations.ai_render.provider_guard import GuardedAiRenderAdapter
 from app.workers import tasks as worker_tasks
-from app.workers.celery_app import WORKER_QUEUE_NAMES, celery_app
+from app.workers.celery_app import WORKER_QUEUE_NAMES, celery_app, create_celery_app
 from tests.helpers.rendering import freeze_scene_for_test
 
 
@@ -692,9 +692,10 @@ def test_render_pipeline_marks_scene_failed_when_quality_rejects_missing_image_d
 
 
 def test_celery_app_uses_redis_broker_and_declares_worker_queues() -> None:
-    queue_names = {queue.name for queue in celery_app.conf.task_queues}
+    fresh_app = create_celery_app()
+    queue_names = {queue.name for queue in fresh_app.conf.task_queues}
 
-    assert celery_app.conf.broker_url == Settings().redis_url
+    assert fresh_app.conf.broker_url == Settings().redis_url
     assert set(WORKER_QUEUE_NAMES) == {
         "default",
         "kujiale",
@@ -704,7 +705,9 @@ def test_celery_app_uses_redis_broker_and_declares_worker_queues() -> None:
         "model-derivation",
     }
     assert set(WORKER_QUEUE_NAMES).issubset(queue_names)
-    assert celery_app.conf.task_default_queue == "default"
+    assert fresh_app.conf.task_default_queue == "default"
+    # 测试运行期内全局单例 celery_app 必须隔离在内存 broker，不向开发机真实 Redis 投递测试任务
+    assert celery_app.conf.broker_url == "memory://"
 
 
 def test_celery_app_declares_expiry_beat_schedule() -> None:
