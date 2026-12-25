@@ -63,7 +63,8 @@ describe("App", () => {
     const { router, wrapper } = await open(path);
     expect(wrapper.find(".inner").exists()).toBe(false);
     expect(wrapper.text()).toContain("找我家户型");
-    await wrapper.findAll("button").find((button) => button.text() === "登录")!.trigger("click");
+    await wrapper.findAll("button").find((button) => button.text() === "登录 / 注册")!.trigger("click");
+    expect(wrapper.text()).toContain("未注册手机号验证后自动创建账号");
     await login(wrapper);
     expect(status.value).toBe("in");
     expect(router.currentRoute.value.path).toBe(target);
@@ -84,7 +85,8 @@ describe("App", () => {
   it("logs in and offers to reload when the next page cannot be loaded", async () => {
     backend(0);
     const { wrapper } = await open("/");
-    await wrapper.findAll("button").find((button) => button.text() === "登录")!.trigger("click");
+    await wrapper.findAll("button").find((button) => button.text() === "登录 / 注册")!.trigger("click");
+    expect(wrapper.text()).toContain("未注册手机号验证后自动创建账号");
     broken = true;
     vi.spyOn(console, "error").mockImplementation(() => {});
     await login(wrapper);
@@ -96,7 +98,8 @@ describe("App", () => {
   it("accepts a code received before the login box was closed", async () => {
     backend(0);
     const { wrapper } = await open("/");
-    await wrapper.findAll("button").find((button) => button.text() === "登录")!.trigger("click");
+    await wrapper.findAll("button").find((button) => button.text() === "登录 / 注册")!.trigger("click");
+    expect(wrapper.text()).toContain("未注册手机号验证后自动创建账号");
     await wrapper.find("#login-phone").setValue("13800138000");
     await wrapper.find("#login-agree").setValue(true);
     await wrapper.find("#login-code").setValue("123456");
