@@ -7,9 +7,51 @@
         <button v-if="retryable" class="btn primary" @click="load">重试</button>
       </div>
     </div>
-    <div v-else-if="!draft" class="loading">
-      <button class="icon-btn" aria-label="返回" @click="router.back()"><Icon name="back" /></button>
-      <p role="status">{{ floorPlanId ? "正在打开户型" : "正在打开方案" }}</p>
+    <div v-else-if="!draft" class="editor-skeleton">
+      <div class="sk-toolbar">
+        <button class="icon-btn" aria-label="返回" @click="router.back()"><Icon name="back" /></button>
+        <div class="sk-title">
+          <strong v-if="preview">{{ preview.name }}</strong>
+          <span v-else class="sk-bar sk-bar-title" />
+          <span v-if="preview?.spec" class="sk-spec">{{ preview.spec }}</span>
+        </div>
+        <div class="sk-actions" aria-hidden="true">
+          <span class="sk-pill" />
+          <span class="sk-pill sk-pill-wide" />
+          <span class="sk-pill sk-pill-primary" />
+        </div>
+      </div>
+      <div class="sk-stage">
+        <div class="sk-canvas">
+          <div class="sk-card">
+            <div class="sk-figure">
+              <PlanThumb v-if="preview?.thumbnailUrl" class="sk-thumb" :src="preview.thumbnailUrl" :alt="preview.name" />
+              <div v-else class="sk-blueprint" aria-hidden="true">
+                <span class="sk-room sk-room-a" />
+                <span class="sk-room sk-room-b" />
+                <span class="sk-room sk-room-c" />
+                <span class="sk-room sk-room-d" />
+              </div>
+              <div class="sk-scan" aria-hidden="true" />
+            </div>
+            <div class="sk-status">
+              <span class="sk-dot" aria-hidden="true" />
+              <p role="status">{{ loadingStage }}</p>
+            </div>
+          </div>
+        </div>
+        <aside class="sk-panel" aria-hidden="true">
+          <span class="sk-bar sk-bar-heading" />
+          <span class="sk-block" />
+          <span class="sk-bar sk-bar-sub" />
+          <div class="sk-grid">
+            <span class="sk-cell" />
+            <span class="sk-cell" />
+            <span class="sk-cell" />
+            <span class="sk-cell" />
+          </div>
+        </aside>
+      </div>
     </div>
     <PlanEditor
       v-else
@@ -21,7 +63,7 @@
       save-text="保存"
       @change="touch"
       @save="save()"
-      @refresh-catalog="loadCatalog"
+      @refresh-catalog="loadCatalog(true)"
     >
       <template #leading>
         <button class="icon-btn" aria-label="返回我的方案" @click="router.push('/plans')"><Icon name="back" /></button>
@@ -40,19 +82,24 @@ import { clone, createLayoutDraft, openLayoutDraft, type LayoutDraft } from "@to
 import { PlanEditor } from "@tonycc/plan-editor-vue";
 import { ApiError, api, type FurnitureCatalog, type PlanDocument } from "../api/client";
 import { registerElements } from "../editor/elements";
+import { getCachedCatalog, getOpeningPreview, loadFurnitureCatalog, setOpeningPreview, type OpeningPreview } from "../editor/preload";
 import { ask, showToast } from "../feedback";
 import { newId } from "../id";
 import { planName } from "../planName";
 import { errorText, signedOut, status, withSession } from "../session";
 import Icon from "../ui/Icon.vue";
+import PlanThumb from "../ui/PlanThumb.vue";
 
 const props = defineProps<{ floorPlanId?: string; id?: string }>();
 const router = useRouter();
 registerElements(getCurrentInstance()!.appContext.app);
 
 /* ---------- 打开 ---------- */
+const EMPTY_CATALOG: FurnitureCatalog = { items: [], assets_3d: [], url_expires_in_seconds: 900 };
 const draft = shallowRef<LayoutDraft | null>(null);
-const catalog = shallowRef<FurnitureCatalog>({ items: [], assets_3d: [], url_expires_in_seconds: 900 });
+const catalog = shallowRef<FurnitureCatalog>(getCachedCatalog() ?? EMPTY_CATALOG);
+const preview = shallowRef<OpeningPreview | null>(getOpeningPreview(props.floorPlanId));
+const loadingStage = ref(props.floorPlanId ? "正在获取户型结构…" : "正在打开方案…");
 const failure = ref("");
 const retryable = ref(true);
 /** 每次重新打开方案加 1，编辑器的选择和撤销历史随之重置。 */
@@ -68,13 +115,14 @@ function start(next: LayoutDraft, nextVersion: number | null) {
   savedText.value = JSON.stringify(next.document);
   session.value += 1;
   revision.value += 1;
+  setOpeningPreview(null);
 }
 const reopen = (document: PlanDocument) => openLayoutDraft({ document, keepEmptyRooms: true });
 
 /** 没有目录时仍可用内置家具编辑。返回是否因会话过期而没有取到。 */
-async function loadCatalog(): Promise<boolean> {
+async function loadCatalog(force = false): Promise<boolean> {
   try {
-    catalog.value = await api.furnitureCatalog();
+    catalog.value = await loadFurnitureCatalog(force);
     return false;
   } catch (error) {
     return error instanceof ApiError && error.status === 401;
@@ -82,11 +130,14 @@ async function loadCatalog(): Promise<boolean> {
 }
 
 async function openFloorPlan(floorPlanId: string): Promise<LayoutDraft | null> {
+  loadingStage.value = "正在获取户型结构…";
   const imported = await withSession(() => api.importFloorPlan(floorPlanId));
   if (!imported) return null;
   const { floor_plan: plan, structure_snapshot: snapshot } = imported;
   // 预设布局取不到时改为自动布置，不影响打开。
+  loadingStage.value = "正在匹配空间布局…";
   const seed = await api.layoutSeed(snapshot.id).catch(() => null);
+  loadingStage.value = "正在生成平面图…";
   return createLayoutDraft({
     snapshot,
     planId: plan.source_plan_id,
@@ -102,25 +153,31 @@ async function load() {
   const current = ++loading;
   failure.value = "";
   draft.value = null;
+  preview.value = getOpeningPreview(props.floorPlanId);
+  loadingStage.value = props.floorPlanId ? "正在获取户型结构…" : "正在打开方案…";
+  // 家具目录后台拉取，不阻塞首屏 2D 户型渲染；会话过期重新登录后再补拉一次。
   const firstCatalog = loadCatalog();
-  // 会话过期时，读取户型或方案会要求重新登录，之后再取一次目录。
-  const catalogReady = async () => { if (await firstCatalog) await loadCatalog(); };
+  const refreshCatalogAfterLogin = () => {
+    void firstCatalog.then((expired) => {
+      if (expired && current === loading) return loadCatalog(true);
+    });
+  };
   try {
     if (props.floorPlanId) {
       const next = await openFloorPlan(props.floorPlanId);
       if (current !== loading) return;
       if (!next) return signedOut();
       savedId = newId();
-      await catalogReady();
-      if (current === loading) start(next, null);
+      start(next, null);
+      refreshCatalogAfterLogin();
     } else {
       const id = props.id!;
       const plan = await withSession(() => api.getPlan(id));
       if (current !== loading) return;
       if (!plan) return signedOut();
       savedId = id;
-      await catalogReady();
-      if (current === loading) start(reopen(plan.document), plan.version);
+      start(reopen(plan.document), plan.version);
+      refreshCatalogAfterLogin();
     }
   } catch (error) {
     if (current !== loading) return;
@@ -270,8 +327,47 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .page { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.loading, .failure { display: grid; flex: 1; place-items: center; align-content: center; gap: 20px; padding: 24px; text-align: center; }
-.loading .icon-btn { position: absolute; top: 10px; left: 10px; }
+.failure { display: grid; flex: 1; place-items: center; align-content: center; gap: 20px; padding: 24px; text-align: center; }
 .failure > div { display: flex; gap: 10px; }
 .state { color: var(--muted); font-size: 13px; white-space: nowrap; }
+
+.editor-skeleton { display: flex; flex: 1; flex-direction: column; min-height: 0; background: var(--paper); }
+.sk-toolbar { display: flex; flex: none; align-items: center; gap: 12px; height: 54px; padding: 0 14px; background: #fff; border-bottom: 1px solid var(--line); }
+.sk-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.sk-title strong { overflow: hidden; color: var(--ink); font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.sk-spec { flex: none; color: var(--muted); font-size: 13px; }
+.sk-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.sk-pill { width: 64px; height: 28px; border-radius: 8px; background: var(--paper); animation: sk-pulse 1.3s ease-in-out infinite alternate; }
+.sk-pill-wide { width: 108px; }
+.sk-pill-primary { width: 58px; background: var(--tint); }
+
+.sk-stage { display: flex; flex: 1; min-height: 0; }
+.sk-canvas { display: grid; flex: 1; place-items: center; padding: 24px; }
+.sk-card { display: flex; flex-direction: column; align-items: center; gap: 18px; width: min(360px, 100%); }
+.sk-figure { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 10px 30px rgba(44, 38, 32, 0.06); }
+.sk-thumb { width: 100%; height: 100%; object-fit: contain; opacity: 0.72; }
+.sk-blueprint { display: grid; grid-template-columns: 1.2fr 1fr; grid-template-rows: 1.1fr 1fr; gap: 8px; width: 72%; height: 74%; }
+.sk-room { border: 2px solid var(--line); border-radius: 6px; background: var(--paper); animation: sk-pulse 1.3s ease-in-out infinite alternate; }
+.sk-room-b { animation-delay: 0.15s; }
+.sk-room-c { animation-delay: 0.3s; }
+.sk-room-d { animation-delay: 0.45s; }
+.sk-scan { position: absolute; inset: 0; background: linear-gradient(110deg, transparent 25%, rgba(208, 110, 68, 0.14) 50%, transparent 75%); transform: translateX(-100%); animation: sk-scan 1.6s ease-in-out infinite; pointer-events: none; }
+
+.sk-status { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; font-weight: 550; }
+.sk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: sk-pulse 0.9s ease-in-out infinite alternate; }
+
+.sk-panel { display: flex; flex: none; flex-direction: column; gap: 14px; width: 300px; padding: 18px; background: #fff; border-left: 1px solid var(--line); }
+.sk-bar { display: block; height: 16px; border-radius: 6px; background: var(--paper); animation: sk-pulse 1.3s ease-in-out infinite alternate; }
+.sk-bar-title { width: 140px; height: 18px; }
+.sk-bar-heading { width: 48%; height: 18px; }
+.sk-bar-sub { width: 36%; margin-top: 6px; }
+.sk-block { height: 84px; border-radius: 10px; background: var(--paper); animation: sk-pulse 1.3s ease-in-out infinite alternate; }
+.sk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.sk-cell { height: 78px; border-radius: 10px; background: var(--paper); animation: sk-pulse 1.3s ease-in-out infinite alternate; }
+
+@keyframes sk-pulse { to { opacity: 0.48; } }
+@keyframes sk-scan { to { transform: translateX(100%); } }
+@media (max-width: 900px) {
+  .sk-panel, .sk-actions { display: none; }
+}
 </style>

@@ -1,7 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { api, type Community } from "../api/client";
+import { api, type Community, type FloorPlan } from "../api/client";
+import { clearCatalogCache, getOpeningPreview, setOpeningPreview } from "../editor/preload";
 import FindPage from "./FindPage.vue";
 
 const city = { id: 1, name: "深圳市" };
@@ -20,6 +21,8 @@ const wait = async () => {
 
 beforeEach(() => {
   localStorage.clear();
+  clearCatalogCache();
+  setOpeningPreview(null);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.spyOn(api, "areas").mockResolvedValue({ provinces: [{ id: 1, name: "广东省", cities: [city] }] } as unknown as Awaited<ReturnType<typeof api.areas>>);
   vi.spyOn(api, "searchCommunities").mockImplementation(async (_area, keyword) => [community(`${keyword}花园`)]);
@@ -100,5 +103,50 @@ it("filters floor plans by both room type and area, and resets both when switchi
     spec_type: null,
     area_type: null,
   }));
+  wrapper.unmount();
+});
+
+it("prefetches catalog on preview modal and stores opening preview on arrange", async () => {
+  localStorage.setItem("plan-web:city", JSON.stringify(city));
+  const plan = {
+    plan_id: "fp-1",
+    community_name: "阳光花园",
+    name: "A2",
+    room_summary: "3室2厅",
+    area_square_meters: 89,
+    thumbnail_url: "https://example.com/a2.png",
+  } as unknown as FloorPlan;
+  vi.mocked(api.searchFloorPlans).mockResolvedValue({ items: [plan], total: 1 } as unknown as Awaited<ReturnType<typeof api.searchFloorPlans>>);
+  vi.spyOn(api, "listPlans").mockResolvedValue({ items: [], total: 0 } as unknown as Awaited<ReturnType<typeof api.listPlans>>);
+  vi.spyOn(api, "furnitureCatalog").mockResolvedValue({ items: [], assets_3d: [], url_expires_in_seconds: 600 });
+
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/", component: FindPage },
+      { path: "/new/:floorPlanId", component: { template: "<p>editor</p>" } },
+    ],
+  });
+  const wrapper = mount(FindPage, { global: { plugins: [router] } });
+  await flushPromises();
+
+  await wrapper.find("#community").setValue("阳光");
+  await wait();
+  await wrapper.find(".option").trigger("click");
+  await flushPromises();
+
+  await wrapper.find(".card").trigger("click");
+  await flushPromises();
+  expect(api.furnitureCatalog).toHaveBeenCalledTimes(1);
+
+  await wrapper.find(".actions .btn.primary").trigger("click");
+  await flushPromises();
+  expect(getOpeningPreview("fp-1")).toEqual({
+    floorPlanId: "fp-1",
+    name: "阳光花园 A2",
+    spec: "3室2厅 · 89㎡",
+    thumbnailUrl: "https://example.com/a2.png",
+  });
+  expect(router.currentRoute.value.path).toBe("/new/fp-1");
   wrapper.unmount();
 });
