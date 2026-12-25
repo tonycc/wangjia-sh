@@ -388,6 +388,10 @@ describe("PlanEditor", () => {
     // 等比缩放：左侧靠墙，右下角跟着指针
     await drag("corner-scale-handle-se", [1300, 3300], [1900, 3450]);
     expect(draft.document.furniture.left).toMatchObject({ x: 1000, y: 3000, width: 1800, depth: 900 });
+
+    // 抓靠墙的角往家具中心拖，应缩小而不是放大
+    await drag("corner-scale-handle-sw", [100, 3450], [700, 3225]);
+    expect(draft.document.furniture.left).toMatchObject({ x: 550, y: 3000, width: 900, depth: 450 });
     wrapper.unmount();
   });
 

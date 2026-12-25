@@ -1,7 +1,7 @@
 import type { components } from "@tonycc/api-client";
 import { composeWithSeedDisposition, withoutFurniture, type SeedDisposition, type UnfurnishedPlan } from "./compose";
-import { add, box, contains, distance, type MultiPolygon } from "./internal/geometry";
-import { freeCenters, nearestCenter, resizedCenter, wallSides, type FixedSides, type Footprint } from "./internal/floor-place";
+import { add, box, contains, distance, sub, type MultiPolygon } from "./internal/geometry";
+import { freeCenters, nearestCenter, resizedCenter, toLocal, wallSides, type FixedSides, type Footprint } from "./internal/floor-place";
 import { importStructure } from "./internal/import";
 import { catalog } from "./internal/layout";
 import { isWallMounted } from "./internal/floor-items";
@@ -889,6 +889,8 @@ class Draft implements LayoutDraft {
         this.preview.furniture[id] = previous;
         return false;
       }
+    } else if (base) {
+      Object.assign(item, origin);
     }
     this.centers.set(id, { origin: mode === "move" && !isWallMounted(item) ? { x: item.x, y: item.y } : origin, placed: { x: item.x, y: item.y }, base });
     if (!wallMounted) this.releaseIfEmpty(before);
@@ -902,9 +904,20 @@ class Draft implements LayoutDraft {
 
   private sizeBase(id: string, item: Furniture): SizeBase {
     const known = this.centers.get(id);
-    if (known?.base && known.placed.x === item.x && known.placed.y === item.y && known.base.rotation === item.rotation) return known.base;
-    const { x, y, width, depth, rotation } = item;
-    return { x, y, width, depth, rotation, sides: wallSides(this.obstacles(), item) };
+    const valid = known?.placed.x === item.x && known.placed.y === item.y;
+    if (valid && known.base?.rotation === item.rotation) return known.base;
+    const { width, depth, rotation } = item;
+    const sides = wallSides(this.obstacles(), item);
+    // 旋转、换款时被墙推开过的方向仍以原位置为准，缩回或转回后才能复位；房间外不避墙，按当前位置算。
+    const origin = valid && this.roomAt(item) ? known.origin : item;
+    const pushed = toLocal(sub(item, origin), rotation);
+    return {
+      x: origin.x, y: origin.y, width, depth, rotation,
+      sides: {
+        x: Math.abs(pushed.x) > SAME_POSITION_MM ? 0 : sides.x,
+        y: Math.abs(pushed.y) > SAME_POSITION_MM ? 0 : sides.y,
+      },
+    };
   }
 
   /** 在指定房间内添加或修改落地家具时，离 point 最近、不碰墙的位置；放不下时返回 null，窗帘则留在原处。 */

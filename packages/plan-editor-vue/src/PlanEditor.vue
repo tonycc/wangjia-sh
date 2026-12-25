@@ -2987,8 +2987,14 @@ function onCanvasPointerMove(event: PointerEvent) {
       if (drag.handle.includes("n")) nextD = drag.startDepth - growY * localDy;
       draft.value.scaleTo(drag.id, nextW, nextD, "free");
     } else {
-      const dist = Math.hypot(point.x - drag.scaleOrigin.x, point.y - drag.scaleOrigin.y);
-      const factor = dist / drag.startDist;
+      const { scaleOrigin, startPoint, startDist } = drag;
+      const dx = point.x - scaleOrigin.x;
+      const dy = point.y - scaleOrigin.y;
+      // 靠墙时只算沿手柄方向的位移，否则沿墙往里收也会因离墙变远而放大。
+      const dist = drag.fixed.x || drag.fixed.y
+        ? Math.max(1, (dx * (startPoint.x - scaleOrigin.x) + dy * (startPoint.y - scaleOrigin.y)) / startDist)
+        : Math.hypot(dx, dy);
+      const factor = dist / startDist;
       draft.value.scaleTo(drag.id, drag.startWidth * factor, drag.startDepth * factor, "proportional");
     }
     markChanged();

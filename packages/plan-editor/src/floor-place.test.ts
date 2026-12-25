@@ -338,6 +338,49 @@ describe("改尺寸时靠墙的一侧不动", () => {
     expect(item(draft, id)).toMatchObject({ x: 5500, y: 3000 });
   });
 
+  it("旋转或换款时被墙推开，改尺寸后转回或缩回仍能复位", () => {
+    const draft = open();
+    const sofa = draft.add("sofa", { x: 3000, y: 600 }, { width: 2400, depth: 900 })!;
+    draft.rotate(sofa, 90);
+    expect(item(draft, sofa)).toMatchObject({ y: 1300 });
+    draft.scaleTo(sofa, 2400, 800, "free");
+    draft.rotate(sofa, -90);
+    expect(item(draft, sofa)).toMatchObject({ x: 3000, y: 600 });
+    const desk = draft.add("desk", { x: 1000, y: 4000 }, { width: 1000, depth: 600 })!;
+    draft.replace(desk, { categoryId: "desk", presetId: "x", width: 2400, depth: 600 });
+    expect(item(draft, desk)).toMatchObject({ x: 1300 });
+    draft.scaleTo(desk, 1000, 600, "free");
+    expect(item(draft, desk)).toMatchObject({ x: 1000, y: 4000 });
+  });
+
+  it("一个方向被推开时，另一方向靠墙的一侧仍不动", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 1000, y: 400 }, { width: 1000, depth: 600 })!;
+    draft.replace(id, { categoryId: "desk", presetId: "x", width: 2400, depth: 600 });
+    draft.scaleTo(id, 2400, 400, "free");
+    expect(item(draft, id)).toMatchObject({ x: 1300, y: 300 });
+  });
+
+  it("加宽被推开后改了别处的墙，缩回仍能复位", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 1000, y: 3000 }, { width: 1000, depth: 600 })!;
+    draft.scaleTo(id, 2400, 600, "free");
+    expect(item(draft, id)).toMatchObject({ x: 1300 });
+    expect(draft.addWall({ x: 9000, y: 0 }, { x: 9000, y: 1500 })).toBeTruthy();
+    draft.scaleTo(id, 1000, 600, "free");
+    expect(item(draft, id)).toMatchObject({ x: 1000, y: 3000 });
+  });
+
+  it("房间不再闭合时，靠墙的一侧同样不动", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 3000, y: 400 }, { width: 1000, depth: 600 })!;
+    expect(draft.removeWall(draft.wallAt({ x: 0, y: 3000 })!)).toBe(true);
+    expect(draft.roomAt(item(draft, id))).toBeNull();
+    expect(draft.fixedSides(id)).toEqual({ x: 0, y: -1 });
+    draft.scaleTo(id, 1000, 400, "free");
+    expect(item(draft, id)).toMatchObject({ x: 3000, y: 300 });
+  });
+
   it("自动布置的家具离墙有 10mm 缝隙，也按靠墙处理", () => {
     const draft = open();
     const beds = Object.entries(draft.document.furniture).filter(([, f]) => f.categoryId === "bed");

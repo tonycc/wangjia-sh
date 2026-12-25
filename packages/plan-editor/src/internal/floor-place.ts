@@ -86,6 +86,9 @@ const localToWorld = (x: number, y: number, rotation: number): Point => {
   return { x: x * cos - y * sin, y: x * sin + y * cos };
 };
 
+/** 图纸方向的位移换算到家具自身的宽、深方向。 */
+export const toLocal = (offset: Point, rotation: number): Point => localToWorld(offset.x, offset.y, -rotation);
+
 /** 家具靠墙的一侧；至少半边贴着墙或柱子才算，两侧都靠墙时为 0。 */
 export function wallSides(obstacles: MultiPolygon[], item: Footprint & Point): FixedSides {
   const against = (x: number, y: number): boolean => {
