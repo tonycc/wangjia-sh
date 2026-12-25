@@ -66,6 +66,19 @@ function furnishedSeed(): PlanLayoutSeed {
   return { schemaVersion: 1, catalogVersion: "1", generatorVersion: "1", furniture: { left: desk(3000), right: desk(9000) } };
 }
 
+const freeDeskCatalog: PlanFurnitureCatalogResponse = {
+  items: [
+    {
+      id: "pf-builtin-desk", code: "BUILTIN-DESK", preset_id: "desk-1", name: "书桌",
+      semantic_category: "desk", space_group: "书房", source_kind: "builtin",
+      width_mm: 1200, depth_mm: 600, height_mm: 750, resize_mode: "free",
+      design_asset_id: null, linked_asset_code: null, linked_asset_name: null,
+      image_url: null, image_content_hash: null, image_width_px: null, image_height_px: null,
+    },
+  ],
+  url_expires_in_seconds: 900,
+};
+
 function mountEditor(options: {
   seed?: PlanLayoutSeed;
   snapshot?: StructureSnapshot;
@@ -352,6 +365,51 @@ describe("PlanEditor", () => {
     expect(wrapper.find(".selected-panel").text()).not.toContain("等比例");
     const art = wrapper.findAll(".plan-furniture").find((el) => el.find("image").exists())!;
     expect(art.attributes("transform")).toBe("translate(3200 120) rotate(0)");
+    wrapper.unmount();
+  });
+
+  it("拖动缩放手柄时靠墙的一侧不动，另一侧跟着指针", async () => {
+    const seed = furnishedSeed();
+    Object.assign(seed.furniture.left, { x: 700, y: 3000 });
+    const { wrapper, draft } = mountEditor({ seed });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+    const svgEl = wrapper.find(".plan-canvas").element;
+    const drag = async (handle: string, from: [number, number], to: [number, number]) => {
+      dispatchPointer(wrapper.find(`[data-testid="${handle}"]`).element, "pointerdown", ...from, 0);
+      dispatchPointer(svgEl, "pointermove", ...to);
+      dispatchPointer(svgEl, "pointerup", ...to);
+      await flushPromises();
+    };
+    dispatchPointer(wrapper.findAll(".plan-furniture")[0].element, "pointerdown", 700, 3000, 0);
+    dispatchPointer(svgEl, "pointerup", 700, 3000);
+    await flushPromises();
+
+    // 等比缩放：左侧靠墙，右下角跟着指针
+    await drag("corner-scale-handle-se", [1300, 3300], [1900, 3450]);
+    expect(draft.document.furniture.left).toMatchObject({ x: 1000, y: 3000, width: 1800, depth: 900 });
+
+    // 抓靠墙的角往家具中心拖，应缩小而不是放大
+    await drag("corner-scale-handle-sw", [100, 3450], [700, 3225]);
+    expect(draft.document.furniture.left).toMatchObject({ x: 550, y: 3000, width: 900, depth: 450 });
+    wrapper.unmount();
+  });
+
+  it("自由拉伸时，靠墙方向按指针位移改变尺寸，其余方向两侧同时伸缩", async () => {
+    const seed = furnishedSeed();
+    Object.assign(seed.furniture.left, { x: 700, y: 3000 });
+    const { wrapper, draft } = mountEditor({ seed, catalog: freeDeskCatalog });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+    const svgEl = wrapper.find(".plan-canvas").element;
+    dispatchPointer(wrapper.findAll(".plan-furniture")[0].element, "pointerdown", 700, 3000, 0);
+    dispatchPointer(svgEl, "pointerup", 700, 3000);
+    await flushPromises();
+    dispatchPointer(wrapper.find('[data-testid="corner-scale-handle-se"]').element, "pointerdown", 1300, 3300, 0);
+    dispatchPointer(svgEl, "pointermove", 1500, 3400);
+    dispatchPointer(svgEl, "pointerup", 1500, 3400);
+    await flushPromises();
+    expect(draft.document.furniture.left).toMatchObject({ x: 800, y: 3000, width: 1400, depth: 800 });
     wrapper.unmount();
   });
 

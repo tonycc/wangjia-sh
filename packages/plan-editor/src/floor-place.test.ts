@@ -238,3 +238,153 @@ describe("freeCenters", () => {
     expect(nearestCenter(freeCenters(region, walls, { width: 2010, depth: 500, rotation: 0 }), { x: 700, y: 1000 })).toBeNull();
   });
 });
+
+describe("改尺寸时靠墙的一侧不动", () => {
+  /** 家具局部坐标中某一侧中点的位置。 */
+  const sideAt = (draft: LayoutDraft, id: string, x: number, y: number) => {
+    const { width, depth, rotation, ...at } = item(draft, id), angle = rotation * Math.PI / 180;
+    const dx = x * width / 2, dy = y * depth / 2;
+    return { x: at.x + dx * Math.cos(angle) - dy * Math.sin(angle), y: at.y + dx * Math.sin(angle) + dy * Math.cos(angle) };
+  };
+
+  it("只有一侧靠墙时该侧不动，另一方向仍从中心伸缩", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 3000, y: 400 }, { width: 1000, depth: 600 })!;
+    expect(draft.fixedSides(id)).toEqual({ x: 0, y: -1 });
+    draft.scaleTo(id, 800, 400, "free");
+    expect(item(draft, id)).toMatchObject({ x: 3000, y: 300 });
+    draft.setSize(id, 1200, 900);
+    expect(item(draft, id)).toMatchObject({ x: 3000, y: 550 });
+  });
+
+  it("在墙角时两侧都不动，等比缩放也一样", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 5400, y: 5600 }, { width: 1000, depth: 600 })!;
+    expect(draft.fixedSides(id)).toEqual({ x: 1, y: 1 });
+    draft.scaleTo(id, 500, 300);
+    expect(item(draft, id)).toMatchObject({ x: 5650, y: 5750 });
+  });
+
+  it("家具转过方向后仍是靠墙的那一侧不动", () => {
+    for (const [rotation, sides, side] of [[90, { x: -1, y: 0 }, [-1, 0]], [180, { x: 0, y: 1 }, [0, 1]], [270, { x: 1, y: 0 }, [1, 0]]] as const) {
+      const draft = open();
+      const id = draft.add("desk", { x: 3000, y: 3000 }, { width: 1000, depth: 600 })!;
+      draft.rotate(id, rotation);
+      draft.move(id, 3000, 200);
+      expect(draft.fixedSides(id)).toEqual(sides);
+      const before = sideAt(draft, id, side[0], side[1]);
+      draft.scaleTo(id, 700, 400, "free");
+      const after = sideAt(draft, id, side[0], side[1]);
+      expect(after.x).toBeCloseTo(before.x, 2);
+      expect(after.y).toBeCloseTo(before.y, 2);
+    }
+  });
+
+  it("只有一角碰墙、离墙较远或两侧都靠墙时，从中心伸缩", () => {
+    const draft = open(6000, niche(1000));
+    const tilted = draft.add("desk", { x: 4500, y: 3000 }, { width: 1000, depth: 600 })!;
+    draft.rotate(tilted, 30);
+    draft.move(tilted, 4500, 0);
+    expect(draft.fixedSides(tilted)).toEqual({ x: 0, y: 0 });
+    const away = draft.add("desk", { x: 4500, y: 450 }, { width: 1000, depth: 600 })!;
+    expect(draft.fixedSides(away)).toEqual({ x: 0, y: 0 });
+    const boxed = draft.add("desk", { x: 2350, y: 400 }, { width: 1000, depth: 600 })!;
+    expect(draft.fixedSides(boxed)).toEqual({ x: 0, y: -1 });
+    draft.scaleTo(boxed, 800, 600, "free");
+    expect(item(draft, boxed)).toMatchObject({ x: 2350, y: 400 });
+  });
+
+  it("拖动中碰到对面的墙再缩回，仍以原来靠墙的一侧为准，且只算一步", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 600, y: 3000 }, { width: 1000, depth: 600 })!;
+    draft.beginChange();
+    for (const width of [3000, 5800, 5000, 700]) draft.scaleTo(id, width, 600, "free");
+    draft.endChange();
+    expect(item(draft, id)).toMatchObject({ x: 450, y: 3000, width: 700 });
+    draft.undo();
+    expect(item(draft, id)).toMatchObject({ x: 600, y: 3000, width: 1000 });
+  });
+
+  it("居中的家具拖大后碰到墙，缩回时回到原处", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 1000, y: 3000 }, { width: 1000, depth: 600 })!;
+    for (const width of [1800, 2400, 1000]) draft.scaleTo(id, width, 600, "free");
+    expect(item(draft, id)).toMatchObject({ x: 1000, y: 3000 });
+  });
+
+  it("改尺寸后旋转再转回，靠墙的一侧仍在原处", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 3000, y: 400 }, { width: 1000, depth: 600 })!;
+    draft.scaleTo(id, 1000, 400, "free");
+    draft.rotate(id, 90);
+    draft.rotate(id, -90);
+    expect(item(draft, id)).toMatchObject({ x: 3000, y: 300 });
+  });
+
+  it("墙移走后不再固定原来的一侧，家具也不跳动", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 5400, y: 3000 }, { width: 1000, depth: 600 })!;
+    draft.scaleTo(id, 800, 600, "free");
+    expect(item(draft, id)).toMatchObject({ x: 5500 });
+    const split = draft.wallAt({ x: 6000, y: 3000 })!;
+    draft.moveWall(split, 1000);
+    if (draft.wallAt({ x: 5000, y: 3000 })) {
+      draft.undo();
+      draft.moveWall(split, -1000);
+    }
+    expect(draft.wallAt({ x: 7000, y: 3000 })).toBeTruthy();
+    expect(draft.fixedSides(id)).toEqual({ x: 0, y: 0 });
+    draft.scaleTo(id, 600, 600, "free");
+    expect(item(draft, id)).toMatchObject({ x: 5500, y: 3000 });
+  });
+
+  it("旋转或换款时被墙推开，改尺寸后转回或缩回仍能复位", () => {
+    const draft = open();
+    const sofa = draft.add("sofa", { x: 3000, y: 600 }, { width: 2400, depth: 900 })!;
+    draft.rotate(sofa, 90);
+    expect(item(draft, sofa)).toMatchObject({ y: 1300 });
+    draft.scaleTo(sofa, 2400, 800, "free");
+    draft.rotate(sofa, -90);
+    expect(item(draft, sofa)).toMatchObject({ x: 3000, y: 600 });
+    const desk = draft.add("desk", { x: 1000, y: 4000 }, { width: 1000, depth: 600 })!;
+    draft.replace(desk, { categoryId: "desk", presetId: "x", width: 2400, depth: 600 });
+    expect(item(draft, desk)).toMatchObject({ x: 1300 });
+    draft.scaleTo(desk, 1000, 600, "free");
+    expect(item(draft, desk)).toMatchObject({ x: 1000, y: 4000 });
+  });
+
+  it("一个方向被推开时，另一方向靠墙的一侧仍不动", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 1000, y: 400 }, { width: 1000, depth: 600 })!;
+    draft.replace(id, { categoryId: "desk", presetId: "x", width: 2400, depth: 600 });
+    draft.scaleTo(id, 2400, 400, "free");
+    expect(item(draft, id)).toMatchObject({ x: 1300, y: 300 });
+  });
+
+  it("加宽被推开后改了别处的墙，缩回仍能复位", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 1000, y: 3000 }, { width: 1000, depth: 600 })!;
+    draft.scaleTo(id, 2400, 600, "free");
+    expect(item(draft, id)).toMatchObject({ x: 1300 });
+    expect(draft.addWall({ x: 9000, y: 0 }, { x: 9000, y: 1500 })).toBeTruthy();
+    draft.scaleTo(id, 1000, 600, "free");
+    expect(item(draft, id)).toMatchObject({ x: 1000, y: 3000 });
+  });
+
+  it("房间不再闭合时，靠墙的一侧同样不动", () => {
+    const draft = open();
+    const id = draft.add("desk", { x: 3000, y: 400 }, { width: 1000, depth: 600 })!;
+    expect(draft.removeWall(draft.wallAt({ x: 0, y: 3000 })!)).toBe(true);
+    expect(draft.roomAt(item(draft, id))).toBeNull();
+    expect(draft.fixedSides(id)).toEqual({ x: 0, y: -1 });
+    draft.scaleTo(id, 1000, 400, "free");
+    expect(item(draft, id)).toMatchObject({ x: 3000, y: 300 });
+  });
+
+  it("自动布置的家具离墙有 10mm 缝隙，也按靠墙处理", () => {
+    const draft = open();
+    const beds = Object.entries(draft.document.furniture).filter(([, f]) => f.categoryId === "bed");
+    expect(beds.length).toBeGreaterThan(0);
+    for (const [id] of beds) expect(draft.fixedSides(id).y).not.toBe(0);
+  });
+});

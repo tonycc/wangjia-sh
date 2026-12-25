@@ -1,7 +1,7 @@
 import type { components } from "@tonycc/api-client";
 import { composeWithSeedDisposition, withoutFurniture, type SeedDisposition, type UnfurnishedPlan } from "./compose";
-import { add, box, contains, distance, type MultiPolygon } from "./internal/geometry";
-import { freeCenters, nearestCenter, type Footprint } from "./internal/floor-place";
+import { add, box, contains, distance, sub, type MultiPolygon } from "./internal/geometry";
+import { freeCenters, nearestCenter, resizedCenter, toLocal, wallSides, type FixedSides, type Footprint } from "./internal/floor-place";
 import { importStructure } from "./internal/import";
 import { catalog } from "./internal/layout";
 import { isWallMounted } from "./internal/floor-items";
@@ -146,7 +146,7 @@ export interface LayoutDraft {
   setRoomWall(id: string, materialId: string | null): void;
   /** 按家具目录尺码阶梯放大/缩小；无更多档位时保持不变。 */
   resize(id: string, step: 1 | -1): void;
-  /** 设为指定宽深（毫米），用于目录尺码选择；碰到墙时移开，房间放不下则不改并返回 false。 */
+  /** 设为指定宽深（毫米），用于目录尺码选择；靠墙的一侧不动，碰到墙时移开，房间放不下则不改并返回 false。 */
   setSize(id: string, width: number, depth: number, height?: number): boolean;
   /** 缩放至指定宽深（毫米），碰到墙时同 setSize；proportional 等比夹紧，free 按双轴独立夹紧。墙饰只改宽度，厚度固定。 */
   scaleTo(id: string, width: number, depth: number, mode?: "proportional" | "free"): boolean;
@@ -155,6 +155,8 @@ export interface LayoutDraft {
    * edge 为 1 表示局部 +X 端，-1 表示 -X 端；from 为拖动开始时的中心与宽度。
    */
   dragWallEdge(id: string, edge: 1 | -1, width: number, from: { x: number; y: number; width: number }): void;
+  /** 改尺寸时保持不动的一侧：1 为局部正方向，-1 为负方向，0 表示两侧同时伸缩。墙饰始终为 0。 */
+  fixedSides(id: string): FixedSides;
   /** 缩放时宽、深各自的下限（毫米）：通常为 200，本就更薄的家具以其原有边长为准。 */
   minSize(id: string): { width: number; depth: number };
   sizeOptions(id: string): { width: number; depth: number; height: number }[];
@@ -258,9 +260,14 @@ interface DraftState {
 interface Center {
   origin: Point;
   placed: Point;
+  /** 改尺寸的起始状态；连续改尺寸都由它推算，中途碰到墙也不影响缩回后的位置。 */
+  base?: SizeBase;
 }
 
-type EditMode = "resize" | "move" | "pinned";
+type SizeBase = Footprint & Point & { sides: FixedSides };
+
+/** size 改宽深；resize 为旋转、换款等其他原地修改。 */
+type EditMode = "size" | "resize" | "move" | "pinned";
 
 class Draft implements LayoutDraft {
   readonly importIssues: readonly string[];
@@ -715,7 +722,7 @@ class Draft implements LayoutDraft {
       furniture.width = nextWidth;
       furniture.depth = nextDepth;
       furniture.height = nextHeight;
-    });
+    }, "size");
   }
 
   scaleTo(
@@ -753,7 +760,7 @@ class Draft implements LayoutDraft {
     return this.edit(id, (furniture) => {
       furniture.width = w;
       furniture.depth = d;
-    });
+    }, "size");
   }
 
   dragWallEdge(id: string, edge: 1 | -1, width: number, from: { x: number; y: number; width: number }): void {
@@ -847,7 +854,8 @@ class Draft implements LayoutDraft {
 
   /**
    * 修改后墙饰重新贴墙，落地家具避开墙；房间放不下时还原并返回 false。
-   * move 按新位置找墙或房间；pinned 仅用于墙饰，保持在原墙面并采用给定位置；resize 另按原中心复位。
+   * move 按新位置找墙或房间；pinned 仅用于墙饰，保持在原墙面并采用给定位置；resize 另按原中心复位；
+   * size 同 resize，但落地家具靠墙的一侧不动。
    */
   private edit(id: string, apply: (item: Furniture) => void, mode: EditMode = "resize"): boolean {
     return this.record(() => this.applyEdit(id, apply, mode));
@@ -860,13 +868,16 @@ class Draft implements LayoutDraft {
     const previous = clone(item);
     const wallMounted = isWallMounted(item);
     const face = wallMounted && mode !== "move" ? mountedFace(this.faces(), item) : null;
+    const base = mode === "size" && !wallMounted ? this.sizeBase(id, item) : undefined;
     apply(item);
     item.origin = "user";
     const known = this.centers.get(id);
-    const restorable = mode === "resize" && wallMounted === isWallMounted(item) && (!wallMounted || face !== null);
-    const origin = restorable && known?.placed.x === item.x && known.placed.y === item.y
-      ? known.origin
-      : { x: item.x, y: item.y };
+    const restorable = (mode === "resize" || mode === "size") && wallMounted === isWallMounted(item) && (!wallMounted || face !== null);
+    const origin = base
+      ? resizedCenter(base, item)
+      : restorable && known?.placed.x === item.x && known.placed.y === item.y
+        ? known.origin
+        : { x: item.x, y: item.y };
     if (isWallMounted(item)) {
       Object.assign(item, origin);
       this.mount(item, face);
@@ -878,10 +889,35 @@ class Draft implements LayoutDraft {
         this.preview.furniture[id] = previous;
         return false;
       }
+    } else if (base) {
+      Object.assign(item, origin);
     }
-    this.centers.set(id, { origin: mode === "move" && !isWallMounted(item) ? { x: item.x, y: item.y } : origin, placed: { x: item.x, y: item.y } });
+    this.centers.set(id, { origin: mode === "move" && !isWallMounted(item) ? { x: item.x, y: item.y } : origin, placed: { x: item.x, y: item.y }, base });
     if (!wallMounted) this.releaseIfEmpty(before);
     return true;
+  }
+
+  fixedSides(id: string): FixedSides {
+    const item = this.preview.furniture[id];
+    return item && !isWallMounted(item) ? this.sizeBase(id, item).sides : { x: 0, y: 0 };
+  }
+
+  private sizeBase(id: string, item: Furniture): SizeBase {
+    const known = this.centers.get(id);
+    const valid = known?.placed.x === item.x && known.placed.y === item.y;
+    if (valid && known.base?.rotation === item.rotation) return known.base;
+    const { width, depth, rotation } = item;
+    const sides = wallSides(this.obstacles(), item);
+    // 旋转、换款时被墙推开过的方向仍以原位置为准，缩回或转回后才能复位；房间外不避墙，按当前位置算。
+    const origin = valid && this.roomAt(item) ? known.origin : item;
+    const pushed = toLocal(sub(item, origin), rotation);
+    return {
+      x: origin.x, y: origin.y, width, depth, rotation,
+      sides: {
+        x: Math.abs(pushed.x) > SAME_POSITION_MM ? 0 : sides.x,
+        y: Math.abs(pushed.y) > SAME_POSITION_MM ? 0 : sides.y,
+      },
+    };
   }
 
   /** 在指定房间内添加或修改落地家具时，离 point 最近、不碰墙的位置；放不下时返回 null，窗帘则留在原处。 */
@@ -924,12 +960,12 @@ class Draft implements LayoutDraft {
     const room = this.rooms().find(({ id }) => id === roomId);
     if (!room) return [];
     const cache = this.regionCache!;
-    cache.obstacles ??= floorObstacles(this.preview);
+    const obstacles = this.obstacles();
     cache.free ??= new Map();
     const key = `${roomId}:${size.width}:${size.depth}:${size.rotation}`;
     let free = cache.free.get(key);
     if (!free) {
-      free = freeCenters(room, cache.obstacles, size);
+      free = freeCenters(room, obstacles, size);
       if (cache.free.size >= MAX_FREE_CACHE) cache.free.clear();
       cache.free.set(key, free);
     }
@@ -1037,6 +1073,8 @@ class Draft implements LayoutDraft {
       this.preview = nextPreview;
       this.structureDirty = true;
       this.regionCache = null;
+      // 墙变了，靠墙的一侧须重新判断。
+      for (const [id, { origin, placed }] of this.centers) this.centers.set(id, { origin, placed });
     });
   }
 
@@ -1045,6 +1083,11 @@ class Draft implements LayoutDraft {
       this.regionCache = { document: this.preview, rooms: regions(this.preview) };
     }
     return this.regionCache.rooms;
+  }
+
+  private obstacles(): MultiPolygon[] {
+    this.rooms();
+    return this.regionCache!.obstacles ??= floorObstacles(this.preview);
   }
 
   private faces(): WallFace[] {

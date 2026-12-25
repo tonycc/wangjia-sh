@@ -1540,6 +1540,10 @@ type ScaleDrag = {
   startDist: number;
   startPoint: { x: number; y: number };
   startCenter: { x: number; y: number };
+  /** 等比缩放时按指针到该点的距离计算比例。 */
+  scaleOrigin: { x: number; y: number };
+  /** 靠墙不动的一侧，0 表示两侧同时伸缩。 */
+  fixed: { x: number; y: number };
 };
 type RotateDrag = {
   kind: "rotate";
@@ -2802,6 +2806,23 @@ function startMove(event: PointerEvent, id: string) {
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 }
 
+/** 缩放时不动的点：靠墙一侧的中点或墙角；拖的正是墙角那个手柄时退回家具中心。 */
+function fixedPoint(
+  item: { x: number; y: number; width: number; depth: number; rotation: number },
+  fixed: { x: number; y: number },
+  handle: ScaleHandleKey,
+) {
+  const grabbed = { x: handle.includes("e") ? 1 : -1, y: handle.includes("s") ? 1 : -1 };
+  if (fixed.x === grabbed.x && fixed.y === grabbed.y) return { x: item.x, y: item.y };
+  const angle = (item.rotation * Math.PI) / 180;
+  const dx = (fixed.x * item.width) / 2;
+  const dy = (fixed.y * item.depth) / 2;
+  return {
+    x: item.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+    y: item.y + dx * Math.sin(angle) + dy * Math.cos(angle),
+  };
+}
+
 function startScale(event: PointerEvent, id: string, handle: ScaleHandleKey = "se") {
   const item = draft.value.document.furniture[id];
   const point = worldPoint(event);
@@ -2809,7 +2830,9 @@ function startScale(event: PointerEvent, id: string, handle: ScaleHandleKey = "s
   highlightedRoomId.value = null;
   selectedId.value = id;
   activeTab.value = "selected";
-  const startDist = Math.hypot(point.x - item.x, point.y - item.y);
+  const fixed = draft.value.fixedSides(id);
+  const scaleOrigin = fixedPoint(item, fixed, handle);
+  const startDist = Math.hypot(point.x - scaleOrigin.x, point.y - scaleOrigin.y);
   if (startDist < 1) return;
   // 与画布手柄使用同一拉伸方式
   const freeMode = canvas.value?.furniture.find((entry) => entry.id === id)?.resizeMode === "free";
@@ -2824,6 +2847,8 @@ function startScale(event: PointerEvent, id: string, handle: ScaleHandleKey = "s
     startDist,
     startPoint: point,
     startCenter: { x: item.x, y: item.y },
+    scaleOrigin,
+    fixed,
   };
   isDragging.value = true;
   (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
@@ -2951,16 +2976,25 @@ function onCanvasPointerMove(event: PointerEvent) {
         markChanged();
         return;
       }
+      // 一侧不动时，另一侧的位移就是尺寸变化；否则两侧各变一半。
+      const growX = drag.fixed.x ? 1 : 2;
+      const growY = drag.fixed.y ? 1 : 2;
       let nextW = drag.startWidth;
       let nextD = drag.startDepth;
-      if (drag.handle.includes("e")) nextW = drag.startWidth + 2 * localDx;
-      if (drag.handle.includes("w")) nextW = drag.startWidth - 2 * localDx;
-      if (drag.handle.includes("s")) nextD = drag.startDepth + 2 * localDy;
-      if (drag.handle.includes("n")) nextD = drag.startDepth - 2 * localDy;
+      if (drag.handle.includes("e")) nextW = drag.startWidth + growX * localDx;
+      if (drag.handle.includes("w")) nextW = drag.startWidth - growX * localDx;
+      if (drag.handle.includes("s")) nextD = drag.startDepth + growY * localDy;
+      if (drag.handle.includes("n")) nextD = drag.startDepth - growY * localDy;
       draft.value.scaleTo(drag.id, nextW, nextD, "free");
     } else {
-      const dist = Math.hypot(point.x - drag.startCenter.x, point.y - drag.startCenter.y);
-      const factor = dist / drag.startDist;
+      const { scaleOrigin, startPoint, startDist } = drag;
+      const dx = point.x - scaleOrigin.x;
+      const dy = point.y - scaleOrigin.y;
+      // 靠墙时只算沿手柄方向的位移，否则沿墙往里收也会因离墙变远而放大。
+      const dist = drag.fixed.x || drag.fixed.y
+        ? Math.max(1, (dx * (startPoint.x - scaleOrigin.x) + dy * (startPoint.y - scaleOrigin.y)) / startDist)
+        : Math.hypot(dx, dy);
+      const factor = dist / startDist;
       draft.value.scaleTo(drag.id, drag.startWidth * factor, drag.startDepth * factor, "proportional");
     }
     markChanged();
