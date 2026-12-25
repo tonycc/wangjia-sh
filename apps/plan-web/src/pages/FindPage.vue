@@ -33,8 +33,19 @@
     <div v-else class="result">
       <div class="top">
         <h1>{{ community.name }}</h1>
-        <div class="filters">
-          <button v-for="option in ROOM_FILTERS" :key="option.label" class="chip" :class="{ on: rooms === option.value }" @click="filterRooms(option.value)">{{ option.value === null ? "全部" : option.label }}</button>
+        <div class="filter-panel">
+          <div class="filter-line">
+            <span class="filter-label">房型</span>
+            <div class="filters">
+              <button v-for="option in ROOM_FILTERS" :key="option.label" class="chip" :class="{ on: rooms === option.value }" @click="filterRooms(option.value)">{{ option.label }}</button>
+            </div>
+          </div>
+          <div class="filter-line">
+            <span class="filter-label">面积</span>
+            <div class="filters">
+              <button v-for="option in AREA_FILTERS" :key="option.label" class="chip" :class="{ on: area === option.value }" @click="filterArea(option.value)">{{ option.label }}</button>
+            </div>
+          </div>
         </div>
       </div>
       <div v-if="plans" class="grid">
@@ -64,7 +75,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
-import { ROOM_FILTERS, type RoomFilterValue } from "@tonycc/plan-editor-vue";
+import { AREA_FILTERS, ROOM_FILTERS, type AreaFilterValue, type RoomFilterValue } from "@tonycc/plan-editor-vue";
 import { api, type Areas, type Community, type FloorPlan, type UserPlan } from "../api/client";
 import { sampleShell } from "../home/sampleHome";
 import { planName } from "../planName";
@@ -170,6 +181,7 @@ async function search() {
 /* ---------- 户型 ---------- */
 const community = shallowRef<Community | null>(null);
 const rooms = ref<RoomFilterValue>(null);
+const area = ref<AreaFilterValue>(null);
 const plans = shallowRef<FloorPlan[]>([]);
 const total = ref(0);
 const loadingPlans = ref(false);
@@ -178,6 +190,11 @@ let planRequest = 0;
 
 const specOf = (plan: FloorPlan) => [plan.room_summary, `${Math.round(plan.area_square_meters)}㎡`].filter(Boolean).join(" · ");
 
+function resetPlans() {
+  plans.value = [];
+  total.value = 0;
+  void loadPlans();
+}
 function pick(item: Community) {
   city.value = { id: item.city_id, name: item.city_name };
   rememberCity(city.value);
@@ -185,13 +202,19 @@ function pick(item: Community) {
   keyword.value = item.name;
   listOpen.value = false;
   community.value = item;
-  filterRooms(null);
+  rooms.value = null;
+  area.value = null;
+  resetPlans();
 }
 function filterRooms(value: RoomFilterValue) {
+  if (rooms.value === value && !planError.value) return;
   rooms.value = value;
-  plans.value = [];
-  total.value = 0;
-  void loadPlans();
+  resetPlans();
+}
+function filterArea(value: AreaFilterValue) {
+  if (area.value === value && !planError.value) return;
+  area.value = value;
+  resetPlans();
 }
 async function loadPlans() {
   const target = community.value;
@@ -205,6 +228,7 @@ async function loadPlans() {
       keyword: target.name,
       community_id: target.community_id,
       spec_type: rooms.value,
+      area_type: area.value,
       start: plans.value.length,
       num: PAGE_SIZE,
     }));
@@ -270,17 +294,20 @@ onBeforeUnmount(() => {
 .shelf { display: flex; flex: 1; align-items: flex-end; justify-content: center; gap: clamp(20px, 4vw, 64px); min-height: 260px; margin-top: 40px; }
 .shelf svg { flex: none; width: 330px; height: 380px; margin-bottom: -90px; filter: drop-shadow(0 18px 22px rgba(96, 62, 34, 0.2)); }
 .shelf svg:nth-child(even) { margin-bottom: -30px; }
-.result { width: 100%; max-width: 1240px; margin: 0 auto; padding: 30px clamp(16px, 4vw, 40px) 60px; }
-.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin-bottom: 20px; }
+.result { width: 100%; margin: 0 auto; padding: 30px clamp(16px, 4vw, 56px) 60px; }
+.top { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
 .top h1 { font-size: 25px; }
-.filters { display: flex; gap: 8px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 28px 22px; }
+.filter-panel { display: flex; flex-direction: column; gap: 10px; }
+.filter-line { display: flex; align-items: flex-start; gap: 12px; }
+.filter-label { flex: none; line-height: 32px; color: var(--muted); font-size: 14px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 28px 22px; }
 .card { display: block; text-align: left; }
-.card .figure { width: 100%; height: 230px; margin-bottom: 10px; padding: 18px; object-fit: contain; border-radius: 14px; background: var(--paper); transition: background-color 0.15s; }
+.card .figure { width: 100%; aspect-ratio: 10 / 9; margin-bottom: 10px; padding: 18px; object-fit: contain; border-radius: 14px; background: var(--paper); transition: background-color 0.15s; }
 .card:hover .figure { background: #f3e7d8; }
 .card strong { display: block; color: var(--ink); font-size: 16px; font-weight: 650; }
 .card span { color: var(--muted); font-size: 14px; }
-.ghost { height: 230px; border-radius: 14px; background: var(--paper); animation: pulse 1.2s ease-in-out infinite alternate; }
+.ghost { aspect-ratio: 10 / 9; border-radius: 14px; background: var(--paper); animation: pulse 1.2s ease-in-out infinite alternate; }
 .preview { padding: 18px; border-radius: 12px; background: var(--paper); }
 .preview .figure { width: 100%; height: min(46vh, 400px); object-fit: contain; }
 .spec { margin: 14px 0 18px; }
@@ -298,8 +325,9 @@ onBeforeUnmount(() => {
   .bar { position: relative; }
   .cities { width: 100%; }
   .shelf svg { width: 220px; height: 280px; }
-  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
-  .card .figure { height: 150px; padding: 10px; }
+  .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 20px 12px; }
+  .card .figure { padding: 10px; }
   .actions .btn { flex: 1 1 100%; }
   .actions .btn:last-child { order: -1; }
 }

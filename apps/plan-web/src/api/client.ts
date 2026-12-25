@@ -68,7 +68,7 @@ export const api = {
   areas: () => request<Areas>("GET", "/floorplans/areas"),
   searchCommunities: (areaId: number, keyword: string) =>
     request<Community[]>("GET", "/floorplans/communities/search", { query: { area_id: areaId, keyword } }),
-  searchFloorPlans: (query: { area_id: number; keyword?: string; community_id?: string; spec_type?: number | null; start?: number; num?: number }) =>
+  searchFloorPlans: (query: { area_id: number; keyword?: string; community_id?: string; spec_type?: number | null; area_type?: number | null; start?: number; num?: number }) =>
     request<FloorPlanPage>("GET", "/floorplans/search", { query }),
   importFloorPlan: (planId: string) => request<ImportedFloorPlan>("POST", `/floorplans/${segment(planId)}/snapshots`),
   layoutSeed: async (snapshotId: string): Promise<LayoutSeed | null> => {
