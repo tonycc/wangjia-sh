@@ -5,6 +5,7 @@ import pytest
 from app.core import config
 from app.core.config import get_settings
 from app.core.runtime_config import invalidate_cache
+from app.workers.celery_app import celery_app
 
 pytest_plugins = [
     "tests.ci_sharding",
@@ -61,6 +62,18 @@ def community_search_redis(monkeypatch: pytest.MonkeyPatch) -> FakeCommunitySear
     fake = FakeCommunitySearchRedis()
     monkeypatch.setattr("app.integrations.kujiale.cache._redis_client", fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def isolate_celery_broker(monkeypatch: pytest.MonkeyPatch):
+    """隔离 Celery broker 为内存传输，防止 pytest 用例把测试任务投递进开发机真实 Redis。"""
+    monkeypatch.setattr(celery_app.conf, "broker_url", "memory://")
+    monkeypatch.setattr(celery_app.conf, "result_backend", "cache+memory://")
+    celery_app.close()
+    try:
+        yield
+    finally:
+        celery_app.close()
 
 
 @pytest.fixture(autouse=True)
