@@ -457,11 +457,6 @@ const router = createRouter({
           component: () => import("./views/config/index.vue"),
           meta: { title: "运营配置", permission: "admin:config:write", module: ["render", "ops"] },
         },
-        {
-          path: "admin/config/sms",
-          component: () => import("./views/config/SmsConfigPage.vue"),
-          meta: { title: "短信配置", permission: "admin:config:write", module: ["render", "ops"] },
-        },
       ],
     },
     {
