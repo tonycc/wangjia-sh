@@ -301,7 +301,7 @@ onBeforeUnmount(() => {
 .filter-line { display: flex; align-items: flex-start; gap: 12px; }
 .filter-label { flex: none; line-height: 32px; color: var(--muted); font-size: 14px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 28px 22px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(220px, calc((100% - 5 * 22px) / 6 - 1px)), 1fr)); gap: 28px 22px; }
 .card { display: block; text-align: left; }
 .card .figure { width: 100%; aspect-ratio: 10 / 9; margin-bottom: 10px; padding: 18px; object-fit: contain; border-radius: 14px; background: var(--paper); transition: background-color 0.15s; }
 .card:hover .figure { background: #f3e7d8; }
