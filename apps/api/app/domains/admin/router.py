@@ -992,8 +992,14 @@ def update_wechat_config(
 # ---------------------------------------------------------------------------
 
 def _build_sms_response(stored: dict | None, settings: Settings) -> AdminSmsConfig:
-    secret_id = _decrypt_stored(stored, "plan_web_tencent_secret_id") or settings.plan_web_tencent_secret_id
-    secret_key = _decrypt_stored(stored, "plan_web_tencent_secret_key") or settings.plan_web_tencent_secret_key
+    secret_id = (
+        _decrypt_stored(stored, "plan_web_tencent_secret_id")
+        or settings.plan_web_tencent_secret_id
+    )
+    secret_key = (
+        _decrypt_stored(stored, "plan_web_tencent_secret_key")
+        or settings.plan_web_tencent_secret_key
+    )
     captcha_secret = (
         _decrypt_stored(stored, "plan_web_captcha_app_secret_key")
         or settings.plan_web_captcha_app_secret_key
@@ -1071,11 +1077,17 @@ def update_sms_config(
         patch["plan_web_sms_template_id"] = body.plan_web_sms_template_id.strip() or None
     if body.plan_web_captcha_app_id is not None:
         patch["plan_web_captcha_app_id"] = body.plan_web_captcha_app_id or None
-    if body.plan_web_tencent_secret_id is not None and body.plan_web_tencent_secret_id.strip() != "":
+    if (
+        body.plan_web_tencent_secret_id is not None
+        and body.plan_web_tencent_secret_id.strip() != ""
+    ):
         patch["plan_web_tencent_secret_id"] = secret_crypto.encrypt(
             body.plan_web_tencent_secret_id.strip()
         )
-    if body.plan_web_tencent_secret_key is not None and body.plan_web_tencent_secret_key.strip() != "":
+    if (
+        body.plan_web_tencent_secret_key is not None
+        and body.plan_web_tencent_secret_key.strip() != ""
+    ):
         patch["plan_web_tencent_secret_key"] = secret_crypto.encrypt(
             body.plan_web_tencent_secret_key.strip()
         )
