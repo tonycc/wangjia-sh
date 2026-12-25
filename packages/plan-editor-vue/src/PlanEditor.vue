@@ -110,8 +110,7 @@
             data-testid="catalog-panel"
           >
             <div v-if="!phone" class="side-panel-header">
-              <span class="side-panel-title">{{ replacingIn2D ? "选择替换家具" : "添加家具" }}</span>
-              <button v-if="replacingIn2D" type="button" class="side-panel-link" @click="replacePanelOpen = false">取消</button>
+              <span class="side-panel-title">添加家具</span>
             </div>
             <div class="panel-body catalog-panel">
               <el-input
@@ -139,9 +138,9 @@
                   :key="entry.id"
                   type="button"
                   class="catalog-card"
-                  :class="{ active: replacingIn2D ? isCurrentFurnitureEntry(entry) : placingCategoryId === entry.id }"
+                  :class="{ active: placingCategoryId === entry.id }"
                   :data-category="entry.id"
-                  @click="onCatalogCardClick(entry)"
+                  @click="togglePlacing(entry.id)"
                 >
                   <svg class="catalog-card-icon" :viewBox="entry.viewBox">
                     <image
@@ -223,11 +222,6 @@
               <span class="placing-banner-title">待放置：{{ placingEntry.label }}</span>
               <span class="placing-banner-hint">{{ placingOnWall ? "点击墙面放置" : "点击房间内放置" }}{{ isTouch ? "" : " · Esc 取消" }}</span>
               <button type="button" class="placing-banner-cancel" @click="cancelPlacing">取消</button>
-            </div>
-            <div v-else-if="replacingIn2D" class="placing-banner" data-testid="replace-banner">
-              <span class="placing-banner-title">替换：{{ selectedCanvasItem?.customName || labelOf(selected!.categoryId) }}</span>
-              <span class="placing-banner-hint">{{ isTouch ? "点击目标家具即可替换" : "在左侧或右侧点击目标家具 · Esc 取消" }}</span>
-              <button type="button" class="placing-banner-cancel" @click="replacePanelOpen = false">取消</button>
             </div>
             <PlanScene3D
               v-if="viewDimension === '3d' && scene3dData"
@@ -1040,6 +1034,16 @@
                   </div>
                 </div>
 
+                <el-button
+                  type="primary"
+                  class="full-width-btn replace-primary-btn"
+                  data-testid="toggle-replace-furniture-btn"
+                  :disabled="viewDimension === '2d' && !canEditSelected"
+                  @click="openReplaceDialog"
+                >
+                  替换家具
+                </el-button>
+
                 <div
                   v-if="viewDimension === '3d'"
                   class="replace-section replace-section-3d"
@@ -1226,135 +1230,6 @@
                   <el-button size="small" :disabled="!canEditSelected || !selectedRoomName" @click="duplicateSelected">复制一件</el-button>
                 </div>
 
-                <el-button
-                  v-if="viewDimension === '2d'"
-                  size="small"
-                  :type="replacePanelOpen ? 'primary' : 'default'"
-                  plain
-                  class="full-width-btn"
-                  data-testid="toggle-replace-furniture-btn"
-                  :disabled="!canEditSelected"
-                  @click="toggleReplacePanel"
-                >
-                  {{ replacePanelOpen ? "取消替换" : "替换家具" }}
-                </el-button>
-
-                <div v-if="viewDimension === '2d' && replacePanelOpen" class="replace-section replace-section-inline" data-testid="replace-furniture-panel-2d">
-                  <div class="replace-header-row">
-                    <span class="section-label">选择替换款式</span>
-                    <div class="replace-scope-switch" role="group" aria-label="换款范围">
-                      <button
-                        type="button"
-                        class="scope-pill"
-                        :class="{ active: replaceScope === 'same' }"
-                        data-testid="replace-scope-same"
-                        @click="replaceScope = 'same'"
-                      >
-                        同品类
-                      </button>
-                      <button
-                        type="button"
-                        class="scope-pill"
-                        :class="{ active: replaceScope === 'all' }"
-                        data-testid="replace-scope-all"
-                        @click="replaceScope = 'all'"
-                      >
-                        全部
-                      </button>
-                    </div>
-                  </div>
-                  <el-input
-                    v-model="replaceKeyword"
-                    size="small"
-                    clearable
-                    placeholder="搜索替换款式"
-                    data-testid="replace-search-input"
-                  />
-                  <div class="catalog-grid replace-grid replace-grid-inline">
-                    <button
-                      v-for="entry in replaceCandidates"
-                      :key="entry.id"
-                      type="button"
-                      class="catalog-card"
-                      :class="{ active: isCurrentFurnitureEntry(entry) }"
-                      :data-replace-entry="entry.id"
-                      @click="replaceSelectedWith(entry)"
-                    >
-                      <span v-if="entry.modelGlbUrl" class="card-3d-badge">3D</span>
-                      <svg class="catalog-card-icon" :viewBox="entry.viewBox">
-                        <image
-                          v-if="entry.imageUrl"
-                          :href="entry.imageUrl"
-                          x="0"
-                          y="0"
-                          :width="entry.defaultWidth"
-                          :height="entry.defaultDepth"
-                          preserveAspectRatio="xMidYMid meet"
-                        />
-                        <template v-for="shape in entry.shapes" v-else :key="shape.key">
-                          <rect
-                            v-if="shape.kind === 'rect'"
-                            :x="shape.x"
-                            :y="shape.y"
-                            :width="shape.width"
-                            :height="shape.height"
-                            :rx="shape.rx"
-                            :ry="shape.rx"
-                            :fill="shape.fill"
-                            :stroke="entry.ink"
-                            :stroke-width="shape.strokeWidth"
-                          />
-                          <line
-                            v-else-if="shape.kind === 'line'"
-                            :x1="shape.x1"
-                            :y1="shape.y1"
-                            :x2="shape.x2"
-                            :y2="shape.y2"
-                            :stroke="entry.ink"
-                            :stroke-width="shape.strokeWidth"
-                          />
-                          <circle
-                            v-else-if="shape.kind === 'circle'"
-                            :cx="shape.cx"
-                            :cy="shape.cy"
-                            :r="shape.r"
-                            :fill="shape.fill"
-                            :stroke="entry.ink"
-                            :stroke-width="shape.strokeWidth"
-                          />
-                          <ellipse
-                            v-else-if="shape.kind === 'ellipse'"
-                            :cx="shape.cx"
-                            :cy="shape.cy"
-                            :rx="shape.rx"
-                            :ry="shape.ry"
-                            :fill="shape.fill"
-                            :stroke="entry.ink"
-                            :stroke-width="shape.strokeWidth"
-                          />
-                          <polygon
-                            v-else-if="shape.kind === 'polyline' && shape.closed"
-                            :points="shape.points"
-                            :fill="shape.fill"
-                            :stroke="entry.ink"
-                            :stroke-width="shape.strokeWidth"
-                          />
-                          <polyline
-                            v-else-if="shape.kind === 'polyline'"
-                            :points="shape.points"
-                            fill="none"
-                            :stroke="entry.ink"
-                            :stroke-width="shape.strokeWidth"
-                          />
-                        </template>
-                      </svg>
-                      <span class="catalog-card-name">{{ entry.label }}</span>
-                      <span class="catalog-card-size">{{ entry.defaultWidth }}×{{ entry.defaultDepth }}</span>
-                    </button>
-                    <p v-if="!replaceCandidates.length" class="catalog-empty">无匹配款式</p>
-                  </div>
-                </div>
-
                 <el-button size="small" type="danger" plain class="full-width-btn" :disabled="!canEditSelected" @click="removeSelected">删除</el-button>
 
                 <div v-if="phone" class="selected-footer">
@@ -1433,6 +1308,172 @@
         <el-button size="small" @click="roomEditorVisible = false">取消</el-button>
         <el-button type="primary" size="small" :disabled="!editingRoomName.trim()" @click="confirmRoomEdit">确定</el-button>
       </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="replacePanelOpen"
+      :title="selected ? `替换家具 · ${selectedCanvasItem?.customName || labelOf(selected.categoryId)}` : '替换家具'"
+      width="min(860px, 92vw)"
+      align-center
+      destroy-on-close
+      class="replace-furniture-dialog"
+    >
+      <div
+        v-if="selected"
+        class="replace-dialog-body"
+        :data-testid="viewDimension === '3d' ? 'replace-furniture-dialog-3d' : 'replace-furniture-panel-2d'"
+      >
+        <div class="replace-dialog-toolbar">
+          <div class="replace-scope-switch" role="group" aria-label="换款范围">
+            <button
+              type="button"
+              class="scope-pill"
+              :class="{ active: replaceScope === 'same' }"
+              data-testid="replace-dialog-scope-same"
+              @click="replaceScope = 'same'"
+            >
+              同品类
+            </button>
+            <button
+              type="button"
+              class="scope-pill"
+              :class="{ active: replaceScope === 'all' }"
+              data-testid="replace-dialog-scope-all"
+              @click="replaceScope = 'all'"
+            >
+              全部
+            </button>
+          </div>
+          <el-input
+            v-model="replaceKeyword"
+            clearable
+            :placeholder="viewDimension === '3d' ? '搜索 3D 家具库' : '搜索替换款式'"
+            class="replace-dialog-search"
+            data-testid="replace-dialog-search-input"
+          />
+        </div>
+
+        <div v-if="viewDimension === '2d' && replaceScope === 'all'" class="group-pills replace-dialog-groups">
+          <button
+            v-for="group in FURNITURE_GROUPS"
+            :key="group"
+            type="button"
+            class="group-pill"
+            :class="{ active: replaceGroup === group }"
+            @click="replaceGroup = group"
+          >
+            {{ group }}
+          </button>
+        </div>
+
+        <div v-if="viewDimension === '3d'" class="replace-dialog-grid">
+          <button
+            v-for="asset in replace3DAssetCandidates"
+            :key="asset.id"
+            type="button"
+            class="catalog-card replace-dialog-card"
+            :class="{ active: isCurrent3DAsset(asset) }"
+            :data-replace-3d-asset="asset.id"
+            @click="replaceSelectedWith3DAsset(asset, true)"
+          >
+            <span class="card-3d-badge">3D</span>
+            <img
+              v-if="asset.thumbnail_url"
+              :src="asset.thumbnail_url"
+              :alt="asset.name"
+              class="replace-dialog-thumb"
+            />
+            <span v-else class="replace-dialog-3d-placeholder">{{ asset.code }}</span>
+            <span class="catalog-card-name">{{ asset.name }}</span>
+            <span class="catalog-card-size">{{ asset.width_mm }}×{{ asset.depth_mm }}</span>
+          </button>
+          <p v-if="!replace3DAssetCandidates.length" class="catalog-empty">3D 家具库暂无匹配款式</p>
+        </div>
+
+        <div v-else class="replace-dialog-grid">
+          <button
+            v-for="entry in replaceCandidates"
+            :key="entry.id"
+            type="button"
+            class="catalog-card replace-dialog-card"
+            :class="{ active: isCurrentFurnitureEntry(entry) }"
+            :data-replace-entry="entry.id"
+            @click="replaceSelectedWith(entry)"
+          >
+            <span v-if="entry.modelGlbUrl" class="card-3d-badge">3D</span>
+            <svg class="replace-dialog-icon" :viewBox="entry.viewBox">
+              <image
+                v-if="entry.imageUrl"
+                :href="entry.imageUrl"
+                x="0"
+                y="0"
+                :width="entry.defaultWidth"
+                :height="entry.defaultDepth"
+                preserveAspectRatio="xMidYMid meet"
+              />
+              <template v-for="shape in entry.shapes" v-else :key="shape.key">
+                <rect
+                  v-if="shape.kind === 'rect'"
+                  :x="shape.x"
+                  :y="shape.y"
+                  :width="shape.width"
+                  :height="shape.height"
+                  :rx="shape.rx"
+                  :ry="shape.rx"
+                  :fill="shape.fill"
+                  :stroke="entry.ink"
+                  :stroke-width="shape.strokeWidth"
+                />
+                <line
+                  v-else-if="shape.kind === 'line'"
+                  :x1="shape.x1"
+                  :y1="shape.y1"
+                  :x2="shape.x2"
+                  :y2="shape.y2"
+                  :stroke="entry.ink"
+                  :stroke-width="shape.strokeWidth"
+                />
+                <circle
+                  v-else-if="shape.kind === 'circle'"
+                  :cx="shape.cx"
+                  :cy="shape.cy"
+                  :r="shape.r"
+                  :fill="shape.fill"
+                  :stroke="entry.ink"
+                  :stroke-width="shape.strokeWidth"
+                />
+                <ellipse
+                  v-else-if="shape.kind === 'ellipse'"
+                  :cx="shape.cx"
+                  :cy="shape.cy"
+                  :rx="shape.rx"
+                  :ry="shape.ry"
+                  :fill="shape.fill"
+                  :stroke="entry.ink"
+                  :stroke-width="shape.strokeWidth"
+                />
+                <polygon
+                  v-else-if="shape.kind === 'polyline' && shape.closed"
+                  :points="shape.points"
+                  :fill="shape.fill"
+                  :stroke="entry.ink"
+                  :stroke-width="shape.strokeWidth"
+                />
+                <polyline
+                  v-else-if="shape.kind === 'polyline'"
+                  :points="shape.points"
+                  fill="none"
+                  :stroke="entry.ink"
+                  :stroke-width="shape.strokeWidth"
+                />
+              </template>
+            </svg>
+            <span class="catalog-card-name">{{ entry.label }}</span>
+            <span class="catalog-card-size">{{ entry.defaultWidth }}×{{ entry.defaultDepth }}</span>
+          </button>
+          <p v-if="!replaceCandidates.length" class="catalog-empty">无匹配款式</p>
+        </div>
+      </div>
     </el-dialog>
   </div>
 </template>
@@ -1542,6 +1583,7 @@ const viewDimension = ref<ViewDimension>("2d");
 const editMode = ref<EditMode>("furniture");
 const replacePanelOpen = ref(false);
 const replaceScope = ref<ReplaceScope>("same");
+const replaceGroup = ref<FurnitureGroup>("全部");
 const replaceKeyword = ref("");
 const selectedId = ref<string | null>(null);
 const selectedWallRoomId = ref<string | null>(null);
@@ -2272,7 +2314,7 @@ function isCurrent3DAsset(asset: PlanFurniture3DAssetCatalogItem): boolean {
   return selectedScene3DNode.value?.resolvedAsset3DId === asset.id;
 }
 
-function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem) {
+function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem, closeDialog = false) {
   if (!selectedId.value || !selected.value || !asset.replace_category) return;
   const virtualCurtain = selectedScene3DNode.value;
   if (virtualCurtain?.isVirtualWindowCurtain) {
@@ -2297,6 +2339,7 @@ function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem) {
     selectedId.value = createdId;
     errorMessage.value = "";
     notice.value = `已更换为「${asset.name}」`;
+    if (closeDialog) replacePanelOpen.value = false;
     markChanged();
     return;
   }
@@ -2313,10 +2356,9 @@ function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem) {
   }
   errorMessage.value = "";
   notice.value = `已更换为「${asset.name}」`;
+  if (closeDialog) replacePanelOpen.value = false;
   markChanged();
 }
-
-const replacingIn2D = computed(() => viewDimension.value === "2d" && replacePanelOpen.value && Boolean(selected.value));
 
 function clearSelection() {
   selectedId.value = null;
@@ -2325,26 +2367,24 @@ function clearSelection() {
   if (phone.value) activeTab.value = "add";
 }
 
-function toggleReplacePanel() {
-  if (replacePanelOpen.value) {
-    replacePanelOpen.value = false;
-    return;
-  }
+function openReplaceDialog() {
   const current = selected.value;
   if (!current) return;
   cancelPlacing();
   replaceKeyword.value = "";
-  const sameCount = catalogEntries.value.filter((entry) => entry.semanticCategory === current.categoryId).length;
-  replaceScope.value = sameCount > 1 ? "same" : "all";
-  replacePanelOpen.value = true;
-}
-
-function onCatalogCardClick(entry: FurnitureCatalogEntry) {
-  if (replacingIn2D.value) {
-    replaceSelectedWith(entry);
-    return;
+  replaceGroup.value = "全部";
+  if (viewDimension.value === "3d") {
+    const sameCount = assets3dItems.value.filter(
+      (asset) => asset.replace_category === current.categoryId,
+    ).length;
+    replaceScope.value = sameCount > 1 ? "same" : "all";
+  } else {
+    const sameCount = catalogEntries.value.filter(
+      (entry) => entry.semanticCategory === current.categoryId,
+    ).length;
+    replaceScope.value = sameCount > 1 ? "same" : "all";
   }
-  togglePlacing(entry.id);
+  replacePanelOpen.value = true;
 }
 
 const replaceCandidates = computed(() => {
@@ -2353,6 +2393,9 @@ const replaceCandidates = computed(() => {
   const keyword = replaceKeyword.value.trim().toLowerCase();
   return catalogEntries.value.filter((entry) => {
     if (replaceScope.value === "same" && entry.semanticCategory !== current.categoryId) {
+      return false;
+    }
+    if (replaceScope.value === "all" && replaceGroup.value !== "全部" && entry.group !== replaceGroup.value) {
       return false;
     }
     if (!keyword) return true;
@@ -4323,6 +4366,74 @@ onBeforeUnmount(() => {
 
 .free-size-row :deep(.el-input-number) {
   width: 148px;
+}
+
+.replace-primary-btn {
+  font-weight: 600;
+}
+
+.replace-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.replace-dialog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.replace-dialog-search {
+  width: 240px;
+  max-width: 100%;
+}
+
+.replace-dialog-groups {
+  flex-shrink: 0;
+}
+
+.replace-dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+  gap: 12px;
+  align-content: start;
+  height: min(60vh, 500px);
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.replace-dialog-card {
+  gap: 6px;
+  padding: 14px 10px;
+}
+
+.replace-dialog-icon {
+  width: 76px;
+  height: 60px;
+  flex-shrink: 0;
+}
+
+.replace-dialog-thumb {
+  width: 96px;
+  height: 72px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.replace-dialog-3d-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 72px;
+  border-radius: 6px;
+  background: var(--color-bg-muted);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .replace-section {

@@ -1644,7 +1644,7 @@ describe("PlanEditor", () => {
     vi.unstubAllGlobals();
   });
 
-  it("places catalog on the left, selected actions on the right, and replaces furniture in 2D via right panel or left catalog", async () => {
+  it("places catalog on the left, selected actions on the right, and opens a large replace dialog from the top primary button", async () => {
     const { wrapper, draft } = mountEditor({ seed: furnishedSeed() });
     await flushPromises();
     attachIdentityCtm(wrapper);
@@ -1655,7 +1655,7 @@ describe("PlanEditor", () => {
     expect(children[1]).toContain("canvas-shell");
     expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(false);
 
-    // 选中已有家具后，右侧出现操作栏
+    // 选中已有家具后，右侧出现操作栏，且「替换家具」作为显眼一级按钮位于标题区正下方
     const before = { ...draft.document.furniture["left"] };
     const leftFurniture = wrapper.find('.plan-furniture[data-furniture-id="left"]');
     await leftFurniture.trigger("pointerdown", { button: 0 });
@@ -1666,38 +1666,34 @@ describe("PlanEditor", () => {
     expect(afterSelectChildren[1]).toContain("canvas-shell");
     expect(afterSelectChildren[2]).toContain("plan-actions");
 
-    // 点击「替换家具」：展开带图标的候选列表，并显示顶部替换横幅
+    const panelChildren = [...wrapper.find(".selected-panel").element.children];
+    expect(panelChildren[0].className).toContain("action-header");
+    expect(panelChildren[1].getAttribute("data-testid")).toBe("toggle-replace-furniture-btn");
+
+    // 点击「替换家具」弹出宽敞的选款弹窗，带大图图标与分类筛选
     await wrapper.find('[data-testid="toggle-replace-furniture-btn"]').trigger("click");
     await flushPromises();
-    expect(wrapper.find('[data-testid="replace-furniture-panel-2d"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="replace-banner"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="replace-furniture-panel-2d"] .catalog-card-icon').exists()).toBe(true);
+    const replaceDialog = wrapper.find('[data-testid="replace-furniture-panel-2d"]');
+    expect(replaceDialog.exists()).toBe(true);
+    expect(replaceDialog.find(".replace-dialog-icon").exists()).toBe(true);
 
-    // 切换到「全部」并通过右侧替换面板原地替换为书桌
-    await wrapper.find('[data-testid="replace-scope-all"]').trigger("click");
+    // 切换到「全部」并替换为书桌，替换后弹窗自动关闭
+    await replaceDialog.find('[data-testid="replace-dialog-scope-all"]').trigger("click");
     await flushPromises();
-    await wrapper.find('[data-replace-entry="desk"]').trigger("click");
+    await replaceDialog.find('[data-replace-entry="desk"]').trigger("click");
     await flushPromises();
     expect(draft.document.furniture["left"].categoryId).toBe("desk");
     expect(draft.document.furniture["left"].x).toBe(before.x);
     expect(draft.document.furniture["left"].y).toBe(before.y);
-    expect(wrapper.find('[data-testid="replace-banner"]').exists()).toBe(false);
+    expect(wrapper.findAllComponents({ name: "ElDialog" })[1].props("modelValue")).toBe(false);
 
-    // 再次进入替换模式，直接点击左侧家具库卡片一键替换
-    await wrapper.find('[data-testid="toggle-replace-furniture-btn"]').trigger("click");
-    await flushPromises();
-    await wrapper.find('[data-testid="catalog-panel"] .catalog-card[data-category="sofa"]').trigger("click");
-    await flushPromises();
-    expect(draft.document.furniture["left"].categoryId).toBe("sofa");
-    expect(wrapper.find('[data-testid="replace-banner"]').exists()).toBe(false);
-
-    // 支持撤销恢复为书桌
+    // 支持撤销恢复为原家具
     await wrapper.find('[data-testid="undo-btn"]').trigger("click");
     await flushPromises();
-    expect(draft.document.furniture["left"].categoryId).toBe("desk");
+    expect(draft.document.furniture["left"].categoryId).toBe(before.categoryId);
 
     // 点击右侧面板关闭按钮取消选中，右侧操作栏收起
-    await wrapper.find('.panel-close-btn').trigger("click");
+    await wrapper.find(".panel-close-btn").trigger("click");
     await flushPromises();
     expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(false);
 
