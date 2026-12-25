@@ -199,12 +199,12 @@ describe("PlanEditor", () => {
     expect(wrapper.text()).toContain("请点击房间内部区域放置家具");
     expect(wrapper.find('[data-testid="placing-banner"]').exists()).toBe(true);
 
-    // 点击房间内区域：成功添加、退出待放态并自动切到「已选家具」Tab
+    // 点击房间内区域：成功添加、退出待放态并在右侧显示「已选家具」操作面板
     dispatchPointer(svgEl, "pointerdown", 2500, 2500, 0);
     await flushPromises();
     expect(wrapper.findAll(".plan-furniture")).toHaveLength(initialCount + 1);
     expect(wrapper.find('[data-testid="placing-banner"]').exists()).toBe(false);
-    expect(wrapper.find('[data-tab="selected"]').classes()).toContain("active");
+    expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(true);
     expect(wrapper.find(".selected-name").text()).toBe("床头柜");
     expect(wrapper.text()).toContain("手动添加");
 
@@ -240,10 +240,11 @@ describe("PlanEditor", () => {
     await wrapper.findAll("button").find((btn) => btn.text() === "复制一件")!.trigger("click");
     expect(wrapper.findAll(".plan-furniture")).toHaveLength(beforeDup + 1);
 
-    // 删除选中家具后回到「添加家具」Tab
+    // 删除选中家具后右侧操作面板自动收起，左侧添加家具面板保持可见
     await wrapper.findAll("button").find((btn) => btn.text() === "删除")!.trigger("click");
     expect(wrapper.findAll(".plan-furniture")).toHaveLength(beforeDup);
-    expect(wrapper.find('[data-tab="add"]').classes()).toContain("active");
+    expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="catalog-panel"]').exists()).toBe(true);
 
     wrapper.unmount();
   });
@@ -471,9 +472,10 @@ describe("PlanEditor", () => {
     await flushPromises();
     attachIdentityCtm(wrapper);
 
-    // 右侧仅保留「添加家具」和「已选家具」两个 Tab，不再渲染「空间」Tab
+    // 桌面端左侧常驻「添加家具」面板，右侧仅在选中家具后显示，不再渲染「空间」Tab
     expect(wrapper.find('[data-tab="rooms"]').exists()).toBe(false);
-    expect(wrapper.findAll('[role="tab"]').map((el) => el.text())).toEqual(["添加家具", "已选家具"]);
+    expect(wrapper.find('[data-testid="catalog-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(false);
 
     const labels = wrapper.findAll(".room-label");
     const leftRoomId = labels.find((el) => el.find(".room-name").text() === "主卧")!.attributes("data-room-id")!;
@@ -892,17 +894,18 @@ describe("PlanEditor", () => {
     await flushPromises();
 
     expect(wrapper.find(".plan-stage .canvas-shell .plan-canvas").exists()).toBe(true);
-    expect(wrapper.find(".plan-actions").exists()).toBe(true);
+    expect(wrapper.find('[data-testid="catalog-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(false);
 
     const toggleBtn = wrapper.find('[data-testid="toggle-panel-btn"]');
     expect(toggleBtn.text()).toContain("收起面板");
 
     await toggleBtn.trigger("click");
-    expect(wrapper.find(".plan-actions").exists()).toBe(false);
+    expect(wrapper.find('[data-testid="catalog-panel"]').exists()).toBe(false);
     expect(toggleBtn.text()).toContain("展开面板");
 
     await toggleBtn.trigger("click");
-    expect(wrapper.find(".plan-actions").exists()).toBe(true);
+    expect(wrapper.find('[data-testid="catalog-panel"]').exists()).toBe(true);
     expect(toggleBtn.text()).toContain("收起面板");
 
     wrapper.unmount();
@@ -1027,16 +1030,15 @@ describe("PlanEditor", () => {
     expect(wrapper.find('[data-testid="plan-scene-3d"]').exists()).toBe(true);
     expect(wrapper.find(".plan-canvas").exists()).toBe(false);
 
-    // 3D 视角下不可操作的按钮变灰禁用，而不是消失
+    // 3D 视角下不可操作的按钮变灰禁用，左侧添加家具面板依然可用
     const wallModeBtn = wrapper.find('[data-mode="wall"]');
     const furnitureModeBtn = wrapper.find('[data-mode="furniture"]');
-    const addTabBtn = wrapper.find('[data-tab="add"]');
+    const catalogPanel = wrapper.find('[data-testid="catalog-panel"]');
     expect(wallModeBtn.exists()).toBe(true);
     expect((wallModeBtn.element as HTMLButtonElement).disabled).toBe(true);
     expect(furnitureModeBtn.exists()).toBe(true);
     expect((furnitureModeBtn.element as HTMLButtonElement).disabled).toBe(false);
-    expect(addTabBtn.exists()).toBe(true);
-    expect((addTabBtn.element as HTMLButtonElement).disabled).toBe(false);
+    expect(catalogPanel.exists()).toBe(true);
 
     const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
     const sceneData = scene3d.props("sceneData") as {
@@ -1150,11 +1152,12 @@ describe("PlanEditor", () => {
     await button("复制一件").trigger("click");
     expect(nodes()).toHaveLength(3);
 
-    // 删除后回到「添加家具」
+    // 删除后右侧操作面板收起，左侧添加家具面板保持可见
     await button("删除").trigger("click");
     expect(nodes()).toHaveLength(2);
     expect(scene3d.props("selectedId")).toBeNull();
-    expect(wrapper.find('[data-tab="add"]').classes()).toContain("active");
+    expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="catalog-panel"]').exists()).toBe(true);
 
     await button("保存布局").trigger("click");
     await flushPromises();
@@ -1169,7 +1172,6 @@ describe("PlanEditor", () => {
     await wrapper.find('[data-view="3d"]').trigger("click");
     await vi.dynamicImportSettled();
     await flushPromises();
-    await wrapper.find('[data-tab="add"]').trigger("click");
 
     const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
     const nodes = () => (scene3d.props("sceneData") as PlanScene3DData).furniture;
@@ -1189,8 +1191,7 @@ describe("PlanEditor", () => {
     const added = nodes().find((item) => item.id === scene3d.props("selectedId"))!;
     expect(added).toMatchObject({ categoryId: "nightstand", position: { x: 1.5, y: 0, z: -1.5 } });
 
-    // 墙饰：贴到所点的墙并使用所点的高度
-    await wrapper.find('[data-tab="add"]').trigger("click");
+    // 墙饰：贴到所点的墙并使用所点的高度（左侧目录常驻，直接点击即可添加）
     await wrapper.find('.catalog-card[data-category="wall-art"]').trigger("click");
     expect(scene3d.props("placing")).toMatchObject({ isWallMounted: true });
     const wallMountAt = scene3d.props("wallMountAt") as (
@@ -1214,7 +1215,6 @@ describe("PlanEditor", () => {
     expect(target.rotation).toBe(270);
 
     // Esc 退出待放置
-    await wrapper.find('[data-tab="add"]').trigger("click");
     await wrapper.find('.catalog-card[data-category="desk"]').trigger("click");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await flushPromises();
@@ -1243,7 +1243,6 @@ describe("PlanEditor", () => {
     await flushPromises();
     expect(nodes().find((item) => item.id === id)!.position.x).toBeCloseTo(target.x / 1000, 6);
 
-    await wrapper.find('[data-tab="add"]').trigger("click");
     await wrapper.find('.catalog-card[data-category="nightstand"]').trigger("click");
     expect(placeAt({ x: -500, y: 3000 })).toBeNull();
     const spot = placeAt({ x: 110, y: 3000 })!;
@@ -1643,5 +1642,65 @@ describe("PlanEditor", () => {
     expect(open()).toBe("展开");
     wrapper.unmount();
     vi.unstubAllGlobals();
+  });
+
+  it("places catalog on the left, selected actions on the right, and replaces furniture in 2D via right panel or left catalog", async () => {
+    const { wrapper, draft } = mountEditor({ seed: furnishedSeed() });
+    await flushPromises();
+    attachIdentityCtm(wrapper);
+
+    // 左侧为添加家具，中间为画布，未选中时右侧不渲染操作栏
+    const children = [...wrapper.find(".plan-stage").element.children].map((el) => el.className);
+    expect(children[0]).toContain("plan-catalog");
+    expect(children[1]).toContain("canvas-shell");
+    expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(false);
+
+    // 选中已有家具后，右侧出现操作栏
+    const before = { ...draft.document.furniture["left"] };
+    const leftFurniture = wrapper.find('.plan-furniture[data-furniture-id="left"]');
+    await leftFurniture.trigger("pointerdown", { button: 0 });
+    await wrapper.find(".plan-canvas").trigger("pointerup", { button: 0 });
+    await flushPromises();
+    const afterSelectChildren = [...wrapper.find(".plan-stage").element.children].map((el) => el.className);
+    expect(afterSelectChildren[0]).toContain("plan-catalog");
+    expect(afterSelectChildren[1]).toContain("canvas-shell");
+    expect(afterSelectChildren[2]).toContain("plan-actions");
+
+    // 点击「替换家具」：展开带图标的候选列表，并显示顶部替换横幅
+    await wrapper.find('[data-testid="toggle-replace-furniture-btn"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="replace-furniture-panel-2d"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="replace-banner"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="replace-furniture-panel-2d"] .catalog-card-icon').exists()).toBe(true);
+
+    // 切换到「全部」并通过右侧替换面板原地替换为书桌
+    await wrapper.find('[data-testid="replace-scope-all"]').trigger("click");
+    await flushPromises();
+    await wrapper.find('[data-replace-entry="desk"]').trigger("click");
+    await flushPromises();
+    expect(draft.document.furniture["left"].categoryId).toBe("desk");
+    expect(draft.document.furniture["left"].x).toBe(before.x);
+    expect(draft.document.furniture["left"].y).toBe(before.y);
+    expect(wrapper.find('[data-testid="replace-banner"]').exists()).toBe(false);
+
+    // 再次进入替换模式，直接点击左侧家具库卡片一键替换
+    await wrapper.find('[data-testid="toggle-replace-furniture-btn"]').trigger("click");
+    await flushPromises();
+    await wrapper.find('[data-testid="catalog-panel"] .catalog-card[data-category="sofa"]').trigger("click");
+    await flushPromises();
+    expect(draft.document.furniture["left"].categoryId).toBe("sofa");
+    expect(wrapper.find('[data-testid="replace-banner"]').exists()).toBe(false);
+
+    // 支持撤销恢复为书桌
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
+    await flushPromises();
+    expect(draft.document.furniture["left"].categoryId).toBe("desk");
+
+    // 点击右侧面板关闭按钮取消选中，右侧操作栏收起
+    await wrapper.find('.panel-close-btn').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(false);
+
+    wrapper.unmount();
   });
 });

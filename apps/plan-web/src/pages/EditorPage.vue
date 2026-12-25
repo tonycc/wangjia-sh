@@ -22,6 +22,17 @@
         </div>
       </div>
       <div class="sk-stage">
+        <aside class="sk-panel" aria-hidden="true">
+          <span class="sk-bar sk-bar-heading" />
+          <span class="sk-block" />
+          <span class="sk-bar sk-bar-sub" />
+          <div class="sk-grid">
+            <span class="sk-cell" />
+            <span class="sk-cell" />
+            <span class="sk-cell" />
+            <span class="sk-cell" />
+          </div>
+        </aside>
         <div class="sk-canvas">
           <div class="sk-card">
             <div class="sk-figure">
@@ -40,17 +51,6 @@
             </div>
           </div>
         </div>
-        <aside class="sk-panel" aria-hidden="true">
-          <span class="sk-bar sk-bar-heading" />
-          <span class="sk-block" />
-          <span class="sk-bar sk-bar-sub" />
-          <div class="sk-grid">
-            <span class="sk-cell" />
-            <span class="sk-cell" />
-            <span class="sk-cell" />
-            <span class="sk-cell" />
-          </div>
-        </aside>
       </div>
     </div>
     <PlanEditor
@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
 .sk-status { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; font-weight: 550; }
 .sk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: sk-pulse 0.9s ease-in-out infinite alternate; }
 
-.sk-panel { display: flex; flex: none; flex-direction: column; gap: 14px; width: 300px; padding: 18px; background: #fff; border-left: 1px solid var(--line); }
+.sk-panel { display: flex; flex: none; flex-direction: column; gap: 14px; width: 264px; padding: 18px; background: #fff; border-right: 1px solid var(--line); }
 .sk-bar { display: block; height: 16px; border-radius: 6px; background: var(--paper); animation: sk-pulse 1.3s ease-in-out infinite alternate; }
 .sk-bar-title { width: 140px; height: 18px; }
 .sk-bar-heading { width: 48%; height: 18px; }

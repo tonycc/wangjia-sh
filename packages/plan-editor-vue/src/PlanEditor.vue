@@ -104,11 +104,130 @@
           @focusout="endNumberInput"
           @mousedown.capture="holdNumberButton"
         >
+          <aside
+            v-if="editMode === 'furniture' && !panelCollapsed && (!phone || activeTab === 'add')"
+            class="plan-catalog"
+            data-testid="catalog-panel"
+          >
+            <div v-if="!phone" class="side-panel-header">
+              <span class="side-panel-title">{{ replacingIn2D ? "选择替换家具" : "添加家具" }}</span>
+              <button v-if="replacingIn2D" type="button" class="side-panel-link" @click="replacePanelOpen = false">取消</button>
+            </div>
+            <div class="panel-body catalog-panel">
+              <el-input
+                v-model="catalogKeyword"
+                size="small"
+                clearable
+                placeholder="搜索家具品类"
+                class="catalog-search"
+              />
+              <div class="group-pills">
+                <button
+                  v-for="group in FURNITURE_GROUPS"
+                  :key="group"
+                  type="button"
+                  class="group-pill"
+                  :class="{ active: activeGroup === group }"
+                  @click="activeGroup = group"
+                >
+                  {{ group }}
+                </button>
+              </div>
+              <div class="catalog-grid">
+                <button
+                  v-for="entry in filteredCatalog"
+                  :key="entry.id"
+                  type="button"
+                  class="catalog-card"
+                  :class="{ active: replacingIn2D ? isCurrentFurnitureEntry(entry) : placingCategoryId === entry.id }"
+                  :data-category="entry.id"
+                  @click="onCatalogCardClick(entry)"
+                >
+                  <svg class="catalog-card-icon" :viewBox="entry.viewBox">
+                    <image
+                      v-if="entry.imageUrl"
+                      :href="entry.imageUrl"
+                      x="0"
+                      y="0"
+                      :width="entry.defaultWidth"
+                      :height="entry.defaultDepth"
+                      preserveAspectRatio="xMidYMid meet"
+                    />
+                    <template v-for="shape in entry.shapes" v-else :key="shape.key">
+                      <rect
+                        v-if="shape.kind === 'rect'"
+                        :x="shape.x"
+                        :y="shape.y"
+                        :width="shape.width"
+                        :height="shape.height"
+                        :rx="shape.rx"
+                        :ry="shape.rx"
+                        :fill="shape.fill"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <line
+                        v-else-if="shape.kind === 'line'"
+                        :x1="shape.x1"
+                        :y1="shape.y1"
+                        :x2="shape.x2"
+                        :y2="shape.y2"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <circle
+                        v-else-if="shape.kind === 'circle'"
+                        :cx="shape.cx"
+                        :cy="shape.cy"
+                        :r="shape.r"
+                        :fill="shape.fill"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <ellipse
+                        v-else-if="shape.kind === 'ellipse'"
+                        :cx="shape.cx"
+                        :cy="shape.cy"
+                        :rx="shape.rx"
+                        :ry="shape.ry"
+                        :fill="shape.fill"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <polygon
+                        v-else-if="shape.kind === 'polyline' && shape.closed"
+                        :points="shape.points"
+                        :fill="shape.fill"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                      <polyline
+                        v-else-if="shape.kind === 'polyline'"
+                        :points="shape.points"
+                        fill="none"
+                        :stroke="entry.ink"
+                        :stroke-width="shape.strokeWidth"
+                      />
+                    </template>
+                  </svg>
+                  <span class="catalog-card-name">{{ entry.label }}</span>
+                  <span class="catalog-card-size">{{ entry.defaultWidth }}×{{ entry.defaultDepth }}</span>
+                </button>
+                <p v-if="!filteredCatalog.length" class="catalog-empty">无匹配家具</p>
+              </div>
+            </div>
+          </aside>
+
           <div class="canvas-shell" @pointerdown.capture="releaseInputFocus">
             <div v-if="placingEntry" class="placing-banner" data-testid="placing-banner">
               <span class="placing-banner-title">待放置：{{ placingEntry.label }}</span>
               <span class="placing-banner-hint">{{ placingOnWall ? "点击墙面放置" : "点击房间内放置" }}{{ isTouch ? "" : " · Esc 取消" }}</span>
               <button type="button" class="placing-banner-cancel" @click="cancelPlacing">取消</button>
+            </div>
+            <div v-else-if="replacingIn2D" class="placing-banner" data-testid="replace-banner">
+              <span class="placing-banner-title">替换：{{ selectedCanvasItem?.customName || labelOf(selected!.categoryId) }}</span>
+              <span class="placing-banner-hint">{{ isTouch ? "点击目标家具即可替换" : "在左侧或右侧点击目标家具 · Esc 取消" }}</span>
+              <button type="button" class="placing-banner-cancel" @click="replacePanelOpen = false">取消</button>
             </div>
             <PlanScene3D
               v-if="viewDimension === '3d' && scene3dData"
@@ -718,6 +837,31 @@
             </el-button>
           </div>
 
+          <div v-if="phone && editMode === 'furniture' && !panelCollapsed" class="panel-tabs mobile-panel-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              class="panel-tab"
+              :class="{ active: activeTab === 'add' }"
+              :aria-selected="activeTab === 'add'"
+              data-tab="add"
+              @click="activeTab = 'add'"
+            >
+              添加家具
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="panel-tab"
+              :class="{ active: activeTab === 'selected' }"
+              :aria-selected="activeTab === 'selected'"
+              data-tab="selected"
+              @click="activeTab = 'selected'"
+            >
+              {{ selectedWallRoom ? "已选墙面" : "已选家具" }}
+            </button>
+          </div>
+
           <aside v-if="viewDimension === '2d' && editMode === 'wall' && !panelCollapsed" class="plan-actions" data-testid="wall-editor-panel">
             <div class="panel-body wall-panel">
               <div class="wall-tool-section">
@@ -851,144 +995,31 @@
             </div>
           </aside>
 
-          <aside v-else-if="!panelCollapsed" class="plan-actions">
-            <div class="panel-tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                class="panel-tab"
-                :class="{ active: activeTab === 'add' }"
-                :aria-selected="activeTab === 'add'"
-                data-tab="add"
-                @click="activeTab = 'add'"
-              >
-                添加家具
-              </button>
-              <button
-                type="button"
-                role="tab"
-                class="panel-tab"
-                :class="{ active: activeTab === 'selected' }"
-                :aria-selected="activeTab === 'selected'"
-                data-tab="selected"
-                @click="activeTab = 'selected'"
-              >
-                {{ selectedWallRoom ? "已选墙面" : "已选家具" }}
-              </button>
-            </div>
-
-            <div v-if="activeTab === 'add'" class="panel-body catalog-panel">
-              <el-input
-                v-model="catalogKeyword"
-                size="small"
-                clearable
-                placeholder="搜索家具品类"
-                class="catalog-search"
-              />
-              <div class="group-pills">
-                <button
-                  v-for="group in FURNITURE_GROUPS"
-                  :key="group"
-                  type="button"
-                  class="group-pill"
-                  :class="{ active: activeGroup === group }"
-                  @click="activeGroup = group"
-                >
-                  {{ group }}
-                </button>
-              </div>
-              <div class="catalog-grid">
-                <button
-                  v-for="entry in filteredCatalog"
-                  :key="entry.id"
-                  type="button"
-                  class="catalog-card"
-                  :class="{ active: placingCategoryId === entry.id }"
-                  :data-category="entry.id"
-                  @click="togglePlacing(entry.id)"
-                >
-                  <svg class="catalog-card-icon" :viewBox="entry.viewBox">
-                    <image
-                      v-if="entry.imageUrl"
-                      :href="entry.imageUrl"
-                      x="0"
-                      y="0"
-                      :width="entry.defaultWidth"
-                      :height="entry.defaultDepth"
-                      preserveAspectRatio="xMidYMid meet"
-                    />
-                    <template v-for="shape in entry.shapes" v-else :key="shape.key">
-                      <rect
-                        v-if="shape.kind === 'rect'"
-                        :x="shape.x"
-                        :y="shape.y"
-                        :width="shape.width"
-                        :height="shape.height"
-                        :rx="shape.rx"
-                        :ry="shape.rx"
-                        :fill="shape.fill"
-                        :stroke="entry.ink"
-                        :stroke-width="shape.strokeWidth"
-                      />
-                      <line
-                        v-else-if="shape.kind === 'line'"
-                        :x1="shape.x1"
-                        :y1="shape.y1"
-                        :x2="shape.x2"
-                        :y2="shape.y2"
-                        :stroke="entry.ink"
-                        :stroke-width="shape.strokeWidth"
-                      />
-                      <circle
-                        v-else-if="shape.kind === 'circle'"
-                        :cx="shape.cx"
-                        :cy="shape.cy"
-                        :r="shape.r"
-                        :fill="shape.fill"
-                        :stroke="entry.ink"
-                        :stroke-width="shape.strokeWidth"
-                      />
-                      <ellipse
-                        v-else-if="shape.kind === 'ellipse'"
-                        :cx="shape.cx"
-                        :cy="shape.cy"
-                        :rx="shape.rx"
-                        :ry="shape.ry"
-                        :fill="shape.fill"
-                        :stroke="entry.ink"
-                        :stroke-width="shape.strokeWidth"
-                      />
-                      <polygon
-                        v-else-if="shape.kind === 'polyline' && shape.closed"
-                        :points="shape.points"
-                        :fill="shape.fill"
-                        :stroke="entry.ink"
-                        :stroke-width="shape.strokeWidth"
-                      />
-                      <polyline
-                        v-else-if="shape.kind === 'polyline'"
-                        :points="shape.points"
-                        fill="none"
-                        :stroke="entry.ink"
-                        :stroke-width="shape.strokeWidth"
-                      />
-                    </template>
-                  </svg>
-                  <span class="catalog-card-name">{{ entry.label }}</span>
-                  <span class="catalog-card-size">{{ entry.defaultWidth }}×{{ entry.defaultDepth }}</span>
-                </button>
-                <p v-if="!filteredCatalog.length" class="catalog-empty">无匹配家具</p>
-              </div>
-            </div>
-
-            <div v-else class="panel-body selected-panel">
+          <aside
+            v-else-if="editMode === 'furniture' && !panelCollapsed && (phone ? activeTab === 'selected' : Boolean(selected || selectedWallRoom))"
+            class="plan-actions"
+            data-testid="selected-panel"
+          >
+            <div class="panel-body selected-panel">
               <template v-if="selected">
                 <div class="action-header">
                   <div class="selected-title-row">
                     <p class="selected-name">{{ selectedCanvasItem?.customName || labelOf(selected.categoryId) }}</p>
-                    <span class="mini-tag" :class="selected.origin === 'user' ? 'mini-tag-primary' : ''">
-                      {{ selected.origin === "user" ? "手动添加" : "自动布局" }}
-                    </span>
+                    <div class="selected-header-actions">
+                      <span class="mini-tag" :class="selected.origin === 'user' ? 'mini-tag-primary' : ''">
+                        {{ selected.origin === "user" ? "手动添加" : "自动布局" }}
+                      </span>
+                      <button
+                        v-if="!phone"
+                        type="button"
+                        class="panel-close-btn"
+                        aria-label="取消选中"
+                        title="取消选中"
+                        @click="clearSelection"
+                      >
+                        ×
+                      </button>
+                    </div>
                   </div>
                   <div class="selected-meta-row">
                     <span class="selected-size">{{ selected.width }} × {{ selected.depth }} mm</span>
@@ -1202,9 +1233,10 @@
                   plain
                   class="full-width-btn"
                   data-testid="toggle-replace-furniture-btn"
-                  @click="replacePanelOpen = !replacePanelOpen"
+                  :disabled="!canEditSelected"
+                  @click="toggleReplacePanel"
                 >
-                  {{ replacePanelOpen ? "收起更换款式" : "更换家具" }}
+                  {{ replacePanelOpen ? "取消替换" : "替换家具" }}
                 </el-button>
 
                 <div v-if="viewDimension === '2d' && replacePanelOpen" class="replace-section replace-section-inline" data-testid="replace-furniture-panel-2d">
@@ -1215,6 +1247,7 @@
                         type="button"
                         class="scope-pill"
                         :class="{ active: replaceScope === 'same' }"
+                        data-testid="replace-scope-same"
                         @click="replaceScope = 'same'"
                       >
                         同品类
@@ -1223,6 +1256,7 @@
                         type="button"
                         class="scope-pill"
                         :class="{ active: replaceScope === 'all' }"
+                        data-testid="replace-scope-all"
                         @click="replaceScope = 'all'"
                       >
                         全部
@@ -1234,6 +1268,7 @@
                     size="small"
                     clearable
                     placeholder="搜索替换款式"
+                    data-testid="replace-search-input"
                   />
                   <div class="catalog-grid replace-grid replace-grid-inline">
                     <button
@@ -1246,6 +1281,73 @@
                       @click="replaceSelectedWith(entry)"
                     >
                       <span v-if="entry.modelGlbUrl" class="card-3d-badge">3D</span>
+                      <svg class="catalog-card-icon" :viewBox="entry.viewBox">
+                        <image
+                          v-if="entry.imageUrl"
+                          :href="entry.imageUrl"
+                          x="0"
+                          y="0"
+                          :width="entry.defaultWidth"
+                          :height="entry.defaultDepth"
+                          preserveAspectRatio="xMidYMid meet"
+                        />
+                        <template v-for="shape in entry.shapes" v-else :key="shape.key">
+                          <rect
+                            v-if="shape.kind === 'rect'"
+                            :x="shape.x"
+                            :y="shape.y"
+                            :width="shape.width"
+                            :height="shape.height"
+                            :rx="shape.rx"
+                            :ry="shape.rx"
+                            :fill="shape.fill"
+                            :stroke="entry.ink"
+                            :stroke-width="shape.strokeWidth"
+                          />
+                          <line
+                            v-else-if="shape.kind === 'line'"
+                            :x1="shape.x1"
+                            :y1="shape.y1"
+                            :x2="shape.x2"
+                            :y2="shape.y2"
+                            :stroke="entry.ink"
+                            :stroke-width="shape.strokeWidth"
+                          />
+                          <circle
+                            v-else-if="shape.kind === 'circle'"
+                            :cx="shape.cx"
+                            :cy="shape.cy"
+                            :r="shape.r"
+                            :fill="shape.fill"
+                            :stroke="entry.ink"
+                            :stroke-width="shape.strokeWidth"
+                          />
+                          <ellipse
+                            v-else-if="shape.kind === 'ellipse'"
+                            :cx="shape.cx"
+                            :cy="shape.cy"
+                            :rx="shape.rx"
+                            :ry="shape.ry"
+                            :fill="shape.fill"
+                            :stroke="entry.ink"
+                            :stroke-width="shape.strokeWidth"
+                          />
+                          <polygon
+                            v-else-if="shape.kind === 'polyline' && shape.closed"
+                            :points="shape.points"
+                            :fill="shape.fill"
+                            :stroke="entry.ink"
+                            :stroke-width="shape.strokeWidth"
+                          />
+                          <polyline
+                            v-else-if="shape.kind === 'polyline'"
+                            :points="shape.points"
+                            fill="none"
+                            :stroke="entry.ink"
+                            :stroke-width="shape.strokeWidth"
+                          />
+                        </template>
+                      </svg>
                       <span class="catalog-card-name">{{ entry.label }}</span>
                       <span class="catalog-card-size">{{ entry.defaultWidth }}×{{ entry.defaultDepth }}</span>
                     </button>
@@ -1255,13 +1357,25 @@
 
                 <el-button size="small" type="danger" plain class="full-width-btn" :disabled="!canEditSelected" @click="removeSelected">删除</el-button>
 
-                <div class="selected-footer">
+                <div v-if="phone" class="selected-footer">
                   <el-button size="small" class="full-width-btn" @click="activeTab = 'add'">+ 继续添加家具</el-button>
                 </div>
               </template>
               <template v-else-if="selectedWallRoom">
                 <div class="action-header">
-                  <p class="selected-name">{{ selectedWallRoom.name }}</p>
+                  <div class="selected-title-row">
+                    <p class="selected-name">{{ selectedWallRoom.name }}</p>
+                    <button
+                      v-if="!phone"
+                      type="button"
+                      class="panel-close-btn"
+                      aria-label="取消选中"
+                      title="取消选中"
+                      @click="clearSelection"
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
                 <div class="catalog-grid" data-testid="wall-material-panel">
                   <button
@@ -2202,6 +2316,37 @@ function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem) {
   markChanged();
 }
 
+const replacingIn2D = computed(() => viewDimension.value === "2d" && replacePanelOpen.value && Boolean(selected.value));
+
+function clearSelection() {
+  selectedId.value = null;
+  selectedWallRoomId.value = null;
+  replacePanelOpen.value = false;
+  if (phone.value) activeTab.value = "add";
+}
+
+function toggleReplacePanel() {
+  if (replacePanelOpen.value) {
+    replacePanelOpen.value = false;
+    return;
+  }
+  const current = selected.value;
+  if (!current) return;
+  cancelPlacing();
+  replaceKeyword.value = "";
+  const sameCount = catalogEntries.value.filter((entry) => entry.semanticCategory === current.categoryId).length;
+  replaceScope.value = sameCount > 1 ? "same" : "all";
+  replacePanelOpen.value = true;
+}
+
+function onCatalogCardClick(entry: FurnitureCatalogEntry) {
+  if (replacingIn2D.value) {
+    replaceSelectedWith(entry);
+    return;
+  }
+  togglePlacing(entry.id);
+}
+
 const replaceCandidates = computed(() => {
   const current = selected.value;
   if (!current) return [];
@@ -2238,7 +2383,8 @@ function replaceSelectedWith(entry: FurnitureCatalogEntry) {
     return;
   }
   errorMessage.value = "";
-  notice.value = `已更换为「${entry.label}」`;
+  notice.value = `已替换为「${entry.label}」`;
+  replacePanelOpen.value = false;
   markChanged();
 }
 
@@ -2475,6 +2621,7 @@ function onWindowKeyDown(event: KeyboardEvent) {
     || (event.target instanceof HTMLElement && event.target.isContentEditable);
   if (event.key === "Escape") {
     if (placingCategoryId.value) cancelPlacing();
+    if (replacePanelOpen.value) replacePanelOpen.value = false;
     if (drawingWall.value) cancelDrawingWall();
     if (panMode.value) panMode.value = false;
     return;
@@ -3788,15 +3935,75 @@ onBeforeUnmount(() => {
   stroke: #ef4444;
 }
 
+.plan-catalog,
 .plan-actions {
   display: flex;
   flex-direction: column;
   width: 280px;
   flex-shrink: 0;
   height: 100%;
-  border-left: 1px solid var(--color-border);
   background: var(--color-bg-base);
   overflow: hidden;
+}
+
+.plan-catalog {
+  width: 264px;
+  border-right: 1px solid var(--color-border);
+}
+
+.plan-actions {
+  border-left: 1px solid var(--color-border);
+}
+
+.side-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.side-panel-title {
+  color: var(--color-text-heading);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.side-panel-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+}
+
+.selected-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.panel-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.panel-close-btn:hover {
+  background: var(--color-bg-subtle);
+  color: var(--color-text-heading);
 }
 
 .panel-tabs {
@@ -4245,14 +4452,26 @@ onBeforeUnmount(() => {
   }
 
   .canvas-shell {
+    order: 0;
     min-height: 460px;
   }
 
+  .drawer-head {
+    order: 1;
+  }
+
+  .mobile-panel-tabs {
+    order: 2;
+  }
+
+  .plan-catalog,
   .plan-actions {
+    order: 3;
     width: 100%;
     height: auto;
     max-height: 360px;
     border-left: 0;
+    border-right: 0;
     border-top: 1px solid var(--color-border);
   }
 }
@@ -4286,6 +4505,7 @@ onBeforeUnmount(() => {
     min-height: 0;
   }
 
+  .plan-catalog,
   .plan-actions {
     height: 38dvh;
     max-height: none;

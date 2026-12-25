@@ -232,7 +232,7 @@ describe("OpsPlanEditPage", () => {
     await wrapper.find('[data-view="3d"]').trigger("click");
     await vi.dynamicImportSettled();
     await flushPromises();
-    expect(wrapper.find(".selected-label").text()).toBe("点选家具或墙面进行编辑");
+    expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(false);
 
     const scene3d = wrapper.findComponent({ name: "PlanScene3D" });
     const materials = () => Object.fromEntries(
