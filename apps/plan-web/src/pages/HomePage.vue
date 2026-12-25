@@ -6,7 +6,7 @@
         <button v-for="act in CHAPTERS" :key="act.key" :class="{ on: act.key === chapter }" :aria-label="act.title" @click="jump(act.key)">{{ act.char }}</button>
       </nav>
       <button class="go" :class="{ hide: chapter === 'hero' || chapter === 'end' }" @click="login = '/find'">找我家户型</button>
-      <button class="enter" @click="login = ''">登录</button>
+      <button class="enter" @click="login = ''">登录 / 注册</button>
     </header>
 
     <div class="story">
@@ -68,7 +68,7 @@
       <footer><button @click="doc = 'terms'">用户协议</button><button @click="doc = 'privacy'">隐私政策</button></footer>
     </section>
 
-    <Modal v-if="login !== null" title="登录" @close="login = null"><LoginForm @done="onDone" /></Modal>
+    <Modal v-if="login !== null" title="登录 / 注册" subtitle="未注册手机号验证后自动创建账号" :width="400" @close="login = null"><LoginForm @done="onDone" /></Modal>
     <LegalModal v-if="doc" :kind="doc" @close="doc = null" />
   </div>
 </template>
@@ -208,7 +208,7 @@ nav button { width: 38px; height: 38px; border-radius: 50%; font-size: 16px; fon
 nav button:hover { background: rgba(255, 255, 255, 0.35); }
 nav button.on { background: var(--ink); color: #fff; }
 .light nav button.on { background: #fff; color: var(--ink); }
-.enter { height: 40px; padding: 0 16px; font-size: 15px; font-weight: 600; }
+.enter { height: 40px; padding: 0 16px; font-size: 15px; font-weight: 600; white-space: nowrap; }
 .go { height: 40px; margin-left: auto; padding: 0 20px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 600; transition: opacity 0.25s, visibility 0.25s; }
 .light .go { background: #fff; color: var(--ink); }
 .go.hide { visibility: hidden; opacity: 0; }
