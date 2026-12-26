@@ -1696,6 +1696,12 @@ describe("PlanEditor", () => {
     expect(wrapper.find('[data-testid="adjust-furniture-panel"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="selected-panel"]').classes()).not.toContain("plan-actions-wide");
 
+    // 点击画布空白处时，右侧操作面板保持不变，不会自动关闭
+    dispatchPointer(wrapper.find(".canvas-backdrop").element, "pointerdown", 2000, 2000, 0);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="selected-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="adjust-furniture-panel"]').exists()).toBe(true);
+
     // 支持撤销恢复为原家具
     await wrapper.find('[data-testid="undo-btn"]').trigger("click");
     await flushPromises();

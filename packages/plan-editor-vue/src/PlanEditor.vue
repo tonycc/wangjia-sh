@@ -1934,10 +1934,13 @@ function onTouchTap(event: PointerEvent, target: Element) {
     .map((item) => ({ id: item.id, distance: distanceTo(item, point), area: item.width * item.depth }))
     .filter(({ distance }) => distance <= reach)
     .sort((a, b) => a.distance - b.distance || a.area - b.area)[0];
-  selectedId.value = near?.id ?? null;
-  activeTab.value = near ? "selected" : "add";
-  if (near) expandPanel();
-  else highlightedRoomId.value = draft.value.roomAt(point);
+  if (near) {
+    selectedId.value = near.id;
+    activeTab.value = "selected";
+    expandPanel();
+  } else {
+    highlightedRoomId.value = draft.value.roomAt(point);
+  }
 }
 
 let canvasObserver: ResizeObserver | null = null;
@@ -2183,13 +2186,14 @@ function setViewDimension(next: ViewDimension) {
 }
 
 function onSelectFrom3D(id: string | null) {
+  if (!id) return;
   selectedId.value = id;
   selectedWallRoomId.value = null;
   replaceKeyword.value = "";
   replaceScope.value = "same";
   selectedTab.value = "adjust";
   activeTab.value = "selected";
-  if (id) expandPanel();
+  expandPanel();
 }
 
 function onMoveFrom3D(id: string, point: { x: number; y: number }, elevation?: number) {
@@ -2954,8 +2958,6 @@ function onBackdropPointerDown(event: PointerEvent) {
     viewport.beginPan(event, canvasSvg.value, { thresholdPx: 4 });
     return;
   }
-  selectedId.value = null;
-  activeTab.value = "add";
   const point = worldPoint(event);
   highlightedRoomId.value = point ? draft.value.roomAt(point) : null;
   viewport.beginPan(event, canvasSvg.value, { thresholdPx: 4 });
