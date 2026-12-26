@@ -226,7 +226,8 @@ export function diningCandidates(d: Document, rs: Region[], r: Region, main: Mai
   for (const m of main) {
     const pose = furniture("dining-set", size, m.center.x, m.center.y, m.rotation);
     // 家具本体须落在主区域，使用空间可与门前或通行区共享，最后统一检查真实房间。
-    for (const turn of [0, 90]) for (const clearance of [350, 0]) {
+    // 优先按 550 mm 采样以兼容 500 mm 人员可达直径及 100 mm 网格量化，紧凑空间再回退 350 mm 与贴边。
+    for (const turn of [0, 90]) for (const clearance of [550, 350, 0]) {
       const along = turn ? m.depth : m.width, across = turn ? m.width : m.depth;
       if (along < pose.width || across < pose.depth + clearance * 2) continue;
       const offsets = [-1, 1, 0].map(side => side * Math.max(0, (along - pose.width) / 2 - 450));
@@ -266,8 +267,13 @@ export function diningCandidates(d: Document, rs: Region[], r: Region, main: Mai
     if (valid(c.item)) { freeCandidates.push(c); if (index < 48) firstFree.push(c); }
     if (freeCandidates.length === 48) break;
   }
-  // 扩池保留原有主区域候选，不能用新网格点挤掉已验证过的摆放方向。
-  const checked = candidates.filter(c => valid(c.item));
+  // 扩池保留原有主区域候选，不能用新网格点挤掉已验证过的摆放方向；按净距与厨房评分排序后先去重再硬检，避免浪费搜索配额。
+  candidates.sort((a, b) => b.clearance - a.clearance || b.score - a.score);
+  const checked: typeof candidates = [];
+  for (const c of candidates) {
+    if (checked.some(p => distance(p.item, c.item) < 300 && p.item.rotation === c.item.rotation && p.tier === c.tier)) continue;
+    if (valid(c.item)) checked.push(c);
+  }
   const unique = (list: typeof candidates) => list.sort((a,b)=>b.clearance-a.clearance||b.score-a.score)
     .filter((c,i,all)=>!all.slice(0,i).some(p=>distance(p.item,c.item)<300&&p.item.rotation===c.item.rotation&&p.tier===c.tier));
   const validCandidates = unique([...checked, ...freeCandidates]);
