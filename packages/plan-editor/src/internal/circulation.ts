@@ -15,7 +15,7 @@ export function groupCirculation(group: PassageGroup) {
   // 平移网格按需逐个建立：前一个已连通就不再建后面的网格。
   const shifts = [
     { x: .5, y: 0 }, { x: 0, y: .5 }, { x: .5, y: .5 },
-    { x: -.25, y: 0 }, { x: .25, y: 0 }, { x: 0, y: -.25 }, { x: 0, y: .25 }, { x: -.25, y: -.25 }, { x: .25, y: .25 },
+    { x: -.25, y: -.25 }, { x: .25, y: .25 },
   ], shifted: ReturnType<typeof passageGrid>[] = [];
   function* alternates() { for (let i = 0; i < shifts.length; i++) { if (!shifted[i]) shifted[i] = passageGrid(floor, group.targets, shifts[i]); yield shifted[i]; } }
   // 房门之间的连续通道：卧室内（如卧室门到阳台门、主卫门）按床尾通道 600 mm（2026-10-11 确认），其余空间 800 mm。

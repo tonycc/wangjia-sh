@@ -214,10 +214,20 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
             // 先比较几何成立的功能组完整性与空间分区质量，再分配至多 8 次通路验证。
             // 缺电视柜或客餐分区倒置的前几个大沙发不能耗尽正确分区完整组的验证机会。
             groups.sort((a,b)=>b.items.length-a.items.length||a.windowBacked-b.windowBacked||b.quality-a.quality||a.items.reduce((s,f)=>s+routePenalty(f),0)-b.items.reduce((s,f)=>s+routePenalty(f),0)||a.reduced-b.reduced||b.score-a.score);
-            // 相同墙面与区段的大沙发相近位置不能独占终检名额；先覆盖同等完整的墙面/区段/标准档组合。
+            // 相同墙面与区段的大沙发相近位置不能独占终检名额；先为最优规格档（如 2400 沙发 + 1800 电视柜）预留 2 个名额，
+            // 避免小电视柜仅因与空房预设走廊带重叠面积略小就占满 8 个名额，再覆盖其余低路径惩罚组合。
             const selected:typeof groups=[],families=new Set<string>();
             // 无餐桌分支给不带茶几的「沙发 + 电视柜」留 2 个终检名额，避免带茶几的组合全部挡路时没有可行会客方案。
             const open=table?[]:groups.filter(g=>g.family.endsWith(":open")&&g.items.some(f=>f.categoryId==="tv-cabinet")).slice(0,2);
+            if(groups.length){
+              const topLen=groups[0].items.length,topPool=groups.filter(g=>g.items.length===topLen&&!open.includes(g));
+              const minReduced=topPool.reduce((m,g)=>Math.min(m,g.reduced),Infinity);
+              for(const g of topPool){
+                if(g.reduced!==minReduced||families.has(g.family))continue;
+                families.add(g.family);selected.push(g);
+                if(selected.length===2)break;
+              }
+            }
             for(const g of groups){if(g.items.length===groups[0].items.length&&!families.has(g.family)&&!open.includes(g)){families.add(g.family);selected.push(g);if(selected.length===8-open.length)break;}}
             selected.push(...open);
             for(const g of groups){if(selected.length===8)break;if(!selected.includes(g))selected.push(g);}
@@ -295,10 +305,18 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
     // 整门宽的接近区不是门扇扫掠区；仍须通过使用面与完整通路终检。
     let best = solve(r.room.type === "kitchen" ? reserved : approaches);
     const hasReducedCore = (o: Option) => o.items.some(f => reducedFurniture(f) && template.includes(f.categoryId));
-    if (!fixed.length && (best.missing.length || !best.circulation.layoutPassed || hasReducedCore(best)) && checks < searchLimit && refinable.some(zone => overlapArea(zone, r.polygon) > 1)) {
+    const coreComplete = !best.missing.length && best.circulation.layoutPassed;
+    if (!fixed.length && (!coreComplete || hasReducedCore(best)) && checks < searchLimit && refinable.some(zone => overlapArea(zone, r.polygon) > 1)) {
       const refined = solve(reserved, 12);
-      // 扩池不能丢掉已验证的核心类别；预算耗尽或没有严格改善就保留原结果。
-      if (refined.missing.length <= best.missing.length && best.items.every(f => refined.items.some(n => n.categoryId === f.categoryId)) && better(refined, best)) best = refined;
+      // 扩池不能丢掉已验证的核心类别；首轮已齐全合格时，二轮必须实质改善规格或质量指标，不能仅为连续微差侵占宽门接近区。
+      const upgraded = !coreComplete
+        || refined.missing.length < best.missing.length
+        || refined.reduced < best.reduced
+        || Number(hasReducedCore(refined)) < Number(hasReducedCore(best))
+        || Math.round(refined.quality * 4) > Math.round(best.quality * 4)
+        || refined.windowFacing < best.windowFacing
+        || (!best.circulation.passagePassed && refined.circulation.passagePassed);
+      if (upgraded && refined.missing.length <= best.missing.length && best.items.every(f => refined.items.some(n => n.categoryId === f.categoryId)) && better(refined, best)) best = refined;
     }
     canPlace = placementChecker(d, r, reserved, group.polygon);
     if(!fixed.length&&r.room.type==="bathroom"&&best.circulation.layoutPassed&&["toilet","washbasin"].every(c=>best.items.some(f=>f.categoryId===c))){

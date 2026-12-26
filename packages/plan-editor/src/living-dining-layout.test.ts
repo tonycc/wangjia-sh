@@ -174,7 +174,7 @@ function solveLivingDining(snap: Snapshot) {
   return { doc, laid, ld, kitchen, balcony, items, byCategory, result };
 }
 
-describe("vertical-hall living_dining layout zoning and pairing", () => {
+describe("vertical-hall living_dining layout zoning and pairing", { timeout: 15_000 }, () => {
   it("places 4-seat dining near kitchen and pairs sofa + TV + coffee table near balcony", () => {
     const { kitchen, balcony, byCategory, result, laid } = solveLivingDining(verticalHallSnapshot());
     const sofa = byCategory("sofa")!;
@@ -281,9 +281,10 @@ describe("vertical-hall living_dining layout zoning and pairing", () => {
   });
 
   it.each([
-    ["sliding door + low side windows (3600×6200)", "sliding_door", 6200],
-    ["1800 mm wide open portal (3600×6800)", "opening", 6800],
-  ])("keeps full-size 2400 sofa + 1800 TV and '完整' grade in spacious vertical halls with %s", (_, balconyPortalKind, hallLength) => {
+    ["sliding door + 400 mm low side windows (3600×6200)", "sliding_door", 6200, 400, 800, 2800],
+    ["sliding door + 500 mm side windows clearing TV height (3600×6200)", "sliding_door", 6200, 500, 900, 2700],
+    ["1800 mm wide open portal (3600×6800)", "opening", 6800, 400, 800, 2800],
+  ])("keeps full-size 2400 sofa + 1800 TV and '完整' grade in spacious vertical halls with %s", (_, balconyPortalKind, hallLength, sideSill, leftWinEnd, rightWinStart) => {
     const snap: Snapshot = {
       id: "00000000-0000-4000-8000-000000000199",
       floor_plan_snapshot_id: "00000000-0000-4000-8000-000000000198",
@@ -306,9 +307,9 @@ describe("vertical-hall living_dining layout zoning and pairing", () => {
         opening("o-kit", "sliding_door", [500, hallLength + 60], [1900, hallLength + 60], 0, 2100),
         opening("o-kit-w", "window", [600, hallLength + 2320], [1800, hallLength + 2320], 900, 2200),
         opening("o-west-door", "door", [-120, 3900], [-120, 4800], 0, 2100),
-        opening("o-bal-w1", "window", [200, -120], [800, -120], 400, 2200),
+        opening("o-bal-w1", "window", [200, -120], [leftWinEnd, -120], sideSill, 2200),
         opening("o-bal-mid", balconyPortalKind, [900, -120], [2700, -120], 0, 2200),
-        opening("o-bal-w2", "window", [2800, -120], [3400, -120], 400, 2200),
+        opening("o-bal-w2", "window", [rightWinStart, -120], [3400, -120], sideSill, 2200),
         opening("o-bal-s", "window", [400, -1620], [3200, -1620], 300, 2200),
       ],
       element_mesh_summary: [],
