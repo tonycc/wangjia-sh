@@ -178,7 +178,7 @@ function livingDiningAnchors(d: Document, r: Region): ZoningAnchors {
 
 // 客餐厅分区硬性惩罚（≤ 0，排在家具尺寸档之前）：只惩罚「会客比餐桌更贴厨房」的客餐倒置，
 // 或无餐桌分支中会客组占住近厨半区；一旦已处于正确分区即封顶为 0，绝不为多贴近阳台几百毫米牺牲大沙发规格。
-function livingDiningZoningPenalty(d: Document, r: Region, items: Furniture[]): number {
+export function livingDiningZoningPenalty(d: Document, r: Region, items: Furniture[]): number {
   const sofa = items.find(f => f.categoryId === "sofa"), dining = items.find(f => f.categoryId === "dining-set");
   if (!sofa) return 0;
   const { kitchen, daylight } = livingDiningAnchors(d, r);

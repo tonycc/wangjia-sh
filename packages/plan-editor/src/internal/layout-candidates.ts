@@ -19,9 +19,21 @@ export function furniture(categoryId: string, size: number[], x: number, y: numb
     width: size[0], depth: size[1], height: size[2], origin: "auto", locked: false };
 }
 export interface WallSpan { wallId: string; start: number; end: number; side: number }
-const spanCache = new WeakMap<Region, { document: Document; spans: WallSpan[] }>();
+const spanCache = new WeakMap<Document, WeakMap<Region, WallSpan[]>>();
+const mergedWallCache = new WeakMap<Document, Document | null>();
+function mergedWallDocument(d: Document): Document | null {
+  let runs = mergedWallCache.get(d);
+  if (runs === undefined) {
+    const merged = kitchenWallDocument(d);
+    runs = Object.keys(merged.walls).length < Object.keys(d.walls).length ? merged : null;
+    mergedWallCache.set(d, runs);
+  }
+  return runs;
+}
 export function roomWallSpans(d: Document, r: Region): WallSpan[] {
-  const cached = spanCache.get(r); if (cached?.document === d) return cached.spans;
+  let byRegion = spanCache.get(d);
+  if (!byRegion) { byRegion = new WeakMap(); spanCache.set(d, byRegion); }
+  const cached = byRegion.get(r); if (cached) return cached;
   const spans: WallSpan[] = [];
   for (const [wallId, w] of Object.entries(d.walls)) {
     if (w.structure === "virtual") continue;
@@ -38,12 +50,22 @@ export function roomWallSpans(d: Document, r: Region): WallSpan[] {
       }
     }
   }
-  spanCache.set(r, { document: d, spans }); return spans;
+  byRegion.set(r, spans); return spans;
 }
 export function wallCandidates(d: Document, r: Region, category: string, limit = 40, valid?: (f: Furniture) => boolean, reserved: MultiPolygon[] = doorZones(d), maxTier = Infinity): Candidate[] {
   // 长墙可以跨越多个房间；始终按本房间实际内墙面取点，不能因一个位置可用就跳过其余墙段。
   const sizes=catalog.categories[category].sizes.slice(0,maxTier+1);
-  const precise=collectCandidates(d,r,category,limit,sizes,roomWallSpans(d,r));
+  let precise=collectCandidates(d,r,category,limit,sizes,roomWallSpans(d,r));
+  // 电视柜支持跨越被丁字墙拆开的共线实墙段，最终放置仍严格校验原始房间边界与障碍。
+  if(category==="tv-cabinet"){
+    const runs=mergedWallDocument(d);
+    if(runs){
+      const extra=collectCandidates(runs,r,category,limit,sizes,roomWallSpans(runs,r));
+      const merged=[...precise,...extra.filter(c=>!precise.some(p=>p.item.width===c.item.width&&p.item.depth===c.item.depth&&p.item.rotation===c.item.rotation&&distance(p.item,c.item)<200))];
+      precise=sizes.flatMap((_,tier)=>merged.filter(c=>c.tier===tier).sort((a,b)=>b.score-a.score).slice(0,Math.floor(limit/sizes.length)))
+        .sort((a,b)=>a.tier-b.tier||b.score-a.score);
+    }
+  }
   if(precise.some(c=>valid ? valid(c.item) : outsideArea(box(c.item.x,c.item.y,c.item.width,c.item.depth,c.item.rotation),r.polygon)<=1))return precise;
   // 没有可用实墙时按主区域试独立摆放；中心点之外保留边缘位置，给使用面留空间。
   const free: Candidate[] = [], parts = mainRegions(d, r, reserved);
@@ -204,7 +226,7 @@ export function diningCandidates(d: Document, rs: Region[], r: Region, main: Mai
   for (const m of main) {
     const pose = furniture("dining-set", size, m.center.x, m.center.y, m.rotation);
     // 家具本体须落在主区域，使用空间可与门前或通行区共享，最后统一检查真实房间。
-    for (const turn of [0, 90]) for (const clearance of [600, 0]) {
+    for (const turn of [0, 90]) for (const clearance of [350, 0]) {
       const along = turn ? m.depth : m.width, across = turn ? m.width : m.depth;
       if (along < pose.width || across < pose.depth + clearance * 2) continue;
       const offsets = [-1, 1, 0].map(side => side * Math.max(0, (along - pose.width) / 2 - 450));
@@ -262,8 +284,7 @@ export function diningCandidates(d: Document, rs: Region[], r: Region, main: Mai
   fill(validCandidates, limit);
   return selected;
 }
-// 电视柜仍在沙发对面的实墙；门窗错位时，允许中心在沙发中央半宽内对向偏移。
-export function oppositeTV(d: Document, sofa: Furniture, floorElevation: number, r?: Region): Candidate[] {
+function collectOppositeTV(d: Document, sofa: Furniture, floorElevation: number, r?: Region): Candidate[] {
   const forward=normal({x:Math.cos(sofa.rotation*Math.PI/180),y:Math.sin(sofa.rotation*Math.PI/180)}),result:Candidate[]=[];
   const wallSpans=r?roomWallSpans(d,r):undefined;
   for(const [tier,size] of catalog.categories["tv-cabinet"].sizes.entries())for(const [wallId,w] of Object.entries(d.walls)){
@@ -289,6 +310,19 @@ export function oppositeTV(d: Document, sofa: Furniture, floorElevation: number,
         if(Math.abs(offset-t)>1&&separation<sofa.depth/2+950+Math.min(...catalog.categories["coffee-table"].sizes.map(s=>s[1]))+w.thickness/2+size[1]+10)continue;
         const p=add(onWall,mul(forward,-(w.thickness/2+size[1]/2+10)));
         result.push({item:furniture("tv-cabinet",size,p.x,p.y,sofa.rotation+180),score:-separation-Math.abs(offset-t),wallId,tier});
+      }
+    }
+  }
+  return result;
+}
+// 电视柜仍在沙发对面的实墙；门窗错位时，允许中心在沙发中央半宽内对向偏移，并兼容被丁字墙拆分的共线实墙。
+export function oppositeTV(d: Document, sofa: Furniture, floorElevation: number, r?: Region): Candidate[] {
+  const result = collectOppositeTV(d, sofa, floorElevation, r);
+  if (r) {
+    const runs = mergedWallDocument(d);
+    if (runs) {
+      for (const c of collectOppositeTV(runs, sofa, floorElevation, r)) {
+        if (!result.some(p => p.tier === c.tier && p.item.rotation === c.item.rotation && distance(p.item, c.item) < 200)) result.push(c);
       }
     }
   }
