@@ -1,8 +1,8 @@
 // 布局质量指标：把「放得好不好」量化为可回归的数值，供评分、诊断与测试共用。
 // 只读取文档几何，不修改家具；数值口径见户型布局优化报告的验收标准。
-import type { Document, Furniture } from "./model";
+import type { Document, Furniture, Point } from "./model";
 import { regions, type Region } from "./projection";
-import { sub, mul, unit, normal, dot, distance, contains, area } from "./geometry";
+import { add, sub, mul, unit, normal, dot, distance, contains, area, lerp } from "./geometry";
 import { local } from "./layout-space";
 import { isWallMounted } from "./floor-items";
 import { roomWallSpans, type WallSpan } from "./layout-candidates";
@@ -127,7 +127,100 @@ export function entryMetrics(d: Document, rs: Region[]): QualityMetric[] {
   return [metric(room, "entry-storage", "入户门 1.5 m 内有鞋柜", cabinet ? 1 : 0, "有", cabinet)];
 }
 
-// 方案比较用的连续质量分：卧室看床头居中、床头柜空间与衣柜占墙比例；客厅看茶几距离与电视柜中轴（观看距离仅诊断）。
+interface ZoningAnchors { kitchen?: Point; daylight?: Point }
+const zoningCache = new WeakMap<Region, { document: Document; anchors: ZoningAnchors }>();
+function livingDiningAnchors(d: Document, r: Region): ZoningAnchors {
+  const cached = zoningCache.get(r);
+  if (cached?.document === d) return cached.anchors;
+  const rs = regions(d).filter(v => !v.parentRoomId);
+  const kitchens = rs.filter(v => v.room.type === "kitchen");
+  const balconies = rs.filter(v => v.room.type === "balcony");
+  const doorPoints = (targets: Region[]) => {
+    if (!targets.length) return [];
+    const points: { point: Point; shared: boolean }[] = [];
+    for (const o of Object.values(d.openings).filter(v => v.kind !== "window")) {
+      const w = d.walls[o.wallId];
+      if (!w || w.structure === "virtual") continue;
+      const a = d.nodes[w.a], u = unit(sub(d.nodes[w.b], a)), n = normal(u), center = add(a, mul(u, o.offset));
+      const probe = (side: number) => add(center, mul(n, side * (w.thickness / 2 + 40)));
+      const touchesTarget = [-1, 1].some(s => targets.some(t => contains(t.polygon, probe(s))));
+      if (!touchesTarget) continue;
+      const shared = [-1, 1].some(s => contains(r.polygon, probe(s)));
+      points.push({ point: center, shared });
+    }
+    for (const w of Object.values(d.walls).filter(v => v.structure === "virtual")) {
+      const mid = lerp(d.nodes[w.a], d.nodes[w.b], .5), n = normal(unit(sub(d.nodes[w.b], d.nodes[w.a])));
+      const touchesTarget = [-1, 1].some(s => targets.some(t => contains(t.polygon, add(mid, mul(n, s * 40)))));
+      const shared = [-1, 1].some(s => contains(r.polygon, add(mid, mul(n, s * 40))));
+      if (touchesTarget && shared) points.push({ point: mid, shared: true });
+    }
+    const direct = points.filter(p => p.shared);
+    return (direct.length ? direct : points).map(p => p.point);
+  };
+  const nearest = (pts: Point[]) => pts.length ? pts.reduce((best, p) => distance(p, r.room.anchor) < distance(best, r.room.anchor) ? p : best, pts[0]) : undefined;
+  const kitchen = nearest(doorPoints(kitchens)) ?? nearest(kitchens.map(k => k.room.anchor));
+  let daylight = nearest(doorPoints(balconies));
+  if (!daylight) {
+    let bestWidth = 0;
+    for (const o of Object.values(d.openings).filter(v => v.kind === "window" && v.width >= 1200)) {
+      const w = d.walls[o.wallId];
+      if (!w || w.structure === "virtual") continue;
+      const a = d.nodes[w.a], u = unit(sub(d.nodes[w.b], a)), n = normal(u), center = add(a, mul(u, o.offset));
+      if ([-1, 1].some(s => contains(r.polygon, add(center, mul(n, s * (w.thickness / 2 + 40))))) && o.width > bestWidth) {
+        bestWidth = o.width; daylight = center;
+      }
+    }
+  }
+  const anchors = { kitchen, daylight };
+  zoningCache.set(r, { document: d, anchors });
+  return anchors;
+}
+
+// 客餐厅分区硬性惩罚（≤ 0，排在家具尺寸档之前）：只惩罚「会客比餐桌更贴厨房」的客餐倒置，
+// 或无餐桌分支中会客组占住近厨半区；一旦已处于正确分区即封顶为 0，绝不为多贴近阳台几百毫米牺牲大沙发规格。
+function livingDiningZoningPenalty(d: Document, r: Region, items: Furniture[]): number {
+  const sofa = items.find(f => f.categoryId === "sofa"), dining = items.find(f => f.categoryId === "dining-set");
+  if (!sofa) return 0;
+  const { kitchen, daylight } = livingDiningAnchors(d, r);
+  const tv = items.find(f => f.categoryId === "tv-cabinet"), coffee = items.find(f => f.categoryId === "coffee-table");
+  const livingCenter = tv ? { x: (sofa.x + tv.x) / 2, y: (sofa.y + tv.y) / 2 } : coffee ? { x: (sofa.x + coffee.x) / 2, y: (sofa.y + coffee.y) / 2 } : sofa;
+  let penalty = 0;
+  if (kitchen && dining) {
+    const dk = (distance(livingCenter, kitchen) - distance(dining, kitchen)) / 1000;
+    // 横厅并排摆放留 600 mm 容差；超过容差的纵向倒置按幅度扣分。
+    if (dk < -.6) penalty -= Math.min(2, Math.ceil((-dk - .6) * 2) * .5);
+    else if (dk < -.25) penalty -= .25;
+  } else if (kitchen && daylight) {
+    // 无餐桌回退分支：若会客组抢占了明显更靠近厨房的一侧，扣分以便优先停在靠阳台半区。
+    if (distance(livingCenter, kitchen) + 400 < distance(livingCenter, daylight)) penalty -= 1;
+  }
+  return penalty;
+}
+
+// 同规格档内的连续分区偏好分（排在 -reduced 之后比较）：餐区越近厨、会客区越近阳台/主采光口越优。
+export function livingDiningZoningPreference(d: Document, r: Region, items: Furniture[]): number {
+  if (r.room.type !== "living_dining") return 0;
+  const sofa = items.find(f => f.categoryId === "sofa"), dining = items.find(f => f.categoryId === "dining-set");
+  if (!sofa && !dining) return 0;
+  const { kitchen, daylight } = livingDiningAnchors(d, r);
+  const tv = items.find(f => f.categoryId === "tv-cabinet"), coffee = items.find(f => f.categoryId === "coffee-table");
+  const livingCenter = sofa ? (tv ? { x: (sofa.x + tv.x) / 2, y: (sofa.y + tv.y) / 2 } : coffee ? { x: (sofa.x + coffee.x) / 2, y: (sofa.y + coffee.y) / 2 } : sofa) : undefined;
+  let score = 0;
+  if (kitchen && dining && livingCenter) {
+    const dk = (distance(livingCenter, kitchen) - distance(dining, kitchen)) / 1000;
+    score += Math.max(-2, Math.min(1, dk / 2));
+  }
+  if (livingCenter && daylight && kitchen) {
+    const span = Math.max(1500, distance(kitchen, daylight));
+    const shift = (distance(livingCenter, kitchen) - distance(livingCenter, daylight)) / span;
+    score += Math.max(-.75, Math.min(.75, shift * .75));
+  } else if (livingCenter && daylight) {
+    score += Math.max(0, .5 - distance(livingCenter, daylight) / 8000);
+  }
+  return score;
+}
+
+// 方案比较用的连续质量分：卧室看床头居中、床头柜空间与衣柜占墙比例；客厅看茶几距离与电视柜中轴（客餐厅另计防倒置惩罚）。
 export function compositionScore(d: Document, r: Region, items: Furniture[]): number {
   if (r.room.type === "bedroom") {
     let score = 0;
@@ -145,7 +238,10 @@ export function compositionScore(d: Document, r: Region, items: Furniture[]): nu
     return score;
   }
   // 观看距离只作诊断：电视柜只能落在沙发对面墙，计入排序会为缩短距离牺牲家具规格。
-  if (r.room.type === "living" || r.room.type === "living_dining") return livingMetrics(d, r, items).filter(m => m.passed && m.key !== "tv-distance").length;
+  if (r.room.type === "living" || r.room.type === "living_dining") {
+    const base = livingMetrics(d, r, items).filter(m => m.passed && m.key !== "tv-distance").length;
+    return r.room.type === "living_dining" ? base + livingDiningZoningPenalty(d, r, items) : base;
+  }
   return 0;
 }
 

@@ -20,9 +20,9 @@ function openingZones(d: Document, slidingPassage: boolean): { id: string; zones
   return Object.entries(d.openings).filter(([, o]) => o.kind !== "window").map(([id, o]) => {
     const w = d.walls[o.wallId], a = d.nodes[w.a], u = unit(sub(d.nodes[w.b], a));
     const p = add(a, mul(u, o.offset));
-    // 推拉门仍保留与通行入口一致的中央 800 mm 净空，两侧各向房内延伸 1 m。
+    // 推拉门与无扇门洞保留与通行入口一致的中央 800 mm 净空，两侧各向房内延伸 1 m。
     // 小于 800 mm 的原有门洞仍由通路检查报告，不能靠缩窄禁区让家具通过。
-    const width = slidingPassage && o.kind === "sliding_door" ? 800 : Math.max(800, o.width);
+    const width = slidingPassage && (o.kind === "sliding_door" || o.kind === "opening") ? 800 : Math.max(800, o.width);
     const passage = box(p.x, p.y, width, 2000, Math.atan2(u.y, u.x) * 180 / Math.PI);
     const swing = directions.get(id)?.swing;
     // 保留既有通行净空，补齐宽平开门超出通行带的真实扫掠区。

@@ -13,7 +13,10 @@ export function groupCirculation(group: PassageGroup) {
   // 格心与走廊中线的偏差最多半格；判为不通时依次换用 x、y 方向平移半格的网格重试，
   // 任一网格找到精确净空的连续路径即为可通行。仍按精确半径判断，不会放行更窄的通道。
   // 平移网格按需逐个建立：前一个已连通就不再建后面的网格。
-  const shifts = [{ x: .5, y: 0 }, { x: 0, y: .5 }, { x: .5, y: .5 }], shifted: ReturnType<typeof passageGrid>[] = [];
+  const shifts = [
+    { x: .5, y: 0 }, { x: 0, y: .5 }, { x: .5, y: .5 },
+    { x: -.25, y: -.25 }, { x: .25, y: .25 },
+  ], shifted: ReturnType<typeof passageGrid>[] = [];
   function* alternates() { for (let i = 0; i < shifts.length; i++) { if (!shifted[i]) shifted[i] = passageGrid(floor, group.targets, shifts[i]); yield shifted[i]; } }
   // 房门之间的连续通道：卧室内（如卧室门到阳台门、主卫门）按床尾通道 600 mm（2026-10-11 确认），其余空间 800 mm。
   // 卧室按 550 mm 扫掠圆判定：格心连同半格平移网格间距 50 mm，净宽不小于 600 mm 的通道必然有格心落入合法带。

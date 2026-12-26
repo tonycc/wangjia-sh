@@ -40,8 +40,12 @@ export function passageGrid(polygon: MultiPolygon, targets: Point[], shift: { x:
   const point = (i: number) => i >= count ? targets[i-count] : ({ x: b.minX + (i % cols + .5 + shift.x) * cell, y: b.minY + (Math.floor(i / cols) + .5 + shift.y) * cell });
   const nodeCount = count + targets.length, ground = new Float64Array(nodeCount);
   for (let i = 0; i < nodeCount; i++) { const p = point(i); ground[i] = contains(polygon, p) ? boundaryDistance(p) : -1; }
-  const range = (extent: ReturnType<typeof bounds>) => ({ x0: Math.max(0, Math.floor((extent.minX - b.minX) / cell)), x1: Math.min(cols - 1, Math.floor((extent.maxX - b.minX) / cell)),
-    y0: Math.max(0, Math.floor((extent.minY - b.minY) / cell)), y1: Math.min(rows - 1, Math.floor((extent.maxY - b.minY) / cell)) });
+  const range = (extent: ReturnType<typeof bounds>) => ({
+    x0: Math.max(0, Math.floor((extent.minX - b.minX) / cell - .5 - shift.x)),
+    x1: Math.min(cols - 1, Math.ceil((extent.maxX - b.minX) / cell - .5 - shift.x)),
+    y0: Math.max(0, Math.floor((extent.minY - b.minY) / cell - .5 - shift.y)),
+    y1: Math.min(rows - 1, Math.ceil((extent.maxY - b.minY) / cell - .5 - shift.y)),
+  });
   const nearby = targets.map(p => {
     const limits = range({ minX: p.x - 800, minY: p.y - 800, maxX: p.x + 800, maxY: p.y + 800 }), indices: number[] = [];
     for (let y = limits.y0; y <= limits.y1; y++) for (let x = limits.x0; x <= limits.x1; x++) {
