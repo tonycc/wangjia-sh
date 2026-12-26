@@ -1,10 +1,10 @@
 import type { components } from "@tonycc/api-client";
 import { describe, expect, it } from "vitest";
 import { withoutFurniture } from "./compose";
-import { contains, distance } from "./internal/geometry";
+import { area, contains, distance } from "./internal/geometry";
 import { importStructure } from "./internal/import";
 import { defaultLayout } from "./internal/layout";
-import { doorApproaches, doorZones } from "./internal/layout-space";
+import { doorZoneGroups } from "./internal/layout-space";
 import type { Furniture, Point } from "./internal/model";
 import { regions } from "./internal/projection";
 
@@ -272,9 +272,100 @@ describe("vertical-hall living_dining layout zoning and pairing", () => {
 
   it("refines wide open portals (kind === 'opening') from full approach width down to 800 mm reserved passage", () => {
     const doc = withoutFurniture(importStructure(verticalHallSnapshot(), "plan-open", "门洞禁区").document);
-    expect(doorApproaches(doc).length).toBe(doorZones(doc).length);
-    const totalApproachX = doorApproaches(doc).reduce((sum, z) => sum + z[0][0].reduce((acc, [x]) => Math.max(acc, x), -Infinity), 0);
-    const totalReservedX = doorZones(doc).reduce((sum, z) => sum + z[0][0].reduce((acc, [x]) => Math.max(acc, x), -Infinity), 0);
-    expect(totalApproachX).toBeGreaterThan(totalReservedX);
+    const approaches = doorZoneGroups(doc, false);
+    const reserved = doorZoneGroups(doc, true);
+    const openEntry = Object.entries(doc.openings).find(([, o]) => o.kind === "opening")!;
+    const idx = approaches.findIndex((g) => g.id === openEntry[0]);
+    expect(idx).toBeGreaterThanOrEqual(0);
+    expect(area(approaches[idx].zones[0])).toBeGreaterThan(area(reserved[idx].zones[0]) + 1e5);
+  });
+
+  it.each([
+    ["sliding door + low side windows (3600×6200)", "sliding_door", 6200],
+    ["1800 mm wide open portal (3600×6800)", "opening", 6800],
+  ])("keeps full-size 2400 sofa + 1800 TV and '完整' grade in spacious vertical halls with %s", (_, balconyPortalKind, hallLength) => {
+    const snap: Snapshot = {
+      id: "00000000-0000-4000-8000-000000000199",
+      floor_plan_snapshot_id: "00000000-0000-4000-8000-000000000198",
+      rooms: [
+        { id: "r-ld", roomName: "客餐厅", roomType: "living_dining", roomContour: loop([[0, 0], [3600, 0], [3600, hallLength], [0, hallLength]]) },
+        { id: "r-bal", roomName: "阳台", roomType: "balcony", roomContour: loop([[0, -1500], [3600, -1500], [3600, -120], [0, -120]]) },
+        { id: "r-kit", roomName: "厨房", roomType: "kitchen", roomContour: loop([[0, hallLength + 120], [2400, hallLength + 120], [2400, hallLength + 2200], [0, hallLength + 2200]]) },
+      ],
+      walls: [
+        wall("w-w", [-120, -1620], [-120, hallLength + 2320], 240, true),
+        wall("w-e", [3720, -1620], [3720, hallLength + 120], 240, true),
+        wall("w-bal-s", [-120, -1620], [3720, -1620], 240, true),
+        wall("w-bal-m", [-120, -120], [3720, -120], 240, true),
+        wall("w-n", [-120, hallLength + 60], [3720, hallLength + 60], 120, false),
+        wall("w-kit-e", [2460, hallLength + 60], [2460, hallLength + 2320], 120, false),
+        wall("w-kit-n", [-120, hallLength + 2320], [2460, hallLength + 2320], 240, true),
+      ],
+      openings: [
+        opening("o-entry", "door", [2600, hallLength + 60], [3500, hallLength + 60], 0, 2100),
+        opening("o-kit", "sliding_door", [500, hallLength + 60], [1900, hallLength + 60], 0, 2100),
+        opening("o-kit-w", "window", [600, hallLength + 2320], [1800, hallLength + 2320], 900, 2200),
+        opening("o-west-door", "door", [-120, 3900], [-120, 4800], 0, 2100),
+        opening("o-bal-w1", "window", [200, -120], [800, -120], 400, 2200),
+        opening("o-bal-mid", balconyPortalKind, [900, -120], [2700, -120], 0, 2200),
+        opening("o-bal-w2", "window", [2800, -120], [3400, -120], 400, 2200),
+        opening("o-bal-s", "window", [400, -1620], [3200, -1620], 300, 2200),
+      ],
+      element_mesh_summary: [],
+    } as unknown as Snapshot;
+
+    const { kitchen, balcony, byCategory, result } = solveLivingDining(snap);
+    const sofa = byCategory("sofa")!;
+    const tv = byCategory("tv-cabinet")!;
+    const coffee = byCategory("coffee-table")!;
+    const dining = byCategory("dining-set")!;
+
+    expect(sofa.width).toBe(2400);
+    expect(tv.width).toBe(1800);
+    expect(coffee.width).toBe(1100);
+    expect(dining.width).toBe(1600);
+    expect(distance(dining, kitchen.room.anchor)).toBeLessThan(distance(sofa, kitchen.room.anchor));
+    expect(distance(sofa, balcony.room.anchor)).toBeLessThan(distance(dining, balcony.room.anchor));
+    expect(result.grade).toBe("完整");
+  });
+
+  it("zones living_dining toward a wide exterior daylight window when no balcony exists", () => {
+    const snap: Snapshot = {
+      id: "00000000-0000-4000-8000-000000000299",
+      floor_plan_snapshot_id: "00000000-0000-4000-8000-000000000298",
+      rooms: [
+        { id: "r-ld", roomName: "客餐厅", roomType: "living_dining", roomContour: loop([[0, 0], [3600, 0], [3600, 6600], [0, 6600]]) },
+        { id: "r-kit", roomName: "厨房", roomType: "kitchen", roomContour: loop([[0, 6720], [2400, 6720], [2400, 8800], [0, 8800]]) },
+      ],
+      walls: [
+        wall("w-w", [-120, -120], [-120, 8920], 240, true),
+        wall("w-e", [3720, -120], [3720, 6720], 240, true),
+        wall("w-s", [-120, -120], [3720, -120], 240, true),
+        wall("w-n", [-120, 6660], [3720, 6660], 120, false),
+        wall("w-ke", [2460, 6660], [2460, 8920], 120, false),
+        wall("w-kn", [-120, 8920], [2460, 8920], 240, true),
+      ],
+      openings: [
+        opening("o-entry", "door", [2600, 6660], [3500, 6660], 0, 2100),
+        opening("o-kit", "sliding_door", [500, 6660], [1900, 6660], 0, 2100),
+        opening("o-kit-w", "window", [600, 8920], [1800, 8920], 900, 2200),
+        opening("o-south-win", "window", [500, -120], [3100, -120], 900, 2200),
+      ],
+      element_mesh_summary: [],
+    } as unknown as Snapshot;
+
+    const doc = withoutFurniture(importStructure(snap, "plan-win", "外窗采光竖厅").document);
+    const laid = defaultLayout(doc);
+    const rs = regions(laid.document);
+    const ld = rs.find((r) => r.room.type === "living_dining")!;
+    const kitchen = rs.find((r) => r.room.type === "kitchen")!;
+    const items = Object.values(laid.document.furniture).filter((f) => contains(ld.polygon, f));
+    const sofa = items.find((f) => f.categoryId === "sofa")!;
+    const dining = items.find((f) => f.categoryId === "dining-set")!;
+
+    expect(sofa.width).toBe(2400);
+    expect(dining.width).toBe(1600);
+    expect(distance(dining, kitchen.room.anchor)).toBeLessThan(distance(sofa, kitchen.room.anchor));
+    expect(laid.results.find((r) => r.roomId === ld.id)!.grade).toBe("完整");
   });
 });

@@ -176,8 +176,30 @@ function livingDiningAnchors(d: Document, r: Region): ZoningAnchors {
   return anchors;
 }
 
-// 客餐厅功能分区：餐区比会客区更靠近厨房入口，会客区优先靠近阳台或主采光口，避免竖厅客餐上下倒置。
-function livingDiningZoningScore(d: Document, r: Region, items: Furniture[]): number {
+// 客餐厅分区硬性惩罚（≤ 0，排在家具尺寸档之前）：只惩罚「会客比餐桌更贴厨房」的客餐倒置，
+// 或无餐桌分支中会客组占住近厨半区；一旦已处于正确分区即封顶为 0，绝不为多贴近阳台几百毫米牺牲大沙发规格。
+function livingDiningZoningPenalty(d: Document, r: Region, items: Furniture[]): number {
+  const sofa = items.find(f => f.categoryId === "sofa"), dining = items.find(f => f.categoryId === "dining-set");
+  if (!sofa) return 0;
+  const { kitchen, daylight } = livingDiningAnchors(d, r);
+  const tv = items.find(f => f.categoryId === "tv-cabinet"), coffee = items.find(f => f.categoryId === "coffee-table");
+  const livingCenter = tv ? { x: (sofa.x + tv.x) / 2, y: (sofa.y + tv.y) / 2 } : coffee ? { x: (sofa.x + coffee.x) / 2, y: (sofa.y + coffee.y) / 2 } : sofa;
+  let penalty = 0;
+  if (kitchen && dining) {
+    const dk = (distance(livingCenter, kitchen) - distance(dining, kitchen)) / 1000;
+    // 横厅并排摆放留 600 mm 容差；超过容差的纵向倒置按幅度扣分。
+    if (dk < -.6) penalty -= Math.min(2, Math.ceil((-dk - .6) * 2) * .5);
+    else if (dk < -.25) penalty -= .25;
+  } else if (kitchen && daylight) {
+    // 无餐桌回退分支：若会客组抢占了明显更靠近厨房的一侧，扣分以便优先停在靠阳台半区。
+    if (distance(livingCenter, kitchen) + 400 < distance(livingCenter, daylight)) penalty -= 1;
+  }
+  return penalty;
+}
+
+// 同规格档内的连续分区偏好分（排在 -reduced 之后比较）：餐区越近厨、会客区越近阳台/主采光口越优。
+export function livingDiningZoningPreference(d: Document, r: Region, items: Furniture[]): number {
+  if (r.room.type !== "living_dining") return 0;
   const sofa = items.find(f => f.categoryId === "sofa"), dining = items.find(f => f.categoryId === "dining-set");
   if (!sofa && !dining) return 0;
   const { kitchen, daylight } = livingDiningAnchors(d, r);
@@ -186,8 +208,7 @@ function livingDiningZoningScore(d: Document, r: Region, items: Furniture[]): nu
   let score = 0;
   if (kitchen && dining && livingCenter) {
     const dk = (distance(livingCenter, kitchen) - distance(dining, kitchen)) / 1000;
-    if (dk > 0) score += Math.min(1, dk / 2);
-    else if (dk < -.6) score -= Math.min(2, (-dk - .6) * 1.25);
+    score += Math.max(-2, Math.min(1, dk / 2));
   }
   if (livingCenter && daylight && kitchen) {
     const span = Math.max(1500, distance(kitchen, daylight));
@@ -199,7 +220,7 @@ function livingDiningZoningScore(d: Document, r: Region, items: Furniture[]): nu
   return score;
 }
 
-// 方案比较用的连续质量分：卧室看床头居中、床头柜空间与衣柜占墙比例；客厅看茶几距离与电视柜中轴（客餐厅另计餐厨/厅阳分区）。
+// 方案比较用的连续质量分：卧室看床头居中、床头柜空间与衣柜占墙比例；客厅看茶几距离与电视柜中轴（客餐厅另计防倒置惩罚）。
 export function compositionScore(d: Document, r: Region, items: Furniture[]): number {
   if (r.room.type === "bedroom") {
     let score = 0;
@@ -219,7 +240,7 @@ export function compositionScore(d: Document, r: Region, items: Furniture[]): nu
   // 观看距离只作诊断：电视柜只能落在沙发对面墙，计入排序会为缩短距离牺牲家具规格。
   if (r.room.type === "living" || r.room.type === "living_dining") {
     const base = livingMetrics(d, r, items).filter(m => m.passed && m.key !== "tv-distance").length;
-    return r.room.type === "living_dining" ? base + livingDiningZoningScore(d, r, items) : base;
+    return r.room.type === "living_dining" ? base + livingDiningZoningPenalty(d, r, items) : base;
   }
   return 0;
 }

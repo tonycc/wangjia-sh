@@ -94,14 +94,21 @@ export function sofaCandidates(d:Document,r:Region,valid:(f:Furniture,others:Fur
     const w=d.walls[span.wallId],a=d.nodes[w.a],u=unit(sub(d.nodes[w.b],a)),n=mul(normal(u),span.side);
     const facing=normal({x:Math.cos(tv.item.rotation*Math.PI/180),y:Math.sin(tv.item.rotation*Math.PI/180)});
     if(dot(n,facing)>-.998)continue;
-    const offset=dot(sub(tv.item,a),u);
-    if(offset-size[0]/2<span.start||offset+size[0]/2>span.end)continue;
-    if(Object.values(d.openings).some(o=>o.wallId===span.wallId&&(o.kind!=="window"||size[2]>w.bottom+o.sill-(r.room.floorElevation??0))&&Math.abs(o.offset-offset)<(o.width+size[0])/2+10))continue;
+    const target=dot(sub(tv.item,a),u),reach=size[0]/4;
+    const lo=Math.max(span.start+size[0]/2,target-reach),hi=Math.min(span.end-size[0]/2,target+reach);
+    if(lo>hi)continue;
+    let free = [[lo, hi]];
+    for(const o of Object.values(d.openings).filter(o=>o.wallId===span.wallId&&(o.kind!=="window"||size[2]>w.bottom+o.sill-(r.room.floorElevation??0)))){
+      const left=o.offset-(o.width+size[0])/2-10,right=o.offset+(o.width+size[0])/2+10;
+      free=free.flatMap(([s,e])=>right<=s||left>=e?[[s,e]]:[[s,Math.min(e,left)],[Math.max(s,right),e]].filter(([x,y])=>x<=y));
+    }
+    if(!free.length)continue;
+    const offset=free.map(([s,e])=>Math.max(s,Math.min(e,target))).sort((x,y)=>Math.abs(x-target)-Math.abs(y-target))[0];
     const p=add(add(a,mul(u,offset)),mul(n,w.thickness/2+size[1]/2+10));
     const item=furniture("sofa",size,p.x,p.y,Math.atan2(u.y,u.x)*180/Math.PI+(span.side<0?180:0));
     if(!contains(r.polygon,item)||dot(sub(tv.item,item),n)<size[1]/2+1600)continue;
     if([...original,...paired].some(c=>c.item.rotation===item.rotation&&c.tier===tier&&distance(c.item,item)<1))continue;
-    paired.push({item,tier,wallId:span.wallId,score:tv.score});pairedCounts[tier]++;
+    paired.push({item,tier,wallId:span.wallId,score:tv.score-Math.abs(offset-target)/1000});pairedCounts[tier]++;
   }
   // 硬检查先于 60 个锚点名额；完整对向关系先于没有电视柜的位置。
   const ranked=[...checked,...paired.filter(c=>valid(c.item,[])).map(c=>({candidate:c,paired:oppositeTV(d,c.item,r.room.floorElevation ?? 0,r).some(tv=>valid(tv.item,[c.item]))}))];
@@ -213,7 +220,7 @@ export function diningCandidates(d: Document, rs: Region[], r: Region, main: Mai
   const roomBox = bounds(r.polygon), baseRot = main[0]?.rotation ?? 0, step = 400;
   const axisCoords = (lo: number, hi: number) => {
     if (lo > hi + .5) return [];
-    const mid = (lo + hi) / 2, n = Math.floor((hi - lo) / step);
+    const mid = (lo + hi) / 2, n = Math.max(0, Math.floor((hi - lo) / step));
     const coords = Array.from({ length: n + 1 }, (_, i) => mid + (i - n / 2) * step);
     if (!coords.some(v => Math.abs(v - lo) < 80)) coords.unshift(lo);
     if (!coords.some(v => Math.abs(v - hi) < 80)) coords.push(hi);
