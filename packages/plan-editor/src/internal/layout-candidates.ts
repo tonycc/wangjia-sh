@@ -85,8 +85,8 @@ export function sideBedCandidates(d: Document, r: Region, valid: (f: Furniture) 
 // 由电视柜的可用墙段反推沙发的对向位置，补足两面墙开口错位时的对齐候选。
 export function sofaCandidates(d:Document,r:Region,valid:(f:Furniture,others:Furniture[])=>boolean, reserved: MultiPolygon[] = doorZones(d)):Candidate[]{
   const original=wallCandidates(d,r,"sofa",60,undefined,reserved),paired:Candidate[]=[];
-  const checked=original.filter(c=>valid(c.item,[])).map(c=>({candidate:c,paired:oppositeTV(d,c.item,r.room.floorElevation ?? 0).some(tv=>valid(tv.item,[c.item]))}));
-  // 始终补充由电视柜位置反推的对位沙发（每档最多 8 个）：门窗让正对位置不可用时，沙发跟随电视柜对齐中轴。
+  const checked=original.filter(c=>valid(c.item,[])).map(c=>({candidate:c,paired:oppositeTV(d,c.item,r.room.floorElevation ?? 0,r).some(tv=>valid(tv.item,[c.item]))}));
+  // 始终补充由电视柜位置反推的对位沙发（每档最多 8 个）：门窗让正对位置不可用时，沙发可在四分之一宽的中轴容差内微移避让。
   const pairedCounts=catalog.categories.sofa.sizes.map(()=>0);
   const spans=roomWallSpans(d,r),tvs=wallCandidates(d,r,"tv-cabinet",40,undefined,reserved);
   for(const [tier,size] of catalog.categories.sofa.sizes.entries())for(const tv of tvs)for(const span of spans){
@@ -104,7 +104,7 @@ export function sofaCandidates(d:Document,r:Region,valid:(f:Furniture,others:Fur
     paired.push({item,tier,wallId:span.wallId,score:tv.score});pairedCounts[tier]++;
   }
   // 硬检查先于 60 个锚点名额；完整对向关系先于没有电视柜的位置。
-  const ranked=[...checked,...paired.filter(c=>valid(c.item,[])).map(c=>({candidate:c,paired:oppositeTV(d,c.item,r.room.floorElevation ?? 0).some(tv=>valid(tv.item,[c.item]))}))];
+  const ranked=[...checked,...paired.filter(c=>valid(c.item,[])).map(c=>({candidate:c,paired:oppositeTV(d,c.item,r.room.floorElevation ?? 0,r).some(tv=>valid(tv.item,[c.item]))}))];
   ranked.sort((a,b)=>Number(b.paired)-Number(a.paired)||a.candidate.tier-b.candidate.tier||b.candidate.score-a.candidate.score);
   const selected:Candidate[]=[],families=new Set<string>();
   for(const {candidate:c} of ranked){const key=`${Math.round(c.item.rotation/5)%72}:${c.tier}`;if(!families.has(key)){families.add(key);selected.push(c);}}
@@ -137,13 +137,25 @@ function collectCandidates(d: Document, r: Region, category: string, limit: numb
       }
       for (const [start, end, roomSide, from, to] of spans.filter(([a, b]) => b - a >= Math.max(300, width))) {
         const center = (from + to) / 2, spanLength = Math.max(1, to - from);
-        const positions=[(start + end) / 2, start + width / 2, end - width / 2];
+        const loPos = start + width / 2, hiPos = end - width / 2;
+        const positions = [(start + end) / 2, loPos, hiPos];
+        const pushUnique = (t: number, tol = 50) => {
+          if (t >= loPos - .5 && t <= hiPos + .5 && !positions.some(v => Math.abs(v - t) < tol)) positions.push(t);
+        };
         // 本房间墙段正中（未被门洞截断时）也是候选，床、电视柜等居中件不必依赖拆分后的片段中点。
-        if (center - width / 2 >= start - .5 && center + width / 2 <= end + .5 && !positions.some(t => Math.abs(t - center) < 1)) positions.unshift(center);
+        if (center >= loPos - .5 && center <= hiPos + .5 && !positions.some(t => Math.abs(t - center) < 1)) positions.unshift(center);
         // 床靠边时也应留出上下床空间；保留原位置，补充按使用侧净空内移的位置。
         if(["bed","kids-bed"].includes(category)) {
           const left=width<=1000?0:600,right=600;
-          if(end-start>=width+left+right)positions.push(start+width/2+600,end-width/2-600);
+          if(end-start>=width+left+right)positions.push(loPos+600,hiPos-600);
+        }
+        // 紧邻侧墙开窗（300 mm 侧向挡窗带）或侧墙宽门接近区（约 900 mm）时，补充退让后的贴边锚点；
+        // 长连续墙（如竖厅客餐厅）再按固定步距细分，避免只在整墙正中与两端取点。
+        if (["sofa", "bed", "kids-bed"].includes(category)) { pushUnique(loPos + 320); pushUnique(hiPos - 320); }
+        if (category === "sofa") { pushUnique(loPos + 920); pushUnique(hiPos - 920); }
+        if (["sofa", "tv-cabinet", "sideboard"].includes(category) && hiPos - loPos >= 1600) {
+          const steps = Math.min(4, Math.ceil((hiPos - loPos) / 1600));
+          for (let i = 1; i < steps; i++) pushUnique(loPos + (hiPos - loPos) * i / steps);
         }
         // 书桌可放在窗下：低于窗台时补「与窗居中」和「与窗边对齐」的位置，采光面朝向使用者。
         const lowWindows = category === "desk" ? openings.filter(o => o.kind === "window" && height <= w.bottom + o.sill - (r.room.floorElevation ?? 0)) : [];
@@ -198,11 +210,23 @@ export function diningCandidates(d: Document, rs: Region[], r: Region, main: Mai
     }
   }
   // 主矩形中心采样常与会客组抢同一块空地；再扫房间自由区，优先靠厨房且拉开间距。
-  const box = bounds(r.polygon), baseRot = main[0]?.rotation ?? 0, step = 400;
+  const roomBox = bounds(r.polygon), baseRot = main[0]?.rotation ?? 0, step = 400;
+  const axisCoords = (lo: number, hi: number) => {
+    if (lo > hi + .5) return [];
+    const mid = (lo + hi) / 2, n = Math.floor((hi - lo) / step);
+    const coords = Array.from({ length: n + 1 }, (_, i) => mid + (i - n / 2) * step);
+    if (!coords.some(v => Math.abs(v - lo) < 80)) coords.unshift(lo);
+    if (!coords.some(v => Math.abs(v - hi) < 80)) coords.push(hi);
+    return coords;
+  };
   const probed: { clearance: number; item: Furniture; score: number; tier: number }[] = [];
-  for (const turn of [0, 90]) for (let x = box.minX + size[0] / 2; x <= box.maxX - size[0] / 2 + 1; x += step) {
-    for (let y = box.minY + size[1] / 2; y <= box.maxY - size[1] / 2 + 1; y += step) {
-      const item = furniture("dining-set", size, x, y, baseRot + turn);
+  for (const turn of [0, 90]) {
+    const rot = baseRot + turn, rad = rot * Math.PI / 180, c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
+    const hx = (c * size[0] + s * size[1]) / 2 + 10, hy = (s * size[0] + c * size[1]) / 2 + 10;
+    const xs = axisCoords(roomBox.minX + hx, roomBox.maxX - hx), ys = axisCoords(roomBox.minY + hy, roomBox.maxY - hy);
+    for (const x of xs) for (const y of ys) {
+      if (!contains(r.polygon, { x, y })) continue;
+      const item = furniture("dining-set", size, x, y, rot);
       probed.push({ clearance: 0, item, score: kitchenScore(item), tier });
     }
   }
@@ -232,26 +256,33 @@ export function diningCandidates(d: Document, rs: Region[], r: Region, main: Mai
   return selected;
 }
 // 电视柜仍在沙发对面的实墙；门窗错位时，允许中心在沙发中央半宽内对向偏移。
-export function oppositeTV(d: Document, sofa: Furniture, floorElevation: number): Candidate[] {
+export function oppositeTV(d: Document, sofa: Furniture, floorElevation: number, r?: Region): Candidate[] {
   const forward=normal({x:Math.cos(sofa.rotation*Math.PI/180),y:Math.sin(sofa.rotation*Math.PI/180)}),result:Candidate[]=[];
+  const wallSpans=r?roomWallSpans(d,r):undefined;
   for(const [tier,size] of catalog.categories["tv-cabinet"].sizes.entries())for(const [wallId,w] of Object.entries(d.walls)){
     if(w.structure==="virtual")continue;
     const a=d.nodes[w.a],b=d.nodes[w.b],u=unit(sub(b,a)),t=dot(sub(sofa,a),u),len=distance(a,b);
     if(Math.abs(dot(u,forward))>.05)continue;
-    const reach=sofa.width/4,lo=Math.max(size[0]/2+w.thickness/2,t-reach),hi=Math.min(len-size[0]/2-w.thickness/2,t+reach);
-    if(lo>hi)continue;
-    let spans=[[lo,hi]];
-    for(const o of Object.values(d.openings).filter(o=>o.wallId===wallId&&(o.kind!=="window"||size[2]+floorElevation>w.bottom+o.sill))){
-      const left=o.offset-(o.width+size[0])/2-10,right=o.offset+(o.width+size[0])/2+10;
-      spans=spans.flatMap(([s,e])=>right<=s||left>=e?[[s,e]]:[[s,Math.min(e,left)],[Math.max(s,right),e]].filter(([s,e])=>s<=e));
-    }
-    for(const [s,e] of spans){
-      const offset=Math.max(s,Math.min(e,t)),onWall=lerp(a,b,offset/len),separation=dot(sub(onWall,sofa),forward);
-      if(separation<sofa.depth/2+1600)continue;
-      // 偏移候选须容纳最小标准茶几及两侧使用净空，避免只补电视柜却挤掉茶几。
-      if(Math.abs(offset-t)>1&&separation<sofa.depth/2+1200+Math.min(...catalog.categories["coffee-table"].sizes.map(s=>s[1]))+w.thickness/2+size[1]+10)continue;
-      const p=add(onWall,mul(forward,-(w.thickness/2+size[1]/2+10)));
-      result.push({item:furniture("tv-cabinet",size,p.x,p.y,sofa.rotation+180),score:-separation-Math.abs(offset-t),wallId,tier});
+    const reach=sofa.width/4;
+    const rawBounds=wallSpans
+      ? wallSpans.filter(s=>s.wallId===wallId&&dot(mul(normal(u),s.side),forward)<-.995).map(s=>[s.start+size[0]/2,s.end-size[0]/2] as const)
+      : [[size[0]/2+w.thickness/2,len-size[0]/2-w.thickness/2] as const];
+    for(const [minOff,maxOff] of rawBounds){
+      const lo=Math.max(minOff,t-reach),hi=Math.min(maxOff,t+reach);
+      if(lo>hi)continue;
+      let spans=[[lo,hi]];
+      for(const o of Object.values(d.openings).filter(o=>o.wallId===wallId&&(o.kind!=="window"||size[2]+floorElevation>w.bottom+o.sill))){
+        const left=o.offset-(o.width+size[0])/2-10,right=o.offset+(o.width+size[0])/2+10;
+        spans=spans.flatMap(([s,e])=>right<=s||left>=e?[[s,e]]:[[s,Math.min(e,left)],[Math.max(s,right),e]].filter(([s,e])=>s<=e));
+      }
+      for(const [s,e] of spans){
+        const offset=Math.max(s,Math.min(e,t)),onWall=lerp(a,b,offset/len),separation=dot(sub(onWall,sofa),forward);
+        if(separation<sofa.depth/2+1600)continue;
+        // 偏移候选须容纳最小标准茶几（350 mm 腿部净距）及电视柜前 600 mm 使用净空，避免只补电视柜却挤掉茶几。
+        if(Math.abs(offset-t)>1&&separation<sofa.depth/2+950+Math.min(...catalog.categories["coffee-table"].sizes.map(s=>s[1]))+w.thickness/2+size[1]+10)continue;
+        const p=add(onWall,mul(forward,-(w.thickness/2+size[1]/2+10)));
+        result.push({item:furniture("tv-cabinet",size,p.x,p.y,sofa.rotation+180),score:-separation-Math.abs(offset-t),wallId,tier});
+      }
     }
   }
   return result.sort((a,b)=>a.tier-b.tier||b.score-a.score).slice(0,8);
