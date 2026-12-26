@@ -369,4 +369,157 @@ describe("vertical-hall living_dining layout zoning and pairing", { timeout: 15_
     expect(distance(dining, kitchen.room.anchor)).toBeLessThan(distance(sofa, kitchen.room.anchor));
     expect(laid.results.find((r) => r.roomId === ld.id)!.grade).toBe("完整");
   });
+
+  it("places a 4-seat dining-set and 1800 mm TV cabinet when the TV wall is split by a T-junction", () => {
+    const snap: Snapshot = {
+      id: "00000000-0000-4000-8000-000000000301",
+      floor_plan_snapshot_id: "00000000-0000-4000-8000-000000000302",
+      rooms: [
+        {
+          id: "r-ld",
+          roomName: "客餐厅",
+          roomType: "living_dining",
+          roomContour: loop([
+            [0, 0], [3160, 0], [3160, 7120], [1740, 7120],
+            [1740, 5510], [0, 5510], [0, 4450], [-1150, 4450],
+            [-1150, 2700], [-1800, 2700], [-1800, 1200], [-120, 1200], [-120, 0],
+          ]),
+        },
+        { id: "r-bal", roomName: "阳台", roomType: "balcony", roomContour: loop([[0, -1220], [3160, -1220], [3160, -120], [0, -120]]) },
+        { id: "r-kit", roomName: "厨房", roomType: "kitchen", roomContour: loop([[0, 5570], [1740, 5570], [1740, 8100], [0, 8100]]) },
+        { id: "r-bath", roomName: "卫生间", roomType: "bathroom", roomContour: loop([[-1800, -1220], [-120, -1220], [-120, 1200], [-1800, 1200]]) },
+        { id: "r-bed1", roomName: "次卧1", roomType: "bedroom", roomContour: loop([[-3800, 4450], [0, 4450], [0, 7200], [-3800, 7200]]) },
+        { id: "r-bed2", roomName: "次卧2", roomType: "bedroom", roomContour: loop([[-3800, 2700], [-1000, 2700], [-1000, 4450], [-3800, 4450]]) },
+        { id: "r-master", roomName: "主卧", roomType: "bedroom", roomContour: loop([[-4400, -1220], [-1800, -1220], [-1800, 2700], [-4400, 2700]]) },
+      ],
+      walls: [
+        wall("w-east", [3280, -1340], [3280, 7240], 240, true),
+        wall("w-north-entry", [1740, 7240], [3280, 7240], 240, true),
+        wall("w-bal-mid", [-120, -120], [3280, -120], 240, true),
+        wall("w-bal-south", [-120, -1340], [3280, -1340], 240, true),
+        wall("w-bal-west", [-120, -1340], [-120, -120], 240, true),
+        wall("w-ld-west-solid", [-120, -120], [-120, 1200], 240, true),
+        wall("w-ld-west-top", [-120, 1200], [-120, 2700], 120, false),
+        wall("w-kit-south", [-60, 5570], [1800, 5570], 120, false),
+        wall("w-kit-east", [1740, 5510], [1740, 8220], 120, false),
+        wall("w-kit-north", [-120, 8220], [1800, 8220], 240, true),
+        wall("w-kit-west", [-120, 4450], [-120, 8220], 240, true),
+        wall("w-bed1-s", [-3920, 4450], [-1150, 4450], 120, false),
+        wall("w-hall-n", [-1150, 4450], [-120, 4450], 120, false),
+        wall("w-bed2-e", [-1150, 2700], [-1150, 4450], 120, false),
+        wall("w-bed2-s", [-3920, 2700], [-1150, 2700], 240, true),
+        wall("w-bath-n", [-1860, 1200], [-120, 1200], 120, false),
+        wall("w-bath-w", [-1860, -1340], [-1860, 2700], 120, false),
+        wall("w-bath-s", [-1860, -1340], [-120, -1340], 240, true),
+        wall("w-master-w", [-4520, -1340], [-4520, 2700], 240, true),
+        wall("w-master-s", [-4520, -1340], [-1860, -1340], 240, true),
+        wall("w-master-n", [-4520, 2700], [-1860, 2700], 240, true),
+        wall("w-bed-w", [-3920, 2700], [-3920, 7320], 240, true),
+        wall("w-bed-n", [-3920, 7320], [-120, 7320], 240, true),
+      ],
+      openings: [
+        opening("o-entry", "door", [1950, 7240], [2950, 7240], 0, 2100),
+        opening("o-kit-slide", "sliding_door", [60, 5570], [1640, 5570], 0, 2100),
+        opening("o-bal-slide", "sliding_door", [200, -120], [2960, -120], 0, 2100),
+        opening("o-bal-s", "window", [300, -1340], [2860, -1340], 300, 2200),
+        opening("o-bath-door", "door", [-1750, 1200], [-950, 1200], 0, 2100),
+        opening("o-master-door", "door", [-1860, 1720], [-1860, 2550], 0, 2100),
+        opening("o-bed1-door", "door", [-1060, 4450], [-200, 4450], 0, 2100),
+        opening("o-bed2-door", "door", [-1150, 2850], [-1150, 3700], 0, 2100),
+      ],
+      element_mesh_summary: [],
+    } as unknown as Snapshot;
+
+    const { kitchen, balcony, byCategory, result } = solveLivingDining(snap);
+    const sofa = byCategory("sofa")!;
+    const tv = byCategory("tv-cabinet")!;
+    const coffee = byCategory("coffee-table")!;
+    const dining = byCategory("dining-set")!;
+
+    expect(dining).toBeDefined();
+    expect(dining.width).toBe(1600);
+    expect(sofa).toBeDefined();
+    expect(sofa.width).toBeGreaterThanOrEqual(2000);
+    expect(tv).toBeDefined();
+    expect(tv.width).toBe(1800);
+    expect(coffee).toBeDefined();
+    expect(distance(dining, kitchen.room.anchor)).toBeLessThan(distance(sofa, kitchen.room.anchor));
+    expect(distance(sofa, balcony.room.anchor)).toBeLessThan(distance(dining, balcony.room.anchor));
+    expect(result.circulation.passed).toBe(true);
+    expect(result.grade).not.toBe("需调整");
+  });
+
+  it("filters circulation-blocking foyer dining candidates and preserves compact TV tiers after collinear wall merging", () => {
+    const snap: Snapshot = {
+      id: "00000000-0000-4000-8000-000000000311",
+      floor_plan_snapshot_id: "00000000-0000-4000-8000-000000000312",
+      rooms: [
+        { id: "r-master", roomName: "主卧", roomType: "bedroom", roomContour: loop([[0, 0], [3600, 0], [3600, 4200], [0, 4200]]) },
+        {
+          id: "r-ld",
+          roomName: "客餐厅",
+          roomType: "living_dining",
+          roomContour: loop([[3600, 0], [7200, 0], [7200, 8400], [4500, 8400], [4500, 5400], [0, 5400], [0, 4200], [3600, 4200]]),
+        },
+        { id: "r-bed2", roomName: "次卧", roomType: "bedroom", roomContour: loop([[7200, 0], [10200, 0], [10200, 3600], [7200, 3600]]) },
+        { id: "r-study", roomName: "书房", roomType: "study", roomContour: loop([[0, 5400], [2700, 5400], [2700, 8400], [0, 8400]]) },
+        { id: "r-bath", roomName: "卫生间", roomType: "bathroom", roomContour: loop([[2700, 5400], [4500, 5400], [4500, 8400], [2700, 8400]]) },
+        { id: "r-kit", roomName: "厨房", roomType: "kitchen", roomContour: loop([[7200, 3600], [10200, 3600], [10200, 6400], [7200, 6400]]) },
+        { id: "r-bal", roomName: "阳台", roomType: "balcony", roomContour: loop([[3600, -1500], [7200, -1500], [7200, 0], [3600, 0]]) },
+      ],
+      walls: [
+        wall("w-s-w", [0, 0], [3600, 0], 240, true),
+        wall("w-s-m", [3600, 0], [7200, 0], 240, true),
+        wall("w-s-e", [7200, 0], [10200, 0], 240, true),
+        wall("w-bal-w", [3600, -1500], [3600, 0], 240, true),
+        wall("w-bal-e", [7200, -1500], [7200, 0], 240, true),
+        wall("w-bal-s", [3600, -1500], [7200, -1500], 240, true),
+        wall("w-w-1", [0, 0], [0, 4200], 240, true),
+        wall("w-w-2", [0, 4200], [0, 5400], 240, true),
+        wall("w-w-3", [0, 5400], [0, 8400], 240, true),
+        wall("w-n-1", [0, 8400], [2700, 8400], 240, true),
+        wall("w-n-2", [2700, 8400], [4500, 8400], 240, true),
+        wall("w-n-3", [4500, 8400], [7200, 8400], 240, true),
+        wall("w-e-1", [10200, 0], [10200, 3600], 240, true),
+        wall("w-e-2", [10200, 3600], [10200, 6400], 240, true),
+        wall("w-kit-n", [7200, 6400], [10200, 6400], 240, true),
+        wall("w-foyer-e", [7200, 6400], [7200, 8400], 240, true),
+        wall("w-ld-w", [3600, 0], [3600, 4200], 120, false),
+        wall("w-ld-e1", [7200, 0], [7200, 3600], 120, false),
+        wall("w-ld-e2", [7200, 3600], [7200, 6400], 120, false),
+        wall("w-master-n", [0, 4200], [3600, 4200], 120, false),
+        wall("w-corr-n1", [0, 5400], [2700, 5400], 120, false),
+        wall("w-corr-n2", [2700, 5400], [4500, 5400], 120, false),
+        wall("w-bath-w", [2700, 5400], [2700, 8400], 120, false),
+        wall("w-bath-e", [4500, 5400], [4500, 8400], 120, false),
+        wall("w-kit-s", [7200, 3600], [10200, 3600], 120, false),
+      ],
+      openings: [
+        opening("o-bal-slide", "sliding_door", [4000, 0], [6800, 0], 0, 2100),
+        opening("o-kit-slide", "sliding_door", [7200, 4300], [7200, 5700], 0, 2100),
+        opening("o-master-d", "door", [2600, 4200], [3400, 4200], 0, 2100),
+        opening("o-bed2-d", "door", [7200, 2650], [7200, 3450], 0, 2100),
+        opening("o-study-d", "door", [1700, 5400], [2500, 5400], 0, 2100),
+        opening("o-bath-d", "door", [2950, 5400], [3650, 5400], 0, 2100),
+        opening("o-entry", "door", [6000, 8400], [6950, 8400], 0, 2100),
+        opening("o-bal-w", "window", [3900, -1500], [6900, -1500], 300, 2200),
+      ],
+      element_mesh_summary: [],
+    } as unknown as Snapshot;
+
+    const { kitchen, balcony, byCategory, result } = solveLivingDining(snap);
+    const sofa = byCategory("sofa")!;
+    const tv = byCategory("tv-cabinet")!;
+    const coffee = byCategory("coffee-table")!;
+    const dining = byCategory("dining-set")!;
+
+    expect(dining).toBeDefined();
+    expect(sofa).toBeDefined();
+    expect(tv).toBeDefined();
+    expect(coffee).toBeDefined();
+    expect(distance(dining, kitchen.room.anchor)).toBeLessThan(distance(sofa, kitchen.room.anchor));
+    expect(distance(sofa, balcony.room.anchor)).toBeLessThan(distance(dining, balcony.room.anchor));
+    expect(result.circulation.passed).toBe(true);
+    expect(result.grade).not.toBe("需调整");
+  });
 });

@@ -58,9 +58,10 @@ export function usage(f: Furniture, singleBedSide: 1 | -1 = 1): MultiPolygon[] {
     const p = local(f, side * (f.width / 2 + 300), 250);
     return box(p.x, p.y, 600, f.depth - 500, f.rotation);
   });
+  // 餐桌椅组 1800 mm 进深已含桌宽（900 mm）与两侧餐椅（各 450 mm）；椅背外各留 350 mm 起坐与抽拉净空（距桌边 800 mm，总跨 2500 mm）。
   if (f.categoryId === "dining-set") return [-1, 1].map(side => {
-    const p = local(f, 0, side * (f.depth / 2 + 300));
-    return box(p.x, p.y, f.width, 600, f.rotation);
+    const p = local(f, 0, side * (f.depth / 2 + 175));
+    return box(p.x, p.y, f.width, 350, f.rotation);
   });
   const p = local(f, 0, f.depth / 2 + 300);
   return [box(p.x, p.y, f.width, 600, f.rotation)];

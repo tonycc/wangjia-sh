@@ -13,7 +13,7 @@ import { placementChecker, doorZones, doorApproaches, doorZoneGroups, mainRegion
 import { groupCirculation, houseCirculation, type CirculationResult } from "./circulation";
 import { passageTopology } from "./circulation-topology";
 import { kitchenOptions, kitchenIssues } from "./kitchen-layout";
-import { compositionScore, livingDiningZoningPreference } from "./layout-quality";
+import { compositionScore, livingDiningZoningPenalty, livingDiningZoningPreference } from "./layout-quality";
 import { isWallMounted } from "./floor-items";
 import { addWallDecor } from "./wall-decor-layout";
 export { catalog } from "./layout-candidates";
@@ -159,16 +159,25 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
           : (() => {
               const ranked = dining.map(table => {
                 const sofaHits = sofas.filter(s => canPlace(s.item, [table.item]));
-                let tvHits = 0, fullHits = 0;
+                let tvHits = 0, fullHits = 0, zonedHits = 0;
                 for (const s of sofaHits) {
                   const tvs = televisions(s.item).filter(c => canPlace(c.item, [table.item, s.item]));
                   if (!tvs.length) continue;
                   tvHits++;
                   const base = [table.item, s.item, tvs[0].item];
-                  if (coffeesFor(s.item, tvs[0].item, 400).some(c => canPlace(c.item, base))) fullHits++;
+                  if (coffeesFor(s.item, tvs[0].item, 400).some(c => canPlace(c.item, base))) {
+                    fullHits++;
+                    if (livingDiningZoningPenalty(d, r, base) >= 0) zonedHits++;
+                  }
                 }
-                return { table, hits: sofaHits.length, tvHits, fullHits };
-              }).sort((a, b) => b.fullHits - a.fullHits || b.tvHits - a.tvHits || b.hits - a.hits || b.table.score - a.table.score);
+                return { table, passed: Number(checkCirculation([table.item]).layoutPassed), hits: sofaHits.length, tvHits, fullHits, zonedHits, route: routePenalty(table.item) };
+              }).sort((a, b) => b.passed - a.passed
+                || b.zonedHits - a.zonedHits
+                || b.fullHits - a.fullHits
+                || b.tvHits - a.tvHits
+                || b.hits - a.hits
+                || a.route - b.route
+                || b.table.score - a.table.score);
               // 完整组优先排序，但几何有解不等于通路有解，不能删除其余餐位。
               return ranked.map(x => x.table).slice(0, 6);
             })();
@@ -179,6 +188,7 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
             const key = `${table ? dining.indexOf(table) : -1}:${facing}`;
             if (evaluated.has(key)) continue;
             if (passCombinations >= limit || checks >= searchLimit) break;
+            if (table && facing !== undefined && !sofas.some(c => direction(c.item) === facing && canPlace(c.item, [table.item]))) continue;
             evaluated.add(key); passCombinations++; combinations++;
             const base = table && accept(table.item, []) ? [table.item] : [];
             let partial: Option | undefined;
