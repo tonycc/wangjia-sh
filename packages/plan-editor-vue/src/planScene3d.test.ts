@@ -423,6 +423,38 @@ describe("planScene3d", () => {
     expect(pickWallFace(wallFaces, { x: 1, y: 1.5, z: -1.5 }, south)).toBeNull();
     expect(pickWallFace(wallFaces, { x: 1, y: 0.5, z: -1.5 }, south)?.face.roomId).toBe("r1");
   });
+
+  it("applies single-wall grille material override on top of room material while keeping wall decor", () => {
+    const document = sampleDocument();
+    delete document.walls.wv;
+    document.rooms.r1.wallMaterialId = "wall-paint-beige";
+    const initial = buildPlanScene3DData(document);
+    const northFace = initial.wallFaces.find((face) => face.normal.z > 0.99)!;
+    expect(northFace.wallId).toBe("w3");
+    expect(northFace.faceKey).toBeTruthy();
+
+    document.rooms.r1.wallFaceMaterials = { [northFace.faceKey!]: "wall-grille-1" };
+    document.furniture.tv = {
+      categoryId: "wall-tv",
+      presetId: "wall-tv-1",
+      x: 2000,
+      y: 2870,
+      rotation: 90,
+      width: 1450,
+      depth: 60,
+      height: 830,
+      elevation: 900,
+      locked: false,
+      origin: "user",
+    };
+
+    const scene = buildPlanScene3DData(document);
+    const northFaces = scene.wallFaces.filter((face) => face.wallId === "w3");
+    const otherFaces = scene.wallFaces.filter((face) => face.wallId !== "w3");
+    expect(northFaces.every((face) => face.materialId === "wall-grille-1")).toBe(true);
+    expect(otherFaces.every((face) => face.materialId === "wall-paint-beige")).toBe(true);
+    expect(scene.furniture.some((item) => item.id === "tv" && item.isWallMounted)).toBe(true);
+  });
 });
 
 describe("resolvePickTarget", () => {

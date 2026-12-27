@@ -20,6 +20,13 @@ class PlanRoomOverride(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     type: Identifier
     wallMaterialId: Identifier | None = None
+    wallFaceMaterials: dict[Identifier, Identifier | None] | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def wall_face_material_keys(self) -> Self:
+        if self.wallFaceMaterials and _RESERVED_KEYS.intersection(self.wallFaceMaterials):
+            raise ValueError("墙面材质键不能使用保留名称")
+        return self
 
 
 class PlanStructureOverride(BaseModel):

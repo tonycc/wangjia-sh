@@ -71,7 +71,11 @@ export interface StructureSolid3D {
 /** 房间内一块竖直的矩形墙面，已扣除门窗并向房间内移出。 */
 export interface WallFace3D {
   roomId: string;
-  /** 房间的墙面材质；null 表示默认墙面。 */
+  /** 所在墙体；柱子为 null。 */
+  wallId: string | null;
+  /** 单面墙标识 "{wallId}:{side}"；柱子为 null。 */
+  faceKey: string | null;
+  /** 生效的墙面材质（单面优先于整间房）；null 表示默认墙面。 */
   materialId: string | null;
   /** 从房间内看依次为左下、右下、右上、左上。 */
   corners: [Vec3, Vec3, Vec3, Vec3];
@@ -489,7 +493,7 @@ function buildStructureSolids(
 }
 
 function buildWallFaces(document: Document, planRegions: ReturnType<typeof regions>): WallFace3D[] {
-  return wallFinishes(document, planRegions).map(({ roomId, materialId, start, end, inward, bottom, top }) => {
+  return wallFinishes(document, planRegions).map(({ roomId, wallId, faceKey, materialId, start, end, inward, bottom, top }) => {
     const { floorElevation: floor = 0, ceilingHeight = Number.POSITIVE_INFINITY } = document.rooms[roomId] ?? {};
     const corner = (point: { x: number; y: number }, z: number) =>
       planPointTo3D(point.x + inward.x * WALL_FACE_OFFSET_MM, point.y + inward.y * WALL_FACE_OFFSET_MM, z);
@@ -497,6 +501,8 @@ function buildWallFaces(document: Document, planRegions: ReturnType<typeof regio
       [(point.x * inward.y - point.y * inward.x) * MM_TO_M, (z - floor) * MM_TO_M];
     return {
       roomId,
+      wallId,
+      faceKey,
       materialId,
       // 沿 start 到 end 方向房间在左侧，从房间内看 end 在左边。
       corners: [corner(end, bottom), corner(start, bottom), corner(start, top), corner(end, top)],

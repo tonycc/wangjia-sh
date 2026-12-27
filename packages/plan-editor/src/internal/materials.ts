@@ -26,10 +26,16 @@ export const wallMaterials: readonly WallMaterial[] = [
   { id: "wall-paper-1", label: "浅纹壁纸", color: "#e3dccf", texture: { width: 530, height: 530 } },
   { id: "wall-tile-1", label: "浅色瓷砖", color: "#e4e9e7", texture: { width: 300, height: 600 } },
   { id: "wall-wood-1", label: "木饰面", color: "#c9a985", texture: { width: 600, height: 2400 } },
+  { id: "wall-grille-1", label: "浅木护墙格栅", color: "#c8a77f", texture: { width: 160, height: 2400 } },
+  { id: "wall-grille-2", label: "胡桃木护墙格栅", color: "#7c583c", texture: { width: 160, height: 2400 } },
 ];
+/** 按 ID 查找墙面材质；未设置或不认识的材质返回 undefined。 */
+export function wallMaterialById(id?: string | null): WallMaterial | undefined {
+  return id ? wallMaterials.find(m => m.id === id) : undefined;
+}
 /** 未设置或不认识的材质返回 undefined，按默认墙面显示。 */
 export function wallMaterialOf(room: { wallMaterialId?: string | null }): WallMaterial | undefined {
-  return wallMaterials.find(m => m.id === room.wallMaterialId);
+  return wallMaterialById(room.wallMaterialId);
 }
 export const roomTypes = [
   ["bedroom", "卧室"], ["living", "客厅"], ["living_dining", "客餐厅"], ["dining", "餐厅"],

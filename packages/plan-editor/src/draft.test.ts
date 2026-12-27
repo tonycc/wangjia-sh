@@ -2,6 +2,8 @@ import type { components } from "@tonycc/api-client";
 import { describe, expect, it } from "vitest";
 import { clone } from "./internal/model";
 import { createLayoutDraft } from "./draft";
+import { regions } from "./internal/projection";
+import { wallFinishes } from "./internal/wall-finish";
 
 type StructureSnapshot = components["schemas"]["StructureSnapshot"];
 
@@ -368,6 +370,60 @@ describe("LayoutDraft", () => {
     expect(draft.document.rooms[room].wallMaterialId).toBe("wall-tile-1");
     draft.setRoomWall(room, "wall-wood-1");
     expect(draft.seed().rooms![room].wallMaterialId).toBe("wall-wood-1");
+  });
+
+  it("单面背景墙护墙格栅：支持保存回显、撤销重做与改墙后自动映射及清理", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 3000, y: 3000 })!;
+    const leftFinishes = wallFinishes(draft.document, regions(draft.document)).filter((f) => f.roomId === left);
+    // 找左卧的北墙（朝南 inward.y < -0.9）
+    const northFinish = leftFinishes.find((f) => f.inward.y < -0.9 && f.faceKey)!;
+    const northFaceKey = northFinish.faceKey!;
+
+    draft.setRoomWall(left, "wall-paint-beige");
+    draft.setWallFace(left, northFaceKey, "wall-grille-1");
+    expect(draft.document.rooms[left].wallFaceMaterials).toEqual({ [northFaceKey]: "wall-grille-1" });
+    expect(draft.seed().rooms?.[left]).toEqual({
+      name: "左卧",
+      type: "bedroom",
+      wallMaterialId: "wall-paint-beige",
+      wallFaceMaterials: { [northFaceKey]: "wall-grille-1" },
+    });
+    expect(draft.seed().structure).toBeUndefined();
+
+    // 重新打开种子，单面墙材质完整保留
+    const reopened = open(draft.seed());
+    expect(reopened.document.rooms[left].wallFaceMaterials).toEqual({ [northFaceKey]: "wall-grille-1" });
+
+    // 撤销与重做
+    expect(draft.undo()).toBe(true);
+    expect(draft.document.rooms[left].wallFaceMaterials).toBeUndefined();
+    expect(draft.redo()).toBe(true);
+    expect(draft.document.rooms[left].wallFaceMaterials).toEqual({ [northFaceKey]: "wall-grille-1" });
+
+    // 清除单面覆盖恢复跟随房间
+    draft.setWallFace(left, northFaceKey, null);
+    expect(draft.document.rooms[left].wallFaceMaterials).toBeUndefined();
+    expect(draft.seed().rooms?.[left]).toEqual({
+      name: "左卧",
+      type: "bedroom",
+      wallMaterialId: "wall-paint-beige",
+    });
+
+    // 重新设回护墙格栅，然后在房间内加一堵 T 字隔墙拆分北墙，确认新拆出的北墙段继承护墙格栅
+    draft.setWallFace(left, northFaceKey, "wall-grille-2");
+    const added = draft.addWall({ x: 2000, y: 0 }, { x: 2000, y: 6000 });
+    expect(added).toBeTruthy();
+    const mapped = draft.document.rooms[left].wallFaceMaterials;
+    expect(mapped && Object.values(mapped).includes("wall-grille-2")).toBe(true);
+
+    // 拆除中间隔墙，若墙面已不存在则自动清理失效键
+    const midFinish = wallFinishes(draft.document, regions(draft.document)).find(
+      (f) => f.roomId === left && f.inward.x < -0.9 && f.wallId && f.faceKey,
+    )!;
+    draft.setWallFace(left, midFinish.faceKey!, "wall-grille-1");
+    expect(draft.removeWall(midFinish.wallId!)).toBe(true);
+    expect(draft.document.rooms[left].wallFaceMaterials?.[midFinish.faceKey!]).toBeUndefined();
   });
 
   it("replaces furniture in place preserving position and rotation and supports undo", () => {

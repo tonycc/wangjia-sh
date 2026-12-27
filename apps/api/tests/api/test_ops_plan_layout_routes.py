@@ -587,6 +587,21 @@ def test_room_wall_material_round_trips_in_rooms_and_structure(
             response = client.put(url, json={"expected_version": 3, "seed": payload})
             assert response.status_code == 422
 
+    # 单面墙材质（含护墙格栅）在 rooms 与 structure.rooms 两端均可保存并读回
+    face_map = {"w1:left": "wall-grille-1", "w2:right": None}
+    saved_face = client.put(
+        url,
+        json={"expected_version": 3, "seed": seed(wallMaterialId="wall-paint-beige", wallFaceMaterials=face_map)},
+    )
+    assert saved_face.json() == {"version": 4}
+    assert [item["wallFaceMaterials"] for item in stored()] == [face_map] * 4
+
+    # 拒绝保留键
+    for part in ("rooms", "structure"):
+        payload = {**seed(), part: seed(wallFaceMaterials={"__proto__": "wall-grille-1"})[part]}
+        bad = client.put(url, json={"expected_version": 4, "seed": payload})
+        assert bad.status_code == 422
+
 
 def test_room_overrides_persist_in_seed_and_reject_reserved_keys(
     sessions: sessionmaker[Session],
@@ -625,7 +640,7 @@ def test_room_overrides_persist_in_seed_and_reject_reserved_keys(
     # 运营端与 C 端均能读回已保存的空间改名
     ops_read = client.get("/api/v1/ops/plan-layouts/snap-room-rename").json()
     assert ops_read["seed"]["rooms"] == {
-        "r1": {"name": "书房", "type": "study", "wallMaterialId": None}
+        "r1": {"name": "书房", "type": "study", "wallMaterialId": None, "wallFaceMaterials": None}
     }
     consumer_read = client.get(
         "/api/v1/plan-layout-seeds/snap-room-rename",

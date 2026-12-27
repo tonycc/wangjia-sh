@@ -178,6 +178,18 @@ export function normalize(input: Document, issues: Issue[], clipOpeningEnds = fa
       const a = w.a === node ? w.b : w.a, b = v.a === node ? v.b : v.a;
       if (Math.abs(cross(unit(sub(d.nodes[a], d.nodes[node])), unit(sub(d.nodes[b], d.nodes[node])))) > 1e-6)
         continue;
+      // 若两段共线墙在任意房间内同侧设置了不同的单面墙材质，保留节点不合并。
+      const sameDir = (w.b === node && v.a === node) || (w.a === node && v.b === node);
+      if (Object.values(d.rooms).some(room => {
+        const facesMap = room.wallFaceMaterials;
+        if (!facesMap) return false;
+        const wLeft = facesMap[`${i}:left`] ?? null;
+        const wRight = facesMap[`${i}:right`] ?? null;
+        const vLeft = facesMap[`${j}:left`] ?? null;
+        const vRight = facesMap[`${j}:right`] ?? null;
+        return sameDir ? (wLeft !== vLeft || wRight !== vRight) : (wLeft !== vRight || wRight !== vLeft);
+      }))
+        continue;
       if (Object.values(d.openings).some(o => {
         const host = d.walls[o.wallId];
         if (o.wallId !== i && o.wallId !== j)
