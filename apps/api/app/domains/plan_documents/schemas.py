@@ -71,8 +71,10 @@ class PlanRoom(PlanValue):
     floorMaterialId: Identifier
     # 整间房的墙面材质；缺省或 null 为默认外观，不校验是否在目录中。
     wallMaterialId: Identifier | None = None
-    # 单面墙材质覆盖，键为 "{wallId}:left" 或 "{wallId}:right"，优先于 wallMaterialId；null 表示跟随整间房。
-    wallFaceMaterials: dict[Identifier, Identifier | None] | None = Field(default=None, max_length=200)
+    # 单面墙材质覆盖，键为 "{wallId}:left|right"，优先于 wallMaterialId；null 跟随整间房。
+    wallFaceMaterials: dict[Identifier, Identifier | None] | None = Field(
+        default=None, max_length=200
+    )
     floorElevation: Coordinate = 0
     ceilingHeight: Dimension = 2800
     anchor: PlanPoint

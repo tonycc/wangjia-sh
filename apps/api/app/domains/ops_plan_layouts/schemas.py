@@ -20,7 +20,9 @@ class PlanRoomOverride(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     type: Identifier
     wallMaterialId: Identifier | None = None
-    wallFaceMaterials: dict[Identifier, Identifier | None] | None = Field(default=None, max_length=200)
+    wallFaceMaterials: dict[Identifier, Identifier | None] | None = Field(
+        default=None, max_length=200
+    )
 
     @model_validator(mode="after")
     def wall_face_material_keys(self) -> Self:

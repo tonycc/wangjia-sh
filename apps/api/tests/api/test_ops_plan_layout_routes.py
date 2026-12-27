@@ -591,7 +591,10 @@ def test_room_wall_material_round_trips_in_rooms_and_structure(
     face_map = {"w1:left": "wall-grille-1", "w2:right": None}
     saved_face = client.put(
         url,
-        json={"expected_version": 3, "seed": seed(wallMaterialId="wall-paint-beige", wallFaceMaterials=face_map)},
+        json={
+            "expected_version": 3,
+            "seed": seed(wallMaterialId="wall-paint-beige", wallFaceMaterials=face_map),
+        },
     )
     assert saved_face.json() == {"version": 4}
     assert [item["wallFaceMaterials"] for item in stored()] == [face_map] * 4
