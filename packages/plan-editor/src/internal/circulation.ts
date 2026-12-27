@@ -35,8 +35,28 @@ export function groupCirculation(group: PassageGroup) {
     if (group.targets.length > 1 && !connected(passage)) for (const g of alternates()) { const r = g.evaluate(furniture).flood(passageRadius); if (connected(r)) { passage = r; break; } }
     if (!connected(passage) && group.targets.length > 1) reasons.push(`房门或开放分区之间未找到连续 ${passageWidth} mm 通道`);
     if (group.targets.length && !connected(access)) reasons.push("入口或房内通路受阻");
-    for (const f of furniture) if (!(isBed(f) ? clearUsageAlternatives(f,group.polygon,furniture.filter(o=>o!==f)) : [accessZones(f,furniture)])
-      .some(zones=>zones.every(zone=>accessGrid.reaches(access.seen,zone))))
+    const reaches = (g: ReturnType<typeof passageGrid>, seen: Uint8Array, f: Furniture) =>
+      (isBed(f) ? clearUsageAlternatives(f, group.polygon, furniture.filter(o => o !== f)) : [accessZones(f, furniture)])
+        .some(zones => zones.every(zone => g.reaches(seen, zone)));
+    let altIndex = 0;
+    const altAccess: { grid: ReturnType<typeof passageGrid>; seen: Uint8Array }[] = [];
+    const reachable = (f: Furniture) => {
+      if (reaches(accessGrid, access.seen, f)) return true;
+      if (!connected(access)) return false;
+      if (altAccess.some(a => reaches(a.grid, a.seen, f))) return true;
+      while (altIndex < shifts.length) {
+        const i = altIndex++;
+        if (!shifted[i]) shifted[i] = passageGrid(floor, group.targets, shifts[i]);
+        const g = shifted[i];
+        if (g === accessGrid) continue;
+        const r = g.evaluate(furniture).flood(250);
+        if (!connected(r)) continue;
+        altAccess.push({ grid: g, seen: r.seen });
+        if (reaches(g, r.seen, f)) return true;
+      }
+      return false;
+    };
+    for (const f of furniture) if (!reachable(f))
       reasons.push(`${catalog.categories[f.categoryId]?.label ?? "家具"}的使用空间无法从入口到达`);
     return { passed: !reasons.length && !group.structuralReasons.length, layoutPassed: !reasons.length, passagePassed: connected(access) && portalTargets.every(indices => indices.length > 0),
       reasons: [...new Set([...group.structuralReasons, ...reasons])], structuralReasons: group.structuralReasons, cells: grid.count };
