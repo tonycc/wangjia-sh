@@ -231,6 +231,13 @@ export function diningCandidates(d: Document, rs: Region[], r: Region, main: Mai
       const along = turn ? m.depth : m.width, across = turn ? m.width : m.depth;
       if (along < pose.width || across < pose.depth + clearance * 2) continue;
       const offsets = [-1, 1, 0].map(side => side * Math.max(0, (along - pose.width) / 2 - 450));
+      // 餐桌无椅短边在靠厨房一侧补充贴墙 10 mm 锚点，便于紧贴厨房实墙缩进凹位而不挤占原有退墙解。
+      const maxAlong = Math.max(0, (along - pose.width) / 2 - 10);
+      if (kitchen && maxAlong > Math.abs(offsets[0]) + 50) {
+        const f = { ...pose, rotation: pose.rotation + turn };
+        const flush = kitchenScore(local(f, maxAlong, 0)) >= kitchenScore(local(f, -maxAlong, 0)) ? maxAlong : -maxAlong;
+        offsets.push(flush);
+      }
       // 同时覆盖两轴边缘及角部；只沿中线取点会让餐区挡住整套会客组。
       const frontOffsets = [-1, 1, 0].map(side => side * Math.max(0, (across - pose.depth - clearance * 2) / 2));
       for (const offset of offsets) for (const front of frontOffsets) {
