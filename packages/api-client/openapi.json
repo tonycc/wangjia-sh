@@ -26728,6 +26728,34 @@
             ],
             "title": "Wallmaterialid"
           },
+          "wallFaceMaterials": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 128,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "propertyNames": {
+                  "maxLength": 128,
+                  "minLength": 1
+                },
+                "type": "object",
+                "maxProperties": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallfacematerials"
+          },
           "floorElevation": {
             "type": "number",
             "maximum": 1000000.0,
@@ -26823,6 +26851,34 @@
               }
             ],
             "title": "Wallmaterialid"
+          },
+          "wallFaceMaterials": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 128,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "propertyNames": {
+                  "maxLength": 128,
+                  "minLength": 1
+                },
+                "type": "object",
+                "maxProperties": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallfacematerials"
           }
         },
         "additionalProperties": false,

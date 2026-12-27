@@ -71,9 +71,21 @@ class PlanRoom(PlanValue):
     floorMaterialId: Identifier
     # 整间房的墙面材质；缺省或 null 为默认外观，不校验是否在目录中。
     wallMaterialId: Identifier | None = None
+    # 单面墙材质覆盖，键为 "{wallId}:left|right"，优先于 wallMaterialId；null 跟随整间房。
+    wallFaceMaterials: dict[Identifier, Identifier | None] | None = Field(
+        default=None, max_length=200
+    )
     floorElevation: Coordinate = 0
     ceilingHeight: Dimension = 2800
     anchor: PlanPoint
+
+    @model_validator(mode="after")
+    def wall_face_material_keys(self) -> Self:
+        if self.wallFaceMaterials and any(
+            key in {"__proto__", "constructor", "prototype"} for key in self.wallFaceMaterials
+        ):
+            raise ValueError("墙面材质键不能使用保留名称")
+        return self
 
 
 class PlanFurniture(PlanValue):

@@ -228,6 +228,7 @@
               :scene-data="scene3dData"
               :selected-id="selectedId"
               :selected-wall-room-id="selectedWallRoom?.id ?? null"
+              :selected-wall-face-keys="wallEditScope === 'face' && selectedWallRoom?.canEditFace ? selectedWallFaceKeys : null"
               :placing="placing3D"
               :move-target="moveTarget"
               :place-at="placeAt"
@@ -1405,10 +1406,38 @@
                       ×
                     </button>
                   </div>
+                  <div
+                    v-if="selectedWallRoom.canEditFace"
+                    class="wall-scope-switch"
+                    role="group"
+                    aria-label="墙面作用范围"
+                    data-testid="wall-scope-switch"
+                  >
+                    <button
+                      type="button"
+                      class="wall-scope-btn"
+                      :class="{ active: wallEditScope === 'face' }"
+                      :aria-pressed="wallEditScope === 'face'"
+                      data-wall-scope="face"
+                      @click="wallEditScope = 'face'"
+                    >
+                      仅此墙面
+                    </button>
+                    <button
+                      type="button"
+                      class="wall-scope-btn"
+                      :class="{ active: wallEditScope === 'room' }"
+                      :aria-pressed="wallEditScope === 'room'"
+                      data-wall-scope="room"
+                      @click="wallEditScope = 'room'"
+                    >
+                      整间房
+                    </button>
+                  </div>
                 </div>
                 <div class="catalog-grid" data-testid="wall-material-panel">
                   <button
-                    v-for="option in WALL_MATERIAL_OPTIONS"
+                    v-for="option in activeWallMaterialOptions"
                     :key="option.id ?? 'default'"
                     type="button"
                     class="catalog-card"
@@ -1417,7 +1446,11 @@
                     :data-wall-material="option.id ?? 'default'"
                     @click="setSelectedWallMaterial(option.id)"
                   >
-                    <span class="wall-material-swatch" :style="{ background: option.color }" />
+                    <span
+                      class="wall-material-swatch"
+                      :class="{ 'is-grille': option.id?.startsWith('wall-grille') }"
+                      :style="{ backgroundColor: option.color }"
+                    />
                     <span class="catalog-card-name">{{ option.label }}</span>
                   </button>
                 </div>
@@ -1472,6 +1505,7 @@ import { ElMessageBox } from "element-plus";
 import {
   defaultElevation,
   isWallMounted,
+  wallMaterialById,
   wallMaterialOf,
   wallMaterials,
   type LayoutDraft,
@@ -1550,9 +1584,11 @@ type PanelTab = "add" | "selected";
 type EditMode = "furniture" | "wall";
 type ViewDimension = "2d" | "3d";
 type ReplaceScope = "same" | "all";
+type WallEditScope = "face" | "room";
 
+const DEFAULT_WALL_COLOR = "#ebe7df";
 const WALL_MATERIAL_OPTIONS: readonly { id: string | null; label: string; color: string }[] = [
-  { id: null, label: "默认", color: "#ebe7df" },
+  { id: null, label: "默认", color: DEFAULT_WALL_COLOR },
   ...wallMaterials,
 ];
 
@@ -1575,6 +1611,8 @@ const replaceGroup = ref<FurnitureGroup>("全部");
 const replaceKeyword = ref("");
 const selectedId = ref<string | null>(null);
 const selectedWallRoomId = ref<string | null>(null);
+const selectedWallFaceKeys = ref<string[]>([]);
+const wallEditScope = ref<WallEditScope>("face");
 const selectedWallId = ref<string | null>(null);
 const drawingWall = ref(false);
 const drawStartPoint = ref<{ x: number; y: number } | null>(null);
@@ -2179,6 +2217,7 @@ function setViewDimension(next: ViewDimension) {
   } else {
     selectedTab.value = "adjust";
     selectedWallRoomId.value = null;
+    selectedWallFaceKeys.value = [];
     if (selectedId.value?.startsWith(WINDOW_CURTAIN_ID_PREFIX)) {
       selectedId.value = null;
     }
@@ -2189,6 +2228,7 @@ function onSelectFrom3D(id: string | null) {
   if (!id) return;
   selectedId.value = id;
   selectedWallRoomId.value = null;
+  selectedWallFaceKeys.value = [];
   replaceKeyword.value = "";
   replaceScope.value = "same";
   selectedTab.value = "adjust";
@@ -2243,16 +2283,21 @@ function wallMountAt(point: { x: number; y: number }, size: { width: number; dep
   return draft.value.wallMountAt(point, size) ?? null;
 }
 
-function onSelectWallFrom3D(roomId: string) {
+function onSelectWallFrom3D(roomId: string, faceKeys: string[] = []) {
   selectedId.value = null;
   selectedWallRoomId.value = roomId;
+  selectedWallFaceKeys.value = faceKeys;
+  wallEditScope.value = faceKeys.length > 0 ? "face" : "room";
   activeTab.value = "selected";
   panelCollapsed.value = false;
 }
 
 // 墙面与家具不同时选中，保存校验等处也会选中家具。
 watch(selectedId, (id) => {
-  if (id) selectedWallRoomId.value = null;
+  if (id) {
+    selectedWallRoomId.value = null;
+    selectedWallFaceKeys.value = [];
+  }
 });
 
 const selectedWallRoom = computed(() => {
@@ -2260,12 +2305,43 @@ const selectedWallRoom = computed(() => {
   const id = selectedWallRoomId.value;
   const room = id ? draft.value.document.rooms[id] : undefined;
   if (!id || !room) return null;
-  return { id, name: room.name.trim() || "未命名房间", materialId: wallMaterialOf(room)?.id ?? null };
+  const roomMaterial = wallMaterialOf(room);
+  const roomMaterialId = roomMaterial?.id ?? null;
+  const faceKeys = selectedWallFaceKeys.value.filter((key) => {
+    const colon = key.lastIndexOf(":");
+    return colon > 0 && Boolean(draft.value.document.walls[key.slice(0, colon)]);
+  });
+  const canEditFace = faceKeys.length > 0;
+  const faceMaterialId = canEditFace
+    ? (wallMaterialById(room.wallFaceMaterials?.[faceKeys[0]])?.id ?? null)
+    : null;
+  const materialId = wallEditScope.value === "face" && canEditFace ? faceMaterialId : roomMaterialId;
+  return {
+    id,
+    name: room.name.trim() || "未命名房间",
+    canEditFace,
+    roomMaterialColor: roomMaterial?.color ?? DEFAULT_WALL_COLOR,
+    materialId,
+  };
+});
+
+const activeWallMaterialOptions = computed(() => {
+  if (wallEditScope.value === "face" && selectedWallRoom.value?.canEditFace) {
+    return [
+      { id: null, label: "跟随房间", color: selectedWallRoom.value.roomMaterialColor },
+      ...wallMaterials,
+    ];
+  }
+  return WALL_MATERIAL_OPTIONS;
 });
 
 function setSelectedWallMaterial(materialId: string | null) {
   if (!selectedWallRoom.value) return;
-  draft.value.setRoomWall(selectedWallRoom.value.id, materialId);
+  if (wallEditScope.value === "face" && selectedWallRoom.value.canEditFace) {
+    draft.value.setWallFace(selectedWallRoom.value.id, selectedWallFaceKeys.value, materialId);
+  } else {
+    draft.value.setRoomWall(selectedWallRoom.value.id, materialId);
+  }
   markChanged();
 }
 
@@ -2354,6 +2430,7 @@ function replaceSelectedWith3DAsset(asset: PlanFurniture3DAssetCatalogItem) {
 function clearSelection() {
   selectedId.value = null;
   selectedWallRoomId.value = null;
+  selectedWallFaceKeys.value = [];
   selectedTab.value = "adjust";
   if (phone.value) activeTab.value = "add";
 }
@@ -4163,6 +4240,44 @@ onBeforeUnmount(() => {
   height: 36px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-button);
+}
+
+.wall-material-swatch.is-grille {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(28, 18, 10, 0.34) 0 2px,
+    rgba(255, 255, 255, 0.14) 2px 3px,
+    transparent 3px 7px
+  );
+}
+
+.wall-scope-switch {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  padding: 3px;
+  margin-top: 8px;
+  background: var(--color-surface-subtle, #f4f3ef);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+}
+
+.wall-scope-btn {
+  padding: 5px 8px;
+  border: none;
+  border-radius: calc(var(--radius-button) - 2px);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.wall-scope-btn.active {
+  background: var(--color-surface, #ffffff);
+  color: var(--color-text-heading);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 .catalog-card-name {

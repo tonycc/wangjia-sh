@@ -163,4 +163,35 @@ describe("wallFinishes", () => {
     right.room = { ...right.room, type: "enclosed_recess" };
     expect(wallFinishes(d, rs)).toHaveLength(4);
   });
+
+  it("单面墙护墙格栅优先于整间房材质，隔墙两侧互不干扰", () => {
+    const d = plan();
+    const split = finishes(d).filter(f => f.wallId === "split");
+    expect(split).toHaveLength(2);
+    const leftSide = split.find(f => f.roomId === "left")!;
+    const rightSide = split.find(f => f.roomId === "right")!;
+    expect(leftSide.faceKey).toBeTruthy();
+    expect(rightSide.faceKey).toBeTruthy();
+    expect(leftSide.faceKey).not.toBe(rightSide.faceKey);
+
+    d.rooms.left.wallFaceMaterials = { [leftSide.faceKey!]: "wall-grille-1" };
+    const updated = finishes(d);
+    const updatedLeftSplit = updated.find(f => f.roomId === "left" && f.wallId === "split")!;
+    const updatedRightSplit = updated.find(f => f.roomId === "right" && f.wallId === "split")!;
+    const updatedLeftOther = updated.filter(f => f.roomId === "left" && f.wallId !== "split");
+
+    expect(updatedLeftSplit.overrideMaterialId).toBe("wall-grille-1");
+    expect(updatedLeftSplit.materialId).toBe("wall-grille-1");
+    expect(updatedRightSplit.materialId).toBe("wall-wood-1");
+    expect(updatedLeftOther.every(f => f.materialId === "wall-tile-1")).toBe(true);
+  });
+
+  it("不认识的单面墙材质回退到整间房材质", () => {
+    const d = plan();
+    const target = finishes(d).find(f => f.roomId === "left" && f.wallId === "split")!;
+    d.rooms.left.wallFaceMaterials = { [target.faceKey!]: "wall-unknown-future" };
+    const updated = finishes(d).find(f => f.roomId === "left" && f.wallId === "split")!;
+    expect(updated.overrideMaterialId).toBeNull();
+    expect(updated.materialId).toBe("wall-tile-1");
+  });
 });

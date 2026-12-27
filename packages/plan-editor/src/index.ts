@@ -26,7 +26,16 @@ export {
   type WallMountIssue,
   type WallMountIssueKind,
 } from "./internal/wall-mount";
-export { wallFinishes, type WallFinish } from "./internal/wall-finish";
+export {
+  connectedWallFaceKeys,
+  parseWallFaceKey,
+  remapWallFaceMaterials,
+  wallFaceKey,
+  wallFinishes,
+  wallSideForInward,
+  type WallFaceSide,
+  type WallFinish,
+} from "./internal/wall-finish";
 export * from "./internal/presets";
 export * from "./internal/styles";
 export * from "./internal/materials";

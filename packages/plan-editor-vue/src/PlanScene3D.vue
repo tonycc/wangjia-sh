@@ -84,6 +84,7 @@ const props = defineProps<{
   sceneData: PlanScene3DData;
   selectedId: string | null;
   selectedWallRoomId: string | null;
+  selectedWallFaceKeys?: readonly string[] | null;
   placing: PlacingItem | null;
   /** 落地家具移到该点、避开墙后的位置；没有地方放得下时为 null。 */
   moveTarget: (id: string, point: PlanPoint) => PlanPoint | null;
@@ -99,7 +100,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [id: string | null];
-  selectWall: [roomId: string];
+  selectWall: [roomId: string, faceKeys: string[]];
   /** 拖动家具松手后的落点；墙饰另带离地高度（毫米）。 */
   move: [id: string, point: PlanPoint, elevation?: number];
   /** 点击放置新家具；点在不能放置的地方时 point 为 null。 */
@@ -704,9 +705,15 @@ function updateSelectionHighlight() {
   alignSelection();
 
   const draggedId = drag?.moved ? drag.item.id : null;
+  const activeFaceKeySet = props.selectedWallFaceKeys && props.selectedWallFaceKeys.length > 0
+    ? new Set(props.selectedWallFaceKeys)
+    : null;
   const wallFaces = draggedId
     ? []
-    : props.sceneData.wallFaces.filter((face) => face.roomId === props.selectedWallRoomId);
+    : props.sceneData.wallFaces.filter((face) => {
+        if (face.roomId !== props.selectedWallRoomId) return false;
+        return activeFaceKeySet ? (face.faceKey !== null && activeFaceKeySet.has(face.faceKey)) : true;
+      });
   if (wallFaces.length > 0) {
     selectionGroup.add(new THREE.Mesh(
       createWallGeometry(wallFaces),
@@ -779,7 +786,7 @@ function isSeeThrough(obj: THREE.Object3D): boolean {
 
 type PickResult =
   | { kind: "furniture"; id: string; point: Vec3 }
-  | { kind: "wall"; roomId: string };
+  | { kind: "wall"; roomId: string; faceKeys: string[] };
 
 function aimRaycaster(event: PointerEvent): boolean {
   if (!renderer || !camera) return false;
@@ -826,7 +833,11 @@ function pick(event: PointerEvent): PickResult | null {
     .find((hit) => !hit.object.userData.ignorePick);
   const wall = aimedWall();
   const target = resolvePickTarget(furnitureHit?.distance ?? null, wall?.distance ?? null, aimedStructures());
-  if (target === "wall" && wall) return { kind: "wall", roomId: wall.face.roomId };
+  if (target === "wall" && wall) {
+    const run = wallRun(props.sceneData.wallFaces, wall.face);
+    const faceKeys = [...new Set(run.faces.map((face) => face.faceKey).filter((key): key is string => Boolean(key)))];
+    return { kind: "wall", roomId: wall.face.roomId, faceKeys };
+  }
   const id = target === "furniture" && furnitureHit ? resolveFurnitureId(furnitureHit.object) : null;
   if (!id || !furnitureHit) return null;
   return { kind: "furniture", id, point: aimedPoint(furnitureHit.distance) };
@@ -1116,7 +1127,7 @@ function onPointerUp(event: PointerEvent) {
 
   const target = pick(event);
   if (target?.kind === "wall") {
-    emit("selectWall", target.roomId);
+    emit("selectWall", target.roomId, target.faceKeys);
     return;
   }
   emit("select", target?.id ?? null);
@@ -1295,7 +1306,7 @@ watch(
 );
 
 watch(
-  () => [props.selectedId, props.selectedWallRoomId],
+  () => [props.selectedId, props.selectedWallRoomId, props.selectedWallFaceKeys],
   () => {
     updateSelectionHighlight();
   },

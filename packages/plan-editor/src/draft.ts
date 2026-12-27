@@ -11,6 +11,7 @@ import { wallMaterials } from "./internal/materials";
 import { presets } from "./internal/presets";
 import { regions } from "./internal/projection";
 import { floorObstacles, normalize } from "./internal/topology";
+import { parseWallFaceKey, remapWallFaceMaterials } from "./internal/wall-finish";
 import {
   MIN_WALL_MOUNT_WIDTH_MM,
   adjacentOnFace,
@@ -144,6 +145,8 @@ export interface LayoutDraft {
   renameRoom(id: string, name: string, type: string): void;
   /** 更换整间房的墙面材质，null 恢复默认。 */
   setRoomWall(id: string, materialId: string | null): void;
+  /** 更换指定房间内单面墙（或连续共线墙面）的材质，null 清除单面覆盖恢复跟随整间房。 */
+  setWallFace(roomId: string, faceKeys: string | readonly string[], materialId: string | null): void;
   /** 按家具目录尺码阶梯放大/缩小；无更多档位时保持不变。 */
   resize(id: string, step: 1 | -1): void;
   /** 设为指定宽深（毫米），用于目录尺码选择；靠墙的一侧不动，碰到墙时移开，房间放不下则不改并返回 false。 */
@@ -222,6 +225,9 @@ export function createLayoutDraft(input: {
         ...(edit.name !== undefined ? { name: edit.name } : {}),
         ...(edit.type !== undefined ? { type: edit.type } : {}),
         ...(edit.wallMaterialId !== undefined ? { wallMaterialId: edit.wallMaterialId ?? undefined } : {}),
+        ...(edit.wallFaceMaterials !== undefined
+          ? { wallFaceMaterials: normalizeWallFaceMap(edit.wallFaceMaterials) }
+          : {}),
       };
     }
   };
@@ -372,7 +378,7 @@ class Draft implements LayoutDraft {
   moveWall(id: string, offsetMm: number): string | null {
     const result = moveWallInDocument(this.preview, id, offsetMm);
     if (!result) return null;
-    this.applyStructure(result.document);
+    this.applyStructure(result.document, new Map([[id, result.wallId]]));
     return result.wallId;
   }
 
@@ -664,6 +670,26 @@ class Draft implements LayoutDraft {
     });
   }
 
+  setWallFace(roomId: string, faceKeys: string | readonly string[], materialId: string | null): void {
+    const room = this.preview.rooms[roomId];
+    if (!room) return;
+    if (materialId !== null && !wallMaterials.some((material) => material.id === materialId)) return;
+    const keys = (typeof faceKeys === "string" ? [faceKeys] : faceKeys)
+      .filter((key, index, list) => list.indexOf(key) === index)
+      .filter((key) => {
+        const parsed = parseWallFaceKey(key);
+        return parsed !== null && Boolean(this.preview.walls[parsed.wallId]);
+      });
+    if (keys.length === 0) return;
+    const current = room.wallFaceMaterials ?? {};
+    const changed = keys.some((key) => (current[key] ?? null) !== materialId);
+    if (!changed) return;
+    this.record(() => {
+      this.applyWallFace(roomId, keys, materialId);
+      this.regionCache = null;
+    });
+  }
+
   sizeOptions(id: string): { width: number; depth: number; height: number }[] {
     const item = this.preview.furniture[id];
     if (!item) return [];
@@ -811,7 +837,8 @@ class Draft implements LayoutDraft {
         !initial ||
         next.name !== initial.name ||
         next.type !== initial.type ||
-        next.wallMaterialId !== initial.wallMaterialId
+        next.wallMaterialId !== initial.wallMaterialId ||
+        !sameContent(next.wallFaceMaterials ?? null, initial.wallFaceMaterials ?? null)
       ) {
         rooms[id] = next;
       }
@@ -1033,6 +1060,22 @@ class Draft implements LayoutDraft {
     }
   }
 
+  private applyWallFace(roomId: string, faceKeys: readonly string[], materialId: string | null): void {
+    for (const document of [this.base, this.preview]) {
+      const room = document.rooms[roomId];
+      if (!room) continue;
+      const next = { ...room };
+      const map: Record<string, string | null> = { ...(room.wallFaceMaterials ?? {}) };
+      for (const key of faceKeys) {
+        if (materialId === null) delete map[key];
+        else map[key] = materialId;
+      }
+      if (Object.keys(map).length > 0) next.wallFaceMaterials = map;
+      else delete next.wallFaceMaterials;
+      document.rooms[roomId] = next;
+    }
+  }
+
   /** 执行一次修改并记为一步；已在连续操作中时并入那一步。 */
   private record<T>(change: () => T): T {
     if (this.pending) return change();
@@ -1065,11 +1108,12 @@ class Draft implements LayoutDraft {
     return true;
   }
 
-  private applyStructure(nextDocument: PlanDocument): void {
+  private applyStructure(nextDocument: PlanDocument, movedWallIds?: ReadonlyMap<string, string>): void {
     this.record(() => {
       const nextPreview = clone(nextDocument);
+      remapWallFaceMaterials(this.preview, nextPreview, movedWallIds);
       nextPreview.furniture = clone(this.preview.furniture);
-      this.base = withoutFurniture(nextDocument);
+      this.base = withoutFurniture(nextPreview);
       this.preview = nextPreview;
       this.structureDirty = true;
       this.regionCache = null;
@@ -1115,11 +1159,22 @@ function roomOverrides(document: PlanDocument): Record<string, RoomOverride> {
 
 /** 可单独保存的房间属性；未设置墙面时不带该字段。 */
 function roomOverride(room: PlanDocument["rooms"][string]): RoomOverride {
+  const wallFaceMaterials = normalizeWallFaceMap(room.wallFaceMaterials);
   return {
     name: room.name,
     type: room.type,
     ...(room.wallMaterialId ? { wallMaterialId: room.wallMaterialId } : {}),
+    ...(wallFaceMaterials ? { wallFaceMaterials } : {}),
   };
+}
+
+function normalizeWallFaceMap(
+  source?: Record<string, string | null> | null,
+): Record<string, string | null> | undefined {
+  if (!source) return undefined;
+  const entries = Object.entries(source).filter(([, value]) => typeof value === "string" && value.length > 0);
+  if (entries.length === 0) return undefined;
+  return Object.fromEntries(entries);
 }
 
 function normalizeElevation(elevation: number | undefined, categoryId: string): number {

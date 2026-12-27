@@ -316,6 +316,14 @@ const WALL_TEXTURE_SIZE = 256;
 function wallShade(id: string, x: number, y: number): number {
   const wave = (value: number, cycles: number) => Math.sin((value / WALL_TEXTURE_SIZE) * 2 * Math.PI * cycles);
   if (id.startsWith("wall-tile")) return x < 3 || y < 2 ? 200 : 253;
+  // 护墙格栅：160mm 周期内排 4 根 40mm 宽竖条，凹槽深暗、木条正面带细腻竖向木纹。
+  if (id.startsWith("wall-grille")) {
+    const col = x % 64;
+    if (col < 14) return 108 + (col % 4) * 3;
+    if (col < 20) return 140 + ((col - 14) / 6) * 88;
+    if (col < 56) return 238 + 6 * wave(x + 2 * wave(y, 1), 16) + 4 * wave(x, 32);
+    return 188 - ((col - 56) / 8) * 68;
+  }
   // 一个单元 600mm 宽，竖向分为 4 块板，木纹沿高度方向。
   if (id.startsWith("wall-wood")) {
     return x % 64 < 1 ? 190 : 244 + 6 * wave(x + 2 * wave(y, 1), 13) + 4 * wave(x, 37);
