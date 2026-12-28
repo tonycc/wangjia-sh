@@ -11,10 +11,7 @@ from PIL import Image, UnidentifiedImageError
 
 from app.core.config import get_settings
 from app.core.outbound_url import validate_public_https_url
-from app.domains.rendering.image_validation import (
-    OutputImageValidationError,
-    validate_output_image,
-)
+from app.domains.rendering.image_validation import validate_output_image
 from app.integrations.ai_render.base import (
     AiRenderError,
     AiRenderRequest,
@@ -179,13 +176,12 @@ class GeminiImageRenderAdapter:
         image_bytes, mime_type = self._extract_inline_image(payload)
 
         if request.requested_output_size is not None:
-            try:
-                width, height = validate_output_image(
-                    image_bytes,
-                    expected_size=request.requested_output_size,
-                )
-            except OutputImageValidationError as error:
-                raise AiRenderError(error.message) from error
+            # Gemini 输出像素随 1K/2K/4K 档位浮动，不硬卡 1536x1152 像素容差，
+            # 仅校验非损坏、非空白并透传 OutputImageValidationError。
+            width, height = validate_output_image(
+                image_bytes,
+                expected_size=None,
+            )
         else:
             width, height = self._read_dimensions(
                 image_bytes,

@@ -104,13 +104,13 @@ def validate_base_image(
 def validate_output_image(
     image_bytes: bytes,
     *,
-    expected_size: tuple[int, int] = (OUTPUT_TARGET_WIDTH, OUTPUT_TARGET_HEIGHT),
+    expected_size: tuple[int, int] | None = (OUTPUT_TARGET_WIDTH, OUTPUT_TARGET_HEIGHT),
     max_dim_tolerance: float = OUTPUT_DIM_TOLERANCE,
     max_aspect_tolerance: float = OUTPUT_ASPECT_TOLERANCE,
     min_variance: float = DEFAULT_BLANK_MIN_VARIANCE,
     max_single_color_ratio: float = DEFAULT_BLANK_MAX_SINGLE_COLOR_RATIO,
 ) -> tuple[int, int]:
-    """校验模型返回成品图：允许底层 Patch 对齐带来的微小尺寸偏差，拒绝畸变与空白图。"""
+    """校验模型返回成品图：拒绝损坏与空白/纯色图；指定 expected_size 时额外校验尺寸与画幅容差。"""
     if not image_bytes:
         raise OutputImageValidationError("output_image_empty", "模型未返回有效图片内容")
     try:
@@ -122,23 +122,24 @@ def validate_output_image(
                     "output_image_invalid_dimensions", "成品图尺寸无效"
                 )
 
-            exp_w, exp_h = expected_size
-            w_diff = abs(actual_w - exp_w) / exp_w
-            h_diff = abs(actual_h - exp_h) / exp_h
-            actual_aspect = actual_w / actual_h
-            exp_aspect = exp_w / exp_h
-            aspect_diff = abs(actual_aspect - exp_aspect) / exp_aspect
+            if expected_size is not None:
+                exp_w, exp_h = expected_size
+                w_diff = abs(actual_w - exp_w) / exp_w
+                h_diff = abs(actual_h - exp_h) / exp_h
+                actual_aspect = actual_w / actual_h
+                exp_aspect = exp_w / exp_h
+                aspect_diff = abs(actual_aspect - exp_aspect) / exp_aspect
 
-            if w_diff > max_dim_tolerance or h_diff > max_dim_tolerance:
-                raise OutputImageValidationError(
-                    "output_image_size_out_of_tolerance",
-                    f"成品图尺寸 {actual_w}×{actual_h} 偏离目标 {exp_w}×{exp_h} 超过容差",
-                )
-            if aspect_diff > max_aspect_tolerance:
-                raise OutputImageValidationError(
-                    "output_image_aspect_out_of_tolerance",
-                    f"成品图画幅比例 {actual_w}:{actual_h} 偏离 4:3 超过容差",
-                )
+                if w_diff > max_dim_tolerance or h_diff > max_dim_tolerance:
+                    raise OutputImageValidationError(
+                        "output_image_size_out_of_tolerance",
+                        f"成品图尺寸 {actual_w}×{actual_h} 偏离目标 {exp_w}×{exp_h} 超过容差",
+                    )
+                if aspect_diff > max_aspect_tolerance:
+                    raise OutputImageValidationError(
+                        "output_image_aspect_out_of_tolerance",
+                        f"成品图画幅比例 {actual_w}:{actual_h} 偏离 4:3 超过容差",
+                    )
             if not _check_non_blank(
                 img,
                 min_variance=min_variance,
