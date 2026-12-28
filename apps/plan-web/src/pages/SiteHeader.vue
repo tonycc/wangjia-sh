@@ -1,39 +1,102 @@
 <template>
-  <header class="head">
-    <RouterLink to="/plans" class="home"><Brand /></RouterLink>
-    <nav>
-      <RouterLink v-for="[path, label] in LINKS" :key="path" :to="path" active-class="on">{{ label }}</RouterLink>
+  <aside class="rail" aria-label="全局导航">
+    <RouterLink to="/plans" class="rail-brand" title="回到我的方案" aria-label="回到我的方案">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 10.5L12 3l9 7.5" />
+        <path d="M5 9.5V20h14V9.5" />
+        <path d="M10 20v-6h4v6" />
+      </svg>
+    </RouterLink>
+
+    <nav class="rail-nav" aria-label="主导航">
+      <RouterLink
+        to="/plans"
+        class="rail-item"
+        :class="{ on: isPlansActive }"
+        title="我的方案"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+        <span>方案</span>
+      </RouterLink>
+
+      <RouterLink
+        to="/find"
+        class="rail-item"
+        :class="{ on: route.path.startsWith('/find') }"
+        title="找户型"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.8-3.8" />
+        </svg>
+        <span>找户型</span>
+      </RouterLink>
+
+      <RouterLink
+        to="/renders"
+        class="rail-item"
+        :class="{ on: route.path.startsWith('/renders') }"
+        title="我的效果图"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2.5" />
+          <circle cx="9" cy="10" r="1.5" />
+          <path d="M21 16l-5-5-6 6-2.5-2.5L3 19" />
+        </svg>
+        <span>效果图</span>
+      </RouterLink>
     </nav>
+
     <div class="account">
-      <button class="who" :aria-expanded="open" aria-label="账号" @click.stop="open = !open"><Icon name="user" /><span>{{ phone }}</span></button>
+      <button
+        type="button"
+        class="who"
+        :aria-expanded="open"
+        aria-label="账号"
+        :title="`账号：${phone}`"
+        @click.stop="open = !open"
+      >
+        <Icon name="user" />
+      </button>
       <div v-if="open" class="menu" role="menu">
-        <p>{{ phone }}</p>
-        <button role="menuitem" @click="leave">退出登录</button>
-        <button role="menuitem" class="danger" @click="closing = true">注销账号</button>
+        <div class="menu-head">
+          <span class="menu-label">当前账号</span>
+          <strong>{{ phone }}</strong>
+        </div>
+        <button type="button" role="menuitem" @click="leave">退出登录</button>
+        <button type="button" role="menuitem" class="danger" @click="closing = true">注销账号</button>
       </div>
     </div>
+
     <Modal v-if="closing" title="注销账号" @close="closing = false">
       <p class="warn">{{ planCount === null ? "你的方案" : `你的 ${planCount} 份方案` }}会全部删除，不能恢复。</p>
       <LoginForm purpose="close" submit-label="删除方案并注销" @done="onClosed" />
     </Modal>
-  </header>
+  </aside>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { RouterLink, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { api } from "../api/client";
 import { showToast } from "../feedback";
 import { errorText, logout, signedOut, user } from "../session";
 import Icon from "../ui/Icon.vue";
 import Modal from "../ui/Modal.vue";
-import Brand from "./Brand.vue";
 import LoginForm from "./LoginForm.vue";
 
-const LINKS = [["/plans", "我的方案"], ["/find", "找户型"]] as const;
+const route = useRoute();
 const router = useRouter();
 /** 在小程序换绑过手机号时，接口不返回号码。 */
 const phone = computed(() => user.value?.phone ?? "我的账号");
+const isPlansActive = computed(
+  () => route.path.startsWith("/plans") || route.path.startsWith("/new/"),
+);
 const open = ref(false);
 const closing = ref(false);
 const planCount = ref<number | null>(null);
@@ -60,27 +123,221 @@ onBeforeUnmount(() => document.removeEventListener("click", hide));
 </script>
 
 <style scoped>
-.head { position: sticky; top: 0; z-index: 10; display: flex; flex: none; align-items: center; gap: 40px; height: 64px; padding: 0 clamp(16px, 4vw, 56px); background: #fff; border-bottom: 1px solid var(--line); }
-a { color: inherit; text-decoration: none; }
-.home { color: var(--brand); }
-nav { display: flex; gap: 28px; height: 100%; }
-nav a { display: flex; align-items: center; height: 100%; border-bottom: 2.5px solid transparent; border-top: 2.5px solid transparent; font-weight: 550; white-space: nowrap; }
-nav a:hover { color: var(--ink); }
-nav a.on { border-bottom-color: var(--accent); color: var(--ink); }
-.account { position: relative; margin-left: auto; }
-.who { display: flex; align-items: center; gap: 7px; height: 44px; font-size: 14px; }
-.menu { position: absolute; right: 0; top: 50px; width: 168px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 14px 34px rgba(44, 38, 32, 0.16); }
-.menu p { display: none; padding: 8px 12px; color: var(--muted); font-size: 14px; }
-.menu button { display: block; width: 100%; height: 40px; padding: 0 12px; border-radius: 8px; text-align: left; }
-.menu button:hover { background: var(--paper); }
-.menu .danger { color: var(--danger); }
-.warn { margin-bottom: 16px; }
+.rail {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 64px;
+  height: 100%;
+  padding: 12px 8px;
+  background: #fff;
+  border-right: 1px solid var(--line, #e4ddd2);
+  user-select: none;
+}
+
+.rail-brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--brand, #b5542c);
+  color: #fff;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+
+.rail-brand:hover {
+  background: var(--brand-deep, #9b4420);
+}
+
+.rail-brand svg {
+  width: 20px;
+  height: 20px;
+}
+
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 16px;
+  margin-bottom: auto;
+}
+
+.rail-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  color: var(--ink-3, #6f675d);
+  text-decoration: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.rail-item svg {
+  width: 19px;
+  height: 19px;
+}
+
+.rail-item span {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.rail-item:hover {
+  background: var(--paper-2, #f5f1ea);
+  color: var(--ink, #2c2620);
+}
+
+.rail-item.on {
+  background: #fdf3ec;
+  color: var(--accent, #b5542c);
+}
+
+.rail-item.on::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 22px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent, #b5542c);
+}
+
+.account {
+  position: relative;
+  flex: none;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--line, #e4ddd2);
+  background: var(--paper-2, #f5f1ea);
+  color: var(--ink-2, #4d463e);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.who:hover {
+  background: #ebe4d8;
+}
+
+.menu {
+  position: absolute;
+  left: 52px;
+  bottom: 0;
+  width: 180px;
+  padding: 6px;
+  border: 1px solid var(--line, #e4ddd2);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(44, 38, 32, 0.16);
+  z-index: 40;
+}
+
+.menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #f0eae0;
+}
+
+.menu-label {
+  font-size: 11px;
+  color: var(--muted, #8a8177);
+}
+
+.menu-head strong {
+  font-size: 13px;
+  color: var(--ink, #2c2620);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu button {
+  display: block;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--ink, #2c2620);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu button:hover {
+  background: var(--paper, #faf7f2);
+}
+
+.menu .danger {
+  color: var(--danger, #c23b2b);
+}
+
+.warn {
+  margin-bottom: 16px;
+}
+
 @media (max-width: 767px) {
-  .head { gap: 18px; height: 54px; }
-  .home :deep(.brand) { gap: 0; font-size: 0; }
-  nav { gap: 20px; }
-  .who span { display: none; }
-  .who { width: 44px; justify-content: flex-end; }
-  .menu p { display: block; }
+  .rail {
+    order: 2;
+    flex-direction: row;
+    justify-content: space-around;
+    width: 100%;
+    height: 56px;
+    padding: 0 8px;
+    border-right: 0;
+    border-top: 1px solid var(--line, #e4ddd2);
+  }
+
+  .rail-brand {
+    display: none;
+  }
+
+  .rail-nav {
+    flex-direction: row;
+    justify-content: space-around;
+    margin: 0;
+    width: auto;
+    flex: 1;
+  }
+
+  .rail-item {
+    width: 56px;
+    height: 44px;
+  }
+
+  .rail-item.on::before {
+    display: none;
+  }
+
+  .menu {
+    left: auto;
+    right: 0;
+    bottom: 52px;
+  }
 }
 </style>

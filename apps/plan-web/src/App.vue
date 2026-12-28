@@ -1,11 +1,13 @@
 <template>
-  <main class="site">
+  <main class="site" :class="{ 'has-rail': showRail }">
     <HomePage v-if="status === 'out'" />
     <p v-else-if="startupError" class="failed">{{ startupError }} <button class="link" @click="checkSession">重试</button></p>
     <p v-else-if="status === 'in' && failedPath" class="failed">页面加载失败 <button class="link" @click="reload">重新加载</button></p>
     <template v-else-if="status === 'in'">
-      <SiteHeader v-if="!route.meta.bare" />
-      <RouterView />
+      <SiteHeader v-if="showRail" />
+      <div class="site-content">
+        <RouterView />
+      </div>
     </template>
   </main>
 
@@ -28,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, watch } from "vue";
+import { computed, onMounted, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import type { User } from "./api/client";
 import { dialog, toast } from "./feedback";
@@ -41,6 +43,7 @@ import Modal from "./ui/Modal.vue";
 
 const route = useRoute();
 const router = useRouter();
+const showRail = computed(() => status.value === "in" && !failedPath.value && !route.meta.bare);
 
 /** 重新请求整个页面，才能取到新版本的脚本。 */
 const reload = () => location.assign(failedPath.value);
@@ -61,6 +64,8 @@ onMounted(checkSession);
 <style>
 #app { display: flex; flex-direction: column; }
 .site { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+.site.has-rail { flex-direction: row; overflow: hidden; }
+.site-content { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
 .site > .failed { margin: auto; }
 .dialog-text { margin-bottom: 20px; }
 .dialog-actions { display: flex; flex-direction: column; gap: 10px; }
@@ -69,4 +74,8 @@ onMounted(checkSession);
 .toast button { flex: none; color: #ffc9ac; font-weight: 600; }
 .toast-enter-active, .toast-leave-active { transition: opacity 0.2s, transform 0.2s; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translate(-50%, 8px); }
+
+@media (max-width: 767px) {
+  .site.has-rail { flex-direction: column; }
+}
 </style>
