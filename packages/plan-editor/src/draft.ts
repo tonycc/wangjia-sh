@@ -3,7 +3,7 @@ import { composeWithSeedDisposition, withoutFurniture, type SeedDisposition, typ
 import { add, box, contains, distance, sub, type MultiPolygon } from "./internal/geometry";
 import { freeCenters, nearestCenter, resizedCenter, toLocal, wallSides, type FixedSides, type Footprint } from "./internal/floor-place";
 import { importStructure } from "./internal/import";
-import { catalog } from "./internal/layout";
+import { catalog, defaultLayout } from "./internal/layout";
 import { isWallMounted } from "./internal/floor-items";
 import { furnitureStyle } from "./internal/styles";
 import { clone, type Furniture, type Point } from "./internal/model";
@@ -143,6 +143,8 @@ export interface LayoutDraft {
   remove(id: string): void;
   /** 修改指定房间的名称与用途（如卧室改为书房），同步更新底稿与当前画布。 */
   renameRoom(id: string, name: string, type: string): void;
+  /** 清空当前家具并按当前户型结构与房间用途重新生成自动布局，可撤销。 */
+  regenerateLayout(): void;
   /** 更换整间房的墙面材质，null 恢复默认。 */
   setRoomWall(id: string, materialId: string | null): void;
   /** 更换指定房间内单面墙（或连续共线墙面）的材质，null 清除单面覆盖恢复跟随整间房。 */
@@ -657,6 +659,17 @@ class Draft implements LayoutDraft {
       this.base.rooms[id] = { ...baseRoom, name: trimmedName, type: trimmedType };
       this.preview.rooms[id] = { ...previewRoom, name: trimmedName, type: trimmedType };
       this.regionCache = null;
+    });
+  }
+
+  regenerateLayout(): void {
+    this.record(() => {
+      const clean = withoutFurniture(this.preview);
+      this.base = clean;
+      this.preview = defaultLayout(clone(clean)).document;
+      this.regionCache = null;
+      this.centers.clear();
+      this.scaleFloors.clear();
     });
   }
 

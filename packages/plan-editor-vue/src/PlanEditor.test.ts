@@ -1714,4 +1714,39 @@ describe("PlanEditor", () => {
 
     wrapper.unmount();
   });
+
+  it("renders regenerate layout button in bottom-right zoom controls and regenerates after confirmation", async () => {
+    const { wrapper, draft } = mountEditor();
+    await flushPromises();
+
+    const controls = wrapper.find('[data-testid="canvas-zoom-controls"]');
+    const btn = controls.find('[data-testid="regenerate-layout-btn"]');
+    expect(btn.exists()).toBe(true);
+    expect(btn.text()).toContain("重新生成布局");
+
+    const manual = draft.add("sofa", { x: 3000, y: 3000 })!;
+    expect(draft.document.furniture[manual]).toBeDefined();
+
+    // 取消二次确认时不应改动家具
+    const confirmSpy = vi.spyOn(ElMessageBox, "confirm").mockRejectedValueOnce("cancel" as never);
+    await btn.trigger("click");
+    await flushPromises();
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(draft.document.furniture[manual]).toBeDefined();
+
+    // 确认后重新生成布局并触发 change，且支持撤销恢复
+    confirmSpy.mockResolvedValueOnce("confirm" as never);
+    await btn.trigger("click");
+    await flushPromises();
+    expect(confirmSpy).toHaveBeenCalledTimes(2);
+    expect(draft.document.furniture[manual]).toBeUndefined();
+    expect(wrapper.emitted("change")?.length).toBeGreaterThan(0);
+
+    await wrapper.find('[data-testid="undo-btn"]').trigger("click");
+    await flushPromises();
+    expect(draft.document.furniture[manual]).toBeDefined();
+
+    confirmSpy.mockRestore();
+    wrapper.unmount();
+  });
 });
