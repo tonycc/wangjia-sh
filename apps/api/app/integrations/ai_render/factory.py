@@ -1,12 +1,18 @@
 from app.core import secret_crypto
+from app.core.config import get_settings
 from app.core.outbound_url import UnsafeOutboundUrlError, validate_public_https_url
 from app.domains.ai_models.models import AiModelConfig
 from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
 from app.integrations.ai_render.base import AiRenderAdapter
+from app.integrations.ai_render.gemini_image import GeminiImageRenderAdapter
+from app.integrations.ai_render.openai_images import OpenAiImagesRenderAdapter
 
 ALI_GENERATION_PATH = "/api/v1/services/aigc/multimodal-generation/generation"
+OPENAI_GENERATIONS_PATH = "/v1/images/generations"
+OPENAI_EDITS_PATH = "/v1/images/edits"
+GEMINI_API_PREFIX = "/v1beta"
 
-SUPPORTED_PROTOCOLS = {"ali_multimodal"}
+SUPPORTED_PROTOCOLS = {"ali_multimodal", "openai_images", "gemini_image"}
 SUPPORTED_ENDPOINT_MODES = {"base_url", "full_url"}
 
 
@@ -32,15 +38,58 @@ def _float_param(parameters: dict, key: str, default: float, model_id: str) -> f
         ) from error
 
 
-def resolve_generation_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:
+def resolve_generation_url(
+    protocol: str,
+    endpoint_mode: str,
+    endpoint: str,
+    *,
+    model_id: str | None = None,
+) -> str:
     if protocol not in SUPPORTED_PROTOCOLS:
         raise RendererConfigError(f"Unsupported AI render protocol: {protocol}")
     if endpoint_mode not in SUPPORTED_ENDPOINT_MODES:
         raise RendererConfigError(f"Unsupported AI render endpoint mode: {endpoint_mode}")
+    allow_private = get_settings().ai_model_allow_private_ips
     try:
         if endpoint_mode == "full_url":
-            return validate_public_https_url(endpoint)
-        return validate_public_https_url(f"{endpoint.rstrip('/')}{ALI_GENERATION_PATH}")
+            return validate_public_https_url(endpoint, allow_private_ips=allow_private)
+        base = endpoint.rstrip("/")
+        if protocol == "ali_multimodal":
+            return validate_public_https_url(
+                f"{base}{ALI_GENERATION_PATH}",
+                allow_private_ips=allow_private,
+            )
+        if protocol == "openai_images":
+            suffix = "/images/generations" if base.endswith("/v1") else OPENAI_GENERATIONS_PATH
+            return validate_public_https_url(
+                f"{base}{suffix}",
+                allow_private_ips=allow_private,
+            )
+        clean_model = (model_id or "").strip().removeprefix("models/")
+        if not clean_model:
+            raise RendererConfigError("Gemini 协议在 base_url 模式下必须提供有效的 model_id")
+        prefix = "" if base.endswith(GEMINI_API_PREFIX) else GEMINI_API_PREFIX
+        return validate_public_https_url(
+            f"{base}{prefix}/models/{clean_model}:generateContent",
+            allow_private_ips=allow_private,
+        )
+    except UnsafeOutboundUrlError as error:
+        raise RendererConfigError(f"AI 渲染端点 URL 非法: {error}") from error
+
+
+def resolve_openai_edits_url(endpoint_mode: str, endpoint: str) -> str:
+    if endpoint_mode not in SUPPORTED_ENDPOINT_MODES:
+        raise RendererConfigError(f"Unsupported AI render endpoint mode: {endpoint_mode}")
+    allow_private = get_settings().ai_model_allow_private_ips
+    try:
+        if endpoint_mode == "full_url":
+            return validate_public_https_url(endpoint, allow_private_ips=allow_private)
+        base = endpoint.rstrip("/")
+        suffix = "/images/edits" if base.endswith("/v1") else OPENAI_EDITS_PATH
+        return validate_public_https_url(
+            f"{base}{suffix}",
+            allow_private_ips=allow_private,
+        )
     except UnsafeOutboundUrlError as error:
         raise RendererConfigError(f"AI 渲染端点 URL 非法: {error}") from error
 
@@ -60,17 +109,48 @@ def build_ai_renderer_from_model(entity: AiModelConfig) -> AiRenderAdapter:
         entity.protocol,
         entity.endpoint_mode,
         entity.endpoint,
+        model_id=entity.model_id,
     )
     parameters = entity.parameters_json or {}
+    extra = parameters.get("extra_parameters")
+    extra_dict = extra if isinstance(extra, dict) else None
+
     if entity.protocol == "ali_multimodal":
         # 编辑扩展参数由适配器按型号白名单筛选，不能覆盖场景输出合同。
-        extra = parameters.get("extra_parameters")
         return AliMultimodalRenderAdapter(
             api_key=api_key,
             endpoint_url=endpoint_url,
             model=entity.model_id,
             size=str(parameters.get("image_size", "2K")),
             timeout_seconds=_float_param(parameters, "timeout_seconds", 300, entity.model_id),
-            extra_parameters=extra if isinstance(extra, dict) else None,
+            extra_parameters=extra_dict,
+        )
+    if entity.protocol == "openai_images":
+        edits_url = resolve_openai_edits_url(entity.endpoint_mode, entity.endpoint)
+        return OpenAiImagesRenderAdapter(
+            api_key=api_key,
+            endpoint_url=endpoint_url,
+            edits_url=edits_url,
+            model=entity.model_id,
+            size=str(parameters.get("image_size", "1024x1024")),
+            quality=(
+                str(parameters["quality"]) if parameters.get("quality") is not None else None
+            ),
+            output_format=(
+                str(parameters["output_format"])
+                if parameters.get("output_format") is not None
+                else None
+            ),
+            timeout_seconds=_float_param(parameters, "timeout_seconds", 180, entity.model_id),
+            extra_parameters=extra_dict,
+        )
+    if entity.protocol == "gemini_image":
+        return GeminiImageRenderAdapter(
+            api_key=api_key,
+            endpoint_url=endpoint_url,
+            model=entity.model_id,
+            size=str(parameters.get("image_size", "2K")),
+            timeout_seconds=_float_param(parameters, "timeout_seconds", 180, entity.model_id),
+            extra_parameters=extra_dict,
         )
     raise RendererConfigError(f"Unsupported AI render protocol: {entity.protocol}")

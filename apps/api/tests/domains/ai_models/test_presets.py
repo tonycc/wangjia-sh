@@ -52,7 +52,7 @@ def valid_response_payload() -> dict[str, object]:
 def test_presets_expose_confirmed_configuration() -> None:
     presets = {item.code: item for item in get_model_presets()}
 
-    assert list(presets) == ["wanxiang", "bailian_token_plan", "custom"]
+    assert list(presets) == ["wanxiang", "bailian_token_plan", "openai", "gemini", "custom"]
     assert presets["wanxiang"].model_dump() == {
         "code": "wanxiang",
         "name": "通义万相",
@@ -76,6 +76,32 @@ def test_presets_expose_confirmed_configuration() -> None:
         "parameters": {
             "image_size": "1024*1024",
             "timeout_seconds": 300,
+            "render_mode": "edit",
+        },
+    }
+    assert presets["openai"].model_dump() == {
+        "code": "openai",
+        "name": "OpenAI Images",
+        "protocol": "openai_images",
+        "endpoint": "https://api.openai.com",
+        "endpoint_mode": "base_url",
+        "default_model_id": "gpt-image-1",
+        "parameters": {
+            "image_size": "1024x1024",
+            "timeout_seconds": 180,
+            "render_mode": "edit",
+        },
+    }
+    assert presets["gemini"].model_dump() == {
+        "code": "gemini",
+        "name": "Google Gemini",
+        "protocol": "gemini_image",
+        "endpoint": "https://generativelanguage.googleapis.com",
+        "endpoint_mode": "base_url",
+        "default_model_id": "gemini-2.5-flash-image",
+        "parameters": {
+            "image_size": "2K",
+            "timeout_seconds": 180,
             "render_mode": "edit",
         },
     }

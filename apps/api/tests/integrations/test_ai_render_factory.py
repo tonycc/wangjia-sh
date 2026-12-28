@@ -7,10 +7,15 @@ from app.domains.ai_models.models import AiModelConfig
 from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
 from app.integrations.ai_render.factory import (
     ALI_GENERATION_PATH,
+    OPENAI_EDITS_PATH,
+    OPENAI_GENERATIONS_PATH,
     RendererConfigError,
     build_ai_renderer_from_model,
     resolve_generation_url,
+    resolve_openai_edits_url,
 )
+from app.integrations.ai_render.gemini_image import GeminiImageRenderAdapter
+from app.integrations.ai_render.openai_images import OpenAiImagesRenderAdapter
 
 
 @pytest.fixture(autouse=True)
@@ -69,11 +74,9 @@ def test_factory_uses_full_url_without_appending_path() -> None:
 
 
 @pytest.mark.parametrize(
-    "protocol", ["unknown", "", "OPENAI", "liblib_ultra", "openai_images"]
+    "protocol", ["unknown", "", "OPENAI", "liblib_ultra"]
 )
 def test_factory_rejects_unknown_protocol(protocol: str) -> None:
-    # liblib_ultra / openai_images 已随阶段 D 删除,SUPPORTED_PROTOCOLS 只含
-    # ali_multimodal → 与未知协议同判拒绝
     with pytest.raises(RendererConfigError, match="protocol"):
         resolve_generation_url(protocol, "base_url", "https://model.example/v1")
 
@@ -100,11 +103,64 @@ def test_factory_builds_unified_ali_adapter_for_wanxiang_model(
     assert renderer.endpoint_url == f"https://dashscope.example{ALI_GENERATION_PATH}"
 
 
-def test_factory_rejects_non_ali_protocol_at_build(
+def test_factory_builds_openai_images_adapter(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # 阶段 D 后 build_ai_renderer_from_model 只支持 ali_multimodal;
-    # 已删除协议(openai_images)与未知协议同判拒绝,不再走兜底分支。
+    monkeypatch.setattr(secret_crypto, "decrypt", lambda value: "openai-key")
+
+    renderer = build_ai_renderer_from_model(
+        _entity(
+            provider_preset="openai",
+            protocol="openai_images",
+            endpoint="https://api.openai.com",
+            model_id="gpt-image-1",
+            parameters_json={"image_size": "1536x1024", "quality": "high", "timeout_seconds": 120},
+        )
+    )
+
+    assert isinstance(renderer, OpenAiImagesRenderAdapter)
+    assert renderer.endpoint_url == f"https://api.openai.com{OPENAI_GENERATIONS_PATH}"
+    assert renderer.edits_url == f"https://api.openai.com{OPENAI_EDITS_PATH}"
+    assert renderer.size == "1536x1024"
+    assert renderer.quality == "high"
+
+    # base_url 已包含 /v1 时不重复拼接
+    assert (
+        resolve_generation_url("openai_images", "base_url", "https://proxy.example/v1")
+        == "https://proxy.example/v1/images/generations"
+    )
+    assert (
+        resolve_openai_edits_url("base_url", "https://proxy.example/v1")
+        == "https://proxy.example/v1/images/edits"
+    )
+
+
+def test_factory_builds_gemini_image_adapter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(secret_crypto, "decrypt", lambda value: "gemini-key")
+
+    renderer = build_ai_renderer_from_model(
+        _entity(
+            provider_preset="gemini",
+            protocol="gemini_image",
+            endpoint="https://generativelanguage.googleapis.com",
+            model_id="gemini-2.5-flash-image",
+            parameters_json={"image_size": "2K", "timeout_seconds": 150},
+        )
+    )
+
+    assert isinstance(renderer, GeminiImageRenderAdapter)
+    assert (
+        renderer.endpoint_url
+        == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent"
+    )
+    assert renderer.size == "2K"
+
+
+def test_factory_rejects_unsupported_protocol_at_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(secret_crypto, "decrypt", lambda value: "any-key")
     with pytest.raises(RendererConfigError, match="protocol"):
-        build_ai_renderer_from_model(_entity(protocol="openai_images"))
+        build_ai_renderer_from_model(_entity(protocol="liblib_ultra"))

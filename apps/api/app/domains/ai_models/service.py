@@ -31,6 +31,9 @@ from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
 from app.integrations.ai_render.capabilities import get_capabilities
 from app.integrations.ai_render.factory import (
     ALI_GENERATION_PATH,
+    GEMINI_API_PREFIX,
+    OPENAI_EDITS_PATH,
+    OPENAI_GENERATIONS_PATH,
     RendererConfigError,
     build_ai_renderer_from_model,
 )
@@ -71,15 +74,44 @@ def _mask_secret(secret: str) -> str:
 
 def resolve_models_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:
     base = endpoint.rstrip("/")
-    if protocol != "ali_multimodal":
-        raise UnsafeOutboundUrlError(f"不支持的 AI 渲染协议: {protocol}")
-    generation_path = ALI_GENERATION_PATH
-    if endpoint_mode == "full_url":
-        if not base.endswith(generation_path):
-            raise UnsafeOutboundUrlError("完整请求地址与所选协议不匹配")
-        base = base.removesuffix(generation_path)
-    suffix = "/compatible-mode/v1/models"
-    return _validate_endpoint_url(f"{base}{suffix}")
+    if protocol == "ali_multimodal":
+        generation_path = ALI_GENERATION_PATH
+        if endpoint_mode == "full_url":
+            if not base.endswith(generation_path):
+                raise UnsafeOutboundUrlError("完整请求地址与所选协议不匹配")
+            base = base.removesuffix(generation_path)
+        return _validate_endpoint_url(f"{base}/compatible-mode/v1/models")
+
+    if protocol == "openai_images":
+        if endpoint_mode == "full_url":
+            matched = False
+            for suffix in (
+                OPENAI_GENERATIONS_PATH,
+                OPENAI_EDITS_PATH,
+                "/images/generations",
+                "/images/edits",
+            ):
+                if base.endswith(suffix):
+                    base = base.removesuffix(suffix)
+                    matched = True
+                    break
+            if not matched:
+                raise UnsafeOutboundUrlError("完整请求地址与所选协议不匹配")
+        models_suffix = "/models" if base.endswith("/v1") else "/v1/models"
+        return _validate_endpoint_url(f"{base}{models_suffix}")
+
+    if protocol == "gemini_image":
+        if endpoint_mode == "full_url":
+            if "/models/" not in base or not base.endswith(":generateContent"):
+                raise UnsafeOutboundUrlError("完整请求地址与所选协议不匹配")
+            prefix = base.split("/models/", maxsplit=1)[0]
+            return _validate_endpoint_url(f"{prefix}/models")
+        models_suffix = (
+            "/models" if base.endswith(GEMINI_API_PREFIX) else f"{GEMINI_API_PREFIX}/models"
+        )
+        return _validate_endpoint_url(f"{base}{models_suffix}")
+
+    raise UnsafeOutboundUrlError(f"不支持的 AI 渲染协议: {protocol}")
 
 
 def _validate_capabilities(protocol: str, parameters: dict | None) -> None:
@@ -384,10 +416,15 @@ class AiModelService:
         try:
             api_key = self._decrypt_required_secret(entity)
             url = resolve_models_url(entity.protocol, entity.endpoint_mode, entity.endpoint)
+            headers = (
+                {"x-goog-api-key": api_key}
+                if entity.protocol == "gemini_image"
+                else {"Authorization": f"Bearer {api_key}"}
+            )
             with httpx.Client(follow_redirects=False) as client:
                 response = client.get(
                     url,
-                    headers={"Authorization": f"Bearer {api_key}"},
+                    headers=headers,
                     timeout=10.0,
                 )
         except AiModelSecretMissingError:
@@ -511,13 +548,20 @@ class AiModelService:
     def _extract_model_ids(payload: object) -> set[str]:
         if not isinstance(payload, dict):
             return set()
-        items = payload.get("data")
-        if not isinstance(items, list):
-            return set()
         model_ids: set[str] = set()
-        for item in items:
-            if isinstance(item, dict) and item.get("id"):
-                model_ids.add(str(item["id"]))
+        items = payload.get("data")
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict) and item.get("id"):
+                    model_ids.add(str(item["id"]))
+        gemini_models = payload.get("models")
+        if isinstance(gemini_models, list):
+            for item in gemini_models:
+                if isinstance(item, dict) and item.get("name"):
+                    raw_name = str(item["name"])
+                    model_ids.add(raw_name)
+                    if raw_name.startswith("models/"):
+                        model_ids.add(raw_name.removeprefix("models/"))
         return model_ids
 
     def _decrypt_required_secret(self, entity: AiModelConfig) -> str:
@@ -559,6 +603,9 @@ class AiModelService:
         if entity.protocol == "ali_multimodal":
             parameters["image_size"] = "1024*1024"
             parameters["timeout_seconds"] = _probe_timeout(300)
+        elif entity.protocol == "gemini_image":
+            parameters["image_size"] = "1K"
+            parameters["timeout_seconds"] = _probe_timeout(120)
         else:
             parameters["image_size"] = "1024x1024"
             parameters["quality"] = "low"

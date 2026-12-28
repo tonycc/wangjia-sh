@@ -70,6 +70,44 @@ CAPABILITIES: dict[str, ProtocolCapabilities] = {
         supports_mask_edit=False,
         supports_seed=False,
     ),
+    "openai_images": ProtocolCapabilities(
+        roles=frozenset(
+            {
+                "whitebox",
+                "semantic",
+                "style_ref",
+                "appearance_ref",
+                "depth",
+                "normal",
+                "silhouette",
+            }
+        ),
+        supports_edit=True,
+        max_control_images=16,
+        supports_multi_image=True,
+        supports_bbox_edit=False,
+        supports_mask_edit=True,
+        supports_seed=False,
+    ),
+    "gemini_image": ProtocolCapabilities(
+        roles=frozenset(
+            {
+                "whitebox",
+                "semantic",
+                "style_ref",
+                "appearance_ref",
+                "depth",
+                "normal",
+                "silhouette",
+            }
+        ),
+        supports_edit=True,
+        max_control_images=10,
+        supports_multi_image=True,
+        supports_bbox_edit=False,
+        supports_mask_edit=False,
+        supports_seed=True,
+    ),
 }
 
 
