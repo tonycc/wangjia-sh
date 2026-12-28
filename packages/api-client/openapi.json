@@ -11363,6 +11363,65 @@
         }
       }
     },
+    "/api/v1/admin/ai-models/discover": {
+      "post": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "Discover Ai Models",
+        "operationId": "discover_ai_models_api_v1_admin_ai_models_discover_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiModelDiscoverRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelDiscoverResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/ai-models/{model_id}": {
       "get": {
         "tags": [
@@ -18131,6 +18190,77 @@
           "api_key"
         ],
         "title": "AiModelCreate"
+      },
+      "AiModelDiscoverRequest": {
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "ali_multimodal",
+              "openai_images",
+              "gemini_image"
+            ],
+            "title": "Protocol"
+          },
+          "endpoint_mode": {
+            "type": "string",
+            "enum": [
+              "base_url",
+              "full_url"
+            ],
+            "title": "Endpoint Mode"
+          },
+          "endpoint": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Endpoint"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "saved_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Model Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "protocol",
+          "endpoint_mode",
+          "endpoint"
+        ],
+        "title": "AiModelDiscoverRequest"
+      },
+      "AiModelDiscoverResponse": {
+        "properties": {
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models"
+        ],
+        "title": "AiModelDiscoverResponse"
       },
       "AiModelPreset": {
         "properties": {

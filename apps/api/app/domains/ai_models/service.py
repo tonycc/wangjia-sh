@@ -23,6 +23,8 @@ from app.domains.ai_models.errors import (
 from app.domains.ai_models.models import AiModelConfig
 from app.domains.ai_models.schemas import (
     AiModelCreate,
+    AiModelDiscoverRequest,
+    AiModelDiscoverResponse,
     AiModelResponse,
     AiModelTestResult,
     AiModelUpdate,
@@ -410,6 +412,44 @@ class AiModelService:
             raise AiModelNotFoundError(name)
         return entity
 
+    def discover_models(
+        self,
+        *,
+        tenant_id: str,
+        data: AiModelDiscoverRequest,
+    ) -> AiModelDiscoverResponse:
+        api_key = (data.api_key or "").strip()
+        if not api_key:
+            if not data.saved_model_id:
+                raise AiModelSecretMissingError("未配置 API Key")
+            entity = self._get_entity(tenant_id=tenant_id, model_id=data.saved_model_id)
+            api_key = self._decrypt_required_secret(entity)
+
+        url = resolve_models_url(data.protocol, data.endpoint_mode, data.endpoint)
+        headers = (
+            {"x-goog-api-key": api_key}
+            if data.protocol == "gemini_image"
+            else {"Authorization": f"Bearer {api_key}"}
+        )
+        try:
+            with httpx.Client(follow_redirects=False) as client:
+                response = client.get(url, headers=headers, timeout=10.0)
+        except httpx.HTTPError as error:
+            raise ValueError("无法连接上游模型服务") from error
+
+        if response.status_code in (401, 403):
+            raise ValueError("密钥被拒绝")
+        if not response.is_success:
+            raise ValueError(f"获取模型列表失败(HTTP {response.status_code})")
+
+        try:
+            payload = response.json()
+        except ValueError as error:
+            raise ValueError("模型列表响应无法解析") from error
+
+        models = sorted(self._extract_display_model_ids(payload))
+        return AiModelDiscoverResponse(models=models)
+
     def test_connection(self, *, tenant_id: str, model_id: str) -> AiModelTestResult:
         entity = self._get_entity(tenant_id=tenant_id, model_id=model_id)
         tested_at = _now()
@@ -543,6 +583,24 @@ class AiModelService:
         if not ciphertext:
             return ""
         return secret_crypto.decrypt(ciphertext)
+
+    @staticmethod
+    def _extract_display_model_ids(payload: object) -> set[str]:
+        if not isinstance(payload, dict):
+            return set()
+        model_ids: set[str] = set()
+        items = payload.get("data")
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict) and item.get("id"):
+                    model_ids.add(str(item["id"]))
+        gemini_models = payload.get("models")
+        if isinstance(gemini_models, list):
+            for item in gemini_models:
+                if isinstance(item, dict) and item.get("name"):
+                    raw_name = str(item["name"])
+                    model_ids.add(raw_name.removeprefix("models/"))
+        return model_ids
 
     @staticmethod
     def _extract_model_ids(payload: object) -> set[str]:

@@ -49,19 +49,6 @@
             ]"
           />
         </el-form-item>
-        <el-form-item label="模型 ID" required>
-          <el-input v-model.trim="draft.model_id" :placeholder="modelIdPlaceholder" />
-        </el-form-item>
-      </div>
-
-      <el-form-item label="请求地址" required>
-        <el-input
-          v-model.trim="draft.endpoint"
-          :placeholder="endpointPlaceholder"
-        />
-      </el-form-item>
-
-      <div class="form-grid">
         <el-form-item :label="apiKeyLabel" :required="mode === 'create'">
           <el-input
             v-model.trim="draft.apiKeyInput"
@@ -72,6 +59,45 @@
           />
         </el-form-item>
       </div>
+
+      <el-form-item label="请求地址" required>
+        <el-input
+          v-model.trim="draft.endpoint"
+          :placeholder="endpointPlaceholder"
+        />
+      </el-form-item>
+
+      <el-form-item label="模型 ID" required>
+        <div class="model-id-row">
+          <el-select
+            v-model="draft.model_id"
+            class="model-id-select"
+            filterable
+            allow-create
+            default-first-option
+            :loading="discovering"
+            :placeholder="modelIdPlaceholder"
+            :no-data-text="discoverError || '填写请求地址与 API Key 后自动获取，也可直接输入'"
+          >
+            <el-option
+              v-for="item in modelOptions"
+              :key="item"
+              :label="item"
+              :value="item"
+            />
+          </el-select>
+          <el-button
+            plain
+            data-action="refresh-models"
+            :loading="discovering"
+            :disabled="!canDiscover"
+            @click="fetchModels(true)"
+          >
+            刷新
+          </el-button>
+        </div>
+        <div v-if="discoverError" class="discover-error">{{ discoverError }}</div>
+      </el-form-item>
 
       <el-collapse>
         <el-collapse-item title="高级配置" name="advanced">
@@ -108,9 +134,13 @@
 
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 
-import type { AiModelPreset } from "../../api/client";
+import {
+  discoverAdminAiModels,
+  getErrorMessage,
+  type AiModelPreset,
+} from "../../api/client";
 import type { AiModelFormState } from "./ai-model-form";
 import { applyPreset, emptyAiModelForm } from "./ai-model-form";
 
@@ -131,6 +161,93 @@ const emit = defineEmits<{
 const draft = ref<AiModelFormState>(emptyAiModelForm());
 const presetCode = ref<AiModelPreset["code"]>("custom");
 const isInitializing = ref(false);
+const discoveredModels = ref<string[]>([]);
+const discovering = ref(false);
+const discoverError = ref("");
+let discoverTimer: ReturnType<typeof setTimeout> | null = null;
+let discoverSeq = 0;
+
+const canDiscover = computed(() => {
+  if (!props.modelValue) return false;
+  const endpoint = draft.value.endpoint.trim();
+  if (!/^https?:\/\/.+/i.test(endpoint)) return false;
+  return Boolean(
+    draft.value.apiKeyInput.trim() || (props.mode === "edit" && draft.value.id),
+  );
+});
+
+const modelOptions = computed(() => {
+  const seen = new Set<string>();
+  const list: string[] = [];
+  const current = draft.value.model_id.trim();
+  if (current) {
+    seen.add(current);
+    list.push(current);
+  }
+  for (const item of discoveredModels.value) {
+    if (!seen.has(item)) {
+      seen.add(item);
+      list.push(item);
+    }
+  }
+  return list;
+});
+
+function clearDiscoverTimer(): void {
+  if (discoverTimer !== null) {
+    clearTimeout(discoverTimer);
+    discoverTimer = null;
+  }
+}
+
+async function fetchModels(manual = false): Promise<void> {
+  if (!canDiscover.value) {
+    if (manual) {
+      ElMessage.warning("请先填写有效的请求地址和 API Key");
+    }
+    return;
+  }
+  const seq = ++discoverSeq;
+  discovering.value = true;
+  discoverError.value = "";
+  try {
+    const result = await discoverAdminAiModels({
+      protocol: draft.value.protocol,
+      endpoint_mode: draft.value.endpoint_mode,
+      endpoint: draft.value.endpoint.trim(),
+      api_key: draft.value.apiKeyInput.trim() || undefined,
+      saved_model_id: draft.value.id || undefined,
+    });
+    if (seq !== discoverSeq) return;
+    discoveredModels.value = result.models;
+  } catch (error) {
+    if (seq !== discoverSeq) return;
+    discoverError.value = getErrorMessage(error);
+    if (manual) {
+      ElMessage.warning(discoverError.value);
+    }
+  } finally {
+    if (seq === discoverSeq) {
+      discovering.value = false;
+    }
+  }
+}
+
+function scheduleDiscover(): void {
+  clearDiscoverTimer();
+  if (!canDiscover.value) {
+    discoveredModels.value = [];
+    discoverError.value = "";
+    return;
+  }
+  discoverTimer = setTimeout(() => {
+    void fetchModels(false);
+  }, 400);
+}
+
+onBeforeUnmount(() => {
+  clearDiscoverTimer();
+});
 
 const title = computed(() => (props.mode === "create" ? "添加模型" : "编辑模型"));
 const apiKeyLabel = computed(() => (props.mode === "create" ? "API Key" : "API Key 重置"));
@@ -185,8 +302,29 @@ watch(
       parameters: { ...props.form.parameters },
     };
     presetCode.value = props.form.provider_preset;
+    discoveredModels.value = [];
+    discoverError.value = "";
+    if (props.modelValue) {
+      scheduleDiscover();
+    } else {
+      clearDiscoverTimer();
+    }
   },
   { deep: true, immediate: true },
+);
+
+watch(
+  () =>
+    [
+      draft.value.protocol,
+      draft.value.endpoint_mode,
+      draft.value.endpoint,
+      draft.value.apiKeyInput,
+    ] as const,
+  () => {
+    if (!props.modelValue) return;
+    scheduleDiscover();
+  },
 );
 
 watch(presetCode, (code) => {
@@ -264,6 +402,23 @@ const renderMode = computed({
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 18px;
+}
+
+.model-id-row {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+}
+
+.model-id-select {
+  flex: 1;
+}
+
+.discover-error {
+  margin-top: 6px;
+  color: var(--el-color-warning);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .dialog-footer {
