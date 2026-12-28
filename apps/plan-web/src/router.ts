@@ -8,9 +8,10 @@ export const router = createRouter({
     { path: "/", component: { render: () => null }, meta: { bare: true } },
     { path: "/plans", component: () => import("./pages/PlansPage.vue") },
     { path: "/find", component: () => import("./pages/FindPage.vue") },
+    { path: "/renders", component: () => import("./pages/RendersPage.vue") },
     // 新方案首次保存后地址改为 /plans/:id，两处是同一个组件，编辑状态不丢。
-    { path: "/new/:floorPlanId", component: () => import("./pages/EditorPage.vue"), props: true, meta: { bare: true } },
-    { path: "/plans/:id", component: () => import("./pages/EditorPage.vue"), props: true, meta: { bare: true } },
+    { path: "/new/:floorPlanId", component: () => import("./pages/EditorPage.vue"), props: true },
+    { path: "/plans/:id", component: () => import("./pages/EditorPage.vue"), props: true },
     { path: "/:rest(.*)*", redirect: "/" },
   ],
 });

@@ -195,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { recommendRoomCameras, type Document, type RoomCameraPreset } from "@tonycc/plan-editor";
 import { buildPlanScene3DData, PlanScene3D, type AiBaseFrameCapture } from "@tonycc/plan-editor-vue";
 import {
@@ -212,6 +212,13 @@ import { newId } from "../id";
 import { withSession } from "../session";
 import ConsultModal from "./ConsultModal.vue";
 import ResultGallery from "./ResultGallery.vue";
+import {
+  hasActiveRenderJobs,
+  isJobInFlight,
+  loadPersistedChat,
+  savePersistedChat,
+  syncActiveRenderFlag,
+} from "./renderSessionStore";
 
 interface ChatAction {
   label: string;
@@ -288,16 +295,28 @@ const refineTarget = computed(
   () => jobs.value.find((j) => j.id === refineTargetId.value && j.status === "SUCCEEDED") ?? null,
 );
 
-const messages = ref<ChatMessage[]>([
-  {
-    id: "welcome",
-    role: "ai",
-    text: "你好！在右侧 3D 舞台选好房间视角和上方风格，直接点击「生成效果图」即可出图；出图后还可以继续对话微调灯光、窗帘或材质。",
+const WELCOME_MESSAGE: ChatMessage = {
+  id: "welcome",
+  role: "ai",
+  text: "你好！在右侧 3D 舞台选好房间视角和上方风格，直接点击「生成效果图」即可出图；出图后还可以继续对话微调灯光、窗帘或材质。",
+};
+
+const messages = ref<ChatMessage[]>(loadPersistedChat(props.userPlanId) ?? [WELCOME_MESSAGE]);
+
+watch(
+  messages,
+  (list) => {
+    savePersistedChat(props.userPlanId, list);
   },
-]);
+  { deep: true },
+);
 
 let pollTimer = 0;
-onBeforeUnmount(() => window.clearTimeout(pollTimer));
+let unmounted = false;
+onBeforeUnmount(() => {
+  unmounted = true;
+  window.clearTimeout(pollTimer);
+});
 
 function scrollChat() {
   void nextTick(() => {
@@ -393,15 +412,21 @@ async function refreshJobsAndQuota() {
     withSession(() => api.listRenderJobs(props.userPlanId || undefined)).catch(() => null),
   ]);
   if (nextQuota) quota.value = nextQuota;
-  if (nextJobs) jobs.value = nextJobs;
+  if (nextJobs) {
+    jobs.value = nextJobs;
+    syncActiveRenderFlag(nextJobs);
+  }
 }
 
 async function pollUntilTerminal(jobId: string, promptUsed: string) {
+  hasActiveRenderJobs.value = true;
   for (let i = 0; i < 90; i++) {
     await new Promise<void>((resolve) => {
       pollTimer = window.setTimeout(resolve, 2000);
     });
+    if (unmounted) return;
     const detail: RenderJob | null = await withSession(() => api.getRenderJob(jobId)).catch(() => null);
+    if (unmounted) return;
     if (!detail) continue;
     if (detail.status === "SUCCEEDED") {
       await refreshJobsAndQuota();
@@ -428,6 +453,26 @@ async function pollUntilTerminal(jobId: string, promptUsed: string) {
     }
   }
   pushAiError("生成耗时较长，请稍后在右侧「效果图成果」查看结果。", "TIMEOUT", promptUsed);
+}
+
+async function resumeInFlightJob(inFlight: RenderJobListItem, reasonText?: string) {
+  if (generating.value) return;
+  generating.value = true;
+  try {
+    const last = messages.value[messages.value.length - 1];
+    const alreadyNotified = last?.role === "ai" && !last.isError && last.text.includes("正在为您");
+    if (!alreadyNotified) {
+      pushMessage({
+        role: "ai",
+        text:
+          reasonText ??
+          `检测到 ${inFlight.room_label || "空间"} 效果图正在生成中，已自动恢复进度跟踪…`,
+      });
+    }
+    await pollUntilTerminal(inFlight.id, inFlight.user_prompt || "");
+  } finally {
+    generating.value = false;
+  }
 }
 
 async function sendMessage(overridePrompt?: string) {
@@ -495,6 +540,21 @@ async function sendMessage(overridePrompt?: string) {
     });
     await pollUntilTerminal(created.id, userText);
   } catch (error) {
+    if (
+      error instanceof ApiError &&
+      (error.code === "ROOM_RENDER_IN_PROGRESS" || (error.status === 409 && error.code !== "QUOTA_EXCEEDED"))
+    ) {
+      await refreshJobsAndQuota();
+      const inFlight = jobs.value.find((j) => isJobInFlight(j.status));
+      if (inFlight) {
+        pushMessage({
+          role: "ai",
+          text: `${inFlight.room_label || "该房间"}已有效果图正在生成中，已自动接入当前进度…`,
+        });
+        await pollUntilTerminal(inFlight.id, inFlight.user_prompt || userText);
+        return;
+      }
+    }
     if (error instanceof ApiError) {
       pushAiError(error.message, error.code, userText);
     } else {
@@ -517,6 +577,13 @@ onMounted(async () => {
   if (cameraPresets.value.length) {
     activePresetId.value = cameraPresets.value[0].id;
     void nextTick(() => applyPreset(cameraPresets.value[0]));
+  }
+  scrollChat();
+
+  // 若切页/刷新回来时仍有进行中的任务，自动接回并继续轮询
+  const inFlight = jobs.value.find((j) => isJobInFlight(j.status));
+  if (inFlight) {
+    void resumeInFlightJob(inFlight);
   }
 });
 </script>
