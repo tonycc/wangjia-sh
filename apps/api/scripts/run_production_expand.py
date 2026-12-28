@@ -64,7 +64,7 @@ from app.domains.design_assets.semantic_categories import (  # noqa: E402
     GLOBAL_TENANT_ID,
 )
 
-TARGET_REVISION = "261227_direct_render_expand"
+TARGET_REVISION = "261228_quota_ledger_user_plan"
 LEGACY_CONTRACT_COLUMN = "cover_reference_asset_id"
 DESIGN_ASSET_ROOM_TYPE_COLUMN = "applicable_room_type_codes_json"
 PLAN_RENDER_COLUMNS = {
