@@ -142,7 +142,11 @@
             :disabled="generating"
             :placeholder="refineTarget ? '描述微调要求，如：把窗帘换成米白色亚麻、灯光更暖…' : '可直接发送生成，或补充灯光/材质偏好…'"
           />
-          <button type="submit" class="btn primary composer-submit" :disabled="generating">
+          <button
+            type="submit"
+            class="btn primary composer-submit"
+            :disabled="generating || (Boolean(refineTarget) && !draftPrompt)"
+          >
             {{ generating ? "生成中…" : refineTarget ? "发送微调" : "生成效果图" }}
           </button>
         </form>
@@ -487,7 +491,8 @@ async function sendMessage(overridePrompt?: string) {
     return;
   }
   if (target && !userText) {
-    pushAiError("请输入希望微调的内容（例如：把窗帘换成米白色亚麻、整体灯光更暖一些）。");
+    showToast("请先输入希望微调的内容");
+    promptInputEl.value?.focus();
     return;
   }
 
@@ -809,6 +814,7 @@ onMounted(async () => {
 }
 
 .bubble {
+  flex-shrink: 0;
   max-width: 90%;
   padding: 10px 13px;
   border-radius: 12px;
@@ -880,6 +886,11 @@ onMounted(async () => {
   padding: 0 16px;
   border-radius: 9px;
   font-size: 13px;
+}
+
+.composer-submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .stage-pane {
