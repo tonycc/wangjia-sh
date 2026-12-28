@@ -538,13 +538,13 @@ class RenderJobService:
             return None
         return FloorPlanSnapshot(
             id=snapshot.id,
-            kujiale_plan_id=snapshot.kujiale_plan_id,
+            source_plan_id=snapshot.source_plan_id,
             city=snapshot.city,
             community_name=snapshot.community_name,
             name=snapshot.name,
-            area_square_meters=snapshot.area_square_meters,
+            area_square_meters=float(snapshot.area_square_meters),
             room_summary=snapshot.room_summary,
-            thumbnail_url=self._sign_url(snapshot.thumbnail_url),
+            raw_snapshot_url=self._sign_url(snapshot.raw_snapshot_url),
         )
 
     def _to_structure_schema(
@@ -555,10 +555,10 @@ class RenderJobService:
         return StructureSnapshot(
             id=snapshot.id,
             floor_plan_snapshot_id=snapshot.floor_plan_snapshot_id,
-            rooms=snapshot.rooms_json or [],
-            walls=snapshot.walls_json or [],
-            openings=snapshot.openings_json or [],
-            element_mesh_summary=snapshot.element_mesh_summary_json or [],
+            rooms=snapshot.rooms or [],
+            walls=snapshot.walls or [],
+            openings=snapshot.openings or [],
+            element_mesh_summary=snapshot.element_mesh_summary or [],
             raw_snapshot_url=self._sign_url(snapshot.raw_snapshot_url),
         )
 
