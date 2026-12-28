@@ -38,30 +38,32 @@
       </div>
 
       <div v-if="activeJob" class="compare-stage">
-        <div class="compare-frame">
-          <img
-            v-if="activeJob.result_image_url"
-            :src="activeJob.result_image_url"
-            alt="AI 效果图"
-            class="frame-img"
-          />
-          <div
-            v-if="showCompare && activeJob.base_image_url"
-            class="frame-before"
-            :style="{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }"
-          >
-            <img :src="activeJob.base_image_url" alt="3D 原视角底图" class="frame-img" />
+        <div class="compare-frame-wrap">
+          <div class="compare-frame">
+            <img
+              v-if="activeJob.result_image_url"
+              :src="activeJob.result_image_url"
+              alt="AI 效果图"
+              class="frame-img"
+            />
+            <div
+              v-if="showCompare && activeJob.base_image_url"
+              class="frame-before"
+              :style="{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }"
+            >
+              <img :src="activeJob.base_image_url" alt="3D 原视角底图" class="frame-img" />
+            </div>
+            <input
+              v-if="showCompare && activeJob.base_image_url"
+              v-model.number="sliderPos"
+              type="range"
+              min="0"
+              max="100"
+              class="compare-slider"
+              aria-label="原视角与效果图对比"
+            />
+            <span class="aigc-badge">AI 生成效果图，仅供参考</span>
           </div>
-          <input
-            v-if="showCompare && activeJob.base_image_url"
-            v-model.number="sliderPos"
-            type="range"
-            min="0"
-            max="100"
-            class="compare-slider"
-            aria-label="原视角与效果图对比"
-          />
-          <span class="aigc-badge">AI 生成效果图，仅供参考</span>
         </div>
 
         <div class="active-bar">
@@ -161,10 +163,11 @@ const versionChain = computed(() => {
 .gallery-shell {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   height: 100%;
-  padding: 14px;
-  overflow: auto;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow: hidden;
 }
 
 .gallery-empty {
@@ -182,10 +185,22 @@ const versionChain = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  flex: none;
 }
 
-.room-pills,
+.room-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.room-pills::-webkit-scrollbar {
+  display: none;
+}
+
 .version-pills,
 .active-actions {
   display: flex;
@@ -195,6 +210,7 @@ const versionChain = computed(() => {
 }
 
 .pill {
+  flex: none;
   padding: 5px 12px;
   border-radius: 999px;
   border: 1px solid var(--line, #e4ddd2);
@@ -217,13 +233,25 @@ const versionChain = computed(() => {
 .compare-stage {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.compare-frame-wrap {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  container-type: size;
 }
 
 .compare-frame {
   position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
+  width: min(100cqw, calc(100cqh * 4 / 3));
+  height: min(100cqh, calc(100cqw * 3 / 4));
   border-radius: 12px;
   overflow: hidden;
   background: #1f1b18;
@@ -269,6 +297,7 @@ const versionChain = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex: none;
   flex-wrap: wrap;
 }
 
@@ -282,14 +311,16 @@ const versionChain = computed(() => {
 
 .filmstrip {
   display: flex;
-  gap: 10px;
+  flex: none;
+  gap: 8px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  overflow-y: hidden;
+  padding-bottom: 2px;
 }
 
 .thumb {
   flex: none;
-  width: 116px;
+  width: 96px;
   display: flex;
   flex-direction: column;
   gap: 4px;
