@@ -517,14 +517,15 @@ function buildStructure() {
     }
   }
 
-  // 2. 双色建筑剖面墙体与柱子：高对比深炭灰墙顶，立面暖白墙漆 (#ebe7df)，墙脚带柔和阴角条
+  // 2. 双色建筑剖面墙体与柱子：高对比深炭灰墙顶，立面暖白墙漆 (#ebe7df)，飘窗台体使用暖浅石材台面
   for (const solid of data.solids) {
     const loadBearing = solid.structure === "load_bearing";
+    const baySill = solid.structure === "bay_sill";
     const sideMat = new THREE.MeshStandardMaterial({ color: 0xebe7df, roughness: 0.9, metalness: 0.0 });
     const capMat = new THREE.MeshStandardMaterial({
-      color: loadBearing ? 0x2b2926 : 0x383531,
-      roughness: 0.94,
-      metalness: 0.0,
+      color: baySill ? 0xe6e0d6 : loadBearing ? 0x2b2926 : 0x383531,
+      roughness: baySill ? 0.58 : 0.94,
+      metalness: baySill ? 0.02 : 0.0,
       // 墙体在转角处相互重叠，固定由承重墙覆盖，避免两种顶面颜色闪烁。
       polygonOffset: loadBearing,
       polygonOffsetFactor: -1,
