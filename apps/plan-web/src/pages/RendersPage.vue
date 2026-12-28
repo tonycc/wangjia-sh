@@ -51,7 +51,7 @@
                 v-if="group.planId"
                 type="button"
                 class="btn sm"
-                @click="router.push(`/plans/${group.planId}`)"
+                @click="router.push({ path: `/plans/${group.planId}`, query: { studio: '1' } })"
               >
                 去该户型出图
               </button>

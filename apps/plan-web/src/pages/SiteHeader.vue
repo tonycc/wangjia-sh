@@ -50,6 +50,59 @@
         </svg>
         <span>效果图</span>
       </RouterLink>
+
+      <!-- 会话记录：点击在右侧弹出「最近出图会话」浮层 -->
+      <div class="sessions-wrap">
+        <button
+          type="button"
+          class="rail-item"
+          :class="{ on: isStudioActive || sessionsOpen }"
+          :aria-expanded="sessionsOpen"
+          aria-label="出图会话"
+          title="最近出图会话"
+          @click.stop="toggleSessions"
+        >
+          <span v-if="hasActiveRenderJobs" class="pulse-dot" aria-label="有效果图正在生成中" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 0 1 4 11.5 8.5 8.5 0 1 1 21 11.5z" />
+          </svg>
+          <span>会话</span>
+        </button>
+
+        <div v-if="sessionsOpen" class="sessions-popover" role="dialog" aria-label="最近出图会话" @click.stop>
+          <div class="popover-head">
+            <strong>最近出图会话</strong>
+            <span v-if="hasActiveRenderJobs" class="live-badge">生成中</span>
+          </div>
+
+          <div v-if="sessionsLoading && !sessions.length" class="popover-empty">加载中…</div>
+          <div v-else-if="!sessions.length" class="popover-empty">
+            <p>还没有出图会话</p>
+            <button type="button" class="popover-link" @click="goPlansFromPopover">去我的方案选户型</button>
+          </div>
+          <div v-else class="sessions-list">
+            <button
+              v-for="item in sessions"
+              :key="item.planId"
+              type="button"
+              class="session-row"
+              :class="{ active: isCurrentPlanStudio(item.planId) }"
+              @click="openSession(item.planId)"
+            >
+              <div class="session-main">
+                <div class="session-title-line">
+                  <span v-if="item.inFlight" class="row-dot" aria-hidden="true" />
+                  <strong class="session-name">{{ item.planName }}</strong>
+                </div>
+                <span class="session-sub">
+                  {{ item.inFlight ? `正在生成 ${item.latestRoom}…` : `${item.latestRoom} · ${item.latestStyle} · ${item.succeededCount} 张` }}
+                </span>
+              </div>
+              <span class="session-time">{{ formatShortTime(item.updatedAt) }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
     </nav>
 
     <div class="account">
@@ -59,7 +112,7 @@
         :aria-expanded="open"
         aria-label="账号"
         :title="`账号：${phone}`"
-        @click.stop="open = !open"
+        @click.stop="toggleAccount"
       >
         <Icon name="user" />
       </button>
@@ -84,22 +137,140 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { api } from "../api/client";
+import {
+  hasActiveRenderJobs,
+  isJobInFlight,
+  syncActiveRenderFlag,
+} from "../editor/renderSessionStore";
 import { showToast } from "../feedback";
 import { errorText, logout, signedOut, user } from "../session";
 import Icon from "../ui/Icon.vue";
 import Modal from "../ui/Modal.vue";
 import LoginForm from "./LoginForm.vue";
 
+interface SessionItem {
+  planId: string;
+  planName: string;
+  inFlight: boolean;
+  latestRoom: string;
+  latestStyle: string;
+  succeededCount: number;
+  updatedAt: string;
+}
+
 const route = useRoute();
 const router = useRouter();
 /** 在小程序换绑过手机号时，接口不返回号码。 */
 const phone = computed(() => user.value?.phone ?? "我的账号");
-const isPlansActive = computed(
-  () => route.path.startsWith("/plans") || route.path.startsWith("/new/"),
+const isStudioActive = computed(
+  () => (route.path.startsWith("/plans/") || route.path.startsWith("/new/")) && route.query.studio === "1",
 );
+const isPlansActive = computed(
+  () => !isStudioActive.value && (route.path.startsWith("/plans") || route.path.startsWith("/new/")),
+);
+
 const open = ref(false);
+const sessionsOpen = ref(false);
+const sessionsLoading = ref(false);
+const sessions = ref<SessionItem[]>([]);
 const closing = ref(false);
 const planCount = ref<number | null>(null);
+
+function isCurrentPlanStudio(planId: string): boolean {
+  return isStudioActive.value && route.path === `/plans/${planId}`;
+}
+
+function toggleAccount() {
+  sessionsOpen.value = false;
+  open.value = !open.value;
+}
+
+function toggleSessions() {
+  open.value = false;
+  sessionsOpen.value = !sessionsOpen.value;
+  if (sessionsOpen.value) {
+    void loadSessions();
+  }
+}
+
+async function loadSessions() {
+  sessionsLoading.value = true;
+  try {
+    const [jobList, plansPage] = await Promise.all([
+      api.listRenderJobs().catch(() => null),
+      api.listPlans(1).catch(() => null),
+    ]);
+    if (!jobList) return;
+    syncActiveRenderFlag(jobList);
+
+    const planNames: Record<string, string> = {};
+    if (plansPage) {
+      for (const p of plansPage.items) {
+        planNames[p.id] = p.document.name || p.floor_plan.name;
+      }
+    }
+
+    const byPlan = new Map<string, SessionItem>();
+    for (const job of jobList) {
+      if (!job.user_plan_id) continue;
+      const pid = job.user_plan_id;
+      const inFlight = isJobInFlight(job.status);
+      const existing = byPlan.get(pid);
+      if (!existing) {
+        byPlan.set(pid, {
+          planId: pid,
+          planName: planNames[pid] || job.floor_plan_snapshot?.name || "已保存方案",
+          inFlight,
+          latestRoom: job.room_label || "空间",
+          latestStyle: job.style_template?.name || "AI 效果图",
+          succeededCount: job.status === "SUCCEEDED" ? 1 : 0,
+          updatedAt: job.updated_at || job.created_at || "",
+        });
+      } else {
+        if (inFlight) {
+          existing.inFlight = true;
+          existing.latestRoom = job.room_label || existing.latestRoom;
+        }
+        if (job.status === "SUCCEEDED") {
+          existing.succeededCount += 1;
+        }
+      }
+    }
+
+    sessions.value = [...byPlan.values()].sort((a, b) => {
+      if (a.inFlight !== b.inFlight) return a.inFlight ? -1 : 1;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+  } finally {
+    sessionsLoading.value = false;
+  }
+}
+
+function openSession(planId: string) {
+  sessionsOpen.value = false;
+  void router.push({ path: `/plans/${planId}`, query: { studio: "1" } });
+}
+
+function goPlansFromPopover() {
+  sessionsOpen.value = false;
+  void router.push("/plans");
+}
+
+function formatShortTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  if (
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  ) {
+    return `${hh}:${mm}`;
+  }
+  return `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 watch(closing, async (value) => {
   if (value) planCount.value = await api.listPlans().then(({ total }) => total, () => null);
@@ -117,8 +288,13 @@ function onClosed() {
   void router.replace("/");
   showToast("账号已注销");
 }
-const hide = () => { open.value = false; };
-onMounted(() => document.addEventListener("click", hide));
+const hide = () => {
+  open.value = false;
+  sessionsOpen.value = false;
+};
+onMounted(() => {
+  document.addEventListener("click", hide);
+});
 onBeforeUnmount(() => document.removeEventListener("click", hide));
 </script>
 
@@ -180,9 +356,12 @@ onBeforeUnmount(() => document.removeEventListener("click", hide));
   gap: 3px;
   width: 48px;
   height: 48px;
+  border: 0;
   border-radius: 12px;
+  background: transparent;
   color: var(--ink-3, #6f675d);
   text-decoration: none;
+  cursor: pointer;
   transition: background-color 0.15s, color 0.15s;
 }
 
@@ -217,6 +396,159 @@ onBeforeUnmount(() => document.removeEventListener("click", hide));
   height: 22px;
   border-radius: 0 3px 3px 0;
   background: var(--accent, #b5542c);
+}
+
+.sessions-wrap {
+  position: relative;
+}
+
+.pulse-dot {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent, #b5542c);
+  box-shadow: 0 0 0 2px #fff;
+  animation: rail-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes rail-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.28); opacity: 0.65; }
+}
+
+.sessions-popover {
+  position: absolute;
+  left: 58px;
+  top: 0;
+  width: 288px;
+  max-height: 420px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line, #e4ddd2);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 16px 38px rgba(44, 38, 32, 0.18);
+  z-index: 45;
+  overflow: hidden;
+}
+
+.popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid #f0eae0;
+  font-size: 13px;
+}
+
+.live-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fdf3ec;
+  color: var(--accent, #b5542c);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.popover-empty {
+  padding: 22px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted, #8a8177);
+}
+
+.popover-empty p {
+  margin: 0 0 8px;
+}
+
+.popover-link {
+  border: 0;
+  background: none;
+  color: var(--accent, #b5542c);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sessions-list {
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.session-row:hover {
+  background: var(--paper, #faf7f2);
+}
+
+.session-row.active {
+  background: #fdf3ec;
+}
+
+.session-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.session-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.row-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent, #b5542c);
+  animation: rail-pulse 1.4s ease-in-out infinite;
+}
+
+.session-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink, #2c2620);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-sub {
+  font-size: 11px;
+  color: var(--muted, #8a8177);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-time {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted, #8a8177);
+  font-variant-numeric: tabular-nums;
 }
 
 .account {
@@ -332,6 +664,16 @@ onBeforeUnmount(() => document.removeEventListener("click", hide));
 
   .rail-item.on::before {
     display: none;
+  }
+
+  .sessions-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: 66px;
+    width: auto;
+    max-height: 55vh;
   }
 
   .menu {

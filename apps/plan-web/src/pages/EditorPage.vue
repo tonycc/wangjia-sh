@@ -58,7 +58,7 @@
       :document="draft.document"
       :catalog="catalog"
       :user-plan-id="currentPlanId"
-      @back="renderMode = false"
+      @back="closeStudio"
     />
     <PlanEditor
       v-else
@@ -79,7 +79,7 @@
         <span class="state">{{ unsaved ? "未保存" : "已保存" }}</span>
       </template>
       <template #actions>
-        <button type="button" class="btn primary render-entry-btn" @click="renderMode = true">
+        <button type="button" class="btn primary render-entry-btn" @click="openStudio">
           生成效果图
         </button>
       </template>
@@ -89,7 +89,7 @@
 
 <script setup lang="ts">
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from "vue-router";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { clone, createLayoutDraft, openLayoutDraft, type LayoutDraft } from "@tonycc/plan-editor";
 import { PlanEditor } from "@tonycc/plan-editor-vue";
 import { ApiError, api, type FurnitureCatalog, type PlanDocument } from "../api/client";
@@ -104,6 +104,7 @@ import Icon from "../ui/Icon.vue";
 import PlanThumb from "../ui/PlanThumb.vue";
 
 const props = defineProps<{ floorPlanId?: string; id?: string }>();
+const route = useRoute();
 const router = useRouter();
 registerElements(getCurrentInstance()!.appContext.app);
 
@@ -117,8 +118,30 @@ const failure = ref("");
 const retryable = ref(true);
 /** 每次重新打开方案加 1，编辑器的选择和撤销历史随之重置。 */
 const session = ref(0);
-const renderMode = ref(false);
+const renderMode = ref(route.query.studio === "1");
 let savedId = "";
+
+function openStudio() {
+  renderMode.value = true;
+  if (route.query.studio !== "1") {
+    void router.replace({ path: route.path, query: { ...route.query, studio: "1" } });
+  }
+}
+
+function closeStudio() {
+  renderMode.value = false;
+  if (route.query.studio !== undefined) {
+    const { studio: _removed, ...rest } = route.query;
+    void router.replace({ path: route.path, query: rest });
+  }
+}
+
+watch(
+  () => route.query.studio,
+  (val) => {
+    renderMode.value = val === "1";
+  },
+);
 const currentPlanId = computed(() => savedId || props.id || null);
 const version = ref<number | null>(null);
 const savedText = ref("");
