@@ -59,4 +59,5 @@ export * from "./internal/window-recess";
 export { furnitureShapes, shapeCategories, bedPillows, sofaSeats } from "./view2d/furniture-shapes";
 export type { Shape, ShapeStyle } from "./view2d/furniture-shapes";
 export { furnitureSvgNodes, type FurnitureSvgNode } from "./view2d/svg-shapes";
+export { recommendRoomCameras, type CameraVec3, type RoomCameraPreset } from "./render-cameras";
 export { default as catalogData } from "./internal/catalog";

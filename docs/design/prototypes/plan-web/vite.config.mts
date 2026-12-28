@@ -12,7 +12,7 @@ import { defineConfig, type Plugin } from "vite";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "../../../..");
-const outFile = resolve(here, "../2026-12-22-consumer-plan-web.html");
+const outFile = resolve(here, "../2026-12-27-consumer-plan-web-ai-render.html");
 
 function singleFile(): Plugin {
   return {

@@ -217,7 +217,7 @@ styles: {
 
 ### 6.2 AI 效果图
 
-- 12 个新品类加入 [document_layout.py](../../../apps/api/app/domains/scenes/document_layout.py) 的 `UNRENDERED_CATEGORIES`，跳过原因记为「该品类暂不进入效果图」，**不会约束效果图**：用户摆的浴缸可能不出现在图中
+- 12 个新品类加入 `apps/api/app/domains/scenes/document_layout.py`（已随直通重构清理）的 `UNRENDERED_CATEGORIES`，跳过原因记为「该品类暂不进入效果图」，**不会约束效果图**：用户摆的浴缸可能不出现在图中
 - 16 个款式按所属品类进入效果图，只保证占地和种类，不保证造型。例如转角沙发按整块矩形占地处理
 
 后续可优先为浴缸、岛台和钢琴补充效果图支持，单独立项。

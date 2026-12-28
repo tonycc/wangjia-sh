@@ -27,8 +27,15 @@
       </div>
     </div>
 
-    <div v-if="!community" class="shelf" aria-hidden="true">
-      <PlanFigure v-for="id in ['sz-sunshine-5', 'sz-sunshine-0', 'sz-starlight-8', 'sz-sunshine-2']" :key="id" :document="shellOf(id)" />
+    <div v-if="!community" class="shelf">
+      <button
+        v-for="id in ['sz-sunshine-5', 'sz-sunshine-0', 'sz-starlight-8', 'sz-sunshine-2']"
+        :key="id"
+        class="shelf-card"
+        @click="open = floorPlan(id) ?? null"
+      >
+        <PlanFigure :document="shellOf(id)" />
+      </button>
     </div>
 
     <div v-else class="result">
@@ -63,7 +70,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { errorText, go, signedIn, withSession } from "../app";
-import { PROVINCES, plansOf, recentCommunities, searchCommunities, searchPlans, shellOf, type Community, type FloorPlan } from "../server";
+import { PROVINCES, floorPlan, plansOf, recentCommunities, searchCommunities, searchPlans, shellOf, type Community, type FloorPlan } from "../server";
 import Icon from "../ui/Icon.vue";
 import Modal from "../ui/Modal.vue";
 import PlanFigure from "../ui/PlanFigure.vue";
@@ -173,8 +180,10 @@ onBeforeUnmount(() => {
 .list strong { color: var(--ink); font-weight: 550; }
 .list span { flex: none; color: var(--muted); font-size: 14px; }
 .shelf { display: flex; flex: 1; align-items: flex-end; justify-content: center; gap: clamp(20px, 4vw, 64px); min-height: 260px; margin-top: 40px; }
+.shelf-card { flex: none; padding: 0; border: 0; background: none; cursor: pointer; transition: transform 0.2s; }
+.shelf-card:hover { transform: translateY(-10px); }
 .shelf svg { flex: none; width: 330px; height: 380px; margin-bottom: -90px; filter: drop-shadow(0 18px 22px rgba(96, 62, 34, 0.2)); }
-.shelf svg:nth-child(even) { margin-bottom: -30px; }
+.shelf-card:nth-child(even) svg { margin-bottom: -30px; }
 .result { width: 100%; max-width: 1240px; margin: 0 auto; padding: 30px clamp(16px, 4vw, 40px) 60px; }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin-bottom: 20px; }
 .top h1 { font-size: 25px; }

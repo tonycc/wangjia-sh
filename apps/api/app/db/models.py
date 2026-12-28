@@ -79,6 +79,7 @@ class DailyQuotaLedger(TimestampMixin, Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     render_job_id: Mapped[str | None] = mapped_column(ForeignKey("render_jobs.id"))
+    user_plan_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     quota_date: Mapped[date] = mapped_column(Date, nullable=False)
     delta: Mapped[int] = mapped_column(Integer, nullable=False)
     reason: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -345,6 +346,21 @@ class RenderJob(TimestampMixin, Base):
     render_done_notified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # 直通生图与多轮对话微调字段（Expand 迁移新增，全部可空或带默认值，保证回滚兼容）
+    user_plan_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    parent_job_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    root_job_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    room_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    room_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    room_label: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    focal_zone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    user_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    clay_categories_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    base_image_object_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    base_image_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    failure_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    failure_origin: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="render_jobs")
     floor_plan_snapshot: Mapped[FloorPlanSnapshot | None] = relationship(
@@ -641,6 +657,7 @@ class ConsultLead(TimestampMixin, Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     render_job_id: Mapped[str | None] = mapped_column(ForeignKey("render_jobs.id"))
+    user_plan_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     floor_plan_snapshot_id: Mapped[str | None] = mapped_column(
         ForeignKey("floor_plan_snapshots.id"),
         nullable=True,

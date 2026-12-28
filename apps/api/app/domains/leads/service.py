@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.core.privacy import hash_phone, mask_phone
+from app.core.storage import Storage, build_storage
 from app.core.tenancy import resolve_miniapp_tenant_context
 from app.db import models as db_models
 from app.domains.leads.schemas import (
@@ -29,20 +30,36 @@ class EmptyLeadUpdateError(ValueError):
 
 
 class LeadService:
-    def __init__(self, db_session: Session) -> None:
+    def __init__(self, db_session: Session, storage: Storage | None = None) -> None:
         self.db_session = db_session
+        self.storage = storage
 
     def create_lead(
         self,
         user_id: str,
         request: CreateConsultLeadRequest,
     ) -> ConsultLead:
+        render_job_id = request.render_job_id
+        floor_plan_snapshot_id = request.floor_plan_snapshot_id
+        style_template_id = request.style_template_id
+        user_plan_id = request.user_plan_id
+
+        if render_job_id:
+            job = self.db_session.get(db_models.RenderJob, render_job_id)
+            if job is not None and job.user_id == user_id:
+                floor_plan_snapshot_id = floor_plan_snapshot_id or job.floor_plan_snapshot_id
+                style_template_id = style_template_id or job.style_template_id
+                user_plan_id = user_plan_id or job.user_plan_id
+            else:
+                render_job_id = None
+
         lead = db_models.ConsultLead(
             id=str(uuid4()),
             user_id=user_id,
-            render_job_id=None,
-            floor_plan_snapshot_id=None,
-            style_template_id=None,
+            render_job_id=render_job_id,
+            user_plan_id=user_plan_id,
+            floor_plan_snapshot_id=floor_plan_snapshot_id,
+            style_template_id=style_template_id,
             phone=request.phone,
             phone_hash=hash_phone(request.phone, get_settings().phone_hash_secret),
             contact_name=request.contact_name,
@@ -126,7 +143,12 @@ class LeadService:
     def _get_admin_lead_or_raise(self, lead_id: str) -> db_models.ConsultLead:
         lead = self.db_session.scalar(
             select(db_models.ConsultLead)
-            .options(selectinload(db_models.ConsultLead.followups))
+            .options(
+                selectinload(db_models.ConsultLead.followups),
+                selectinload(db_models.ConsultLead.render_job)
+                .selectinload(db_models.RenderJob.scenes)
+                .selectinload(db_models.RenderScene.assets),
+            )
             .execution_options(populate_existing=True)
             .where(db_models.ConsultLead.id == lead_id)
         )
@@ -134,13 +156,30 @@ class LeadService:
             raise LeadNotFoundError(lead_id)
         return lead
 
+    def _resolve_render_image_url(self, lead: db_models.ConsultLead) -> str | None:
+        job = lead.render_job
+        if job is None:
+            return None
+        for scene in job.scenes:
+            for asset in scene.assets:
+                path = asset.object_path or asset.image_url
+                if not path:
+                    continue
+                if path.startswith(("http://", "https://", "data:")):
+                    return path
+                storage = self.storage or build_storage(get_settings())
+                return storage.signed_url(path, 3600)
+        return None
+
     def _to_schema(self, lead: db_models.ConsultLead) -> ConsultLead:
         return ConsultLead(
             id=lead.id,
             user_id=lead.user_id,
             render_job_id=lead.render_job_id,
+            user_plan_id=lead.user_plan_id,
             plan_snapshot_id=lead.floor_plan_snapshot_id,
             style_template_id=lead.style_template_id,
+            render_image_url=self._resolve_render_image_url(lead),
             phone=mask_phone(lead.phone),
             contact_name=lead.contact_name,
             city=lead.city,

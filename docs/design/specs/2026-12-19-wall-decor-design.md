@@ -80,7 +80,7 @@ class PlanFurniture(PlanValue):
 | [category_registry.py](../../../apps/api/app/domains/design_assets/category_registry.py) | 新增 4 个类别（`wall_mount`、`("wall",)`），复用 `wall_lamp`；数量校验 43 → 47 | PR A |
 | 数据库迁移与发布目标 | 见 3.3 | PR A |
 | `plan_furniture` 的 `constants.py`、`schemas.py`、`image_processor.py` | 厚度下限，见 3.4 | PR A |
-| [document_layout.py](../../../apps/api/app/domains/scenes/document_layout.py) | 5 个墙饰类目加入 `SKIPPED_CATEGORIES` | PR A |
+| `apps/api/app/domains/scenes/document_layout.py`（已随直通重构清理） | 5 个墙饰类目加入 `SKIPPED_CATEGORIES` | PR A |
 | [constants.py](../../../apps/api/app/domains/plan_furniture/constants.py) | 新增 5 个内置 2D 家具，空间分组为「墙面装饰」；数量 30 → 35 | PR B |
 
 内置 2D 家具不需要迁移，[seed.py](../../../apps/api/app/domains/plan_furniture/seed.py) 会按租户幂等补建。但种子在后端启动和查询目录时自动执行，写入后立即出现在家具目录中，所以 **必须放在 PR B**，不能随 PR A 提前暴露。

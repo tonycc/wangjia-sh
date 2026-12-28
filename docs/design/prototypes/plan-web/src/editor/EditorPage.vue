@@ -11,6 +11,9 @@
       <div v-if="draft" class="right">
         <button class="icon-btn" aria-label="撤销" :disabled="!canUndo" @click="travel('undo')"><Icon name="undo" /></button>
         <button class="icon-btn" aria-label="重做" :disabled="!canRedo" @click="travel('redo')"><Icon name="redo" /></button>
+        <button v-if="!phone" class="btn small render-trigger" @click="openRenderStudio">
+          <Icon name="spark" :size="15" />AI 效果图<span v-if="renderCount" class="render-badge">{{ renderCount }}</span>
+        </button>
         <button class="btn primary small" :disabled="saving || !unsaved" @click="save()">{{ saving ? "保存中" : "保存" }}</button>
       </div>
     </header>
@@ -106,6 +109,18 @@
         </nav>
       </template>
     </div>
+
+    <RenderStudio
+      v-if="studioOpen && draft && studioScene"
+      :plan-id="savedId"
+      :plan-name="name"
+      :city-default="planCity"
+      :document="draft.document"
+      :scene-data="studioScene"
+      :phone="phone"
+      @close="studioOpen = false"
+      @updated="renderRevision += 1"
+    />
   </div>
 </template>
 
@@ -118,12 +133,13 @@ import { WINDOW_CURTAIN_ID_PREFIX, buildPlanScene3DData, type PlacingItem } from
 import { ask, errorText, go, screen, setGuard, showToast, signedIn, withSession } from "../app";
 import { layoutPlan, openDraft, type PlanDocument, type PlanDraft } from "../draft";
 import { newId } from "../id";
-import { ApiError, floorPlan, getPlan, importPlan, logout, savePlan, shellOf, snapshotOf } from "../server";
+import { ApiError, floorPlan, getPlan, importPlan, listRenderJobs, logout, savePlan, shellOf, snapshotOf } from "../server";
 import Icon, { type IconName } from "../ui/Icon.vue";
 import PlanFigure from "../ui/PlanFigure.vue";
 import Canvas2D from "./Canvas2D.vue";
 import Catalog from "./Catalog.vue";
 import Inspector, { type Section, type SelectedItem } from "./Inspector.vue";
+import RenderStudio from "./RenderStudio.vue";
 import WallTools from "./WallTools.vue";
 import type { Insets, Mode, Selection, WallPen } from "./types";
 
@@ -353,6 +369,22 @@ const scene = computed(() => {
   void revision.value;
   return draft.value && view.value === "3d" ? buildPlanScene3DData(draft.value.document, { outsideFurnitureIds: outsideIds.value }) : null;
 });
+const studioOpen = ref(false);
+const renderRevision = ref(0);
+const studioScene = computed(() => {
+  void revision.value;
+  return draft.value && studioOpen.value
+    ? buildPlanScene3DData(draft.value.document, { outsideFurnitureIds: outsideIds.value })
+    : null;
+});
+const renderCount = computed(() => (void renderRevision.value, listRenderJobs(savedId).length));
+const planCity = computed(() => (draft.value ? floorPlan(draft.value.document.source.kujialePlanId)?.city : undefined));
+function openRenderStudio() {
+  stopTools();
+  select(null);
+  drawer.value = null;
+  studioOpen.value = true;
+}
 const virtualNode = computed(() => scene.value?.furniture.find((node) => node.isVirtualWindowCurtain && node.id === selection.value?.id) ?? null);
 const placing3D = computed<PlacingItem | null>(() => placing.value && { ...footprint(placing.value), isWallMounted: isWallMounted({ categoryId: placing.value.semanticCategory }) });
 const placeAt3D = (point: Point) => {
@@ -432,8 +464,9 @@ const dock = computed<{ icon: IconName; label: string; on?: boolean; run: () => 
   if (kind === "wall") return [done, { icon: "size", label: "类型和厚度", on: drawer.value === "wall", run: toggle("wall") }, { icon: "trash", label: "拆除", run: () => void remove() }];
   if (kind === "room") return [done, { icon: "pen", label: "空间名称", on: drawer.value === "name", run: toggle("name") }, { icon: "wall", label: "墙面", on: drawer.value === "finish", run: toggle("finish") }];
   const furniture = { icon: "sofa" as const, label: "家具", on: mode.value === "furniture" && drawer.value === "catalog", run: () => { setMode("furniture"); toggle("catalog")(); } };
-  if (view.value === "3d") return [furniture];
-  return [furniture, { icon: "wall", label: "墙体", on: mode.value === "wall", run: () => { setMode("wall"); toggle("pen")(); } }];
+  const aiRender = { icon: "spark" as const, label: renderCount.value ? `效果图(${renderCount.value})` : "效果图", on: studioOpen.value, run: openRenderStudio };
+  if (view.value === "3d") return [furniture, aiRender];
+  return [furniture, { icon: "wall" as const, label: "墙体", on: mode.value === "wall", run: () => { setMode("wall"); toggle("pen")(); } }, aiRender];
 });
 const insets = computed<Insets>(() => {
   if (phone.value) return { top: 16, right: 14, bottom: Math.max(16, drawerHeight.value + 12), left: 14 };
@@ -563,7 +596,11 @@ onBeforeUnmount(() => {
 .view { position: absolute; left: 50%; transform: translateX(-50%); }
 .view button { width: 62px; padding: 0; }
 .right { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.right .btn { width: 76px; margin-left: 8px; padding: 0; }
+.right .btn { margin-left: 8px; }
+.right .btn.primary { width: 76px; padding: 0; }
+.render-trigger { border-color: var(--accent); background: var(--tint); color: var(--brand-deep); padding: 0 12px; }
+.render-trigger:hover { background: #f6e0d2; }
+.render-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 650; }
 .body { position: relative; display: flex; flex: 1; min-height: 0; }
 .left { display: flex; flex: none; flex-direction: column; gap: 14px; width: 296px; padding-top: 14px; border-right: 1px solid var(--line); background: #fff; }
 .modes { flex: none; margin: 0 16px; }

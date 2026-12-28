@@ -392,7 +392,7 @@ class FloorPlanService:
         # 只检查来源几何，不补造房间；更严格的拓扑验证仍由客户端导入承担。
         from shapely.geometry import Polygon
 
-        from app.domains.rendering.control_maps import SpatialModelBuilder
+        from app.domains.floorplans.spatial_model import SpatialModelBuilder
 
         if not mesh.roomInfoList or not mesh.wallProfile:
             return False

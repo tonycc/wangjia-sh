@@ -271,14 +271,6 @@ def _inspect_glb(data: bytes, *, purpose: str) -> _GlbMetrics:
             vertex_count += position_count
             draw_call_count += 1
 
-    if purpose == "ai_control":
-        from app.domains.rendering.glb_rasterizer import GlbRasterizeError, parse_glb_mesh
-
-        try:
-            parse_glb_mesh(data)
-        except GlbRasterizeError as error:
-            raise _invalid_glb(purpose, str(error)) from error
-
     materials = _list(document, "materials", purpose)
     images = _list(document, "images", purpose)
     if any("uri" in image for image in images):

@@ -71,6 +71,7 @@ import {
   shouldCastShadow,
 } from "./planScene3dFurniture";
 import { createFloorTextureSet, createWallTexture, type FloorTextureSet } from "./planScene3dTextures";
+import { captureSceneAiBaseFrame, type AiBaseFrameCapture } from "./aiBaseFrame";
 
 defineOptions({ name: "PlanScene3D" });
 
@@ -158,6 +159,7 @@ let selectionGroup: THREE.Group | null = null;
 let resizeObserver: ResizeObserver | null = null;
 let animFrameId = 0;
 let hasInitializedCamera = false;
+const pendingModelLoads = new Set<Promise<void>>();
 
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
@@ -658,6 +660,8 @@ function syncFurniture() {
     node.rotation.y = item.rotationY;
     if (existing) continue;
     node.userData.furnitureId = item.id;
+    node.userData.categoryId = item.categoryId;
+    node.userData.isRealGlb = false;
     furnitureNodes.set(item.id, { node, shapeKey: shapeKeys.get(item.id) ?? "" });
 
     const procedural = createProceduralFurniture(item);
@@ -684,17 +688,22 @@ function syncFurniture() {
     furnitureGroup.add(node);
 
     if (item.modelGlbUrl) {
-      loadModel(item.modelKey ?? item.modelGlbUrl, item.modelGlbUrl)
+      const task = loadModel(item.modelKey ?? item.modelGlbUrl, item.modelGlbUrl)
         .then((template) => {
           if (furnitureNodes.get(item.id)?.node !== node) return;
           const fitted = fitGlbToBounds(template, item);
           node.remove(procedural);
           disposeObject3D(procedural);
           node.add(fitted);
+          node.userData.isRealGlb = true;
         })
         .catch(() => {
           // GLB 加载失败时静默保留程序化 3D 家具模型
+        })
+        .finally(() => {
+          pendingModelLoads.delete(task);
         });
+      pendingModelLoads.add(task);
     }
   }
 }
@@ -1360,6 +1369,61 @@ onBeforeUnmount(() => {
   keyLightTarget = null;
   scene = null;
   camera = null;
+});
+
+async function waitForModelsReady(timeoutMs = 8000): Promise<void> {
+  if (pendingModelLoads.size === 0) return;
+  const all = Promise.allSettled([...pendingModelLoads]);
+  await Promise.race([
+    all,
+    new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+function setCameraPose(
+  eye: { x: number; y: number; z: number },
+  target: { x: number; y: number; z: number },
+  fovV?: number,
+) {
+  if (!camera || !controls) return;
+  if (typeof fovV === "number" && Number.isFinite(fovV) && fovV > 10 && fovV < 120) {
+    camera.fov = fovV;
+    camera.updateProjectionMatrix();
+  }
+  camera.position.set(eye.x, eye.y, eye.z);
+  controls.target.set(target.x, target.y, target.z);
+  controls.update();
+}
+
+async function captureAiBaseFrame(options?: {
+  width?: number;
+  height?: number;
+  quality?: number;
+  maxBytes?: number;
+}): Promise<AiBaseFrameCapture> {
+  if (!renderer || !scene || !camera) {
+    throw new Error("3D 视图尚未就绪，无法截取底图");
+  }
+  return captureSceneAiBaseFrame({
+    renderer,
+    scene,
+    camera,
+    furnitureGroup,
+    selectionGroup,
+    waitForModelsReady,
+    onRestoreViewport(width, height, pixelRatio) {
+      composer?.setPixelRatio(pixelRatio);
+      composer?.setSize(width, height);
+      gtaoPass?.setSize(width, height);
+    },
+    ...options,
+  });
+}
+
+defineExpose({
+  waitForModelsReady,
+  setCameraPose,
+  captureAiBaseFrame,
 });
 </script>
 

@@ -1,11 +1,14 @@
 """端到端验收：通过 AI_INTERIOR_MINIAPP_TENANT_ID 将小程序（C 端）指向指定租户。"""
 
+import json
 from collections.abc import Generator
 from dataclasses import dataclass
+from io import BytesIO
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw
 from shapely.geometry import Polygon
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -19,9 +22,8 @@ from app.db import models as db_models
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.design_assets.models import DesignAssetDerivationJob
+from app.domains.floorplans.spatial_model import SpatialModelBuilder
 from app.domains.identity.models import Tenant
-from app.domains.rendering.control_maps import SpatialModelBuilder
-from app.domains.rendering.router import get_design_model_storage
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.users.router import get_wechat_client
 from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
@@ -159,7 +161,6 @@ def routing_ctx() -> Generator[_RoutingContext, None, None]:
     original_delay = worker_tasks.process_render_job.delay
     worker_tasks.process_render_job.delay = enqueued.append
     app.dependency_overrides[get_db_session] = override_db_session
-    app.dependency_overrides[get_design_model_storage] = lambda: _SigningStorage()
     try:
         yield _RoutingContext(TestClient(app), session_factory, enqueued)
     finally:
@@ -253,36 +254,27 @@ def test_miniapp_routes_target_configured_tenant(
     assert quota_resp.status_code == 200
     assert quota_resp.json()["daily_limit"] == 7
 
-    models_resp = routing_ctx.client.post(
-        "/api/v1/plan-furniture-models",
-        json={
-            "style_template_id": STYLE_ID,
-            "items": [
-                {
-                    "key": "k1",
-                    "category_id": "sofa",
-                    "width_mm": 2400,
-                    "depth_mm": 950,
-                    "height_mm": 850,
-                    "room_type": "living",
-                }
-            ],
-        },
-        headers=headers,
-    )
-    assert models_resp.status_code == 200, models_resp.text
-    assert models_resp.json()["models"][0]["status"] == "resolved"
-    assert models_resp.json()["models"][0]["asset_id"] == "custom-sofa-1"
+    img = Image.new("RGB", (1280, 960), (210, 200, 185))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([40, 40, 640, 920], fill=(80, 110, 140))
+    draw.rectangle([660, 120, 1240, 880], fill=(170, 95, 65))
+    buf = BytesIO()
+    img.save(buf, format="JPEG", quality=88)
 
-    document = _build_plan_document(routing_ctx, headers)
     job_resp = routing_ctx.client.post(
         "/api/v1/plan-render-jobs",
-        json={
-            "plan_id": PLAN_ID,
-            "document": document,
-            "room_id": "r-main",
-            "style_template_id": STYLE_ID,
+        data={
+            "payload": json.dumps(
+                {
+                    "plan_id": PLAN_ID,
+                    "room_id": "r-main",
+                    "room_label": "客厅",
+                    "style_template_id": STYLE_ID,
+                    "clay_categories": ["沙发"],
+                }
+            )
         },
+        files={"base_image": ("base.jpg", buf.getvalue(), "image/jpeg")},
         headers=headers,
     )
     assert job_resp.status_code == 201, job_resp.text

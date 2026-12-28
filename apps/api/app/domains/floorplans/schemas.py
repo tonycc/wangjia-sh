@@ -48,7 +48,7 @@ class StructureSnapshot(BaseModel):
     @model_validator(mode="after")
     def resolve_room_surfaces(self):
         # 所有结构响应入口统一计算，编辑快照也不会继承旧房间顶面事实。
-        from app.domains.rendering.control_maps import SpatialModelBuilder
+        from app.domains.floorplans.spatial_model import SpatialModelBuilder
 
         model = SpatialModelBuilder().build({
             "roomInfoList": self.rooms, "wallProfile": self.walls,

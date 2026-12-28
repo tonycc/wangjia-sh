@@ -837,8 +837,8 @@ export interface AdminSmsConfig {
 }
 export interface ProviderConnectionTestResult { provider: string; success: boolean; message: string; }
 export interface ConsultLead {
-  id: string; render_job_id: string | null; plan_snapshot_id: string | null;
-  style_template_id: string | null; user_id: string; status: string;
+  id: string; render_job_id: string | null; user_plan_id?: string | null; plan_snapshot_id: string | null;
+  style_template_id: string | null; render_image_url?: string | null; user_id: string; status: string;
   contact_name: string; phone: string; city: string;
   note: string | null; created_at: string;
 }
@@ -860,13 +860,9 @@ export type RenderJob = components["schemas"]["RenderJob"];
 export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
 export type RenderJobStatus = components["schemas"]["RenderJobStatus"];
 export type RenderAttemptDetail = components["schemas"]["RenderAttemptDetail"];
-export type RenderControlMapArtifact = components["schemas"]["RenderControlMapArtifact"];
-export type RenderQualityReportDetail = components["schemas"]["RenderQualityReportDetail"];
-export type RenderRecoveryDecisionDetail = components["schemas"]["RenderRecoveryDecisionDetail"];
 export type RenderScene = components["schemas"]["RenderScene"];
 export type RenderSceneExecutionDetail = components["schemas"]["RenderSceneExecutionDetail"];
 export type RenderSceneStatus = components["schemas"]["RenderSceneStatus"];
-export type RenderSceneSpecSnapshot = components["schemas"]["RenderSceneSpecSnapshot"];
 export type AiModelCreate = components["schemas"]["AiModelCreate"];
 export type AiModelPreset = components["schemas"]["AiModelPreset"];
 export type AiModelResponse = components["schemas"]["AiModelResponse"];

@@ -37,46 +37,14 @@ class Settings(BaseSettings):
     kujiale_app_key: str | None = None
     kujiale_app_secret: str | None = None
     kujiale_appuid: str | None = None
-    render_job_expire_after_minutes: int = 30
-    render_job_expiry_check_interval_seconds: int = 300
-    # 场景租约时长(OPT1-5):须 > 单次 AI 调用最大超时(默认 300s)+ 余量;同时用作 per-job
-    # Redis 锁 TTL。watchdog 在租约到期 + grace 后回收卡住的 RENDERING 场景。
-    render_scene_lease_seconds: int = 420
-    render_scene_lease_grace_seconds: int = 60
-    # 精修模型名(OPT4-5 双模型串联):指向已配置模型的 name;空=单模型(现状)。非空则主模型
-    # 出结构准底图后,由该模型 img2img 精修补美学。回退零风险:清空即回单模型。
-    # Q3 独立质量模型名；空=当前 job 不投递 VLM shadow，主渲染不受影响。
-    render_quality_model_name: str = ""
-    # Q0/Q1 为输入一致性与文件完整性硬闸，不开放关闭。Q2/Q3 默认仅记录，
-    # 避免未校准的伪影/语义误判阻断交付或触发额外修复/重生成调用。
-    render_quality_q2_mode: Literal["off", "shadow", "enforce"] = "shadow"
-    render_quality_q3_mode: Literal["off", "shadow", "enforce"] = "shadow"
-    # R5 风格参考图策略：dual_fallback=无合格资产时冻结双图配方；
-    # required=无合格资产时在建单冻结阶段失败，绝不进入付费调用。
+    render_job_expire_after_minutes: int = 10
+    render_job_expiry_check_interval_seconds: int = 120
+    # 风格参考图策略：dual_fallback=无风格参考图时仅传 3D 底图；required=必须存在风格参考图。
     render_style_reference_mode: Literal["dual_fallback", "required"] = "dual_fallback"
-    # M4-5 在线闸：验收后默认打开。true 时新任务冻结 control-renderer-v6
-    # （ai_control 真几何 + appearance_ref）；设 false 可回退冻结 v5（footprint）。
-    control_renderer_v6_enabled: bool = True
-    # M4-7 在线闸：验收后默认打开。v6 与 v7 同时打开时新任务冻 control-renderer-v7
-    # （v6 + depth/normal/silhouette）。回退 v6 设 false；v6 关掉时即使 v7 打开也冻 v5。
-    control_renderer_v7_enabled: bool = True
-    # 阶段 C 自动恢复。默认 off；execute 仅允许在质量准入、预算与模型契约齐备时建单。
-    render_recovery_mode: Literal["off", "plan_only", "execute"] = "off"
-    render_recovery_policy_version: str = "recovery-v1"
-    render_recovery_max_generation_attempts: int = 2
-    render_recovery_max_repair_attempts: int = 1
-    render_recovery_max_total_cost_fen: int = 0
-    render_recovery_deadline_seconds: int = 0
-    render_recovery_quality_admission_decision: Literal["UNSET", "GO", "EXTEND", "NO_GO"] = (
-        "EXTEND"
-    )
-    render_recovery_quality_admission_record_hash: str = ""
-    render_recovery_quality_policy_hash: str = ""
-    render_recovery_quality_model_config_hash: str = ""
-    render_repair_model_name: str = ""
-    render_backup_model_name: str = ""
-    # OPT3-1 空白/纯色图检测:产出图灰度像素方差 < min_variance,或单一颜色占比
-    # > max_single_color_ratio → 判无效图(空白/纯色),场景失败。阈值保守,只拦几乎纯色。
+    # GB 45438-2025 AIGC 隐式元数据标识主体编码（上线前由法务确认后经环境变量覆盖）。
+    aigc_content_producer: str = "wangjia-ai-interior"
+    aigc_content_propagator: str = "wangjia-ai-interior"
+    # 空白/纯色图检测：底图或产出图灰度方差过低或单色占比过高时拦截。
     render_blank_image_min_variance: float = 16.0
     render_blank_image_max_single_color_ratio: float = 0.92
     # 安全出口(SSRF):AI 模型端点/出站请求是否放行解析到内网/保留 IP。默认 False=保持防护;
@@ -85,7 +53,7 @@ class Settings(BaseSettings):
     ai_model_allow_private_ips: bool = False
     outbox_dispatch_interval_seconds: int = 60
     outbox_max_attempts: int = 10
-    daily_free_quota: int = 1
+    daily_free_quota: int = 5
     admin_local_username: str = "local-admin"
     admin_local_password: str | None = None
     admin_local_display_name: str = "本地管理员"

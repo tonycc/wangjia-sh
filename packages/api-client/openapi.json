@@ -8222,7 +8222,7 @@
           "rendering"
         ],
         "summary": "Create Plan Render Job",
-        "description": "按户型方案文档为单个房间生成效果图；一个房间一次生成扣 1 次额度。",
+        "description": "单请求直通建单：上传 4:3 底图（或传 parent_job_id 微调），校验通过后扣额入队。",
         "operationId": "create_plan_render_job_api_v1_plan_render_jobs_post",
         "parameters": [
           {
@@ -8262,9 +8262,9 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/CreatePlanRenderJobRequest"
+                "$ref": "#/components/schemas/Body_create_plan_render_job_api_v1_plan_render_jobs_post"
               }
             }
           }
@@ -8341,146 +8341,6 @@
         }
       }
     },
-    "/api/v1/plan-render-cameras": {
-      "post": {
-        "tags": [
-          "rendering"
-        ],
-        "summary": "Preview Plan Render Cameras",
-        "description": "预览方案各房间的自动机位（与建单缺省取景一致），供绘制视角缩略图；不建单、不扣额。",
-        "operationId": "preview_plan_render_cameras_api_v1_plan_render_cameras_post",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlanRenderCameraPreviewRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlanRenderCameraPreview"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StructuredErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StructuredErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StructuredErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          }
-        }
-      }
-    },
-    "/api/v1/plan-furniture-models": {
-      "post": {
-        "tags": [
-          "rendering"
-        ],
-        "summary": "Preview Plan Furniture Models",
-        "description": "结果页视角缩略图的家具模型（按所选风格，preview_lod2 短时签名 URL）；只读、不扣额。",
-        "operationId": "preview_plan_furniture_models_api_v1_plan_furniture_models_post",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlanFurnitureModelRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlanFurnitureModelResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/render-jobs/{job_id}": {
       "get": {
         "tags": [
@@ -8539,133 +8399,6 @@
         }
       }
     },
-    "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry": {
-      "post": {
-        "tags": [
-          "rendering"
-        ],
-        "summary": "Retry Render Scene",
-        "description": "失败场景重试:不扣新额度,沿用原 job/机位重新入队。",
-        "operationId": "retry_render_scene_api_v1_render_jobs__job_id__scenes__scene_id__retry_post",
-        "parameters": [
-          {
-            "name": "job_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Job Id"
-            }
-          },
-          {
-            "name": "scene_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Scene Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RenderJob"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/render-jobs/{job_id}/quota-reversal": {
-      "post": {
-        "tags": [
-          "rendering"
-        ],
-        "summary": "Reverse Render Job Quota",
-        "description": "失败任务额度冲正:仅系统/供应商归因可退;用户责任不退。",
-        "operationId": "reverse_render_job_quota_api_v1_render_jobs__job_id__quota_reversal_post",
-        "parameters": [
-          {
-            "name": "job_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Job Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QuotaSummary"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/users/me/render-jobs": {
       "get": {
         "tags": [
@@ -8688,6 +8421,23 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "name": "user_plan_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Plan Id"
             }
           },
           {
@@ -8741,7 +8491,6 @@
           "rendering"
         ],
         "summary": "Get User Render Space Task Summary",
-        "description": "按当前用户、结构快照和风格一次读取每个空间的最新任务。",
         "operationId": "get_user_render_space_task_summary_api_v1_users_me_render_jobs_space_summary_get",
         "parameters": [
           {
@@ -16436,6 +16185,283 @@
         }
       }
     },
+    "/api/v1/plan-web/styles": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "List Plan Web Styles",
+        "operationId": "list_plan_web_styles_api_v1_plan_web_styles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StyleTemplate"
+                  },
+                  "type": "array",
+                  "title": "Response List Plan Web Styles Api V1 Plan Web Styles Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/quota": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Get Plan Web Quota",
+        "operationId": "get_plan_web_quota_api_v1_plan_web_quota_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/render-jobs": {
+      "post": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Create Plan Web Render Job",
+        "operationId": "create_plan_web_render_job_api_v1_plan_web_render_jobs_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_plan_web_render_job_api_v1_plan_web_render_jobs_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "List Plan Web Render Jobs",
+        "operationId": "list_plan_web_render_jobs_api_v1_plan_web_render_jobs_get",
+        "parameters": [
+          {
+            "name": "user_plan_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Plan Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RenderJobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RenderJobListItem"
+                  },
+                  "title": "Response List Plan Web Render Jobs Api V1 Plan Web Render Jobs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/render-jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Get Plan Web Render Job",
+        "operationId": "get_plan_web_render_job_api_v1_plan_web_render_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-web/leads": {
+      "post": {
+        "tags": [
+          "plan-web"
+        ],
+        "summary": "Create Plan Web Lead",
+        "operationId": "create_plan_web_lead_api_v1_plan_web_leads_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConsultLeadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultLead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workflows/definitions": {
       "get": {
         "tags": [
@@ -17581,6 +17607,128 @@
           "status": {
             "$ref": "#/components/schemas/RenderJobStatus"
           },
+          "user_plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Plan Id"
+          },
+          "parent_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Job Id"
+          },
+          "root_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Job Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "default": 1
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "room_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Type"
+          },
+          "room_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Label"
+          },
+          "focal_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focal Zone"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Prompt"
+          },
+          "clay_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Clay Categories"
+          },
+          "base_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Image Url"
+          },
+          "result_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Image Url"
+          },
           "floor_plan_snapshot": {
             "anyOf": [
               {
@@ -17639,6 +17787,28 @@
             ],
             "title": "Failure Summary"
           },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "failure_origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Origin"
+          },
           "input_profile": {
             "$ref": "#/components/schemas/RenderInputProfile"
           },
@@ -17666,17 +17836,16 @@
             ],
             "title": "Updated At"
           },
-          "renderer_config_snapshot": {
+          "style_reference_image_url": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Renderer Config Snapshot"
+            "title": "Style Reference Image Url"
           },
           "execution_details": {
             "items": {
@@ -17708,38 +17877,6 @@
             "type": "integer",
             "title": "Render Job Expiry Check Interval Seconds"
           },
-          "render_quality_model_name": {
-            "type": "string",
-            "title": "Render Quality Model Name"
-          },
-          "render_quality_q0_mode": {
-            "type": "string",
-            "const": "enforce",
-            "title": "Render Quality Q0 Mode"
-          },
-          "render_quality_q1_mode": {
-            "type": "string",
-            "const": "enforce",
-            "title": "Render Quality Q1 Mode"
-          },
-          "render_quality_q2_mode": {
-            "type": "string",
-            "enum": [
-              "off",
-              "shadow",
-              "enforce"
-            ],
-            "title": "Render Quality Q2 Mode"
-          },
-          "render_quality_q3_mode": {
-            "type": "string",
-            "enum": [
-              "off",
-              "shadow",
-              "enforce"
-            ],
-            "title": "Render Quality Q3 Mode"
-          },
           "render_style_reference_mode": {
             "type": "string",
             "enum": [
@@ -17747,65 +17884,6 @@
               "required"
             ],
             "title": "Render Style Reference Mode"
-          },
-          "render_recovery_mode": {
-            "type": "string",
-            "enum": [
-              "off",
-              "plan_only",
-              "execute"
-            ],
-            "title": "Render Recovery Mode"
-          },
-          "render_recovery_policy_version": {
-            "type": "string",
-            "title": "Render Recovery Policy Version"
-          },
-          "render_recovery_max_generation_attempts": {
-            "type": "integer",
-            "title": "Render Recovery Max Generation Attempts"
-          },
-          "render_recovery_max_repair_attempts": {
-            "type": "integer",
-            "title": "Render Recovery Max Repair Attempts"
-          },
-          "render_recovery_max_total_cost_fen": {
-            "type": "integer",
-            "title": "Render Recovery Max Total Cost Fen"
-          },
-          "render_recovery_deadline_seconds": {
-            "type": "integer",
-            "title": "Render Recovery Deadline Seconds"
-          },
-          "render_recovery_quality_admission_decision": {
-            "type": "string",
-            "enum": [
-              "UNSET",
-              "GO",
-              "EXTEND",
-              "NO_GO"
-            ],
-            "title": "Render Recovery Quality Admission Decision"
-          },
-          "render_recovery_quality_admission_record_hash": {
-            "type": "string",
-            "title": "Render Recovery Quality Admission Record Hash"
-          },
-          "render_recovery_quality_policy_hash": {
-            "type": "string",
-            "title": "Render Recovery Quality Policy Hash"
-          },
-          "render_recovery_quality_model_config_hash": {
-            "type": "string",
-            "title": "Render Recovery Quality Model Config Hash"
-          },
-          "render_repair_model_name": {
-            "type": "string",
-            "title": "Render Repair Model Name"
-          },
-          "render_backup_model_name": {
-            "type": "string",
-            "title": "Render Backup Model Name"
           },
           "customized_fields": {
             "items": {
@@ -17820,24 +17898,7 @@
           "render_job_queue_backend",
           "render_job_expire_after_minutes",
           "render_job_expiry_check_interval_seconds",
-          "render_quality_model_name",
-          "render_quality_q0_mode",
-          "render_quality_q1_mode",
-          "render_quality_q2_mode",
-          "render_quality_q3_mode",
           "render_style_reference_mode",
-          "render_recovery_mode",
-          "render_recovery_policy_version",
-          "render_recovery_max_generation_attempts",
-          "render_recovery_max_repair_attempts",
-          "render_recovery_max_total_cost_fen",
-          "render_recovery_deadline_seconds",
-          "render_recovery_quality_admission_decision",
-          "render_recovery_quality_admission_record_hash",
-          "render_recovery_quality_policy_hash",
-          "render_recovery_quality_model_config_hash",
-          "render_repair_model_name",
-          "render_backup_model_name",
           "customized_fields"
         ],
         "title": "AdminRenderingConfig"
@@ -18787,6 +18848,56 @@
         ],
         "title": "Body_batch_upload_product_images_api_v1_supply_materials_products_batch_images_post"
       },
+      "Body_create_plan_render_job_api_v1_plan_render_jobs_post": {
+        "properties": {
+          "payload": {
+            "type": "string",
+            "title": "Payload"
+          },
+          "base_image": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "title": "Body_create_plan_render_job_api_v1_plan_render_jobs_post"
+      },
+      "Body_create_plan_web_render_job_api_v1_plan_web_render_jobs_post": {
+        "properties": {
+          "payload": {
+            "type": "string",
+            "title": "Payload"
+          },
+          "base_image": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "title": "Body_create_plan_web_render_job_api_v1_plan_web_render_jobs_post"
+      },
       "Body_preview_product_import_api_v1_supply_materials_products_import_preview_post": {
         "properties": {
           "file": {
@@ -19706,132 +19817,6 @@
         "type": "object",
         "title": "BrandUpdate"
       },
-      "CameraViewportContractV2": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "const": "camera-viewport-v2",
-            "title": "Version",
-            "default": "camera-viewport-v2"
-          },
-          "hash_version": {
-            "type": "string",
-            "const": "camera-viewport-hash-v1",
-            "title": "Hash Version",
-            "default": "camera-viewport-hash-v1"
-          },
-          "camera_preset_id": {
-            "type": "string",
-            "title": "Camera Preset Id"
-          },
-          "camera_hash": {
-            "type": "string",
-            "title": "Camera Hash"
-          },
-          "eye_mm": {
-            "$ref": "#/components/schemas/ViewportPoint3Mm"
-          },
-          "target_mm": {
-            "$ref": "#/components/schemas/ViewportPoint3Mm"
-          },
-          "up": {
-            "$ref": "#/components/schemas/ViewportPoint3Mm",
-            "default": {
-              "x": 0.0,
-              "y": 1.0,
-              "z": 0.0
-            }
-          },
-          "fov_horizontal_deg": {
-            "type": "number",
-            "exclusiveMaximum": 179.0,
-            "exclusiveMinimum": 1.0,
-            "title": "Fov Horizontal Deg"
-          },
-          "near_mm": {
-            "type": "number",
-            "exclusiveMinimum": 0.0,
-            "title": "Near Mm"
-          },
-          "far_mm": {
-            "type": "number",
-            "exclusiveMinimum": 0.0,
-            "title": "Far Mm"
-          },
-          "logical_viewport": {
-            "$ref": "#/components/schemas/ViewportSize"
-          },
-          "provider_input": {
-            "$ref": "#/components/schemas/ViewportSize"
-          },
-          "requested_output": {
-            "$ref": "#/components/schemas/ViewportSize"
-          },
-          "display_size": {
-            "$ref": "#/components/schemas/ViewportSize"
-          },
-          "resize_policy_version": {
-            "type": "string",
-            "title": "Resize Policy Version"
-          },
-          "crop_policy": {
-            "type": "string",
-            "const": "none",
-            "title": "Crop Policy",
-            "default": "none"
-          },
-          "structure_hash": {
-            "type": "string",
-            "title": "Structure Hash"
-          },
-          "layout_revision": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Layout Revision"
-          },
-          "preview_asset_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preview Asset Id"
-          },
-          "preview_content_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preview Content Hash"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "camera_preset_id",
-          "camera_hash",
-          "eye_mm",
-          "target_mm",
-          "fov_horizontal_deg",
-          "near_mm",
-          "far_mm",
-          "logical_viewport",
-          "provider_input",
-          "requested_output",
-          "display_size",
-          "resize_policy_version",
-          "structure_hash",
-          "layout_revision"
-        ],
-        "title": "CameraViewportContractV2"
-      },
       "CaptchaConfig": {
         "properties": {
           "app_id": {
@@ -20084,6 +20069,17 @@
             ],
             "title": "Render Job Id"
           },
+          "user_plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Plan Id"
+          },
           "plan_snapshot_id": {
             "anyOf": [
               {
@@ -20105,6 +20101,17 @@
               }
             ],
             "title": "Style Template Id"
+          },
+          "render_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Image Url"
           },
           "phone": {
             "type": "string",
@@ -20175,6 +20182,17 @@
             ],
             "title": "Render Job Id"
           },
+          "user_plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Plan Id"
+          },
           "plan_snapshot_id": {
             "anyOf": [
               {
@@ -20196,6 +20214,17 @@
               }
             ],
             "title": "Style Template Id"
+          },
+          "render_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Image Url"
           },
           "phone": {
             "type": "string",
@@ -20338,6 +20367,54 @@
               }
             ],
             "title": "Note"
+          },
+          "render_job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Job Id"
+          },
+          "user_plan_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Plan Id"
+          },
+          "floor_plan_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floor Plan Snapshot Id"
+          },
+          "style_template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Template Id"
           }
         },
         "type": "object",
@@ -20484,51 +20561,6 @@
           "name"
         ],
         "title": "CreateOrganizationRequest"
-      },
-      "CreatePlanRenderJobRequest": {
-        "properties": {
-          "plan_id": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Plan Id"
-          },
-          "document": {
-            "$ref": "#/components/schemas/PlanDocument"
-          },
-          "room_id": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Room Id"
-          },
-          "style_template_id": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Style Template Id"
-          },
-          "camera": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PlanRenderCamera"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "plan_id",
-          "document",
-          "room_id",
-          "style_template_id"
-        ],
-        "title": "CreatePlanRenderJobRequest",
-        "description": "按户型方案文档为单个房间生成效果图；家具布局以文档为准，服务端不重新求解。"
       },
       "CreateRoleRequest": {
         "properties": {
@@ -26049,199 +26081,6 @@
         ],
         "title": "PlanFurnitureLinkedAssetView"
       },
-      "PlanFurnitureModel": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "title": "Key"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "resolved",
-              "unavailable"
-            ],
-            "title": "Status"
-          },
-          "asset_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Asset Id"
-          },
-          "content_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Hash"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "byte_size": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Byte Size"
-          },
-          "default_orientation_deg": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default Orientation Deg"
-          }
-        },
-        "type": "object",
-        "required": [
-          "key",
-          "status"
-        ],
-        "title": "PlanFurnitureModel"
-      },
-      "PlanFurnitureModelItem": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Key"
-          },
-          "category_id": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Category Id"
-          },
-          "width_mm": {
-            "type": "number",
-            "maximum": 20000.0,
-            "exclusiveMinimum": 0.0,
-            "title": "Width Mm"
-          },
-          "depth_mm": {
-            "type": "number",
-            "maximum": 20000.0,
-            "exclusiveMinimum": 0.0,
-            "title": "Depth Mm"
-          },
-          "height_mm": {
-            "type": "number",
-            "maximum": 10000.0,
-            "exclusiveMinimum": 0.0,
-            "title": "Height Mm"
-          },
-          "room_type": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 32
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Room Type"
-          },
-          "preset_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 128
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preset Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "key",
-          "category_id",
-          "width_mm",
-          "depth_mm",
-          "height_mm"
-        ],
-        "title": "PlanFurnitureModelItem",
-        "description": "方案中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。"
-      },
-      "PlanFurnitureModelRequest": {
-        "properties": {
-          "style_template_id": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Style Template Id"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PlanFurnitureModelItem"
-            },
-            "type": "array",
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Items"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "style_template_id",
-          "items"
-        ],
-        "title": "PlanFurnitureModelRequest",
-        "description": "效果图结果页视角缩略图所需的家具模型；按所选风格挑选，只读、不扣额。"
-      },
-      "PlanFurnitureModelResponse": {
-        "properties": {
-          "models": {
-            "items": {
-              "$ref": "#/components/schemas/PlanFurnitureModel"
-            },
-            "type": "array",
-            "title": "Models"
-          },
-          "url_expires_in_seconds": {
-            "type": "integer",
-            "title": "Url Expires In Seconds"
-          }
-        },
-        "type": "object",
-        "required": [
-          "url_expires_in_seconds"
-        ],
-        "title": "PlanFurnitureModelResponse"
-      },
       "PlanFurnitureUpdateRequest": {
         "properties": {
           "name": {
@@ -26601,101 +26440,6 @@
         ],
         "title": "PlanPoint"
       },
-      "PlanRenderCamera": {
-        "properties": {
-          "eye": {
-            "$ref": "#/components/schemas/PlanPoint"
-          },
-          "target": {
-            "$ref": "#/components/schemas/PlanPoint"
-          },
-          "eye_height_mm": {
-            "type": "number",
-            "maximum": 2300.0,
-            "minimum": 1200.0,
-            "title": "Eye Height Mm"
-          },
-          "target_height_mm": {
-            "type": "number",
-            "maximum": 1800.0,
-            "minimum": 300.0,
-            "title": "Target Height Mm"
-          },
-          "fov_horizontal_deg": {
-            "type": "number",
-            "maximum": 74.0,
-            "minimum": 50.0,
-            "title": "Fov Horizontal Deg"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "eye",
-          "target",
-          "eye_height_mm",
-          "target_height_mm",
-          "fov_horizontal_deg"
-        ],
-        "title": "PlanRenderCamera",
-        "description": "可选的用户机位，文档世界毫米坐标；缺省时服务端自动取景。"
-      },
-      "PlanRenderCameraPreview": {
-        "properties": {
-          "cameras": {
-            "items": {
-              "$ref": "#/components/schemas/PlanRoomCameraPreview"
-            },
-            "type": "array",
-            "title": "Cameras"
-          }
-        },
-        "type": "object",
-        "title": "PlanRenderCameraPreview"
-      },
-      "PlanRenderCameraPreviewRequest": {
-        "properties": {
-          "plan_id": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Plan Id"
-          },
-          "document": {
-            "$ref": "#/components/schemas/PlanDocument"
-          },
-          "room_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array",
-                "maxItems": 64
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Room Ids"
-          },
-          "candidate_count": {
-            "type": "integer",
-            "maximum": 4.0,
-            "minimum": 1.0,
-            "title": "Candidate Count",
-            "default": 1
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "plan_id",
-          "document"
-        ],
-        "title": "PlanRenderCameraPreviewRequest",
-        "description": "按方案文档预先计算房间自动机位，供小程序绘制视角缩略图；不建单、不扣额。"
-      },
       "PlanRoom": {
         "properties": {
           "type": {
@@ -26783,47 +26527,6 @@
           "anchor"
         ],
         "title": "PlanRoom"
-      },
-      "PlanRoomCameraPreview": {
-        "properties": {
-          "room_id": {
-            "type": "string",
-            "title": "Room Id"
-          },
-          "camera": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PlanRenderCamera"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "candidates": {
-            "items": {
-              "$ref": "#/components/schemas/PlanRenderCamera"
-            },
-            "type": "array",
-            "title": "Candidates"
-          },
-          "error_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error Code"
-          }
-        },
-        "type": "object",
-        "required": [
-          "room_id"
-        ],
-        "title": "PlanRoomCameraPreview"
       },
       "PlanRoomOverride": {
         "properties": {
@@ -30657,17 +30360,6 @@
             ],
             "title": "Negative Prompt"
           },
-          "control_image_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Control Image Hash"
-          },
           "seed": {
             "anyOf": [
               {
@@ -30770,51 +30462,6 @@
               }
             ],
             "title": "Asset Id"
-          },
-          "input_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Input Hash"
-          },
-          "renderer_config_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Renderer Config Hash"
-          },
-          "output_manifest_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Manifest Hash"
-          },
-          "runtime_version": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runtime Version"
           }
         },
         "type": "object",
@@ -30825,102 +30472,6 @@
           "status"
         ],
         "title": "RenderAttemptDetail"
-      },
-      "RenderControlMapArtifact": {
-        "properties": {
-          "role": {
-            "type": "string",
-            "title": "Role"
-          },
-          "delivery": {
-            "type": "string",
-            "title": "Delivery"
-          },
-          "content_hash": {
-            "type": "string",
-            "title": "Content Hash"
-          },
-          "generation_attempt_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Generation Attempt Id"
-          },
-          "generation_attempt_no": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Generation Attempt No"
-          },
-          "object_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Object Path"
-          },
-          "image_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Url"
-          },
-          "source_asset_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Source Asset Ids"
-          },
-          "map_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Map Id"
-          },
-          "order": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Order"
-          }
-        },
-        "type": "object",
-        "required": [
-          "role",
-          "delivery",
-          "content_hash"
-        ],
-        "title": "RenderControlMapArtifact"
       },
       "RenderInputProfile": {
         "properties": {
@@ -30949,36 +30500,7 @@
           "input_recipe": {
             "type": "string",
             "title": "Input Recipe",
-            "default": "legacy_unknown"
-          },
-          "control_bundle_schema_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Control Bundle Schema Version"
-          },
-          "structure_parser_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Structure Parser Version"
-          },
-          "kujiale_structure_types": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Kujiale Structure Types"
+            "default": "direct_4x3_v1"
           }
         },
         "type": "object",
@@ -30996,6 +30518,128 @@
           },
           "status": {
             "$ref": "#/components/schemas/RenderJobStatus"
+          },
+          "user_plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Plan Id"
+          },
+          "parent_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Job Id"
+          },
+          "root_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Job Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "default": 1
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "room_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Type"
+          },
+          "room_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Label"
+          },
+          "focal_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focal Zone"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Prompt"
+          },
+          "clay_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Clay Categories"
+          },
+          "base_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Image Url"
+          },
+          "result_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Image Url"
           },
           "floor_plan_snapshot": {
             "anyOf": [
@@ -31055,6 +30699,28 @@
             ],
             "title": "Failure Summary"
           },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "failure_origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Origin"
+          },
           "input_profile": {
             "$ref": "#/components/schemas/RenderInputProfile"
           },
@@ -31100,6 +30766,110 @@
           "status": {
             "$ref": "#/components/schemas/RenderJobStatus"
           },
+          "user_plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Plan Id"
+          },
+          "parent_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Job Id"
+          },
+          "root_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Job Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "default": 1
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "room_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Label"
+          },
+          "focal_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focal Zone"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Prompt"
+          },
+          "base_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Image Url"
+          },
+          "result_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Image Url"
+          },
           "floor_plan_snapshot": {
             "anyOf": [
               {
@@ -31140,6 +30910,17 @@
               }
             ],
             "title": "Failure Summary"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
           },
           "created_at": {
             "anyOf": [
@@ -31187,199 +30968,6 @@
           "EXPIRED"
         ],
         "title": "RenderJobStatus"
-      },
-      "RenderQualityReportDetail": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "asset_id": {
-            "type": "string",
-            "title": "Asset Id"
-          },
-          "source_attempt_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Attempt Id"
-          },
-          "report_type": {
-            "type": "string",
-            "title": "Report Type"
-          },
-          "schema_version": {
-            "type": "string",
-            "title": "Schema Version"
-          },
-          "policy_version": {
-            "type": "string",
-            "title": "Policy Version"
-          },
-          "mode": {
-            "type": "string",
-            "title": "Mode"
-          },
-          "decision": {
-            "type": "string",
-            "title": "Decision"
-          },
-          "input_hash": {
-            "type": "string",
-            "title": "Input Hash"
-          },
-          "input_hashes": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Input Hashes"
-          },
-          "report_hash": {
-            "type": "string",
-            "title": "Report Hash"
-          },
-          "rule_versions": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Rule Versions"
-          },
-          "metrics": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Metrics"
-          },
-          "issues": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "type": "array",
-            "title": "Issues"
-          },
-          "runtime_version": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runtime Version"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "asset_id",
-          "report_type",
-          "schema_version",
-          "policy_version",
-          "mode",
-          "decision",
-          "input_hash",
-          "input_hashes",
-          "report_hash",
-          "rule_versions",
-          "metrics"
-        ],
-        "title": "RenderQualityReportDetail"
-      },
-      "RenderRecoveryDecisionDetail": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "source_asset_id": {
-            "type": "string",
-            "title": "Source Asset Id"
-          },
-          "mode": {
-            "type": "string",
-            "title": "Mode"
-          },
-          "policy_version": {
-            "type": "string",
-            "title": "Policy Version"
-          },
-          "policy_hash": {
-            "type": "string",
-            "title": "Policy Hash"
-          },
-          "decision_hash": {
-            "type": "string",
-            "title": "Decision Hash"
-          },
-          "action": {
-            "type": "string",
-            "title": "Action"
-          },
-          "reason_code": {
-            "type": "string",
-            "title": "Reason Code"
-          },
-          "decision": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Decision"
-          },
-          "provenance": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Provenance"
-          },
-          "quality_report_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Quality Report Ids"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "source_asset_id",
-          "mode",
-          "policy_version",
-          "policy_hash",
-          "decision_hash",
-          "action",
-          "reason_code",
-          "decision",
-          "provenance"
-        ],
-        "title": "RenderRecoveryDecisionDetail"
       },
       "RenderScene": {
         "properties": {
@@ -31460,28 +31048,6 @@
             ],
             "title": "Plan Room Id"
           },
-          "camera_params": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Camera Params"
-          },
-          "camera_viewport": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CameraViewportContractV2"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "selected_asset_id": {
             "anyOf": [
               {
@@ -31497,26 +31063,11 @@
             "type": "string",
             "enum": [
               "ai_result",
-              "preview_only",
               "pending",
               "failed"
             ],
             "title": "Result State",
             "default": "pending"
-          },
-          "result_source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Result Source"
-          },
-          "shadow_quality": {
-            "$ref": "#/components/schemas/RenderShadowQualitySummary"
           }
         },
         "type": "object",
@@ -31545,48 +31096,12 @@
             ],
             "title": "Selected Asset Id"
           },
-          "retry_count": {
-            "type": "integer",
-            "title": "Retry Count",
-            "default": 0
-          },
-          "scene_spec_snapshot": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RenderSceneSpecSnapshot"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "control_maps": {
-            "items": {
-              "$ref": "#/components/schemas/RenderControlMapArtifact"
-            },
-            "type": "array",
-            "title": "Control Maps"
-          },
           "attempts": {
             "items": {
               "$ref": "#/components/schemas/RenderAttemptDetail"
             },
             "type": "array",
             "title": "Attempts"
-          },
-          "quality_reports": {
-            "items": {
-              "$ref": "#/components/schemas/RenderQualityReportDetail"
-            },
-            "type": "array",
-            "title": "Quality Reports"
-          },
-          "recovery_decisions": {
-            "items": {
-              "$ref": "#/components/schemas/RenderRecoveryDecisionDetail"
-            },
-            "type": "array",
-            "title": "Recovery Decisions"
           }
         },
         "type": "object",
@@ -31594,52 +31109,6 @@
           "scene_id"
         ],
         "title": "RenderSceneExecutionDetail"
-      },
-      "RenderSceneSpecSnapshot": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "schema_version": {
-            "type": "integer",
-            "title": "Schema Version"
-          },
-          "content_hash": {
-            "type": "string",
-            "title": "Content Hash"
-          },
-          "revision": {
-            "type": "integer",
-            "title": "Revision"
-          },
-          "spec": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Spec"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "schema_version",
-          "content_hash",
-          "revision",
-          "spec"
-        ],
-        "title": "RenderSceneSpecSnapshot"
       },
       "RenderSceneStatus": {
         "type": "string",
@@ -31651,99 +31120,54 @@
         ],
         "title": "RenderSceneStatus"
       },
-      "RenderShadowQualitySummary": {
+      "RenderSpaceTaskSummary": {
         "properties": {
-          "status": {
+          "structure_snapshot_id": {
             "type": "string",
-            "enum": [
-              "not_applicable",
-              "pending",
-              "partial",
-              "completed"
-            ],
-            "title": "Status"
+            "title": "Structure Snapshot Id"
           },
-          "mode": {
+          "style_template_id": {
             "type": "string",
-            "const": "shadow",
-            "title": "Mode",
-            "default": "shadow"
+            "title": "Style Template Id"
           },
-          "decision": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "PASS",
-                  "FAIL",
-                  "UNKNOWN"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decision"
-          },
-          "report_count": {
-            "type": "integer",
-            "title": "Report Count",
-            "default": 0
-          },
-          "report_types": {
+          "spaces": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/RenderSpaceTaskSummaryItem"
             },
             "type": "array",
-            "title": "Report Types"
-          },
-          "issue_codes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Issue Codes"
-          },
-          "manual_review_status": {
-            "type": "string",
-            "const": "not_configured",
-            "title": "Manual Review Status",
-            "default": "not_configured"
+            "title": "Spaces"
           }
         },
         "type": "object",
         "required": [
-          "status"
+          "structure_snapshot_id",
+          "style_template_id"
         ],
-        "title": "RenderShadowQualitySummary"
+        "title": "RenderSpaceTaskSummary"
       },
-      "RenderSpaceTaskJob": {
+      "RenderSpaceTaskSummaryItem": {
         "properties": {
-          "id": {
+          "room_id": {
             "type": "string",
-            "title": "Id"
+            "title": "Room Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
           },
           "status": {
             "$ref": "#/components/schemas/RenderJobStatus"
           },
-          "scenes": {
-            "items": {
-              "$ref": "#/components/schemas/RenderScene"
-            },
-            "type": "array",
-            "title": "Scenes"
-          },
-          "created_at": {
+          "result_image_url": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date-time"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Created At"
+            "title": "Result Image Url"
           },
           "updated_at": {
             "anyOf": [
@@ -31760,43 +31184,11 @@
         },
         "type": "object",
         "required": [
-          "id",
+          "room_id",
+          "job_id",
           "status"
         ],
-        "title": "RenderSpaceTaskJob",
-        "description": "效果页恢复所需的任务与最新空间，不重复传输整户结构和执行配置。"
-      },
-      "RenderSpaceTaskSummary": {
-        "properties": {
-          "structure_snapshot_id": {
-            "type": "string",
-            "title": "Structure Snapshot Id"
-          },
-          "style_template_id": {
-            "type": "string",
-            "title": "Style Template Id"
-          },
-          "jobs": {
-            "items": {
-              "$ref": "#/components/schemas/RenderSpaceTaskJob"
-            },
-            "type": "array",
-            "title": "Jobs"
-          },
-          "active_job_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Active Job Ids"
-          }
-        },
-        "type": "object",
-        "required": [
-          "structure_snapshot_id",
-          "style_template_id"
-        ],
-        "title": "RenderSpaceTaskSummary"
+        "title": "RenderSpaceTaskSummaryItem"
       },
       "ResetConfigFieldsRequest": {
         "properties": {
@@ -34497,49 +33889,6 @@
             ],
             "title": "Render Job Expiry Check Interval Seconds"
           },
-          "render_quality_model_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Quality Model Name"
-          },
-          "render_quality_q2_mode": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "off",
-                  "shadow",
-                  "enforce"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Quality Q2 Mode"
-          },
-          "render_quality_q3_mode": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "off",
-                  "shadow",
-                  "enforce"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Quality Q3 Mode"
-          },
           "render_style_reference_mode": {
             "anyOf": [
               {
@@ -34554,149 +33903,6 @@
               }
             ],
             "title": "Render Style Reference Mode"
-          },
-          "render_recovery_mode": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "off",
-                  "plan_only",
-                  "execute"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Mode"
-          },
-          "render_recovery_policy_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Policy Version"
-          },
-          "render_recovery_max_generation_attempts": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Max Generation Attempts"
-          },
-          "render_recovery_max_repair_attempts": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Max Repair Attempts"
-          },
-          "render_recovery_max_total_cost_fen": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Max Total Cost Fen"
-          },
-          "render_recovery_deadline_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Deadline Seconds"
-          },
-          "render_recovery_quality_admission_decision": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "UNSET",
-                  "GO",
-                  "EXTEND",
-                  "NO_GO"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Quality Admission Decision"
-          },
-          "render_recovery_quality_admission_record_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Quality Admission Record Hash"
-          },
-          "render_recovery_quality_policy_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Quality Policy Hash"
-          },
-          "render_recovery_quality_model_config_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Recovery Quality Model Config Hash"
-          },
-          "render_repair_model_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Repair Model Name"
-          },
-          "render_backup_model_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Backup Model Name"
           }
         },
         "type": "object",
@@ -35742,51 +34948,6 @@
           "type"
         ],
         "title": "ValidationError"
-      },
-      "ViewportPoint3Mm": {
-        "properties": {
-          "x": {
-            "type": "number",
-            "title": "X"
-          },
-          "y": {
-            "type": "number",
-            "title": "Y"
-          },
-          "z": {
-            "type": "number",
-            "title": "Z"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "x",
-          "y",
-          "z"
-        ],
-        "title": "ViewportPoint3Mm"
-      },
-      "ViewportSize": {
-        "properties": {
-          "width": {
-            "type": "integer",
-            "exclusiveMinimum": 0.0,
-            "title": "Width"
-          },
-          "height": {
-            "type": "integer",
-            "exclusiveMinimum": 0.0,
-            "title": "Height"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "width",
-          "height"
-        ],
-        "title": "ViewportSize"
       },
       "WechatLoginRequest": {
         "properties": {

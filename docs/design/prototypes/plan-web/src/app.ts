@@ -5,7 +5,8 @@ export const route = ref(readHash());
 /** 地址栏显示的路径；新方案首次保存后与 route 不同。 */
 let shown = route.value;
 function readHash() {
-  return location.hash.replace(/^#/, "") || "/plans";
+  const boot = (window as unknown as { __PROTO_FRAME__?: { route?: string } }).__PROTO_FRAME__;
+  return location.hash.replace(/^#/, "") || boot?.route || "/plans";
 }
 
 type Guard = (proceed: () => void) => boolean;
@@ -16,16 +17,28 @@ export function guarded(proceed: () => void) {
   if (!guard || guard(proceed)) proceed();
 }
 
+function writeHistory(path: string, replace: boolean) {
+  const hash = `#${path}`;
+  try {
+    if (replace) history.replaceState(null, "", hash);
+    else history.pushState(null, "", hash);
+  } catch {
+    // file:// 或沙箱预览环境下 history.pushState/replaceState 会抛 SecurityError，降级为纯 hash/内存路由。
+    try {
+      if (location.hash !== hash) location.hash = hash;
+    } catch { /* 忽略受限环境 */ }
+  }
+}
+
 export function go(path: string, options: { replace?: boolean; silent?: boolean } = {}) {
   if (options.silent) {
-    history.replaceState(null, "", `#${path}`);
+    writeHistory(path, true);
     shown = path;
     return;
   }
   if (path === shown) return;
   if (guard && !guard(() => go(path, options))) return;
-  if (options.replace) history.replaceState(null, "", `#${path}`);
-  else history.pushState(null, "", `#${path}`);
+  writeHistory(path, Boolean(options.replace));
   shown = path;
   route.value = path;
 }
@@ -35,7 +48,7 @@ function sync() {
   const next = readHash();
   if (next === shown) return;
   if (guard && !guard(() => go(next))) {
-    history.pushState(null, "", `#${shown}`);
+    writeHistory(shown, false);
     return;
   }
   shown = next;
@@ -44,7 +57,7 @@ function sync() {
 
 /** 直接切到指定页，不询问当前页。 */
 export function resetRoute(path: string) {
-  history.replaceState(null, "", `#${path}`);
+  writeHistory(path, true);
   shown = path;
   route.value = path;
 }

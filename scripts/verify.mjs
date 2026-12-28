@@ -40,7 +40,6 @@ const GROUPS = {
     step("npm run check:repo-policy"),
     step("npm run check:secrets"),
     step("node --test scripts/check-secrets.test.mjs"),
-    step("python3 scripts/check_attempt_fencing.py"),
   ],
   contracts: [
     { command: "导出 OpenAPI 并核对生成类型", run: contractsUpToDate },

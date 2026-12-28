@@ -59,38 +59,6 @@
               <template #label>过期扫描间隔秒数 <SrcTag :fields="renderingConfig?.customized_fields" name="render_job_expiry_check_interval_seconds" /></template>
               <el-input-number v-model="renderingForm.render_job_expiry_check_interval_seconds" :min="30" :max="3600" controls-position="right" />
             </el-form-item>
-            <el-divider content-position="left">质量门禁</el-divider>
-            <el-form-item label="恢复交付模式">
-              <div class="mode-summary">
-                <el-tag
-                  :type="renderingForm.render_recovery_mode === 'execute' ? 'danger' : 'info'"
-                  effect="plain"
-                >
-                  {{ recoveryModeLabel }}
-                </el-tag>
-                <span class="status-note">
-                  {{ renderingForm.render_recovery_mode === "execute"
-                    ? "候选完成同步质检后再决定是否交付。"
-                    : "效果图先交付，质检报告仅用于观测，不会撤回结果。" }}
-                </span>
-              </div>
-            </el-form-item>
-            <div class="form-grid quality-grid">
-              <el-form-item label="Q0 输入一致性">
-                <el-tag type="info" effect="plain">固定开启</el-tag>
-              </el-form-item>
-              <el-form-item label="Q1 文件完整性">
-                <el-tag type="info" effect="plain">固定开启</el-tag>
-              </el-form-item>
-            </div>
-            <el-form-item>
-              <template #label>Q2 图像伪影 <SrcTag :fields="renderingConfig?.customized_fields" name="render_quality_q2_mode" /></template>
-              <el-segmented v-model="renderingForm.render_quality_q2_mode" :options="qualityModeOptions" />
-            </el-form-item>
-            <el-form-item>
-              <template #label>Q3 语义结构 <SrcTag :fields="renderingConfig?.customized_fields" name="render_quality_q3_mode" /></template>
-              <el-segmented v-model="renderingForm.render_quality_q3_mode" :options="qualityModeOptions" />
-            </el-form-item>
             <el-divider content-position="left">风格参考图</el-divider>
             <el-form-item>
               <template #label>缺少适配风格图时 <SrcTag :fields="renderingConfig?.customized_fields" name="render_style_reference_mode" /></template>
@@ -99,7 +67,7 @@
                 :options="styleReferenceModeOptions"
               />
               <div class="field-note">
-                双图降级会继续使用白模和语义图；严格要求会在建单冻结阶段拒绝缺少已审核参考图的空间。
+                单图直出会在缺少风格参考图时仅传 3D 透视底图；严格要求会拒绝缺少参考图的任务。
               </div>
             </el-form-item>
             <el-form-item>
@@ -243,7 +211,6 @@ import {
   updateAdminWechatConfig, resetAdminConfigFields,
   type AdminFeatureFlagsConfig, type AdminKujialeConfig,
   type AdminQuotaConfig, type AdminRenderingConfig, type AdminWechatConfig,
-  type QualityGateMode,
   type ProviderConnectionTestResult,
   type UpdateAdminKujialeConfigRequest,
   type UpdateAdminWechatConfigRequest,
@@ -310,56 +277,51 @@ async function saveQuota() {
 // ---- Rendering ----
 const renderingLoading = ref(false), renderingSaving = ref(false);
 const renderingConfig = ref<AdminRenderingConfig | null>(null);
-const qualityModeOptions = [
-  { label: "关闭", value: "off" },
-  { label: "仅记录", value: "shadow" },
-  { label: "门禁", value: "enforce" },
-] satisfies Array<{ label: string; value: QualityGateMode }>;
 const styleReferenceModeOptions = [
-  { label: "双图降级", value: "dual_fallback" },
+  { label: "单图直出", value: "dual_fallback" },
   { label: "严格要求", value: "required" },
 ] satisfies Array<{ label: string; value: "dual_fallback" | "required" }>;
 const renderingForm = reactive({
-  render_job_expire_after_minutes: 30,
-  render_job_expiry_check_interval_seconds: 300, render_job_queue_backend: "celery" as string,
-  render_quality_q2_mode: "shadow" as QualityGateMode,
-  render_quality_q3_mode: "shadow" as QualityGateMode,
+  render_job_expire_after_minutes: 10,
+  render_job_expiry_check_interval_seconds: 120,
+  render_job_queue_backend: "celery" as string,
   render_style_reference_mode: "dual_fallback" as "dual_fallback" | "required",
-  render_recovery_mode: "off" as "off" | "plan_only" | "execute",
 });
-const recoveryModeLabel = computed(() => ({
-  off: "关闭恢复",
-  plan_only: "仅规划",
-  execute: "同步执行",
-}[renderingForm.render_recovery_mode]));
 
 async function loadRendering() {
   renderingLoading.value = true;
-  try { const c = await getAdminRenderingConfig();
+  try {
+    const c = await getAdminRenderingConfig();
     renderingConfig.value = c;
     renderingForm.render_job_expire_after_minutes = c.render_job_expire_after_minutes;
     renderingForm.render_job_expiry_check_interval_seconds = c.render_job_expiry_check_interval_seconds;
     renderingForm.render_job_queue_backend = c.render_job_queue_backend;
-    renderingForm.render_quality_q2_mode = c.render_quality_q2_mode;
-    renderingForm.render_quality_q3_mode = c.render_quality_q3_mode;
     renderingForm.render_style_reference_mode = c.render_style_reference_mode;
-    renderingForm.render_recovery_mode = c.render_recovery_mode;
   } catch {}
   renderingLoading.value = false;
 }
 async function saveRendering() {
-  const deliveryEffect = renderingForm.render_recovery_mode === "execute"
-    ? "门禁模式会参与候选拦截和自动恢复。"
-    : "当前恢复模式不会阻断或撤回已交付效果图。";
-  try { await ElMessageBox.confirm(`保存后仅影响新建任务；${deliveryEffect}`, "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
+  try {
+    await ElMessageBox.confirm("保存后仅影响新建任务，确认保存渲染配置吗？", "二次确认", {
+      confirmButtonText: "确认保存",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
+  } catch {
+    return;
+  }
   renderingSaving.value = true;
-  try { await updateAdminRenderingConfig({
-    render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes,
-    render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds,
-    render_quality_q2_mode: renderingForm.render_quality_q2_mode,
-    render_quality_q3_mode: renderingForm.render_quality_q3_mode,
-    render_style_reference_mode: renderingForm.render_style_reference_mode,
-  }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  try {
+    await updateAdminRenderingConfig({
+      render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes,
+      render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds,
+      render_style_reference_mode: renderingForm.render_style_reference_mode,
+    });
+    ElMessage.success("已保存");
+    await loadRendering();
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e));
+  }
   renderingSaving.value = false;
 }
 
