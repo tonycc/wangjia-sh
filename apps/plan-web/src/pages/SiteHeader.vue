@@ -87,7 +87,7 @@
               type="button"
               class="session-row"
               :class="{ active: isCurrentPlanStudio(item.planId) }"
-              @click="openSession(item.planId)"
+              @click="openSession(item)"
             >
               <div class="session-main">
                 <div class="session-title-line">
@@ -95,7 +95,13 @@
                   <strong class="session-name">{{ item.planName }}</strong>
                 </div>
                 <span class="session-sub">
-                  {{ item.inFlight ? `正在生成 ${item.latestRoom}…` : `${item.latestRoom} · ${item.latestStyle} · ${item.succeededCount} 张` }}
+                  {{
+                    item.inFlight
+                      ? `正在生成 ${item.latestRoom}…`
+                      : item.planExists
+                        ? `${item.latestRoom} · ${item.latestStyle} · ${item.succeededCount} 张`
+                        : `未保存方案 · ${item.succeededCount} 张 · 点击查看成片`
+                  }}
                 </span>
               </div>
               <span class="session-time">{{ formatShortTime(item.updatedAt) }}</span>
@@ -151,6 +157,7 @@ import LoginForm from "./LoginForm.vue";
 interface SessionItem {
   planId: string;
   planName: string;
+  planExists: boolean;
   inFlight: boolean;
   latestRoom: string;
   latestStyle: string;
@@ -193,33 +200,43 @@ function toggleSessions() {
   }
 }
 
+async function loadAllPlanNames(): Promise<Record<string, string>> {
+  const names: Record<string, string> = {};
+  let page = 1;
+  while (page <= 10) {
+    const res = await api.listPlans(page).catch(() => null);
+    if (!res) break;
+    for (const p of res.items) {
+      names[p.id] = p.document.name || p.floor_plan.name;
+    }
+    if (res.items.length === 0 || Object.keys(names).length >= res.total) break;
+    page += 1;
+  }
+  return names;
+}
+
 async function loadSessions() {
   sessionsLoading.value = true;
   try {
-    const [jobList, plansPage] = await Promise.all([
+    const [jobList, planNames] = await Promise.all([
       api.listRenderJobs().catch(() => null),
-      api.listPlans(1).catch(() => null),
+      loadAllPlanNames(),
     ]);
     if (!jobList) return;
     syncActiveRenderFlag(jobList);
-
-    const planNames: Record<string, string> = {};
-    if (plansPage) {
-      for (const p of plansPage.items) {
-        planNames[p.id] = p.document.name || p.floor_plan.name;
-      }
-    }
 
     const byPlan = new Map<string, SessionItem>();
     for (const job of jobList) {
       if (!job.user_plan_id) continue;
       const pid = job.user_plan_id;
       const inFlight = isJobInFlight(job.status);
+      const planExists = Boolean(planNames[pid]);
       const existing = byPlan.get(pid);
       if (!existing) {
         byPlan.set(pid, {
           planId: pid,
-          planName: planNames[pid] || job.floor_plan_snapshot?.name || "已保存方案",
+          planName: planNames[pid] || job.floor_plan_snapshot?.name || "未保存方案",
+          planExists,
           inFlight,
           latestRoom: job.room_label || "空间",
           latestStyle: job.style_template?.name || "AI 效果图",
@@ -246,9 +263,13 @@ async function loadSessions() {
   }
 }
 
-function openSession(planId: string) {
+function openSession(item: SessionItem) {
   sessionsOpen.value = false;
-  void router.push({ path: `/plans/${planId}`, query: { studio: "1" } });
+  if (item.planExists) {
+    void router.push({ path: `/plans/${item.planId}`, query: { studio: "1" } });
+  } else {
+    void router.push({ path: "/renders", query: { plan: item.planId } });
+  }
 }
 
 function goPlansFromPopover() {

@@ -48,7 +48,7 @@
                 {{ isGroupExpanded(group) ? "收起" : `展开全部 (${getGroupJobs(group).length})` }}
               </button>
               <button
-                v-if="group.planId"
+                v-if="group.planExists && group.planId"
                 type="button"
                 class="btn sm"
                 @click="router.push({ path: `/plans/${group.planId}`, query: { studio: '1' } })"
@@ -195,7 +195,7 @@
               <span>对比 3D</span>
             </button>
             <button
-              v-if="lightboxJob.user_plan_id"
+              v-if="lightboxJob.user_plan_id && planNameMap[lightboxJob.user_plan_id]"
               type="button"
               class="btn sm"
               @click="goToPlan(lightboxJob.user_plan_id)"
@@ -239,8 +239,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
-import { RouterLink, useRouter } from "vue-router";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { api, type RenderJobListItem } from "../api/client";
 import ConsultModal from "../editor/ConsultModal.vue";
 import { showToast } from "../feedback";
@@ -252,11 +252,13 @@ const UNGROUPED_KEY = "__ungrouped__";
 interface PlanGroup {
   key: string;
   planId: string | null;
+  planExists: boolean;
   name: string;
   jobs: RenderJobListItem[];
   rooms: { name: string; count: number }[];
 }
 
+const route = useRoute();
 const router = useRouter();
 const loading = ref(true);
 const loadError = ref("");
@@ -278,16 +280,20 @@ const succeededJobs = computed(() =>
 );
 
 const planGroups = computed<PlanGroup[]>(() => {
-  const map = new Map<string, { planId: string | null; name: string; jobs: RenderJobListItem[] }>();
+  const map = new Map<
+    string,
+    { planId: string | null; planExists: boolean; name: string; jobs: RenderJobListItem[] }
+  >();
   for (const job of succeededJobs.value) {
     const pid = job.user_plan_id || null;
     const key = pid ?? UNGROUPED_KEY;
     if (!map.has(key)) {
+      const planExists = Boolean(pid && planNameMap.value[pid]);
       const name =
         (pid && planNameMap.value[pid]) ||
         job.floor_plan_snapshot?.name ||
-        (pid ? "已保存方案" : "其他效果图");
-      map.set(key, { planId: pid, name, jobs: [] });
+        (pid ? "未保存方案" : "其他效果图");
+      map.set(key, { planId: pid, planExists, name, jobs: [] });
     }
     map.get(key)!.jobs.push(job);
   }
@@ -300,6 +306,7 @@ const planGroups = computed<PlanGroup[]>(() => {
     return {
       key,
       planId: g.planId,
+      planExists: g.planExists,
       name: g.name,
       jobs: g.jobs,
       rooms: [...roomCount.entries()].map(([name, count]) => ({ name, count })),
@@ -445,6 +452,22 @@ async function loadAllPlanNames(): Promise<Record<string, string>> {
   return names;
 }
 
+function applyPlanQuery() {
+  const q = typeof route.query.plan === "string" ? route.query.plan : "";
+  if (q && planGroups.value.some((g) => g.key === q)) {
+    planFilter.value = q;
+  } else if (!q) {
+    planFilter.value = "all";
+  }
+}
+
+watch(
+  () => route.query.plan,
+  () => {
+    applyPlanQuery();
+  },
+);
+
 async function load() {
   loading.value = true;
   loadError.value = "";
@@ -456,6 +479,7 @@ async function load() {
     if (!jobList) return;
     jobs.value = jobList;
     planNameMap.value = names;
+    applyPlanQuery();
   } catch (error) {
     loadError.value = errorText(error);
   } finally {

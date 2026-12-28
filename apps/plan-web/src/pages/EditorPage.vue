@@ -121,10 +121,15 @@ const session = ref(0);
 const renderMode = ref(route.query.studio === "1");
 let savedId = "";
 
-function openStudio() {
+async function openStudio() {
+  if (version.value === null) {
+    const ok = await save();
+    if (!ok) return;
+  }
   renderMode.value = true;
   if (route.query.studio !== "1") {
-    void router.replace({ path: route.path, query: { ...route.query, studio: "1" } });
+    const targetPath = savedId ? `/plans/${savedId}` : route.path;
+    void router.replace({ path: targetPath, query: { ...route.query, studio: "1" } });
   }
 }
 
@@ -208,6 +213,8 @@ async function load() {
       savedId = newId();
       start(next, null);
       refreshCatalogAfterLogin();
+      // 用户查看过的新户型立即静默自动保存，确保我的方案/会话/效果图始终可回溯。
+      void save({ silent: true });
     } else {
       const id = props.id!;
       const plan = await withSession(() => api.getPlan(id));
@@ -235,14 +242,14 @@ const saving = ref(false);
 
 /** 进行中的保存，包括其间的重新登录和冲突处理。 */
 let active: Promise<boolean> | null = null;
-function save(): Promise<boolean> {
-  active ??= submit().finally(() => { active = null; });
+function save(options?: { silent?: boolean }): Promise<boolean> {
+  active ??= submit(undefined, options?.silent).finally(() => { active = null; });
   return active;
 }
 
-async function submit(title?: string): Promise<boolean> {
+async function submit(title?: string, silent = false): Promise<boolean> {
   if (!draft.value) return false;
-  saving.value = true;
+  if (!silent) saving.value = true;
   const document = clone(draft.value.document);
   let conflict: "missing" | "newer" | null = null;
   try {
@@ -250,7 +257,7 @@ async function submit(title?: string): Promise<boolean> {
     if (!saved) return false;
     version.value = saved.version;
     savedText.value = JSON.stringify(document);
-    showToast("已保存");
+    if (!silent) showToast("已保存");
     // 正在离开时不换地址，否则会取消进行中的跳转。
     if (props.id !== savedId && !leaving) {
       leaving = true;
@@ -262,11 +269,11 @@ async function submit(title?: string): Promise<boolean> {
     if (error instanceof ApiError && error.status === 404) conflict = "missing";
     else if (error instanceof ApiError && error.status === 409) conflict = "newer";
     else {
-      showToast(errorText(error), "error", { label: "重试", run: () => void save() });
+      if (!silent) showToast(errorText(error), "error", { label: "重试", run: () => void save() });
       return false;
     }
   } finally {
-    saving.value = false;
+    if (!silent) saving.value = false;
   }
   return conflict === "missing" ? resolveMissing() : resolveNewer();
 }

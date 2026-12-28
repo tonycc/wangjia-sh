@@ -82,13 +82,12 @@ afterEach(() => {
 });
 
 describe("EditorPage", () => {
-  it("opens a floor plan without the furniture catalog and keeps the editor after the first save", async () => {
+  it("auto-saves an opened floor plan without the furniture catalog and keeps the editor", async () => {
     const page = await open("/new/fp");
     const { draft } = page.editor().props();
     expect(draft.document.name).toBe("阳光花园 A2 户型");
-    expect(page.state()).toBe("未保存");
-    await page.save();
     const [id] = stored.keys();
+    expect(id).toBeTruthy();
     expect(page.router.currentRoute.value.path).toBe(`/plans/${id}`);
     expect(page.state()).toBe("已保存");
     expect(page.editor().props("draft")).toBe(draft);
@@ -109,11 +108,12 @@ describe("EditorPage", () => {
 
   it("asks before leaving with changes, and really leaves after saving", async () => {
     const page = await open("/new/fp");
+    const [id] = stored.keys();
     await page.rename("改过");
     void page.router.push("/plans");
     await flushPromises();
     await choose(null);
-    expect(page.router.currentRoute.value.path).toBe("/new/fp");
+    expect(page.router.currentRoute.value.path).toBe(`/plans/${id}`);
     void page.router.push("/plans");
     await flushPromises();
     await choose("save");
