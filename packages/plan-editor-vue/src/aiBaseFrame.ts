@@ -28,6 +28,7 @@ export interface CaptureAiBaseFrameParams {
   camera: THREE.PerspectiveCamera;
   furnitureGroup: THREE.Group | null;
   selectionGroup: THREE.Group | null;
+  structureGroup?: THREE.Group | null;
   waitForModelsReady?: () => Promise<void>;
   onRestoreViewport?: (width: number, height: number, pixelRatio: number) => void;
   width?: number;
@@ -86,14 +87,84 @@ function projectedScreenArea(box: THREE.Box3, camera: THREE.PerspectiveCamera): 
   return ((clampedMaxX - clampedMinX) * (clampedMaxY - clampedMinY)) / 4;
 }
 
+function isOpaqueMaterial(material: THREE.Material | THREE.Material[]): boolean {
+  const list = Array.isArray(material) ? material : [material];
+  return list.some((mat) => !mat.transparent || mat.opacity >= 0.9);
+}
+
+/** 收集建筑结构组中用于遮挡判定的不透明实体墙/结构网格（排除地板与透明玻璃）。 */
+function collectOpaqueOccluders(structureGroup: THREE.Group | null | undefined): THREE.Mesh[] {
+  if (!structureGroup) return [];
+  structureGroup.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  structureGroup.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    if (!child.visible) return;
+    if (child.userData.isFloor || child.userData.ignorePick) return;
+    if (!isOpaqueMaterial(child.material)) return;
+    meshes.push(child);
+  });
+  return meshes;
+}
+
+/** 判断包围盒是否至少有一个视锥内采样点未被墙体遮挡（剔除隔墙相邻房间家具）。 */
+function isBoxVisibleThroughOccluders(
+  box: THREE.Box3,
+  camera: THREE.PerspectiveCamera,
+  cameraPos: THREE.Vector3,
+  occluders: THREE.Mesh[],
+  raycaster: THREE.Raycaster,
+): boolean {
+  if (occluders.length === 0) return true;
+
+  const center = new THREE.Vector3();
+  box.getCenter(center);
+
+  const samplePoints: THREE.Vector3[] = [center];
+  const inset = 0.15;
+  for (const x of [box.min.x, box.max.x]) {
+    for (const y of [box.min.y, box.max.y]) {
+      for (const z of [box.min.z, box.max.z]) {
+        const pt = new THREE.Vector3(x, y, z).lerp(center, inset);
+        samplePoints.push(pt);
+      }
+    }
+  }
+
+  const ndc = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  const wallClearanceMeters = 0.08;
+
+  for (const pt of samplePoints) {
+    ndc.copy(pt).project(camera);
+    if (ndc.z < -1 || ndc.z > 1 || ndc.x < -1 || ndc.x > 1 || ndc.y < -1 || ndc.y > 1) {
+      continue;
+    }
+    dir.subVectors(pt, cameraPos);
+    const dist = dir.length();
+    if (dist <= wallClearanceMeters) return true;
+
+    raycaster.set(cameraPos, dir.divideScalar(dist));
+    raycaster.near = 0.02;
+    raycaster.far = dist - wallClearanceMeters;
+    const hits = raycaster.intersectObjects(occluders, false);
+    if (hits.length === 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * 使用相机视锥体筛选当前画面内可见的程序化素模家具类别（中文去重，最多 20 项）。
- * 真实 .glb 家具（userData.isRealGlb === true）保留原材质贴图，不进入素模清单。
+ * 使用相机视锥体 + 墙体遮挡射线检测筛选当前画面内真实可见的程序化素模家具类别（中文去重，最多 20 项）。
+ * 真实 .glb 家具（userData.isRealGlb === true）保留原材质贴图，不进入素模清单；
+ * 隔着实墙的相邻房间家具会被遮挡剔除，避免误写入 AI 生图提示词。
  */
 export function extractVisibleClayCategories(
   furnitureGroup: THREE.Group | null,
   camera: THREE.PerspectiveCamera,
   maxCount = MAX_CLAY_CATEGORIES,
+  structureGroup?: THREE.Group | null,
 ): string[] {
   if (!furnitureGroup) return [];
   camera.updateMatrixWorld(true);
@@ -104,6 +175,10 @@ export function extractVisibleClayCategories(
     camera.matrixWorldInverse,
   );
   const frustum = new THREE.Frustum().setFromProjectionMatrix(projScreenMatrix);
+  const occluders = collectOpaqueOccluders(structureGroup);
+  const cameraPos = new THREE.Vector3();
+  camera.getWorldPosition(cameraPos);
+  const raycaster = new THREE.Raycaster();
   const scored: { label: string; area: number }[] = [];
 
   for (const node of furnitureGroup.children) {
@@ -119,6 +194,7 @@ export function extractVisibleClayCategories(
 
     const area = projectedScreenArea(box, camera);
     if (area < MIN_PROJECTED_SCREEN_AREA) continue;
+    if (!isBoxVisibleThroughOccluders(box, camera, cameraPos, occluders, raycaster)) continue;
     scored.push({ label, area });
   }
 
@@ -187,7 +263,7 @@ export async function captureSceneAiBaseFrame(
     await params.waitForModelsReady();
   }
 
-  const { renderer, scene, camera, furnitureGroup, selectionGroup } = params;
+  const { renderer, scene, camera, furnitureGroup, selectionGroup, structureGroup } = params;
   const prevSize = new THREE.Vector2();
   renderer.getSize(prevSize);
   const prevPixelRatio = renderer.getPixelRatio();
@@ -220,7 +296,12 @@ export async function captureSceneAiBaseFrame(
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
 
-    const clayCategories = extractVisibleClayCategories(furnitureGroup, camera);
+    const clayCategories = extractVisibleClayCategories(
+      furnitureGroup,
+      camera,
+      MAX_CLAY_CATEGORIES,
+      structureGroup,
+    );
 
     renderer.setPixelRatio(1);
     renderer.setSize(width, height);
