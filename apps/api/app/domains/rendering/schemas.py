@@ -102,6 +102,7 @@ class RenderJob(BaseModel):
     user_prompt: str | None = None
     clay_categories: list[str] = Field(default_factory=list)
     base_image_url: str | None = None
+    preview_image_url: str | None = None
     result_image_url: str | None = None
     floor_plan_snapshot: FloorPlanSnapshot | None = None
     structure_snapshot: StructureSnapshot | None = None
@@ -161,6 +162,7 @@ class RenderJobListItem(BaseModel):
     focal_zone: str | None = None
     user_prompt: str | None = None
     base_image_url: str | None = None
+    preview_image_url: str | None = None
     result_image_url: str | None = None
     floor_plan_snapshot: FloorPlanSnapshot | None = None
     style_template: StyleTemplate | None = None

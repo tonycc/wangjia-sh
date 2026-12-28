@@ -359,6 +359,7 @@ class RenderJob(TimestampMixin, Base):
     clay_categories_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     base_image_object_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     base_image_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    preview_image_object_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     failure_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     failure_origin: Mapped[str | None] = mapped_column(String(16), nullable=True)
 

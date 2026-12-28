@@ -3884,6 +3884,8 @@ export interface components {
             clay_categories?: string[];
             /** Base Image Url */
             base_image_url?: string | null;
+            /** Preview Image Url */
+            preview_image_url?: string | null;
             /** Result Image Url */
             result_image_url?: string | null;
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
@@ -4301,6 +4303,8 @@ export interface components {
             payload: string;
             /** Base Image */
             base_image?: string | null;
+            /** Preview Image */
+            preview_image?: string | null;
         };
         /** Body_create_plan_web_render_job_api_v1_plan_web_render_jobs_post */
         Body_create_plan_web_render_job_api_v1_plan_web_render_jobs_post: {
@@ -4308,6 +4312,8 @@ export interface components {
             payload: string;
             /** Base Image */
             base_image?: string | null;
+            /** Preview Image */
+            preview_image?: string | null;
         };
         /** Body_preview_product_import_api_v1_supply_materials_products_import_preview_post */
         Body_preview_product_import_api_v1_supply_materials_products_import_preview_post: {
@@ -7934,6 +7940,8 @@ export interface components {
             clay_categories?: string[];
             /** Base Image Url */
             base_image_url?: string | null;
+            /** Preview Image Url */
+            preview_image_url?: string | null;
             /** Result Image Url */
             result_image_url?: string | null;
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
@@ -7989,6 +7997,8 @@ export interface components {
             user_prompt?: string | null;
             /** Base Image Url */
             base_image_url?: string | null;
+            /** Preview Image Url */
+            preview_image_url?: string | null;
             /** Result Image Url */
             result_image_url?: string | null;
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;

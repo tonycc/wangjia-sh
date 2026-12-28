@@ -103,10 +103,12 @@ describe("aiBaseFrame", () => {
     selectionGroup.visible = true;
     scene.add(furnitureGroup, selectionGroup);
 
+    let previewWasOriginalMat = false;
     let capturedClayColor: string | null = null;
     let capturedGlbSame = false;
     let capturedSelectionVisible = true;
     let capturedAspect = 0;
+    let renderCall = 0;
 
     const fakeCanvas = {
       toDataURL: vi.fn(() => "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA=="),
@@ -119,12 +121,17 @@ describe("aiBaseFrame", () => {
       getSize: vi.fn((target: THREE.Vector2) => target.set(800, 600)),
       setSize: vi.fn(),
       render: vi.fn(() => {
-        if (capturedClayColor === null) {
+        renderCall += 1;
+        if (renderCall === 1) {
+          // 第 1 次渲染：3D 实时取景原图，保留程序化家具原材质
+          previewWasOriginalMat = clayMesh.material === origClayMat;
+          capturedSelectionVisible = selectionGroup.visible;
+          capturedAspect = camera.aspect;
+        } else if (renderCall === 2) {
+          // 第 2 次渲染：素模底图，程序化家具切为 Clay
           const mat = clayMesh.material as THREE.MeshStandardMaterial & { color?: THREE.Color };
           capturedClayColor = mat.color?.getHexString() ?? "";
           capturedGlbSame = glbMesh.material === origGlbMat;
-          capturedSelectionVisible = selectionGroup.visible;
-          capturedAspect = camera.aspect;
         }
       }),
     } as unknown as THREE.WebGLRenderer;
@@ -141,8 +148,10 @@ describe("aiBaseFrame", () => {
     expect(result.height).toBe(AI_BASE_FRAME_HEIGHT);
     expect(result.clayCategories).toEqual(["沙发"]);
     expect(result.byteLength).toBeGreaterThan(0);
+    expect(result.previewBlob.size).toBeGreaterThan(0);
 
-    // During capture: procedural swapped to clay, GLB untouched, selection hidden, 4:3 aspect
+    // First pass: real-time 3D preview keeps original material; second pass: clay swap
+    expect(previewWasOriginalMat).toBe(true);
     expect(capturedClayColor).toBe(CLAY_COLOR_HEX.toString(16));
     expect(capturedGlbSame).toBe(true);
     expect(capturedSelectionVisible).toBe(false);

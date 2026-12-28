@@ -88,6 +88,7 @@ class RenderJobService:
         tenant_id: str,
         payload: CreateDirectRenderJobPayload,
         base_image_bytes: bytes | None,
+        preview_image_bytes: bytes | None = None,
         idempotency_key: str | None = None,
     ) -> RenderJob:
         """单请求原子建单：幂等防重 → 房间互斥 → 风格/底图校验（不扣额）→ 存底图 → 事务扣额入队。"""
@@ -152,6 +153,7 @@ class RenderJobService:
         version = 1
         base_object_path: str | None = None
         base_sha256: str | None = None
+        preview_object_path: str | None = None
 
         if payload.parent_job_id:
             parent_job = self.db_session.scalar(
@@ -182,6 +184,7 @@ class RenderJobService:
             version = (parent_job.version or 1) + 1
             base_object_path = parent_job.base_image_object_path
             base_sha256 = parent_job.base_image_sha256
+            preview_object_path = parent_job.preview_image_object_path
         else:
             if not base_image_bytes:
                 raise DirectRenderError(
@@ -198,7 +201,7 @@ class RenderJobService:
             except BaseImageValidationError as error:
                 raise DirectRenderError(error.code, error.message, status_code=422) from error
 
-        # 5. 上传底图至对象存储（仅首图需要）
+        # 5. 上传底图与可选 3D 实时取景原图至对象存储（仅首图需要）
         job_id = str(uuid4())
         scene_id = str(uuid4())
         if not payload.parent_job_id and base_image_bytes is not None:
@@ -210,6 +213,14 @@ class RenderJobService:
                     "image/jpeg",
                     base_image_bytes,
                 )
+            if preview_image_bytes:
+                preview_object_path = f"renders/{tenant_id}/{job_id}/preview.jpg"
+                if self.storage is not None:
+                    self.storage.put_bytes(
+                        preview_object_path,
+                        "image/jpeg",
+                        preview_image_bytes,
+                    )
 
         # 6. 单事务写入任务、单场景并原子扣减额度
         clean_clay = [item.strip() for item in payload.clay_categories if item.strip()][:20]
@@ -242,6 +253,7 @@ class RenderJobService:
             clay_categories_json=clean_clay,
             base_image_object_path=base_object_path,
             base_image_sha256=base_sha256,
+            preview_image_object_path=preview_object_path,
             renderer_config_snapshot_json={
                 "model_id": active_model.id,
                 "model_protocol": active_model.protocol,
@@ -625,6 +637,7 @@ class RenderJobService:
             user_prompt=job.user_prompt,
             clay_categories=list(job.clay_categories_json or []),
             base_image_url=self._sign_url(job.base_image_object_path),
+            preview_image_url=self._sign_url(job.preview_image_object_path),
             result_image_url=self._result_image_url(job),
             floor_plan_snapshot=self._to_floor_plan_schema(job.floor_plan_snapshot),
             structure_snapshot=self._to_structure_schema(job.structure_snapshot),
@@ -659,6 +672,7 @@ class RenderJobService:
             focal_zone=job.focal_zone,
             user_prompt=job.user_prompt,
             base_image_url=self._sign_url(job.base_image_object_path),
+            preview_image_url=self._sign_url(job.preview_image_object_path),
             result_image_url=self._result_image_url(job),
             floor_plan_snapshot=self._to_floor_plan_schema(job.floor_plan_snapshot),
             style_template=self._to_style_schema(job.style_template),

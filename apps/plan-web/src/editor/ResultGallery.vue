@@ -15,11 +15,11 @@
             class="frame-img"
           />
           <div
-            v-if="showCompare && activeJob.base_image_url"
+            v-if="showCompare && compareSourceUrl"
             class="frame-before"
             :style="{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }"
           >
-            <img :src="activeJob.base_image_url" alt="3D 原视角底图" class="frame-img" />
+            <img :src="compareSourceUrl" alt="3D 原视角" class="frame-img" />
           </div>
 
           <button
@@ -41,7 +41,7 @@
             ›
           </button>
 
-          <div v-if="showCompare && activeJob.base_image_url" class="compare-overlay" aria-hidden="true">
+          <div v-if="showCompare && compareSourceUrl" class="compare-overlay" aria-hidden="true">
             <span class="compare-tag tag-left">3D 原视角</span>
             <span class="compare-tag tag-right">AI 效果图</span>
             <div class="compare-divider" :style="{ left: `${sliderPos}%` }">
@@ -50,7 +50,7 @@
           </div>
 
           <input
-            v-if="showCompare && activeJob.base_image_url"
+            v-if="showCompare && compareSourceUrl"
             v-model.number="sliderPos"
             type="range"
             min="0"
@@ -88,7 +88,7 @@
 
           <div class="footer-actions">
             <button
-              v-if="activeJob.base_image_url"
+              v-if="compareSourceUrl"
               type="button"
               class="btn sm toggle-btn"
               :class="{ active: showCompare }"
@@ -171,6 +171,11 @@ const activeIndex = computed(() => {
   const idx = filteredJobs.value.findIndex((j) => j.id === activeJob.value?.id);
   return idx >= 0 ? idx : 0;
 });
+
+/** 「对比 3D」优先展示 3D 实时取景原图，历史老任务自动回退至 base_image_url。 */
+const compareSourceUrl = computed(
+  () => activeJob.value?.preview_image_url || activeJob.value?.base_image_url || null,
+);
 
 const downloadName = computed(() => {
   const job = activeJob.value;

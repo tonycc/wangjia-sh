@@ -17777,6 +17777,17 @@
             ],
             "title": "Base Image Url"
           },
+          "preview_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Image Url"
+          },
           "result_image_url": {
             "anyOf": [
               {
@@ -19013,6 +19024,18 @@
               }
             ],
             "title": "Base Image"
+          },
+          "preview_image": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Image"
           }
         },
         "type": "object",
@@ -19038,6 +19061,18 @@
               }
             ],
             "title": "Base Image"
+          },
+          "preview_image": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Image"
           }
         },
         "type": "object",
@@ -30778,6 +30813,17 @@
             ],
             "title": "Base Image Url"
           },
+          "preview_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Image Url"
+          },
           "result_image_url": {
             "anyOf": [
               {
@@ -31006,6 +31052,17 @@
               }
             ],
             "title": "Base Image Url"
+          },
+          "preview_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Image Url"
           },
           "result_image_url": {
             "anyOf": [
