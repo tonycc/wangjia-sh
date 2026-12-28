@@ -62,20 +62,27 @@
 
         <div class="card-footer">
           <div class="footer-left">
-            <div v-if="versionChain.length > 1" class="version-pills">
+            <div v-if="filteredJobs.length > 1" class="pager" role="group" aria-label="切换效果图">
               <button
-                v-for="ver in versionChain"
-                :key="ver.id"
                 type="button"
-                class="pill sm"
-                :class="{ active: ver.id === activeJob.id }"
-                @click="$emit('select', ver.id)"
+                class="pager-btn"
+                aria-label="上一张效果图"
+                @click="stepJob(-1)"
               >
-                v{{ ver.version ?? 1 }}
+                ‹
+              </button>
+              <span class="pager-count">{{ activeIndex + 1 }} / {{ filteredJobs.length }}</span>
+              <button
+                type="button"
+                class="pager-btn"
+                aria-label="下一张效果图"
+                @click="stepJob(1)"
+              >
+                ›
               </button>
             </div>
             <span class="meta-caption">
-              {{ activeJob.room_label || "空间" }} · AI 生成效果图，仅供参考
+              {{ activeJob.room_label || "空间" }} · v{{ activeJob.version ?? 1 }} · AI 生成效果图，仅供参考
             </span>
           </div>
 
@@ -159,12 +166,10 @@ const activeJob = computed(() => {
   return filteredJobs.value[0] ?? null;
 });
 
-const versionChain = computed(() => {
-  if (!activeJob.value) return [];
-  const rootId = activeJob.value.root_job_id || activeJob.value.id;
-  return succeededJobs.value
-    .filter((j) => (j.root_job_id || j.id) === rootId)
-    .sort((a, b) => (a.version ?? 1) - (b.version ?? 1));
+const activeIndex = computed(() => {
+  if (!activeJob.value) return 0;
+  const idx = filteredJobs.value.findIndex((j) => j.id === activeJob.value?.id);
+  return idx >= 0 ? idx : 0;
 });
 
 const downloadName = computed(() => {
@@ -255,14 +260,14 @@ function stepJob(delta: number) {
   height: 36px;
   border: 0;
   border-radius: 50%;
-  background: rgba(20, 18, 16, 0.42);
+  background: rgba(20, 18, 16, 0.36);
   color: #fff;
   font-size: 20px;
   line-height: 1;
   display: grid;
   place-items: center;
   cursor: pointer;
-  opacity: 0;
+  opacity: 0.72;
   transition: opacity 0.15s, background-color 0.15s;
 }
 
@@ -365,28 +370,42 @@ function stepJob(delta: number) {
   min-width: 0;
 }
 
-.version-pills {
-  display: flex;
+.pager {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   flex: none;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #e4ddd2);
+  background: var(--paper-2, #f5f1ea);
 }
 
-.pill.sm {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line, #e4ddd2);
-  background: #fff;
-  color: var(--ink-2, #4d463e);
-  font-size: 12px;
+.pager-btn {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink, #2c2620);
+  font-size: 16px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
 
-.pill.sm.active {
-  border-color: var(--accent, #b5542c);
-  background: var(--accent, #b5542c);
-  color: #fff;
+.pager-btn:hover {
+  background: #fff;
+}
+
+.pager-count {
+  min-width: 36px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2, #4d463e);
+  font-variant-numeric: tabular-nums;
 }
 
 .meta-caption {
