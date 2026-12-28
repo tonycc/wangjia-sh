@@ -77,6 +77,8 @@
       </template>
       <template #status>
         <span class="state">{{ unsaved ? "未保存" : "已保存" }}</span>
+      </template>
+      <template #actions>
         <button type="button" class="btn primary render-entry-btn" @click="renderMode = true">
           生成效果图
         </button>
@@ -343,6 +345,7 @@ onBeforeUnmount(() => {
 .failure { display: grid; flex: 1; place-items: center; align-content: center; gap: 20px; padding: 24px; text-align: center; }
 .failure > div { display: flex; gap: 10px; }
 .state { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.render-entry-btn { height: 28px; padding: 0 12px; border-radius: 6px; font-size: 13px; }
 
 .editor-skeleton { display: flex; flex: 1; flex-direction: column; min-height: 0; background: var(--paper); }
 .sk-toolbar { display: flex; flex: none; align-items: center; gap: 12px; height: 54px; padding: 0 14px; background: #fff; border-bottom: 1px solid var(--line); }

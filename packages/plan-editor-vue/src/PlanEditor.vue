@@ -90,6 +90,7 @@
               {{ panelCollapsed ? "展开面板" : "收起面板" }}
             </el-button>
             <el-button type="primary" size="small" :loading="saving" @click="requestSave">{{ saveText }}</el-button>
+            <slot name="actions" />
           </div>
         </div>
 
@@ -1570,6 +1571,8 @@ defineSlots<{
   leading?: () => unknown;
   /** 标题之后，如保存状态；手机上不显示。 */
   status?: () => unknown;
+  /** 工具栏最右侧，保存按钮之后的主操作，如生成效果图。 */
+  actions?: () => unknown;
 }>();
 
 const emit = defineEmits<{
@@ -3462,7 +3465,6 @@ onBeforeUnmount(() => {
 .editor-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   min-height: 44px;
   padding: 6px 14px;
@@ -3764,6 +3766,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
   flex-shrink: 0;
 }
 
