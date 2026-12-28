@@ -225,7 +225,7 @@ class AliMultimodalRenderAdapter:
 
         parameters: dict[str, Any] = {"size": self.size, "n": 1}
         if "watermark" in _model_parameter_names(self.model):
-            parameters["watermark"] = True
+            parameters["watermark"] = False
         if negative_prompt and self._supports_negative_prompt:
             parameters["negative_prompt"] = negative_prompt
         parameters.update(self.extra_parameters)

@@ -9,19 +9,19 @@
     </div>
 
     <form class="lead-form" @submit.prevent="submit">
-      <label class="field">
+      <label class="lead-field">
         <span>称呼</span>
         <input v-model.trim="contactName" type="text" placeholder="如：王先生 / 李女士" required maxlength="32" />
       </label>
-      <label class="field">
+      <label class="lead-field">
         <span>手机号</span>
         <input v-model.trim="phone" type="tel" placeholder="11 位手机号" required maxlength="11" />
       </label>
-      <label class="field">
+      <label class="lead-field">
         <span>所在城市</span>
         <input v-model.trim="city" type="text" placeholder="如：上海" required maxlength="32" />
       </label>
-      <label class="field">
+      <label class="lead-field">
         <span>需求补充（选填）</span>
         <textarea v-model.trim="note" rows="3" placeholder="期望预算、入住时间或喜欢的材质风格" maxlength="300" />
       </label>
@@ -131,20 +131,51 @@ async function submit() {
   gap: 12px;
 }
 
-.field {
+.lead-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
   font-size: 13px;
+  color: var(--ink-2, #4d463e);
 }
 
-.field input,
-.field textarea {
+.lead-field span {
+  font-weight: 500;
+}
+
+.lead-field input,
+.lead-field textarea {
   width: 100%;
-  padding: 9px 11px;
+  padding: 10px 12px;
   border: 1px solid var(--line, #e4ddd2);
-  border-radius: 8px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink, #2c2620);
   font: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.lead-field input {
+  height: 40px;
+}
+
+.lead-field textarea {
+  resize: vertical;
+  min-height: 78px;
+  line-height: 1.5;
+}
+
+.lead-field input:focus,
+.lead-field textarea:focus {
+  border-color: var(--accent, #b5542c);
+  box-shadow: 0 0 0 3px rgba(181, 84, 44, 0.12);
+}
+
+.lead-field input::placeholder,
+.lead-field textarea::placeholder {
+  color: #a99e90;
 }
 
 .lead-error {
