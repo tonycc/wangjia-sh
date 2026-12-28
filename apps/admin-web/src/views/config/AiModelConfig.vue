@@ -4,7 +4,7 @@
       <div>
         <div class="panel-title">AI 模型</div>
         <div class="status-note">
-          默认使用的模型会进入渲染主链路。支持基础连接测试、实际生成测试和百炼 Token Plan 预设。
+          默认使用的模型会进入渲染主链路。支持 Ali Multimodal（含百炼 Token Plan）、OpenAI Images 与 Google Gemini 协议，提供基础连接测试和实际生成测试。
         </div>
       </div>
       <el-button type="primary" data-action="add-model" @click="openCreateDialog">
@@ -173,7 +173,10 @@ const presetNameMap = computed(() => {
 const hasDefaultModel = computed(() => models.value.some((item) => item.is_default));
 
 function protocolLabel(protocol: AiModelResponse["protocol"]): string {
-  return protocol === "ali_multimodal" ? "Ali Multimodal" : "OpenAI Images";
+  if (protocol === "ali_multimodal") return "Ali Multimodal";
+  if (protocol === "openai_images") return "OpenAI Images";
+  if (protocol === "gemini_image") return "Google Gemini";
+  return protocol;
 }
 
 function statusLabel(status: AiModelResponse["verification_status"]): string {

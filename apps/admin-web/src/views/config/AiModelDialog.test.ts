@@ -65,7 +65,7 @@ describe("AiModelDialog", () => {
     expect(values["例如：https://example.com/v1/images/generations"]).toBe("https://my-api.example.com/v1/images");
   });
 
-  it("offers only ali_multimodal as the selectable protocol (stage D)", async () => {
+  it("offers ali_multimodal, openai_images, and gemini_image as selectable protocols", async () => {
     const wrapper = mount(AiModelDialog, {
       props: {
         modelValue: true, form: emptyAiModelForm(), mode: "create", presets, saving: false,
@@ -73,12 +73,12 @@ describe("AiModelDialog", () => {
       global: { plugins: [ElementPlus] },
     });
     await flushPromises();
-    // 阶段 D 起只保留 ali_multimodal;已删除协议(openai_images/liblib_ultra)不可选
     const optionValues = wrapper
       .findAllComponents({ name: "ElOption" })
       .map((option) => option.props("value"));
     expect(optionValues).toContain("ali_multimodal");
-    expect(optionValues).not.toContain("openai_images");
+    expect(optionValues).toContain("openai_images");
+    expect(optionValues).toContain("gemini_image");
     expect(optionValues).not.toContain("liblib_ultra");
   });
 

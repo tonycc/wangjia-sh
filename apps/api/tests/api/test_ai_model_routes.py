@@ -130,7 +130,11 @@ def test_list_presets_uses_confirmed_display_names(ctx: AiModelRouteContext) -> 
     assert response.status_code == 200
     names = {item["name"] for item in response.json()}
     assert names == {
-        "通义万相", "百炼 Token Plan", "自定义配置",
+        "通义万相",
+        "百炼 Token Plan",
+        "OpenAI Images",
+        "Google Gemini",
+        "自定义配置",
     }
 
 
@@ -139,6 +143,70 @@ def test_create_rejects_deleted_liblib_protocol(ctx: AiModelRouteContext) -> Non
     body = _payload(provider_preset="custom", protocol="liblib_ultra")
     response = ctx.client.post("/api/v1/admin/ai-models", json=body)
     assert response.status_code == 422
+
+
+def test_create_and_test_connection_for_openai_and_gemini_protocols(
+    ctx: AiModelRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_requests: list[tuple[str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append((str(request.url), dict(request.headers)))
+        if "generativelanguage" in str(request.url):
+            return httpx.Response(
+                200,
+                json={"models": [{"name": "models/gemini-2.5-flash-image"}]},
+            )
+        return httpx.Response(200, json={"data": [{"id": "gpt-image-1"}]})
+
+    original_client = httpx.Client
+    monkeypatch.setattr(
+        "app.domains.ai_models.service.httpx.Client",
+        lambda **kwargs: original_client(transport=httpx.MockTransport(handler)),
+    )
+
+    openai_resp = ctx.client.post(
+        "/api/v1/admin/ai-models",
+        json=_payload(
+            name="OpenAI Primary",
+            provider_preset="openai",
+            protocol="openai_images",
+            endpoint="https://api.openai.com",
+            model_id="gpt-image-1",
+            api_key="openai-secret-key",
+        ),
+    )
+    assert openai_resp.status_code == 201
+    openai_id = openai_resp.json()["id"]
+
+    gemini_resp = ctx.client.post(
+        "/api/v1/admin/ai-models",
+        json=_payload(
+            name="Gemini Primary",
+            provider_preset="gemini",
+            protocol="gemini_image",
+            endpoint="https://generativelanguage.googleapis.com",
+            model_id="gemini-2.5-flash-image",
+            api_key="gemini-secret-key",
+        ),
+    )
+    assert gemini_resp.status_code == 201
+    gemini_id = gemini_resp.json()["id"]
+
+    assert (
+        ctx.client.post(f"/api/v1/admin/ai-models/{openai_id}/test-connection").json()["success"]
+        is True
+    )
+    assert (
+        ctx.client.post(f"/api/v1/admin/ai-models/{gemini_id}/test-connection").json()["success"]
+        is True
+    )
+
+    assert seen_requests[0][0] == "https://api.openai.com/v1/models"
+    assert seen_requests[0][1]["authorization"] == "Bearer openai-secret-key"
+    assert seen_requests[1][0] == "https://generativelanguage.googleapis.com/v1beta/models"
+    assert seen_requests[1][1]["x-goog-api-key"] == "gemini-secret-key"
 
 
 def test_create_list_get_update_model_without_returning_secret(

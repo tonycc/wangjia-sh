@@ -33,6 +33,8 @@
         <el-form-item label="协议" required>
           <el-select v-model="draft.protocol" class="protocol-select">
             <el-option label="Ali Multimodal" value="ali_multimodal" />
+            <el-option label="OpenAI Images" value="openai_images" />
+            <el-option label="Google Gemini" value="gemini_image" />
           </el-select>
         </el-form-item>
       </div>
@@ -48,14 +50,14 @@
           />
         </el-form-item>
         <el-form-item label="模型 ID" required>
-          <el-input v-model.trim="draft.model_id" placeholder="例如：wan2.7-image-pro" />
+          <el-input v-model.trim="draft.model_id" :placeholder="modelIdPlaceholder" />
         </el-form-item>
       </div>
 
       <el-form-item label="请求地址" required>
         <el-input
           v-model.trim="draft.endpoint"
-          :placeholder="draft.endpoint_mode === 'base_url' ? '例如：https://dashscope.aliyuncs.com' : '例如：https://example.com/v1/images/generations'"
+          :placeholder="endpointPlaceholder"
         />
       </el-form-item>
 
@@ -135,6 +137,24 @@ const apiKeyLabel = computed(() => (props.mode === "create" ? "API Key" : "API K
 const apiKeyPlaceholder = computed(() =>
   props.mode !== "create" ? "留空则保持不变" : "请输入 API Key",
 );
+const modelIdPlaceholder = computed(() => {
+  if (draft.value.protocol === "openai_images") return "例如：gpt-image-1";
+  if (draft.value.protocol === "gemini_image") return "例如：gemini-2.5-flash-image";
+  return "例如：wan2.7-image-pro";
+});
+const endpointPlaceholder = computed(() => {
+  if (draft.value.endpoint_mode === "full_url") {
+    if (draft.value.protocol === "gemini_image") {
+      return "例如：https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent";
+    }
+    return "例如：https://example.com/v1/images/generations";
+  }
+  if (draft.value.protocol === "openai_images") return "例如：https://api.openai.com";
+  if (draft.value.protocol === "gemini_image") {
+    return "例如：https://generativelanguage.googleapis.com";
+  }
+  return "例如：https://dashscope.aliyuncs.com";
+});
 
 function cloneDraft(): AiModelFormState {
   return {

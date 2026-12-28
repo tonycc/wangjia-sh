@@ -15,7 +15,6 @@ const TERM_DEFINITIONS = [
   { id: "legacy_refiner_method", pattern: "\\b_maybe_refine\\b", flags: "i" },
   { id: "single_control_image", pattern: "\\bcontrol_image_bytes\\b", flags: "i" },
   { id: "legacy_asset_variant", pattern: "\\bai_enhanced\\b", flags: "i" },
-  { id: "legacy_openai_images", pattern: "\\bopenai_images\\b", flags: "i" },
   { id: "blender", pattern: "\\bblender\\b", flags: "i" },
   {
     id: "pbr_pipeline",

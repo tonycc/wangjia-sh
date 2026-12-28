@@ -3968,12 +3968,12 @@ export interface components {
              * Provider Preset
              * @enum {string}
              */
-            provider_preset: "wanxiang" | "bailian_token_plan" | "custom";
+            provider_preset: "wanxiang" | "bailian_token_plan" | "openai" | "gemini" | "custom";
             /**
              * Protocol
-             * @constant
+             * @enum {string}
              */
-            protocol: "ali_multimodal";
+            protocol: "ali_multimodal" | "openai_images" | "gemini_image";
             /**
              * Endpoint Mode
              * @enum {string}
@@ -3997,7 +3997,7 @@ export interface components {
             /** Name */
             name: string;
             /** Protocol */
-            protocol: "ali_multimodal" | null;
+            protocol: ("ali_multimodal" | "openai_images" | "gemini_image") | null;
             /** Endpoint */
             endpoint: string | null;
             /**
@@ -4022,9 +4022,9 @@ export interface components {
             provider_preset: string;
             /**
              * Protocol
-             * @constant
+             * @enum {string}
              */
-            protocol: "ali_multimodal";
+            protocol: "ali_multimodal" | "openai_images" | "gemini_image";
             /**
              * Endpoint Mode
              * @enum {string}
@@ -4073,7 +4073,7 @@ export interface components {
             /** Provider Preset */
             provider_preset?: string | null;
             /** Protocol */
-            protocol?: "ali_multimodal" | null;
+            protocol?: ("ali_multimodal" | "openai_images" | "gemini_image") | null;
             /** Endpoint Mode */
             endpoint_mode?: ("base_url" | "full_url") | null;
             /** Endpoint */

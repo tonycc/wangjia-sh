@@ -18075,13 +18075,19 @@
             "enum": [
               "wanxiang",
               "bailian_token_plan",
+              "openai",
+              "gemini",
               "custom"
             ],
             "title": "Provider Preset"
           },
           "protocol": {
             "type": "string",
-            "const": "ali_multimodal",
+            "enum": [
+              "ali_multimodal",
+              "openai_images",
+              "gemini_image"
+            ],
             "title": "Protocol"
           },
           "endpoint_mode": {
@@ -18140,7 +18146,11 @@
             "anyOf": [
               {
                 "type": "string",
-                "const": "ali_multimodal"
+                "enum": [
+                  "ali_multimodal",
+                  "openai_images",
+                  "gemini_image"
+                ]
               },
               {
                 "type": "null"
@@ -18212,7 +18222,11 @@
           },
           "protocol": {
             "type": "string",
-            "const": "ali_multimodal",
+            "enum": [
+              "ali_multimodal",
+              "openai_images",
+              "gemini_image"
+            ],
             "title": "Protocol"
           },
           "endpoint_mode": {
@@ -18354,7 +18368,11 @@
             "anyOf": [
               {
                 "type": "string",
-                "const": "ali_multimodal"
+                "enum": [
+                  "ali_multimodal",
+                  "openai_images",
+                  "gemini_image"
+                ]
               },
               {
                 "type": "null"
