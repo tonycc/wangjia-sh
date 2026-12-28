@@ -1,4 +1,7 @@
 export { default as PlanEditor } from "./PlanEditor.vue";
+export { default as PlanScene3D } from "./PlanScene3D.vue";
+export { buildPlanScene3DData } from "./planScene3d";
+export * from "./aiBaseFrame";
 export * from "./cityCatalog";
 export * from "./libraryFilters";
 export * from "./planCanvas";

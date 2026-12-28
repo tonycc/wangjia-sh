@@ -32,7 +32,6 @@ from app.domains.design_assets.models import (
     DesignAssetVersion,
 )
 from app.domains.design_assets.operations import DesignAssetOperationsService
-from tests.domains.rendering.test_glb_rasterizer import _minimal_glb
 
 VALID_BINARY_FBX = b"Kaydara FBX Binary  \x00\x1a\x00" + b"\x01\x02\x03\x04"
 VALID_OBJ = b"""# license-free triangle
@@ -144,7 +143,7 @@ class FixtureConverter:
         artifacts = []
         for purpose in ("canonical", "preview_lod1", "preview_lod2", "ai_control"):
             relative_path = f"{purpose}.glb"
-            payload = _minimal_glb() if purpose == "ai_control" else _glb()
+            payload = _glb()
             (output / relative_path).write_bytes(payload)
             artifacts.append(
                 {
@@ -155,7 +154,7 @@ class FixtureConverter:
                     "mime_type": "model/gltf-binary",
                     "triangle_count": 1,
                     "vertex_count": 3,
-                    "material_count": 0 if purpose == "ai_control" else 1,
+                    "material_count": 1,
                     "draw_call_count": 1,
                     "max_texture_edge_px": 0,
                 }

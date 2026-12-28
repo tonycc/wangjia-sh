@@ -3,8 +3,6 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domains.rendering.repair import TypedRepairRequestV1
-
 
 class AiRenderControlMap(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -21,6 +19,8 @@ class AiRenderControlMap(BaseModel):
     # 供应商实际未消费的伪控制字段。
     object_path: str | None = None
     delivery: str = "model_input"
+    # 直通生图路径由 Worker 直接传入内存字节，避免重复走公网 HTTPS 回读对象存储。
+    inline_bytes: bytes | None = Field(default=None, exclude=True, repr=False)
     # 便捷别名:内容上传后经 storage.signed_url 得到的公网 URL 即 url 字段本身。
     @property
     def signed_url(self) -> str:
@@ -39,7 +39,6 @@ class AiRenderRequest(BaseModel):
     control_maps: list[AiRenderControlMap] = Field(default_factory=list)
     layout_constraints: list[str] = Field(default_factory=list)
     requested_output_size: tuple[int, int] | None = None
-    repair: TypedRepairRequestV1 | None = None
     # 请求组装完成后、提交供应商前持久化有效文本/参数；不序列化进供应商请求。
     on_provider_request_prepared: Callable[[dict], None] | None = Field(
         default=None, exclude=True, repr=False,

@@ -23,6 +23,10 @@ defineProps<{ phone: boolean }>();
 defineEmits<{ toggle: [] }>();
 const SCENARIOS: [Scenario, string][] = [
   ["normal", "正常"],
+  ["render_quota_empty", "出图：今日 5 次已用完"],
+  ["render_fail", "出图：失败并自动退额"],
+  ["render_timeout", "出图：超时并自动退额"],
+  ["render_blank", "出图：空白底图拦截"],
   ["search_limit", "搜索太频繁"],
   ["import_limit", "新户型达到上限"],
   ["busy", "户型服务繁忙"],

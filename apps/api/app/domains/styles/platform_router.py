@@ -25,9 +25,6 @@ from app.domains.rendering.prompt import (
     STYLE_KIT_PROMPT_COMPILER_VERSION,
     RenderPromptBuilder,
 )
-from app.domains.rendering.prompt_preview import build_frozen_scene_prompt_preview
-from app.domains.scenes.schemas_v2 import SceneSpecV2
-from app.domains.scenes.validation import SceneSpecValidationError, validate_scene_spec
 from app.domains.styles.audit import record_style_audit_isolated
 from app.domains.styles.cover_service import (
     StyleCoverConflictError,
@@ -105,48 +102,24 @@ def preview_style_prompt(
 ) -> StylePromptPreviewResponse:
     """复用生产编译器生成只读预览，无持久化和外部调用。"""
     try:
-        if body.scene_spec is not None:
-            spec = SceneSpecV2.model_validate(body.scene_spec)
-            validate_scene_spec(spec)
-            rendered = build_frozen_scene_prompt_preview(
-                spec,
-                style_name=body.style_name,
-                style_prompt_config=body.prompt_config,
-                style_kit_config=body.style_kit_config,
-            )
-            target_room = next(room for room in spec.structure.rooms if room.is_target)
-            context = {
-                "context_mode": "frozen_scene",
-                "scene_spec_content_hash": spec.metadata.content_hash,
-                "camera_hash": spec.presentation.viewport_contract.camera_hash,
-                "room_type": target_room.name or target_room.room_type,
-            }
-        else:
-            rendered = RenderPromptBuilder().build(
-                model=None,
-                room_type=body.room_type,
-                style_name=body.style_name,
-                style_prompt_config=body.prompt_config,
-                style_kit_config=body.style_kit_config,
-            )
-            context = {
-                "context_mode": "style_fragment",
-                "room_type": body.room_type,
-            }
+        rendered = RenderPromptBuilder().build_preview(
+            room_label=body.room_type,
+            style_name=body.style_name,
+            style_prompt_config=body.prompt_config,
+        )
+        context = {
+            "context_mode": "style_fragment",
+            "room_type": body.room_type,
+        }
     except StyleKitError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"StyleKit 配置无效: {exc}",
         ) from exc
-    except SceneSpecValidationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"冻结场景快照无效: {exc}",
-        ) from exc
     except ValidationError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="冻结 SceneSpec JSON 不符合当前 V2 契约",
+            detail="提示词预览参数无效",
         ) from exc
     except ValueError as exc:
         raise HTTPException(

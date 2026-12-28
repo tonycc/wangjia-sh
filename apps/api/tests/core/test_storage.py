@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.storage import (
@@ -15,15 +15,11 @@ from app.core.storage import (
 )
 from app.core.storage_s3 import S3Storage
 from app.core.storage_signing import verify_storage_signature
-from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
-from app.domains.rendering.pipeline import RenderPipeline
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
-from tests.helpers.ai_models import seed_default_ai_model
-from tests.helpers.rendering import frozen_pipeline_kwargs
 
 
 class FakeS3Client:
@@ -456,45 +452,6 @@ def test_floorplan_service_stores_raw_snapshots_to_s3(
     assert json.loads(raw_call["Body"])["plan_id"] == "kjl-sz-sunshine-a2"
     assert mesh_call["Key"] == "kujiale/floorplans/kjl-sz-sunshine-a2/mesh.json"
     assert json.loads(mesh_call["Body"])["roomInfoList"]
-
-
-def test_render_pipeline_stores_real_renderer_bytes_to_s3(
-    db_session: Session,
-) -> None:
-    user = db_models.User(id="user-001", openid="wechat-openid-storage-001")
-    db_session.add(user)
-    db_session.commit()
-    seed_default_ai_model(db_session)
-    from app.core.tenancy import DEFAULT_TENANT_ID
-    from tests.helpers.rendering import seed_history_job
-    frozen_job = seed_history_job(db_session, user, tenant_id=DEFAULT_TENANT_ID)
-    job = frozen_job
-    client = FakeS3Client()
-    storage = S3Storage(
-        bucket="ai-interior-test",
-        region="ap-southeast-1",
-        endpoint_url="https://s3.test",
-        public_base_url=None,
-        access_key_id="access-key",
-        secret_access_key="secret-key",
-        client=client,
-    )
-
-    RenderPipeline(
-        db_session=db_session,
-        renderer=BytesRenderer(),
-        storage=storage,
-        **frozen_pipeline_kwargs(frozen_job),
-    ).run(job.id)
-
-    assets = db_session.scalars(select(db_models.RenderAsset)).all()
-    scene_put_calls = [call for call in client.put_calls if "/scenes/" in call["Key"]]
-    assert len(assets) == 1
-    assert len(scene_put_calls) == 1
-    assert all(call["Body"] == b"real-image-bytes" for call in scene_put_calls)
-    assert {asset.image_url for asset in assets} == {
-        f"s3://ai-interior-test/{call['Key']}" for call in scene_put_calls
-    }
 
 
 def test_design_model_storage_presigns_local_private_bucket_urls() -> None:

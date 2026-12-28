@@ -19,7 +19,6 @@ CI_VERIFY_COMMANDS = {
         "npm run check:repo-policy",
         "npm run check:secrets",
         "node --test scripts/check-secrets.test.mjs",
-        "python3 scripts/check_attempt_fencing.py",
     },
     "contracts": {
         "导出 OpenAPI 并核对生成类型",

@@ -1,6 +1,6 @@
 import math
 
-from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+from app.domains.floorplans.spatial_model import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.structure_validation import (
     STRUCTURE_ROOM_INVALID,
     structure_snapshot_source,

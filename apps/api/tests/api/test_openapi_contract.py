@@ -89,4 +89,6 @@ def test_retired_editor_contract_is_absent_and_history_remains():
         "LayoutSolverErrorDetail",
     ):
         assert name not in schema["components"]["schemas"]
-    assert "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry" in paths
+    assert "/api/v1/plan-render-jobs" in paths
+    assert "/api/v1/plan-web/render-jobs" in paths
+    assert "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry" not in paths

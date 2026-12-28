@@ -1734,49 +1734,9 @@ export interface paths {
         put?: never;
         /**
          * Create Plan Render Job
-         * @description 按户型方案文档为单个房间生成效果图；一个房间一次生成扣 1 次额度。
+         * @description 单请求直通建单：上传 4:3 底图（或传 parent_job_id 微调），校验通过后扣额入队。
          */
         post: operations["create_plan_render_job_api_v1_plan_render_jobs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/plan-render-cameras": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Preview Plan Render Cameras
-         * @description 预览方案各房间的自动机位（与建单缺省取景一致），供绘制视角缩略图；不建单、不扣额。
-         */
-        post: operations["preview_plan_render_cameras_api_v1_plan_render_cameras_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/plan-furniture-models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Preview Plan Furniture Models
-         * @description 结果页视角缩略图的家具模型（按所选风格，preview_lod2 短时签名 URL）；只读、不扣额。
-         */
-        post: operations["preview_plan_furniture_models_api_v1_plan_furniture_models_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1794,46 +1754,6 @@ export interface paths {
         get: operations["get_render_job_api_v1_render_jobs__job_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Retry Render Scene
-         * @description 失败场景重试:不扣新额度,沿用原 job/机位重新入队。
-         */
-        post: operations["retry_render_scene_api_v1_render_jobs__job_id__scenes__scene_id__retry_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/render-jobs/{job_id}/quota-reversal": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Reverse Render Job Quota
-         * @description 失败任务额度冲正:仅系统/供应商归因可退;用户责任不退。
-         */
-        post: operations["reverse_render_job_quota_api_v1_render_jobs__job_id__quota_reversal_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1864,10 +1784,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get User Render Space Task Summary
-         * @description 按当前用户、结构快照和风格一次读取每个空间的最新任务。
-         */
+        /** Get User Render Space Task Summary */
         get: operations["get_user_render_space_task_summary_api_v1_users_me_render_jobs_space_summary_get"];
         put?: never;
         post?: never;
@@ -3605,6 +3522,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan-web/styles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Plan Web Styles */
+        get: operations["list_plan_web_styles_api_v1_plan_web_styles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Web Quota */
+        get: operations["get_plan_web_quota_api_v1_plan_web_quota_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/render-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Plan Web Render Jobs */
+        get: operations["list_plan_web_render_jobs_api_v1_plan_web_render_jobs_get"];
+        put?: never;
+        /** Create Plan Web Render Job */
+        post: operations["create_plan_web_render_job_api_v1_plan_web_render_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/render-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Web Render Job */
+        get: operations["get_plan_web_render_job_api_v1_plan_web_render_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-web/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Plan Web Lead */
+        post: operations["create_plan_web_lead_api_v1_plan_web_leads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows/definitions": {
         parameters: {
             query?: never;
@@ -3839,6 +3842,33 @@ export interface components {
             /** User Id */
             user_id: string;
             status: components["schemas"]["RenderJobStatus"];
+            /** User Plan Id */
+            user_plan_id?: string | null;
+            /** Parent Job Id */
+            parent_job_id?: string | null;
+            /** Root Job Id */
+            root_job_id?: string | null;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /** Room Id */
+            room_id?: string | null;
+            /** Room Type */
+            room_type?: string | null;
+            /** Room Label */
+            room_label?: string | null;
+            /** Focal Zone */
+            focal_zone?: string | null;
+            /** User Prompt */
+            user_prompt?: string | null;
+            /** Clay Categories */
+            clay_categories?: string[];
+            /** Base Image Url */
+            base_image_url?: string | null;
+            /** Result Image Url */
+            result_image_url?: string | null;
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
             structure_snapshot?: components["schemas"]["StructureSnapshot"] | null;
             style_template?: components["schemas"]["StyleTemplate"] | null;
@@ -3856,15 +3886,17 @@ export interface components {
             failed_scene_count: number;
             /** Failure Summary */
             failure_summary?: string | null;
+            /** Failure Code */
+            failure_code?: string | null;
+            /** Failure Origin */
+            failure_origin?: string | null;
             input_profile?: components["schemas"]["RenderInputProfile"];
             /** Created At */
             created_at?: string | null;
             /** Updated At */
             updated_at?: string | null;
-            /** Renderer Config Snapshot */
-            renderer_config_snapshot?: {
-                [key: string]: unknown;
-            } | null;
+            /** Style Reference Image Url */
+            style_reference_image_url?: string | null;
             /** Execution Details */
             execution_details?: components["schemas"]["RenderSceneExecutionDetail"][];
         };
@@ -3876,63 +3908,11 @@ export interface components {
             render_job_expire_after_minutes: number;
             /** Render Job Expiry Check Interval Seconds */
             render_job_expiry_check_interval_seconds: number;
-            /** Render Quality Model Name */
-            render_quality_model_name: string;
-            /**
-             * Render Quality Q0 Mode
-             * @constant
-             */
-            render_quality_q0_mode: "enforce";
-            /**
-             * Render Quality Q1 Mode
-             * @constant
-             */
-            render_quality_q1_mode: "enforce";
-            /**
-             * Render Quality Q2 Mode
-             * @enum {string}
-             */
-            render_quality_q2_mode: "off" | "shadow" | "enforce";
-            /**
-             * Render Quality Q3 Mode
-             * @enum {string}
-             */
-            render_quality_q3_mode: "off" | "shadow" | "enforce";
             /**
              * Render Style Reference Mode
              * @enum {string}
              */
             render_style_reference_mode: "dual_fallback" | "required";
-            /**
-             * Render Recovery Mode
-             * @enum {string}
-             */
-            render_recovery_mode: "off" | "plan_only" | "execute";
-            /** Render Recovery Policy Version */
-            render_recovery_policy_version: string;
-            /** Render Recovery Max Generation Attempts */
-            render_recovery_max_generation_attempts: number;
-            /** Render Recovery Max Repair Attempts */
-            render_recovery_max_repair_attempts: number;
-            /** Render Recovery Max Total Cost Fen */
-            render_recovery_max_total_cost_fen: number;
-            /** Render Recovery Deadline Seconds */
-            render_recovery_deadline_seconds: number;
-            /**
-             * Render Recovery Quality Admission Decision
-             * @enum {string}
-             */
-            render_recovery_quality_admission_decision: "UNSET" | "GO" | "EXTEND" | "NO_GO";
-            /** Render Recovery Quality Admission Record Hash */
-            render_recovery_quality_admission_record_hash: string;
-            /** Render Recovery Quality Policy Hash */
-            render_recovery_quality_policy_hash: string;
-            /** Render Recovery Quality Model Config Hash */
-            render_recovery_quality_model_config_hash: string;
-            /** Render Repair Model Name */
-            render_repair_model_name: string;
-            /** Render Backup Model Name */
-            render_backup_model_name: string;
             /** Customized Fields */
             customized_fields: string[];
         };
@@ -4274,6 +4254,20 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_create_plan_render_job_api_v1_plan_render_jobs_post */
+        Body_create_plan_render_job_api_v1_plan_render_jobs_post: {
+            /** Payload */
+            payload: string;
+            /** Base Image */
+            base_image?: string | null;
+        };
+        /** Body_create_plan_web_render_job_api_v1_plan_web_render_jobs_post */
+        Body_create_plan_web_render_job_api_v1_plan_web_render_jobs_post: {
+            /** Payload */
+            payload: string;
+            /** Base Image */
+            base_image?: string | null;
+        };
         /** Body_preview_product_import_api_v1_supply_materials_products_import_preview_post */
         Body_preview_product_import_api_v1_supply_materials_products_import_preview_post: {
             /** File */
@@ -4538,61 +4532,6 @@ export interface components {
             /** Status */
             status?: ("active" | "inactive") | null;
         };
-        /** CameraViewportContractV2 */
-        CameraViewportContractV2: {
-            /**
-             * Version
-             * @default camera-viewport-v2
-             * @constant
-             */
-            version: "camera-viewport-v2";
-            /**
-             * Hash Version
-             * @default camera-viewport-hash-v1
-             * @constant
-             */
-            hash_version: "camera-viewport-hash-v1";
-            /** Camera Preset Id */
-            camera_preset_id: string;
-            /** Camera Hash */
-            camera_hash: string;
-            eye_mm: components["schemas"]["ViewportPoint3Mm"];
-            target_mm: components["schemas"]["ViewportPoint3Mm"];
-            /**
-             * @default {
-             *       "x": 0,
-             *       "y": 1,
-             *       "z": 0
-             *     }
-             */
-            up: components["schemas"]["ViewportPoint3Mm"];
-            /** Fov Horizontal Deg */
-            fov_horizontal_deg: number;
-            /** Near Mm */
-            near_mm: number;
-            /** Far Mm */
-            far_mm: number;
-            logical_viewport: components["schemas"]["ViewportSize"];
-            provider_input: components["schemas"]["ViewportSize"];
-            requested_output: components["schemas"]["ViewportSize"];
-            display_size: components["schemas"]["ViewportSize"];
-            /** Resize Policy Version */
-            resize_policy_version: string;
-            /**
-             * Crop Policy
-             * @default none
-             * @constant
-             */
-            crop_policy: "none";
-            /** Structure Hash */
-            structure_hash: string;
-            /** Layout Revision */
-            layout_revision: number;
-            /** Preview Asset Id */
-            preview_asset_id?: string | null;
-            /** Preview Content Hash */
-            preview_content_hash?: string | null;
-        };
         /** CaptchaConfig */
         CaptchaConfig: {
             /** App Id */
@@ -4669,10 +4608,14 @@ export interface components {
             user_id: string;
             /** Render Job Id */
             render_job_id: string | null;
+            /** User Plan Id */
+            user_plan_id?: string | null;
             /** Plan Snapshot Id */
             plan_snapshot_id: string | null;
             /** Style Template Id */
             style_template_id: string | null;
+            /** Render Image Url */
+            render_image_url?: string | null;
             /** Phone */
             phone: string;
             /** Contact Name */
@@ -4696,10 +4639,14 @@ export interface components {
             user_id: string;
             /** Render Job Id */
             render_job_id: string | null;
+            /** User Plan Id */
+            user_plan_id?: string | null;
             /** Plan Snapshot Id */
             plan_snapshot_id: string | null;
             /** Style Template Id */
             style_template_id: string | null;
+            /** Render Image Url */
+            render_image_url?: string | null;
             /** Phone */
             phone: string;
             /** Contact Name */
@@ -4753,6 +4700,14 @@ export interface components {
             city: string;
             /** Note */
             note?: string | null;
+            /** Render Job Id */
+            render_job_id?: string | null;
+            /** User Plan Id */
+            user_plan_id?: string | null;
+            /** Floor Plan Snapshot Id */
+            floor_plan_snapshot_id?: string | null;
+            /** Style Template Id */
+            style_template_id?: string | null;
         };
         /** CreateIdentityUserRequest */
         CreateIdentityUserRequest: {
@@ -4792,20 +4747,6 @@ export interface components {
             parent_id?: string | null;
             /** Remark */
             remark?: string | null;
-        };
-        /**
-         * CreatePlanRenderJobRequest
-         * @description 按户型方案文档为单个房间生成效果图；家具布局以文档为准，服务端不重新求解。
-         */
-        CreatePlanRenderJobRequest: {
-            /** Plan Id */
-            plan_id: string;
-            document: components["schemas"]["PlanDocument"];
-            /** Room Id */
-            room_id: string;
-            /** Style Template Id */
-            style_template_id: string;
-            camera?: components["schemas"]["PlanRenderCamera"] | null;
         };
         /** CreateRoleRequest */
         CreateRoleRequest: {
@@ -6590,63 +6531,6 @@ export interface components {
             /** Height Mm */
             height_mm?: number | null;
         };
-        /** PlanFurnitureModel */
-        PlanFurnitureModel: {
-            /** Key */
-            key: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "resolved" | "unavailable";
-            /** Asset Id */
-            asset_id?: string | null;
-            /** Content Hash */
-            content_hash?: string | null;
-            /** Url */
-            url?: string | null;
-            /** Byte Size */
-            byte_size?: number | null;
-            /** Default Orientation Deg */
-            default_orientation_deg?: number | null;
-        };
-        /**
-         * PlanFurnitureModelItem
-         * @description 方案中的一件（或同类同尺寸的一组）家具；key 由小程序给定，原样回传。
-         */
-        PlanFurnitureModelItem: {
-            /** Key */
-            key: string;
-            /** Category Id */
-            category_id: string;
-            /** Width Mm */
-            width_mm: number;
-            /** Depth Mm */
-            depth_mm: number;
-            /** Height Mm */
-            height_mm: number;
-            /** Room Type */
-            room_type?: string | null;
-            /** Preset Id */
-            preset_id?: string | null;
-        };
-        /**
-         * PlanFurnitureModelRequest
-         * @description 效果图结果页视角缩略图所需的家具模型；按所选风格挑选，只读、不扣额。
-         */
-        PlanFurnitureModelRequest: {
-            /** Style Template Id */
-            style_template_id: string;
-            /** Items */
-            items: components["schemas"]["PlanFurnitureModelItem"][];
-        };
-        /** PlanFurnitureModelResponse */
-        PlanFurnitureModelResponse: {
-            /** Models */
-            models?: components["schemas"]["PlanFurnitureModel"][];
-            /** Url Expires In Seconds */
-            url_expires_in_seconds: number;
-        };
         /** PlanFurnitureUpdateRequest */
         PlanFurnitureUpdateRequest: {
             /** Name */
@@ -6729,41 +6613,6 @@ export interface components {
             /** Y */
             y: number;
         };
-        /**
-         * PlanRenderCamera
-         * @description 可选的用户机位，文档世界毫米坐标；缺省时服务端自动取景。
-         */
-        PlanRenderCamera: {
-            eye: components["schemas"]["PlanPoint"];
-            target: components["schemas"]["PlanPoint"];
-            /** Eye Height Mm */
-            eye_height_mm: number;
-            /** Target Height Mm */
-            target_height_mm: number;
-            /** Fov Horizontal Deg */
-            fov_horizontal_deg: number;
-        };
-        /** PlanRenderCameraPreview */
-        PlanRenderCameraPreview: {
-            /** Cameras */
-            cameras?: components["schemas"]["PlanRoomCameraPreview"][];
-        };
-        /**
-         * PlanRenderCameraPreviewRequest
-         * @description 按方案文档预先计算房间自动机位，供小程序绘制视角缩略图；不建单、不扣额。
-         */
-        PlanRenderCameraPreviewRequest: {
-            /** Plan Id */
-            plan_id: string;
-            document: components["schemas"]["PlanDocument"];
-            /** Room Ids */
-            room_ids?: string[] | null;
-            /**
-             * Candidate Count
-             * @default 1
-             */
-            candidate_count: number;
-        };
         /** PlanRoom */
         PlanRoom: {
             /** Type */
@@ -6789,16 +6638,6 @@ export interface components {
              */
             ceilingHeight: number;
             anchor: components["schemas"]["PlanPoint"];
-        };
-        /** PlanRoomCameraPreview */
-        PlanRoomCameraPreview: {
-            /** Room Id */
-            room_id: string;
-            camera?: components["schemas"]["PlanRenderCamera"] | null;
-            /** Candidates */
-            candidates?: components["schemas"]["PlanRenderCamera"][];
-            /** Error Code */
-            error_code?: string | null;
         };
         /** PlanRoomOverride */
         PlanRoomOverride: {
@@ -7987,8 +7826,6 @@ export interface components {
             prompt?: string | null;
             /** Negative Prompt */
             negative_prompt?: string | null;
-            /** Control Image Hash */
-            control_image_hash?: string | null;
             /** Seed */
             seed?: number | null;
             /** Provider Request Id */
@@ -8011,39 +7848,6 @@ export interface components {
             } | null;
             /** Asset Id */
             asset_id?: string | null;
-            /** Input Hash */
-            input_hash?: string | null;
-            /** Renderer Config Hash */
-            renderer_config_hash?: string | null;
-            /** Output Manifest Hash */
-            output_manifest_hash?: string | null;
-            /** Runtime Version */
-            runtime_version?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        /** RenderControlMapArtifact */
-        RenderControlMapArtifact: {
-            /** Role */
-            role: string;
-            /** Delivery */
-            delivery: string;
-            /** Content Hash */
-            content_hash: string;
-            /** Generation Attempt Id */
-            generation_attempt_id?: string | null;
-            /** Generation Attempt No */
-            generation_attempt_no?: number | null;
-            /** Object Path */
-            object_path?: string | null;
-            /** Image Url */
-            image_url?: string | null;
-            /** Source Asset Ids */
-            source_asset_ids?: string[];
-            /** Map Id */
-            map_id?: string | null;
-            /** Order */
-            order?: number | null;
         };
         /** RenderInputProfile */
         RenderInputProfile: {
@@ -8053,15 +7857,9 @@ export interface components {
             model_name?: string | null;
             /**
              * Input Recipe
-             * @default legacy_unknown
+             * @default direct_4x3_v1
              */
             input_recipe: string;
-            /** Control Bundle Schema Version */
-            control_bundle_schema_version?: string | null;
-            /** Structure Parser Version */
-            structure_parser_version?: string | null;
-            /** Kujiale Structure Types */
-            kujiale_structure_types?: string[];
         };
         /** RenderJob */
         RenderJob: {
@@ -8070,6 +7868,33 @@ export interface components {
             /** User Id */
             user_id: string;
             status: components["schemas"]["RenderJobStatus"];
+            /** User Plan Id */
+            user_plan_id?: string | null;
+            /** Parent Job Id */
+            parent_job_id?: string | null;
+            /** Root Job Id */
+            root_job_id?: string | null;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /** Room Id */
+            room_id?: string | null;
+            /** Room Type */
+            room_type?: string | null;
+            /** Room Label */
+            room_label?: string | null;
+            /** Focal Zone */
+            focal_zone?: string | null;
+            /** User Prompt */
+            user_prompt?: string | null;
+            /** Clay Categories */
+            clay_categories?: string[];
+            /** Base Image Url */
+            base_image_url?: string | null;
+            /** Result Image Url */
+            result_image_url?: string | null;
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
             structure_snapshot?: components["schemas"]["StructureSnapshot"] | null;
             style_template?: components["schemas"]["StyleTemplate"] | null;
@@ -8087,6 +7912,10 @@ export interface components {
             failed_scene_count: number;
             /** Failure Summary */
             failure_summary?: string | null;
+            /** Failure Code */
+            failure_code?: string | null;
+            /** Failure Origin */
+            failure_origin?: string | null;
             input_profile?: components["schemas"]["RenderInputProfile"];
             /** Created At */
             created_at?: string | null;
@@ -8098,6 +7927,29 @@ export interface components {
             /** Id */
             id: string;
             status: components["schemas"]["RenderJobStatus"];
+            /** User Plan Id */
+            user_plan_id?: string | null;
+            /** Parent Job Id */
+            parent_job_id?: string | null;
+            /** Root Job Id */
+            root_job_id?: string | null;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /** Room Id */
+            room_id?: string | null;
+            /** Room Label */
+            room_label?: string | null;
+            /** Focal Zone */
+            focal_zone?: string | null;
+            /** User Prompt */
+            user_prompt?: string | null;
+            /** Base Image Url */
+            base_image_url?: string | null;
+            /** Result Image Url */
+            result_image_url?: string | null;
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
             style_template?: components["schemas"]["StyleTemplate"] | null;
             /**
@@ -8112,6 +7964,8 @@ export interface components {
             failed_scene_count: number;
             /** Failure Summary */
             failure_summary?: string | null;
+            /** Failure Code */
+            failure_code?: string | null;
             /** Created At */
             created_at?: string | null;
             /** Updated At */
@@ -8122,82 +7976,6 @@ export interface components {
          * @enum {string}
          */
         RenderJobStatus: "CREATED" | "PLAN_RESOLVED" | "STRUCTURE_READY" | "QUEUED" | "RENDERING" | "PARTIAL_READY" | "SUCCEEDED" | "FAILED" | "EXPIRED";
-        /** RenderQualityReportDetail */
-        RenderQualityReportDetail: {
-            /** Id */
-            id: string;
-            /** Asset Id */
-            asset_id: string;
-            /** Source Attempt Id */
-            source_attempt_id?: string | null;
-            /** Report Type */
-            report_type: string;
-            /** Schema Version */
-            schema_version: string;
-            /** Policy Version */
-            policy_version: string;
-            /** Mode */
-            mode: string;
-            /** Decision */
-            decision: string;
-            /** Input Hash */
-            input_hash: string;
-            /** Input Hashes */
-            input_hashes: {
-                [key: string]: unknown;
-            };
-            /** Report Hash */
-            report_hash: string;
-            /** Rule Versions */
-            rule_versions: {
-                [key: string]: unknown;
-            };
-            /** Metrics */
-            metrics: {
-                [key: string]: unknown;
-            };
-            /** Issues */
-            issues?: {
-                [key: string]: unknown;
-            }[];
-            /** Runtime Version */
-            runtime_version?: {
-                [key: string]: unknown;
-            } | null;
-            /** Created At */
-            created_at?: string | null;
-        };
-        /** RenderRecoveryDecisionDetail */
-        RenderRecoveryDecisionDetail: {
-            /** Id */
-            id: string;
-            /** Source Asset Id */
-            source_asset_id: string;
-            /** Mode */
-            mode: string;
-            /** Policy Version */
-            policy_version: string;
-            /** Policy Hash */
-            policy_hash: string;
-            /** Decision Hash */
-            decision_hash: string;
-            /** Action */
-            action: string;
-            /** Reason Code */
-            reason_code: string;
-            /** Decision */
-            decision: {
-                [key: string]: unknown;
-            };
-            /** Provenance */
-            provenance: {
-                [key: string]: unknown;
-            };
-            /** Quality Report Ids */
-            quality_report_ids?: string[];
-            /** Created At */
-            created_at?: string | null;
-        };
         /** RenderScene */
         RenderScene: {
             /** Id */
@@ -8219,11 +7997,6 @@ export interface components {
             structure_room_id?: string | null;
             /** Plan Room Id */
             plan_room_id?: string | null;
-            /** Camera Params */
-            camera_params?: {
-                [key: string]: unknown;
-            } | null;
-            camera_viewport?: components["schemas"]["CameraViewportContractV2"] | null;
             /** Selected Asset Id */
             selected_asset_id?: string | null;
             /**
@@ -8231,10 +8004,7 @@ export interface components {
              * @default pending
              * @enum {string}
              */
-            result_state: "ai_result" | "preview_only" | "pending" | "failed";
-            /** Result Source */
-            result_source?: string | null;
-            shadow_quality?: components["schemas"]["RenderShadowQualitySummary"];
+            result_state: "ai_result" | "pending" | "failed";
         };
         /** RenderSceneExecutionDetail */
         RenderSceneExecutionDetail: {
@@ -8242,99 +8012,34 @@ export interface components {
             scene_id: string;
             /** Selected Asset Id */
             selected_asset_id?: string | null;
-            /**
-             * Retry Count
-             * @default 0
-             */
-            retry_count: number;
-            scene_spec_snapshot?: components["schemas"]["RenderSceneSpecSnapshot"] | null;
-            /** Control Maps */
-            control_maps?: components["schemas"]["RenderControlMapArtifact"][];
             /** Attempts */
             attempts?: components["schemas"]["RenderAttemptDetail"][];
-            /** Quality Reports */
-            quality_reports?: components["schemas"]["RenderQualityReportDetail"][];
-            /** Recovery Decisions */
-            recovery_decisions?: components["schemas"]["RenderRecoveryDecisionDetail"][];
-        };
-        /** RenderSceneSpecSnapshot */
-        RenderSceneSpecSnapshot: {
-            /** Id */
-            id: string;
-            /** Schema Version */
-            schema_version: number;
-            /** Content Hash */
-            content_hash: string;
-            /** Revision */
-            revision: number;
-            /** Spec */
-            spec: {
-                [key: string]: unknown;
-            };
-            /** Created At */
-            created_at?: string | null;
         };
         /**
          * RenderSceneStatus
          * @enum {string}
          */
         RenderSceneStatus: "PENDING" | "RENDERING" | "SUCCEEDED" | "FAILED";
-        /** RenderShadowQualitySummary */
-        RenderShadowQualitySummary: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "not_applicable" | "pending" | "partial" | "completed";
-            /**
-             * Mode
-             * @default shadow
-             * @constant
-             */
-            mode: "shadow";
-            /** Decision */
-            decision?: ("PASS" | "FAIL" | "UNKNOWN") | null;
-            /**
-             * Report Count
-             * @default 0
-             */
-            report_count: number;
-            /** Report Types */
-            report_types?: string[];
-            /** Issue Codes */
-            issue_codes?: string[];
-            /**
-             * Manual Review Status
-             * @default not_configured
-             * @constant
-             */
-            manual_review_status: "not_configured";
-        };
-        /**
-         * RenderSpaceTaskJob
-         * @description 效果页恢复所需的任务与最新空间，不重复传输整户结构和执行配置。
-         */
-        RenderSpaceTaskJob: {
-            /** Id */
-            id: string;
-            status: components["schemas"]["RenderJobStatus"];
-            /** Scenes */
-            scenes?: components["schemas"]["RenderScene"][];
-            /** Created At */
-            created_at?: string | null;
-            /** Updated At */
-            updated_at?: string | null;
-        };
         /** RenderSpaceTaskSummary */
         RenderSpaceTaskSummary: {
             /** Structure Snapshot Id */
             structure_snapshot_id: string;
             /** Style Template Id */
             style_template_id: string;
-            /** Jobs */
-            jobs?: components["schemas"]["RenderSpaceTaskJob"][];
-            /** Active Job Ids */
-            active_job_ids?: string[];
+            /** Spaces */
+            spaces?: components["schemas"]["RenderSpaceTaskSummaryItem"][];
+        };
+        /** RenderSpaceTaskSummaryItem */
+        RenderSpaceTaskSummaryItem: {
+            /** Room Id */
+            room_id: string;
+            /** Job Id */
+            job_id: string;
+            status: components["schemas"]["RenderJobStatus"];
+            /** Result Image Url */
+            result_image_url?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** ResetConfigFieldsRequest */
         ResetConfigFieldsRequest: {
@@ -9224,38 +8929,8 @@ export interface components {
             render_job_expire_after_minutes?: number | null;
             /** Render Job Expiry Check Interval Seconds */
             render_job_expiry_check_interval_seconds?: number | null;
-            /** Render Quality Model Name */
-            render_quality_model_name?: string | null;
-            /** Render Quality Q2 Mode */
-            render_quality_q2_mode?: ("off" | "shadow" | "enforce") | null;
-            /** Render Quality Q3 Mode */
-            render_quality_q3_mode?: ("off" | "shadow" | "enforce") | null;
             /** Render Style Reference Mode */
             render_style_reference_mode?: ("dual_fallback" | "required") | null;
-            /** Render Recovery Mode */
-            render_recovery_mode?: ("off" | "plan_only" | "execute") | null;
-            /** Render Recovery Policy Version */
-            render_recovery_policy_version?: string | null;
-            /** Render Recovery Max Generation Attempts */
-            render_recovery_max_generation_attempts?: number | null;
-            /** Render Recovery Max Repair Attempts */
-            render_recovery_max_repair_attempts?: number | null;
-            /** Render Recovery Max Total Cost Fen */
-            render_recovery_max_total_cost_fen?: number | null;
-            /** Render Recovery Deadline Seconds */
-            render_recovery_deadline_seconds?: number | null;
-            /** Render Recovery Quality Admission Decision */
-            render_recovery_quality_admission_decision?: ("UNSET" | "GO" | "EXTEND" | "NO_GO") | null;
-            /** Render Recovery Quality Admission Record Hash */
-            render_recovery_quality_admission_record_hash?: string | null;
-            /** Render Recovery Quality Policy Hash */
-            render_recovery_quality_policy_hash?: string | null;
-            /** Render Recovery Quality Model Config Hash */
-            render_recovery_quality_model_config_hash?: string | null;
-            /** Render Repair Model Name */
-            render_repair_model_name?: string | null;
-            /** Render Backup Model Name */
-            render_backup_model_name?: string | null;
         };
         /** UpdateAdminSmsConfigRequest */
         UpdateAdminSmsConfigRequest: {
@@ -9551,22 +9226,6 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
-        };
-        /** ViewportPoint3Mm */
-        ViewportPoint3Mm: {
-            /** X */
-            x: number;
-            /** Y */
-            y: number;
-            /** Z */
-            z: number;
-        };
-        /** ViewportSize */
-        ViewportSize: {
-            /** Width */
-            width: number;
-            /** Height */
-            height: number;
         };
         /** WechatLoginRequest */
         WechatLoginRequest: {
@@ -14464,7 +14123,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreatePlanRenderJobRequest"];
+                "multipart/form-data": components["schemas"]["Body_create_plan_render_job_api_v1_plan_render_jobs_post"];
             };
         };
         responses: {
@@ -14524,94 +14183,6 @@ export interface operations {
             };
         };
     };
-    preview_plan_render_cameras_api_v1_plan_render_cameras_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlanRenderCameraPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlanRenderCameraPreview"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructuredErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructuredErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructuredErrorResponse"];
-                };
-            };
-        };
-    };
-    preview_plan_furniture_models_api_v1_plan_furniture_models_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlanFurnitureModelRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlanFurnitureModelResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_render_job_api_v1_render_jobs__job_id__get: {
         parameters: {
             query?: never;
@@ -14645,77 +14216,11 @@ export interface operations {
             };
         };
     };
-    retry_render_scene_api_v1_render_jobs__job_id__scenes__scene_id__retry_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                job_id: string;
-                scene_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderJob"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reverse_render_job_quota_api_v1_render_jobs__job_id__quota_reversal_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QuotaSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_user_render_jobs_api_v1_users_me_render_jobs_get: {
         parameters: {
             query?: {
                 status?: components["schemas"]["RenderJobStatus"] | null;
+                user_plan_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
@@ -19028,6 +18533,195 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plan_web_styles_api_v1_plan_web_styles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleTemplate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_web_quota_api_v1_plan_web_quota_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotaSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plan_web_render_jobs_api_v1_plan_web_render_jobs_get: {
+        parameters: {
+            query?: {
+                user_plan_id?: string | null;
+                status?: components["schemas"]["RenderJobStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderJobListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_plan_web_render_job_api_v1_plan_web_render_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_plan_web_render_job_api_v1_plan_web_render_jobs_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_web_render_job_api_v1_plan_web_render_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_plan_web_lead_api_v1_plan_web_leads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConsultLeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultLead"];
+                };
             };
             /** @description Validation Error */
             422: {

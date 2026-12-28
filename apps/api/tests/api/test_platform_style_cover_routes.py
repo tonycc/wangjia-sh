@@ -448,56 +448,11 @@ def test_platform_style_prompt_preview_reuses_production_compiler(db_session_fac
     assert response.status_code == 200
     payload = response.json()
     assert payload["context_mode"] == "style_fragment"
-    assert "地面偏好为微水泥、浅色" in payload["prompt"]
-    assert "天花偏好为白色、简洁" in payload["prompt"]
-    assert "色温约5000K" in payload["prompt"]
-    assert payload["prompt_template_version"] == "render-prompt-v14"
-    assert len(payload["prompt_template_hash"]) == 64
-    assert payload["style_kit_compiler_version"] == "style-kit-prompt-v1"
+    assert "客餐厅" in payload["prompt"]
+    assert template["name"] in payload["prompt"]
+    assert payload["prompt_template_version"] == "direct-render-v1"
+    assert payload["style_kit_compiler_version"] == "direct-style-v1"
     assert any("legacy_unused" in warning for warning in payload["warnings"])
-
-
-def test_platform_style_prompt_preview_rejects_invalid_frozen_scene_payload(
-    db_session_factory, storage
-):
-    client = _build_client(db_session_factory, storage, _make_platform_subject)
-
-    response = client.post(
-        "/api/v1/platform/style-templates/prompt-preview",
-        json={
-            "style_name": "现代简约",
-            "scene_spec": {},
-        },
-    )
-
-    assert response.status_code == 422
-
-
-def test_platform_style_prompt_preview_accepts_caller_supplied_frozen_scene(
-    db_session_factory, storage
-):
-    from tests.helpers.frozen_scene import frozen_scene
-
-    spec = frozen_scene()
-    client = _build_client(db_session_factory, storage, _make_platform_subject)
-
-    response = client.post(
-        "/api/v1/platform/style-templates/prompt-preview",
-        json={
-            "style_name": "暖色方案",
-            "prompt_config": {"style_keywords": ["柔和奶油色"]},
-            "scene_spec": spec.model_dump(mode="json"),
-        },
-    )
-
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["context_mode"] == "frozen_scene"
-    assert payload["scene_spec_content_hash"] == spec.metadata.content_hash
-    assert payload["camera_hash"] == spec.presentation.viewport_contract.camera_hash
-    assert payload["room_type"] == "客厅"
-    assert "风格：暖色方案，关键词：柔和奶油色" in payload["prompt"]
-    assert "机位与构图硬约束" in payload["prompt"]
 
 
 def test_platform_style_write_rejects_unconsumable_prompt_field(db_session_factory, storage):

@@ -27,158 +27,88 @@ const succeededJob: AdminRenderJobDetail = {
   id: "job-1",
   user_id: "user-1",
   status: "SUCCEEDED",
+  version: 2,
+  parent_job_id: "job-0",
+  room_label: "客厅",
+  user_prompt: "灯光更暖一点",
+  clay_categories: ["沙发", "茶几"],
+  base_image_url: "https://storage.test/base.jpg",
+  style_reference_image_url: "https://storage.test/style.jpg",
+  result_image_url: "https://storage.test/result.jpg",
   completed_scene_count: 1,
   failed_scene_count: 0,
-  created_at: "2026-07-28T02:00:00Z",
-  updated_at: "2026-07-28T02:02:00Z",
-  floor_plan_snapshot: {
-    id: "floorplan-1",
-    source_plan_id: "plan-1",
-    city: "深圳",
-    community_name: "云栖花园",
-    name: "A 户型",
-    area_square_meters: 96,
-    room_summary: "3室2厅",
-  },
+  created_at: "2026-12-27T02:00:00Z",
+  updated_at: "2026-12-27T02:01:00Z",
   style_template: {
     id: "style-1",
-    code: "modern_minimal",
-    name: "现代简约",
-    description: "现代简约",
+    code: "modern_wood",
+    name: "现代原木",
+    description: "现代原木",
     enabled: true,
     prompt_config: {},
+  },
+  input_profile: {
+    model_protocol: "ali_multimodal",
+    model_name: "wan2.7-image",
+    input_recipe: "direct_4x3_v1",
   },
   scenes: [
     {
       id: "scene-1",
       job_id: "job-1",
-      room_type: "客厅",
+      room_type: "living_room",
       result_state: "ai_result",
       status: "SUCCEEDED",
-      structure_room_id: "room-1",
       assets: [
         {
-          id: "asset-a",
+          id: "asset-1",
           scene_id: "scene-1",
-          image_url: "https://assets.test/a.png",
-          width: 1024,
-          height: 1024,
+          image_url: "https://storage.test/result.jpg",
+          width: 1536,
+          height: 1152,
           status: "selected",
           variant: "ai_primary",
-          content_hash: "a".repeat(64),
-          provider_request_id: "provider-1",
         },
       ],
     },
   ],
-  renderer_config_snapshot: {
-    model: { model: "wan2.7-image-pro", protocol: "ali_multimodal" },
-    quality_gate: { q2_mode: "enforce", q3_mode: "enforce" },
-    recovery: { mode: "execute" },
-  },
   execution_details: [
     {
       scene_id: "scene-1",
-      selected_asset_id: "asset-a",
-      retry_count: 0,
-      scene_spec_snapshot: {
-        id: "spec-1",
-        schema_version: 1,
-        revision: 1,
-        content_hash: "b".repeat(64),
-        spec: {
-          camera: { source: "user_override" },
-          layout: { items: [{ id: "sofa" }] },
-        },
-      },
-      control_maps: [
-        {
-          role: "whitebox",
-          delivery: "model_input",
-          content_hash: "c".repeat(64),
-          generation_attempt_id: "attempt-1",
-          generation_attempt_no: 1,
-          image_url: "https://assets.test/whitebox.png",
-          source_asset_ids: ["asset-a"],
-        },
-      ],
+      selected_asset_id: "asset-1",
       attempts: [
         {
-          id: "attempt-1",
+          id: "att-1",
           attempt_type: "generation",
           attempt_no: 1,
           status: "SUCCEEDED",
-          model_name: "wan2.7-image-pro",
-          duration_ms: 2100,
-          provider_request_id: "provider-1",
-        },
-      ],
-      quality_reports: [
-        {
-          id: "report-1",
-          asset_id: "asset-a",
-          report_type: "deterministic",
-          schema_version: "quality-report-v1",
-          policy_version: "quality-v1",
-          mode: "hard_gate",
-          decision: "PASS",
-          input_hash: "d".repeat(64),
-          input_hashes: {},
-          report_hash: "e".repeat(64),
-          rule_versions: {},
-          metrics: {},
-          issues: [],
-        },
-      ],
-      recovery_decisions: [
-        {
-          id: "decision-1",
-          source_asset_id: "asset-a",
-          mode: "execute",
-          policy_version: "recovery-v1",
-          policy_hash: "f".repeat(64),
-          decision_hash: "1".repeat(64),
-          action: "ACCEPT_PRIMARY",
-          reason_code: "quality_passed",
-          decision: {},
-          provenance: {},
-          quality_report_ids: ["report-1"],
+          model_name: "wan2.7-image",
+          prompt: "输入图1是目标客厅的三维空间透视底图。",
+          provider_request_id: "req-123",
+          duration_ms: 8200,
         },
       ],
     },
   ],
 };
 
-function mountPage() {
-  return mount(RenderJobDetail, {
-    global: {
-      plugins: [ElementPlus],
-      stubs: {
-        StructurePreview: true,
-      },
-    },
-  });
-}
-
-describe("render job detail", () => {
+describe("RenderJobDetail", () => {
   beforeEach(() => {
     clientMocks.getAdminRenderJob.mockReset();
     clientMocks.getAdminRenderJob.mockResolvedValue(succeededJob);
   });
 
-  it("shows the complete intermediate-product and decision flow", async () => {
-    const wrapper = mountPage();
+  it("renders direct 4:3 base/style/result images, clay categories, and billing attempts", async () => {
+    const wrapper = mount(RenderJobDetail, {
+      global: { plugins: [ElementPlus] },
+    });
     await flushPromises();
 
-    expect(wrapper.text()).toContain("全链路审计");
-    expect(wrapper.text()).toContain("SceneSpec / 布局 / 相机");
-    expect(wrapper.text()).toContain("spec-1");
-    expect(wrapper.text()).toContain("复制 SceneSpec JSON");
-    expect(wrapper.text()).toContain("白模控制图");
-    expect(wrapper.text()).toContain("候选 A");
-    expect(wrapper.text()).toContain("Q0–Q2");
-    expect(wrapper.text()).toContain("接受主候选");
-    expect(wrapper.text()).toContain("唯一 selected 已确认");
-    expect(wrapper.text()).toContain("已交付小程序");
+    expect(wrapper.text()).toContain("现代原木");
+    expect(wrapper.text()).toContain("沙发、茶几");
+    expect(wrapper.text()).toContain("灯光更暖一点");
+    expect(wrapper.text()).toContain("wan2.7-image");
+    expect(wrapper.text()).toContain("req-123");
+    expect(wrapper.text()).toContain("输入图1是目标客厅的三维空间透视底图。");
   });
 });

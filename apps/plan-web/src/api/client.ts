@@ -14,6 +14,26 @@ export type UserPlan = Schemas["UserPlanView"];
 export type UserPlanPage = Schemas["UserPlanPage"];
 export type UserPlanSaved = Schemas["UserPlanSaved"];
 export type SmsPurpose = Schemas["SmsCodePurpose"];
+export type StyleTemplate = Schemas["StyleTemplate"];
+export type QuotaSummary = Schemas["QuotaSummary"];
+export type RenderJob = Schemas["RenderJob"];
+export type RenderJobListItem = Schemas["RenderJobListItem"];
+export interface CreateDirectRenderJobPayload {
+  plan_id?: string | null;
+  user_plan_id?: string | null;
+  structure_snapshot_id?: string | null;
+  floor_plan_snapshot_id?: string | null;
+  room_id: string;
+  room_type?: string;
+  room_label: string;
+  focal_zone?: string | null;
+  style_template_id: string;
+  clay_categories?: string[];
+  user_prompt?: string | null;
+  parent_job_id?: string | null;
+}
+export type CreateConsultLeadRequest = Schemas["CreateConsultLeadRequest"];
+export type ConsultLead = Schemas["ConsultLead"];
 
 /** message 可直接展示给用户。 */
 export class ApiError extends Error {
@@ -52,6 +72,36 @@ async function request<T>(method: string, path: string, options: { query?: Recor
   throw new ApiError(response.status, detail?.code ?? "UNKNOWN", detail?.message ?? "服务暂不可用，请稍后重试");
 }
 
+async function requestForm<T>(
+  path: string,
+  form: FormData,
+  headers?: Record<string, string>,
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, {
+      method: "POST",
+      headers,
+      body: form,
+      credentials: "same-origin",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    throw new ApiError(0, "NETWORK", "网络连接失败，请检查网络后重试");
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (response.ok) return body as T;
+  const detail = (body as { detail?: { code?: string; message?: string } | string } | null)?.detail;
+  if (typeof detail === "string") {
+    throw new ApiError(response.status, "ERROR", detail);
+  }
+  throw new ApiError(
+    response.status,
+    detail?.code ?? "UNKNOWN",
+    detail?.message ?? "服务暂不可用，请稍后重试",
+  );
+}
+
 const segment = encodeURIComponent;
 
 export const api = {
@@ -86,4 +136,28 @@ export const api = {
   savePlan: (id: string, document: PlanDocument, expectedVersion: number | null) =>
     request<UserPlanSaved>("PUT", `/plans/${segment(id)}`, { body: { expected_version: expectedVersion, document } }),
   deletePlan: (id: string) => request<void>("DELETE", `/plans/${segment(id)}`),
+
+  listStyles: () => request<StyleTemplate[]>("GET", "/styles"),
+  getQuota: () => request<QuotaSummary>("GET", "/quota"),
+  createRenderJob: (
+    payload: CreateDirectRenderJobPayload,
+    baseImage?: Blob | null,
+    idempotencyKey?: string,
+  ) => {
+    const form = new FormData();
+    form.append("payload", JSON.stringify(payload));
+    if (baseImage) {
+      form.append("base_image", baseImage, "base.jpg");
+    }
+    return requestForm<RenderJob>(
+      "/render-jobs",
+      form,
+      idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    );
+  },
+  listRenderJobs: (userPlanId?: string) =>
+    request<RenderJobListItem[]>("GET", "/render-jobs", { query: { user_plan_id: userPlanId } }),
+  getRenderJob: (jobId: string) => request<RenderJob>("GET", `/render-jobs/${segment(jobId)}`),
+  createLead: (body: CreateConsultLeadRequest) =>
+    request<ConsultLead>("POST", "/leads", { body }),
 };

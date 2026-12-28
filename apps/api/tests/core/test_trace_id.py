@@ -1,10 +1,8 @@
 import json
-from types import SimpleNamespace
 from uuid import UUID
 
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings
 from app.core.logging import log_event, trace_context
 from app.main import app
 from app.workers import tasks as worker_tasks
@@ -71,24 +69,6 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
     events: list[dict] = []
 
     class FakeSession:
-        def get(self, _model, _job_id: str):
-            return SimpleNamespace(
-                tenant_id="tenant-1",
-                renderer_config_snapshot_json={
-                    "version": "render-config-v1",
-                    "model": {"config_id": "model-1"},
-                    "control_map_style": "solid",
-                    "furniture_control_style": "semantic_footprint_v1",
-                    "render_mode": "edit",
-                    "size_contract": {
-                        "logical_viewport": [960, 1280],
-                        "provider_input": [960, 1280],
-                        "requested_output": [960, 1280],
-                        "resize_policy_version": "resize-policy-v1",
-                    },
-                },
-            )
-
         def close(self) -> None:
             return None
 
@@ -96,28 +76,13 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
         def __init__(self, **kwargs) -> None:
             self.kwargs = kwargs
 
-        def run(self, job_id: str) -> None:
+        def run(self, job_id: str) -> str:
             assert job_id == "job-001"
+            return "SUCCEEDED"
 
     monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: FakeSession())
-    monkeypatch.setattr(worker_tasks, "RenderPipeline", FakePipeline)
+    monkeypatch.setattr(worker_tasks, "DirectRenderPipeline", FakePipeline)
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: None)
-    monkeypatch.setattr(
-        worker_tasks,
-        "get_render_job_tenant_id",
-        lambda db_session, job_id: "tenant-1",
-    )
-    monkeypatch.setattr(
-        worker_tasks,
-        "build_renderer_from_frozen_snapshot",
-        lambda db_session, tenant_id, snapshot: None,
-    )
-    monkeypatch.setattr(
-        worker_tasks,
-        "get_effective_config",
-        lambda db_session, tenant_id=None: Settings(),
-    )
-    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda settings: None)
     monkeypatch.setattr(
         worker_tasks,
         "log_event",

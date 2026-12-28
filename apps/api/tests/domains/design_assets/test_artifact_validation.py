@@ -77,15 +77,13 @@ def _declaration(purpose: str, relative_path: str, **overrides) -> ConverterArti
 
 
 def test_validates_glb_signature_self_containment_metrics_and_hash(tmp_path: Path) -> None:
-    from tests.domains.rendering.test_glb_rasterizer import _minimal_glb
-
-    path = tmp_path / "ai_control.glb"
-    path.write_bytes(_minimal_glb())
+    path = tmp_path / "preview_lod2.glb"
+    path.write_bytes(_glb(_mesh_document()))
     artifact = ResolvedConverterArtifact(
         declaration=_declaration(
-            "ai_control",
+            "preview_lod2",
             path.name,
-            material_count=0,
+            material_count=1,
         ),
         path=path,
     )
@@ -131,80 +129,6 @@ def test_ai_control_rejects_triangle_strip_but_preview_allows(
         )
     )[0]
     assert validated.triangle_count == 1
-
-
-def test_ai_control_rejects_out_of_range_triangle_indices(tmp_path: Path) -> None:
-    """解析阶段拦截越界索引，避免光栅化时 IndexError 拖垮 worker。"""
-    import numpy as np
-
-    from tests.domains.rendering.test_glb_rasterizer import _minimal_glb
-
-    path = tmp_path / "ai_control_oob.glb"
-    path.write_bytes(_minimal_glb(indices=np.array([0, 1, 99], dtype=np.uint16)))
-    with pytest.raises(ArtifactValidationError) as captured:
-        validate_converter_artifacts(
-            (
-                ResolvedConverterArtifact(
-                    declaration=_declaration("ai_control", path.name),
-                    path=path,
-                ),
-            )
-        )
-    assert captured.value.code == "DERIVATION_ARTIFACT_FORMAT_INVALID"
-    assert "索引越界" in captured.value.message
-
-
-def test_ai_control_rejects_unparseable_count_only_glb(tmp_path: Path) -> None:
-    """无 BIN/bufferView 的计数夹具不得通过 ai_control 校验。"""
-    path = tmp_path / "ai_control_count_only.glb"
-    path.write_bytes(_glb(_mesh_document()))
-    with pytest.raises(ArtifactValidationError) as captured:
-        validate_converter_artifacts(
-            (
-                ResolvedConverterArtifact(
-                    declaration=_declaration("ai_control", path.name),
-                    path=path,
-                ),
-            )
-        )
-    assert captured.value.code == "DERIVATION_ARTIFACT_FORMAT_INVALID"
-    assert "bufferView" in captured.value.message
-
-
-def test_ai_control_rejects_non_finite_positions(tmp_path: Path) -> None:
-    from tests.domains.rendering.test_glb_rasterizer import _glb_with_nan_position
-
-    path = tmp_path / "ai_control_nan.glb"
-    path.write_bytes(_glb_with_nan_position())
-    with pytest.raises(ArtifactValidationError) as captured:
-        validate_converter_artifacts(
-            (
-                ResolvedConverterArtifact(
-                    declaration=_declaration("ai_control", path.name, material_count=0),
-                    path=path,
-                ),
-            )
-        )
-    assert captured.value.code == "DERIVATION_ARTIFACT_FORMAT_INVALID"
-    assert "非有限" in captured.value.message
-
-
-def test_ai_control_rejects_sparse_accessor(tmp_path: Path) -> None:
-    from tests.domains.rendering.test_glb_rasterizer import _glb_with_sparse_position
-
-    path = tmp_path / "ai_control_sparse.glb"
-    path.write_bytes(_glb_with_sparse_position())
-    with pytest.raises(ArtifactValidationError) as captured:
-        validate_converter_artifacts(
-            (
-                ResolvedConverterArtifact(
-                    declaration=_declaration("ai_control", path.name, material_count=0),
-                    path=path,
-                ),
-            )
-        )
-    assert captured.value.code == "DERIVATION_ARTIFACT_FORMAT_INVALID"
-    assert "sparse" in captured.value.message
 
 
 def test_rejects_external_glb_buffer_and_manifest_metric_lie(tmp_path: Path) -> None:

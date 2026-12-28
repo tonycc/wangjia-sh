@@ -153,6 +153,47 @@ class QuotaService:
 
         return self._build_summary(user_id=user_id, quota_date=reversal_date)
 
+    def refund_in_transaction(
+        self,
+        user_id: str,
+        render_job_id: str,
+        *,
+        reason: str = QUOTA_REVERSAL_REASON,
+    ) -> bool:
+        """在调用方事务内幂等退还单次任务额度（供超时或系统/供应商失败自动退额使用）。"""
+        existing_reversal = self.db_session.scalar(
+            select(db_models.DailyQuotaLedger.id).where(
+                db_models.DailyQuotaLedger.idempotency_key == f"reversal:{render_job_id}"
+            )
+        )
+        if existing_reversal is not None:
+            return False
+
+        debit_entry = self.db_session.scalar(
+            select(db_models.DailyQuotaLedger).where(
+                db_models.DailyQuotaLedger.render_job_id == render_job_id,
+                db_models.DailyQuotaLedger.entry_type == "debit",
+            )
+        )
+        if debit_entry is None:
+            return False
+
+        self.db_session.add(
+            db_models.DailyQuotaLedger(
+                id=str(uuid4()),
+                user_id=user_id,
+                render_job_id=render_job_id,
+                quota_date=self._today(),
+                delta=+1,
+                reason=reason,
+                entry_type="reversal",
+                idempotency_key=f"reversal:{render_job_id}",
+                reverses_entry_id=debit_entry.id,
+            )
+        )
+        self.db_session.flush()
+        return True
+
     def _ensure_user_exists(self, user_id: str) -> None:
         if self.db_session.get(db_models.User, user_id) is None:
             raise UserNotFoundError(user_id)

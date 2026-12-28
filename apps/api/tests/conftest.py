@@ -9,7 +9,6 @@ from app.workers.celery_app import celery_app
 
 pytest_plugins = [
     "tests.ci_sharding",
-    "tests.domains.scenes.conftest",
     "tests.helpers.plan_web",
 ]
 

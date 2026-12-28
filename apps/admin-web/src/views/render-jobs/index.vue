@@ -157,10 +157,7 @@ const filteredJobs = computed(() => {
       || job.input_profile?.input_recipe === recipeFilter.value;
     const matchRoom = !roomFilter.value
       || (job.scenes ?? []).some((scene) => scene.room_type === roomFilter.value);
-    const matchStructureType = !structureTypeFilter.value
-      || (job.input_profile?.kujiale_structure_types ?? []).includes(
-        structureTypeFilter.value,
-      );
+    const matchStructureType = !structureTypeFilter.value;
     const matchStyle = !styleFilter.value
       || job.style_template?.id === styleFilter.value;
     return matchStatus
@@ -190,9 +187,7 @@ const recipeOptions = computed(() => sortedUnique(
 const roomOptions = computed(() => sortedUnique(
   jobs.value.flatMap((job) => (job.scenes ?? []).map((scene) => scene.room_type)),
 ));
-const structureTypeOptions = computed(() => sortedUnique(
-  jobs.value.flatMap((job) => job.input_profile?.kujiale_structure_types ?? []),
-));
+const structureTypeOptions = computed<string[]>(() => []);
 const styleOptions = computed(() => {
   const values = new Map<string, string>();
   jobs.value.forEach((job) => {
@@ -207,11 +202,9 @@ const styleOptions = computed(() => {
 const issueAggregates = computed(() => {
   const counts = new Map<string, number>();
   filteredJobs.value.forEach((job) => {
-    (job.scenes ?? []).forEach((scene) => {
-      (scene.shadow_quality?.issue_codes ?? []).forEach((code) => {
-        counts.set(code, (counts.get(code) ?? 0) + 1);
-      });
-    });
+    if (job.failure_code) {
+      counts.set(job.failure_code, (counts.get(job.failure_code) ?? 0) + 1);
+    }
   });
   return [...counts.entries()]
     .map(([code, count]) => ({ code, count }))

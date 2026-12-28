@@ -11,14 +11,20 @@ class CreateConsultLeadRequest(BaseModel):
     contact_name: str = Field(min_length=1)
     city: str = Field(min_length=1)
     note: str | None = None
+    render_job_id: str | None = Field(default=None, max_length=36)
+    user_plan_id: str | None = Field(default=None, max_length=36)
+    floor_plan_snapshot_id: str | None = Field(default=None, max_length=36)
+    style_template_id: str | None = Field(default=None, max_length=64)
 
 
 class ConsultLead(BaseModel):
     id: str
     user_id: str
     render_job_id: str | None
+    user_plan_id: str | None = None
     plan_snapshot_id: str | None
     style_template_id: str | None
+    render_image_url: str | None = None
     phone: str
     contact_name: str
     city: str

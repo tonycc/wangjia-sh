@@ -38,7 +38,13 @@ declare module "three" {
     constructor(x?: number, y?: number, z?: number, w?: number);
     setFromUnitVectors(vFrom: Vector3, vTo: Vector3): this;
   }
-  export class Matrix4 {}
+  export class Matrix4 {
+    multiplyMatrices(a: Matrix4, b: Matrix4): this;
+  }
+  export class Frustum {
+    setFromProjectionMatrix(m: Matrix4): this;
+    intersectsBox(box: Box3): boolean;
+  }
   export class Color {
     constructor(color?: number | string);
     multiplyScalar(scalar: number): this;
@@ -54,6 +60,7 @@ declare module "three" {
   }
   export class Object3D {
     name: string;
+    visible: boolean;
     getObjectByName(name: string): Object3D | undefined;
     parent: Object3D | null;
     children: Object3D[];
@@ -240,6 +247,8 @@ declare module "three" {
     lookAt(x: number, y: number, z: number): void;
     aspect: number;
     near: number;
+    projectionMatrix: Matrix4;
+    matrixWorldInverse: Matrix4;
     constructor(fov?: number, aspect?: number, near?: number, far?: number);
     updateProjectionMatrix(): void;
     getWorldDirection(target: Vector3): Vector3;
@@ -284,7 +293,9 @@ declare module "three" {
     toneMappingExposure: number;
     constructor(params?: Record<string, unknown>);
     setPixelRatio(value: number): void;
+    getPixelRatio(): number;
     setSize(width: number, height: number): void;
+    getSize(target: Vector2): Vector2;
     render(scene: Scene, camera: PerspectiveCamera): void;
     dispose(): void;
   }

@@ -237,62 +237,6 @@ def test_kujiale_config_rejects_unknown_mode(ctx: AdminConfigRouteContext) -> No
     assert response.status_code == 422
 
 
-def test_rendering_config_quality_model_name_patch(
-    ctx: AdminConfigRouteContext,
-) -> None:
-    base = ctx.client.get("/api/v1/admin/config/rendering").json()
-    assert base["render_quality_model_name"] == ""
-
-    response = ctx.client.patch(
-        "/api/v1/admin/config/rendering",
-        json={"render_quality_model_name": "quality-vlm"},
-    )
-    assert response.status_code == 200
-    assert response.json()["render_quality_model_name"] == "quality-vlm"
-
-    with ctx.session_factory() as session:
-        assert get_effective_config(session, DEFAULT_TENANT_ID).render_quality_model_name == (
-            "quality-vlm"
-        )
-
-
-def test_rendering_config_quality_gate_modes(
-    ctx: AdminConfigRouteContext,
-) -> None:
-    base = ctx.client.get("/api/v1/admin/config/rendering").json()
-    assert base["render_quality_q0_mode"] == "enforce"
-    assert base["render_quality_q1_mode"] == "enforce"
-    assert base["render_quality_q2_mode"] == "shadow"
-    assert base["render_quality_q3_mode"] == "shadow"
-
-    response = ctx.client.patch(
-        "/api/v1/admin/config/rendering",
-        json={
-            "render_quality_q2_mode": "off",
-            "render_quality_q3_mode": "enforce",
-        },
-    )
-    assert response.status_code == 200
-    assert response.json()["render_quality_q2_mode"] == "off"
-    assert response.json()["render_quality_q3_mode"] == "enforce"
-
-    with ctx.session_factory() as session:
-        config = get_effective_config(session, DEFAULT_TENANT_ID)
-    assert config.render_quality_q2_mode == "off"
-    assert config.render_quality_q3_mode == "enforce"
-
-
-def test_rendering_config_rejects_invalid_quality_gate_mode(
-    ctx: AdminConfigRouteContext,
-) -> None:
-    response = ctx.client.patch(
-        "/api/v1/admin/config/rendering",
-        json={"render_quality_q2_mode": "disabled"},
-    )
-
-    assert response.status_code == 422
-
-
 def test_rendering_config_style_reference_mode(
     ctx: AdminConfigRouteContext,
 ) -> None:
@@ -362,32 +306,6 @@ def test_style_reference_asset_admin_lifecycle(
     assert listed.status_code == 200
     assert [row["id"] for row in listed.json()] == [asset["id"]]
     assert listed.json()[0]["preview_url"].startswith("https://assets.example/")
-
-
-def test_rendering_config_recovery_defaults_and_plan_only_patch(
-    ctx: AdminConfigRouteContext,
-) -> None:
-    base = ctx.client.get("/api/v1/admin/config/rendering").json()
-    assert base["render_recovery_mode"] == "off"
-    assert base["render_recovery_quality_admission_decision"] == "EXTEND"
-
-    response = ctx.client.patch(
-        "/api/v1/admin/config/rendering",
-        json={
-            "render_recovery_mode": "plan_only",
-            "render_recovery_max_total_cost_fen": 100,
-            "render_recovery_deadline_seconds": 60,
-        },
-    )
-    assert response.status_code == 200
-    assert response.json()["render_recovery_mode"] == "plan_only"
-
-    with ctx.session_factory() as session:
-        config = get_effective_config(session, DEFAULT_TENANT_ID)
-    assert config.render_recovery_mode == "plan_only"
-    assert config.render_recovery_max_total_cost_fen == 100
-
-
 
 
 def test_feature_flags_config_requires_config_write_permission(

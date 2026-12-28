@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from app.domains.rendering.control_maps import RoomGeometry, SpatialModel
+from app.domains.floorplans.spatial_model import RoomGeometry, SpatialModel
 
 # 结构化问题码(OPT3-2 落 failure_code 列时平迁)
 STRUCTURE_EMPTY = "structure_empty"  # 构建后无任何有效房间

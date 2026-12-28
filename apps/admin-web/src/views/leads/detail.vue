@@ -29,6 +29,17 @@
             </router-link>
             <span v-else class="muted">无关联任务</span>
           </el-descriptions-item>
+          <el-descriptions-item v-if="lead.render_image_url" label="关联效果图">
+            <el-image
+              :src="lead.render_image_url"
+              :preview-src-list="[lead.render_image_url]"
+              fit="cover"
+              style="width: 240px; aspect-ratio: 4 / 3; border-radius: 8px"
+            />
+          </el-descriptions-item>
+          <el-descriptions-item v-if="lead.user_plan_id" label="用户方案 ID">
+            <span class="code-text">{{ lead.user_plan_id }}</span>
+          </el-descriptions-item>
           <el-descriptions-item label="设计风格 ID">
             <span v-if="lead.style_template_id" class="code-text">{{ lead.style_template_id }}</span>
             <span v-else class="muted">无关联风格</span>

@@ -652,98 +652,12 @@ def get_rendering_config(
             )
             if stored else settings.render_job_expiry_check_interval_seconds
         ),
-        render_quality_model_name=(
-            stored.get("render_quality_model_name", settings.render_quality_model_name)
-            if stored else settings.render_quality_model_name
-        ),
-        render_quality_q0_mode="enforce",
-        render_quality_q1_mode="enforce",
-        render_quality_q2_mode=(
-            stored.get("render_quality_q2_mode", settings.render_quality_q2_mode)
-            if stored else settings.render_quality_q2_mode
-        ),
-        render_quality_q3_mode=(
-            stored.get("render_quality_q3_mode", settings.render_quality_q3_mode)
-            if stored else settings.render_quality_q3_mode
-        ),
         render_style_reference_mode=(
             stored.get(
                 "render_style_reference_mode",
                 settings.render_style_reference_mode,
             )
             if stored else settings.render_style_reference_mode
-        ),
-        render_recovery_mode=(
-            stored.get("render_recovery_mode", settings.render_recovery_mode)
-            if stored else settings.render_recovery_mode
-        ),
-        render_recovery_policy_version=(
-            stored.get("render_recovery_policy_version", settings.render_recovery_policy_version)
-            if stored else settings.render_recovery_policy_version
-        ),
-        render_recovery_max_generation_attempts=(
-            stored.get(
-                "render_recovery_max_generation_attempts",
-                settings.render_recovery_max_generation_attempts,
-            )
-            if stored else settings.render_recovery_max_generation_attempts
-        ),
-        render_recovery_max_repair_attempts=(
-            stored.get(
-                "render_recovery_max_repair_attempts",
-                settings.render_recovery_max_repair_attempts,
-            )
-            if stored else settings.render_recovery_max_repair_attempts
-        ),
-        render_recovery_max_total_cost_fen=(
-            stored.get(
-                "render_recovery_max_total_cost_fen",
-                settings.render_recovery_max_total_cost_fen,
-            )
-            if stored else settings.render_recovery_max_total_cost_fen
-        ),
-        render_recovery_deadline_seconds=(
-            stored.get(
-                "render_recovery_deadline_seconds",
-                settings.render_recovery_deadline_seconds,
-            )
-            if stored else settings.render_recovery_deadline_seconds
-        ),
-        render_recovery_quality_admission_decision=(
-            stored.get(
-                "render_recovery_quality_admission_decision",
-                settings.render_recovery_quality_admission_decision,
-            )
-            if stored else settings.render_recovery_quality_admission_decision
-        ),
-        render_recovery_quality_admission_record_hash=(
-            stored.get(
-                "render_recovery_quality_admission_record_hash",
-                settings.render_recovery_quality_admission_record_hash,
-            )
-            if stored else settings.render_recovery_quality_admission_record_hash
-        ),
-        render_recovery_quality_policy_hash=(
-            stored.get(
-                "render_recovery_quality_policy_hash",
-                settings.render_recovery_quality_policy_hash,
-            )
-            if stored else settings.render_recovery_quality_policy_hash
-        ),
-        render_recovery_quality_model_config_hash=(
-            stored.get(
-                "render_recovery_quality_model_config_hash",
-                settings.render_recovery_quality_model_config_hash,
-            )
-            if stored else settings.render_recovery_quality_model_config_hash
-        ),
-        render_repair_model_name=(
-            stored.get("render_repair_model_name", settings.render_repair_model_name)
-            if stored else settings.render_repair_model_name
-        ),
-        render_backup_model_name=(
-            stored.get("render_backup_model_name", settings.render_backup_model_name)
-            if stored else settings.render_backup_model_name
         ),
         customized_fields=list(stored.keys()) if stored else [],
     )
@@ -764,32 +678,11 @@ def update_rendering_config(
         patch["render_job_expiry_check_interval_seconds"] = (
             body.render_job_expiry_check_interval_seconds
         )
-    if body.render_quality_model_name is not None:
-        patch["render_quality_model_name"] = body.render_quality_model_name
-    for field in (
-        "render_quality_q2_mode",
-        "render_quality_q3_mode",
-        "render_style_reference_mode",
-        "render_recovery_mode",
-        "render_recovery_policy_version",
-        "render_recovery_max_generation_attempts",
-        "render_recovery_max_repair_attempts",
-        "render_recovery_max_total_cost_fen",
-        "render_recovery_deadline_seconds",
-        "render_recovery_quality_admission_decision",
-        "render_recovery_quality_admission_record_hash",
-        "render_recovery_quality_policy_hash",
-        "render_recovery_quality_model_config_hash",
-        "render_repair_model_name",
-        "render_backup_model_name",
-    ):
-        value = getattr(body, field)
-        if value is not None:
-            patch[field] = value
+    if body.render_style_reference_mode is not None:
+        patch["render_style_reference_mode"] = body.render_style_reference_mode
     if patch:
         _upsert_config(db, subject.tenant_id, "rendering", patch, subject.identity_user_id)
         invalidate_cache(subject.tenant_id)
-    # _module 仅为 DI 权限守卫,函数体内未用;直调时透传 subject 满足签名
     return get_rendering_config(db=db, settings=settings, subject=subject, _module=subject)
 
 

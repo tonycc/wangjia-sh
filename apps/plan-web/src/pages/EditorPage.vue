@@ -53,6 +53,13 @@
         </div>
       </div>
     </div>
+    <RenderStudio
+      v-else-if="renderMode"
+      :document="draft.document"
+      :catalog="catalog"
+      :user-plan-id="currentPlanId"
+      @back="renderMode = false"
+    />
     <PlanEditor
       v-else
       :key="session"
@@ -70,6 +77,9 @@
       </template>
       <template #status>
         <span class="state">{{ unsaved ? "未保存" : "已保存" }}</span>
+        <button type="button" class="btn primary render-entry-btn" @click="renderMode = true">
+          生成效果图
+        </button>
       </template>
     </PlanEditor>
   </div>
@@ -82,6 +92,7 @@ import { clone, createLayoutDraft, openLayoutDraft, type LayoutDraft } from "@to
 import { PlanEditor } from "@tonycc/plan-editor-vue";
 import { ApiError, api, type FurnitureCatalog, type PlanDocument } from "../api/client";
 import { registerElements } from "../editor/elements";
+import RenderStudio from "../editor/RenderStudio.vue";
 import { getCachedCatalog, getOpeningPreview, loadFurnitureCatalog, setOpeningPreview, type OpeningPreview } from "../editor/preload";
 import { ask, showToast } from "../feedback";
 import { newId } from "../id";
@@ -104,7 +115,9 @@ const failure = ref("");
 const retryable = ref(true);
 /** 每次重新打开方案加 1，编辑器的选择和撤销历史随之重置。 */
 const session = ref(0);
+const renderMode = ref(false);
 let savedId = "";
+const currentPlanId = computed(() => savedId || props.id || null);
 const version = ref<number | null>(null);
 const savedText = ref("");
 let loading = 0;
