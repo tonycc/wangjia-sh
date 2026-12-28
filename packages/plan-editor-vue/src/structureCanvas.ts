@@ -37,6 +37,8 @@ export interface StructureWallFill extends StructurePillarFill {
   structure: "load_bearing" | "partition" | "unknown" | "virtual";
   thickness: number;
   lengthMm: number;
+  heightMm?: number;
+  lowWall?: boolean;
   ax: number;
   ay: number;
   bx: number;
@@ -234,14 +236,19 @@ export function structureCanvas(
     }
     const poly = wallPolygon(a, b, wall.thickness || 200);
     includeBounds(include, poly);
-    const thick = (wall.thickness || 200) >= 180 || wall.structure === "load_bearing";
+    const heightMm = Math.max(0, Math.round((wall.top ?? 2800) - (wall.bottom ?? 0)));
+    // 飘窗台/反坎等低矮墙体（top ≤ 1200 mm）即使标为承重结构，也不应按通高承重墙画成实心黑墙。
+    const lowWall = (wall.top ?? 2800) <= 1200 && heightMm <= 1200;
+    const thick = !lowWall && ((wall.thickness || 200) >= 180 || wall.structure === "load_bearing");
     walls.push({
       id,
       path: multiPath(poly),
-      fill: thick ? "#2f3330" : "#9ea39c",
+      fill: lowWall ? "#d9d6ce" : thick ? "#2f3330" : "#9ea39c",
       structure: wall.structure,
       thickness: wall.thickness,
       lengthMm,
+      heightMm,
+      lowWall,
       ax: a.x,
       ay: a.y,
       bx: b.x,

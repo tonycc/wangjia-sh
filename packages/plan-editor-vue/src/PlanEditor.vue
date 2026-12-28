@@ -346,6 +346,7 @@
                     editable: editMode === 'wall',
                     selected: editMode === 'wall' && wall.id === selectedWallId,
                     virtual: wall.structure === 'virtual',
+                    'low-wall': !!wall.lowWall,
                   }"
                   :data-wall-id="wall.id"
                   :d="wall.path"
@@ -906,6 +907,9 @@
                   <div class="selected-title-row">
                     <p class="selected-name">{{ wallTypeLabel(selectedWall.structure) }}</p>
                     <span class="mini-tag">{{ selectedWallCanvas.lengthMm }} mm</span>
+                    <span v-if="selectedWallCanvas.lowWall" class="mini-tag" data-testid="low-wall-tag">
+                      矮墙/窗台 {{ selectedWallCanvas.heightMm }} mm
+                    </span>
                   </div>
                   <div v-if="selectedWallOpeningCount > 0" class="selected-meta-row">
                     <span class="mini-tag">附着 {{ selectedWallOpeningCount }} 个门窗</span>
@@ -3692,6 +3696,12 @@ onBeforeUnmount(() => {
 .wall-fill {
   stroke: none;
   pointer-events: none;
+}
+
+.wall-fill.low-wall {
+  stroke: #8c887f;
+  stroke-width: 18;
+  stroke-dasharray: 90 60;
 }
 
 .wall-fill.editable {

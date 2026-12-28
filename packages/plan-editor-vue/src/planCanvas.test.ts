@@ -15,4 +15,30 @@ describe("planCanvas", () => {
     } as unknown as PlanDocument;
     expect(planCanvas(document).furniture.map(({ id }) => id)).toEqual(["rug", "table", "sofa", "art"]);
   });
+
+  it("distinguishes low sill/curb walls from full-height load-bearing walls", () => {
+    const document = {
+      nodes: {
+        n1: { x: 0, y: 0 },
+        n2: { x: 3000, y: 0 },
+        n3: { x: 3000, y: 3000 },
+        n4: { x: 0, y: 3000 },
+      },
+      walls: {
+        fullBearing: { a: "n1", b: "n2", thickness: 240, bottom: 0, top: 2800, structure: "load_bearing" },
+        fullPartition: { a: "n2", b: "n3", thickness: 120, bottom: 0, top: 2800, structure: "partition" },
+        baySill: { a: "n3", b: "n4", thickness: 120, bottom: 0, top: 330, structure: "load_bearing" },
+      },
+      openings: {},
+      structuralElements: {},
+      rooms: {},
+      measurements: {},
+      furniture: {},
+    } as unknown as PlanDocument;
+
+    const walls = new Map(planCanvas(document).walls.map((wall) => [wall.id, wall]));
+    expect(walls.get("fullBearing")).toMatchObject({ fill: "#2f3330", lowWall: false, heightMm: 2800 });
+    expect(walls.get("fullPartition")).toMatchObject({ fill: "#9ea39c", lowWall: false, heightMm: 2800 });
+    expect(walls.get("baySill")).toMatchObject({ fill: "#d9d6ce", lowWall: true, heightMm: 330 });
+  });
 });
