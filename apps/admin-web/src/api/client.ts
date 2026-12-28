@@ -867,6 +867,8 @@ export type AiModelCreate = components["schemas"]["AiModelCreate"];
 export type AiModelPreset = components["schemas"]["AiModelPreset"];
 export type AiModelResponse = components["schemas"]["AiModelResponse"];
 export type AiModelTestResult = components["schemas"]["AiModelTestResult"];
+export type AiModelDiscoverRequest = components["schemas"]["AiModelDiscoverRequest"];
+export type AiModelDiscoverResponse = components["schemas"]["AiModelDiscoverResponse"];
 export type AiModelUpdate = components["schemas"]["AiModelUpdate"];
 export type AdminUser = components["schemas"]["UserListItem"];
 export type AdminUserPage = components["schemas"]["UserPage"];
@@ -980,6 +982,11 @@ export function listAdminAiModelPresets(): Promise<AiModelPreset[]> {
 }
 export function listAdminAiModels(): Promise<AiModelResponse[]> {
   return apiRequest({ method: "GET", path: "/api/v1/admin/ai-models" });
+}
+export function discoverAdminAiModels(
+  body: AiModelDiscoverRequest,
+): Promise<AiModelDiscoverResponse> {
+  return apiRequest({ body, method: "POST", path: "/api/v1/admin/ai-models/discover" });
 }
 export function createAdminAiModel(body: AiModelCreate): Promise<AiModelResponse> {
   return apiRequest({ body, method: "POST", path: "/api/v1/admin/ai-models" });

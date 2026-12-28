@@ -16,6 +16,8 @@ from app.domains.ai_models.errors import (
 from app.domains.ai_models.presets import get_model_presets
 from app.domains.ai_models.schemas import (
     AiModelCreate,
+    AiModelDiscoverRequest,
+    AiModelDiscoverResponse,
     AiModelPreset,
     AiModelResponse,
     AiModelTestResult,
@@ -97,6 +99,19 @@ def create_ai_model(
 ) -> AiModelResponse:
     try:
         return service.create_model(tenant_id=subject.tenant_id, data=body)
+    except Exception as error:
+        _raise_http_error(error)
+
+
+@router.post("/ai-models/discover", response_model=AiModelDiscoverResponse)
+def discover_ai_models(
+    body: AiModelDiscoverRequest,
+    subject: WriteSubject,
+    _module: RenderModule,
+    service: Annotated[AiModelService, Depends(get_ai_model_service)],
+) -> AiModelDiscoverResponse:
+    try:
+        return service.discover_models(tenant_id=subject.tenant_id, data=body)
     except Exception as error:
         _raise_http_error(error)
 

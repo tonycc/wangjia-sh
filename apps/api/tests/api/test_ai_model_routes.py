@@ -209,6 +209,88 @@ def test_create_and_test_connection_for_openai_and_gemini_protocols(
     assert seen_requests[1][1]["x-goog-api-key"] == "gemini-secret-key"
 
 
+def test_discover_models_supports_inline_key_saved_key_and_tenant_isolation(
+    ctx: AiModelRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "generativelanguage" in str(request.url):
+            if request.headers.get("x-goog-api-key") == "bad-key":
+                return httpx.Response(401, json={"error": "unauthorized"})
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {"name": "models/gemini-2.5-flash-image"},
+                        {"name": "models/gemini-2.0-flash"},
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"data": [{"id": "wan2.7-image-pro"}, {"id": "qwen-image-2.0-pro"}]},
+        )
+
+    original_client = httpx.Client
+    monkeypatch.setattr(
+        "app.domains.ai_models.service.httpx.Client",
+        lambda **kwargs: original_client(transport=httpx.MockTransport(handler)),
+    )
+
+    # 1. 新建态：直接传 api_key 拉取 Gemini 模型列表（自动去除 models/ 前缀并排序）
+    discover_resp = ctx.client.post(
+        "/api/v1/admin/ai-models/discover",
+        json={
+            "protocol": "gemini_image",
+            "endpoint_mode": "base_url",
+            "endpoint": "https://generativelanguage.googleapis.com",
+            "api_key": "gemini-key",
+        },
+    )
+    assert discover_resp.status_code == 200
+    assert discover_resp.json()["models"] == ["gemini-2.0-flash", "gemini-2.5-flash-image"]
+
+    # 2. 编辑态：不传 api_key，通过 saved_model_id 复用已保存密钥
+    created = ctx.client.post("/api/v1/admin/ai-models", json=_payload()).json()
+    saved_discover = ctx.client.post(
+        "/api/v1/admin/ai-models/discover",
+        json={
+            "protocol": "ali_multimodal",
+            "endpoint_mode": "base_url",
+            "endpoint": "https://dashscope.aliyuncs.com",
+            "saved_model_id": created["id"],
+        },
+    )
+    assert saved_discover.status_code == 200
+    assert saved_discover.json()["models"] == ["qwen-image-2.0-pro", "wan2.7-image-pro"]
+
+    # 3. 密钥被拒绝返回 422 与明确提示
+    bad_key_resp = ctx.client.post(
+        "/api/v1/admin/ai-models/discover",
+        json={
+            "protocol": "gemini_image",
+            "endpoint_mode": "base_url",
+            "endpoint": "https://generativelanguage.googleapis.com",
+            "api_key": "bad-key",
+        },
+    )
+    assert bad_key_resp.status_code == 422
+    assert "密钥被拒绝" in bad_key_resp.json()["detail"]
+
+    # 4. 跨租户传入其他租户的 saved_model_id 返回 404
+    ctx.current_subject["value"] = _subject("tenant-2")
+    cross_tenant_resp = ctx.client.post(
+        "/api/v1/admin/ai-models/discover",
+        json={
+            "protocol": "ali_multimodal",
+            "endpoint_mode": "base_url",
+            "endpoint": "https://dashscope.aliyuncs.com",
+            "saved_model_id": created["id"],
+        },
+    )
+    assert cross_tenant_resp.status_code == 404
+
+
 def test_create_list_get_update_model_without_returning_secret(
     ctx: AiModelRouteContext,
 ) -> None:

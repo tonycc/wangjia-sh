@@ -62,3 +62,15 @@ class AiModelTestResult(BaseModel):
     success: bool
     message: str
     tested_at: datetime
+
+
+class AiModelDiscoverRequest(BaseModel):
+    protocol: AiProtocol
+    endpoint_mode: EndpointMode
+    endpoint: str = Field(min_length=1)
+    api_key: str | None = None
+    saved_model_id: str | None = None
+
+
+class AiModelDiscoverResponse(BaseModel):
+    models: list[str]

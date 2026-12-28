@@ -2430,6 +2430,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ai-models/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discover Ai Models */
+        post: operations["discover_ai_models_api_v1_admin_ai_models_discover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/ai-models/{model_id}": {
         parameters: {
             query?: never;
@@ -3989,6 +4006,30 @@ export interface components {
             parameters?: {
                 [key: string]: unknown;
             };
+        };
+        /** AiModelDiscoverRequest */
+        AiModelDiscoverRequest: {
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "ali_multimodal" | "openai_images" | "gemini_image";
+            /**
+             * Endpoint Mode
+             * @enum {string}
+             */
+            endpoint_mode: "base_url" | "full_url";
+            /** Endpoint */
+            endpoint: string;
+            /** Api Key */
+            api_key?: string | null;
+            /** Saved Model Id */
+            saved_model_id?: string | null;
+        };
+        /** AiModelDiscoverResponse */
+        AiModelDiscoverResponse: {
+            /** Models */
+            models: string[];
         };
         /** AiModelPreset */
         AiModelPreset: {
@@ -15769,6 +15810,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_ai_models_api_v1_admin_ai_models_discover_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiModelDiscoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelDiscoverResponse"];
                 };
             };
             /** @description Validation Error */
