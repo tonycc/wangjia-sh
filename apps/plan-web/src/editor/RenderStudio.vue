@@ -16,7 +16,19 @@
           成果 ({{ succeededCount }})
         </button>
       </div>
-      <button type="button" class="btn primary sm" @click="openConsult(selectedGalleryJob)">
+      <div v-if="rightTab === '3d' && cameraPresets.length" class="preset-row header-presets">
+        <button
+          v-for="preset in cameraPresets"
+          :key="preset.id"
+          type="button"
+          class="chip sm"
+          :class="{ active: activePresetId === preset.id }"
+          @click="applyPreset(preset)"
+        >
+          {{ preset.label }}
+        </button>
+      </div>
+      <button type="button" class="btn primary sm consult-btn" @click="openConsult(selectedGalleryJob)">
         预约设计师
       </button>
     </header>
@@ -105,19 +117,6 @@
               @click="rightTab = 'results'"
             >
               效果图成果 ({{ succeededCount }})
-            </button>
-          </div>
-
-          <div v-if="rightTab === '3d' && cameraPresets.length" class="preset-row">
-            <button
-              v-for="preset in cameraPresets"
-              :key="preset.id"
-              type="button"
-              class="chip sm"
-              :class="{ active: activePresetId === preset.id }"
-              @click="applyPreset(preset)"
-            >
-              {{ preset.label }}
             </button>
           </div>
         </div>
@@ -449,8 +448,11 @@ onMounted(async () => {
 <style scoped>
 .studio-page {
   display: flex;
+  flex: 1;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
   background: var(--paper, #faf7f2);
 }
 
@@ -468,6 +470,23 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
+}
+
+.header-presets {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+  padding-bottom: 0;
+  scrollbar-width: none;
+}
+
+.header-presets::-webkit-scrollbar {
+  display: none;
+}
+
+.consult-btn {
+  flex-shrink: 0;
 }
 
 .quota-pill {
@@ -488,6 +507,7 @@ onMounted(async () => {
   grid-template-columns: minmax(380px, 460px) 1fr;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .chat-pane {
@@ -674,6 +694,7 @@ onMounted(async () => {
   position: relative;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .frame-guide {
@@ -696,6 +717,10 @@ onMounted(async () => {
 @media (max-width: 860px) {
   .mobile-tabs {
     display: flex;
+  }
+
+  .header-presets {
+    display: none;
   }
 
   .studio-body {
