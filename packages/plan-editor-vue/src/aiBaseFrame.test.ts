@@ -48,6 +48,42 @@ describe("aiBaseFrame", () => {
     expect(categories).not.toContain("床");
   });
 
+  it("excludes adjacent-room furniture occluded by opaque walls while keeping visible items behind transparent glass", () => {
+    const camera = new THREE.PerspectiveCamera(54, 4 / 3, 0.1, 50);
+    camera.position.set(0, 1.35, 4);
+    camera.lookAt(0, 0.88, 0);
+
+    const furnitureGroup = new THREE.Group();
+    // 可见主卧床
+    furnitureGroup.add(makeBoxNode(-0.8, 0.4, 1.2, "bed", false));
+    // 隔着实墙的后方洗衣机（在视锥内但被墙完全遮挡）
+    furnitureGroup.add(makeBoxNode(0.8, 0.4, -2.5, "washing-machine", false));
+    // 隔着透明玻璃门可见的餐桌
+    furnitureGroup.add(makeBoxNode(-1.5, 0.4, -2.5, "dining-table", false));
+
+    const structureGroup = new THREE.Group();
+    // 实墙：挡住右侧 z = -2.5 的洗衣机
+    const solidWall = new THREE.Mesh(
+      new THREE.BoxGeometry(3.0, 2.8, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0xffffff }),
+    );
+    solidWall.position.set(1.2, 1.4, -0.5);
+    structureGroup.add(solidWall);
+
+    // 透明玻璃门：不应阻挡后方餐桌
+    const glassDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(2.5, 2.4, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0xccddee, transparent: true, opacity: 0.3 }),
+    );
+    glassDoor.position.set(-1.6, 1.2, -0.5);
+    structureGroup.add(glassDoor);
+
+    const categories = extractVisibleClayCategories(furnitureGroup, camera, 20, structureGroup);
+    expect(categories).toContain("床");
+    expect(categories).toContain("餐桌");
+    expect(categories).not.toContain("洗衣机");
+  });
+
   it("swaps procedural furniture to clay during capture, keeps real GLB untouched, hides selectionGroup, and restores everything", async () => {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(54, 16 / 9, 0.1, 50);

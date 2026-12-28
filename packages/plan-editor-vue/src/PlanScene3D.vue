@@ -1410,6 +1410,7 @@ async function captureAiBaseFrame(options?: {
     camera,
     furnitureGroup,
     selectionGroup,
+    structureGroup,
     waitForModelsReady,
     onRestoreViewport(width, height, pixelRatio) {
       composer?.setPixelRatio(pixelRatio);

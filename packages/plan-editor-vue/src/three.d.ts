@@ -26,6 +26,8 @@ declare module "three" {
     subVectors(a: Vector3, b: Vector3): this;
     addVectors(a: Vector3, b: Vector3): this;
     multiplyScalar(scalar: number): this;
+    divideScalar(scalar: number): this;
+    lerp(v: Vector3, alpha: number): this;
     normalize(): this;
     length(): number;
     distanceTo(v: Vector3): number;
@@ -76,6 +78,7 @@ declare module "three" {
     remove(...objects: Object3D[]): this;
     traverse(callback: (object: Object3D) => void): void;
     clone(recursive?: boolean): this;
+    getWorldPosition(target: Vector3): Vector3;
     updateMatrixWorld(force?: boolean): void;
   }
   export class Group extends Object3D {}
@@ -206,6 +209,7 @@ declare module "three" {
   }
   export class Material {
     transparent: boolean;
+    opacity: number;
     dispose(): void;
     clone(): this;
   }
@@ -281,7 +285,9 @@ declare module "three" {
   }
   export class Raycaster {
     near: number;
+    far: number;
     ray: { origin: Vector3; direction: Vector3 };
+    set(origin: Vector3, direction: Vector3): void;
     setFromCamera(coords: Vector2, camera: PerspectiveCamera): void;
     intersectObjects(objects: Object3D[], recursive?: boolean): { object: Object3D; distance: number }[];
   }
