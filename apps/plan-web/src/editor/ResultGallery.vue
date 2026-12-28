@@ -116,7 +116,7 @@
               class="btn primary sm"
               @click="$emit('consult', activeJob)"
             >
-              预约设计师出图
+              预约设计师
             </button>
           </div>
         </div>

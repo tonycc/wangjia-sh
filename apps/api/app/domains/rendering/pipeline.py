@@ -254,7 +254,7 @@ class DirectRenderPipeline:
             mime_type=result.mime_type,
             provenance_manifest_json={
                 "aigc_metadata": True,
-                "watermark": True,
+                "watermark": False,
                 "is_refinement": is_refinement,
                 "parent_job_id": job.parent_job_id,
             },

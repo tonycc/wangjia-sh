@@ -313,7 +313,7 @@ function pushMessage(msg: Omit<ChatMessage, "id">) {
 function pushAiError(text: string, code?: string, retryPrompt?: string) {
   const actions: ChatAction[] = [];
   if (code === "QUOTA_EXCEEDED" || code === "409") {
-    actions.push({ label: "预约设计师出图", primary: true, run: () => openConsult(selectedGalleryJob.value) });
+    actions.push({ label: "预约设计师", primary: true, run: () => openConsult(selectedGalleryJob.value) });
   } else {
     actions.push({ label: "重新生成", primary: true, run: () => void sendMessage(retryPrompt) });
   }
@@ -414,10 +414,6 @@ async function pollUntilTerminal(jobId: string, promptUsed: string) {
         text: `已完成 ${detail.room_label || "空间"}（${detail.style_template?.name || ""} · v${detail.version ?? 1}）效果图，已自动切换至右侧成果区。`,
         imageUrl: detail.result_image_url,
         jobId: detail.id,
-        actions: [
-          { label: "查看原视角对比", run: () => openResultInStage(detail.id) },
-          { label: "预约设计师落地", primary: true, run: () => openConsult(selectedGalleryJob.value) },
-        ],
       });
       return;
     }
