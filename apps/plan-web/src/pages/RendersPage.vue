@@ -131,11 +131,11 @@
             class="frame-img"
           />
           <div
-            v-if="lbCompare && lightboxJob.base_image_url"
+            v-if="lbCompare && lightboxCompareUrl"
             class="frame-before"
             :style="{ clipPath: `inset(0 ${100 - lbSlider}% 0 0)` }"
           >
-            <img :src="lightboxJob.base_image_url" alt="3D 原视角底图" class="frame-img" />
+            <img :src="lightboxCompareUrl" alt="3D 原视角" class="frame-img" />
           </div>
 
           <button
@@ -157,7 +157,7 @@
             ›
           </button>
 
-          <div v-if="lbCompare && lightboxJob.base_image_url" class="compare-overlay" aria-hidden="true">
+          <div v-if="lbCompare && lightboxCompareUrl" class="compare-overlay" aria-hidden="true">
             <span class="compare-tag tag-left">3D 原视角</span>
             <span class="compare-tag tag-right">AI 效果图</span>
             <div class="compare-divider" :style="{ left: `${lbSlider}%` }">
@@ -166,7 +166,7 @@
           </div>
 
           <input
-            v-if="lbCompare && lightboxJob.base_image_url"
+            v-if="lbCompare && lightboxCompareUrl"
             v-model.number="lbSlider"
             type="range"
             min="0"
@@ -185,7 +185,7 @@
           </div>
           <div class="foot-actions">
             <button
-              v-if="lightboxJob.base_image_url"
+              v-if="lightboxCompareUrl"
               type="button"
               class="btn sm toggle-btn"
               :class="{ active: lbCompare }"
@@ -382,6 +382,10 @@ const lightboxIndex = computed(() => {
 
 const lightboxJob = computed<RenderJobListItem | null>(
   () => lightboxList.value[lightboxIndex.value] ?? null,
+);
+
+const lightboxCompareUrl = computed(
+  () => lightboxJob.value?.preview_image_url || lightboxJob.value?.base_image_url || null,
 );
 
 const lightboxTitle = computed(() => {

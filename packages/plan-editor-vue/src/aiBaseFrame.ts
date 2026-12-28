@@ -16,6 +16,8 @@ const FALLBACK_QUALITIES = [0.88, 0.82, 0.74, 0.65];
 export interface AiBaseFrameCapture {
   blob: Blob;
   dataUrl: string;
+  previewBlob: Blob;
+  previewDataUrl: string;
   width: number;
   height: number;
   byteLength: number;
@@ -280,18 +282,6 @@ export async function captureSceneAiBaseFrame(
   try {
     if (selectionGroup) selectionGroup.visible = false;
 
-    if (furnitureGroup) {
-      for (const node of furnitureGroup.children) {
-        if (node.userData.isRealGlb === true) continue;
-        node.traverse((child) => {
-          if (child instanceof THREE.Mesh && !child.userData.ignorePick) {
-            savedMaterials.push({ mesh: child, material: child.material });
-            child.material = clayMaterial;
-          }
-        });
-      }
-    }
-
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
@@ -305,13 +295,36 @@ export async function captureSceneAiBaseFrame(
 
     renderer.setPixelRatio(1);
     renderer.setSize(width, height);
-    renderer.render(scene, camera);
 
+    // 1. 先截取 3D 实时取景彩色原图（保留所有家具原材质，用于前端「对比 3D」展示）
+    renderer.render(scene, camera);
+    const { blob: previewBlob, dataUrl: previewDataUrl } = encodeJpegWithinLimit(
+      renderer.domElement,
+      quality,
+      maxBytes,
+    );
+
+    // 2. 再将程序化占位家具临时替换为暖灰石膏素模（Clay #d8d5ce）截取 AI 生图底图
+    if (furnitureGroup) {
+      for (const node of furnitureGroup.children) {
+        if (node.userData.isRealGlb === true) continue;
+        node.traverse((child) => {
+          if (child instanceof THREE.Mesh && !child.userData.ignorePick) {
+            savedMaterials.push({ mesh: child, material: child.material });
+            child.material = clayMaterial;
+          }
+        });
+      }
+    }
+
+    renderer.render(scene, camera);
     const { blob, dataUrl } = encodeJpegWithinLimit(renderer.domElement, quality, maxBytes);
 
     return {
       blob,
       dataUrl,
+      previewBlob,
+      previewDataUrl,
       width,
       height,
       byteLength: blob.size,

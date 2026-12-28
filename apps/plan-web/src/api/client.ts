@@ -143,11 +143,15 @@ export const api = {
     payload: CreateDirectRenderJobPayload,
     baseImage?: Blob | null,
     idempotencyKey?: string,
+    previewImage?: Blob | null,
   ) => {
     const form = new FormData();
     form.append("payload", JSON.stringify(payload));
     if (baseImage) {
       form.append("base_image", baseImage, "base.jpg");
+    }
+    if (previewImage) {
+      form.append("preview_image", previewImage, "preview.jpg");
     }
     return requestForm<RenderJob>(
       "/render-jobs",

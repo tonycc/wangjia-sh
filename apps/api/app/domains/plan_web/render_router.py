@@ -96,6 +96,7 @@ async def create_plan_web_render_job(
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[PlanWebSession, Depends(require_plan_web_session)],
     base_image: Annotated[UploadFile | None, File()] = None,
+    preview_image: Annotated[UploadFile | None, File()] = None,
     idempotency_key: Annotated[
         str | None,
         Header(alias="Idempotency-Key", max_length=128),
@@ -121,6 +122,12 @@ async def create_plan_web_render_job(
             )
         image_bytes = raw
 
+    preview_bytes: bytes | None = None
+    if preview_image is not None:
+        raw_preview = await preview_image.read(BASE_IMAGE_MAX_BYTES + 1)
+        if len(raw_preview) <= BASE_IMAGE_MAX_BYTES and raw_preview:
+            preview_bytes = raw_preview
+
     service, tenant_id = _get_service(db_session, settings)
     try:
         return service.create_direct_render_job(
@@ -128,6 +135,7 @@ async def create_plan_web_render_job(
             tenant_id=tenant_id,
             payload=parsed_payload,
             base_image_bytes=image_bytes,
+            preview_image_bytes=preview_bytes,
             idempotency_key=idempotency_key,
         )
     except QuotaExceededError as error:

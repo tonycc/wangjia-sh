@@ -502,6 +502,7 @@ async function sendMessage(overridePrompt?: string) {
   generating.value = true;
   try {
     let baseBlob: Blob | null = null;
+    let previewBlob: Blob | null = null;
     let clayCategories: string[] = [];
 
     if (!target) {
@@ -511,6 +512,7 @@ async function sendMessage(overridePrompt?: string) {
       }
       const capture = await sceneRef.value.captureAiBaseFrame();
       baseBlob = capture.blob;
+      previewBlob = capture.previewBlob;
       clayCategories = capture.clayCategories;
     }
 
@@ -529,6 +531,7 @@ async function sendMessage(overridePrompt?: string) {
         },
         baseBlob,
         newId(),
+        previewBlob,
       ),
     );
     if (!created) return;
