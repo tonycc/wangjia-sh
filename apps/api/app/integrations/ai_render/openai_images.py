@@ -11,10 +11,7 @@ from PIL import Image, UnidentifiedImageError
 
 from app.core.config import get_settings
 from app.core.outbound_url import validate_public_https_url
-from app.domains.rendering.image_validation import (
-    OutputImageValidationError,
-    validate_output_image,
-)
+from app.domains.rendering.image_validation import validate_output_image
 from app.integrations.ai_render.base import (
     AiRenderError,
     AiRenderRequest,
@@ -171,8 +168,11 @@ class OpenAiImagesRenderAdapter:
         b64_json = first.get("b64_json")
         image_url = first.get("url")
         if isinstance(b64_json, str) and b64_json:
+            cleaned_b64 = b64_json.strip()
+            if cleaned_b64.startswith("data:") and "," in cleaned_b64:
+                cleaned_b64 = cleaned_b64.split(",", maxsplit=1)[1]
             try:
-                image_bytes = base64.b64decode(b64_json, validate=True)
+                image_bytes = base64.b64decode(cleaned_b64, validate=False)
             except (binascii.Error, ValueError) as error:
                 raise AiRenderError("OpenAI Images returned invalid base64 image") from error
             if not image_bytes:
@@ -184,13 +184,12 @@ class OpenAiImagesRenderAdapter:
             raise AiRenderError("OpenAI Images response missing b64_json and url")
 
         if request.requested_output_size is not None:
-            try:
-                width, height = validate_output_image(
-                    image_bytes,
-                    expected_size=request.requested_output_size,
-                )
-            except OutputImageValidationError as error:
-                raise AiRenderError(error.message) from error
+            # OpenAI Images 只支持固定档位（如 1536x1024 / 1024x1024），不强卡 1536x1152 像素容差，
+            # 仅校验成品图非损坏、非空白，并透传 OutputImageValidationError 保留真实错误码。
+            width, height = validate_output_image(
+                image_bytes,
+                expected_size=None,
+            )
         else:
             width, height = self._read_dimensions(
                 image_bytes,
@@ -249,9 +248,15 @@ class OpenAiImagesRenderAdapter:
     def _build_parameters(self, request: AiRenderRequest) -> dict[str, Any]:
         params: dict[str, Any] = dict(self.extra_parameters)
         if request.requested_output_size is not None:
-            params["size"] = (
-                f"{request.requested_output_size[0]}x{request.requested_output_size[1]}"
-            )
+            req_w, req_h = request.requested_output_size
+            # OpenAI Images 原生仅支持 1536x1024 / 1024x1536 / 1024x1024 / auto，
+            # 按横竖构图映射到最接近的合法尺寸，避免传 1536x1152 被上游拒绝或退回方图。
+            if req_w > req_h:
+                params["size"] = "1536x1024"
+            elif req_h > req_w:
+                params["size"] = "1024x1536"
+            else:
+                params["size"] = "1024x1024"
         elif self.size:
             params["size"] = self.size
         if self.quality and "quality" not in params:

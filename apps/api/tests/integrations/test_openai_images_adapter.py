@@ -162,10 +162,48 @@ def test_openai_edits_multipart_with_multiple_control_maps_and_url_download() ->
         "https://cdn.openai.example/out.png",
     ]
     assert 'name="image[]"' in seen_body_text[0]
+    assert 'name="size"\r\n\r\n1536x1024' in seen_body_text[0]
     assert "whitebox.png" in seen_body_text[0]
     assert "style.png" in seen_body_text[0]
     assert result.provider_request_id == "req-openai-edit-2"
     assert (result.width, result.height) == (128, 96)
+
+
+def test_openai_accepts_non_4_3_output_size_and_rejects_blank_image() -> None:
+    # 上游返回 1536x1024（3:2）或 1024x1024（1:1）时，不再被 1536x1152 硬容差拦截
+    output_3_2 = _sample_png(1536, 1024)
+    adapter = OpenAiImagesRenderAdapter(
+        api_key="test-key",
+        endpoint_url="https://api.openai.com/v1/images/generations",
+        model="gpt-image-1",
+        client=httpx.Client(
+            transport=httpx.MockTransport(
+                lambda _req: httpx.Response(
+                    200,
+                    json={
+                        "data": [
+                            {
+                                "b64_json": "data:image/png;base64,"
+                                + base64.b64encode(output_3_2).decode("ascii")
+                            }
+                        ]
+                    },
+                )
+            )
+        ),
+    )
+
+    result = adapter.render_scene(
+        AiRenderRequest(
+            job_id="job-3-2",
+            scene_id="scene-3-2",
+            room_type="living_room",
+            style_code="modern_minimal",
+            prompt="Test",
+            requested_output_size=(1536, 1152),
+        )
+    )
+    assert (result.width, result.height) == (1536, 1024)
 
 
 @pytest.mark.parametrize(

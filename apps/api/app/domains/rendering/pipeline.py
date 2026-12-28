@@ -155,9 +155,14 @@ class DirectRenderPipeline:
             if not result.image_bytes:
                 raise AiRenderError("供应商未返回有效图片字节")
 
+            expected_output_size = (
+                None
+                if model_entity and model_entity.protocol in {"openai_images", "gemini_image"}
+                else (OUTPUT_TARGET_WIDTH, OUTPUT_TARGET_HEIGHT)
+            )
             actual_w, actual_h = validate_output_image(
                 result.image_bytes,
-                expected_size=(OUTPUT_TARGET_WIDTH, OUTPUT_TARGET_HEIGHT),
+                expected_size=expected_output_size,
                 min_variance=cfg.render_blank_image_min_variance,
                 max_single_color_ratio=cfg.render_blank_image_max_single_color_ratio,
             )
@@ -188,6 +193,14 @@ class DirectRenderPipeline:
                 else error.code
                 if isinstance(error, OutputImageValidationError)
                 else "provider_failed"
+            )
+            log_event(
+                "render.pipeline.provider_failed",
+                job_id=job.id,
+                attempt_id=attempt_id,
+                model_protocol=model_entity.protocol if model_entity else "mock",
+                failure_code=failure_code,
+                error=str(error),
             )
             self._fail_and_refund(
                 job=job,
