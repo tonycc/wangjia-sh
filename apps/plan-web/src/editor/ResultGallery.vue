@@ -2,109 +2,119 @@
   <div class="gallery-shell">
     <div v-if="!succeededJobs.length" class="gallery-empty">
       <p>还没有生成效果图，在左侧对话中发送风格或想法即可开始。</p>
-      <button type="button" class="btn primary" @click="$emit('backToStage')">回到 3D 取景</button>
+      <button type="button" class="btn primary sm" @click="$emit('backToStage')">回到 3D 取景</button>
     </div>
 
-    <template v-else>
-      <div class="gallery-toolbar">
-        <div class="room-pills">
-          <button
-            type="button"
-            class="pill"
-            :class="{ active: roomFilter === 'all' }"
-            @click="roomFilter = 'all'"
+    <div v-else-if="activeJob" class="gallery-stage-wrap">
+      <div class="gallery-card">
+        <div class="compare-frame">
+          <img
+            v-if="activeJob.result_image_url"
+            :src="activeJob.result_image_url"
+            alt="AI 效果图"
+            class="frame-img"
+          />
+          <div
+            v-if="showCompare && activeJob.base_image_url"
+            class="frame-before"
+            :style="{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }"
           >
-            全部 ({{ succeededJobs.length }})
-          </button>
-          <button
-            v-for="room in roomNames"
-            :key="room"
-            type="button"
-            class="pill"
-            :class="{ active: roomFilter === room }"
-            @click="roomFilter = room"
-          >
-            {{ room }}
-          </button>
-        </div>
-        <button
-          v-if="activeJob"
-          type="button"
-          class="btn primary sm"
-          @click="$emit('consult', activeJob)"
-        >
-          预约设计师出图
-        </button>
-      </div>
+            <img :src="activeJob.base_image_url" alt="3D 原视角底图" class="frame-img" />
+          </div>
 
-      <div v-if="activeJob" class="compare-stage">
-        <div class="compare-frame-wrap">
-          <div class="compare-frame">
-            <img
-              v-if="activeJob.result_image_url"
-              :src="activeJob.result_image_url"
-              alt="AI 效果图"
-              class="frame-img"
-            />
-            <div
-              v-if="showCompare && activeJob.base_image_url"
-              class="frame-before"
-              :style="{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }"
-            >
-              <img :src="activeJob.base_image_url" alt="3D 原视角底图" class="frame-img" />
+          <button
+            v-if="!showCompare && filteredJobs.length > 1"
+            type="button"
+            class="nav-arrow nav-prev"
+            aria-label="上一张效果图"
+            @click="stepJob(-1)"
+          >
+            ‹
+          </button>
+          <button
+            v-if="!showCompare && filteredJobs.length > 1"
+            type="button"
+            class="nav-arrow nav-next"
+            aria-label="下一张效果图"
+            @click="stepJob(1)"
+          >
+            ›
+          </button>
+
+          <div v-if="showCompare && activeJob.base_image_url" class="compare-overlay" aria-hidden="true">
+            <span class="compare-tag tag-left">3D 原视角</span>
+            <span class="compare-tag tag-right">AI 效果图</span>
+            <div class="compare-divider" :style="{ left: `${sliderPos}%` }">
+              <div class="compare-handle">⇆</div>
             </div>
-            <input
-              v-if="showCompare && activeJob.base_image_url"
-              v-model.number="sliderPos"
-              type="range"
-              min="0"
-              max="100"
-              class="compare-slider"
-              aria-label="原视角与效果图对比"
-            />
-            <span class="aigc-badge">AI 生成效果图，仅供参考</span>
           </div>
+
+          <input
+            v-if="showCompare && activeJob.base_image_url"
+            v-model.number="sliderPos"
+            type="range"
+            min="0"
+            max="100"
+            class="compare-slider"
+            aria-label="原视角与效果图对比"
+          />
         </div>
 
-        <div class="active-bar">
-          <div class="version-pills">
-            <button
-              v-for="ver in versionChain"
-              :key="ver.id"
-              type="button"
-              class="pill sm"
-              :class="{ active: ver.id === activeJob.id }"
-              @click="$emit('select', ver.id)"
-            >
-              v{{ ver.version ?? 1 }}
-            </button>
+        <div class="card-footer">
+          <div class="footer-left">
+            <div v-if="versionChain.length > 1" class="version-pills">
+              <button
+                v-for="ver in versionChain"
+                :key="ver.id"
+                type="button"
+                class="pill sm"
+                :class="{ active: ver.id === activeJob.id }"
+                @click="$emit('select', ver.id)"
+              >
+                v{{ ver.version ?? 1 }}
+              </button>
+            </div>
+            <span class="meta-caption">
+              {{ activeJob.room_label || "空间" }} · AI 生成效果图，仅供参考
+            </span>
           </div>
-          <div class="active-actions">
-            <label v-if="activeJob.base_image_url" class="compare-toggle">
-              <input v-model="showCompare" type="checkbox" />
-              <span>对比 3D 原视角</span>
-            </label>
+
+          <div class="footer-actions">
+            <button
+              v-if="activeJob.base_image_url"
+              type="button"
+              class="btn sm toggle-btn"
+              :class="{ active: showCompare }"
+              @click="showCompare = !showCompare"
+            >
+              <span>◧</span>
+              <span>对比 3D</span>
+            </button>
             <button type="button" class="btn sm" @click="$emit('refine', activeJob)">
               基于此图微调
             </button>
+            <a
+              v-if="activeJob.result_image_url"
+              :href="activeJob.result_image_url"
+              :download="downloadName"
+              target="_blank"
+              rel="noopener"
+              class="btn sm download-link"
+              title="下载高清原图"
+            >
+              下载
+            </a>
+            <button
+              type="button"
+              class="btn primary sm"
+              @click="$emit('consult', activeJob)"
+            >
+              预约设计师出图
+            </button>
           </div>
         </div>
       </div>
-
-      <div class="filmstrip">
-        <button
-          v-for="item in filteredJobs"
-          :key="item.id"
-          type="button"
-          class="thumb"
-          :class="{ active: item.id === activeJob?.id }"
-          @click="$emit('select', item.id)"
-        >
-          <img v-if="item.result_image_url" :src="item.result_image_url" :alt="item.room_label || '效果图'" />
-          <span>{{ item.room_label || "空间" }} · v{{ item.version ?? 1 }}</span>
-        </button>
-      </div>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -112,19 +122,22 @@
 import { computed, ref } from "vue";
 import type { RenderJobListItem } from "../api/client";
 
-const props = defineProps<{
-  jobs: RenderJobListItem[];
-  selectedId: string | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    jobs: RenderJobListItem[];
+    selectedId: string | null;
+    roomFilter?: string;
+  }>(),
+  { roomFilter: "all" },
+);
 
-defineEmits<{
+const emit = defineEmits<{
   select: [id: string];
   refine: [job: RenderJobListItem];
   consult: [job: RenderJobListItem];
   backToStage: [];
 }>();
 
-const roomFilter = ref("all");
 const showCompare = ref(false);
 const sliderPos = ref(50);
 
@@ -132,14 +145,10 @@ const succeededJobs = computed(() =>
   props.jobs.filter((job) => job.status === "SUCCEEDED" && job.result_image_url),
 );
 
-const roomNames = computed(() =>
-  [...new Set(succeededJobs.value.map((job) => job.room_label || "空间"))],
-);
-
 const filteredJobs = computed(() =>
-  roomFilter.value === "all"
+  props.roomFilter === "all"
     ? succeededJobs.value
-    : succeededJobs.value.filter((job) => (job.room_label || "空间") === roomFilter.value),
+    : succeededJobs.value.filter((job) => (job.room_label || "空间") === props.roomFilter),
 );
 
 const activeJob = computed(() => {
@@ -157,16 +166,30 @@ const versionChain = computed(() => {
     .filter((j) => (j.root_job_id || j.id) === rootId)
     .sort((a, b) => (a.version ?? 1) - (b.version ?? 1));
 });
+
+const downloadName = computed(() => {
+  const job = activeJob.value;
+  if (!job) return "render.jpg";
+  const room = (job.room_label || "空间").replace(/[^\w\u4e00-\u9fa5-]+/g, "_");
+  return `${room}-v${job.version ?? 1}.jpg`;
+});
+
+function stepJob(delta: number) {
+  const list = filteredJobs.value;
+  if (list.length < 2 || !activeJob.value) return;
+  const idx = list.findIndex((j) => j.id === activeJob.value?.id);
+  const next = list[(idx + delta + list.length) % list.length];
+  emit("select", next.id);
+}
 </script>
 
 <style scoped>
 .gallery-shell {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   height: 100%;
   min-height: 0;
-  padding: 12px 14px;
+  padding: 12px;
   overflow: hidden;
 }
 
@@ -180,81 +203,34 @@ const versionChain = computed(() => {
   text-align: center;
 }
 
-.gallery-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex: none;
-}
-
-.room-pills {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.room-pills::-webkit-scrollbar {
-  display: none;
-}
-
-.version-pills,
-.active-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.pill {
-  flex: none;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line, #e4ddd2);
-  background: #fff;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.pill.active {
-  border-color: var(--accent, #b5542c);
-  background: var(--accent, #b5542c);
-  color: #fff;
-}
-
-.pill.sm {
-  padding: 3px 10px;
-  font-size: 12px;
-}
-
-.compare-stage {
-  display: flex;
-  flex-direction: column;
+.gallery-stage-wrap {
   flex: 1;
   min-height: 0;
-  gap: 8px;
-  overflow: hidden;
-}
-
-.compare-frame-wrap {
-  flex: 1;
-  min-height: 0;
+  width: 100%;
   display: grid;
   place-items: center;
   overflow: hidden;
   container-type: size;
 }
 
+.gallery-card {
+  width: min(100cqw, calc((100cqh - 52px) * 4 / 3));
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--line, #e4ddd2);
+  background: #fff;
+  box-shadow: 0 8px 28px rgba(44, 38, 32, 0.08);
+  overflow: hidden;
+}
+
 .compare-frame {
   position: relative;
-  width: min(100cqw, calc(100cqh * 4 / 3));
-  height: min(100cqh, calc(100cqw * 3 / 4));
-  border-radius: 12px;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   background: #1f1b18;
+  user-select: none;
 }
 
 .frame-img {
@@ -270,9 +246,99 @@ const versionChain = computed(() => {
   inset: 0;
 }
 
+.nav-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 18, 16, 0.42);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, background-color 0.15s;
+}
+
+.compare-frame:hover .nav-arrow,
+.nav-arrow:focus-visible {
+  opacity: 1;
+}
+
+.nav-arrow:hover {
+  background: rgba(20, 18, 16, 0.65);
+}
+
+.nav-prev {
+  left: 12px;
+}
+
+.nav-next {
+  right: 12px;
+}
+
+.compare-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.compare-tag {
+  position: absolute;
+  top: 12px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(20, 18, 16, 0.58);
+  color: #fff;
+  font-size: 12px;
+}
+
+.tag-left {
+  left: 12px;
+}
+
+.tag-right {
+  right: 12px;
+}
+
+.compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #fff;
+  transform: translateX(-1px);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.45);
+}
+
+.compare-handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink, #2c2620);
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
 .compare-slider {
   position: absolute;
   inset: 0;
+  z-index: 5;
   width: 100%;
   height: 100%;
   margin: 0;
@@ -280,79 +346,78 @@ const versionChain = computed(() => {
   cursor: ew-resize;
 }
 
-.aigc-badge {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: rgba(20, 18, 16, 0.62);
-  color: #fff;
-  font-size: 11px;
-  pointer-events: none;
-}
-
-.active-bar {
+.card-footer {
+  height: 52px;
+  padding: 0 14px;
+  border-top: 1px solid #efe9df;
+  background: #fff;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex: none;
-  flex-wrap: wrap;
 }
 
-.compare-toggle {
-  display: inline-flex;
+.footer-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.version-pills {
+  display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-  cursor: pointer;
+  flex: none;
 }
 
-.filmstrip {
-  display: flex;
-  flex: none;
-  gap: 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding-bottom: 2px;
-}
-
-.thumb {
-  flex: none;
-  width: 96px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 8px;
-  border: 2px solid transparent;
+.pill.sm {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #e4ddd2);
   background: #fff;
-  cursor: pointer;
-  text-align: left;
-}
-
-.thumb.active {
-  border-color: var(--accent, #b5542c);
-}
-
-.thumb img {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  border-radius: 5px;
-}
-
-.thumb span {
-  font-size: 11px;
   color: var(--ink-2, #4d463e);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pill.sm.active {
+  border-color: var(--accent, #b5542c);
+  background: var(--accent, #b5542c);
+  color: #fff;
+}
+
+.meta-caption {
+  font-size: 12px;
+  color: #8a8177;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
 .btn.sm {
-  padding: 6px 12px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
   font-size: 13px;
+}
+
+.toggle-btn.active {
+  border-color: var(--accent, #b5542c);
+  background: #fdf3ec;
+  color: var(--accent, #b5542c);
+}
+
+.download-link {
+  text-decoration: none;
 }
 </style>

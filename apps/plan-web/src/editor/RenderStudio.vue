@@ -1,40 +1,87 @@
 <template>
   <div class="studio-page">
+    <!-- 唯一单层顶栏：与下方左右分栏严格对齐 -->
     <header class="studio-header">
       <div class="studio-header-left">
-        <button type="button" class="btn sm" @click="$emit('back')">返回户型编辑</button>
-        <strong>AI 效果图工作室</strong>
+        <button type="button" class="btn sm" @click="$emit('back')">返回</button>
+        <strong class="studio-title">AI 效果图工作室</strong>
         <span v-if="quota" class="quota-pill">
           今日剩余 {{ quota.remaining }}/{{ quota.daily_limit }} 次
         </span>
       </div>
+
       <div class="mobile-tabs">
         <button type="button" class="tab-btn" :class="{ active: mobileTab === 'chat' }" @click="mobileTab = 'chat'">
           对话创作
         </button>
-        <button type="button" class="tab-btn" :class="{ active: mobileTab === 'results' }" @click="mobileTab = 'results'">
+        <button type="button" class="tab-btn" :class="{ active: mobileTab === 'results' }" @click="openResultInStage()">
           成果 ({{ succeededCount }})
         </button>
       </div>
-      <div v-if="rightTab === '3d' && cameraPresets.length" class="preset-row header-presets">
-        <button
-          v-for="preset in cameraPresets"
-          :key="preset.id"
-          type="button"
-          class="chip sm"
-          :class="{ active: activePresetId === preset.id }"
-          @click="applyPreset(preset)"
-        >
-          {{ preset.label }}
-        </button>
+
+      <!-- 顶栏右区：页签居左，房间选择胶囊固定居右，两个页签位置完全统一 -->
+      <div class="studio-header-stage">
+        <div class="segmented-tabs" role="tablist" aria-label="右侧舞台切换">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="rightTab === '3d'"
+            class="seg-btn"
+            :class="{ active: rightTab === '3d' }"
+            @click="switchRightTab('3d')"
+          >
+            3D 实时取景
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="rightTab === 'results'"
+            class="seg-btn"
+            :class="{ active: rightTab === 'results' }"
+            @click="switchRightTab('results')"
+          >
+            效果图成果 ({{ succeededCount }})
+          </button>
+        </div>
+
+        <div v-if="rightTab === '3d' && cameraPresets.length" class="preset-row header-rooms">
+          <button
+            v-for="preset in cameraPresets"
+            :key="preset.id"
+            type="button"
+            class="chip sm"
+            :class="{ active: activePresetId === preset.id }"
+            @click="applyPreset(preset)"
+          >
+            {{ preset.label }}
+          </button>
+        </div>
+
+        <div v-else-if="rightTab === 'results' && succeededJobs.length" class="preset-row header-rooms">
+          <button
+            type="button"
+            class="chip sm"
+            :class="{ active: roomFilter === 'all' }"
+            @click="selectRoomFilter('all')"
+          >
+            全部 ({{ succeededJobs.length }})
+          </button>
+          <button
+            v-for="room in resultRoomNames"
+            :key="room"
+            type="button"
+            class="chip sm"
+            :class="{ active: roomFilter === room }"
+            @click="selectRoomFilter(room)"
+          >
+            {{ room }}
+          </button>
+        </div>
       </div>
-      <button type="button" class="btn primary sm consult-btn" @click="openConsult(selectedGalleryJob)">
-        预约设计师
-      </button>
     </header>
 
     <div class="studio-body">
-      <!-- 左侧：AI 对话创作区（桌面 ~45%，420-520px） -->
+      <!-- 左侧：AI 对话创作区 -->
       <section class="chat-pane" :class="{ 'mobile-hidden': mobileTab !== 'chat' }">
         <div class="chat-controls">
           <div class="style-row">
@@ -51,7 +98,9 @@
           </div>
           <div v-if="refineTarget" class="refine-banner">
             <span>正在微调：{{ refineTarget.room_label }} v{{ refineTarget.version ?? 1 }}</span>
-            <button type="button" class="link-btn" @click="refineTargetId = null">切回新拍视角</button>
+            <button type="button" class="cancel-refine-btn" @click="cancelRefine">
+              ✕ 取消微调
+            </button>
           </div>
         </div>
 
@@ -87,40 +136,20 @@
 
         <form class="chat-composer" @submit.prevent="sendMessage()">
           <input
+            ref="promptInputEl"
             v-model.trim="draftPrompt"
             type="text"
             :disabled="generating"
             :placeholder="refineTarget ? '描述微调要求，如：把窗帘换成米白色亚麻、灯光更暖…' : '可直接发送生成，或补充灯光/材质偏好…'"
           />
-          <button type="submit" class="btn primary" :disabled="generating">
+          <button type="submit" class="btn primary composer-submit" :disabled="generating">
             {{ generating ? "生成中…" : refineTarget ? "发送微调" : "生成效果图" }}
           </button>
         </form>
       </section>
 
-      <!-- 右侧：共享双页签舞台（3D 实时取景 | 效果图成果） -->
+      <!-- 右侧：全高双页签舞台（无多余顶栏） -->
       <section class="stage-pane" :class="{ 'mobile-hidden': mobileTab === 'chat' && !mobileStageOpen }">
-        <div class="stage-tabs">
-          <div class="tab-group">
-            <button
-              type="button"
-              class="tab-btn"
-              :class="{ active: rightTab === '3d' }"
-              @click="rightTab = '3d'"
-            >
-              3D 实时取景
-            </button>
-            <button
-              type="button"
-              class="tab-btn"
-              :class="{ active: rightTab === 'results' }"
-              @click="rightTab = 'results'"
-            >
-              效果图成果 ({{ succeededCount }})
-            </button>
-          </div>
-        </div>
-
         <div v-show="rightTab === '3d'" class="stage-3d-wrap">
           <PlanScene3D
             ref="sceneRef"
@@ -132,17 +161,20 @@
             :place-at="noopNull"
             :wall-mount-at="noopNull"
           />
-          <div class="frame-guide" aria-hidden="true">4:3 取景框</div>
+          <div class="frame-guide" aria-hidden="true">
+            4:3 取景框{{ activePreset ? ` · ${activePreset.label}` : "" }}
+          </div>
         </div>
 
         <div v-show="rightTab === 'results'" class="stage-results-wrap">
           <ResultGallery
             :jobs="jobs"
             :selected-id="selectedGalleryJobId"
+            :room-filter="roomFilter"
             @select="onSelectGalleryJob"
             @refine="onStartRefine"
             @consult="openConsult"
-            @back-to-stage="rightTab = '3d'"
+            @back-to-stage="switchRightTab('3d')"
           />
         </div>
       </section>
@@ -210,6 +242,7 @@ const sceneRef = ref<{
   captureAiBaseFrame: () => Promise<AiBaseFrameCapture>;
 } | null>(null);
 const chatListEl = ref<HTMLElement | null>(null);
+const promptInputEl = ref<HTMLInputElement | null>(null);
 
 const styles = ref<StyleTemplate[]>([]);
 const selectedStyleId = ref("");
@@ -217,6 +250,7 @@ const quota = ref<QuotaSummary | null>(null);
 const jobs = ref<RenderJobListItem[]>([]);
 const selectedGalleryJobId = ref<string | null>(null);
 const refineTargetId = ref<string | null>(null);
+const roomFilter = ref("all");
 
 const rightTab = ref<"3d" | "results">("3d");
 const mobileTab = ref<"chat" | "results">("chat");
@@ -237,9 +271,18 @@ const activeStyle = computed(
 const sceneData = computed(() =>
   buildPlanScene3DData(props.document, { assets3d: props.catalog.assets_3d }),
 );
-const succeededCount = computed(() => jobs.value.filter((j) => j.status === "SUCCEEDED").length);
+const succeededJobs = computed(() =>
+  jobs.value.filter((j) => j.status === "SUCCEEDED" && j.result_image_url),
+);
+const succeededCount = computed(() => succeededJobs.value.length);
+const resultRoomNames = computed(() => [
+  ...new Set(succeededJobs.value.map((j) => j.room_label || "空间")),
+]);
 const selectedGalleryJob = computed(
-  () => jobs.value.find((j) => j.id === selectedGalleryJobId.value) ?? jobs.value.find((j) => j.status === "SUCCEEDED") ?? null,
+  () =>
+    succeededJobs.value.find((j) => j.id === selectedGalleryJobId.value) ??
+    succeededJobs.value[0] ??
+    null,
 );
 const refineTarget = computed(
   () => jobs.value.find((j) => j.id === refineTargetId.value && j.status === "SUCCEEDED") ?? null,
@@ -277,10 +320,41 @@ function pushAiError(text: string, code?: string, retryPrompt?: string) {
   pushMessage({ role: "ai", text, isError: true, actions });
 }
 
+function switchRightTab(tab: "3d" | "results") {
+  rightTab.value = tab;
+  if (tab === "3d") {
+    // 切回 3D 实时取景时自动退出微调态，回到新拍模式
+    refineTargetId.value = null;
+  } else if (selectedGalleryJob.value) {
+    // 切到成果页时自动绑定当前查看的成片
+    selectedGalleryJobId.value = selectedGalleryJob.value.id;
+    refineTargetId.value = selectedGalleryJob.value.id;
+  }
+}
+
 function applyPreset(preset: RoomCameraPreset) {
   activePresetId.value = preset.id;
   rightTab.value = "3d";
+  // 选择户型房间视角后自动切回新拍模式
+  refineTargetId.value = null;
   sceneRef.value?.setCameraPose(preset.eye, preset.target, preset.fovV);
+}
+
+function selectRoomFilter(room: string) {
+  roomFilter.value = room;
+  const matching =
+    room === "all"
+      ? succeededJobs.value
+      : succeededJobs.value.filter((j) => (j.room_label || "空间") === room);
+  if (matching.length && !matching.some((j) => j.id === selectedGalleryJobId.value)) {
+    selectedGalleryJobId.value = matching[0].id;
+    refineTargetId.value = matching[0].id;
+  }
+}
+
+function cancelRefine() {
+  refineTargetId.value = null;
+  rightTab.value = "3d";
 }
 
 function onSelectGalleryJob(id: string) {
@@ -292,12 +366,17 @@ function onStartRefine(job: RenderJobListItem) {
   selectedGalleryJobId.value = job.id;
   refineTargetId.value = job.id;
   mobileTab.value = "chat";
+  void nextTick(() => promptInputEl.value?.focus());
 }
 
 function openResultInStage(jobId?: string) {
   if (jobId) {
     selectedGalleryJobId.value = jobId;
     refineTargetId.value = jobId;
+    roomFilter.value = "all";
+  } else if (selectedGalleryJob.value) {
+    selectedGalleryJobId.value = selectedGalleryJob.value.id;
+    refineTargetId.value = selectedGalleryJob.value.id;
   }
   rightTab.value = "results";
   mobileTab.value = "results";
@@ -326,6 +405,7 @@ async function pollUntilTerminal(jobId: string, promptUsed: string) {
     if (!detail) continue;
     if (detail.status === "SUCCEEDED") {
       await refreshJobsAndQuota();
+      roomFilter.value = "all";
       selectedGalleryJobId.value = detail.id;
       refineTargetId.value = detail.id;
       rightTab.value = "results";
@@ -457,11 +537,10 @@ onMounted(async () => {
 }
 
 .studio-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
+  display: grid;
+  grid-template-columns: clamp(400px, 35%, 480px) 1fr;
+  flex: none;
+  height: 54px;
   border-bottom: 1px solid var(--line, #e4ddd2);
   background: #fff;
 }
@@ -469,11 +548,72 @@ onMounted(async () => {
 .studio-header-left {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 16px;
+  border-right: 1px solid var(--line, #e4ddd2);
 }
 
-.header-presets {
+.studio-title {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quota-pill {
+  flex: none;
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--paper-2, #f5f1ea);
+  font-size: 12px;
+  color: var(--ink-2, #4d463e);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.studio-header-stage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 16px;
+}
+
+.segmented-tabs {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #e4ddd2);
+  background: var(--paper-2, #f5f1ea);
+}
+
+.seg-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3, #6f675d);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.seg-btn.active {
+  background: #fff;
+  color: var(--ink, #2c2620);
+  box-shadow: 0 1px 2px rgba(44, 38, 32, 0.08);
+}
+
+.header-rooms {
   flex: 1;
   min-width: 0;
   justify-content: flex-end;
@@ -481,20 +621,8 @@ onMounted(async () => {
   scrollbar-width: none;
 }
 
-.header-presets::-webkit-scrollbar {
+.header-rooms::-webkit-scrollbar {
   display: none;
-}
-
-.consult-btn {
-  flex-shrink: 0;
-}
-
-.quota-pill {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--paper-2, #f5f1ea);
-  font-size: 12px;
-  color: var(--ink-2, #4d463e);
 }
 
 .mobile-tabs {
@@ -502,9 +630,26 @@ onMounted(async () => {
   gap: 6px;
 }
 
+.tab-btn {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--ink-2, #4d463e);
+}
+
+.tab-btn.active {
+  background: var(--paper-2, #f5f1ea);
+  border-color: var(--line, #e4ddd2);
+  color: var(--ink, #2c2620);
+}
+
 .studio-body {
   display: grid;
-  grid-template-columns: minmax(380px, 460px) 1fr;
+  grid-template-columns: clamp(400px, 35%, 480px) 1fr;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -522,13 +667,14 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--line, #e4ddd2);
 }
 
 .style-row,
 .preset-row {
   display: flex;
+  align-items: center;
   gap: 6px;
   overflow-x: auto;
   padding-bottom: 2px;
@@ -541,7 +687,9 @@ onMounted(async () => {
   border: 1px solid var(--line, #e4ddd2);
   background: #fff;
   font-size: 13px;
+  color: var(--ink-2, #4d463e);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .chip.active {
@@ -551,7 +699,8 @@ onMounted(async () => {
 }
 
 .chip.sm {
-  padding: 4px 10px;
+  height: 28px;
+  padding: 0 12px;
   font-size: 12px;
 }
 
@@ -559,6 +708,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 6px 10px;
   border-radius: 8px;
   background: #fdf3ec;
@@ -566,20 +716,27 @@ onMounted(async () => {
   font-size: 12px;
 }
 
-.link-btn {
-  border: 0;
-  background: none;
-  color: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+.cancel-refine-btn {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid #eccdb8;
+  background: rgba(255, 255, 255, 0.85);
+  color: #8f3e1d;
   font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cancel-refine-btn:hover {
+  background: #fff;
 }
 
 .chat-messages {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -617,7 +774,7 @@ onMounted(async () => {
 
 .bubble-img {
   display: block;
-  width: 100%;
+  width: min(100%, 240px);
   margin-top: 8px;
   aspect-ratio: 4 / 3;
   object-fit: cover;
@@ -634,8 +791,9 @@ onMounted(async () => {
 
 .chat-composer {
   display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border-top: 1px solid var(--line, #e4ddd2);
   background: #fff;
 }
@@ -643,50 +801,27 @@ onMounted(async () => {
 .chat-composer input {
   flex: 1;
   min-width: 0;
-  padding: 9px 12px;
+  height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--line, #e4ddd2);
   border-radius: 9px;
   font: inherit;
+  font-size: 13px;
+}
+
+.composer-submit {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font-size: 13px;
 }
 
 .stage-pane {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--paper, #faf7f2);
-}
-
-.stage-tabs {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line, #e4ddd2);
-  background: #fff;
-  flex-wrap: wrap;
-}
-
-.tab-group {
-  display: flex;
-  gap: 6px;
-}
-
-.tab-btn {
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  color: var(--ink-2, #4d463e);
-}
-
-.tab-btn.active {
-  background: var(--paper-2, #f5f1ea);
-  border-color: var(--line, #e4ddd2);
-  color: var(--ink, #2c2620);
+  overflow: hidden;
+  background: #f4efe8;
 }
 
 .stage-3d-wrap,
@@ -710,17 +845,31 @@ onMounted(async () => {
 }
 
 .btn.sm {
-  padding: 6px 12px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
   font-size: 13px;
 }
 
 @media (max-width: 860px) {
-  .mobile-tabs {
+  .studio-header {
     display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
   }
 
-  .header-presets {
+  .studio-header-left {
+    padding: 0;
+    border-right: 0;
+  }
+
+  .studio-header-stage {
     display: none;
+  }
+
+  .mobile-tabs {
+    display: flex;
   }
 
   .studio-body {
