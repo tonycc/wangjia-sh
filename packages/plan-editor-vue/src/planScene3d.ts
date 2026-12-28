@@ -58,10 +58,10 @@ export interface RoomFloor3D {
   polygons: PlanePolygon[];
 }
 
-/** 一块墙体（整段或门窗上下的部分）或一根柱子。 */
+/** 一块墙体（整段或门窗上下的部分）、柱子或飘窗台体。 */
 export interface StructureSolid3D {
   id: string;
-  structure: "load_bearing" | "partition" | "unknown";
+  structure: "load_bearing" | "partition" | "unknown" | "bay_sill";
   polygons: PlanePolygon[];
   /** 底部与顶部标高 (m) */
   bottom: number;
@@ -458,13 +458,113 @@ function mergeWallLayers(layers: StructureSurface[]): Pick<StructureSurface, "po
   return [...pieces.values()].flat();
 }
 
+/** 识别低矮窗台墙与外侧平行窗墙之间夹出的飘窗区，生成实心飘窗台体并吸收原矮墙。 */
+function buildBayWindowSills(document: Document): {
+  sills: StructureSolid3D[];
+  absorbedWallIds: Set<string>;
+} {
+  const sills: StructureSolid3D[] = [];
+  const absorbedWallIds = new Set<string>();
+  const windows: {
+    wallId: string;
+    thickness: number;
+    hu: { x: number; y: number };
+    left: { x: number; y: number };
+    right: { x: number; y: number };
+    center: { x: number; y: number };
+    sillTop: number;
+  }[] = [];
+
+  for (const opening of Object.values(document.openings)) {
+    if (opening.kind !== "window") continue;
+    const hw = document.walls[opening.wallId];
+    if (!hw || hw.structure === "virtual") continue;
+    const ha = document.nodes[hw.a];
+    const hb = document.nodes[hw.b];
+    if (!ha || !hb) continue;
+    const hlen = Math.hypot(hb.x - ha.x, hb.y - ha.y);
+    if (hlen < 1) continue;
+    const hu = { x: (hb.x - ha.x) / hlen, y: (hb.y - ha.y) / hlen };
+    const center = { x: ha.x + hu.x * opening.offset, y: ha.y + hu.y * opening.offset };
+    const half = opening.width / 2;
+    windows.push({
+      wallId: opening.wallId,
+      thickness: hw.thickness || 200,
+      hu,
+      left: { x: center.x - hu.x * half, y: center.y - hu.y * half },
+      right: { x: center.x + hu.x * half, y: center.y + hu.y * half },
+      center,
+      sillTop: (hw.bottom ?? 0) + (opening.sill ?? 0),
+    });
+  }
+  if (!windows.length) return { sills, absorbedWallIds };
+
+  for (const [wallId, w] of Object.entries(document.walls)) {
+    if (w.structure === "virtual") continue;
+    const wBottom = w.bottom ?? 0;
+    const wTop = w.top ?? 2800;
+    const wHeight = wTop - wBottom;
+    if (wTop > 1200 || wHeight <= FLOOR_LEVEL_TOLERANCE_MM || wHeight > 1200) continue;
+    const a = document.nodes[w.a];
+    const b = document.nodes[w.b];
+    if (!a || !b) continue;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 200) continue;
+    const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const n = { x: -u.y, y: u.x };
+    const wThickness = w.thickness || 120;
+
+    let best: { win: (typeof windows)[number]; dPerp: number; absPerp: number } | null = null;
+    for (const win of windows) {
+      if (win.wallId === wallId) continue;
+      if (Math.abs(u.x * win.hu.x + u.y * win.hu.y) < 0.98) continue;
+      const dPerp = (win.center.x - a.x) * n.x + (win.center.y - a.y) * n.y;
+      const absPerp = Math.abs(dPerp);
+      if (absPerp < (wThickness + win.thickness) / 2 + 120 || absPerp > 1200) continue;
+      const t0 = (win.left.x - a.x) * u.x + (win.left.y - a.y) * u.y;
+      const t1 = (win.right.x - a.x) * u.x + (win.right.y - a.y) * u.y;
+      const overlap = Math.min(len, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1));
+      if (overlap < Math.min(300, len * 0.5)) continue;
+      if (!best || absPerp < best.absPerp) best = { win, dPerp, absPerp };
+    }
+    if (!best) continue;
+
+    const dir = Math.sign(best.dPerp);
+    const dInner = -dir * (wThickness / 2);
+    const dOuter = best.dPerp - dir * (best.win.thickness / 2);
+    const nLo = Math.min(dInner, dOuter);
+    const nHi = Math.max(dInner, dOuter);
+    if (nHi - nLo < 150) continue;
+
+    const pt = (along: number, across: number): [number, number] => [
+      (a.x + u.x * along + n.x * across) * MM_TO_M,
+      (a.y + u.y * along + n.y * across) * MM_TO_M,
+    ];
+    const bottom = Math.max(0, wBottom);
+    const top = Math.min(1200, Math.max(wTop, best.win.sillTop));
+    if (top <= bottom + FLOOR_LEVEL_TOLERANCE_MM) continue;
+
+    absorbedWallIds.add(wallId);
+    sills.push({
+      id: `bay-sill:${wallId}`,
+      structure: "bay_sill",
+      polygons: [{ outer: [pt(0, nLo), pt(len, nLo), pt(len, nHi), pt(0, nHi)], holes: [] }],
+      bottom: bottom * MM_TO_M,
+      top: top * MM_TO_M,
+    });
+  }
+
+  return { sills, absorbedWallIds };
+}
+
 /** 墙体与柱子，形状取自共享包：转角、丁字口已补齐，门窗洞口已扣除。 */
 function buildStructureSolids(
   document: Document,
   planRegions: ReturnType<typeof regions>,
 ): StructureSolid3D[] {
+  const { sills, absorbedWallIds } = buildBayWindowSills(document);
   const wallLayers = new Map<string, StructureSurface[]>();
-  const solids: StructureSolid3D[] = [];
+  const solids: StructureSolid3D[] = [...sills];
   const add = (
     id: string,
     structure: StructureSolid3D["structure"],
@@ -482,7 +582,9 @@ function buildStructureSolids(
     }
     // 墙体分层的标识为「墙体标识-层序号」。
     const wallId = surface.id.replace(/-\d+$/, "");
-    if (document.walls[wallId]) wallLayers.set(wallId, [...(wallLayers.get(wallId) ?? []), surface]);
+    if (document.walls[wallId] && !absorbedWallIds.has(wallId)) {
+      wallLayers.set(wallId, [...(wallLayers.get(wallId) ?? []), surface]);
+    }
   }
   for (const [wallId, layers] of wallLayers) {
     const { structure } = document.walls[wallId];

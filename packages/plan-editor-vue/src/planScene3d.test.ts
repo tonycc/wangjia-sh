@@ -575,6 +575,36 @@ describe("dragging furniture", () => {
     expect(isDraggable({ ...item, isWallMounted: true })).toBe(true);
     expect(isDraggable({ ...item, isVirtualWindowCurtain: true })).toBe(false);
   });
+
+  it("builds a solid bay_sill platform between a low curb wall and a parallel exterior window, absorbing the curb wall", () => {
+    const document = sampleDocument();
+    // sampleDocument() 的西外墙 w4 在 x=0（厚 200），在其内侧 x=700 处加一道高 330 mm 的飘窗反坎矮墙，
+    // 并在 w4 上加一扇 sill=450 mm 的外窗。
+    document.nodes.bayA = { x: 700, y: 800 };
+    document.nodes.bayB = { x: 700, y: 2600 };
+    document.walls.bayCurb = { a: "bayA", b: "bayB", thickness: 120, bottom: 0, top: 330, structure: "load_bearing" };
+    // 另加一道不临窗的独立矮墙，不应被误判为飘窗台。
+    document.nodes.lowA = { x: 2000, y: 1200 };
+    document.nodes.lowB = { x: 3000, y: 1200 };
+    document.walls.freeLow = { a: "lowA", b: "lowB", thickness: 120, bottom: 0, top: 900, structure: "partition" };
+    document.openings.bayWin = {
+      wallId: "w4", offset: 1700, width: 1600, sill: 450, head: 2150, kind: "window", hinge: null, swingSide: null,
+    };
+
+    const scene = buildPlanScene3DData(document);
+    const sill = scene.solids.find((s) => s.id === "bay-sill:bayCurb");
+    expect(sill).toBeDefined();
+    expect(sill!.structure).toBe("bay_sill");
+    expect(sill!.bottom).toBeCloseTo(0);
+    expect(sill!.top).toBeCloseTo(0.45);
+    // 飘窗台应填满从外窗墙内表面 (x=0.1m) 到矮墙内表面 (x=0.76m) 的实心台体，且原矮墙不再单独重复生成。
+    expect(isSolid(scene, 0.4, 1.7, 0.25)).toBe(true);
+    expect(isSolid(scene, 0.4, 1.7, 0.8)).toBe(false);
+    expect(scene.solids.some((s) => s.id.startsWith("bayCurb:"))).toBe(false);
+    // 独立矮墙未被误转为 bay_sill。
+    expect(scene.solids.some((s) => s.id === "bay-sill:freeLow")).toBe(false);
+    expect(scene.solids.some((s) => s.id.startsWith("freeLow:"))).toBe(true);
+  });
 });
 
 describe("fitDistance", () => {
