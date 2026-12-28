@@ -3,7 +3,15 @@
     <FloorPatterns />
     <g transform="scale(1,-1)">
       <path v-for="room in model.rooms" :key="room.id" :d="room.path" :fill="floorFill(room)" />
-      <path v-for="wall in model.walls" :key="wall.id" :d="wall.path" :fill="wall.fill" />
+      <path
+        v-for="wall in model.walls"
+        :key="wall.id"
+        :d="wall.path"
+        :fill="wall.fill"
+        :stroke="wall.lowWall ? '#8c887f' : undefined"
+        :stroke-width="wall.lowWall ? 18 : undefined"
+        :stroke-dasharray="wall.lowWall ? '90 60' : undefined"
+      />
       <path v-for="opening in model.openings" :key="opening.id" :d="opening.clearPath" fill="#fffdf9" />
       <path v-for="opening in model.openings" :key="`l-${opening.id}`" :d="opening.lines.join('')" fill="none" stroke="#6f6a61" stroke-width="22" />
       <template v-for="opening in model.openings" :key="`s-${opening.id}`">
