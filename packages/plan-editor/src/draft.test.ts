@@ -506,4 +506,23 @@ describe("LayoutDraft", () => {
     expect(auto.document.furniture[first]).toMatchObject({ x: -3000, y: 3000 });
     expect(floorIdsIn(auto, { x: 9000, y: 3000 }).length).toBeGreaterThan(0);
   });
+
+  it("重新生成布局会按当前房间用途重排全部家具，保留墙面材质，且支持撤销与重做", () => {
+    const draft = open();
+    const left = draft.roomAt({ x: 3000, y: 3000 })!;
+    draft.setRoomWall(left, "wall-paint-beige");
+    draft.renameRoom(left, "书房", "study");
+    const manual = draft.add("sofa", { x: 3000, y: 3000 })!;
+    const beforeIds = Object.keys(draft.document.furniture).sort();
+
+    draft.regenerateLayout();
+    expect(draft.document.furniture[manual]).toBeUndefined();
+    expect(draft.document.rooms[left]).toMatchObject({ name: "书房", type: "study", wallMaterialId: "wall-paint-beige" });
+    expect(Object.values(draft.document.furniture).some((f) => f.categoryId === "desk")).toBe(true);
+
+    expect(draft.undo()).toBe(true);
+    expect(Object.keys(draft.document.furniture).sort()).toEqual(beforeIds);
+    expect(draft.redo()).toBe(true);
+    expect(draft.document.furniture[manual]).toBeUndefined();
+  });
 });

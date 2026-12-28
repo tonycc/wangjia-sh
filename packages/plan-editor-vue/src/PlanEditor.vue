@@ -766,6 +766,16 @@
               <button
                 type="button"
                 class="zoom-btn zoom-pan-btn"
+                data-testid="regenerate-layout-btn"
+                :disabled="saving"
+                title="按当前户型结构与房间用途重新生成自动布局"
+                @click="handleRegenerateLayout"
+              >
+                重新生成布局
+              </button>
+              <button
+                type="button"
+                class="zoom-btn zoom-pan-btn"
                 :class="{ active: panMode }"
                 data-testid="pan-mode-btn"
                 title="拖动画布 (或空白处左键直接拖动)"
@@ -2066,6 +2076,31 @@ function togglePanMode() {
     cancelPlacing();
     cancelDrawingWall();
   }
+}
+
+async function handleRegenerateLayout() {
+  if (props.saving) return;
+  try {
+    await ElMessageBox.confirm(
+      "重新生成布局将替换当前所有家具摆放（可通过撤销恢复），确认继续吗？",
+      "重新生成布局",
+      {
+        confirmButtonText: "重新生成",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
+  } catch {
+    return;
+  }
+  finishDrag();
+  cancelPlacing();
+  cancelDrawingWall();
+  draft.value.regenerateLayout();
+  selectedId.value = null;
+  selectedWallId.value = null;
+  errorMessage.value = "";
+  markChanged();
 }
 
 function setEditMode(mode: EditMode) {
