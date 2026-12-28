@@ -612,4 +612,91 @@ describe("vertical-hall living_dining layout zoning and pairing", { timeout: 15_
       expect(result.grade).toBe("完整");
     },
   );
+
+  it("bridges walls terminating on structural pillars to close and furnish a living_dining room", () => {
+    const snap: Snapshot = {
+      id: "00000000-0000-4000-8000-000000000501",
+      floor_plan_snapshot_id: "00000000-0000-4000-8000-000000000502",
+      rooms: [
+        {
+          id: "r-ld",
+          roomName: "客餐厅",
+          roomType: "living_dining",
+          roomContour: loop([[0, 0], [3600, 0], [3600, 6200], [0, 6200]]),
+        },
+        {
+          id: "r-kit",
+          roomName: "厨房",
+          roomType: "kitchen",
+          roomContour: loop([[1700, -2100], [3600, -2100], [3600, -120], [1700, -120]]),
+        },
+      ],
+      walls: [
+        // 西墙与南入户墙在左下角承重柱（x∈[-240,500], y∈[-240,400]）表面断开，中心线间距 > 600 mm。
+        wall("w-west", [-120, 400], [-120, 6320], 240, true),
+        wall("w-north", [-120, 6320], [3720, 6320], 240, true),
+        // 东墙在右侧承重柱（x∈[3500,4100], y∈[2400,3100]）处断开，中心线间距 700 mm。
+        wall("w-east-top", [3720, 3100], [3720, 6320], 240, true),
+        wall("w-east-bot", [3720, -2220], [3720, 2400], 240, true),
+        wall("w-entry", [500, -120], [1700, -120], 240, true),
+        wall("w-kit-n", [1700, -120], [3720, -120], 120, false),
+        wall("w-kit-w", [1700, -2220], [1700, -120], 120, false),
+        wall("w-kit-s", [1700, -2220], [3720, -2220], 240, true),
+      ],
+      openings: [
+        opening("o-entry", "door", [650, -120], [1550, -120], 0, 2100),
+        opening("o-kit", "sliding_door", [2000, -120], [3300, -120], 0, 2100),
+        opening("o-north-win", "window", [600, 6320], [3000, 6320], 900, 2200),
+      ],
+      element_mesh_summary: [
+        { id: "p-sw", kind: "pillar", geomLoop2d: loop([[-240, -240], [500, -240], [500, 400], [-240, 400]]) },
+        { id: "p-e", kind: "pillar", geomLoop2d: loop([[3500, 2400], [4100, 2400], [4100, 3100], [3500, 3100]]) },
+      ],
+    } as unknown as Snapshot;
+
+    const imported = importStructure(snap, "plan-pillar-bridge", "承重柱闭合客餐厅");
+    expect(imported.issues.filter((i) => i.code === "room_missing")).toHaveLength(0);
+
+    const laid = defaultLayout(withoutFurniture(imported.document));
+    const rs = regions(laid.document);
+    const ld = rs.find((r) => r.room.type === "living_dining");
+    expect(ld).toBeDefined();
+    const items = Object.values(laid.document.furniture).filter((f) => contains(ld!.polygon, f));
+    expect(items.some((f) => f.categoryId === "sofa")).toBe(true);
+    expect(items.some((f) => f.categoryId === "dining-set")).toBe(true);
+    expect(items.some((f) => f.categoryId === "coffee-table")).toBe(true);
+    expect(laid.results.find((r) => r.roomId === ld!.id)!.circulation.passed).toBe(true);
+  });
+
+  it("does not split an already-closed room when an interior dangling wall touches a corner pillar", () => {
+    const snap: Snapshot = {
+      id: "00000000-0000-4000-8000-000000000511",
+      floor_plan_snapshot_id: "00000000-0000-4000-8000-000000000512",
+      rooms: [
+        {
+          id: "r-bed",
+          roomName: "卧室",
+          roomType: "bedroom",
+          roomContour: loop([[0, 0], [3600, 0], [3600, 3400], [0, 3400]]),
+        },
+      ],
+      walls: [
+        wall("w-s", [-120, -120], [3720, -120], 240, true),
+        wall("w-e", [3720, -120], [3720, 3520], 240, true),
+        wall("w-n", [-120, 3520], [3720, 3520], 240, true),
+        wall("w-w", [-120, -120], [-120, 3520], 240, true),
+        // 室内飘窗边梁/矮墙止步于左上承重柱，不应把已闭合卧室拆成两个房间。
+        wall("w-bay", [400, -120], [400, 3000], 120, false),
+      ],
+      openings: [
+        opening("o-door", "door", [2400, -120], [3300, -120], 0, 2100),
+      ],
+      element_mesh_summary: [
+        { id: "p-nw", kind: "pillar", geomLoop2d: loop([[-240, 3000], [500, 3000], [500, 3640], [-240, 3640]]) },
+      ],
+    } as unknown as Snapshot;
+
+    const imported = importStructure(snap, "plan-pillar-no-split", "已闭合房间不拆分");
+    expect(regions(imported.document)).toHaveLength(1);
+  });
 });

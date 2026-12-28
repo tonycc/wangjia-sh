@@ -2,7 +2,7 @@ import { windowRecessPairs, RECESS_TYPE, enclosedRecessPairs, ENCLOSED_TYPE } fr
 import type { components } from "@tonycc/api-client";
 import { emptyDocument, type Point, type Room, type Document } from "./model";
 import { allocator, normalize, floors, floorObstacles, type Issue } from "./topology";
-import { distance, projection, lerp, polygon, area, intersection, difference, anchor, segmentDistance, wallPolygon, union } from "./geometry";
+import { distance, projection, lerp, polygon, area, intersection, difference, anchor, segmentDistance, wallPolygon, union, contains } from "./geometry";
 type Raw = Record<string, unknown>;
 const record = (v: unknown): Raw => v && typeof v === "object" && !Array.isArray(v) ? v as Raw : {};
 const list = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
@@ -84,6 +84,49 @@ function connectBoundaryEnds(d: Document, sourceLoops: Point[][]): boolean {
       d.walls[wall] = { a: id, b: end, thickness: 0, bottom: 0, top: 2800, structure: "virtual" };
       changed = true;
       break;
+    }
+  }
+  // 墙段止步于同一根实体承重柱（pillar）表面时，仅对邻接未闭合源房间的承重柱在柱体内部补虚拟边，
+  // 保证拓扑能闭合缺失房间且不拆分已闭合房间内的飘窗/矮墙；最终地面仍由 floorObstacles 扣除整根承重柱。
+  const pillars = Object.values(d.structuralElements).filter(e => e.kind === "pillar" && e.polygon.length >= 3);
+  const existingFloors = pillars.length ? floors(d) : [];
+  const missingSources = pillars.length
+    ? sourceFloors.filter(source => !existingFloors.some(region => area(intersection(region, source)) > Math.max(1, area(source) / 2)))
+    : [];
+  if (pillars.length && missingSources.length) {
+    const solidObstacles = [...obstacles, ...pillars.map(e => polygon(e.polygon))];
+    const wallNodeIds = [...degree.keys()].filter(id => walls.some(w => w.a === id || w.b === id));
+    const nodeThickness = new Map(wallNodeIds.map(id => [id, Math.max(...walls.filter(w => w.a === id || w.b === id).map(w => w.thickness))]));
+    const touchesMissing = (pts: Point[]) => missingSources.some(src => src.some(rings => rings.some(ring => ring.some((a, i) => {
+      const b = ring[(i + 1) % ring.length], p0 = { x: a[0], y: a[1] }, p1 = { x: b[0], y: b[1] };
+      return pts.some(q => segmentDistance(q, p0, p1) <= 50);
+    }))));
+    for (const el of pillars) {
+      if (!touchesMissing(el.polygon)) continue;
+      const poly = polygon(el.polygon);
+      const touching = wallNodeIds.filter(id => {
+        const p = d.nodes[id], tol = (nodeThickness.get(id) ?? 0) / 2 + 20;
+        return contains(poly, p) || el.polygon.some((a, i) => segmentDistance(p, a, el.polygon[(i + 1) % el.polygon.length]) <= tol);
+      });
+      if (touching.length < 2 || !touching.some(id => (degree.get(id) ?? 0) === 1)) continue;
+      const parent = new Map(touching.map(id => [id, id]));
+      const find = (x: string): string => { let r = x; while (parent.get(r) !== r) r = parent.get(r)!; return r; };
+      const unite = (a: string, b: string) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
+      const touchingSet = new Set(touching);
+      for (const w of Object.values(d.walls)) if (touchingSet.has(w.a) && touchingSet.has(w.b)) unite(w.a, w.b);
+      const pairs: { u: string; v: string; dist: number }[] = [];
+      for (let i = 0; i < touching.length; i++) for (let j = i + 1; j < touching.length; j++)
+        pairs.push({ u: touching[i], v: touching[j], dist: distance(d.nodes[touching[i]], d.nodes[touching[j]]) });
+      pairs.sort((a, b) => a.dist - b.dist);
+      for (const { u, v } of pairs) {
+        if (find(u) === find(v)) continue;
+        if (area(difference(wallPolygon(d.nodes[u], d.nodes[v], 1, false), ...solidObstacles)) > 0.01) continue;
+        d.walls[next("wall")] = { a: u, b: v, thickness: 0, bottom: 0, top: 2800, structure: "virtual" };
+        degree.set(u, (degree.get(u) ?? 0) + 1);
+        degree.set(v, (degree.get(v) ?? 0) + 1);
+        unite(u, v);
+        changed = true;
+      }
     }
   }
   return changed;
