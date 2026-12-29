@@ -112,35 +112,22 @@
     </nav>
 
     <div class="account">
-      <button
-        type="button"
-        class="who"
-        :aria-expanded="open"
-        aria-label="账号"
-        :title="`账号：${phone}`"
-        @click.stop="toggleAccount"
+      <RouterLink
+        to="/me"
+        class="rail-item"
+        :class="{ on: route.path.startsWith('/me') }"
+        aria-label="我的"
+        :title="`我的（${phone}）`"
       >
         <Icon name="user" />
-      </button>
-      <div v-if="open" class="menu" role="menu">
-        <div class="menu-head">
-          <span class="menu-label">当前账号</span>
-          <strong>{{ phone }}</strong>
-        </div>
-        <button type="button" role="menuitem" @click="leave">退出登录</button>
-        <button type="button" role="menuitem" class="danger" @click="closing = true">注销账号</button>
-      </div>
+        <span>我的</span>
+      </RouterLink>
     </div>
-
-    <Modal v-if="closing" title="注销账号" @close="closing = false">
-      <p class="warn">{{ planCount === null ? "你的方案" : `你的 ${planCount} 份方案` }}会全部删除，不能恢复。</p>
-      <LoginForm purpose="close" submit-label="删除方案并注销" @done="onClosed" />
-    </Modal>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { api } from "../api/client";
 import {
@@ -148,11 +135,8 @@ import {
   isJobInFlight,
   syncActiveRenderFlag,
 } from "../editor/renderSessionStore";
-import { showToast } from "../feedback";
-import { errorText, logout, signedOut, user } from "../session";
+import { user } from "../session";
 import Icon from "../ui/Icon.vue";
-import Modal from "../ui/Modal.vue";
-import LoginForm from "./LoginForm.vue";
 
 interface SessionItem {
   planId: string;
@@ -176,24 +160,15 @@ const isPlansActive = computed(
   () => !isStudioActive.value && (route.path.startsWith("/plans") || route.path.startsWith("/new/")),
 );
 
-const open = ref(false);
 const sessionsOpen = ref(false);
 const sessionsLoading = ref(false);
 const sessions = ref<SessionItem[]>([]);
-const closing = ref(false);
-const planCount = ref<number | null>(null);
 
 function isCurrentPlanStudio(planId: string): boolean {
   return isStudioActive.value && route.path === `/plans/${planId}`;
 }
 
-function toggleAccount() {
-  sessionsOpen.value = false;
-  open.value = !open.value;
-}
-
 function toggleSessions() {
-  open.value = false;
   sessionsOpen.value = !sessionsOpen.value;
   if (sessionsOpen.value) {
     void loadSessions();
@@ -293,24 +268,7 @@ function formatShortTime(iso: string): string {
   return `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-watch(closing, async (value) => {
-  if (value) planCount.value = await api.listPlans().then(({ total }) => total, () => null);
-});
-async function leave() {
-  try {
-    await logout();
-    await router.replace("/");
-  } catch (error) {
-    showToast(errorText(error), "error");
-  }
-}
-function onClosed() {
-  signedOut();
-  void router.replace("/");
-  showToast("账号已注销");
-}
 const hide = () => {
-  open.value = false;
   sessionsOpen.value = false;
 };
 onMounted(() => {
@@ -577,83 +535,6 @@ onBeforeUnmount(() => document.removeEventListener("click", hide));
   flex: none;
 }
 
-.who {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid var(--line, #e4ddd2);
-  background: var(--paper-2, #f5f1ea);
-  color: var(--ink-2, #4d463e);
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-
-.who:hover {
-  background: #ebe4d8;
-}
-
-.menu {
-  position: absolute;
-  left: 52px;
-  bottom: 0;
-  width: 180px;
-  padding: 6px;
-  border: 1px solid var(--line, #e4ddd2);
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 14px 34px rgba(44, 38, 32, 0.16);
-  z-index: 40;
-}
-
-.menu-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 10px 8px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid #f0eae0;
-}
-
-.menu-label {
-  font-size: 11px;
-  color: var(--muted, #8a8177);
-}
-
-.menu-head strong {
-  font-size: 13px;
-  color: var(--ink, #2c2620);
-  font-variant-numeric: tabular-nums;
-}
-
-.menu button {
-  display: block;
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  font-size: 13px;
-  color: var(--ink, #2c2620);
-  text-align: left;
-  cursor: pointer;
-}
-
-.menu button:hover {
-  background: var(--paper, #faf7f2);
-}
-
-.menu .danger {
-  color: var(--danger, #c23b2b);
-}
-
-.warn {
-  margin-bottom: 16px;
-}
-
 @media (max-width: 767px) {
   .rail {
     order: 2;
@@ -695,12 +576,6 @@ onBeforeUnmount(() => document.removeEventListener("click", hide));
     bottom: 66px;
     width: auto;
     max-height: 55vh;
-  }
-
-  .menu {
-    left: auto;
-    right: 0;
-    bottom: 52px;
   }
 }
 </style>
