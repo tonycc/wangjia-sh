@@ -95,10 +95,57 @@ describe("recommendRoomCameras", () => {
 
     for (const preset of presets) {
       expect(preset.aspect).toBeCloseTo(4 / 3, 5);
-      expect(preset.fovV).toBe(54);
+      expect(preset.fovV).toBe(68);
       expect(preset.eye.y).toBeCloseTo(1.35, 2);
       expect(preset.target.y).toBeCloseTo(0.88, 2);
     }
+  });
+
+  it("uses wider compact FOV for narrow balconies and frames across the room rather than one appliance", () => {
+    const doc = emptyDocument("test-balcony", "snap-2", "阳台测试");
+    doc.nodes = {
+      n1: { x: 0, y: 0 },
+      n2: { x: 3200, y: 0 },
+      n3: { x: 3200, y: 1250 },
+      n4: { x: 0, y: 1250 },
+    };
+    const wall = { thickness: 120, bottom: 0, top: 2800, structure: "load_bearing" as const };
+    doc.walls = {
+      w1: { ...wall, a: "n1", b: "n2" },
+      w2: { ...wall, a: "n2", b: "n3" },
+      w3: { ...wall, a: "n3", b: "n4" },
+      w4: { ...wall, a: "n4", b: "n1" },
+    };
+    doc.rooms = {
+      "r-bal": {
+        type: "balcony",
+        name: "阳台",
+        floorMaterialId: "tile",
+        floorElevation: 0,
+        ceilingHeight: 2800,
+        anchor: { x: 1600, y: 625 },
+      },
+    };
+    doc.furniture = {
+      f1: {
+        categoryId: "washing-machine",
+        presetId: "default",
+        x: 400,
+        y: 625,
+        width: 600,
+        depth: 600,
+        height: 850,
+        rotation: 0,
+        locked: false,
+        origin: "user",
+      },
+    };
+    const presets = recommendRoomCameras(doc);
+    expect(presets).toHaveLength(1);
+    expect(presets[0].fovV).toBe(72);
+    // 视线应覆盖较长对角线，避免被推在设备面前贴脸
+    const dist = Math.hypot(presets[0].eye.x - presets[0].target.x, presets[0].eye.z - presets[0].target.z);
+    expect(dist).toBeGreaterThan(1.2);
   });
 
   it("filters presets when roomId is provided", () => {
