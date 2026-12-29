@@ -19,7 +19,7 @@ async function open(path: string) {
     history,
     routes: [
       { path: "/", component: { render: () => null } },
-      ...["/plans", "/find", "/renders", "/plans/:id"].map((path) => ({ path, component: async () => {
+      ...["/plans", "/find", "/renders", "/me", "/plans/:id"].map((path) => ({ path, component: async () => {
         if (broken) throw new TypeError("Failed to fetch dynamically imported module");
         return { template: "<p class='inner'>内页</p>" };
       } })),
