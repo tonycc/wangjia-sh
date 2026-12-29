@@ -1,6 +1,6 @@
 /**
  * 本地 4:3 横幅室内焦点机位推荐。
- * - 独立单功能房间：1 个黄金室内人眼视角（eyeHeight=1.35m, targetHeight=0.88m, 4:3 横幅下垂直视场约 54° ≈ 68.5° 水平视场）
+ * - 独立单功能房间：1 个广角室内人眼视角（eyeHeight=1.35m, targetHeight=0.88m；标准房间 84° 水平视场 ≈ 68° 垂直视场，小/窄空间 88° ≈ 72°）
  * - 客餐厅一体（living_dining）：显式拆出「看客厅」与「看餐厅」两个焦点预设
  */
 import type { Document, Furniture } from "./internal/model";
@@ -22,23 +22,27 @@ export interface RoomCameraPreset {
   /** Three.js 世界坐标（米）：x = planX / 1000, y = 高度, z = -planY / 1000 */
   eye: CameraVec3;
   target: CameraVec3;
-  /** Three.js PerspectiveCamera 垂直视场角（度），4:3 下 54° ≈ 68.5° 水平视场。 */
+  /** Three.js PerspectiveCamera 垂直视场角（度），4:3 下标准空间 68° ≈ 84° 水平视场，小/窄空间 72° ≈ 88° 水平视场。 */
   fovV: number;
   aspect: number;
 }
 
 const EYE_HEIGHT_M = 1.35;
 const TARGET_HEIGHT_M = 0.88;
-const HORIZONTAL_FOV_DEG = 68.5;
+const STANDARD_HORIZONTAL_FOV_DEG = 84;
+const COMPACT_HORIZONTAL_FOV_DEG = 88;
+const COMPACT_ROOM_AREA_M2 = 6.5;
+const COMPACT_ROOM_SPAN_MM = 2200;
+const COMPACT_ROOM_TYPES = new Set(["balcony", "bathroom", "kitchen", "utility"]);
 const MIN_ROOM_AREA_M2 = 2.2;
 
 const LIVING_CATEGORIES = new Set(["sofa", "coffee-table", "tv-cabinet", "side-table", "lounge-chair", "wall-tv"]);
 const DINING_CATEGORIES = new Set(["dining-set", "dining-table", "sideboard", "chair"]);
 const SKIP_ROOM_TYPES = new Set(["window_recess", "enclosed_recess", "unknown"]);
 
-function verticalFovForAspect(aspect: number): number {
+function verticalFovForAspect(aspect: number, horizontalFovDeg = STANDARD_HORIZONTAL_FOV_DEG): number {
   const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 4 / 3;
-  const halfHRad = ((HORIZONTAL_FOV_DEG / 2) * Math.PI) / 180;
+  const halfHRad = ((horizontalFovDeg / 2) * Math.PI) / 180;
   const vRad = 2 * Math.atan(Math.tan(halfHRad) / safeAspect);
   return Math.round((vRad * 180) / Math.PI);
 }
@@ -72,7 +76,7 @@ function to3D(xMm: number, yMm: number, heightM: number): CameraVec3 {
   return { x: xMm / 1000, y: heightM, z: -yMm / 1000 };
 }
 
-/** 在房间内选择一个远离注视点、留出墙距的舒适室内站位（不退化到 0.6m 贴墙凑数）。 */
+/** 在房间内选择一个远离注视点、尽量靠角退后的广角室内站位，兼顾近裁剪面安全距离。 */
 function pickEye(
   ring: ReadonlyArray<readonly [number, number]>,
   targetX: number,
@@ -81,7 +85,7 @@ function pickEye(
 ): { x: number; y: number } {
   const b = boundsOf(ring.map(([x, y]) => ({ x, y })));
   const span = Math.min(b.maxX - b.minX, b.maxY - b.minY);
-  const pad = Math.min(480, span * 0.18);
+  const pad = Math.min(320, Math.max(220, span * 0.14));
   const candidates: { x: number; y: number }[] = [];
   const steps = 6;
   for (let ix = 0; ix <= steps; ix++) {
@@ -93,12 +97,13 @@ function pickEye(
   }
   if (candidates.length === 0) return { x: b.cx, y: b.cy };
 
+  const minDist = Math.min(900, Math.max(450, span * 0.45));
   let best = candidates[0];
   let bestScore = -Infinity;
   for (const pt of candidates) {
     const dist = Math.hypot(pt.x - targetX, pt.y - targetY);
-    if (dist < 900) continue;
-    let score = Math.min(dist, 4600) / 1000;
+    if (dist < minDist) continue;
+    let score = Math.min(dist, 5500) / 1000;
     if (preferDir) {
       const len = Math.hypot(preferDir.x, preferDir.y) || 1;
       const vx = (pt.x - targetX) / dist;
@@ -132,7 +137,8 @@ export function recommendRoomCameras(
   const presets: RoomCameraPreset[] = [];
   const regionList = regions(document);
   const furnitureList = Object.values(document.furniture);
-  const fovV = verticalFovForAspect(aspect);
+  const standardFovV = verticalFovForAspect(aspect, STANDARD_HORIZONTAL_FOV_DEG);
+  const compactFovV = verticalFovForAspect(aspect, COMPACT_HORIZONTAL_FOV_DEG);
 
   for (const region of regionList) {
     if (roomId && region.id !== roomId) continue;
@@ -141,8 +147,16 @@ export function recommendRoomCameras(
     if (!room || SKIP_ROOM_TYPES.has(room.type) || !outer || outer.length < 3) continue;
     const ring: [number, number][] = outer.map(([x, y]) => [x, y]);
     const roomBounds = boundsOf(ring.map(([x, y]) => ({ x, y })));
-    const areaM2 = ((roomBounds.maxX - roomBounds.minX) * (roomBounds.maxY - roomBounds.minY)) / 1_000_000;
+    const widthMm = roomBounds.maxX - roomBounds.minX;
+    const depthMm = roomBounds.maxY - roomBounds.minY;
+    const areaM2 = (widthMm * depthMm) / 1_000_000;
     if (areaM2 < MIN_ROOM_AREA_M2) continue;
+
+    const isCompact =
+      COMPACT_ROOM_TYPES.has(room.type) ||
+      areaM2 < COMPACT_ROOM_AREA_M2 ||
+      Math.min(widthMm, depthMm) < COMPACT_ROOM_SPAN_MM;
+    const fovV = isCompact ? compactFovV : standardFovV;
 
     const inRoom = furnitureList.filter((item) => pointInPolygon(item.x, item.y, ring));
     const roomName = room.name || room.type;
@@ -202,7 +216,12 @@ export function recommendRoomCameras(
         item.categoryId,
       ),
     );
-    const target = hero ? { cx: hero.x, cy: hero.y } : focalPointFor(inRoom, roomBounds);
+    const focal = hero ? { cx: hero.x, cy: hero.y } : focalPointFor(inRoom, roomBounds);
+    // 兼顾焦点家具与房间中心，避免小/窄空间只盯着单件设备而截断全局。
+    const target = {
+      cx: (focal.cx + roomBounds.cx) / 2,
+      cy: (focal.cy + roomBounds.cy) / 2,
+    };
     const heroFront = hero
       ? {
           x: Math.cos(((hero.rotation + 90) * Math.PI) / 180),

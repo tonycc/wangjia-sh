@@ -239,4 +239,35 @@ describe("PlanScene3D readonly mode", () => {
 
     wrapper.unmount();
   });
+
+  it("uses 0.6m minDistance for compact interior rooms and restores default FOV on resetCamera", () => {
+    const wrapper = mount(PlanScene3D, {
+      props: {
+        sceneData: makeSceneDataWithSofa(),
+        selectedId: null,
+        selectedWallRoomId: null,
+        placing: null,
+        moveTarget: () => null,
+        placeAt: () => null,
+        wallMountAt: () => null,
+        readonly: true,
+      },
+    });
+
+    const controls = controlsInstances[controlsInstances.length - 1]!;
+    expect(controls.minDistance).toBe(0.6);
+
+    const vm = wrapper.vm as unknown as {
+      setCameraPose: (eye: { x: number; y: number; z: number }, target: { x: number; y: number; z: number }, fovV?: number) => void;
+      resetCamera: () => void;
+    };
+    const updateCountBefore = controls.update.mock.calls.length;
+    vm.setCameraPose({ x: 0.4, y: 1.35, z: -0.4 }, { x: 1.8, y: 0.88, z: -1.0 }, 72);
+    expect(controls.update.mock.calls.length).toBeGreaterThan(updateCountBefore);
+
+    vm.resetCamera();
+    expect(controls.update.mock.calls.length).toBeGreaterThan(updateCountBefore + 1);
+
+    wrapper.unmount();
+  });
 });

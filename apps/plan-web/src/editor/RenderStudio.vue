@@ -44,7 +44,15 @@
           </button>
         </div>
 
-        <div v-if="rightTab === '3d' && cameraPresets.length" class="preset-row header-rooms">
+        <div v-if="rightTab === '3d'" class="preset-row header-rooms">
+          <button
+            type="button"
+            class="chip sm"
+            :class="{ active: !activePresetId }"
+            @click="applyOverview()"
+          >
+            全屋
+          </button>
           <button
             v-for="preset in cameraPresets"
             :key="preset.id"
@@ -167,7 +175,7 @@
             readonly
           />
           <div class="frame-guide" aria-hidden="true">
-            4:3 取景框{{ activePreset ? ` · ${activePreset.label}` : "" }}
+            4:3 取景框 · {{ activePreset ? activePreset.label : "全屋全景" }}
           </div>
         </div>
 
@@ -251,6 +259,7 @@ defineEmits<{ back: [] }>();
 const noopNull = () => null;
 const sceneRef = ref<{
   setCameraPose: (eye: RoomCameraPreset["eye"], target: RoomCameraPreset["target"], fovV?: number) => void;
+  resetCamera: () => void;
   captureAiBaseFrame: () => Promise<AiBaseFrameCapture>;
 } | null>(null);
 const chatListEl = ref<HTMLElement | null>(null);
@@ -274,8 +283,10 @@ const consultJob = ref<RenderJobListItem | null>(null);
 
 const cameraPresets = computed(() => recommendRoomCameras(props.document));
 const activePresetId = ref("");
-const activePreset = computed(
-  () => cameraPresets.value.find((p) => p.id === activePresetId.value) ?? cameraPresets.value[0] ?? null,
+const activePreset = computed(() =>
+  activePresetId.value
+    ? (cameraPresets.value.find((p) => p.id === activePresetId.value) ?? null)
+    : null,
 );
 const activeStyle = computed(
   () => styles.value.find((s) => s.id === selectedStyleId.value) ?? styles.value[0] ?? null,
@@ -354,6 +365,13 @@ function switchRightTab(tab: "3d" | "results") {
     selectedGalleryJobId.value = selectedGalleryJob.value.id;
     refineTargetId.value = selectedGalleryJob.value.id;
   }
+}
+
+function applyOverview() {
+  activePresetId.value = "";
+  rightTab.value = "3d";
+  refineTargetId.value = null;
+  sceneRef.value?.resetCamera();
 }
 
 function applyPreset(preset: RoomCameraPreset) {
@@ -502,7 +520,7 @@ async function sendMessage(overridePrompt?: string) {
     role: "user",
     text: target
       ? `微调 ${target.room_label || "空间"} v${target.version ?? 1}：${userText}`
-      : `生成 ${preset?.label || "当前视角"} · ${style.name}${userText ? `（${userText}）` : ""}`,
+      : `生成 ${preset?.label || "全屋全景"} · ${style.name}${userText ? `（${userText}）` : ""}`,
   });
 
   generating.value = true;
@@ -528,7 +546,7 @@ async function sendMessage(overridePrompt?: string) {
           user_plan_id: props.userPlanId || null,
           room_id: target?.room_id || preset?.roomId || "room-main",
           room_type: preset?.roomType || "living_room",
-          room_label: target?.room_label || preset?.roomName || "室内空间",
+          room_label: target?.room_label || preset?.roomName || "全屋全景",
           focal_zone: preset?.focalZone || null,
           style_template_id: style.id,
           clay_categories: clayCategories,
@@ -582,10 +600,6 @@ onMounted(async () => {
   styles.value = styleList ?? [];
   if (styles.value.length && !selectedStyleId.value) {
     selectedStyleId.value = styles.value[0].id;
-  }
-  if (cameraPresets.value.length) {
-    activePresetId.value = cameraPresets.value[0].id;
-    void nextTick(() => applyPreset(cameraPresets.value[0]));
   }
   scrollChat();
 

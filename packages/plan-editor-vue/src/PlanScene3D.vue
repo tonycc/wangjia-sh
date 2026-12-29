@@ -220,9 +220,15 @@ function clearGroup(group: THREE.Group | null) {
   }
 }
 
+const DEFAULT_CAMERA_FOV = 32;
+
 /** 从 offset 方向看向户型中心，距离不足以看到整套时拉远。 */
 function lookFrom(offset: { x: number; y: number; z: number }, distance: number, targetY: number) {
   if (!camera || !controls) return;
+  if (camera.fov !== DEFAULT_CAMERA_FOV) {
+    camera.fov = DEFAULT_CAMERA_FOV;
+    camera.updateProjectionMatrix();
+  }
   const { bounds } = props.sceneData;
   const target = new THREE.Vector3(bounds.center.x, targetY, bounds.center.z);
   const position = new THREE.Vector3(bounds.center.x + offset.x * distance, offset.y * distance, bounds.center.z + offset.z * distance);
@@ -1194,13 +1200,13 @@ function initRenderer() {
   floorTextures = createFloorTextureSet();
 
   // 近裁剪面过小时，远处的饰面会与墙体闪烁。
-  camera = new THREE.PerspectiveCamera(32, width / height, 0.3, 150);
+  camera = new THREE.PerspectiveCamera(DEFAULT_CAMERA_FOV, width / height, 0.3, 150);
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.maxPolarAngle = Math.PI / 2 - 0.04;
-  controls.minDistance = 2.0;
+  controls.minDistance = 0.6;
   controls.maxDistance = 60;
 
   // 建筑日照三点布光：暖太阳主光投射清晰斜向软影，配合天光与冷补光保持暗部通透
@@ -1440,6 +1446,7 @@ async function captureAiBaseFrame(options?: {
 defineExpose({
   waitForModelsReady,
   setCameraPose,
+  resetCamera,
   captureAiBaseFrame,
 });
 </script>
