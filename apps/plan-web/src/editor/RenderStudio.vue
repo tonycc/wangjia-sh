@@ -91,27 +91,6 @@
     <div class="studio-body">
       <!-- 左侧：AI 对话创作区 -->
       <section class="chat-pane" :class="{ 'mobile-hidden': mobileTab !== 'chat' }">
-        <div class="chat-controls">
-          <div class="style-row">
-            <button
-              v-for="style in styles"
-              :key="style.id"
-              type="button"
-              class="chip"
-              :class="{ active: selectedStyleId === style.id }"
-              @click="selectedStyleId = style.id"
-            >
-              {{ style.name }}
-            </button>
-          </div>
-          <div v-if="refineTarget" class="refine-banner">
-            <span>正在微调：{{ refineTarget.room_label }} v{{ refineTarget.version ?? 1 }}</span>
-            <button type="button" class="cancel-refine-btn" @click="cancelRefine">
-              ✕ 取消微调
-            </button>
-          </div>
-        </div>
-
         <div ref="chatListEl" class="chat-messages">
           <div
             v-for="msg in messages"
@@ -142,22 +121,84 @@
           </div>
         </div>
 
-        <form class="chat-composer" @submit.prevent="sendMessage()">
-          <input
-            ref="promptInputEl"
-            v-model.trim="draftPrompt"
-            type="text"
-            :disabled="generating"
-            :placeholder="refineTarget ? '描述微调要求，如：把窗帘换成米白色亚麻、灯光更暖…' : '可直接发送生成，或补充灯光/材质偏好…'"
-          />
-          <button
-            type="submit"
-            class="btn primary composer-submit"
-            :disabled="generating || (Boolean(refineTarget) && !draftPrompt)"
-          >
-            {{ generating ? "生成中…" : refineTarget ? "发送微调" : "生成效果图" }}
-          </button>
-        </form>
+        <div class="composer-dock">
+          <div v-if="refineTarget" class="refine-banner">
+            <span>正在微调：{{ refineTarget.room_label }} v{{ refineTarget.version ?? 1 }}</span>
+            <button type="button" class="cancel-refine-btn" @click="cancelRefine">
+              ✕ 取消微调
+            </button>
+          </div>
+
+          <div v-if="styles.length" class="style-row" role="group" aria-label="装修风格">
+            <button
+              v-for="style in styles"
+              :key="style.id"
+              type="button"
+              class="chip sm"
+              :class="{ active: selectedStyleId === style.id }"
+              @click="selectedStyleId = style.id"
+            >
+              {{ style.name }}
+            </button>
+          </div>
+
+          <div v-if="refineTarget" class="prompt-row" role="group" aria-label="微调快捷词">
+            <button
+              v-for="chip in REFINE_PROMPTS"
+              :key="chip.id"
+              type="button"
+              class="chip sm prompt-chip"
+              :class="{ active: hasPromptChip(draftPrompt, chip) }"
+              :disabled="generating"
+              @click="toggleMultiPrompt(chip)"
+            >
+              {{ chip.label }}
+            </button>
+          </div>
+          <div v-else class="prompt-row" role="group" aria-label="光影与氛围快捷词">
+            <button
+              v-for="chip in LIGHTING_PROMPTS"
+              :key="chip.id"
+              type="button"
+              class="chip sm prompt-chip"
+              :class="{ active: hasPromptChip(draftPrompt, chip) }"
+              :disabled="generating"
+              @click="toggleLightingPrompt(chip)"
+            >
+              {{ chip.label }}
+            </button>
+            <button
+              v-for="chip in DETAIL_PROMPTS"
+              :key="chip.id"
+              type="button"
+              class="chip sm prompt-chip"
+              :class="{ active: hasPromptChip(draftPrompt, chip) }"
+              :disabled="generating"
+              @click="toggleMultiPrompt(chip)"
+            >
+              {{ chip.label }}
+            </button>
+          </div>
+
+          <form class="chat-composer" @submit.prevent="sendMessage()">
+            <textarea
+              ref="promptInputEl"
+              v-model="draftPrompt"
+              rows="2"
+              maxlength="500"
+              :disabled="generating"
+              :placeholder="refineTarget ? '点上方快捷词自动填入，或输入微调要求…' : '可直接生成，或点上方快捷词自动填入并补充想法…'"
+              @keydown.enter.exact.prevent="onComposerEnter"
+            />
+            <button
+              type="submit"
+              class="btn primary composer-submit"
+              :disabled="generating || (Boolean(refineTarget) && !draftPrompt.trim())"
+            >
+              {{ generating ? "生成中…" : refineTarget ? "发送微调" : "生成效果图" }}
+            </button>
+          </form>
+        </div>
       </section>
 
       <!-- 右侧：全高双页签舞台（无多余顶栏） -->
@@ -226,6 +267,15 @@ import { withSession } from "../session";
 import ConsultModal from "./ConsultModal.vue";
 import ResultGallery from "./ResultGallery.vue";
 import {
+  DETAIL_PROMPTS,
+  LIGHTING_PROMPTS,
+  REFINE_PROMPTS,
+  hasPromptChip,
+  toggleExclusivePromptInDraft,
+  togglePromptInDraft,
+  type QuickPromptChip,
+} from "./renderPrompts";
+import {
   hasActiveRenderJobs,
   isJobInFlight,
   loadPersistedChat,
@@ -263,7 +313,7 @@ const sceneRef = ref<{
   captureAiBaseFrame: () => Promise<AiBaseFrameCapture>;
 } | null>(null);
 const chatListEl = ref<HTMLElement | null>(null);
-const promptInputEl = ref<HTMLInputElement | null>(null);
+const promptInputEl = ref<HTMLTextAreaElement | null>(null);
 
 const styles = ref<StyleTemplate[]>([]);
 const selectedStyleId = ref("");
@@ -314,7 +364,7 @@ const refineTarget = computed(
 const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
   role: "ai",
-  text: "你好！在右侧 3D 舞台选好房间视角和上方风格，直接点击「生成效果图」即可出图；出图后还可以继续对话微调灯光、窗帘或材质。",
+  text: "你好！在右侧 3D 舞台调好视角，在下方选好风格和快捷提示词，直接点击「生成效果图」即可出图；出图后还可以继续对话微调灯光、窗帘或材质。",
 };
 
 const messages = ref<ChatMessage[]>(loadPersistedChat(props.userPlanId) ?? [WELCOME_MESSAGE]);
@@ -392,6 +442,21 @@ function selectRoomFilter(room: string) {
     selectedGalleryJobId.value = matching[0].id;
     refineTargetId.value = matching[0].id;
   }
+}
+
+function toggleLightingPrompt(chip: QuickPromptChip) {
+  draftPrompt.value = toggleExclusivePromptInDraft(draftPrompt.value, chip, LIGHTING_PROMPTS);
+  promptInputEl.value?.focus();
+}
+
+function toggleMultiPrompt(chip: QuickPromptChip) {
+  draftPrompt.value = togglePromptInDraft(draftPrompt.value, chip);
+  promptInputEl.value?.focus();
+}
+
+function onComposerEnter(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  void sendMessage();
 }
 
 function cancelRefine() {
@@ -500,22 +565,24 @@ async function resumeInFlightJob(inFlight: RenderJobListItem, reasonText?: strin
 
 async function sendMessage(overridePrompt?: string) {
   if (generating.value) return;
-  const userText = (overridePrompt ?? draftPrompt.value).trim();
   const target = refineTarget.value;
   const style = activeStyle.value;
   const preset = activePreset.value;
+  const userText = (overridePrompt ?? draftPrompt.value).trim().slice(0, 500);
 
   if (!style) {
     pushAiError("暂未加载到可用风格，请稍后刷新页面重试。");
     return;
   }
   if (target && !userText) {
-    showToast("请先输入希望微调的内容");
+    showToast("请先选择快捷词或输入希望微调的内容");
     promptInputEl.value?.focus();
     return;
   }
 
-  draftPrompt.value = "";
+  if (overridePrompt === undefined) {
+    draftPrompt.value = "";
+  }
   pushMessage({
     role: "user",
     text: target
@@ -744,26 +811,40 @@ onMounted(async () => {
 .chat-pane {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--line, #e4ddd2);
   background: #fff;
 }
 
-.chat-controls {
+.composer-dock {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line, #e4ddd2);
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line, #e4ddd2);
+  background: var(--paper, #faf7f2);
 }
 
 .style-row,
+.prompt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .preset-row {
   display: flex;
   align-items: center;
   gap: 6px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.preset-row::-webkit-scrollbar {
+  display: none;
 }
 
 .chip {
@@ -782,6 +863,19 @@ onMounted(async () => {
   border-color: var(--accent, #b5542c);
   background: var(--accent, #b5542c);
   color: #fff;
+}
+
+.chip.prompt-chip {
+  background: rgba(255, 255, 255, 0.72);
+  border-style: dashed;
+}
+
+.chip.prompt-chip.active {
+  border-style: solid;
+  border-color: var(--accent, #b5542c);
+  background: #fdf3ec;
+  color: #8f3e1d;
+  font-weight: 500;
 }
 
 .chip.sm {
@@ -878,25 +972,27 @@ onMounted(async () => {
 
 .chat-composer {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--line, #e4ddd2);
-  background: #fff;
 }
 
-.chat-composer input {
+.chat-composer textarea {
   flex: 1;
   min-width: 0;
-  height: 38px;
-  padding: 0 12px;
+  min-height: 54px;
+  max-height: 96px;
+  padding: 8px 12px;
   border: 1px solid var(--line, #e4ddd2);
   border-radius: 9px;
+  background: #fff;
   font: inherit;
   font-size: 13px;
+  line-height: 1.45;
+  resize: none;
 }
 
 .composer-submit {
+  flex: none;
   height: 38px;
   padding: 0 16px;
   border-radius: 9px;
