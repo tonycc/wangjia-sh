@@ -20,6 +20,7 @@ from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.image_validation import (
     BaseImageValidationError,
+    normalize_base_image,
     validate_base_image,
 )
 from app.domains.rendering.schemas import (
@@ -200,6 +201,7 @@ class RenderJobService:
                 )
             except BaseImageValidationError as error:
                 raise DirectRenderError(error.code, error.message, status_code=422) from error
+            base_image_bytes = normalize_base_image(base_image_bytes)
 
         # 5. 上传底图与可选 3D 实时取景原图至对象存储（仅首图需要）
         job_id = str(uuid4())

@@ -22,8 +22,45 @@ OUTPUT_TARGET_WIDTH = 1536
 OUTPUT_TARGET_HEIGHT = 1152
 PORTRAIT_OUTPUT_TARGET_WIDTH = 1152
 PORTRAIT_OUTPUT_TARGET_HEIGHT = 1536
+BASE_IMAGE_MIN_SHORT_EDGE = 720
+BASE_IMAGE_MAX_LONG_EDGE = 2560
+BASE_IMAGE_ASPECT_TOLERANCE = 0.05  # 允许 ±5% 画幅舍入容差（兼容 2×/2.75×/3× 真机 DPR）
 OUTPUT_DIM_TOLERANCE = 0.05  # 允许 ±5% 像素偏差
 OUTPUT_ASPECT_TOLERANCE = 0.03  # 允许 ±3% 宽高比偏差
+
+
+def _is_valid_base_dimensions(width: int, height: int) -> bool:
+    """校验底图尺寸：允许标准 4:3 / 3:4 或在合理分辨率区间内的 4:3 / 3:4 真机 DPR 导出尺寸。"""
+    if width <= 0 or height <= 0:
+        return False
+    if (width, height) in ALLOWED_BASE_IMAGE_SIZES:
+        return True
+    short_edge = min(width, height)
+    long_edge = max(width, height)
+    if short_edge < BASE_IMAGE_MIN_SHORT_EDGE or long_edge > BASE_IMAGE_MAX_LONG_EDGE:
+        return False
+    ratio = width / height
+    return (
+        abs(ratio - 4 / 3) / (4 / 3) <= BASE_IMAGE_ASPECT_TOLERANCE
+        or abs(ratio - 3 / 4) / (3 / 4) <= BASE_IMAGE_ASPECT_TOLERANCE
+    )
+
+
+def normalize_base_image(image_bytes: bytes) -> bytes:
+    """将非标准分辨率但画幅合法的真机底图归一化缩放为标准 1280×960（4:3）或 960×1280（3:4）JPEG。"""
+    with Image.open(BytesIO(image_bytes)) as img:
+        width, height = img.size
+        if (width, height) in ALLOWED_BASE_IMAGE_SIZES:
+            return image_bytes
+        target = (
+            (PORTRAIT_BASE_IMAGE_WIDTH, PORTRAIT_BASE_IMAGE_HEIGHT)
+            if height > width
+            else (BASE_IMAGE_WIDTH, BASE_IMAGE_HEIGHT)
+        )
+        resized = img.convert("RGB").resize(target, Image.Resampling.LANCZOS)
+        buf = BytesIO()
+        resized.save(buf, format="JPEG", quality=90)
+        return buf.getvalue()
 
 
 def resolve_output_target_size(input_width: int, input_height: int) -> tuple[int, int]:
@@ -108,11 +145,11 @@ def validate_base_image(
                     "底图须为 JPEG 格式",
                 )
             width, height = img.size
-            if (width, height) not in ALLOWED_BASE_IMAGE_SIZES:
+            if not _is_valid_base_dimensions(width, height):
                 raise BaseImageValidationError(
                     "base_image_invalid_dimensions",
-                    f"底图尺寸须为 {BASE_IMAGE_WIDTH}×{BASE_IMAGE_HEIGHT}（4:3 横幅）或 "
-                    f"{PORTRAIT_BASE_IMAGE_WIDTH}×{PORTRAIT_BASE_IMAGE_HEIGHT}（3:4 竖幅）",
+                    f"底图须为 4:3 横幅或 3:4 竖幅（如 {BASE_IMAGE_WIDTH}×{BASE_IMAGE_HEIGHT} "
+                    f"或 {PORTRAIT_BASE_IMAGE_WIDTH}×{PORTRAIT_BASE_IMAGE_HEIGHT}）",
                 )
             if not _check_non_blank(
                 img,
