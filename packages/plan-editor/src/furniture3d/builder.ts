@@ -466,6 +466,11 @@ export function createFurniture3DBuilder<G extends THREE.Group>(THREE: Furniture
       buildReferenceModel(group, item, entry, options);
     } else {
       switch (key) {
+        case "open_shower": {
+          const showerEntry = CATALOG_BY_KEY.get("shower");
+          if (showerEntry) buildReferenceModel(group, item, { ...showerEntry, key: "open_shower", model: "open_shower" }, options);
+          break;
+        }
         case "dining-set":
           buildDiningSet(group, w, h, d, { width: w, depth: d, color: "", seed: seedOf(item), envMap: options?.envMap });
           break;

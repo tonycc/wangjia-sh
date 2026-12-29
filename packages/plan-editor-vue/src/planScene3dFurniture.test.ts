@@ -579,6 +579,33 @@ describe("planScene3dFurniture (60 procedural 3D models)", () => {
     });
   });
 
+  it("renders open shower without glass walls while keeping enclosed shower partitioned", () => {
+    const enclosed = createProceduralFurniture3D(
+      makeNode({ categoryId: "shower", presetId: "shower-1", label: "淋浴间", width: 0.9, depth: 0.9, height: 2.1 }),
+    );
+    const open = createProceduralFurniture3D(
+      makeNode({ categoryId: "shower", presetId: "shower-open-1", label: "开放淋浴", width: 0.7, depth: 0.7, height: 2.1 }),
+    );
+    const hasGlass = (group: THREE.Group) => {
+      let found = false;
+      group.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mat = obj.material;
+        if (mat instanceof THREE.Material && mat.transparent && mat.opacity < 0.9) found = true;
+      });
+      return found;
+    };
+
+    expect(enclosed.userData.proceduralModelKey).toBe("shower");
+    expect(open.userData.proceduralModelKey).toBe("open_shower");
+    expect(hasGlass(enclosed)).toBe(true);
+    expect(hasGlass(open)).toBe(false);
+    expect(countMeshes(open)).toBeGreaterThanOrEqual(4);
+    expect(countMeshes(open)).toBeLessThan(countMeshes(enclosed));
+    open.updateMatrixWorld(true);
+    expect(new THREE.Box3().setFromObject(open).max.y).toBeGreaterThan(1.8);
+  });
+
   it("keeps full multi-mesh geometry when item is outside bounds instead of reverting to a red box", () => {
     const inside = createProceduralFurniture3D(makeNode({ isOutside: false }));
     const outside = createProceduralFurniture3D(makeNode({ isOutside: true }));

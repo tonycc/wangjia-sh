@@ -79,6 +79,7 @@ export type ProceduralModelKey =
   | "vanity"
   | "vanity-double"
   | "shower"
+  | "open_shower"
   | "bathtub"
   | "washer"
   | "water-heater"
@@ -460,7 +461,7 @@ export function resolveProceduralModelKey(item: Furniture3DItem): ProceduralMode
     case "vanity":
       return w >= 1.1 ? "vanity-double" : "vanity";
     case "shower":
-      return "shower";
+      return item.presetId === "shower-open-1" ? "open_shower" : "shower";
     case "washing-machine":
       return "washer";
     case "storage-cabinet":

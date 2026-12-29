@@ -4,8 +4,8 @@ import type { Region } from "./projection";
 import data from "./catalog";
 import { kitchenWallDocument } from "./kitchen-wall-runs";
 import { diningSeats } from "./dining";
-import { add, sub, mul, unit, normal, distance, contains, dot, lerp, box, bounds, intersection, area, difference, type MultiPolygon, outsideArea } from "./geometry";
-import { entrances, local, mainRegions, doorZones, type MainRegion } from "./layout-space";
+import { add, sub, mul, unit, normal, distance, contains, dot, lerp, box, bounds, intersection, area, difference, type MultiPolygon, outsideArea, overlapArea } from "./geometry";
+import { entrances, footprint, local, mainRegions, doorZones, type MainRegion } from "./layout-space";
 export const catalog = data as { version: string; categories: Record<string, { label: string; sizes: number[][]; symbol: string; mounting?: "wall"; elevation?: number }>; styles: Record<string, { categoryId: string; label: string; group: string; size: number[] }>; templates: Record<string, string[]> };
 export function reducedFurniture(f:Furniture):boolean {
   // 橱柜宽度是拼接模数，600 mm 模块与转角柜不是整组规格减配。
@@ -212,10 +212,15 @@ function collectCandidates(d: Document, r: Region, category: string, limit: numb
     .sort((a, b) => b.score - a.score).slice(0, Math.floor(limit / sizes.length)))
     .sort((a, b) => a.tier - b.tier || b.score - a.score);
 }
-// 开放湿区没有高围挡，可以邻窗；占地、梁下净高与其它实体仍由统一放置检查验证。
+// 开放湿区没有高围挡，可以邻窗；优先避开门洞禁区并保持大规格档次，仅在无非挡门位置时回退与门区共用地面。
 export function openShowerCandidates(d:Document,r:Region,valid:(f:Furniture)=>boolean):Furniture[]{
+  const zones = doorZones(d);
   return collectCandidates(d,r,"shower",24,catalog.categories.shower.sizes.map(s=>[s[0],s[1],0]),roomWallSpans(d,r))
-    .map(c=>({...c.item,height:2100,presetId:OPEN_SHOWER_PRESET})).filter(valid);
+    .map(c=>({ item: {...c.item,height:2100,presetId:OPEN_SHOWER_PRESET}, tier: c.tier, score: c.score }))
+    .filter(c=>valid(c.item))
+    .map(c=>({ ...c, blocksDoor: Number(zones.some(z => overlapArea(footprint(c.item), z) > 1)) }))
+    .sort((a,b)=>a.blocksDoor-b.blocksDoor||a.tier-b.tier||b.score-a.score)
+    .map(c=>c.item);
 }
 export function diningCandidates(d: Document, rs: Region[], r: Region, main: MainRegion[], valid:(item:Furniture)=>boolean = ()=>true, limit = 6, sizeIndex = 0): Candidate[] {
   const kitchen = rs.find(v => v.room.type === "kitchen"), candidates: (Candidate & { clearance:number })[] = [];

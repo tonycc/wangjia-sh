@@ -8,7 +8,7 @@ import { roomOptions } from "./room-options";
 import { clone, type Document, type Furniture } from "./model";
 import { regions } from "./projection";
 import { contains, bounds, intersection, area, box, type MultiPolygon, overlapArea, outsideArea } from "./geometry";
-import { catalog, wallCandidates, sofaCandidates, diningCandidates, oppositeTV, furniture, reducedFurniture } from "./layout-candidates";
+import { catalog, wallCandidates, sofaCandidates, diningCandidates, oppositeTV, furniture, reducedFurniture, openShowerCandidates } from "./layout-candidates";
 import { placementChecker, doorZones, doorApproaches, doorZoneGroups, mainRegions, local, footprint, usage, backToWindow, isBed } from "./layout-space";
 import { groupCirculation, houseCirculation, type CirculationResult } from "./circulation";
 import { passageTopology } from "./circulation-topology";
@@ -332,6 +332,15 @@ export function defaultLayout(input: Document, options: { only?: string } = {}) 
     if(!fixed.length&&r.room.type==="bathroom"&&best.circulation.layoutPassed&&["toilet","washbasin"].every(c=>best.items.some(f=>f.categoryId===c))){
       const items=improveBathroom(d,r,best.items,accept,items=>{const check=checkCirculation(items);return check.layoutPassed&&(!best.circulation.passagePassed||check.passagePassed);},preference,()=>checks<searchLimit);
       if(items!==best.items)best=makeOption(items,best.reduced,best.score);
+    }
+    // 干湿分离内侧湿区（无洗手台模板）在独立淋浴房放不下时，同样回退尝试开放式淋浴区。
+    if(!fixed.length&&r.room.type==="bathroom"&&best.circulation.layoutPassed&&template.includes("shower")&&!template.includes("washbasin")&&best.items.some(f=>f.categoryId==="toilet")&&!best.items.some(f=>f.categoryId==="shower")){
+      for(const item of openShowerCandidates(d,r,f=>accept(f,best.items))){
+        if(checks>=searchLimit)break;
+        combinations++;
+        const option=makeOption([...best.items,item],best.reduced,best.score);
+        if(option.circulation.layoutPassed&&(!best.circulation.passagePassed||option.circulation.passagePassed)){best=option;break;}
+      }
     }
     const coreExhausted = checks >= searchLimit;
     if(!fixed.length&&!best.missing.length&&best.circulation.layoutPassed){

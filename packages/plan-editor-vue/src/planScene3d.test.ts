@@ -605,6 +605,42 @@ describe("dragging furniture", () => {
     expect(scene.solids.some((s) => s.id === "bay-sill:freeLow")).toBe(false);
     expect(scene.solids.some((s) => s.id.startsWith("freeLow:"))).toBe(true);
   });
+
+  it("keeps open shower (shower-open-1) on open_shower procedural model instead of matching an enclosed shower GLB", () => {
+    const document = sampleDocument();
+    document.furniture.openShower = {
+      ...document.furniture.f1,
+      categoryId: "shower",
+      presetId: "shower-open-1",
+      x: 1000,
+      y: 1000,
+      width: 900,
+      depth: 900,
+      height: 2100,
+    };
+    const scene = buildPlanScene3DData(document, {
+      assets3d: [
+        {
+          id: "asset-shower-cabin",
+          code: "shower-cabin-1",
+          name: "玻璃淋浴房",
+          semantic_category: "shower",
+          layout_category: "shower",
+          replace_category: "shower",
+          space_group: "卫浴",
+          width_mm: 900,
+          depth_mm: 900,
+          height_mm: 2100,
+          model_glb_url: "https://storage.test/shower-cabin.glb",
+          thumbnail_url: null,
+        },
+      ],
+    });
+    const node = scene.furniture.find((f) => f.id === "openShower")!;
+    expect(node).toBeDefined();
+    expect(node.modelGlbUrl).toBeUndefined();
+    expect(node.resolvedAsset3DId).toBeUndefined();
+  });
 });
 
 describe("fitDistance", () => {

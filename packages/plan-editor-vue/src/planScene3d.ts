@@ -899,18 +899,19 @@ export function buildPlanScene3DData(
     const explicitAsset = item.presetId.startsWith(ASSET_PRESET_PREFIX)
       ? assets3dById.get(item.presetId.slice(ASSET_PRESET_PREFIX.length))
       : undefined;
-    // 选了目录款式就按款式显示，不被品类绑定的模型或 3D 家具库的同品类模型替换。
+    // 选了目录款式或开放式淋浴区就按对应语义显示，不被独立淋浴房等 3D 家具库模型替换。
     const style = furnitureStyle(item);
+    const openShower = item.categoryId === "shower" && item.presetId === "shower-open-1";
     const matched2d =
       options?.customByPresetId?.get(item.presetId) ??
-      (!style && !item.presetId.startsWith("custom:") && !item.presetId.startsWith(ASSET_PRESET_PREFIX)
+      (!style && !openShower && !item.presetId.startsWith("custom:") && !item.presetId.startsWith(ASSET_PRESET_PREFIX)
         ? options?.builtinByCategory?.get(item.categoryId)
         : undefined);
     const linkedAsset = matched2d?.design_asset_id
       ? assets3dById.get(matched2d.design_asset_id)
       : undefined;
     const defaultAsset =
-      !style && !explicitAsset && !linkedAsset && !matched2d?.model_glb_url
+      !style && !openShower && !explicitAsset && !linkedAsset && !matched2d?.model_glb_url
         ? pickDefault3DAsset(item.categoryId, item.width, item.depth, item.height || 750)
         : undefined;
     const resolvedAsset = explicitAsset ?? linkedAsset ?? defaultAsset;
