@@ -369,6 +369,10 @@ const WELCOME_MESSAGE: ChatMessage = {
 
 const messages = ref<ChatMessage[]>(loadPersistedChat(props.userPlanId) ?? [WELCOME_MESSAGE]);
 
+watch(refineTargetId, (next, prev) => {
+  if (next !== prev) selectedRefineIds.value = [];
+});
+
 watch(
   messages,
   (list) => {
@@ -590,8 +594,10 @@ async function sendMessage(overridePrompt?: string) {
     return;
   }
 
-  draftPrompt.value = "";
-  if (target) selectedRefineIds.value = [];
+  if (overridePrompt === undefined) {
+    draftPrompt.value = "";
+    if (target) selectedRefineIds.value = [];
+  }
   pushMessage({
     role: "user",
     text: target
@@ -820,6 +826,7 @@ onMounted(async () => {
 .chat-pane {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--line, #e4ddd2);
   background: #fff;
