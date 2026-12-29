@@ -27,6 +27,7 @@ from app.domains.rendering.image_validation import (
     PORTRAIT_OUTPUT_TARGET_WIDTH,
     BaseImageValidationError,
     OutputImageValidationError,
+    normalize_base_image,
     validate_base_image,
     validate_output_image,
 )
@@ -158,6 +159,21 @@ def test_image_validation_rules():
         PORTRAIT_BASE_IMAGE_WIDTH,
         PORTRAIT_BASE_IMAGE_HEIGHT,
     )
+
+    # 真机不同 DPR 导出的 3:4 竖图（3× 1080×1440、2× 720×960）放行并可归一化到 960×1280
+    iphone_3x = _make_textured_image(1080, 1440, "JPEG")
+    assert validate_base_image(iphone_3x) == (1080, 1440)
+    normalized = normalize_base_image(iphone_3x)
+    assert validate_base_image(normalized) == (
+        PORTRAIT_BASE_IMAGE_WIDTH,
+        PORTRAIT_BASE_IMAGE_HEIGHT,
+    )
+    assert validate_base_image(_make_textured_image(720, 960, "JPEG")) == (720, 960)
+
+    # 非 4:3 / 3:4 方图仍被拒绝
+    with pytest.raises(BaseImageValidationError) as exc_square:
+        validate_base_image(_make_textured_image(1000, 1000, "JPEG"))
+    assert exc_square.value.code == "base_image_invalid_dimensions"
 
     with pytest.raises(BaseImageValidationError) as exc_blank:
         validate_base_image(_make_blank_jpeg())
