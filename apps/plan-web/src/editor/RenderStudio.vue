@@ -164,6 +164,7 @@
             :move-target="noopNull"
             :place-at="noopNull"
             :wall-mount-at="noopNull"
+            readonly
           />
           <div class="frame-guide" aria-hidden="true">
             4:3 取景框{{ activePreset ? ` · ${activePreset.label}` : "" }}
