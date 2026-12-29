@@ -6,6 +6,7 @@ import { buildPlanScene3DData } from "./planScene3d";
 import PlanScene3D from "./PlanScene3D.vue";
 
 const controlsInstances: Array<{
+  camera: THREE.PerspectiveCamera;
   enabled: boolean;
   enableDamping: boolean;
   dampingFactor: number;
@@ -51,6 +52,7 @@ vi.mock("three", async () => {
 
 vi.mock("three/examples/jsm/controls/OrbitControls.js", () => ({
   OrbitControls: class FakeOrbitControls {
+    camera: THREE.PerspectiveCamera;
     enabled = true;
     enableDamping = false;
     dampingFactor = 0;
@@ -60,7 +62,8 @@ vi.mock("three/examples/jsm/controls/OrbitControls.js", () => ({
     target = new THREE.Vector3();
     update = vi.fn();
     dispose = vi.fn();
-    constructor() {
+    constructor(camera: THREE.PerspectiveCamera) {
+      this.camera = camera;
       controlsInstances.push(this);
     }
   },
@@ -263,9 +266,11 @@ describe("PlanScene3D readonly mode", () => {
     };
     const updateCountBefore = controls.update.mock.calls.length;
     vm.setCameraPose({ x: 0.4, y: 1.35, z: -0.4 }, { x: 1.8, y: 0.88, z: -1.0 }, 72);
+    expect(controls.camera.fov).toBe(72);
     expect(controls.update.mock.calls.length).toBeGreaterThan(updateCountBefore);
 
     vm.resetCamera();
+    expect(controls.camera.fov).toBe(32);
     expect(controls.update.mock.calls.length).toBeGreaterThan(updateCountBefore + 1);
 
     wrapper.unmount();

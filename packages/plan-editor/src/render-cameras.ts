@@ -85,7 +85,7 @@ function pickEye(
 ): { x: number; y: number } {
   const b = boundsOf(ring.map(([x, y]) => ({ x, y })));
   const span = Math.min(b.maxX - b.minX, b.maxY - b.minY);
-  const pad = Math.min(320, Math.max(220, span * 0.14));
+  const pad = Math.min(320, span * 0.35, Math.max(220, span * 0.14));
   const candidates: { x: number; y: number }[] = [];
   const steps = 6;
   for (let ix = 0; ix <= steps; ix++) {
