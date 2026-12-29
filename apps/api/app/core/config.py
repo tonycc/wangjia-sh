@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     plan_web_session_expire_days: int = Field(default=30, ge=1, le=90)
     # 全站每天发送的验证码上限，达到后只影响新登录。
     plan_web_sms_daily_limit: int = Field(default=2000, ge=1)
+    # 短信试运行模拟开关（env-only，不进后台配置）：填写 6 位数字后跳过腾讯云短信发送，
+    # 改用该固定口令作为验证码；未配置人机验证 app_id 时同时跳过人机校验。
+    plan_web_sms_mock_code: str | None = None
     plan_web_tencent_secret_id: str | None = None
     plan_web_tencent_secret_key: str | None = None
     plan_web_sms_region: str = "ap-guangzhou"
@@ -117,6 +120,27 @@ class Settings(BaseSettings):
         env_file=".env",
         dotenv_filtering="only_existing",
     )
+
+    @field_validator("plan_web_captcha_app_id", mode="before")
+    @classmethod
+    def _normalize_plan_web_captcha_app_id(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("plan_web_sms_mock_code", mode="before")
+    @classmethod
+    def _normalize_plan_web_sms_mock_code(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return None
+            if not (len(stripped) == 6 and stripped.isascii() and stripped.isdigit()):
+                raise ValueError("plan_web_sms_mock_code must be a 6-digit number")
+            return stripped
+        raise ValueError("plan_web_sms_mock_code must be a 6-digit number")
 
     @field_validator("miniapp_tenant_id", mode="before")
     @classmethod

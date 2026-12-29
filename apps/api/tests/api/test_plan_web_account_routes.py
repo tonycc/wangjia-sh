@@ -364,6 +364,32 @@ def test_production_rejects_incomplete_sms_or_captcha_at_runtime() -> None:
         )
 
 
+def test_production_sms_mock_code_skips_tencent_sms_and_optional_captcha(env) -> None:
+    base = {
+        "environment": "production",
+        "jwt_secret_key": "x" * 32,
+        "phone_hash_secret": "y",
+        "plan_web_enabled": True,
+        "plan_web_sms_mock_code": "839420",
+    }
+    without_captcha = Settings(**base)
+    assert isinstance(dependencies.get_sms_sender(without_captcha), dependencies.LocalSmsSender)
+    assert isinstance(
+        dependencies.get_captcha_verifier(without_captcha), dependencies.LocalCaptchaVerifier
+    )
+
+    env.settings = without_captcha
+    assert env.client().get("/api/v1/plan-web/auth/captcha").json() == {"app_id": None}
+
+    with_captcha = Settings(**base, plan_web_captcha_app_id=2099999999)
+    assert isinstance(dependencies.get_sms_sender(with_captcha), dependencies.LocalSmsSender)
+    assert not isinstance(
+        dependencies.get_captcha_verifier(with_captcha), dependencies.LocalCaptchaVerifier
+    )
+    env.settings = with_captcha
+    assert env.client().get("/api/v1/plan-web/auth/captcha").json() == {"app_id": 2099999999}
+
+
 def test_plan_web_reads_runtime_sms_config_from_db(env) -> None:
     from app.core.tenancy import DEFAULT_TENANT_ID
     from app.db.models import AdminConfig

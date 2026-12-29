@@ -96,12 +96,13 @@ class SmsCodeStore:
         self._redis.delete(self._cooldown_key(self._phone_hash(phone)))
 
     def issue(self, *, phone: str, purpose: SmsCodePurpose) -> str:
-        """生成新验证码，同一手机号同一用途的旧验证码随即失效；本地环境固定为 111111。"""
-        code = (
-            LOCAL_DEFAULT_CODE
-            if self._settings.environment == "local"
-            else f"{secrets.randbelow(1_000_000):06d}"
-        )
+        """生成新验证码，同一手机号同一用途的旧验证码随即失效；试运行开关或本地环境使用固定验证码。"""
+        if self._settings.plan_web_sms_mock_code:
+            code = self._settings.plan_web_sms_mock_code
+        elif self._settings.environment == "local":
+            code = LOCAL_DEFAULT_CODE
+        else:
+            code = f"{secrets.randbelow(1_000_000):06d}"
         key = self._code_key(phone, purpose)
         # 每条验证码带随机盐，错误次数按验证码分别计算。
         salt = secrets.token_hex(8)

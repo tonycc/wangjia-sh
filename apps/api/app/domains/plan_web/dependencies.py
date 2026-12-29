@@ -78,7 +78,7 @@ def _tencent_client(settings: Settings) -> TencentCloudClient:
 def get_sms_sender(
     settings: Annotated[Settings, Depends(get_plan_web_settings)],
 ) -> SmsSender:
-    if settings.environment == "local":
+    if settings.environment == "local" or settings.plan_web_sms_mock_code:
         return LocalSmsSender()
     return TencentSmsSender(
         _tencent_client(settings),
@@ -92,7 +92,9 @@ def get_sms_sender(
 def get_captcha_verifier(
     settings: Annotated[Settings, Depends(get_plan_web_settings)],
 ) -> CaptchaVerifier:
-    if settings.environment == "local":
+    if settings.environment == "local" or (
+        settings.plan_web_sms_mock_code and not settings.plan_web_captcha_app_id
+    ):
         return LocalCaptchaVerifier()
     return TencentCaptchaVerifier(
         _tencent_client(settings),

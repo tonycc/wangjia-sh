@@ -64,17 +64,37 @@ required=(
 )
 
 plan_web_enabled=$(get_value "$ENV_FILE" PLAN_WEB_ENABLED || true)
+plan_web_sms_mock_code=$(get_value "$ENV_FILE" PLAN_WEB_SMS_MOCK_CODE || true)
+plan_web_captcha_app_id=$(get_value "$ENV_FILE" PLAN_WEB_CAPTCHA_APP_ID || true)
+plan_web_captcha_lower=$(printf '%s' "$plan_web_captcha_app_id" | tr '[:upper:]' '[:lower:]')
+plan_web_captcha_configured=false
+if [[ -n "$plan_web_captcha_app_id" && "$plan_web_captcha_lower" != *change_me* && "$plan_web_captcha_lower" != *example* ]]; then
+  plan_web_captcha_configured=true
+fi
+
 if [[ "$plan_web_enabled" == "true" ]]; then
-  required+=(
-    PLAN_WEB_BASE_URL PLAN_WEB_TENCENT_SECRET_ID PLAN_WEB_TENCENT_SECRET_KEY
-    PLAN_WEB_SMS_SDK_APP_ID PLAN_WEB_SMS_SIGN_NAME PLAN_WEB_SMS_TEMPLATE_ID
-    PLAN_WEB_CAPTCHA_APP_ID PLAN_WEB_CAPTCHA_APP_SECRET_KEY
-  )
+  required+=(PLAN_WEB_BASE_URL)
+  if [[ -z "$plan_web_sms_mock_code" ]]; then
+    required+=(
+      PLAN_WEB_TENCENT_SECRET_ID PLAN_WEB_TENCENT_SECRET_KEY
+      PLAN_WEB_SMS_SDK_APP_ID PLAN_WEB_SMS_SIGN_NAME PLAN_WEB_SMS_TEMPLATE_ID
+      PLAN_WEB_CAPTCHA_APP_ID PLAN_WEB_CAPTCHA_APP_SECRET_KEY
+    )
+  elif [[ "$plan_web_captcha_configured" == "true" ]]; then
+    required+=(
+      PLAN_WEB_TENCENT_SECRET_ID PLAN_WEB_TENCENT_SECRET_KEY
+      PLAN_WEB_CAPTCHA_APP_ID PLAN_WEB_CAPTCHA_APP_SECRET_KEY
+    )
+  fi
 fi
 
 failed=0
 if [[ -n "$plan_web_enabled" && "$plan_web_enabled" != "true" && "$plan_web_enabled" != "false" ]]; then
   echo "ERROR: PLAN_WEB_ENABLED must be true or false" >&2
+  failed=1
+fi
+if [[ -n "$plan_web_sms_mock_code" && ! "$plan_web_sms_mock_code" =~ ^[0-9]{6}$ ]]; then
+  echo "ERROR: PLAN_WEB_SMS_MOCK_CODE must be a 6-digit number" >&2
   failed=1
 fi
 if [[ "$plan_web_enabled" == "true" ]]; then
@@ -83,8 +103,13 @@ if [[ "$plan_web_enabled" == "true" ]]; then
     echo "ERROR: PLAN_WEB_BASE_URL must be an https origin without a trailing slash" >&2
     failed=1
   fi
-  if [[ ! "$(get_value "$ENV_FILE" PLAN_WEB_CAPTCHA_APP_ID || true)" =~ ^[0-9]+$ ]]; then
-    echo "ERROR: PLAN_WEB_CAPTCHA_APP_ID must be a number" >&2
+  if [[ -z "$plan_web_sms_mock_code" ]]; then
+    if [[ ! "$plan_web_captcha_app_id" =~ ^[0-9]+$ ]]; then
+      echo "ERROR: PLAN_WEB_CAPTCHA_APP_ID must be a number" >&2
+      failed=1
+    fi
+  elif [[ -n "$plan_web_captcha_app_id" && ! "$plan_web_captcha_app_id" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: PLAN_WEB_CAPTCHA_APP_ID must be empty or a number when PLAN_WEB_SMS_MOCK_CODE is set" >&2
     failed=1
   fi
 fi
