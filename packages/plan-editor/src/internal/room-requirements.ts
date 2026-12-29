@@ -30,8 +30,8 @@ function dryWetBathroomRole(d: Document, r: Region, list: Region[]): "dry" | "we
   }
   for (const w of Object.values(d.walls)) {
     if (w.structure !== "virtual") continue;
-    const a = d.nodes[w.a], b = d.nodes[w.b];
-    linkAt(lerp(a, b, .5), normal(unit(sub(b, a))), 40);
+    const a = d.nodes[w.a], b = d.nodes[w.b], n = normal(unit(sub(b, a)));
+    for (const t of [.25, .5, .75]) linkAt(lerp(a, b, t), n, 40);
   }
   const byId = new Map(active.map(v => [v.id, v]));
   const isDryWetPair = (dry: Region, wet: Region) => {
