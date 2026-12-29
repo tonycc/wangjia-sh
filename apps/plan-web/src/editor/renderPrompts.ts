@@ -4,14 +4,14 @@ export interface QuickPromptChip {
   prompt: string;
 }
 
-/** 首图生成：光影时段（单选，再次点击可取消）。 */
+/** 首图生成：光影时段（单选，点击自动填入/替换输入框内容，再次点击移除）。 */
 export const LIGHTING_PROMPTS: readonly QuickPromptChip[] = [
   { id: "daylight", label: "自然日光", prompt: "柔和自然日光采光，通透明亮" },
   { id: "sunset", label: "暖阳午后", prompt: "午后斜射暖阳，柔长光影层次" },
   { id: "night", label: "温馨夜灯", prompt: "傍晚温馨暖色灯光，线性灯带与台灯点亮" },
 ];
 
-/** 首图生成：材质与软装氛围（可多选叠加）。 */
+/** 首图生成：材质与软装氛围（可多选，点击自动填入/移除输入框内容）。 */
 export const DETAIL_PROMPTS: readonly QuickPromptChip[] = [
   { id: "no-main-light", label: "无主灯设计", prompt: "无主灯设计，磁吸轨道灯与隐藏灯带" },
   { id: "light-wood", label: "浅原木地板", prompt: "浅原木色木地板通铺，温润自然" },
@@ -20,7 +20,7 @@ export const DETAIL_PROMPTS: readonly QuickPromptChip[] = [
   { id: "plants", label: "绿植点缀", prompt: "角落点缀室内绿植，增添生机" },
 ];
 
-/** 成片微调：高频局部调整快捷词（可多选叠加）。 */
+/** 成片微调：高频局部调整快捷词（可多选，点击自动填入/移除输入框内容）。 */
 export const REFINE_PROMPTS: readonly QuickPromptChip[] = [
   { id: "warmer-light", label: "灯光调暖更温馨", prompt: "将整体灯光调暖，增强柔和光影层次" },
   { id: "sheer-curtain", label: "换米白纱帘", prompt: "把窗帘换成米白色透光纱帘" },
@@ -30,59 +30,45 @@ export const REFINE_PROMPTS: readonly QuickPromptChip[] = [
   { id: "wood-floor", label: "地板换浅原木色", prompt: "把地面材质更换为浅原木色地板" },
 ];
 
-export interface ComposeRenderPromptInput {
-  isRefinement: boolean;
-  lightingId: string | null;
-  detailIds: readonly string[];
-  refineIds: readonly string[];
-  manualText: string;
+const MAX_PROMPT_LENGTH = 500;
+
+function splitSegments(text: string): string[] {
+  return text
+    .split(/[；;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
 }
 
-/** 将已选快捷提示词与手动输入合成为最终发给后端的 user_prompt（去重、限 500 字内）。 */
-export function composeRenderPrompt(input: ComposeRenderPromptInput): string {
-  const parts: string[] = [];
-  if (input.isRefinement) {
-    const selected = new Set(input.refineIds);
-    for (const chip of REFINE_PROMPTS) {
-      if (selected.has(chip.id)) parts.push(chip.prompt);
-    }
-  } else {
-    if (input.lightingId) {
-      const lighting = LIGHTING_PROMPTS.find((chip) => chip.id === input.lightingId);
-      if (lighting) parts.push(lighting.prompt);
-    }
-    const selected = new Set(input.detailIds);
-    for (const chip of DETAIL_PROMPTS) {
-      if (selected.has(chip.id)) parts.push(chip.prompt);
-    }
-  }
-
-  const trimmedManual = input.manualText.trim();
-  if (trimmedManual) parts.push(trimmedManual);
-
-  return parts.join("；").slice(0, 500);
+/** 判断某条快捷提示词当前是否已填入输入框。 */
+export function hasPromptChip(draft: string, chip: QuickPromptChip): boolean {
+  return splitSegments(draft).includes(chip.prompt);
 }
 
-/** 生成对话气泡展示用的简洁摘要（优先用短标签，避免把长提示词铺满气泡）。 */
-export function summarizePromptSelection(input: ComposeRenderPromptInput): string {
-  const labels: string[] = [];
-  if (input.isRefinement) {
-    const selected = new Set(input.refineIds);
-    for (const chip of REFINE_PROMPTS) {
-      if (selected.has(chip.id)) labels.push(chip.label);
-    }
-  } else {
-    if (input.lightingId) {
-      const lighting = LIGHTING_PROMPTS.find((chip) => chip.id === input.lightingId);
-      if (lighting) labels.push(lighting.label);
-    }
-    const selected = new Set(input.detailIds);
-    for (const chip of DETAIL_PROMPTS) {
-      if (selected.has(chip.id)) labels.push(chip.label);
-    }
+/** 切换多选快捷提示词：未选中则追加到输入框，已选中则从输入框移除。 */
+export function togglePromptInDraft(draft: string, chip: QuickPromptChip): string {
+  const segments = splitSegments(draft);
+  const idx = segments.indexOf(chip.prompt);
+  if (idx >= 0) {
+    segments.splice(idx, 1);
+    return segments.join("；");
   }
+  const next = [...segments, chip.prompt].join("；");
+  return next.slice(0, MAX_PROMPT_LENGTH);
+}
 
-  const trimmedManual = input.manualText.trim();
-  if (trimmedManual) labels.push(trimmedManual);
-  return labels.join("、");
+/** 切换互斥分组（如光影时段）快捷提示词：已选中则移除，未选中则替换同组其余词并填入。 */
+export function toggleExclusivePromptInDraft(
+  draft: string,
+  chip: QuickPromptChip,
+  group: readonly QuickPromptChip[],
+): string {
+  const segments = splitSegments(draft);
+  const alreadySelected = segments.includes(chip.prompt);
+  const groupPrompts = new Set(group.map((item) => item.prompt));
+  const rest = segments.filter((part) => !groupPrompts.has(part));
+  if (alreadySelected) {
+    return rest.join("；");
+  }
+  const next = [chip.prompt, ...rest].join("；");
+  return next.slice(0, MAX_PROMPT_LENGTH);
 }

@@ -148,8 +148,9 @@
               :key="chip.id"
               type="button"
               class="chip sm prompt-chip"
-              :class="{ active: selectedRefineIds.includes(chip.id) }"
-              @click="toggleRefinePrompt(chip.id)"
+              :class="{ active: hasPromptChip(draftPrompt, chip) }"
+              :disabled="generating"
+              @click="toggleMultiPrompt(chip)"
             >
               {{ chip.label }}
             </button>
@@ -160,36 +161,39 @@
               :key="chip.id"
               type="button"
               class="chip sm prompt-chip"
-              :class="{ active: selectedLightingId === chip.id }"
-              @click="toggleLightingPrompt(chip.id)"
+              :class="{ active: hasPromptChip(draftPrompt, chip) }"
+              :disabled="generating"
+              @click="toggleLightingPrompt(chip)"
             >
               {{ chip.label }}
             </button>
-            <span class="prompt-divider" aria-hidden="true" />
             <button
               v-for="chip in DETAIL_PROMPTS"
               :key="chip.id"
               type="button"
               class="chip sm prompt-chip"
-              :class="{ active: selectedDetailIds.includes(chip.id) }"
-              @click="toggleDetailPrompt(chip.id)"
+              :class="{ active: hasPromptChip(draftPrompt, chip) }"
+              :disabled="generating"
+              @click="toggleMultiPrompt(chip)"
             >
               {{ chip.label }}
             </button>
           </div>
 
           <form class="chat-composer" @submit.prevent="sendMessage()">
-            <input
+            <textarea
               ref="promptInputEl"
-              v-model.trim="draftPrompt"
-              type="text"
+              v-model="draftPrompt"
+              rows="2"
+              maxlength="500"
               :disabled="generating"
-              :placeholder="refineTarget ? '选择上方快捷词或输入微调要求…' : '可直接生成，或选上方快捷词并补充想法…'"
+              :placeholder="refineTarget ? '点上方快捷词自动填入，或输入微调要求…' : '可直接生成，或点上方快捷词自动填入并补充想法…'"
+              @keydown.enter.exact.prevent="onComposerEnter"
             />
             <button
               type="submit"
               class="btn primary composer-submit"
-              :disabled="generating || (Boolean(refineTarget) && !canSubmitRefine)"
+              :disabled="generating || (Boolean(refineTarget) && !draftPrompt.trim())"
             >
               {{ generating ? "生成中…" : refineTarget ? "发送微调" : "生成效果图" }}
             </button>
@@ -266,8 +270,10 @@ import {
   DETAIL_PROMPTS,
   LIGHTING_PROMPTS,
   REFINE_PROMPTS,
-  composeRenderPrompt,
-  summarizePromptSelection,
+  hasPromptChip,
+  toggleExclusivePromptInDraft,
+  togglePromptInDraft,
+  type QuickPromptChip,
 } from "./renderPrompts";
 import {
   hasActiveRenderJobs,
@@ -307,7 +313,7 @@ const sceneRef = ref<{
   captureAiBaseFrame: () => Promise<AiBaseFrameCapture>;
 } | null>(null);
 const chatListEl = ref<HTMLElement | null>(null);
-const promptInputEl = ref<HTMLInputElement | null>(null);
+const promptInputEl = ref<HTMLTextAreaElement | null>(null);
 
 const styles = ref<StyleTemplate[]>([]);
 const selectedStyleId = ref("");
@@ -321,9 +327,6 @@ const rightTab = ref<"3d" | "results">("3d");
 const mobileTab = ref<"chat" | "results">("chat");
 const mobileStageOpen = ref(true);
 const draftPrompt = ref("");
-const selectedLightingId = ref<string | null>(null);
-const selectedDetailIds = ref<string[]>([]);
-const selectedRefineIds = ref<string[]>([]);
 const generating = ref(false);
 const consultOpen = ref(false);
 const consultJob = ref<RenderJobListItem | null>(null);
@@ -357,9 +360,6 @@ const selectedGalleryJob = computed(
 const refineTarget = computed(
   () => jobs.value.find((j) => j.id === refineTargetId.value && j.status === "SUCCEEDED") ?? null,
 );
-const canSubmitRefine = computed(
-  () => Boolean(draftPrompt.value.trim()) || selectedRefineIds.value.length > 0,
-);
 
 const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
@@ -368,10 +368,6 @@ const WELCOME_MESSAGE: ChatMessage = {
 };
 
 const messages = ref<ChatMessage[]>(loadPersistedChat(props.userPlanId) ?? [WELCOME_MESSAGE]);
-
-watch(refineTargetId, (next, prev) => {
-  if (next !== prev) selectedRefineIds.value = [];
-});
 
 watch(
   messages,
@@ -448,23 +444,23 @@ function selectRoomFilter(room: string) {
   }
 }
 
-function toggleLightingPrompt(id: string) {
-  selectedLightingId.value = selectedLightingId.value === id ? null : id;
+function toggleLightingPrompt(chip: QuickPromptChip) {
+  draftPrompt.value = toggleExclusivePromptInDraft(draftPrompt.value, chip, LIGHTING_PROMPTS);
+  promptInputEl.value?.focus();
 }
 
-function toggleDetailPrompt(id: string) {
-  const list = selectedDetailIds.value;
-  selectedDetailIds.value = list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+function toggleMultiPrompt(chip: QuickPromptChip) {
+  draftPrompt.value = togglePromptInDraft(draftPrompt.value, chip);
+  promptInputEl.value?.focus();
 }
 
-function toggleRefinePrompt(id: string) {
-  const list = selectedRefineIds.value;
-  selectedRefineIds.value = list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+function onComposerEnter(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  void sendMessage();
 }
 
 function cancelRefine() {
   refineTargetId.value = null;
-  selectedRefineIds.value = [];
   rightTab.value = "3d";
 }
 
@@ -572,17 +568,7 @@ async function sendMessage(overridePrompt?: string) {
   const target = refineTarget.value;
   const style = activeStyle.value;
   const preset = activePreset.value;
-  const promptInput = {
-    isRefinement: Boolean(target),
-    lightingId: selectedLightingId.value,
-    detailIds: selectedDetailIds.value,
-    refineIds: selectedRefineIds.value,
-    manualText: draftPrompt.value,
-  };
-  const userText =
-    overridePrompt !== undefined ? overridePrompt.trim() : composeRenderPrompt(promptInput);
-  const displaySummary =
-    overridePrompt !== undefined ? overridePrompt.trim() : summarizePromptSelection(promptInput);
+  const userText = (overridePrompt ?? draftPrompt.value).trim().slice(0, 500);
 
   if (!style) {
     pushAiError("暂未加载到可用风格，请稍后刷新页面重试。");
@@ -596,13 +582,12 @@ async function sendMessage(overridePrompt?: string) {
 
   if (overridePrompt === undefined) {
     draftPrompt.value = "";
-    if (target) selectedRefineIds.value = [];
   }
   pushMessage({
     role: "user",
     text: target
-      ? `微调 ${target.room_label || "空间"} v${target.version ?? 1}：${displaySummary}`
-      : `生成 ${preset?.label || "全屋全景"} · ${style.name}${displaySummary ? `（${displaySummary}）` : ""}`,
+      ? `微调 ${target.room_label || "空间"} v${target.version ?? 1}：${userText}`
+      : `生成 ${preset?.label || "全屋全景"} · ${style.name}${userText ? `（${userText}）` : ""}`,
   });
 
   generating.value = true;
@@ -842,7 +827,13 @@ onMounted(async () => {
 }
 
 .style-row,
-.prompt-row,
+.prompt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .preset-row {
   display: flex;
   align-items: center;
@@ -852,18 +843,8 @@ onMounted(async () => {
   padding-bottom: 1px;
 }
 
-.style-row::-webkit-scrollbar,
-.prompt-row::-webkit-scrollbar,
 .preset-row::-webkit-scrollbar {
   display: none;
-}
-
-.prompt-divider {
-  flex: none;
-  width: 1px;
-  height: 14px;
-  background: var(--line, #e4ddd2);
-  margin: 0 2px;
 }
 
 .chip {
@@ -991,23 +972,27 @@ onMounted(async () => {
 
 .chat-composer {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
 }
 
-.chat-composer input {
+.chat-composer textarea {
   flex: 1;
   min-width: 0;
-  height: 38px;
-  padding: 0 12px;
+  min-height: 54px;
+  max-height: 96px;
+  padding: 8px 12px;
   border: 1px solid var(--line, #e4ddd2);
   border-radius: 9px;
   background: #fff;
   font: inherit;
   font-size: 13px;
+  line-height: 1.45;
+  resize: none;
 }
 
 .composer-submit {
+  flex: none;
   height: 38px;
   padding: 0 16px;
   border-radius: 9px;
