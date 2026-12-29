@@ -52,6 +52,21 @@ def test_production_generates_six_digit_code_and_invalidates_previous(redis: Fak
     assert store.consume(phone=PHONE, purpose=LOGIN, code=latest)
 
 
+def test_production_uses_sms_mock_code_when_configured(redis: FakeRedis) -> None:
+    store = make_store(
+        redis,
+        environment="production",
+        jwt_secret_key="x" * 32,
+        phone_hash_secret="y",
+        plan_web_sms_mock_code="839420",
+    )
+    code = store.issue(phone=PHONE, purpose=LOGIN)
+    assert code == "839420"
+    assert not store.consume(phone=PHONE, purpose=LOGIN, code="111111")
+    assert store.consume(phone=PHONE, purpose=LOGIN, code="839420")
+    assert not store.consume(phone=PHONE, purpose=LOGIN, code="839420")
+
+
 def test_code_expires_after_five_minutes(redis: FakeRedis) -> None:
     store = make_store(redis)
     code = store.issue(phone=PHONE, purpose=LOGIN)

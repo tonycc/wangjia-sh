@@ -113,8 +113,10 @@ def _revoke(session_id: str, expires_at: int) -> None:
 @router.get("/auth/captcha", response_model=CaptchaConfig)
 def get_captcha_config(settings: SettingsDep) -> CaptchaConfig:
     """登录框加载人机验证时使用，无需登录。"""
-    local = settings.environment == "local"
-    return CaptchaConfig(app_id=None if local else settings.plan_web_captcha_app_id)
+    skip_captcha = settings.environment == "local" or (
+        bool(settings.plan_web_sms_mock_code) and not settings.plan_web_captcha_app_id
+    )
+    return CaptchaConfig(app_id=None if skip_captcha else settings.plan_web_captcha_app_id)
 
 
 @router.post("/auth/sms-codes", response_model=SmsCodeSent)

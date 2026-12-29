@@ -79,3 +79,15 @@ def test_config_encryption_key_field_defaults_to_none() -> None:
     from app.core import config as config_module
 
     assert config_module.Settings.model_fields["config_encryption_key"].default is None
+
+
+def test_plan_web_sms_mock_code_validation() -> None:
+    assert Settings().plan_web_sms_mock_code is None
+    assert Settings(plan_web_sms_mock_code="").plan_web_sms_mock_code is None
+    assert Settings(plan_web_sms_mock_code="   ").plan_web_sms_mock_code is None
+    assert Settings(plan_web_sms_mock_code=" 839420 ").plan_web_sms_mock_code == "839420"
+    assert Settings(plan_web_captcha_app_id="").plan_web_captcha_app_id is None
+
+    for invalid in ("12345", "1234567", "12ab56", "１２３４５６"):
+        with pytest.raises(ValidationError, match="plan_web_sms_mock_code"):
+            Settings(plan_web_sms_mock_code=invalid)
