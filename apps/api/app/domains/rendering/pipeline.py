@@ -18,9 +18,8 @@ from app.domains.ai_models.models import AiModelConfig
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.aigc_metadata import inject_aigc_metadata
 from app.domains.rendering.image_validation import (
-    OUTPUT_TARGET_HEIGHT,
-    OUTPUT_TARGET_WIDTH,
     OutputImageValidationError,
+    resolve_output_target_size_from_bytes,
     validate_output_image,
 )
 from app.domains.rendering.prompt import build_direct_render_prompt
@@ -137,7 +136,10 @@ class DirectRenderPipeline:
         self.db_session.add(attempt)
         self.db_session.commit()
 
-        # 4. 单跳调用多模态编辑模型（4:3 1536×1152）
+        # 4. 单跳调用多模态编辑模型（按输入底图/父图方向自动匹配 4:3 1536×1152 或 3:4 1152×1536）
+        target_output_size = resolve_output_target_size_from_bytes(
+            input_maps[0].inline_bytes if input_maps else None
+        )
         try:
             request = AiRenderRequest(
                 job_id=job.id,
@@ -147,7 +149,7 @@ class DirectRenderPipeline:
                 prompt=rendered_prompt.prompt,
                 negative_prompt=rendered_prompt.negative_prompt,
                 control_maps=input_maps,
-                requested_output_size=(OUTPUT_TARGET_WIDTH, OUTPUT_TARGET_HEIGHT),
+                requested_output_size=target_output_size,
                 on_provider_request_prepared=lambda meta: self._record_prepared(attempt_id, meta),
                 on_provider_request_id=lambda req_id: self._record_provider_id(attempt_id, req_id),
             )
@@ -158,7 +160,7 @@ class DirectRenderPipeline:
             expected_output_size = (
                 None
                 if model_entity and model_entity.protocol in {"openai_images", "gemini_image"}
-                else (OUTPUT_TARGET_WIDTH, OUTPUT_TARGET_HEIGHT)
+                else target_output_size
             )
             actual_w, actual_h = validate_output_image(
                 result.image_bytes,
