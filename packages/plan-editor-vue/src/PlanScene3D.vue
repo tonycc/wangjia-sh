@@ -18,7 +18,7 @@
         </button>
       </div>
       <div class="scene-3d-hint">
-        左键旋转 · 右键平移 · 滚轮缩放 · 拖动家具移动 · 点击家具或墙面编辑
+        {{ readonly ? "左键旋转 · 右键平移 · 滚轮缩放" : "左键旋转 · 右键平移 · 滚轮缩放 · 拖动家具移动 · 点击家具或墙面编辑" }}
       </div>
     </div>
   </div>
@@ -97,6 +97,8 @@ const props = defineProps<{
   modelUrl?: (key: string, failedUrl?: string) => Promise<string | undefined>;
   /** 只作展示：画布透明，用户不能操作，镜头和重画时机由使用方在 ready 之后控制。 */
   showcase?: boolean;
+  /** 只读取景模式：仅允许镜头旋转、平移与缩放，不拦截家具拖拽与点选编辑。 */
+  readonly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -895,6 +897,7 @@ function roundBottom(bottom: number, floor: number): number {
 
 /** 在捕获阶段触发，先于 OrbitControls 决定这次按下是拖家具还是转视角。 */
 function onPointerDown(event: PointerEvent) {
+  if (props.readonly) return;
   if (drag) {
     // 第二指按下多半是要缩放：放弃拖动，且不让 OrbitControls 把它当成单指旋转。
     cancelDrag();
@@ -945,6 +948,7 @@ function grabOnWall(item: FurnitureNode3D): FurnitureDrag["wall"] {
 }
 
 function onPointerMove(event: PointerEvent) {
+  if (props.readonly) return;
   if (props.placing) {
     // 按住时在转动视角。
     updateGhost(event.buttons === 0 ? placementAt(event) : null);
@@ -1108,6 +1112,7 @@ function onDragKeyDown(event: KeyboardEvent) {
 }
 
 function onPointerUp(event: PointerEvent) {
+  if (props.readonly) return;
   if (drag) {
     if (event.pointerId !== drag.pointerId) return;
     const { item, placed, moved } = drag;
@@ -1323,6 +1328,16 @@ watch(
 );
 
 watch(() => props.placing, removeGhost);
+
+watch(
+  () => props.readonly,
+  (isReadonly) => {
+    if (isReadonly) {
+      cancelDrag();
+      removeGhost();
+    }
+  },
+);
 
 onMounted(() => {
   initRenderer();
