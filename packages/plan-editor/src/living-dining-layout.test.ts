@@ -699,4 +699,50 @@ describe("vertical-hall living_dining layout zoning and pairing", { timeout: 15_
     const imported = importStructure(snap, "plan-pillar-no-split", "已闭合房间不拆分");
     expect(regions(imported.document)).toHaveLength(1);
   });
+
+  it("splits a dry-wet separated bathroom pair into outer washbasin and inner toilet + enclosed shower", () => {
+    const snap: Snapshot = {
+      id: "00000000-0000-4000-8000-000000000601",
+      floor_plan_snapshot_id: "00000000-0000-4000-8000-000000000602",
+      rooms: [
+        { id: "r-wet", roomName: "卫生间", roomType: "bathroom", roomContour: loop([[0, 0], [1800, 0], [1800, 1600], [0, 1600]]) },
+        { id: "r-dry", roomName: "卫生间", roomType: "bathroom", roomContour: loop([[1920, 0], [2920, 0], [2920, 1600], [1920, 1600]]) },
+        { id: "r-hall", roomName: "客餐厅", roomType: "living_dining", roomContour: loop([[3040, 0], [6640, 0], [6640, 5000], [3040, 5000]]) },
+      ],
+      walls: [
+        wall("w-s", [-120, -120], [6760, -120], 240, true),
+        wall("w-w", [-120, -120], [-120, 1720], 240, true),
+        wall("w-n1", [-120, 1720], [3040, 1720], 240, true),
+        wall("w-mid", [1860, -120], [1860, 1720], 120, false),
+        wall("w-dry-e", [2980, -120], [2980, 5120], 120, false),
+        wall("w-hall-n", [2980, 5120], [6760, 5120], 240, true),
+        wall("w-hall-e", [6760, -120], [6760, 5120], 240, true),
+      ],
+      openings: [
+        opening("o-wet-door", "door", [1860, 750], [1860, 1500], 0, 2100),
+        opening("o-dry-open", "opening", [2980, 750], [2980, 1550], 0, 2100),
+        opening("o-entry", "door", [5400, 5120], [6300, 5120], 0, 2100),
+        opening("o-wet-win", "window", [-120, 500], [-120, 1200], 900, 2200),
+      ],
+      element_mesh_summary: [],
+    } as unknown as Snapshot;
+
+    const doc = withoutFurniture(importStructure(snap, "plan-dry-wet", "干湿分离卫生间").document);
+    const laid = defaultLayout(doc);
+    const rs = regions(laid.document);
+    const baths = rs.filter((r) => r.room.type === "bathroom").sort((a, b) => area(a.polygon) - area(b.polygon));
+    expect(baths).toHaveLength(2);
+    const [dry, wet] = baths;
+    const dryItems = Object.values(laid.document.furniture).filter((f) => contains(dry.polygon, f));
+    const wetItems = Object.values(laid.document.furniture).filter((f) => contains(wet.polygon, f));
+
+    expect(dryItems.some((f) => f.categoryId === "washbasin")).toBe(true);
+    expect(dryItems.some((f) => f.categoryId === "toilet" || f.categoryId === "shower")).toBe(false);
+    expect(laid.results.find((r) => r.roomId === dry.id)!.reasons.some((s) => s.includes("马桶") || s.includes("淋浴"))).toBe(false);
+
+    expect(wetItems.some((f) => f.categoryId === "toilet")).toBe(true);
+    expect(wetItems.some((f) => f.categoryId === "shower" && f.presetId === "shower-1")).toBe(true);
+    expect(wetItems.some((f) => f.categoryId === "washbasin")).toBe(false);
+    expect(laid.results.find((r) => r.roomId === wet.id)!.circulation.passed).toBe(true);
+  });
 });

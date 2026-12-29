@@ -61,6 +61,7 @@ export type Floorplan3dModelType =
   | 'rug'
   | 'shoecab'
   | 'shower'
+  | 'open_shower'
   | 'sidetable'
   | 'sofa'
   | 'stove'
@@ -548,6 +549,17 @@ export function createFloorplan3dModels(THREE: FurnitureEngine): Floorplan3dMode
         const mw = Math.min(w*.9, nb*.7);
         if (!spec.keepWallClear) wall.add(rbox(mw + .02, .82, .02, glowMat('#fff7e6', '#ffe9c4', .9), 0, 1.14, bz + .01, .01), box(mw, .8, .01, mirror(), 0, 1.15, bz + .025));
         g.add(cyl(.028, .028, .12, mat('#c8b8a6', {roughness:.3}), w/2 - .08, .81, bz + .1, 16), rbox(.18, .03, .12, fabric('#e9e2d6'), -w/2 + .12, .81, .05, .012));
+        break;
+      }
+      case 'open_shower': {
+        const cm = chrome(), x = -w/4;
+        // 开放式淋浴区无玻璃围挡与抬高底座：仅保留贴地长条地漏、墙面花洒与置物架。
+        g.add(box(w*.5, .003, .05, mat('#9aa1a8', {metalness:.8, roughness:.3}), 0, .002, bz + .1));
+        g.add(rbox(.14, .1, .04, cm, x, 1.0, bz + .02, .01), rod([x, 1.1, bz + .03], [x, 1.95, bz + .03], .012, cm));
+        g.add(tube([[x, 1.95, bz + .03], [x, 2.02, bz + .06], [x, 2.03, bz + .22]], .01, cm), rbox(.24, .012, .24, cm, x, 2.02, bz + .25, .004));
+        g.add(rot(cyl(.015, .02, .2, cm, x + .1, 1.25, bz + .05, 16), .25), blob(.03, .012, .03, cm, x + .1, 1.47, bz + .08, 16));
+        g.add(box(.26, .012, .1, ceramic(), w/2 - .2, 1.2, bz + .05));
+        ([['#e6dccd', .03, .18], ['#2f5d62', .025, .15], ['#f4f4f2', .028, .12]] as [string, number, number][]).forEach(([cc, r, hh], i) => g.add(cyl(r, r, hh, mat(cc, {roughness:.3}), w/2 - .28 + i*.07, 1.212, bz + .05, 16)));
         break;
       }
       case 'shower': {
