@@ -21,6 +21,10 @@ from app.domains.rendering.aigc_metadata import extract_aigc_metadata, inject_ai
 from app.domains.rendering.image_validation import (
     BASE_IMAGE_HEIGHT,
     BASE_IMAGE_WIDTH,
+    PORTRAIT_BASE_IMAGE_HEIGHT,
+    PORTRAIT_BASE_IMAGE_WIDTH,
+    PORTRAIT_OUTPUT_TARGET_HEIGHT,
+    PORTRAIT_OUTPUT_TARGET_WIDTH,
     BaseImageValidationError,
     OutputImageValidationError,
     validate_base_image,
@@ -147,6 +151,14 @@ def test_image_validation_rules():
     valid_base = _make_textured_image(BASE_IMAGE_WIDTH, BASE_IMAGE_HEIGHT, "JPEG")
     assert validate_base_image(valid_base) == (BASE_IMAGE_WIDTH, BASE_IMAGE_HEIGHT)
 
+    valid_portrait = _make_textured_image(
+        PORTRAIT_BASE_IMAGE_WIDTH, PORTRAIT_BASE_IMAGE_HEIGHT, "JPEG"
+    )
+    assert validate_base_image(valid_portrait) == (
+        PORTRAIT_BASE_IMAGE_WIDTH,
+        PORTRAIT_BASE_IMAGE_HEIGHT,
+    )
+
     with pytest.raises(BaseImageValidationError) as exc_blank:
         validate_base_image(_make_blank_jpeg())
     assert exc_blank.value.code == "base_image_blank"
@@ -158,6 +170,15 @@ def test_image_validation_rules():
     # 输出允许微小像素偏差（1536×1150 在 ±5% 容差与 ±3% 宽高比容差内）
     slight_diff = _make_textured_image(1536, 1150, "JPEG")
     assert validate_output_image(slight_diff) == (1536, 1150)
+
+    # 3:4 竖幅输出校验通过
+    portrait_output = _make_textured_image(
+        PORTRAIT_OUTPUT_TARGET_WIDTH, PORTRAIT_OUTPUT_TARGET_HEIGHT, "JPEG"
+    )
+    assert validate_output_image(
+        portrait_output,
+        expected_size=(PORTRAIT_OUTPUT_TARGET_WIDTH, PORTRAIT_OUTPUT_TARGET_HEIGHT),
+    ) == (PORTRAIT_OUTPUT_TARGET_WIDTH, PORTRAIT_OUTPUT_TARGET_HEIGHT)
 
     # 宽高比偏差过大被拒绝
     bad_aspect = _make_textured_image(1536, 1536, "JPEG")
@@ -379,3 +400,66 @@ def test_provider_failure_auto_refunds_quota(db_session):
     pipeline = DirectRenderPipeline(db_session, storage, adapter_override=_FailingAdapter())
     assert pipeline.run(job.id) == RenderJobStatus.FAILED.value
     assert quota.get_today_quota(user.id).remaining == 5
+
+
+def test_portrait_3_4_direct_render_and_refinement_inherits_ratio(db_session):
+    tenant_id, user, style = _seed_user_style_model(db_session)
+    storage = _MemoryStorage()
+    quota = QuotaService(db_session, daily_limit=5)
+    service = RenderJobService(
+        db_session, quota_service=quota, queue=_DummyQueue(), storage=storage
+    )
+
+    portrait_base = _make_textured_image(
+        PORTRAIT_BASE_IMAGE_WIDTH, PORTRAIT_BASE_IMAGE_HEIGHT, "JPEG"
+    )
+    job = service.create_direct_render_job(
+        user_id=user.id,
+        tenant_id=tenant_id,
+        payload=CreateDirectRenderJobPayload(
+            user_plan_id="plan-portrait",
+            room_id="r-portrait",
+            room_label="客厅",
+            style_template_id=style.id,
+            clay_categories=["沙发"],
+        ),
+        base_image_bytes=portrait_base,
+    )
+
+    portrait_output = _make_textured_image(
+        PORTRAIT_OUTPUT_TARGET_WIDTH, PORTRAIT_OUTPUT_TARGET_HEIGHT, "JPEG"
+    )
+    seen_sizes: list[tuple[int, int] | None] = []
+
+    class _PortraitAdapter:
+        def render_scene(self, req: AiRenderRequest) -> AiRenderResult:
+            seen_sizes.append(req.requested_output_size)
+            return AiRenderResult(
+                image_url="ali-multimodal://portrait-ok",
+                image_bytes=portrait_output,
+                mime_type="image/jpeg",
+                width=PORTRAIT_OUTPUT_TARGET_WIDTH,
+                height=PORTRAIT_OUTPUT_TARGET_HEIGHT,
+                provider_request_id="req-portrait",
+            )
+
+    pipeline = DirectRenderPipeline(db_session, storage, adapter_override=_PortraitAdapter())
+    assert pipeline.run(job.id) == RenderJobStatus.SUCCEEDED.value
+    assert seen_sizes[-1] == (PORTRAIT_OUTPUT_TARGET_WIDTH, PORTRAIT_OUTPUT_TARGET_HEIGHT)
+
+    # 基于 3:4 竖图发起多轮微调，不传底图也应自动继承 3:4 竖幅目标尺寸
+    refined = service.create_direct_render_job(
+        user_id=user.id,
+        tenant_id=tenant_id,
+        payload=CreateDirectRenderJobPayload(
+            user_plan_id="plan-portrait",
+            room_id="r-portrait",
+            room_label="客厅",
+            style_template_id=style.id,
+            parent_job_id=job.id,
+            user_prompt="灯光再柔和一点",
+        ),
+        base_image_bytes=None,
+    )
+    assert pipeline.run(refined.id) == RenderJobStatus.SUCCEEDED.value
+    assert seen_sizes[-1] == (PORTRAIT_OUTPUT_TARGET_WIDTH, PORTRAIT_OUTPUT_TARGET_HEIGHT)

@@ -9,11 +9,42 @@ from PIL import Image, ImageStat, UnidentifiedImageError
 BASE_IMAGE_MAX_BYTES = 1_048_576  # 1 MB，确保连同表单稳过 Nginx 2MB 限制
 BASE_IMAGE_WIDTH = 1280
 BASE_IMAGE_HEIGHT = 960
+PORTRAIT_BASE_IMAGE_WIDTH = 960
+PORTRAIT_BASE_IMAGE_HEIGHT = 1280
+ALLOWED_BASE_IMAGE_SIZES: frozenset[tuple[int, int]] = frozenset(
+    {
+        (BASE_IMAGE_WIDTH, BASE_IMAGE_HEIGHT),
+        (PORTRAIT_BASE_IMAGE_WIDTH, PORTRAIT_BASE_IMAGE_HEIGHT),
+    }
+)
 
 OUTPUT_TARGET_WIDTH = 1536
 OUTPUT_TARGET_HEIGHT = 1152
+PORTRAIT_OUTPUT_TARGET_WIDTH = 1152
+PORTRAIT_OUTPUT_TARGET_HEIGHT = 1536
 OUTPUT_DIM_TOLERANCE = 0.05  # 允许 ±5% 像素偏差
 OUTPUT_ASPECT_TOLERANCE = 0.03  # 允许 ±3% 宽高比偏差
+
+
+def resolve_output_target_size(input_width: int, input_height: int) -> tuple[int, int]:
+    """根据输入图方向推导目标输出分辨率：横幅 4:3 (1536×1152)，竖幅 3:4 (1152×1536)。"""
+    if input_height > input_width:
+        return (PORTRAIT_OUTPUT_TARGET_WIDTH, PORTRAIT_OUTPUT_TARGET_HEIGHT)
+    return (OUTPUT_TARGET_WIDTH, OUTPUT_TARGET_HEIGHT)
+
+
+def resolve_output_target_size_from_bytes(image_bytes: bytes | None) -> tuple[int, int]:
+    """从输入图字节读取宽高并推导目标输出尺寸；无法解析时默认 4:3 横幅。"""
+    if not image_bytes:
+        return (OUTPUT_TARGET_WIDTH, OUTPUT_TARGET_HEIGHT)
+    try:
+        with Image.open(BytesIO(image_bytes)) as img:
+            width, height = img.size
+        if width > 0 and height > 0:
+            return resolve_output_target_size(width, height)
+    except (UnidentifiedImageError, OSError, ValueError):
+        pass
+    return (OUTPUT_TARGET_WIDTH, OUTPUT_TARGET_HEIGHT)
 
 DEFAULT_BLANK_MIN_VARIANCE = 16.0
 DEFAULT_BLANK_MAX_SINGLE_COLOR_RATIO = 0.92
@@ -60,7 +91,7 @@ def validate_base_image(
     min_variance: float = DEFAULT_BLANK_MIN_VARIANCE,
     max_single_color_ratio: float = DEFAULT_BLANK_MAX_SINGLE_COLOR_RATIO,
 ) -> tuple[int, int]:
-    """扣额度前校验上传的 3D 底图：≤1MB、合法 JPEG、1280×960 且非空白。"""
+    """扣额度前校验上传的 3D 底图：≤1MB、合法 JPEG、1280×960（4:3）或 960×1280（3:4）且非空白。"""
     if not image_bytes:
         raise BaseImageValidationError("base_image_empty", "底图内容为空，请重新拍摄当前视角")
     if len(image_bytes) > BASE_IMAGE_MAX_BYTES:
@@ -77,10 +108,11 @@ def validate_base_image(
                     "底图须为 JPEG 格式",
                 )
             width, height = img.size
-            if (width, height) != (BASE_IMAGE_WIDTH, BASE_IMAGE_HEIGHT):
+            if (width, height) not in ALLOWED_BASE_IMAGE_SIZES:
                 raise BaseImageValidationError(
                     "base_image_invalid_dimensions",
-                    f"底图尺寸须为 {BASE_IMAGE_WIDTH}×{BASE_IMAGE_HEIGHT}（4:3 横幅）",
+                    f"底图尺寸须为 {BASE_IMAGE_WIDTH}×{BASE_IMAGE_HEIGHT}（4:3 横幅）或 "
+                    f"{PORTRAIT_BASE_IMAGE_WIDTH}×{PORTRAIT_BASE_IMAGE_HEIGHT}（3:4 竖幅）",
                 )
             if not _check_non_blank(
                 img,
@@ -138,7 +170,8 @@ def validate_output_image(
                 if aspect_diff > max_aspect_tolerance:
                     raise OutputImageValidationError(
                         "output_image_aspect_out_of_tolerance",
-                        f"成品图画幅比例 {actual_w}:{actual_h} 偏离 4:3 超过容差",
+                        f"成品图画幅比例 {actual_w}:{actual_h} "
+                        f"偏离目标比例 {exp_w}:{exp_h} 超过容差",
                     )
             if not _check_non_blank(
                 img,
